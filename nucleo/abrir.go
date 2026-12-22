@@ -24,6 +24,8 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf16"
+
+	"golang.org/x/sys/windows"
 )
 
 //go:embed orquestrador.md
@@ -450,7 +452,13 @@ func wtPadrao() string {
 	return loja
 }
 
+// pastaConhecida: onde o Windows diz que a Área de Trabalho está (pode ser no OneDrive). Variável para o teste trocar.
+var pastaConhecida = func() (string, error) { return windows.KnownFolderPath(windows.FOLDERID_Desktop, 0) }
+
 func desktopPadrao() string {
+	if p, err := pastaConhecida(); err == nil && p != "" {
+		return p
+	}
 	h, _ := os.UserHomeDir()
 	return filepath.Join(h, "Desktop")
 }

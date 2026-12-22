@@ -86,3 +86,34 @@ test('avulso: so tipo e effort da lista, modelo sem virar opcao, nada de comando
   for (const i of ['p1', 'abcd-3', 'v', '../v1'])
     assert.throws(() => validar('avulso-fechar', [i]), /id de avulso invalido/);
 });
+
+test('conversa: posição, partes e nome validados, sem repetir o texto do dono no erro', () => {
+  const partes = [{ texto: 'veja\n' }, { texto: 'log', colado: true }];
+  assert.deepEqual(validar('conversa-enviar', [7, 'ab-1', partes]), [7, 'ab-1', partes]);
+  assert.deepEqual(validar('conversa-ver', ['ab-1']), ['ab-1']);
+  assert.deepEqual(validar('conversa-antes', ['ab-1', '5f1c-2:319']), ['ab-1', '5f1c-2:319']);
+  assert.deepEqual(validar('conversa-fechar', []), []);
+  assert.deepEqual(validar('conversa-interromper', ['ab-1']), ['ab-1']);
+  assert.deepEqual(validar('missao-renomear', ['M1', ' Tela ']), ['M1', 'Tela']);
+  assert.throws(() => validar('conversa-antes', ['ab-1', 'a&b=c']), /posicao da conversa invalida/);
+  assert.throws(() => validar('conversa-antes', ['ab-1', '']), /posicao da conversa invalida/);
+  assert.throws(() => validar('conversa-ver', ['../x']), /id de sessao invalido/);
+  assert.throws(() => validar('missao-renomear', ['x', 'Tela']), /missao invalida/);
+  assert.throws(() => validar('missao-renomear', ['M1', 'a\nb']), /nome de missao invalido/);
+  for (const a of [
+    [1, 'ab-1', 'segredo'],
+    [1, 'ab-1', []],
+    [1, 'ab-1', [{ texto: 7 }]],
+    [1, 'ab-1', [{ texto: 'segredo', colado: 'sim' }]],
+    [1, 'ab-1', [{ texto: 'a', segredo: 1 }]],
+    [1, 'ab-1', [null]],
+    [1, 'ab-1', [{ texto: 'segredo'.repeat(200000) }]],
+    [1, 'segredo com espaço', partes],
+    ['segredo', 'ab-1', partes],
+    [0, 'ab-1', partes],
+  ])
+    assert.throws(
+      () => validar('conversa-enviar', a),
+      (e: Error) => /^conversa-enviar: esperava/.test(e.message) && !e.message.includes('segredo'),
+    );
+});

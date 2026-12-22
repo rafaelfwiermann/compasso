@@ -87,9 +87,42 @@
   --marca-agulha: #fbf3ea;
 }
 
+/* A escala: as medidas do design. Valor solto novo em outro lugar é reprovado por test/design.test.ts. */
 :root {
+  --fonte-tela: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --fonte-titulo: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --fonte-mono: 'Cascadia Mono', Consolas, monospace;
+  --letra-12: 12px;
+  --letra-13: 13px;
+  --letra-14: 14px;
+  --letra-16: 16px;
+  --letra-20: 20px;
+  --letra-24: 24px;
+  --peso-normal: 400;
+  --peso-medio: 500;
+  --peso-forte: 600;
+  --esp-2: 2px;
+  --esp-4: 4px;
+  --esp-6: 6px;
+  --esp-8: 8px;
+  --esp-10: 10px;
+  --esp-12: 12px;
+  --esp-16: 16px;
+  --esp-20: 20px;
+  --esp-24: 24px;
+  /* cantos: --raio na etiqueta, --p-raio no que se clica, --p-raio-cartao no cartão e no que flutua,
+     --p-raio-janela na janela */
   --raio: 4px;
+  --p-raio: 6px;
+  --p-raio-cartao: 10px;
+  --p-raio-janela: 12px;
+  --tempo: 120ms ease-out;
+  --camada-painel: 5; /* a moldura, acima do terminal */
+  --camada-pagina: 6; /* a tela que cobre os painéis (Configurações) */
+  --camada-aviso: 10; /* a mensagem de recusa, acima de tudo */
+}
+
+:root {
   --lateral: 192px;
   --cabeca: 26px;
   --barra: 40px; /* ALTURA_TITULO (main/index.ts) mais a linha de baixo */

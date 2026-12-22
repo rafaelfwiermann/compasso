@@ -1,0 +1,149 @@
+# Design do compasso
+
+Regras para mexer na tela. Partem do visual atual, que é a base: a tarefa é polir, não refazer.
+
+- Os valores moram em `src/renderer/tema.css` (os do terminal, em `tema.ts`). Aqui só entram os nomes.
+- `src/test/design.test.ts` reprova valor solto no CSS. Cada arquivo tem um teto que só baixa; arquivo novo começa em zero.
+- **Ainda não:** marca onde o app foge da regra. Não copie esse trecho nem o conserte junto com outra task.
+- **A decidir com o dono:** está no fim, com o que vale até lá.
+
+## Princípios
+
+1. **O terminal vem primeiro.** Nada tira linha ou coluna dele. Moldura e selo são desenhados por cima, e enfeite que custa espaço sai.
+2. **O mais forte da tela é quem espera o dono.** Se um elemento novo chama mais atenção que "precisa de você", ele está forte demais.
+3. **O que importa existe fora do terminal.** Situação, pergunta e entrega aparecem também na tela em volta: um dia haverá uma conversa simples, com os terminais escondidos.
+4. **Uma coisa, uma cara, um nome.** Antes de desenhar, ache a peça que já faz isso. Se faltar, crie a peça e depois use.
+5. **Denso, mas legível.** Para caber mais, corte texto e caixas antes de diminuir a letra.
+
+## Cor
+
+Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de CSS ou de código pergunta qual é a paleta.
+
+| Variável                                       | Significa                                       | Não use para                    |
+| ---------------------------------------------- | ----------------------------------------------- | ------------------------------- |
+| `--aviso` e `--aviso-*`                        | o dono precisa agir; nada mais é amarelo        | atenção genérica, "em breve"    |
+| `--erro`, `--erro-fundo`                       | falhou, ou a ação não tem volta                 | recado neutro, fechar comum     |
+| `--ok`                                         | terminou bem: entregou, instalada               | "trabalhando", que é `--texto`  |
+| `--destaque`                                   | foco do teclado e marca (o resto, a decidir)    | botão, texto, enfeite           |
+| `--ajudante`                                   | código do agente; botão forte sob o mouse       | texto comum                     |
+| `--texto`, `--texto-suave`, `--texto-fraco`    | o que se lê; apoio; ícone, rótulo e tempo       | um tom mais apagado que o fraco |
+| `--fundo`, `--superficie`, `--superficie-alta` | página; caixa sobre ela; o escolhido            | um quarto nível                 |
+| `--borda-suave`, `--borda`, `--borda-media`    | divisa dentro da caixa; caixa; botão e etiqueta | contorno de campo               |
+| `--borda-forte`, `--borda-ativo`               | campo e painel ativo; cartão escolhido          | divisa                          |
+
+- Cor nova nasce nas três paletas, com um significado que nenhuma outra tem.
+- **Ainda não:** o recado de `avisar()` (`#aviso`) tem contorno de erro até para "copiado".
+
+## Letra
+
+- `--fonte-tela` em tudo; `--fonte-titulo` só no título de página e de janela; `--fonte-mono` só no terminal, na amostra dele e em teclas (`kbd`).
+- `--letra-12`: barra, lateral, cabeçalho do painel, etiqueta. `--letra-13`: botão, campo, ajuda. `--letra-14`: texto de página. `--letra-16`: título de seção e caixa de escrever. `--letra-20`: título de janela. `--letra-24`: título de página.
+- `--peso-normal` no texto, `--peso-medio` em rótulo e item, `--peso-forte` em nome, título e botão. A altura da linha é a que `pecas.css` já usa com aquele tamanho.
+- Número que muda ao vivo usa `tabular-nums`, para não empurrar o vizinho. Nada em caixa alta.
+- **Ainda não:** título de seção aparece em seis tamanhos; o detalhe do Mapa e as teclas estão fora da escala.
+
+## Espaço e forma
+
+- `--esp-2` e `--esp-4`: dentro de um grupo colado. `--esp-6` e `--esp-8`: ícone e texto, botões vizinhos. `--esp-10` e `--esp-12`: dentro de linha e cartão. `--esp-16`: laterais do cartão. `--esp-20` e `--esp-24`: entre blocos.
+- Na dúvida entre dois, o menor. Fora da escala, só fio de 1px e margem de página.
+- Canto: `--raio` na etiqueta, `--p-raio` no que se clica, `--p-raio-cartao` no cartão e no que flutua, `--p-raio-janela` na janela. Redondo só em rádio, chave e selo.
+- Separe com um fio ou com espaço, não com os dois. Cartão dentro de cartão, nunca.
+- `--sombra` só no que flutua: menu, janela, avisos. Camada só por `--camada-painel`, `--camada-pagina` e `--camada-aviso`.
+- Tracejado quer dizer "não está de pé": encerrado, não instalada.
+
+## Ícone e movimento
+
+- `Pecas.icone(nome, lado)`: 12 em situação, 14 na lateral e em linha, 16 em botão, 20 em cartão de escolha, 24 em destaque. Desenho novo é do Lucide, com o mesmo traço, e entra em `DESENHOS`.
+- Ícone sozinho só quando o gesto é conhecido (fechar, ampliar, avisos, Configurações). No resto, leva palavra.
+- Cada situação tem um desenho próprio, em `TRACOS` (`agentes.ts`), com a cor da classe `sit-*`. Não crie outro.
+- Só cor muda com o tempo, com `--tempo`. Nada desliza, pulsa ou entra voando. Transição nova entra também no bloco de movimento reduzido de `tema.css`.
+- **Ainda não:** lateral e painéis usam lados 11 e 13; a busca e a caixa do Início ficaram fora do movimento reduzido.
+
+## Voz e nomes
+
+- Frase curta, em português simples, com "você". Botão diz o que acontece ("Abrir terminal"), nunca "OK". Só a primeira letra é maiúscula; situação vai toda em minúscula.
+- Erro diz o que houve e o que fazer. Vazio diz o que vai aparecer ali. Espera usa gerúndio: "Procurando…".
+- Valor interno não chega à tela: "Sonnet, esforço alto", não "sonnet high"; "orquestrador novo", não "085-orquestrador-novo".
+
+| O que é                    | Nome na tela                                                                                       | Não use                               |
+| -------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, trabalhando, abrindo, entregou, encerrado | travou, esperando você, saiu, fechado |
+| missão                     | aberta, fechada                                                                                    | encerrada                             |
+| o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                        | painel (só no código)                 |
+| avulso sem IA              | Terminal de comandos                                                                               | PowerShell como nome                  |
+| trabalho de um ajudante    | task                                                                                               | tarefa                                |
+| IA neste computador        | instalada, não instalada                                                                           | ligada                                |
+| opção que já vem escolhida | Padrão                                                                                             | padrão, automático                    |
+
+**Ainda não:** quase todas as palavras da última coluna aparecem em algum lugar do app.
+
+## Peças
+
+Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e estas peças, dentro de `.p-tela`:
+
+| Precisa de                             | Use                                                                                            |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| ação                                   | `Pecas.botao`: `forte` na principal, uma por área; `perigo` na sem volta; `liso` para desistir |
+| ação só com ícone                      | `Pecas.botaoIcone`, que exige o nome; `.botao-icone` só na lateral e no cabeçalho do painel    |
+| ligar e desligar                       | `Pecas.chave`; vale na hora, sem botão de salvar                                               |
+| escolher 1 entre 2 a 4, com explicação | `Pecas.escolha`                                                                                |
+| escolher 1 numa lista                  | `Pecas.seletor`                                                                                |
+| escrever                               | `Pecas.campo`, com nome em cima, ajuda e erro embaixo                                          |
+| ajuste com nome e controle             | `Pecas.linha`, dentro de `Pecas.cartao`                                                        |
+| agrupar por assunto                    | `Pecas.cartao`; para uma coisa só, sem cartão                                                  |
+| título de página                       | `Pecas.cabecalho`                                                                              |
+| estado curto ao lado de um nome        | `Pecas.etiqueta`                                                                               |
+| ações de um item                       | `Pecas.menu`                                                                                   |
+| decidir antes de seguir                | `Pecas.janela`; se não tem volta, `Pecas.confirmar`                                            |
+| recado que some                        | `avisar()` (`renderer.ts`); erro de um campo fica junto dele, em `.p-erro`                     |
+
+- Não há peça para linha de lista, aba, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.projeto` (`tema.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`lateral.ts`), e diga no PR que faltou a peça.
+- Peça nova vai em arquivo próprio: `pecas.ts` está no teto de linhas.
+- **Ainda não:** a janela de fechar ajudante foi feita à mão no `index.html`; há três desenhos de abre-e-fecha.
+
+## Estados
+
+Peça ou tela nova só está pronta com os oito:
+
+- **Mouse em cima** `--sobre`; **pressionado** `--apertado`. Todo `button` já ganha os dois.
+- **Foco:** contorno `--destaque`, pelo `:focus-visible` do tema. Em caixa que envolve o campo, a borda da caixa.
+- **Escolhido:** fundo `--superficie-alta` e letra `--texto`; se tem contorno, ele vira `--borda-ativo`. Com o mouse, `--escolhido-sobre` e `--escolhido-apertado`. Contorno laranja é só foco: senão ninguém sabe onde o teclado está. A aba à frente fica com o sublinhado laranja até o dono decidir.
+- **Desligado:** a opacidade das peças, e um texto por perto diz o motivo.
+- **Carregando:** o clique muda algo na hora, com a palavra no gerúndio e o botão desligado.
+- **Vazio:** uma frase e, se houver, a ação que preenche. Nunca área em branco.
+- **Erro:** em `--erro`, junto de onde aconteceu, sem perder o que a pessoa escreveu.
+
+**Ainda não:** Mapa (contorno laranja), paletas (contorno branco), Início (`--borda-forte`) e missão à vista (só negrito e bandeira) marcam o escolhido de outro jeito; reabrir conversa não responde ao clique; lateral sem missão fica em branco; "A missão não apareceu" sai em cinza.
+
+## Telas
+
+- **Barra:** uma só, para o que vale no app inteiro. Ação de uma tela fica na tela.
+- **Lateral:** quem precisa do dono, depois missões e agentes. Uma linha por item, duas para agente aberto.
+- **Painel:** cabeçalho de uma linha. Quando aperta, some o modelo, depois o tempo; situação, código e nome ficam.
+- **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.
+- **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.
+- Cada tela tem um jeito visível de sair, mais o `Esc` em janela e menu.
+- Nome cortado tem o texto inteiro no `title`. Pergunta para o dono aparece inteira em algum lugar a um clique.
+- Confira em 1920x1030, 1280x720 e 800x500.
+- **Ainda não:** Configurações tem três jeitos de fechar; em 800 de largura o detalhe do Mapa corta a árvore.
+
+## Acessibilidade
+
+- Texto com contraste de 4,5:1 nas três paletas. `config.test.ts` confere os três tons de texto; cor nova sobre fundo novo, confira você.
+- Contorno que sozinho mostra onde clicar usa `--borda-forte`: os outros são fracos demais para isso.
+- Nada só pela cor: situação tem desenho e palavra, nem que seja em `.oculto` para o leitor de tela.
+- Tudo se faz pelo teclado. O escolhido leva `aria-current`, o que abre leva `aria-expanded`. Lista que se redesenha usa `redesenhar()` e `data-k`, para o foco não sumir.
+
+## De propósito, não "conserte"
+
+Cores escritas em `tema.ts` (o xterm exige); terminal sem foco mais apagado e cinza em quem entregou; traço mais grosso nos ícones de situação; selo de falha quadrado e de pergunta redondo.
+
+## A decidir com o dono
+
+| Assunto               | Até lá                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| Quanto laranja        | foco, marca, aba à frente e bandeira da missão à vista; nenhum uso novo                                  |
+| Onde aparece a agulha | na marca e nos ícones de orquestrador e ajudante; em nenhum outro lugar                                  |
+| Como o app chama você | os cinco lugares de hoje: barra, lateral, selo da missão, moldura e etiqueta do painel; não crie o sexto |
+| Tom das frases        | o de "Voz e nomes"                                                                                       |
+| Diferença das paletas | as três como estão; não mexa nos valores delas                                                           |
