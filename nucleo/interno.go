@@ -890,8 +890,9 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	// diálogo aberto na tela (testado na 2.1.355, em bypass): PermissionRequest vem antes da pergunta, do plano e do pedido
 	// de permissão; o PreToolUse cobre a pergunta e o plano se isso mudar. Os demais dizem que não há mais o que esperar:
 	// o Esc só dá Interrupt, e a recusa com texto só dá Stop. O Notification fica de fora (o idle_prompt não é espera).
-	// http não muda a decisão do Claude Code, e o timeout curto é o quanto um servidor travado atrasa cada sinal.
-	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 1}
+	// http não muda a decisão do Claude Code. O timeout (em segundos) descarta o aviso de quem demora: com a máquina
+	// cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado, recusa na hora.
+	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 5}
 	hooks["PreToolUse"] = []any{map[string]any{"matcher": "AskUserQuestion|ExitPlanMode", "hooks": []any{aviso}}}
 	for _, ev := range []string{"PermissionRequest", "PostToolUse", "PostToolUseFailure", "Elicitation", "ElicitationResult",
 		"UserPromptSubmit", "Stop", "StopFailure", "SubagentStop", "Interrupt"} {
