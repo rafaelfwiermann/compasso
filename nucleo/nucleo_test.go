@@ -975,7 +975,7 @@ func TestReabrirOrquestrador(t *testing.T) {
 
 	r2, orq := b.orq(pedidoOrq{})
 	quer := []string{"--resume", "s-1", "--settings", filepath.Join(r.Dir, "settings.json"), "--system-prompt-snapshot", "off", "--dangerously-skip-permissions",
-		"-n", r.SessaoNome, "--append-system-prompt-file", filepath.Join(r.Dir, "prompt.md"), "--model", "opus", "--effort", "high"}
+		"--plugin-dir", filepath.Join(b.n.Casa, ".compasso", "dev", "plugin"), "-n", r.SessaoNome, "--append-system-prompt-file", filepath.Join(r.Dir, "prompt.md"), "--model", "opus", "--effort", "high"}
 	if r2.Agente != r.Agente || r2.Codigo != "O1" || r2.Dir != r.Dir || !slices.Equal(r2.Comando.Args, quer) {
 		t.Fatalf("reaberto: %+v", r2)
 	}

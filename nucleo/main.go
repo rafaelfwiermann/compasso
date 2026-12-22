@@ -147,11 +147,11 @@ func main() {
 	case "instalar":
 		wt := fs.String("wt", wtPadrao(), "settings.json do Windows Terminal")
 		semWT := fs.Bool("sem-wt", false, "não mexe no Windows Terminal")
-		semSkill := fs.Bool("sem-skill", false, "stable: não grava a skill triagem em ~/.claude/skills (o dev nunca grava)")
+		fs.Bool("sem-skill", false, "sem efeito: o instalar não grava mais skill")
 		atalho := fs.String("atalho", desktopPadrao(), "pasta do atalho 'Orquestrador' (abre o seletor de pasta; vazio: nenhum)")
 		comWindows := fs.Bool("iniciar-com-windows", false, "atalho do 'nucleo subir' na pasta Inicializar do Windows")
 		_ = fs.Parse(os.Args[2:])
-		saida(instalar(optsInstalar{Projeto: *projeto, Porta: *porta, Exe: exe, WT: *wt, SemWT: *semWT, SemSkill: *semSkill, Atalho: *atalho, ComWindows: *comWindows}))
+		saida(instalar(optsInstalar{Projeto: *projeto, Porta: *porta, Exe: exe, WT: *wt, SemWT: *semWT, Atalho: *atalho, ComWindows: *comWindows}))
 	case "medir":
 		for _, a := range os.Args[2:] {
 			pid, _ := strconv.Atoi(a)
@@ -235,9 +235,9 @@ func saida(msg string, err error) {
 const perfilWorker = `{"name": "worker", "guid": "{4e75636c-656f-4000-8000-776f726b6572}", "commandline": "powershell.exe -NoLogo", "closeOnExit": "always", "hidden": true}`
 
 type optsInstalar struct {
-	Projeto, Exe, WT, Atalho    string
-	Porta                       int
-	SemWT, SemSkill, ComWindows bool
+	Projeto, Exe, WT, Atalho string
+	Porta                    int
+	SemWT, ComWindows        bool
 }
 
 // entradaMCP: o servidor no .mcp.json. O Claude Code expande ${VAR:-} com o ambiente de quem abriu a sessão.
@@ -274,18 +274,6 @@ func instalar(o optsInstalar) (string, error) {
 	}
 	msgs = append(msgs, m)
 	// o clis.json não é gravado aqui: o servidor o cria no 1º uso, depois de migrar o do .nucleo
-	if canal == "stable" && !o.SemSkill {
-		sk := arqSkill()
-		if b, err := os.ReadFile(sk); err == nil && !nossaSkill(b) {
-			msgs = append(msgs, "skill não gravada: "+sk+" existe e não é do compasso (não sobrescrevo)")
-		} else if err := os.MkdirAll(filepath.Dir(sk), 0o755); err != nil {
-			return "", err
-		} else if err := os.WriteFile(sk, []byte(textoSkill()), 0o644); err != nil {
-			return "", err
-		} else {
-			msgs = append(msgs, "skill triagem em "+sk)
-		}
-	}
 	sufixo := strings.TrimPrefix(nomeServidor(), "compasso") // "" ou "-dev": um canal não sobrescreve o atalho do outro
 	if o.Atalho != "" {
 		lnk := filepath.Join(o.Atalho, "Orquestrador"+sufixo+".lnk")

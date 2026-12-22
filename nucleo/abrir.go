@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf16"
@@ -61,19 +63,9 @@ type config struct {
 // nome próprio: o .compasso do usuário também guarda restos do harness antigo
 func arqUltimo() string { return filepath.Join(dirUsuario(), "lancador.json") }
 
-// textoSkill: a skill de triagem como é instalada.
-func textoSkill() string { return strings.ReplaceAll(triagemMD, "{{MCP}}", nomeServidor()) }
-
-// textoOrq: o prompt do orquestrador. Sem a skill de triagem instalada com este mesmo texto (canal dev, -sem-skill, ou
-// outra skill no lugar), o texto dela vai junto.
+// textoOrq: o prompt do orquestrador. A skill de triagem não vai aqui: ele a carrega do plugin (gravarPlugin).
 func textoOrq(exe string) string {
-	s := orqMD
-	if b, err := os.ReadFile(arqSkill()); err != nil || string(b) != textoSkill() {
-		if partes := strings.SplitN(textoSkill(), "---", 3); len(partes) == 3 { // sem o frontmatter
-			s += "\n## Skill `triagem` (não instalada: o texto vai aqui)\n" + partes[2]
-		}
-	}
-	return strings.NewReplacer("{{NUCLEO}}", q(exe), "{{MCP}}", nomeServidor()).Replace(s)
+	return strings.NewReplacer("{{NUCLEO}}", q(exe), "{{MCP}}", nomeServidor()).Replace(orqMD)
 }
 
 // ---- servidor ----
@@ -161,20 +153,13 @@ func api(porta int, metodo, rota string, corpo, saida any) error {
 
 // ---- orquestrador ----
 
-// instalado: o .mcp.json do projeto tem a entrada deste canal e, no stable, a skill de triagem está em dia.
+// instalado: o .mcp.json do projeto tem a entrada deste canal.
 func instalado(p string, porta int) bool {
 	var cfg struct {
 		MCPServers map[string]struct {
 			URL     string            `json:"url"`
 			Headers map[string]string `json:"headers"`
 		} `json:"mcpServers"`
-	}
-	if canal == "stable" {
-		// skill de outro dono no lugar: o instalar não a sobrescreve, então não adianta repetir
-		b, err := os.ReadFile(arqSkill())
-		if err != nil || (nossaSkill(b) && string(b) != textoSkill()) {
-			return false
-		}
 	}
 	if lerJSON(filepath.Join(p, ".mcp.json"), &cfg) != nil {
 		return false
@@ -353,17 +338,60 @@ func duploClique(exe string, porta int) error {
 	return err
 }
 
-// ---- instalar: skill, atalho, MCP aprovado ----
+// ---- skill do orquestrador ----
 
-func arqSkill() string {
-	h, _ := os.UserHomeDir()
-	return filepath.Join(h, ".claude", "skills", "triagem", "SKILL.md")
+var muPlugin sync.Mutex // duas missões podem abrir ao mesmo tempo, e os arquivos são os mesmos
+
+// gravarPlugin grava a triagem como plugin na pasta de dados do canal e devolve a pasta, para o --plugin-dir: a skill
+// existe só na sessão do orquestrador, como <nomeMCP>:triagem, sem instalar nada em ~\.claude.
+func (n *Nucleo) gravarPlugin(projeto string) (string, error) {
+	muPlugin.Lock()
+	defer muPlugin.Unlock()
+	dir := filepath.Join(n.dados(n.Casa), "plugin")
+	if err := gravarJSON(filepath.Join(dir, ".claude-plugin", "plugin.json"), map[string]any{"name": n.nomeMCP()}); err != nil {
+		return "", err
+	}
+	sk := filepath.Join(dir, "skills", "triagem", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(sk), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(sk, []byte(strings.ReplaceAll(triagemMD, "{{MCP}}", n.nomeMCP())), 0o644); err != nil {
+		return "", err
+	}
+	if n.Canal == "stable" { // só o stable instalava; o dev continua sem tocar em ~\.claude
+		n.removerSkillAntiga(projeto)
+	}
+	return dir, nil
 }
 
-// marcaSkill: a triagem foi gravada pelo compasso. Sem ela, é de outro dono e não é sobrescrita.
+// arqSkill: onde as versões antigas instalavam a triagem.
+func arqSkill(casa string) string {
+	return filepath.Join(casa, ".claude", "skills", "triagem", "SKILL.md")
+}
+
+// marcaSkill: a triagem foi gravada pelo compasso. Sem ela, é de outro dono.
 const marcaSkill = "<!-- gravada pelo compasso -->"
 
-func nossaSkill(b []byte) bool { return bytes.Contains(b, []byte(marcaSkill)) }
+// shaSkillAntiga: a triagem como era instalada. Fixo, para continuar valendo quando o texto da skill mudar.
+const shaSkillAntiga = "c632cd18c6a77a13eeacae3b35e786291ffc82be08b996e161fd1336bea0fc22"
+
+// removerSkillAntiga apaga a triagem instalada por versões antigas, só se ninguém a mudou. Falhar não impede abrir.
+func (n *Nucleo) removerSkillAntiga(projeto string) {
+	arq := arqSkill(n.Casa)
+	b, err := os.ReadFile(arq)
+	if err != nil || !bytes.Contains(b, []byte(marcaSkill)) {
+		return
+	}
+	ev := map[string]any{"ev": "skill", "acao": "antiga_removida", "arquivo": arq}
+	if fmt.Sprintf("%x", sha256.Sum256(bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")))) != shaSkillAntiga {
+		ev["acao"], ev["aviso"] = "antiga_mantida", "a triagem instalada pelo compasso foi mudada: não apaguei"
+	} else if err := os.Remove(arq); err != nil {
+		ev["acao"], ev["erro"] = "antiga_mantida", err.Error()
+	} else {
+		_ = os.Remove(filepath.Dir(arq)) // só sai se ficou vazia
+	}
+	n.evento(projeto, ev)
+}
 
 // aprovarMCP: põe o servidor do canal em enabledMcpjsonServers do .claude\settings.local.json (sem a pergunta de aprovação).
 func aprovarMCP(p string) (string, error) {

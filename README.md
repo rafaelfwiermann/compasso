@@ -33,7 +33,7 @@ nucleo orquestrador     [-projeto .] [-missao <nome|M<n>>] [-do-zero] [-porta N]
 nucleo app              [-projeto .] [-missao <nome|M<n>>] [-do-zero] [-porta N] [-app <pasta do app>]
 nucleo subir            [-porta N]   sobe o servidor em segundo plano
 nucleo serve            [-porta N]
-nucleo instalar         [-projeto .] [-porta N] [-wt <arq> | -sem-wt] [-sem-skill] [-atalho <pasta>|""] [-iniciar-com-windows]
+nucleo instalar         [-projeto .] [-porta N] [-wt <arq> | -sem-wt] [-atalho <pasta>|""] [-iniciar-com-windows]
 nucleo log              [-projeto .] [-task <id>] [-erros] [-n 50]
 ```
 

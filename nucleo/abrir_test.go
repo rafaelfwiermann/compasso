@@ -25,7 +25,7 @@ func init() {
 // perfilFalso: pasta de usuário e do Windows em temporários. Nada do perfil real é lido nem escrito.
 func perfilFalso(t *testing.T) (home, projeto, wt string) {
 	t.Helper()
-	home = t.TempDir()
+	home = filepath.Join(t.TempDir(), "João da Silva")
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("HOME", home)
 	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
@@ -176,41 +176,14 @@ func TestWTPadrao(t *testing.T) {
 	}
 }
 
-func TestSkillTriagemEPrompt(t *testing.T) {
-	_, projeto, _ := perfilFalso(t)
-	noCanal(t, "stable")
-	if !strings.Contains(textoOrq(`C:\x\nucleo.exe`), "# Triagem:") {
-		t.Fatal("sem a skill instalada, o texto dela vai no prompt")
-	}
-	instala := func() string {
-		msg, err := instalar(optsInstalar{Projeto: projeto, Porta: 7777, SemWT: true})
-		if err != nil {
-			t.Fatal(msg, err)
+func TestPromptSemSkill(t *testing.T) {
+	for c, mcp := range map[string]string{"stable": "compasso", "dev": "compasso-dev"} {
+		noCanal(t, c)
+		p := textoOrq(`C:\x\nucleo.exe`)
+		if strings.Contains(p, "# Triagem:") || strings.Contains(p, "{{") || !strings.Contains(p, "`"+mcp+":triagem`") ||
+			!strings.Contains(p, "mcp__"+mcp+"__c-*") || !strings.Contains(p, `C:\x\nucleo.exe' subir`) {
+			t.Fatal("prompt do "+c+":", p)
 		}
-		return msg
-	}
-	instala()
-	sk := lerArq(t, arqSkill())
-	if !strings.HasPrefix(sk, "---") || !strings.Contains(sk, "MCP `compasso`") || strings.Contains(sk, "{{") || !instalado(projeto, 7777) {
-		t.Fatal("skill do stable:", sk)
-	}
-	p := textoOrq(`C:\x\nucleo.exe`)
-	if strings.Contains(p, "# Triagem:") || strings.Contains(p, "{{") || !strings.Contains(p, "mcp__compasso__c-*") || !strings.Contains(p, `C:\x\nucleo.exe' subir`) {
-		t.Fatal("prompt do stable:", p)
-	}
-	escreverArq(t, arqSkill(), sk+"velha")
-	if instalado(projeto, 7777) {
-		t.Fatal("skill nossa desatualizada pede instalar de novo")
-	}
-	escreverArq(t, arqSkill(), "---\nname: triagem\n---\nde outro dono")
-	if msg := instala(); !strings.Contains(msg, "não sobrescrevo") || !strings.Contains(lerArq(t, arqSkill()), "de outro dono") || !instalado(projeto, 7777) {
-		t.Fatal("skill de outro dono:", msg)
-	}
-
-	noCanal(t, "dev")
-	dev := textoOrq(`C:\x\nucleo.exe`)
-	if !strings.Contains(dev, "mcp__compasso-dev__c-*") || !strings.Contains(dev, "# Triagem:") || strings.Contains(dev, "{{") {
-		t.Fatal("prompt do dev:", dev)
 	}
 	// o fluxo antigo saiu dos textos
 	for nome, texto := range map[string]string{"orquestrador.md": orqMD, "SKILL.md": triagemMD, "modelo-task.md": modeloTask} {
@@ -219,6 +192,53 @@ func TestSkillTriagemEPrompt(t *testing.T) {
 				t.Errorf("%s ainda cita %q", nome, velho)
 			}
 		}
+	}
+}
+
+// A triagem que versões antigas instalavam em ~\.claude\skills: igual sai, mudada fica com aviso, ausente não nasce.
+func TestSkillAntiga(t *testing.T) {
+	antiga := strings.ReplaceAll(triagemMD, "{{MCP}}", "compasso")
+	for _, c := range []struct {
+		nome, canal, antes string // antes "" = sem o arquivo
+		fica               bool
+		log                string
+	}{
+		{"igual", "stable", antiga, false, "antiga_removida"},
+		{"igual com CRLF", "stable", strings.ReplaceAll(antiga, "\n", "\r\n"), false, "antiga_removida"},
+		{"mudada", "stable", antiga + "minha linha\n", true, "antiga_mantida"},
+		{"de outro dono", "stable", "---\nname: triagem\n---\nminha", true, ""},
+		{"ausente", "stable", "", false, ""},
+		{"o dev não toca", "dev", antiga, true, ""},
+	} {
+		t.Run(c.nome, func(t *testing.T) {
+			home, projeto, _ := perfilFalso(t)
+			n := NovoNucleo()
+			n.Canal, n.Casa = c.canal, home
+			arq := arqSkill(home)
+			if c.antes != "" {
+				escreverArq(t, arq, c.antes)
+			}
+			if _, err := n.gravarPlugin(projeto); err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(arq)
+			if (err == nil) != c.fica || (c.fica && string(b) != c.antes) {
+				t.Fatalf("arquivo: existe=%v %q", err == nil, b)
+			}
+			if c.antes == "" {
+				if _, err := os.Stat(filepath.Join(home, ".claude")); err == nil {
+					t.Fatal("sem a skill antiga, nada é criado em ~\\.claude")
+				}
+			}
+			ls, _ := filepath.Glob(filepath.Join(projeto, ".compasso", "eventos-*.jsonl"))
+			log := ""
+			for _, l := range ls {
+				log += lerArq(t, l)
+			}
+			if (c.log == "" && strings.Contains(log, `"skill"`)) || !strings.Contains(log, c.log) {
+				t.Fatal("log:", log)
+			}
+		})
 	}
 }
 
@@ -312,6 +332,14 @@ func TestOrquestradorPontaAPonta(t *testing.T) {
 		depois("-n") != "orq-meu-proj-dev-M1-O1" || depois("--append-system-prompt-file") != filepath.Join(dir, "prompt.md") ||
 		!strings.HasPrefix(args[len(args)-1], "Voce e o O1 da missao M1. Chame c-status") {
 		t.Fatalf("o claude recebeu: %q", args)
+	}
+	// o caminho do plugin, com espaço e acento, atravessa o abrir.ps1 inteiro e aponta para a skill gravada
+	plugin := filepath.Join(home, ".compasso", "dev", "plugin")
+	if depois("--plugin-dir") != plugin || !strings.Contains(lerArq(t, filepath.Join(plugin, ".claude-plugin", "plugin.json")), `"compasso-dev"`) {
+		t.Fatalf("--plugin-dir: %q", args)
+	}
+	if sk := lerArq(t, filepath.Join(plugin, "skills", "triagem", "SKILL.md")); !strings.HasPrefix(sk, "---") || !strings.Contains(sk, "MCP `compasso-dev`") || strings.Contains(sk, "{{") {
+		t.Fatal("skill do plugin:", sk)
 	}
 	if md := lerArq(t, filepath.Join(dir, "prompt.md")); !strings.Contains(md, "mcp__compasso-dev__c-*") || !strings.Contains(md, "Fechar caixa") {
 		t.Fatal("prompt.md:", md)

@@ -901,7 +901,28 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 			hooks["SessionStart"] = append(hooks["SessionStart"].([]any), um(espera)...)
 		}
 	}
-	return map[string]any{"hooks": hooks}
+	s := map[string]any{"hooks": hooks}
+	if a.Papel != "orquestrador" {
+		enxugar(s)
+	}
+	return s
+}
+
+// enxugar: o que o ajudante não usa e pesa na abertura. Vai junto dos hooks: um segundo --settings apagaria o primeiro.
+func enxugar(s map[string]any) {
+	s["autoMemoryEnabled"] = false
+	s["enableArtifact"] = false
+	s["disableClaudeAiConnectors"] = true
+	s["disableWorkflows"] = true
+	s["permissions"] = map[string]any{"deny": []string{"ScheduleWakeup", "ReportFindings", "ListAgents"}}
+	fora := map[string]string{}
+	for _, nome := range strings.Fields("update-config keybindings-help fewer-permission-prompts claude-approvals loop schedule eval-builder plugin-authoring init") {
+		fora[nome] = "off"
+	}
+	for _, nome := range strings.Fields("android-widget-builder iphone-widget-builder built-in-browser chrome-browser computer-use deep-research google-workspace skill-creator") {
+		fora["anthropic-skills:"+nome] = "off"
+	}
+	s["skillOverrides"] = fora
 }
 
 // ---------- avisos e eventos ----------
@@ -1159,6 +1180,10 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err != nil {
 		return r, err
 	}
+	plugin, err := n.gravarPlugin(e.Caminho)
+	if err != nil {
+		return r, fmt.Errorf("skill do orquestrador: %w", err)
+	}
 	exe := "claude"
 	if partes, err := partir(moldes["claude"]); err == nil {
 		exe = partes[0]
@@ -1222,7 +1247,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if n.config().BypassOrquestrador { // os ajudantes são sempre em bypass (molde do clis.json)
 		args = append(args, "--dangerously-skip-permissions")
 	}
-	args = append(args, "-n", a.SessaoNome, "--append-system-prompt-file", md)
+	args = append(args, "--plugin-dir", plugin, "-n", a.SessaoNome, "--append-system-prompt-file", md)
 	if p.Modelo != "" {
 		args = append(args, "--model", p.Modelo)
 	}
