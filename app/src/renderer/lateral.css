@@ -80,8 +80,8 @@
   place-items: center;
   width: 12px;
   height: 12px;
-  background: var(--aviso);
-  color: var(--fundo);
+  background: var(--borda-media);
+  color: var(--texto);
   font: 700 10px/12px var(--fonte-tela);
   border-radius: 6px;
 }
@@ -89,6 +89,7 @@
 .selo.falhou {
   border-radius: 2px;
   background: var(--erro);
+  color: var(--fundo);
 }
 
 .ramo {
@@ -139,6 +140,12 @@
   color: var(--texto);
 }
 
+.codigo:has(.agulha) {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-4);
+}
+
 /* encerrado: uma linha, porque são muitos */
 .agente.fim {
   grid-template-columns: 14px auto minmax(0, 1fr) auto;
@@ -153,21 +160,21 @@
   grid-area: 1 / 4;
 }
 
+/* fala baixo, só o ícone é amarelo: o lugar forte é o terminal de quem chama ou, fora da vista, a barra */
 .precisam {
   padding-bottom: 8px;
 }
 
 .precisam .rotulo {
   padding: 6px 10px;
-  color: var(--aviso);
 }
 
 .precisam .agente {
   width: calc(100% - 16px);
   margin: 0 8px;
   padding: 6px 8px 7px 6px;
-  border: 1px solid var(--aviso-borda);
-  background: var(--aviso-fundo);
+  border: 1px solid var(--borda-media);
+  background: var(--superficie);
 }
 
 .precisam .agente + .agente {
@@ -175,11 +182,15 @@
 }
 
 .precisam .agente:is(:hover, [aria-current]) {
-  background: var(--aviso-fundo-alto);
+  background: var(--superficie-alta);
+}
+
+.precisam .agente[aria-current]:hover {
+  background: var(--escolhido-sobre);
 }
 
 .precisam .agente:active {
-  background: var(--aviso-borda);
+  background: var(--escolhido-apertado);
 }
 
 .precisam .agente :is(.nome, .tempo) {
@@ -190,7 +201,7 @@
   display: -webkit-box;
   margin-top: 3px;
   overflow: hidden;
-  color: var(--aviso-texto);
+  color: var(--texto-suave);
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 5;
@@ -248,7 +259,7 @@
   width: 48px;
 }
 
-.recolhida :is(.rotulo, .nome, .tempo, .pergunta, .quantos, .encerrados, .agente.fim) {
+.recolhida :is(.rotulo, .nome, .tempo, .codigo .agulha, .pergunta, .quantos, .encerrados, .agente.fim) {
   display: none;
 }
 

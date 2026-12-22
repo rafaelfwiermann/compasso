@@ -91,10 +91,13 @@ botaoConfig.onclick = () => config.abrir();
 
 // "Precisa de você" na barra: quantos esperam e a pergunta do próximo, que é para onde o clique vai.
 const chamada = document.getElementById('chamada')!;
-const aSeguir = () => proximoQuePrecisa(ultimo?.missoes ?? [], ativoId);
+// com outra tela na frente o dono não está em terminal nenhum: a fila começa do primeiro
+const aSeguir = () => proximoQuePrecisa(ultimo?.missoes ?? [], salvo.frente || config.avista() ? '' : ativoId);
+const bussola = Bussola.criar(document.getElementById('marca')!, chamada, document.getElementById('paineis')!);
 function desenharChamada() {
   const p = aSeguir();
   chamada.hidden = !p;
+  bussola.apontar(p && !config.avista() ? paineis.quadro(p.primeiro.id) : null); // as Configurações cobrem os terminais
   if (!p) return;
   const onde = p.missao.codigo === paineis.aVista() ? '' : ` em ${p.missao.nome}`;
   const pergunta = p.a.pergunta || nomeAgente(p.a);
@@ -137,6 +140,7 @@ function aplicarAparencia() {
   pintarJanela();
 }
 const config = Configuracoes.criar(avista => {
+  desenharChamada();
   (alternarLateral as HTMLButtonElement).disabled = avista; // a lateral está coberta
   if (avista) return projeto.removeAttribute('aria-current');
   projeto.setAttribute('aria-current', 'page');
@@ -184,6 +188,7 @@ function mostrar(frente: Frente) {
   telaMapa.hidden = frente !== 'mapa';
   document.getElementById('paineis')!.hidden = !!frente;
   botaoMapa.setAttribute('aria-pressed', String(frente === 'mapa'));
+  desenharChamada();
   salvar();
   if (frente) return focarFrente();
   if (config.avista()) return;
@@ -340,7 +345,7 @@ function aplicarEstado() {
   for (const m of ultimo?.missoes ?? [])
     for (const a of m.agentes) {
       if (a.fechado) remover(a.id);
-      else paineis.agente(a, m.codigo, m.nome);
+      else paineis.agente(comPergunta(m, a), m.codigo, m.nome);
     }
 }
 ponte.aoEstado(e => {

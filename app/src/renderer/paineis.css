@@ -35,7 +35,7 @@
 }
 
 .quadro[data-situacao='precisa']::after {
-  border: 2px solid var(--aviso);
+  border: 3px solid var(--aviso);
 }
 
 .quadro.ativo[data-situacao='precisa']::after {
@@ -57,9 +57,24 @@
   color: var(--texto);
 }
 
+/* quem chama: o lugar forte da tela. As cores de dentro viram a do fundo da página, inclusive a do foco */
 .quadro[data-situacao='precisa'] .quadro-cabeca {
-  background: var(--aviso-fundo);
+  --texto: var(--fundo);
+  --texto-suave: var(--fundo);
+  --texto-fraco: var(--fundo);
+  --ajudante: var(--fundo);
+  --destaque: var(--fundo);
+  --marca-agulha: var(--aviso-apertado);
+  --orquestrador-fundo: var(--aviso-sobre);
+  --sobre: var(--aviso-sobre);
+  --apertado: var(--aviso-apertado);
+  background: var(--aviso);
+  box-shadow: none;
   color: var(--texto);
+}
+
+.quadro[data-situacao='precisa'] .quadro-cabeca .icone.sit-precisa {
+  color: var(--fundo);
 }
 
 .quadro[data-situacao='falhou'] .quadro-cabeca {
@@ -96,10 +111,17 @@
 
 .etiqueta.papel {
   height: 18px;
-  padding: 0 6px 0 5px;
+  padding: 0 var(--esp-6);
   border-radius: var(--raio);
   background: color-mix(in srgb, var(--texto) 9%, transparent);
   color: var(--ajudante);
+}
+
+/* só quem comanda tem a agulha */
+.etiqueta.papel:has(.agulha:not([hidden])) {
+  padding: 0 var(--esp-8) 0 var(--esp-4);
+  background: var(--orquestrador-fundo);
+  color: var(--texto);
 }
 
 .etiqueta.papel b {
@@ -118,8 +140,8 @@
   height: 18px;
   padding: 0 6px;
   border-radius: var(--raio);
-  background: var(--aviso);
-  color: var(--fundo);
+  background: var(--fundo);
+  color: var(--aviso);
 }
 
 .quadro:is(.ativo, [data-situacao='precisa'], [data-situacao='falhou']) :is(.tempo, .modelo) {
