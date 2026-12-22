@@ -335,8 +335,8 @@ Os processos e as conexões:
 - Sem `CREATE_BREAKAWAY_FROM_JOB` no modo app. O `subir` do WT continua com ele.
 
 **Onde a skill `planejar` entra** (substituiu a `triagem`; decisão 9):
-- O `orquestrador.md` decide pela entrada: pedido pequeno e claro é delegado direto; o grande, com partes em aberto ou com tasks que dependem entre si, passa pela skill antes de `c-prepare-task`.
-- No fluxo: pedido → `planejar` (entender, perguntar numa lista, etapas, `c-plan`) → `c-prepare-task` × N → `c-delegate` × N na mesma rodada → avisos → `c-result` → `c-step` → `c-close`.
+- O `orquestrador.md` decide pela entrada: cada pedido é confirmado no código; o já atendido ou fora do escopo não vira task; o pequeno e claro é delegado direto; o de várias tasks independentes é dividido por arquivo e delegado em paralelo, sem plano; o grande, com partes em aberto ou com tasks que dependem entre si, passa pela skill antes de `c-prepare-task`.
+- No fluxo: pedido → `planejar` (entender, perguntar numa lista, etapas, `c-plan`) → tabela das tasks ao dono → `c-prepare-task` × N → `c-delegate` × N na mesma rodada → avisos → `c-result` → `c-step` → `c-close`.
 - O exe embute o `SKILL.md` e, a cada abertura do orquestrador, grava o plugin em `~\.compasso\[dev\]plugin` e o passa por `--plugin-dir`: a skill existe só naquela sessão (`<servidor MCP>:planejar`) e nada é instalado em `~\.claude`.
 
 ---

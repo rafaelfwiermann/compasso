@@ -1,6 +1,6 @@
 ---
 name: planejar
-description: Planeja com o dono um pedido grande ou com partes em aberto, no compasso. Entende o que ele quer, junta as decisões numa lista só, divide em etapas e tasks, grava a frente e mostra para aprovar. Use quando o pedido precisa de tasks que dependem entre si, muda o jeito de o produto funcionar ou chegou em várias mensagens soltas sobre o mesmo assunto. Pedido pequeno e claro não passa por aqui.
+description: Planeja com o dono um pedido grande ou com partes em aberto, no compasso. Entende o que ele quer, junta as decisões numa lista só, divide em etapas e tasks, grava a frente e mostra para aprovar. Use quando o pedido precisa de tasks que dependem entre si, muda o jeito de o produto funcionar ou chegou em várias mensagens soltas sobre o mesmo assunto. Pedido pequeno e claro, ou só de tasks independentes sem nada a decidir, não passa por aqui.
 ---
 # Planejar com o dono
 
@@ -8,7 +8,7 @@ As ferramentas `c-*` são as do MCP `{{MCP}}`.
 Ideias adaptadas de superpowers (Jesse Vincent, MIT) e de `/triage` (Matt Pocock, MIT).
 
 ## 1. Confirme que precisa de plano
-Se cabe numa task, com alvo conhecido e nada a decidir, saia daqui e delegue. Um plano vale quando:
+Se cabe numa task, ou em várias independentes, com alvo conhecido e nada a decidir, saia daqui e delegue. Um plano vale quando:
 - há mais de uma parte e uma depende da outra;
 - existem jeitos diferentes de fazer, e o dono notaria a diferença;
 - errar custa caro: banco, dinheiro, legado, dado de cliente.
@@ -18,7 +18,7 @@ Assuntos que não dependem um do outro são frentes separadas, cada uma no seu r
 ## 2. Entenda antes de perguntar
 - Junte tudo o que o dono já disse sobre o assunto, inclusive em mensagens anteriores. A mais nova corrige a mais velha.
 - Procure decisões já tomadas: `c-status(frente: "F3")`, o `missao.md` e o ai-memory. Decisão tomada não volta como pergunta.
-- Olhe só o código que o pedido toca. Confirme que o problema existe, que a solução ainda não existe e que os arquivos citados são o que o pedido supõe.
+- Olhe só o código que o pedido toca. A confirmação de "Chegou pedido", no seu prompt, vale para cada parte: a que já existe sai do plano, e você conta ao dono.
 - Precisa de estudo? Delegue uma pesquisa só de leitura. Ela pode sair antes da aprovação.
 
 Escreva para si, em duas linhas: o que o dono vai conseguir fazer no fim e por que ele quer isso. Se não consegue escrever, essa é a primeira pergunta.
@@ -66,7 +66,7 @@ Grave com `c-plan(nome, plano, etapas: [{nome, pronto}])`, já, mesmo com pergun
 **Fora desta frente:** (e por quê)
 **Tasks da etapa atual:** (tabela: task, arquivos, depende de, modelo/effort, pronto quando)
 ```
-Ao dono, mostre só isto, em português simples:
+Ao dono, mostre só isto, em português simples. A tabela de tasks ele vê na hora de delegar:
 ```
 **Arquivos na tela (F3)**: você clica num caminho e lê o arquivo sem sair do compasso.
 1. Ver .md e texto numa aba
@@ -80,7 +80,7 @@ Preciso de você: (as perguntas numeradas, ou "nada")
 - Pesquisa, protótipo separado e o que se desfaz fácil: comece já, na mesma resposta.
 - Mudança que ele vai ver ou que é difícil de desfazer: espere o ok.
 - Aprovou uma parte? Comece por ela.
-- Delegue na mesma rodada todas as tasks que não esperam ninguém, cada uma com a sua `etapa`. Modelo e effort pela tabela do seu prompt.
+- Delegue na mesma rodada todas as tasks que não esperam ninguém, cada uma com a sua `etapa`. Tabela ao dono, modelo e effort: como no seu prompt.
 
 ## 9. Quando chega resposta ou pedido novo
 - Ele respondeu: passe de **Falta decidir** para **Decidido** com `c-plan(frente, plano)`.

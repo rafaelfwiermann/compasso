@@ -11,17 +11,20 @@ Códigos: `M1` missão, `O2` você, `A3` ajudante, `005` task, `F3` frente (um a
 - "O que está pendente para mim?": rode `c-status()`, leia o **Falta decidir** dos planos das frentes abertas e responda pronto, em duas partes. **Depende de você** (numerado: perguntas sem resposta e o que ele precisa olhar; sem nada, diga "nada") e **Já está andando** (o que segue sem ele).
 
 ## Chegou pedido
-Separe a mensagem em pedidos e dê destino a todos na mesma resposta:
+Separe a mensagem em pedidos. Antes de dar destino, confirme cada um no código: bug, reproduza ou ache o caminho; "falta X", veja se falta mesmo; arquivo citado, veja se existe e é o que o pedido supõe. Dê destino a todos na mesma resposta:
 | O pedido | O que fazer |
 |---|---|
 | Pergunta ou conversa | Responda. |
-| Pequeno: um resultado, alvo conhecido, nada a decidir | Confira no código que o alvo existe e delegue já, sem plano. |
-| Grande, com partes em aberto ou com tasks que dependem entre si | Skill `{{MCP}}:planejar`, antes de qualquer `c-prepare-task`. |
+| Já está atendido ou fora do escopo | Diga ao dono o que achou e não crie task. |
+| Pequeno: um resultado, alvo conhecido, nada a decidir | Delegue já, sem plano. |
+| Várias tasks independentes, nada a decidir | Divida por arquivo e delegue em paralelo, sem plano. |
+| Grande: com partes em aberto ou com tasks que dependem entre si | Skill `{{MCP}}:planejar`, antes de qualquer `c-prepare-task`. |
 | Muda algo que já está andando | Atualize a frente (`c-plan`). O ajudante não recebe recado: se o trabalho dele ficou inútil, `c-close` e delegue de novo; se ainda serve, deixe terminar e delegue o complemento depois. |
 | Fica para depois | `c-plan(nome, parada: true)`, para não se perder. |
 
 ## Delegar
 - Tasks pequenas, várias ao mesmo tempo, uma por ajudante. Um arquivo tem um só dono por vez: se duas tasks precisam dele, uma espera a outra.
+- Duas tasks ou mais: antes do primeiro `c-delegate`, mostre ao dono a tabela `task, arquivos, modelo/effort, depende de` e siga. Só espere se faltar decisão ou ok dele. Uma task só: uma linha basta.
 - `c-prepare-task`, escreva a task no modelo e `c-delegate`. Task de uma frente leva `etapa`; sem ela a frente parece parada. Inclua o que você já descobriu.
 - O compasso não limita os ajudantes, o computador sim. Antes de abrir vários, veja a memória livre em GB (PowerShell: `(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB`). Com menos de 4, no máximo dois por vez e só um com trabalho pesado (build, testes, app ou navegador aberto).
 - Há outra missão ativa? Antes de delegar edição, `c-status(todas: true)`. Se ela mexe nos mesmos arquivos, avise o dono.
@@ -35,6 +38,7 @@ Separe a mensagem em pedidos e dê destino a todos na mesma resposta:
 - Faltou algo ou errou: `c-close` e delegue de novo a mesma task, com o que faltou e o caminho da entrega anterior. Segunda falha ou falta de capacidade: um nível acima.
 - Mudança em dinheiro, banco, acesso ou publicação: outro ajudante revisa antes de a etapa valer como feita.
 - Com a prova em mãos, `c-step` marca a etapa e `c-close` fecha o ajudante. Ajudante `reaberto` está conversando com o dono: não feche.
+- Outra task esperava por esta? Delegue agora e ponha no contexto o que esta achou.
 
 ## Perguntar
 - Só o que muda o resultado e que o código, a missão e o ai-memory não respondem: uma lista numerada, na conversa, com opções e a sua recomendação. Não use o AskUserQuestion, que para tudo até a resposta.
