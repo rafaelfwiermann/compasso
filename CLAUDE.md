@@ -1,0 +1,57 @@
+# compasso: regras do código
+
+App para Windows que orquestra sessões do Claude Code: servidor em Go (`nucleo\`) e tela em Electron (`app\`).
+Vai crescer e receber manutenção por anos. O dono não programa em Go nem em Electron: quem vier depois só tem o código.
+
+Antes de mexer: `README.md` (comandos e pastas), `app\README.md` (o papel de cada arquivo da tela), `docs\arquitetura-v2.md` (o desenho).
+
+## Princípios
+1. **Causa, não contorno.** Conserte onde nasce, uma vez. Não deu agora: comentário `shortcut: <limite>, <quando trocar>`.
+2. **Procure antes de criar.** Função, peça ou padrão que já existe é usado. Mesma regra em dois lugares vira uma.
+3. **O menor código que resolve inteiro**, com chamadores, testes e textos. Sem opção ou camada "para depois".
+4. **Não misture.** Mudança de comportamento e arrumação de código vão em PRs separados.
+5. **Código morto sai.** O git guarda.
+
+## Onde cada coisa mora
+| Assunto | Lugar |
+|---|---|
+| Regra e estado do trabalho (missões, tasks, frentes) | servidor; a tela só mostra |
+| SQL | `nucleo\registro*.go`; o resto chama funções |
+| Regra que dá para testar sem banco, rede ou tela | função pura, separada de quem lê e grava |
+| Mensagens entre tela e lado principal | `app\src\comum\ipc.ts`, com tipo e validação |
+| Botão, cartão, menu, janela | `pecas.ts` e `pecas.css` |
+| Cor | variáveis de `tema.css`, nas três paletas |
+
+- Um arquivo, um assunto. Assunto novo é arquivo novo, com um comentário no alto dizendo o que ele faz.
+- Arquivo com até 600 linhas no app e 800 no servidor; os testes automáticos cobram. Os que já passavam têm um teto próprio, que só pode **baixar**.
+- Função que não cabe na tela (cerca de 60 linhas) costuma ser duas.
+- Nomes em português, no vocabulário do projeto: missão, frente, etapa, task, orquestrador, ajudante, avulso, entrega. Não invente sinônimo.
+- Comentário diz o porquê, não o que a linha já mostra.
+
+## O que nunca pode quebrar
+- **Banco:** `esquema*.sql` publicado não se edita. Mudança é migração nova, testada numa cópia, que preserva os dados.
+- **Versão antiga aberta:** a tela recarrega antes do lado principal e do servidor. Campo novo é opcional no tipo, lido com padrão, e tem teste sem ele.
+- **Entrada de fora** (tela, agente, arquivo, rede) é validada onde chega. Na tela, texto entra por `textContent`.
+- **Erro aparece.** Não engula: quem lê precisa saber o que houve e o que fazer, em português simples.
+- **Segredo** não vai para código, log, teste, linha de comando nem captura.
+- **Processos:** quem abre fecha. Encerre pelo PID que você abriu, nunca pelo nome.
+- **Windows:** caminhos com espaço e acento funcionam; arquivo importante é gravado inteiro num temporário e depois renomeado.
+- **Dependência nova** só com motivo escrito no PR: o que ela faz, licença e por que não dá sem ela.
+
+## Testes
+- Lógica nova traz teste; conserto traz o teste que falhava antes.
+- Sem depender do relógio, da ordem ou de máquina livre: use relógio falso e sinais, não esperas.
+- Portas, pastas e bancos sempre temporários. Nunca as portas 7777 e 7778, nem `~\.compasso`.
+- Mexeu na tela: olhe a captura, use só com teclado, confira as três paletas.
+
+Antes de entregar, tudo tem de passar:
+```powershell
+cd nucleo; gofmt -l .; go vet ./...; go test ./...
+cd ..\app; npm run build; npm test
+```
+
+## Entrega
+- Um assunto por PR, com o que muda para quem usa, como foi conferido e o que não foi.
+- Mudou comportamento, comando ou pasta: o README muda no mesmo PR.
+- Commit, push e PR são do orquestrador; ajudante não escreve no git.
+- Descobriu problema fora da sua task: relate, não conserte junto.
