@@ -36,15 +36,18 @@ nucleo orquestrador     [-projeto .] [-missao <nome|M<n>>] [-do-zero] [-porta N]
 nucleo app              [-projeto .] [-missao <nome|M<n>>] [-do-zero] [-porta N] [-app <pasta do app>]
 nucleo subir            [-porta N]   sobe o servidor em segundo plano
 nucleo serve            [-porta N]
-nucleo instalar         [-projeto .] [-porta N] [-wt <arq> | -sem-wt] [-atalho <pasta>|""] [-iniciar-com-windows]
+nucleo instalar         [-projeto .] [-porta N] [-wt <arq> | -sem-wt] [-atalho <pasta>|""] [-atalho-app] [-iniciar-com-windows]
 nucleo log              [-projeto .] [-task <id>] [-erros] [-n 50]
 ```
 
 `hook`, `aguardar` e `medir` são de uso interno.
 
 `nucleo app` abre o app, com o orquestrador à esquerda e até seis ajudantes à vista à direita. Fechar o app encerra tudo.
-O app é procurado em `..\app`, a partir da pasta do `nucleo.exe` (por isso o dev vai para `nucleo\bin\`); em outro lugar, use `-app`.
+O app é achado sozinho a partir da pasta do `nucleo.exe` (`..\app`, `..\..\app` ou `app`; no repositório, `nucleo\bin\` serve); em outro lugar, use `-app`.
 Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e a saída vai para `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
+
+Atalho do app na Área de Trabalho (também no OneDrive), abrindo este projeto: `nucleo\bin\nucleo.exe instalar -projeto . -atalho-app`.
+Sai **Compasso dev** (stable: **Compasso**). Sem `-atalho-app`, o `instalar` cria o **Orquestrador**, do modo terminal.
 
 ## Missões
 

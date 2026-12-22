@@ -23,8 +23,19 @@ type pedidoApp struct {
 	DoZero          bool
 }
 
-// dirApp: o app\ ao lado da pasta do exe (no repo, nucleo\ e app\).
-func dirApp(exe string) string { return filepath.Join(filepath.Dir(exe), "..", "app") }
+// dirApp acha o app\ a partir da pasta do exe: ao lado dela (nucleo\ e app\, como no stable), dois níveis acima
+// (nucleo\bin\, o dev) ou dentro dela.
+func dirApp(exe string) (string, error) {
+	var vistas []string
+	for _, rel := range []string{`..\app`, `..\..\app`, `app`} {
+		d := filepath.Join(filepath.Dir(exe), rel)
+		if _, err := os.Stat(filepath.Join(d, "package.json")); err == nil {
+			return d, nil
+		}
+		vistas = append(vistas, d)
+	}
+	return "", fmt.Errorf("não achei o app (a pasta com o package.json). Procurei em: %s. Deixe o nucleo.exe em nucleo\\bin do repositório, ou abra com nucleo app -app <pasta do app>", strings.Join(vistas, "; "))
+}
 
 // comandoApp confere as pastas e monta a linha do Electron.
 func comandoApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
@@ -34,6 +45,11 @@ func comandoApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
 	}
 	if st, err := os.Stat(pasta); err != nil || !st.IsDir() {
 		return nil, fmt.Errorf("pasta do projeto não existe: %s", pasta)
+	}
+	if p.App == "" {
+		if p.App, err = dirApp(exe); err != nil {
+			return nil, err
+		}
 	}
 	app, err := filepath.Abs(p.App)
 	if err != nil {

@@ -8,7 +8,7 @@
 //	nucleo serve               [-porta N]
 //	nucleo app                 [-projeto .] [-missao <nome ou M<n>>] [-do-zero] [-porta N] [-app <pasta>]  o app Electron
 //	                           (por atalho: sem janela de console, saída em app.log e erro numa caixa de mensagem)
-//	nucleo instalar            [-projeto .] [-porta N] [-wt <settings.json> | -sem-wt] [-sem-skill] [-atalho <pasta> | -atalho ""] [-iniciar-com-windows]
+//	nucleo instalar            [-projeto .] [-porta N] [-wt <settings.json> | -sem-wt] [-sem-skill] [-atalho <pasta> | -atalho ""] [-atalho-app] [-iniciar-com-windows]
 //	nucleo log                 [-projeto .] [-task <id>] [-erros] [-n 50]  últimas linhas dos eventos do projeto
 //	nucleo hook <url>          (hook SessionStart) repassa o JSON do stdin ao servidor
 //	nucleo aguardar <url>      (hook Stop) espera um aviso; com aviso, escreve no stderr e sai com 2
@@ -30,6 +30,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -128,7 +129,7 @@ func main() {
 		}
 		missao := fs.String("missao", "", "M<n>, o nome de uma missão ou um nome novo (sem ela, a última usada)")
 		doZero := opcaoDoZero(fs)
-		dir := fs.String("app", dirApp(exe), "pasta do app Electron")
+		dir := fs.String("app", "", "pasta do app Electron (vazio: procura perto do nucleo.exe)")
 		err := fs.Parse(os.Args[2:])
 		if err == nil {
 			err = abrirApp(exe, *porta, pedidoApp{Projeto: *projeto, Missao: *missao, App: *dir, DoZero: *doZero})
@@ -149,9 +150,10 @@ func main() {
 		semWT := fs.Bool("sem-wt", false, "não mexe no Windows Terminal")
 		fs.Bool("sem-skill", false, "sem efeito: o instalar não grava mais skill")
 		atalho := fs.String("atalho", desktopPadrao(), "pasta do atalho 'Orquestrador' (abre o seletor de pasta; vazio: nenhum)")
+		atalhoApp := fs.Bool("atalho-app", false, "o atalho abre o app neste projeto, em vez do modo terminal; não mexe no Windows Terminal")
 		comWindows := fs.Bool("iniciar-com-windows", false, "atalho do 'nucleo subir' na pasta Inicializar do Windows")
 		_ = fs.Parse(os.Args[2:])
-		saida(instalar(optsInstalar{Projeto: *projeto, Porta: *porta, Exe: exe, WT: *wt, SemWT: *semWT, Atalho: *atalho, ComWindows: *comWindows}))
+		saida(instalar(optsInstalar{Projeto: *projeto, Porta: *porta, Exe: exe, WT: *wt, SemWT: *semWT, Atalho: *atalho, AtalhoApp: *atalhoApp, ComWindows: *comWindows}))
 	case "medir":
 		for _, a := range os.Args[2:] {
 			pid, _ := strconv.Atoi(a)
@@ -238,6 +240,7 @@ type optsInstalar struct {
 	Projeto, Exe, WT, Atalho string
 	Porta                    int
 	SemWT, ComWindows        bool
+	AtalhoApp                bool // o atalho de Atalho abre o app, não o modo terminal
 }
 
 // entradaMCP: o servidor no .mcp.json. O Claude Code expande ${VAR:-} com o ambiente de quem abriu a sessão.
@@ -276,10 +279,18 @@ func instalar(o optsInstalar) (string, error) {
 	// o clis.json não é gravado aqui: o servidor o cria no 1º uso, depois de migrar o do .nucleo
 	sufixo := strings.TrimPrefix(nomeServidor(), "compasso") // "" ou "-dev": um canal não sobrescreve o atalho do outro
 	if o.Atalho != "" {
-		lnk := filepath.Join(o.Atalho, "Orquestrador"+sufixo+".lnk")
+		nome, args, dir := "Orquestrador"+sufixo, "", filepath.Dir(o.Exe) // sem argumentos: abre os seletores
+		if o.AtalhoApp {
+			if _, err := dirApp(o.Exe); err != nil { // não cria um atalho que não abriria
+				return "", err
+			}
+			nome, dir = "Compasso"+strings.Replace(sufixo, "-", " ", 1), p
+			args = "app -projeto " + syscall.EscapeArg(p) + " -porta " + strconv.Itoa(o.Porta)
+		}
+		lnk := filepath.Join(o.Atalho, nome+".lnk")
 		if st, err := os.Stat(o.Atalho); err != nil || !st.IsDir() {
 			msgs = append(msgs, "atalho não criado: a pasta "+o.Atalho+" não existe (use -atalho <pasta>)")
-		} else if err := criarAtalho(lnk, o.Exe, "", filepath.Dir(o.Exe), 7); err != nil { // sem argumentos: abre os seletores
+		} else if err := criarAtalho(lnk, o.Exe, args, dir, 7); err != nil {
 			return "", err
 		} else {
 			msgs = append(msgs, "atalho em "+lnk)
@@ -291,6 +302,9 @@ func instalar(o optsInstalar) (string, error) {
 			return "", err
 		}
 		msgs = append(msgs, "servidor inicia com o Windows ("+lnk+"; apague o atalho para desligar)")
+	}
+	if o.AtalhoApp { // o app não usa o Windows Terminal
+		return strings.Join(msgs, "\n"), nil
 	}
 	if o.SemWT {
 		return strings.Join(append(msgs, "Windows Terminal não alterado. Crie à mão o perfil: "+perfilWorker), "\n"), nil
