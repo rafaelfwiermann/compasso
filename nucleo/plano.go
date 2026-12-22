@@ -484,7 +484,7 @@ func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
 		}
 	}
 	if len(canceladas) > 0 {
-		txt += "Atenção: " + strings.Join(canceladas, ", ") + " está no plano mas continua cancelada. Para voltar, reabra a etapa (estado aberta).\n"
+		txt += "Atenção: " + strings.Join(canceladas, ", ") + " está no plano mas continua cancelada. Para voltar, reabra com c-step (estado aberta).\n"
 	}
 	return f.Codigo() + " " + verbo + ".\n" + txt, nil
 }
@@ -717,14 +717,9 @@ func textoProva(p *RegProva) (s string) {
 	if p == nil {
 		return ""
 	}
-	passaram := 0
-	for _, x := range p.Provas {
-		if x.Passou {
-			passaram++
-		}
-	}
-	switch n := len(p.Provas); {
-	case n > passaram:
+	passaram, falharam := p.contar()
+	switch n := passaram + falharam; {
+	case falharam > 0:
 		s = fmt.Sprintf(", %d de %d provas passaram", passaram, n)
 	case n == 1:
 		s = ", 1 prova"

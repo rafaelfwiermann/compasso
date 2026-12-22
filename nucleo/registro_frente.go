@@ -347,13 +347,13 @@ func (r *Registro) MudarEtapa(id int64, estado, nota string) (e RegEtapa, err er
 
 // RegProva é o que o ajudante declara na entrega; os nomes JSON são os do c-deliver.
 type RegProva struct {
-	Arquivos   []string       `json:"arquivos,omitempty"`
-	Provas     []RegProvaItem `json:"provas,omitempty"`
-	NaoConferi string         `json:"nao_conferi,omitempty"`
+	Arquivos   []string       `json:"arquivos,omitempty" jsonschema:"os que você criou, mudou ou apagou"`
+	Provas     []RegProvaItem `json:"provas,omitempty" jsonschema:"o que você conferiu, inclusive o que falhou"`
+	NaoConferi string         `json:"nao_conferi,omitempty" jsonschema:"o que ficou sem conferir e por quê; vazio se nada"`
 }
 
 type RegProvaItem struct {
-	Rodou     string `json:"rodou"`
+	Rodou     string `json:"rodou" jsonschema:"o comando ou o que olhou"`
 	Resultado string `json:"resultado"`
 	Passou    bool   `json:"passou"`
 }

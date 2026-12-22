@@ -14,7 +14,7 @@
 (orientação, não trava: arquivos e pastas que a task deve tocar, com caminho completo; "nada — só análise" se for só leitura)
 
 ## Critérios de pronto
-- ...
+- ... (cada um com o comando ou o olhar que confirma: vira a prova do c-deliver)
 
 ## Formato do resultado
 (o que o ajudante põe em c-deliver além de estado e resumo)

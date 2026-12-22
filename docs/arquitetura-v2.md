@@ -226,7 +226,8 @@ próximo `aguardar` ou na próxima `c-*`. Nome legível: `compasso-dev · M1 Lim
   wt\paineis-M1.json         só na fase WT: árvore de painéis da janela da missão; só o arrumador dela escreve
   missoes\
     M1\
-      missao.md              objetivo inicial que o dono escreveu (o nome atual fica no banco)
+      missao.md              gerado do banco a cada mudança: frentes, decisões, avulsas; só o que está abaixo da marca do fim é mantido
+      frentes\F3.md          texto do plano da frente (c-plan); a versão anterior vira F3-<n>.md
       O1\
         prompt.md            prompt de sistema anexado (orquestrador.md + briefing da missão), como foi entregue
         abrir.ps1            o que rodou no wt (no app: comando.json)
@@ -238,7 +239,7 @@ próximo `aguardar` ou na próxima `c-*`. Nome legível: `compasso-dev · M1 Lim
       tasks\
         005-desenhar-arquitetura-compasso-registro\
           task.md            a task como foi delegada (a re-delegação guarda a anterior como task-<n>.md)
-          entrega-1.md       cada c-deliver (resumo + detalhes); nenhuma é sobrescrita
+          entrega-1.md       cada c-deliver (resumo, prova e detalhes); nenhuma é sobrescrita
           A3\
             run.ps1          comando do ajudante (wt) ou comando.json (app)
             settings.json    hooks
@@ -356,11 +357,13 @@ Os processos e as conexões:
 
 | ferramenta | quem | entrada | saída | grava |
 |---|---|---|---|---|
-| `c-status` | orquestrador (e sessão sem agente, só leitura) | `todas?: bool` (todas as missões) | cabeçalho; tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
+| `c-status` | orquestrador (e sessão sem agente, só leitura) | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
 | `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, limite de ajudantes | task `preparada` na missão do chamador |
-| `c-delegate` | orquestrador | `id, task, cli, modelo, effort` (**sai** `orquestrador`) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." | passo 2 |
+| `c-delegate` | orquestrador | `id, task, cli, modelo, effort` (**sai** `orquestrador`), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." | passo 2 |
 | `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo + task.md | — |
-| `c-deliver` | ajudante | `estado, resumo, detalhes?, id?` | "Entregue (done). O orquestrador é avisado pelo compasso." | passo 3 |
+| `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?` | a frente como ficou | `frente`, `etapa`, `frentes\F3.md` |
+| `c-step` | orquestrador | `etapa, estado` (feita, cancelada ou aberta), `nota?`; feita com task sem entrega ou prova que falhou pede `nota` | a etapa e quantas da frente estão feitas | `etapa.estado`, `nota` |
+| `c-deliver` | ajudante | `estado, resumo, detalhes?, id?`; `arquivos?, provas?: [{rodou, resultado, passou}], nao_conferi?`: done com arquivos e sem prova é recusado uma vez por ajudante, depois passa com ressalva | "Entregue (done). O orquestrador é avisado pelo compasso." | passo 3; a prova em `entrega.prova` |
 | `c-result` | orquestrador | `id, n?` (padrão: a última) | entrega-n.md | passo 3a |
 | `c-close` | orquestrador | `id` | "fechando A3" | passo 4 |
 | `c-rename` (nova) | orquestrador | `alvo` (M1, O2, A3 ou 005), `nome` | nome legível novo | coluna `nome` |

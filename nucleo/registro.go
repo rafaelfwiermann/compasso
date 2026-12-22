@@ -967,7 +967,7 @@ func (r *Registro) Entregar(ajudanteID int64, estado, resumo string, prova ...Re
 		if err := regEstadoTask(tx, a.TaskID, estado, ""); err != nil {
 			return err
 		}
-		if err := regAviso(tx, a, a.ID, "entrega", estado, resumo); err != nil {
+		if err := regAviso(tx, a, a.ID, "entrega", estado, resumo+avisoProva(prova)); err != nil {
 			return err
 		}
 		id, err := res.LastInsertId()
