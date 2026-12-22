@@ -1,15 +1,19 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // init: copiado como claude.exe, o binário de teste só anota o que recebeu (o nome da variável não pode começar por
@@ -180,13 +184,13 @@ func TestPromptSemSkill(t *testing.T) {
 	for c, mcp := range map[string]string{"stable": "compasso", "dev": "compasso-dev"} {
 		noCanal(t, c)
 		p := textoOrq(`C:\x\nucleo.exe`)
-		if strings.Contains(p, "# Triagem:") || strings.Contains(p, "{{") || !strings.Contains(p, "`"+mcp+":triagem`") ||
+		if strings.Contains(p, "# Planejar com o dono") || strings.Contains(p, "{{") || !strings.Contains(p, "`"+mcp+":planejar`") ||
 			!strings.Contains(p, "mcp__"+mcp+"__c-*") || !strings.Contains(p, `C:\x\nucleo.exe' subir`) {
 			t.Fatal("prompt do "+c+":", p)
 		}
 	}
 	// o fluxo antigo saiu dos textos
-	for nome, texto := range map[string]string{"orquestrador.md": orqMD, "SKILL.md": triagemMD, "modelo-task.md": modeloTask} {
+	for nome, texto := range map[string]string{"orquestrador.md": orqMD, "SKILL.md": planejarMD, "modelo-task.md": modeloTask} {
 		for _, velho := range []string{"SendMessage", "orquestrador=", "limite de 8", "Máximo de 8", "[orq:"} {
 			if strings.Contains(texto, velho) {
 				t.Errorf("%s ainda cita %q", nome, velho)
@@ -195,9 +199,55 @@ func TestPromptSemSkill(t *testing.T) {
 	}
 }
 
+// Os textos só podem citar ferramenta que o servidor tem, e nenhuma {{marca}} pode sobrar no que o agente lê.
+func TestTextosCitamSoFerramentasQueExistem(t *testing.T) {
+	ctx := context.Background()
+	doServidor, doCliente := mcp.NewInMemoryTransports()
+	if _, err := NovoNucleo().servidorMCP("").Connect(ctx, doServidor, nil); err != nil {
+		t.Fatal(err)
+	}
+	s, err := mcp.NewClient(&mcp.Implementation{Name: "teste", Version: "t"}, nil).Connect(ctx, doCliente, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	lista, err := s.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	existe := map[string]bool{}
+	for _, f := range lista.Tools {
+		existe[f.Name] = true
+	}
+
+	home, projeto, _ := perfilFalso(t)
+	n := NovoNucleo()
+	n.Casa = home
+	plugin, err := n.gravarPlugin(projeto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	textos := map[string]string{
+		"orquestrador.md": textoOrq(`C:\x\nucleo.exe`),
+		"SKILL.md":        lerArq(t, filepath.Join(plugin, "skills", "planejar", "SKILL.md")),
+		"modelo-task.md":  strings.ReplaceAll(modeloTask, "{{ID}}", "001"),
+	}
+	citada := regexp.MustCompile(`\bc-[a-z]+(-[a-z]+)*`)
+	for nome, texto := range textos {
+		if strings.Contains(texto, "{{") {
+			t.Errorf("%s tem {{marca}} sem trocar", nome)
+		}
+		for _, f := range citada.FindAllString(texto, -1) {
+			if !existe[f] {
+				t.Errorf("%s cita %s, que o servidor não tem", nome, f)
+			}
+		}
+	}
+}
+
 // A triagem que versões antigas instalavam em ~\.claude\skills: igual sai, mudada fica com aviso, ausente não nasce.
 func TestSkillAntiga(t *testing.T) {
-	antiga := strings.ReplaceAll(triagemMD, "{{MCP}}", "compasso")
+	antiga := strings.ReplaceAll(lerArq(t, filepath.Join("testdata", "triagem-antiga.md")), "\r\n", "\n")
 	for _, c := range []struct {
 		nome, canal, antes string // antes "" = sem o arquivo
 		fica               bool
@@ -214,12 +264,18 @@ func TestSkillAntiga(t *testing.T) {
 			home, projeto, _ := perfilFalso(t)
 			n := NovoNucleo()
 			n.Canal, n.Casa = c.canal, home
+			// a triagem que a versão anterior gravou no plugin sai nos dois canais
+			velhaNoPlugin := filepath.Join(n.dados(home), "plugin", "skills", "triagem")
+			escreverArq(t, filepath.Join(velhaNoPlugin, "SKILL.md"), antiga)
 			arq := arqSkill(home)
 			if c.antes != "" {
 				escreverArq(t, arq, c.antes)
 			}
 			if _, err := n.gravarPlugin(projeto); err != nil {
 				t.Fatal(err)
+			}
+			if _, err := os.Stat(velhaNoPlugin); !os.IsNotExist(err) {
+				t.Fatal("o plugin ficaria com as duas skills:", err)
 			}
 			b, err := os.ReadFile(arq)
 			if (err == nil) != c.fica || (c.fica && string(b) != c.antes) {
@@ -338,7 +394,7 @@ func TestOrquestradorPontaAPonta(t *testing.T) {
 	if depois("--plugin-dir") != plugin || !strings.Contains(lerArq(t, filepath.Join(plugin, ".claude-plugin", "plugin.json")), `"compasso-dev"`) {
 		t.Fatalf("--plugin-dir: %q", args)
 	}
-	if sk := lerArq(t, filepath.Join(plugin, "skills", "triagem", "SKILL.md")); !strings.HasPrefix(sk, "---") || !strings.Contains(sk, "MCP `compasso-dev`") || strings.Contains(sk, "{{") {
+	if sk := lerArq(t, filepath.Join(plugin, "skills", "planejar", "SKILL.md")); !strings.HasPrefix(sk, "---") || !strings.Contains(sk, "MCP `compasso-dev`") || strings.Contains(sk, "{{") {
 		t.Fatal("skill do plugin:", sk)
 	}
 	if md := lerArq(t, filepath.Join(dir, "prompt.md")); !strings.Contains(md, "mcp__compasso-dev__c-*") || !strings.Contains(md, "Fechar caixa") {
