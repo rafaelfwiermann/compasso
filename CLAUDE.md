@@ -21,6 +21,7 @@ Antes de mexer: `README.md` (comandos e pastas), `app\README.md` (o papel de cad
 | Mensagens entre tela e lado principal | `app\src\comum\ipc.ts`, com tipo e validação |
 | Botão, cartão, menu, janela | `pecas.ts` e `pecas.css` |
 | Cor | variáveis de `tema.css`, nas três paletas |
+| Regra do design (cor, letra, espaço, peças, textos da tela) | `app\DESIGN.md`; leia antes de mexer em `app\src\renderer` |
 
 - Um arquivo, um assunto. Assunto novo é arquivo novo, com um comentário no alto dizendo o que ele faz.
 - Arquivo com até 600 linhas no app e 800 no servidor; os testes automáticos cobram. Os que já passavam têm um teto próprio, que só pode **baixar**.
