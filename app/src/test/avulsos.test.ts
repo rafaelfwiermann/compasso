@@ -45,7 +45,8 @@ test('CLI ausente: instalada false, sem erro', async t => {
 });
 
 test('CLI no PATH mostra versao; a que nao responde no prazo fica sem versao e nao trava', async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ias-'));
+  // o nome longo: no GitHub o TEMP vem curto (RUNNER~1) e o where.exe devolve o longo
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ias-')));
   t.after(() =>
     fs.rmSync(dir, {
       recursive: true,
