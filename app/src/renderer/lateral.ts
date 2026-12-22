@@ -73,8 +73,7 @@ const VAI: EtapaTela['situacao'][] = ['andando', 'travou', 'esperando você'];
 const Lateral = {
   /**
    * aoEscolher recebe o código da missão e o id do agente clicado (null: a própria missão; 'M0': sem missão);
-   * aoAmpliar, o do duplo clique; aoFechar, o × de um avulso; aoConfigurar, a engrenagem do pé. vivo: a tela tem o
-   * processo do agente de pé.
+   * aoAmpliar, o do duplo clique; aoFechar, o × de um avulso. vivo: a tela tem o processo do agente de pé.
    */
   criar(
     raiz: HTMLElement,
@@ -82,7 +81,6 @@ const Lateral = {
     aoEscolher: (missao: string, id: string | null) => void,
     aoAmpliar: (id: string) => void,
     aoFechar: (id: string) => void,
-    aoConfigurar: () => void,
   ) {
     const CHAVE = 'compasso.lateral.recolhida';
     let recolhida = window.localStorage.getItem(CHAVE) === '1';
@@ -104,14 +102,6 @@ const Lateral = {
       b.append(...filhos);
       return b;
     }
-
-    // fora do rolo: a engrenagem fica à vista por mais comprida que seja a lista, e não é redesenhada
-    const nomeConfig = novo('span', 'nome', 'Configurações');
-    const config = botao('lateral-pe', 'config', icone('engrenagem', 14), nomeConfig);
-    config.title = 'Configurações';
-    config.setAttribute('aria-label', 'Configurações');
-    config.onclick = aoConfigurar;
-    raiz.appendChild(config);
 
     function linhaAgente(a: AgenteTela, missao: string, em = '', extra = '') {
       const v = visual(a);

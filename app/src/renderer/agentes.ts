@@ -206,8 +206,10 @@ const TRACOS = {
 };
 type Traco = keyof typeof TRACOS;
 
-const svg = (nome: Traco, lado: number) =>
-  `<svg width="${lado}" height="${lado}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TRACOS[nome]}</svg>`;
+/** Um desenho de 24x24. Os de situação têm o traço mais forte: são lidos pela forma, em 12 px. */
+const desenho = (nome: string, traco: string, lado: number) =>
+  `<svg width="${lado}" height="${lado}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${(URGENCIA as readonly string[]).includes(nome) ? 2.25 : 1.75}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${traco}</svg>`;
+const svg = (nome: Traco, lado: number) => desenho(nome, TRACOS[nome], lado);
 
 /** innerHTML só com os traços fixos acima; texto de agente, task ou missão entra sempre por textContent. */
 function icone(nome: Traco, lado = 14, classe = ''): HTMLElement {

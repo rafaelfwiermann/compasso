@@ -124,3 +124,9 @@ test('mapa: setas entre pai, filho e irmão', () => {
   assert.equal(ir('o1', 'Up'), 'm:M1');
   assert.equal(ir('a1-0', 'Left'), null);
 });
+
+test('o traço cinza é só das linhas da árvore: o ícone do cartão fica com a cor da situação', () => {
+  const css = readFileSync(join(__dirname, '../renderer/mapa.css'), 'utf8');
+  assert.match(css, /\.mapa-mundo > svg \{/);
+  assert.doesNotMatch(css, /\.mapa-mundo (svg|path)/); // sem o ">" pega também os ícones
+});

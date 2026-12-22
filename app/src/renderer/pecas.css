@@ -1,9 +1,12 @@
-/* Peças das telas novas (pecas.ts). Cores só pelas variáveis de tema.css; divisões sempre neutras.
-   Os terminais, a lateral e a barra de cima seguem com a letra mono. */
+/* Peças das telas (pecas.ts). Cores só pelas variáveis de tema.css; divisões sempre neutras. A letra mono fica nos
+   terminais, na amostra deles e nas teclas (kbd). Cantos: --raio na etiqueta, --p-raio no que se clica, --p-raio-cartao
+   no cartão e no que flutua, --p-raio-janela na janela. */
 :root {
   --fonte-tela: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --p-raio-cartao: 8px;
+  --fonte-titulo: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --p-raio: 6px;
+  --p-raio-cartao: 10px;
+  --p-raio-janela: 12px;
 }
 
 /* .p-tela: a raiz de uma tela nova */
@@ -17,7 +20,7 @@
   overflow-wrap: anywhere;
 }
 :where(.p-tela, .p-janela, .p-menu) ::placeholder {
-  color: var(--texto-suave);
+  color: var(--texto-fraco);
   opacity: 1;
 }
 [tabindex='-1']:where(h1, .p-cartao):focus {
@@ -47,14 +50,18 @@
   gap: 8px;
   min-height: 32px;
   padding: 5px 14px;
-  border: 1px solid var(--borda-forte);
+  border: 1px solid var(--borda-media);
   border-radius: var(--p-raio);
   color: var(--texto);
   font: 600 13px/20px var(--fonte-tela);
   white-space: nowrap;
 }
-.p-botao:hover {
-  background: var(--superficie-alta);
+.p-botao > .icone {
+  color: var(--texto-fraco);
+}
+.p-botao:hover > .icone,
+.p-botao:is(.forte, .perigo) > .icone {
+  color: inherit;
 }
 .p-botao.forte {
   border-color: transparent;
@@ -64,12 +71,19 @@
 .p-botao.forte:hover {
   background: var(--ajudante);
 }
+.p-botao.forte:active {
+  background: var(--texto-suave);
+}
 .p-botao.perigo {
-  border-color: var(--erro);
+  border-color: color-mix(in srgb, var(--erro) 55%, transparent);
   color: var(--erro);
 }
 .p-botao.perigo:hover {
+  border-color: var(--erro);
   background: var(--erro-fundo);
+}
+.p-botao.perigo:active {
+  background: color-mix(in srgb, var(--erro) 22%, var(--erro-fundo));
 }
 .p-botao.liso {
   border-color: transparent;
@@ -82,13 +96,12 @@
   height: 32px;
   padding: 0;
   border-radius: var(--p-raio);
-  color: var(--texto-suave);
+  color: var(--texto-fraco);
 }
 .p-botao-icone:hover {
-  background: var(--superficie-alta);
   color: var(--texto);
 }
-:is(.p-botao, .p-botao-icone):disabled {
+:is(.p-botao, .p-botao-icone):is(:disabled, [aria-disabled='true']) {
   opacity: 0.45;
   cursor: default;
   background: none;
@@ -105,8 +118,8 @@
   display: inline-block;
   flex: none;
   padding: 0 7px;
-  border: 1px solid var(--borda-forte);
-  border-radius: var(--p-raio);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--raio);
   color: var(--texto-suave);
   font: 600 12px/18px var(--fonte-tela);
   white-space: nowrap;
@@ -127,20 +140,50 @@
 :where(.p-tela, .p-cartao, .p-linha, .p-campo, .p-janela)
   :is(input:not([type='checkbox'], [type='radio']), textarea, select),
 .p-seletor {
-  min-height: 34px;
-  padding: 6px 10px;
+  min-height: 36px;
+  padding: 7px 10px;
   border: 1px solid var(--borda-forte);
   border-radius: var(--p-raio);
   background: var(--fundo);
   color: var(--texto);
   font: 13px/20px var(--fonte-tela);
 }
+:where(.p-tela, .p-cartao, .p-linha, .p-campo, .p-janela) :is(input, textarea, select):enabled:hover {
+  border-color: var(--borda-ativo);
+}
 :where(.p-tela, .p-janela, .p-campo) textarea {
   resize: vertical;
 }
-.p-seletor {
+/* a seta é desenhada com gradiente: a página não aceita imagem embutida (CSP do index.html) */
+select.p-seletor {
   max-width: 100%;
+  appearance: none;
+  padding-right: 32px;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--texto-suave) 50%) right 16px center / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--texto-suave) 50%) right 11px center / 5px 5px no-repeat,
+    var(--fundo);
+  font-weight: 600;
   cursor: pointer;
+}
+select.p-seletor:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* caixa de rádio igual em todo lugar: anel, e miolo quando marcada */
+:where(.p-tela, .p-janela) input[type='radio'] {
+  appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--borda-forte);
+  border-radius: 50%;
+  cursor: pointer;
+}
+:where(.p-tela, .p-janela) input[type='radio']:checked {
+  border-color: var(--texto);
+  background: radial-gradient(circle, var(--texto) 3.5px, transparent 4px);
 }
 .p-campo > label {
   display: block;
@@ -166,7 +209,7 @@
   gap: 24px;
 }
 .p-linha > .p-texto {
-  flex: 1;
+  flex: 0 1 640px;
   min-width: 0;
 }
 .p-titulo {
@@ -215,6 +258,14 @@
   border-color: var(--texto);
   background: var(--texto);
 }
+.p-chave [role='switch']:checked:hover {
+  border-color: var(--ajudante);
+  background: var(--ajudante);
+}
+.p-chave [role='switch']:checked:active {
+  border-color: var(--texto-suave);
+  background: var(--texto-suave);
+}
 .p-chave [role='switch']:checked::after {
   left: 18px;
   background: var(--fundo);
@@ -237,6 +288,7 @@
 }
 .p-cartao-topo h2 {
   font-size: 16px;
+  font-weight: 600;
   line-height: 22px;
 }
 .p-caixa {
@@ -253,12 +305,12 @@
   padding-block: 12px;
 }
 .p-caixa > * + .p-linha {
-  border-top: 1px solid var(--borda);
+  border-top: 1px solid var(--borda-suave);
 }
 .p-caixa > .p-linha + :not(.p-linha) {
   margin-top: 0;
   padding-top: 12px;
-  border-top: 1px solid var(--borda);
+  border-top: 1px solid var(--borda-suave);
 }
 .p-cabecalho {
   display: flex;
@@ -273,8 +325,8 @@
   min-width: 0;
 }
 .p-cabecalho h1 {
-  font-size: 22px;
-  line-height: 30px;
+  font: 600 24px/32px var(--fonte-titulo);
+  letter-spacing: -0.02em;
 }
 .p-cabecalho p {
   margin-top: 4px;
@@ -310,7 +362,10 @@
   cursor: pointer;
 }
 .p-opcao:hover {
-  background: var(--superficie-alta);
+  background: var(--sobre);
+}
+.p-opcao:active {
+  background: var(--apertado);
 }
 .p-opcao:has(:checked) {
   border-color: var(--borda-ativo);
@@ -323,13 +378,10 @@
   background: none;
 }
 .p-opcao input {
-  flex: none;
-  width: 16px;
-  height: 16px;
   margin: 2px 0 0;
 }
 .p-opcao > .icone {
-  margin-top: 1px;
+  color: var(--texto-suave);
 }
 .p-opcao > span:last-child {
   min-width: 0;
@@ -339,16 +391,25 @@
 .p-opcao .p-ajuda {
   display: block;
 }
+.p-opcao b {
+  font-weight: 600;
+}
 
 /* ---------- janela */
 .p-janela {
   width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 40px);
+  /* no meio da tela e nunca por cima da barra, onde os botões do Windows a cobririam */
+  max-height: calc(100vh - 2 * var(--barra) - 16px);
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--borda);
-  border-radius: var(--p-raio-cartao);
+  border-radius: var(--p-raio-janela);
   background: var(--superficie);
+  box-shadow: var(--sombra);
+}
+/* um degrau abaixo da janela: na mesma cor, o cartão some nela */
+.p-janela :is(.p-caixa, .p-opcao:not(:hover, :has(:checked))) {
+  background: var(--fundo);
 }
 .p-janela.larga {
   width: min(760px, calc(100vw - 32px));
@@ -370,15 +431,16 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 12px 8px 20px;
+  padding: 16px 12px 6px 20px;
 }
 .p-janela-topo h2 {
-  font-size: 22px;
-  line-height: 30px;
+  padding-top: 2px;
+  font: 600 20px/28px var(--fonte-titulo);
+  letter-spacing: -0.01em;
 }
 .p-janela-corpo {
   min-height: 0;
-  padding: 4px 20px 20px;
+  padding: 0 20px 20px;
   overflow: auto;
 }
 .p-janela-corpo > * + * {
@@ -393,7 +455,8 @@
   justify-content: flex-end;
   gap: 8px;
   padding: 12px 20px;
-  border-top: 1px solid var(--borda);
+  border-top: 1px solid var(--borda-suave);
+  background: var(--fundo);
 }
 
 /* ---------- menu */
@@ -409,6 +472,7 @@
   border: 1px solid var(--borda);
   border-radius: var(--p-raio-cartao);
   background: var(--superficie);
+  box-shadow: var(--sombra);
   user-select: none;
 }
 .p-menu-item {
@@ -420,9 +484,11 @@
   padding: 4px 8px 4px 10px;
   border-radius: var(--p-raio);
   font-size: 13px;
+  font-weight: 500;
 }
-.p-menu-item:focus {
-  background: var(--superficie-alta);
+/* no menu o mouse leva o foco junto: um fundo só, o do foco */
+.p-menu-item:focus:not(:active) {
+  background: var(--sobre);
 }
 /* dentro do painel: o contorno para fora seria cortado pela rolagem */
 .p-menu-item:focus-visible {
@@ -435,6 +501,10 @@
   display: flex;
   flex: none;
   width: 16px;
+  color: var(--texto-fraco);
+}
+.p-menu-item:focus > .p-menu-icone {
+  color: var(--texto);
 }
 .p-menu-texto {
   flex: 1;
@@ -443,19 +513,20 @@
 }
 .p-menu-nota {
   flex: none;
-  color: var(--texto-suave);
+  color: var(--texto-fraco);
   font-size: 12px;
+  font-weight: 400;
 }
 .p-menu-item > .p-menu-seta {
-  color: var(--texto-suave);
+  color: var(--texto-fraco);
 }
 .p-menu-titulo {
   padding: 8px 10px 2px;
-  color: var(--texto-suave);
+  color: var(--texto-fraco);
   font-size: 12px;
   line-height: 18px;
 }
 .p-divisa {
   margin: 4px 6px;
-  border-top: 1px solid var(--borda);
+  border-top: 1px solid var(--borda-suave);
 }

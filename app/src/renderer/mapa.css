@@ -13,6 +13,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 48px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--borda);
 }
@@ -21,7 +22,7 @@
   margin: 0;
   overflow: hidden;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -58,7 +59,7 @@
   cursor: grab;
   touch-action: none;
   user-select: none;
-  background: radial-gradient(var(--borda) 1px, transparent 1px) 0 0 / 24px 24px;
+  background: radial-gradient(var(--borda-suave) 1px, transparent 1px) 0 0 / 24px 24px;
 }
 
 .mapa-tela:active {
@@ -74,14 +75,15 @@
   will-change: transform;
 }
 
-.mapa-mundo svg {
+/* só as linhas da árvore: os cartões também têm svg, com a cor da situação */
+.mapa-mundo > svg {
   display: block;
   overflow: visible;
   fill: none;
-  stroke: var(--borda-forte);
+  stroke: var(--borda-media);
 }
 
-.mapa-mundo path {
+.mapa-mundo > svg path {
   vector-effect: non-scaling-stroke;
 }
 
@@ -96,24 +98,51 @@
   height: 72px;
   padding: 0 12px;
   border: 1px solid var(--borda);
-  border-radius: 8px;
+  border-radius: var(--p-raio-cartao);
   background: var(--superficie);
   color: var(--texto);
 }
 
-.mapa-no:hover {
-  background: var(--superficie-alta);
+.mapa-no .nome {
+  font-weight: 500;
+}
+
+/* o papel do agente: a situação, embaixo, tem cor própria */
+.mapa-no .icone:not([class*='sit-']) {
+  color: var(--texto-fraco);
 }
 
 .mapa-missao {
-  border-color: var(--borda-forte);
+  border-color: var(--borda-media);
   background: var(--superficie-alta);
+}
+
+.mapa-missao .nome {
   font-weight: 600;
 }
 
 .mapa-precisa {
   border-color: var(--aviso-borda);
   background: var(--aviso-fundo);
+}
+
+/* fundos opacos: por baixo passam as linhas e os pontos */
+.mapa-no:hover {
+  border-color: var(--borda-forte);
+  background: var(--superficie-alta);
+}
+
+.mapa-no:active {
+  background: var(--borda);
+}
+
+.mapa-precisa:is(:hover, :active) {
+  border-color: var(--aviso);
+  background: var(--aviso-fundo-alto);
+}
+
+.mapa-precisa:active {
+  background: var(--aviso-borda);
 }
 
 .mapa-encerrado {
@@ -166,17 +195,25 @@
   bottom: 12px;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--borda);
-  border-radius: 8px;
+  border-radius: var(--p-raio-cartao);
   background: var(--superficie);
+}
+
+.mapa-zoom .p-botao-icone {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px; /* acompanha o canto da caixa */
 }
 
 .mapa-porcento {
   min-width: 44px;
+  color: var(--texto-suave);
   text-align: center;
-  font-size: 13px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .mapa-detalhe {
@@ -196,15 +233,15 @@
 }
 
 .mapa-detalhe h2 {
-  margin: 0;
-  font-size: 18px;
-  line-height: 24px;
+  margin: 0 0 4px;
+  font: 600 18px/24px var(--fonte-titulo);
 }
 
 .mapa-detalhe h3 {
   margin: 8px 0 0;
   font-size: 13px;
-  color: var(--texto-suave);
+  font-weight: 500;
+  color: var(--texto-fraco);
 }
 
 .mapa-detalhe ul {
@@ -219,13 +256,13 @@
 .mapa-tabela > div {
   display: flex;
   gap: 12px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--borda);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--borda-suave);
 }
 
 .mapa-tabela dt {
   flex: none;
-  width: 72px;
+  width: 96px;
   color: var(--texto-suave);
 }
 

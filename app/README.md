@@ -35,8 +35,11 @@ o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou
 
 A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta), as missões e os agentes da
 missão à vista, os encerrados num grupo recolhido. Clicar numa missão ou agente mostra os terminais; num encerrado,
-reabre a conversa. A barra de cima tem a aba do projeto, o botão "Mapa", o "N precisam de você", a versão e os avisos. A
-lateral pode ser recolhida.
+reabre a conversa. A lateral pode ser recolhida.
+
+A barra de cima é uma só: a marca, o botão que recolhe a lateral, a aba do projeto, "Mapa", o "N precisam de você", a
+versão, os avisos e, por último, Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px de largura
+somem o nome da marca, a palavra "Mapa" e a versão.
 
 O × no cabeçalho de um ajudante o fecha: direto se já entregou ou o processo saiu; senão (ou se foi reaberto) pergunta.
 
@@ -65,7 +68,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 
 ## Configurações
 
-A engrenagem no pé da lateral abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
+A engrenagem no fim da barra de cima abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
 menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Terminal e Aparência; os terminais seguem rodando atrás.
 
 - **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
@@ -105,10 +108,10 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/renderer.ts` | um xterm.js por sessão, ligado à lateral e aos painéis; Ctrl+V nativo, imagem vira Alt+V     |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente                                                 |
-| `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível) e a engrenagem                          |
+| `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |
 | `src/renderer/paineis.*`   | painéis lado a lado: orquestrador à esquerda, até seis ajudantes à direita                   |
-| `src/renderer/tema.*`      | as três paletas (página e terminais) e a aparência guardada                                  |
-| `src/renderer/pecas.*`     | botões, cartões, janela e menu das telas novas                                               |
+| `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                 |
+| `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                               |
 | `src/renderer/abrir.*`     | botão "Nova missão", menu e janela "Abrir um terminal"                                       |
 | `src/renderer/inicio.*`    | o Início do projeto                                                                          |
 | `src/renderer/mapa.*`      | o Mapa                                                                                       |

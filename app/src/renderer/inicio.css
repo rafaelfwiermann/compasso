@@ -20,13 +20,24 @@
 }
 
 .inicio-caixa {
-  border: 1px solid var(--borda-forte);
-  border-radius: 8px;
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-janela);
   background: var(--superficie);
+  transition: border-color 120ms ease-out;
+}
+
+.inicio-caixa:hover {
+  border-color: var(--borda-forte);
 }
 
 .inicio-caixa:focus-within {
   border-color: var(--destaque);
+  box-shadow: 0 0 0 1px var(--destaque);
+}
+
+/* no alto da página o Mapa é atalho, não ação dela */
+.inicio .p-acoes > .p-botao {
+  border-color: transparent;
 }
 
 .inicio textarea {
@@ -34,14 +45,15 @@
   width: 100%;
   /* cresce com o texto e depois rola */
   field-sizing: content;
-  min-height: 92px;
+  min-height: 116px;
   max-height: 45vh;
-  padding: 14px 16px;
+  padding: 16px 18px;
   border: 0;
   outline: 0; /* o foco é a borda da caixa */
   background: none;
   color: var(--texto);
-  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
   resize: none;
 }
 
@@ -50,7 +62,12 @@
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
-  padding: 8px 8px 8px 16px;
+  padding: 10px 10px 10px 18px;
+}
+
+.inicio-pe > .p-botao {
+  min-height: 40px;
+  padding-inline: 18px;
 }
 
 .inicio-nome {
@@ -70,12 +87,7 @@
 .inicio-nome input {
   flex: 1;
   min-width: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--borda);
-  border-radius: 6px;
-  background: var(--fundo);
-  color: var(--texto);
-  font: inherit;
+  border-color: var(--borda-media);
 }
 
 .inicio-aviso {
@@ -87,11 +99,40 @@
 }
 
 .inicio-jeitos summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: max-content;
   margin-left: auto;
+  padding: 4px 8px;
+  border-radius: var(--p-raio);
   color: var(--texto-suave);
   font-size: 13px;
   cursor: pointer;
+}
+
+.inicio-jeitos summary:hover {
+  background: var(--sobre);
+  color: var(--texto);
+}
+
+.inicio-jeitos summary:active {
+  background: var(--apertado);
+}
+
+.inicio-jeitos summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border: solid currentcolor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.inicio-jeitos[open] summary::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
 }
 
 .inicio-jeitos > div {
@@ -107,8 +148,12 @@
   gap: 4px;
   padding: 12px 14px;
   border: 1px solid var(--borda);
-  border-radius: 8px;
+  border-radius: var(--p-raio-cartao);
   font-size: 13px;
+}
+
+.inicio-jeito b {
+  font-weight: 600;
 }
 
 .inicio-jeito span {
@@ -116,19 +161,7 @@
 }
 
 .inicio-jeito[aria-current] {
-  border-color: var(--texto-suave);
-}
-
-.inicio-jeitos summary:focus-visible,
-.inicio-jeito:focus-visible,
-.inicio-missao:focus-visible {
-  outline: 2px solid var(--destaque);
-  outline-offset: 2px;
-}
-
-.inicio-jeito:hover,
-.inicio-missao:hover {
-  background: var(--superficie-alta);
+  border-color: var(--borda-forte);
 }
 
 .inicio-missoes h2 {
@@ -139,18 +172,26 @@
 }
 
 .inicio-lista {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  overflow: hidden;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie);
 }
 
 .inicio-missao {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--borda);
-  border-radius: 8px;
+  width: 100%;
+  padding: 11px 16px;
+}
+
+.inicio-missao + .inicio-missao {
+  border-top: 1px solid var(--borda-suave);
+}
+
+.inicio-missao-nome {
+  font-weight: 500;
 }
 
 .inicio-missao-nome,
@@ -161,7 +202,7 @@
 }
 
 .inicio-missao-codigo {
-  color: var(--texto-suave);
+  color: var(--texto-fraco);
   font-size: 13px;
 }
 
