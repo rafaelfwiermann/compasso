@@ -313,6 +313,16 @@ export class Servidor {
     return this.pedirConfig(mudancas);
   }
 
+  /** O Claude avulso segue o modo do orquestrador. Sem resposta (ou servidor antigo): sem bypass. */
+  async bypass(): Promise<boolean> {
+    try {
+      return (await this.pedir<Config>('/api/config', undefined, 5000)).bypass_orquestrador === true;
+    } catch (e) {
+      console.error(`[servidor] config: ${(e as Error).message}`);
+      return false;
+    }
+  }
+
   // Em fila: dois cliques seguidos chegam ao servidor na ordem, e a última resposta é a que vale.
   private pedirConfig(mudancas?: Partial<Config>): Promise<void> {
     this.filaConfig = this.filaConfig.then(() =>

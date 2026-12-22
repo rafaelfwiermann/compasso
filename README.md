@@ -16,6 +16,15 @@ npm install; npm run electron:baixar; npm run build
 
 Para trocar o dev em uso por uma versão nova, feche o app e rode `atualizar.ps1` (`-Voltar` repõe a anterior).
 
+## Testes
+
+```powershell
+cd nucleo; gofmt -l .; go vet ./...; go test ./...
+cd ..\app;  npm run build; npm test
+```
+
+O GitHub roda os mesmos comandos em cada pull request e em cada push na `main` (`.github\workflows\testes.yml`, Windows).
+
 ## Comandos
 
 ```
@@ -38,7 +47,7 @@ Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e 
 
 Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não tem passo a mais.
 
-- **Criar:** o botão "+" do app, "Nova missão…" nos dois cliques, ou `-missao "<nome>"`.
+- **Criar:** no app, "Nova missão" leva ao Início: escreva o pedido e o orquestrador começa por ele. Também "Nova missão…" nos dois cliques, ou `-missao "<nome>"`.
 - **Reabrir:** cada missão mantém o mesmo orquestrador, e reabri-lo retoma a conversa (`-do-zero` começa sem ela, no mesmo agente). Clicar num orquestrador ou ajudante encerrado retoma a conversa dele.
 - **Ao abrir o app:** volta a última missão usada; as outras, com um clique.
 - **Ainda não existe:** concluir missão (recusando se houver ajudante trabalhando) e aviso quando duas missões mexem no mesmo arquivo.

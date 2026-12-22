@@ -96,6 +96,7 @@
 
 /* sem árvore (app aberto só numa pasta) não há papel nem código */
 .quadro:not([data-papel]) .papel,
+.quadro[data-papel='avulso'] .papel,
 .etiqueta:empty {
   display: none;
 }
@@ -143,8 +144,8 @@
   display: none;
 }
 
-/* só ajudante fecha pela tela */
-.quadro:not([data-papel='ajudante']) .fechar {
+/* só ajudante e avulso fecham pela tela */
+.quadro:not([data-papel='ajudante'], [data-papel='avulso']) .fechar {
   display: none;
 }
 

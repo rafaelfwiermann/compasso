@@ -62,3 +62,27 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
   for (const [canal, args, erro] of casos)
     assert.throws(() => validar(canal, args), erro, `${canal} ${String(args[0])}`);
 });
+
+test('avulso: so tipo e effort da lista, modelo sem virar opcao, nada de comando ou caminho', () => {
+  const p = { tipo: 'claude', modelo: 'claude-opus-5-6[1m]', effort: 'xhigh', missao: 'M1' };
+  assert.deepEqual(validar('avulso-abrir', [p]), [p]);
+  const vazio = { tipo: 'terminal', modelo: '', effort: '', missao: '' };
+  assert.deepEqual(validar('avulso-abrir', [vazio]), [vazio]);
+  assert.deepEqual(validar('avulso-fechar', ['v12']), ['v12']);
+  assert.deepEqual(validar('ias-ler', []), []);
+  const hostis: [object, RegExp][] = [
+    [{ tipo: 'cmd' }, /tipo de avulso invalido/],
+    [{ tipo: 'constructor' }, /tipo de avulso invalido/],
+    [{ tipo: ['claude'] }, /tipo de avulso invalido/],
+    ...['--dangerously-skip-permissions', '-m', 'a b', 'a"&calc', 'a\n', 'x'.repeat(101), 7].map(
+      (modelo): [object, RegExp] => [{ modelo }, /modelo invalido/],
+    ),
+    ...['ultra', '--help', 'HIGH', null].map((effort): [object, RegExp] => [{ effort }, /effort invalido/]),
+    [{ missao: 'minha' }, /missao invalida/],
+    [{ comando: 'calc.exe' }, /campo comando/],
+  ];
+  for (const [troca, erro] of hostis) assert.throws(() => validar('avulso-abrir', [{ ...p, ...troca }]), erro);
+  assert.throws(() => validar('avulso-abrir', [null]), /pedido de avulso invalido/);
+  for (const i of ['p1', 'abcd-3', 'v', '../v1'])
+    assert.throws(() => validar('avulso-fechar', [i]), /id de avulso invalido/);
+});

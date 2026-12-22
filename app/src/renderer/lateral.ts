@@ -72,15 +72,16 @@ const VAI: EtapaTela['situacao'][] = ['andando', 'travou', 'esperando você'];
 
 const Lateral = {
   /**
-   * aoEscolher recebe o código da missão e o id do agente clicado (null: a própria missão); aoAmpliar, o do duplo
-   * clique; aoNova, o botão "+"; aoConfigurar, a engrenagem do pé. vivo: a tela tem o processo do agente de pé.
+   * aoEscolher recebe o código da missão e o id do agente clicado (null: a própria missão; 'M0': sem missão);
+   * aoAmpliar, o do duplo clique; aoFechar, o × de um avulso; aoConfigurar, a engrenagem do pé. vivo: a tela tem o
+   * processo do agente de pé.
    */
   criar(
     raiz: HTMLElement,
     vivo: (id: string) => boolean,
     aoEscolher: (missao: string, id: string | null) => void,
     aoAmpliar: (id: string) => void,
-    aoNova: (botao: HTMLElement) => void,
+    aoFechar: (id: string) => void,
     aoConfigurar: () => void,
   ) {
     const CHAVE = 'compasso.lateral.recolhida';
@@ -131,6 +132,28 @@ const Lateral = {
       b.dataset.missao = missao;
       b.title = [a.task ?? a.papel, a.modelo, a.anterior && 'histórico'].filter(Boolean).join(', ');
       return b;
+    }
+
+    /** Terminal avulso: clicar mostra o painel; o × fecha. */
+    function linhaAvulso(v: AvulsoTela, missao: string) {
+      const b = botao(
+        'agente avulso',
+        v.id,
+        Pecas.icone(v.tipo === 'terminal' ? 'terminal' : 'ia', 14),
+        novo('span', 'codigo', v.id.toUpperCase()),
+        novo('span', 'tempo', v.vivo ? '' : 'saiu'),
+        novo('span', 'nome', v.titulo),
+      );
+      b.title = `${v.titulo}${v.vivo ? '' : ', saiu'}`;
+      b.dataset.id = v.id;
+      b.dataset.missao = missao;
+      const x = botao('botao-icone avulso-fechar', `x ${v.id}`, icone('falhou', 12));
+      x.title = `Fechar ${v.titulo}`;
+      x.setAttribute('aria-label', x.title);
+      x.dataset.fechar = v.id;
+      const caixa = novo('div', v.vivo ? 'avulso-linha' : 'avulso-linha saiu');
+      caixa.append(b, x);
+      return caixa;
     }
 
     function linhaPerguntas(p: NonNullable<ReturnType<typeof perguntasAbertas>>, em: string) {
@@ -259,10 +282,10 @@ const Lateral = {
     }
 
     /** Redesenha se algo mudou: igual não redesenha, para não engolir um clique em andamento. */
-    function desenhar(missoes: MissaoTela[], vista: string) {
-      ultima = [missoes, vista];
+    function desenhar(missoes: MissaoTela[], vista: string, avulsos: AvulsoTela[] = []) {
+      ultima = [missoes, vista, avulsos];
       const v = montarLateral(missoes, vista, vivo);
-      const json = JSON.stringify([v, vista, encerradosAbertos, [...abertas]]);
+      const json = JSON.stringify([v, vista, encerradosAbertos, [...abertas], avulsos]);
       if (json === desenhado) return;
       desenhado = json;
       const rolagem = rolo.scrollTop;
@@ -280,17 +303,16 @@ const Lateral = {
             }),
           );
         }
-        const secao = rolo.appendChild(novo('div', 'secao'));
-        const nova = botao('botao-icone', 'nova', icone('mais', 13));
-        nova.title = 'Nova missão';
-        nova.setAttribute('aria-label', 'Nova missão');
-        nova.onclick = () => aoNova(nova);
-        secao.append(novo('h2', 'rotulo', v.missoes.length > 1 ? 'Missões' : 'Missão'), nova);
+        if (v.missoes.length) {
+          const secao = rolo.appendChild(novo('div', 'secao'));
+          secao.append(novo('h2', 'rotulo', v.missoes.length > 1 ? 'Missões' : 'Missão'));
+        }
         for (const m of v.missoes) {
           rolo.append(linhaMissao(m, m.codigo === vista));
           if (m.codigo !== vista) continue;
           const ramo = rolo.appendChild(novo('div', 'ramo'));
           ramo.append(...v.agentes.map(a => linhaAgente(a, vista)));
+          ramo.append(...avulsos.filter(a => a.missao === vista).map(a => linhaAvulso(a, vista)));
           if (v.frentes.abertas.length || v.frentes.guardadas.length)
             ramo.append(
               blocoFrentes(
@@ -300,6 +322,23 @@ const Lateral = {
             );
           if (v.encerrados.length) ramo.append(...encerrados(v.encerrados, vista));
         }
+        const soltos = avulsos.filter(a => !a.missao);
+        if (soltos.length) {
+          const linha = botao(
+            'missao sem-missao',
+            'mM0',
+            Pecas.icone('terminal', 13),
+            novo('span', 'nome', 'Sem missão'),
+            novo('span', 'quantos', String(soltos.length)),
+          );
+          linha.dataset.missao = 'M0';
+          if (vista === 'M0') linha.setAttribute('aria-current', 'true');
+          rolo.append(linha);
+          if (vista === 'M0') {
+            const ramo = rolo.appendChild(novo('div', 'ramo'));
+            ramo.append(...soltos.map(a => linhaAvulso(a, 'M0')));
+          }
+        }
         marcar();
       });
       rolo.scrollTop = rolagem;
@@ -308,8 +347,10 @@ const Lateral = {
     rolo.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
-      const { k, id, missao, abre } = b.dataset;
-      if (k === 'encerrados') {
+      const { k, id, missao, abre, fechar } = b.dataset;
+      if (fechar !== undefined) {
+        if (e.detail < 2) aoFechar(fechar); // o 2º de um duplo clique cairia no × do de baixo
+      } else if (k === 'encerrados') {
         encerradosAbertos = !encerradosAbertos;
         desenhar(...ultima!);
       } else if (abre !== undefined) {

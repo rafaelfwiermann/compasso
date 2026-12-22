@@ -6,6 +6,7 @@ type MissaoTela = import('../comum/ipc').MissaoTela;
 type FrenteTela = import('../comum/ipc').FrenteTela;
 type EtapaTela = import('../comum/ipc').EtapaTela;
 type ProvaTela = import('../comum/ipc').ProvaTela;
+type AvulsoTela = import('../comum/ipc').AvulsoTela;
 
 /** Situação como a tela mostra, da mais urgente para a menos. */
 const URGENCIA = ['precisa', 'falhou', 'trabalhando', 'abrindo', 'entregou', 'encerrado'] as const;

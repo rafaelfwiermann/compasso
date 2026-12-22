@@ -1,114 +1,534 @@
 // Configurações: uma aba ao lado da do projeto, que cobre a lateral e os painéis sem mexer no tamanho deles. Script comum (sem
-// import), depois de tema.js; a marcação está em index.html e os estilos em config.css.
+// import), depois de tema.js e pecas.js; a tela inteira é montada aqui, os estilos estão em config.css.
+
+type ConfigServidor = import('../comum/ipc').Config;
+type IaTela = import('../comum/ipc').IaTela;
+
+/** Categoria nova: uma entrada em `categorias` e a página dela, com o mesmo id, em `paginas` (dentro de criar). */
+interface CategoriaConfig {
+  id: string;
+  grupo: string;
+  nome: string;
+  curta: string; // a frase do menu
+  icone: NomeIcone;
+  frase: string; // a do alto da página
+  ajustes: [titulo: string, outrasPalavras: string][]; // o que a busca acha dentro dela; a página marca data-ajuste=titulo
+}
 
 const Configuracoes = {
+  categorias: [
+    {
+      id: 'ias',
+      grupo: 'IAs e contas',
+      nome: 'Suas IAs',
+      curta: 'as que este computador tem',
+      icone: 'ia',
+      frase: 'Os programas de IA que o compasso procura neste computador.',
+      ajustes: [
+        ['Claude Code', 'anthropic versão caminho'],
+        ['Codex', 'openai gpt versão caminho'],
+        ['Antigravity', 'google gemini versão caminho'],
+      ],
+    },
+    {
+      id: 'orquestrador',
+      grupo: 'Missões',
+      nome: 'Orquestrador',
+      curta: 'permissões',
+      icone: 'orquestrador',
+      frase: 'Como o orquestrador de cada missão trabalha.',
+      ajustes: [['Trabalhar sem pedir permissão', 'bypass permissions']],
+    },
+    {
+      id: 'terminal',
+      grupo: 'Aplicativo',
+      nome: 'Terminal',
+      curta: 'tamanho da letra',
+      icone: 'terminal',
+      frase: 'Como os terminais aparecem. Muda na hora.',
+      ajustes: [['Tamanho da letra', 'fonte zoom']],
+    },
+    {
+      id: 'aparencia',
+      grupo: 'Aplicativo',
+      nome: 'Aparência',
+      curta: 'as cores',
+      icone: 'aparencia',
+      frase: 'As cores do compasso. Muda na hora.',
+      ajustes: [['Paleta de cores', 'tema preto vivo quente escuro']],
+    },
+  ] as CategoriaConfig[],
+
+  /** Sem acento nem maiúscula. Categoria que combina pelo nome vem sem ajuste; pelo conteúdo, com o ajuste achado. */
+  buscar(texto: string) {
+    const simples = (s: string) =>
+      s
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .toLowerCase();
+    const b = simples(texto.trim());
+    return Configuracoes.categorias.flatMap(c => {
+      if (simples(`${c.nome} ${c.curta}`).includes(b)) return [{ c, ajuste: '' }];
+      const a = c.ajustes.find(([t, mais]) => simples(`${t} ${mais}`).includes(b));
+      return a ? [{ c, ajuste: a[0] }] : [];
+    });
+  },
+
+  /** O que foi digitado em minutos, em segundos; null: não é um inteiro de 1 a 1440 (o servidor vai até 24 horas). */
+  segundos(minutos: string): number | null {
+    const n = Number(minutos);
+    return /^\s*\d+\s*$/.test(minutos) && n >= 1 && n <= 1440 ? n * 60 : null;
+  },
+
+  /** O que a tela mostra do prazo. null ou sem os campos (servidor antigo): controles desligados. */
+  prazo(c: ConfigServidor | null) {
+    const { pergunta_prazo_ligado: ligado, pergunta_prazo_s: s = 30 * 60 } = c ?? {};
+    const disponivel = ligado !== undefined;
+    const min = Math.floor(s / 60);
+    const tempo = [min && `${min} ${min > 1 ? 'minutos' : 'minuto'}`, s % 60 && `${s % 60} segundos`]
+      .filter(Boolean)
+      .join(' e ');
+    return {
+      disponivel,
+      ligado: !!ligado,
+      minutos: disponivel ? String(Math.round((s / 60) * 100) / 100) : '',
+      frase: !disponivel
+        ? ''
+        : ligado
+          ? `Sem resposta sua em ${tempo}, o orquestrador segue com a opção que ele recomendou. ` +
+            'Pausas de workflow, o que só você decide e pergunta sem recomendação continuam esperando.'
+          : 'A pergunta fica esperando a sua resposta, sem prazo.',
+    };
+  },
+
   /** aoMostrar: a aba passou à frente (true) ou os terminais voltaram; o coberto já está ou deixou de estar inerte. aoAparencia: a paleta ou a letra mudaram. */
   criar(aoMostrar: (avista: boolean) => void, aoAparencia: () => void) {
+    const { h, icone, botao, botaoIcone, cabecalho, cartao, chave, etiqueta, linha, seletor } = Pecas;
     const CHAVE = 'compasso.config'; // 'avista', 'aberta' (atrás dos terminais) ou '': volta depois da recarga
-    const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+    const CHAVE_CATEGORIA = 'compasso.config.categoria'; // 'orquestrador' ou 'ias/codex'
+    const INDISPONIVEL = 'Indisponível agora: feche e abra o compasso para usar.';
+    const el = (id: string) => document.getElementById(id)!;
     const secao = el('config');
     const aba = el('aba-config');
     const [titulo, fechar] = aba.querySelectorAll('button');
-    const bypass = el<HTMLInputElement>('bypass');
-    const semConfig = el('bypass-estado').textContent!;
-    let real: boolean | null = null; // o último valor que o servidor disse; null: não disse, e o controle fica desligado
+
+    // ---------- Orquestrador
+    /** A busca acha a linha pelo nome do ajuste. */
+    const ajuste = (nome: string, linhaDele: HTMLElement) => {
+      linhaDele.dataset.ajuste = nome;
+      return linhaDele;
+    };
+    const interruptor = (nome: string, frase: string, mudou: (ligado: boolean) => unknown) =>
+      ajuste(nome, chave(nome, false, mudou, frase, { disabled: true }));
+    const linhaBypass = interruptor(
+      'Trabalhar sem pedir permissão',
+      'Ligado, o orquestrador roda comandos e altera arquivos sem pedir a sua permissão (bypass permissions). ' +
+        'Desligado, o Claude Code pergunta antes. Vale na próxima abertura do orquestrador. Os ajudantes continuam ' +
+        'sempre em bypass. Se o seu Claude Code já usa bypass como padrão, desligar aqui não muda nada.',
+      v => gravar({ bypass_orquestrador: v }),
+    );
+    const linhaPrazo = interruptor('Pergunta com prazo', 'O orquestrador não fica parado esperando você.', v =>
+      gravar({ pergunta_prazo_ligado: v }),
+    );
+    const bypass = linhaBypass.querySelector('input')!;
+    const comPrazo = linhaPrazo.querySelector('input')!;
+    const minutos = h('input', { type: 'number', min: 1, max: 1440, step: 1, disabled: true });
+    const semConfig = h('p', { class: 'config-estado', role: 'status' }, INDISPONIVEL);
+    const depois = h('p', { class: 'p-ajuda', role: 'status' });
+    const erroMinutos = h('p', { class: 'p-erro', role: 'alert' });
+    let real: ConfigServidor | null = null; // o último valor que o servidor disse; null: não disse
     let pedido = false; // mudança ainda sem resposta
 
-    const CHAVE_CATEGORIA = 'compasso.config.categoria';
-    const menu = el('config-menu');
-    const categorias = [...secao.querySelectorAll<HTMLElement>('.config-categoria')];
-    const itens = categorias.map(c => {
-      const b = menu.appendChild(document.createElement('button'));
-      b.type = 'button';
-      b.textContent = c.querySelector('h1')!.textContent;
-      b.onclick = () => escolher(c.dataset.categoria!);
-      return b;
-    });
-    let atual = 0;
-    function escolher(nome: string | null) {
-      atual = Math.max(
-        0,
-        categorias.findIndex(c => c.dataset.categoria === nome),
-      );
-      categorias.forEach((c, i) => (c.hidden = i !== atual));
-      itens.forEach((b, i) =>
-        i === atual ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'),
-      );
-      window.sessionStorage.setItem(CHAVE_CATEGORIA, categorias[atual].dataset.categoria!);
+    function pintarConfig() {
+      const p = Configuracoes.prazo(real);
+      bypass.disabled = !real;
+      bypass.checked = !!real?.bypass_orquestrador;
+      comPrazo.disabled = !p.disponivel;
+      comPrazo.checked = p.ligado;
+      minutos.disabled = !p.ligado;
+      minutos.value = p.minutos;
+      minutos.removeAttribute('aria-invalid');
+      erroMinutos.textContent = '';
+      // servidor antigo: o bypass funciona, o aviso fica só no cartão das perguntas
+      depois.textContent = p.frase || (real ? INDISPONIVEL : '');
+      semConfig.textContent = real ? '' : INDISPONIVEL;
     }
-    escolher(window.sessionStorage.getItem(CHAVE_CATEGORIA));
-
-    function mostrar(avista: boolean) {
-      secao.hidden = !avista;
-      // cobertos, sem foco nem leitor de tela, e com o mesmo tamanho: o pty não encolhe
-      for (const id of ['lateral', 'paineis']) el(id).inert = avista;
-      if (avista) titulo.setAttribute('aria-current', 'page');
-      else titulo.removeAttribute('aria-current');
-      window.sessionStorage.setItem(CHAVE, aba.hidden ? '' : avista ? 'avista' : 'aberta');
-      aoMostrar(avista);
+    function gravar(m: Partial<ConfigServidor>) {
+      pedido = true;
+      ponte.mudarConfig(m);
     }
-    // o controle marcado ou o primeiro da categoria; sem nenhum ligado, o item dela no menu
-    const focar = () =>
-      (
-        categorias[atual].querySelector<HTMLElement>(
-          'input:checked:enabled, input[type=checkbox]:enabled, select:enabled',
-        ) ?? itens[atual]
-      ).focus();
-    function abrir() {
-      aba.hidden = false;
-      if (secao.hidden) {
-        ponte.lerConfig();
-        mostrar(true);
-      }
-      focar();
-    }
-    titulo.onclick = abrir;
-    fechar.onclick = () => {
-      aba.hidden = true;
-      mostrar(false);
+    minutos.onchange = () => {
+      const s = Configuracoes.segundos(minutos.value);
+      erroMinutos.textContent = s === null ? 'Use um número inteiro de minutos, de 1 a 1440 (24 horas).' : '';
+      if (s === null) return minutos.setAttribute('aria-invalid', 'true');
+      minutos.removeAttribute('aria-invalid');
+      gravar({ pergunta_prazo_s: s });
     };
+
+    // ---------- Terminal
+    const letra = seletor(
+      Array.from({ length: LETRA_MAX - LETRA_MIN + 1 }, (_, i) => String(LETRA_MIN + i)),
+      String(aparencia.letra),
+      () => mudar({ letra: Number(letra.value) }),
+    );
+    const amostra = h(
+      'pre',
+      { class: 'config-terminal', 'aria-hidden': 'true' },
+      '> corrija o teste que falhou\n  Li 12 arquivos, alterei 3. Os testes passam.',
+    );
+    amostra.style.fontSize = `${aparencia.letra}px`;
 
     function mudar(m: Partial<Aparencia>) {
       Object.assign(aparencia, m);
       window.localStorage.setItem(CHAVE_PALETA, aparencia.paleta);
       window.localStorage.setItem(CHAVE_LETRA, String(aparencia.letra));
       document.documentElement.dataset.cores = aparencia.paleta;
+      amostra.style.fontSize = `${aparencia.letra}px`;
       aoAparencia();
     }
-    for (const r of secao.querySelectorAll<HTMLInputElement>('input[name=paleta]')) {
-      r.checked = r.value === aparencia.paleta;
-      r.onchange = () => mudar({ paleta: r.value as Paleta });
-    }
-    const letra = el<HTMLSelectElement>('letra');
-    for (let n = LETRA_MIN; n <= LETRA_MAX; n++) letra.add(new window.Option(String(n)));
-    letra.value = String(aparencia.letra);
-    letra.onchange = () => mudar({ letra: Number(letra.value) });
 
-    function pintarBypass() {
-      bypass.disabled = real === null;
-      bypass.checked = !!real;
-      el('bypass-estado').textContent = real === null ? semConfig : '';
-    }
-    ponte.aoConfig(c => {
-      real = c?.bypass_orquestrador ?? null;
-      pedido = false;
-      pintarBypass();
-    });
-    bypass.onchange = () => {
-      pedido = true;
-      ponte.mudarConfig({ bypass_orquestrador: bypass.checked });
+    // ---------- Aparência
+    const paleta = (valor: Paleta, nome: string) => {
+      const radio = h('input', { type: 'radio', name: 'paleta', value: valor });
+      radio.checked = valor === aparencia.paleta;
+      radio.onchange = () => mudar({ paleta: valor });
+      const risco = () => h('span', null, h('i'), h('i'), h('i'));
+      return h(
+        'label',
+        { class: 'config-paleta' },
+        h('span', { class: 'config-mini', 'data-cores': valor, 'aria-hidden': 'true' }, risco(), risco(), risco()),
+        h('span', null, radio, ` ${nome}`),
+      );
     };
+
+    // ---------- Suas IAs
+    const areaIas = h('div');
+    let ias: IaTela[] | null = null; // null: ainda não respondeu
+    let procurando = false;
+    let mudo: ReturnType<typeof setTimeout>;
+    function procurar() {
+      procurando = true;
+      clearTimeout(mudo);
+      // lado principal antigo não conhece o pedido: nada responde
+      mudo = setTimeout(() => {
+        procurando = false;
+        desenharIas();
+      }, 15000);
+      desenharIas();
+      ponte.lerIas?.();
+    }
+    const deNovo = () =>
+      botao(procurando ? 'Procurando…' : 'Procurar de novo', procurar, '', {
+        'data-k': 'procurar',
+        'aria-disabled': procurando && 'true',
+      });
+    const cartaoIa = (i: IaTela) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `config-ia ${i.instalada ? '' : 'fora'}`,
+          'data-k': i.chave,
+          'data-ajuste': i.nome,
+          onclick: () => ir(`ias/${i.chave}`),
+        },
+        icone('ia', 24),
+        h('b', null, i.nome),
+        i.instalada ? etiqueta('instalada', 'ok') : etiqueta('não instalada'),
+        h('span', { class: 'p-ajuda' }, i.instalada ? i.versao : 'não encontrada neste computador'),
+      );
+    const grupoIas = (nome: string, frase: string, lista: IaTela[]) =>
+      lista.length > 0 && [
+        h('div', { class: 'config-grupo' }, h('h2', null, nome), h('p', { class: 'p-ajuda' }, frase)),
+        h('div', { class: 'config-ias' }, lista.map(cartaoIa)),
+      ];
+
+    function desenharIas() {
+      const foco = areaIas.contains(document.activeElement)
+        ? (document.activeElement as HTMLElement).dataset.k
+        : undefined;
+      const c = Configuracoes.categorias[0];
+      const chaveIa = rota.split('/')[1];
+      const ia = ias?.find(i => i.chave === chaveIa);
+      const semResposta = !ias && !procurando;
+      const estado = h(
+        'p',
+        { class: 'config-estado', role: 'status' },
+        !ias && procurando && 'Procurando as IAs neste computador…',
+        semResposta && 'Nada respondeu: feche e abra o compasso para usar.',
+      );
+      if (ia) {
+        const migalha = (texto: string, para: string) =>
+          h('button', { type: 'button', 'data-k': para, onclick: () => ir(para) }, texto);
+        areaIas.replaceChildren(
+          h(
+            'nav',
+            { class: 'config-caminho', 'aria-label': 'Caminho' },
+            migalha('Configurações', Configuracoes.categorias[0].id),
+            ' › ',
+            migalha(c.nome, c.id),
+            ' › ',
+            h('span', { 'aria-current': 'page' }, ia.nome),
+          ),
+          cabecalho(
+            ia.nome,
+            ia.instalada ? 'Instalada neste computador.' : 'Não encontrada neste computador.',
+            deNovo(),
+          ),
+          // seções novas da IA (contas, limites: task 068) entram depois deste cartão
+          ...(ia.instalada
+            ? [
+                cartao(
+                  'Neste computador',
+                  {},
+                  [
+                    ['Versão', ia.versao],
+                    ['Onde está instalada', ia.caminho],
+                  ]
+                    .filter(([, v]) => v)
+                    .map(([n, v]) => linha(n, '', v)),
+                ),
+              ]
+            : []),
+        );
+      } else {
+        const todas = ias ?? [];
+        const ligadas = todas.filter(i => i.instalada);
+        areaIas.replaceChildren(
+          cabecalho(c.nome, c.frase, deNovo()),
+          estado,
+          ...[
+            ias && !ligadas.length && h('p', { class: 'config-estado' }, 'Nenhuma IA instalada neste computador.'),
+            grupoIas('Ligadas', 'Clique numa para ver onde está instalada.', ligadas),
+            grupoIas(
+              'Não instaladas',
+              'O compasso não as achou.',
+              todas.filter(i => !i.instalada),
+            ),
+          ]
+            .flat()
+            .filter(x => !!x),
+        );
+      }
+      if (foco) (areaIas.querySelector<HTMLElement>(`[data-k="${foco}"]`) ?? areaIas.querySelector('h1'))?.focus();
+    }
+    ponte.aoIas?.(lista => {
+      ias = lista;
+      procurando = false;
+      clearTimeout(mudo);
+      desenharIas();
+    });
+
+    // ---------- páginas
+    const paginas: Record<string, () => Node[]> = {
+      ias: () => [areaIas],
+      orquestrador: () => [
+        semConfig,
+        cartao('Permissões', {}, linhaBypass),
+        // o prazo da pergunta (linhaPrazo e minutos) fica fora da página: o servidor ainda não usa esse valor
+      ],
+      terminal: () => [
+        cartao(
+          'Letra',
+          {},
+          ajuste('Tamanho da letra', linha('Tamanho da letra', 'Vale para todos os terminais.', letra)),
+          amostra,
+        ),
+      ],
+      aparencia: () => [
+        cartao(
+          'Cores',
+          {},
+          h(
+            'fieldset',
+            { class: 'config-paletas', 'data-ajuste': 'Paleta de cores' },
+            h('legend', { class: 'oculto' }, 'Paleta de cores'),
+            paleta('preto', 'Preto (padrão)'),
+            paleta('vivo', 'Vivo'),
+            paleta('quente', 'Quente'),
+          ),
+        ),
+      ],
+    };
+
+    // ---------- menu
+    const lista = h('div', { class: 'config-lista' });
+    const quantos = h('p', { class: 'oculto', role: 'status' });
+    const busca = h('input', {
+      type: 'search',
+      placeholder: 'Buscar nas Configurações',
+      'aria-label': 'Buscar nas Configurações',
+      oninput: () => desenharMenu(),
+      onkeydown: (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          busca.value = '';
+          desenharMenu();
+        } else if (e.key === 'Enter') lista.querySelector('button')?.click();
+      },
+    });
+    const voltar = h(
+      'button',
+      { type: 'button', class: 'config-voltar', onclick: () => sair() },
+      icone('volta', 14),
+      'Voltar',
+    );
+    const menu = h(
+      'nav',
+      {
+        class: 'config-menu',
+        'aria-label': 'Categorias',
+        onkeydown: (e: KeyboardEvent) => {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+          const b = [...lista.querySelectorAll('button')];
+          const i = b.indexOf(document.activeElement as HTMLButtonElement);
+          e.preventDefault();
+          b[Math.max(0, Math.min(b.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+        },
+      },
+      voltar,
+      h('div', { class: 'config-busca' }, icone('busca', 14), busca, h('kbd', { 'aria-hidden': 'true' }, 'Ctrl F')),
+      lista,
+      quantos,
+    );
+    const areas = Configuracoes.categorias.map(c =>
+      h(
+        'section',
+        { class: 'config-pagina', 'aria-label': c.nome },
+        c.id !== 'ias' && cabecalho(c.nome, c.frase),
+        ...paginas[c.id](),
+      ),
+    );
+    const conteudo = h('div', { class: 'config-conteudo' }, areas);
+    secao.replaceChildren(
+      menu,
+      conteudo,
+      botaoIcone('falhou', 'Fechar Configurações', () => sair(), { class: 'config-fechar' }),
+    );
+
+    let rota = window.sessionStorage.getItem(CHAVE_CATEGORIA) ?? '';
+    const atual = () => rota.split('/')[0];
+    const item = () => lista.querySelector<HTMLElement>('[aria-current]') ?? busca;
+    function desenharMenu() {
+      const achados = Configuracoes.buscar(busca.value);
+      const grupos = [...new Set(achados.map(a => a.c.grupo))];
+      lista.replaceChildren(
+        ...grupos.map(g =>
+          h(
+            'div',
+            { role: 'group', 'aria-label': g },
+            h('h2', { 'aria-hidden': 'true' }, g),
+            achados
+              .filter(a => a.c.grupo === g)
+              .map(({ c, ajuste }) =>
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    'data-k': c.id,
+                    'aria-current': c.id === atual() && 'true',
+                    onclick: () => ir(c.id, ajuste),
+                  },
+                  h('span', { class: 'config-quadro' }, icone(c.icone, 16)),
+                  h('span', null, h('b', null, c.nome), h('span', null, ajuste || c.curta)),
+                ),
+              ),
+          ),
+        ),
+        ...(achados.length ? [] : [h('p', { class: 'config-estado' }, `Nada com "${busca.value.trim()}".`)]),
+      );
+      quantos.textContent = busca.value ? `${achados.length} ${achados.length === 1 ? 'resultado' : 'resultados'}` : '';
+    }
+    /** ajuste: o que a busca achou, para onde vai o foco. */
+    function ir(para: string, ajuste = '') {
+      const teveFoco = conteudo.contains(document.activeElement);
+      rota = Configuracoes.categorias.some(c => c.id === para.split('/')[0]) ? para : Configuracoes.categorias[0].id;
+      window.sessionStorage.setItem(CHAVE_CATEGORIA, rota);
+      areas.forEach((a, i) => (a.hidden = Configuracoes.categorias[i].id !== atual()));
+      desenharIas();
+      conteudo.scrollTop = 0;
+      // o menu é redesenhado: quem estava nele volta ao item
+      const noMenu = menu.contains(document.activeElement) || document.activeElement === document.body;
+      desenharMenu();
+      const titulos = areas.find(a => !a.hidden)!;
+      if (ajuste) {
+        const alvo = titulos.querySelector<HTMLElement>(`[data-ajuste="${ajuste}"]`);
+        const controle = alvo?.matches('button')
+          ? alvo
+          : (alvo?.querySelector<HTMLElement>('input:checked') ?? alvo?.querySelector<HTMLElement>('input, select'));
+        alvo?.scrollIntoView({ block: 'nearest' });
+        if (controle && !(controle as HTMLInputElement).disabled) controle.focus();
+        else item().focus();
+      } else if (teveFoco) titulos.querySelector('h1')?.focus();
+      else if (noMenu && !secao.hidden) item().focus();
+    }
+    ir(rota);
+
+    function mostrar(avista: boolean) {
+      secao.hidden = !avista;
+      // cobertos, sem foco nem leitor de tela, e com o mesmo tamanho: o pty não encolhe
+      for (const id of ['lateral', 'paineis', 'inicio', 'mapa']) el(id).inert = avista;
+      if (avista) titulo.setAttribute('aria-current', 'page');
+      else titulo.removeAttribute('aria-current');
+      window.sessionStorage.setItem(CHAVE, aba.hidden ? '' : avista ? 'avista' : 'aberta');
+      aoMostrar(avista);
+    }
+    function ler() {
+      ponte.lerConfig();
+      procurar();
+    }
+    // o controle marcado ou o primeiro da página; sem nenhum ligado, o item dela no menu
+    function focar() {
+      const pagina = areas.find(a => !a.hidden)!;
+      (
+        pagina.querySelector<HTMLElement>('input:checked:enabled') ??
+        pagina.querySelector<HTMLElement>(':is(input, select, button):enabled') ??
+        item()
+      ).focus();
+    }
+    function abrir() {
+      aba.hidden = false;
+      if (secao.hidden) {
+        mostrar(true);
+        ler();
+      }
+      focar();
+    }
+    function sair() {
+      aba.hidden = true;
+      mostrar(false);
+    }
+    titulo.onclick = abrir;
+    fechar.onclick = sair;
+
+    document.addEventListener(
+      'keydown',
+      e => {
+        if (secao.hidden || !e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f') return;
+        if (document.querySelector('dialog[open]')) return;
+        e.preventDefault();
+        busca.focus();
+        busca.select();
+      },
+      true,
+    );
+
+    ponte.aoConfig(c => {
+      real = c;
+      pedido = false;
+      pintarConfig();
+    });
     // O erro não diz de qual pedido é: só com mudança no ar o controle volta. Ler de novo sem isso entraria em laço.
     ponte.aoErro(() => {
       if (!pedido) return;
       pedido = false;
-      pintarBypass();
+      pintarConfig();
       ponte.lerConfig();
     });
     // Na recarga, a resposta a um pedido feito antes do primeiro estado se perde no main (recarga.ts): pede de novo.
     let primeiro = true;
     ponte.aoEstado(() => {
-      if (primeiro && !secao.hidden) ponte.lerConfig();
+      if (primeiro && !secao.hidden) ler();
       primeiro = false;
     });
 
@@ -117,8 +537,8 @@ const Configuracoes = {
     if (antes === 'avista') {
       // depois que quem chamou tiver o retorno: aoMostrar usa o que ele ainda está montando
       queueMicrotask(() => {
-        ponte.lerConfig();
         mostrar(true);
+        ler();
         focar();
       });
     }
@@ -128,7 +548,7 @@ const Configuracoes = {
       /** F6: do menu para o conteúdo e de volta. */
       alternarFoco() {
         if (menu.contains(document.activeElement)) focar();
-        else itens[atual].focus();
+        else item().focus();
       },
       /** Volta aos terminais; a aba segue aberta. */
       ocultar() {

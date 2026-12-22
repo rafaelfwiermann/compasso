@@ -7,6 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
+import { Avulsos, lerIas } from './avulsos';
 import { aplicarIcone } from './icone';
 import { acharClaude, envLimpo, Ptys } from './ptys';
 import { aplicar, scriptTrocarCss, Tela, vigiar } from './recarga';
@@ -15,6 +16,7 @@ import { Servidor } from './servidor';
 const autoteste = process.argv.includes('--autoteste');
 let win: BrowserWindow | null = null;
 let servidor: Servidor | null = null;
+let avulsos: Avulsos | null = null;
 
 const opcao = (nome: string): string | undefined => {
   const i = process.argv.indexOf(nome);
@@ -89,7 +91,10 @@ function ligarRecarga(janela: BrowserWindow): void {
 }
 const ptys = new Ptys({
   dados: (id, d) => enviar('pty-dados', id, d),
-  saiu: (id, c) => enviar('pty-saiu', id, c),
+  saiu: (id, c) => {
+    enviar('pty-saiu', id, c);
+    avulsos?.saiu(id);
+  },
   tamanho: (id, cols, rows) => tela.tamanho(id, cols, rows),
 });
 
@@ -133,6 +138,21 @@ async function iniciar(): Promise<void> {
   const pasta = await escolherPasta();
   if (!pasta) return app.quit();
   let claude = '';
+  const meus = new Avulsos({
+    pasta,
+    ptys,
+    estado: e => enviar('estado', { ...e, versao: app.getVersion() }),
+    aba: (id, titulo, missao) => enviar('aba-abrir', id, titulo, missao),
+    dados: (id, d) => enviar('pty-dados', id, d),
+    saiu: (id, c) => enviar('pty-saiu', id, c),
+    tirar: id => tela.tirar(id),
+    erro: mensagem => enviar('erro', mensagem),
+    bypass: async () => (await servidor?.bypass()) ?? false,
+  });
+  avulsos = meus;
+  receber('avulso-abrir', pedido => void meus.abrir(pedido));
+  receber('avulso-fechar', id => meus.fechar(id));
+  receber('ias-ler', () => void lerIas().then(ias => enviar('ias', ias)));
   if (nucleo) {
     servidor = new Servidor({
       porta,
@@ -153,7 +173,7 @@ async function iniciar(): Promise<void> {
         enviar('erro', mensagem);
       },
       aviso: (id, texto) => enviar('pty-dados', id, `\r\n[${texto}]\r\n`),
-      estado: e => enviar('estado', e),
+      estado: e => meus.estado(e),
       config: c => enviar('config', c),
       confirmarDoZero: async orquestrador => {
         const r = await dialog.showMessageBox(win!, {
@@ -189,7 +209,7 @@ async function iniciar(): Promise<void> {
     }
     receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
     receber('pty-abrir', (id, cols, rows) => {
-      if (reatar(id, cols, rows)) return;
+      if (reatar(id, cols, rows) || Avulsos.dono(id)) return;
       try {
         ptys.abrir(id, claude, [], pasta, cols, rows);
       } catch (e) {
@@ -257,7 +277,7 @@ async function iniciar(): Promise<void> {
   }
   void carregou.then(() => {
     enviar('aba-abrir', 'p1', 'claude', 0);
-    enviar('estado', { projeto: path.basename(pasta), caminho: pasta, missoes: [] });
+    meus.estado({ projeto: path.basename(pasta), caminho: pasta, missoes: [] });
   });
   if (autoteste) {
     win.setPosition(-4000, 0); // fora da tela e sem roubar o foco de quem usa a maquina
@@ -277,6 +297,7 @@ app.on('before-quit', e => {
   if (sessoesFechadas) return;
   e.preventDefault();
   pararRecarga();
+  avulsos?.encerrar();
   // primeiro o servidor (marca os agentes e copia as transcricoes), depois os terminais
   void Promise.resolve(servidor?.encerrar())
     .then(() => ptys.fecharTodos())

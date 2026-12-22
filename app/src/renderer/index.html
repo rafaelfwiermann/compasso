@@ -9,7 +9,11 @@
     <link rel="stylesheet" href="lateral.css" />
     <link rel="stylesheet" href="paineis.css" />
     <link rel="stylesheet" href="avisos.css" />
+    <link rel="stylesheet" href="pecas.css" />
     <link rel="stylesheet" href="config.css" />
+    <link rel="stylesheet" href="abrir.css" />
+    <link rel="stylesheet" href="inicio.css" />
+    <link rel="stylesheet" href="mapa.css" />
     <!-- no head: a paleta guardada vale no primeiro quadro -->
     <script src="tema.js"></script>
     <style>
@@ -49,82 +53,24 @@
           </button>
         </span>
       </nav>
+      <button id="ver-mapa" class="projeto" type="button" aria-pressed="false">Mapa</button>
       <button id="chamada" type="button" hidden></button>
+      <span id="versao" title="Versão do compasso"></span>
       <button id="sino" type="button" popovertarget="avisos"></button>
     </div>
     <main id="corpo">
       <nav id="lateral" aria-label="Missões e agentes"></nav>
+      <section id="inicio" aria-label="Início do projeto" hidden></section>
       <section id="paineis" aria-label="Terminais">
         <div id="fora" hidden></div>
         <p id="vazio" class="paineis-vazio" hidden>
           Missão fechada. Clique no orquestrador dela, na lateral, para continuar.
         </p>
       </section>
-      <section id="config" aria-label="Configurações" hidden>
-        <!-- os itens do menu saem das categorias abaixo (config.ts): categoria nova é só mais uma .config-categoria -->
-        <nav id="config-menu" aria-label="Categorias">
-          <h2 class="rotulo">Configurações</h2>
-        </nav>
-        <div class="config-corpo">
-          <section class="config-categoria" data-categoria="aparencia" aria-labelledby="titulo-aparencia">
-            <h1 id="titulo-aparencia">Aparência</h1>
-            <fieldset>
-              <legend>Paleta de cores</legend>
-              <label>
-                <input type="radio" name="paleta" value="preto" />
-                <span>Preto (padrão)</span>
-                <span class="amostra" data-cores="preto" aria-hidden="true">
-                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-                </span>
-              </label>
-              <label>
-                <input type="radio" name="paleta" value="vivo" />
-                <span>Vivo</span>
-                <span class="amostra" data-cores="vivo" aria-hidden="true">
-                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-                </span>
-              </label>
-              <label>
-                <input type="radio" name="paleta" value="quente" />
-                <span>Quente</span>
-                <span class="amostra" data-cores="quente" aria-hidden="true">
-                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-                </span>
-              </label>
-            </fieldset>
-            <label
-              >Tamanho da letra dos terminais
-              <select id="letra"></select
-            ></label>
-          </section>
-          <section class="config-categoria" data-categoria="orquestrador" aria-labelledby="titulo-orquestrador" hidden>
-            <h1 id="titulo-orquestrador">Orquestrador</h1>
-            <label>
-              <input id="bypass" type="checkbox" disabled aria-describedby="bypass-texto bypass-estado" />
-              <span>Abrir em bypass permissions</span>
-            </label>
-            <p id="bypass-texto">
-              Ligado, o orquestrador roda comandos e altera arquivos sem pedir a sua permissão. Desligado, o Claude Code
-              pergunta antes. Vale na próxima abertura do orquestrador. Os ajudantes continuam sempre em bypass. Se o
-              seu Claude Code já usa bypass como padrão, desligar aqui não muda nada.
-            </p>
-            <p id="bypass-estado" role="status">Indisponível agora: feche e abra o compasso para usar.</p>
-          </section>
-        </div>
-      </section>
+      <section id="mapa" aria-label="Mapa do projeto" hidden></section>
+      <section id="config" class="p-tela" aria-label="Configurações" hidden></section>
     </main>
     <section id="avisos" popover aria-label="Avisos"></section>
-    <dialog id="nova-missao" aria-labelledby="nova-missao-titulo">
-      <form method="dialog">
-        <h2 id="nova-missao-titulo" class="rotulo">Nova missão</h2>
-        <label>Nome <input name="nome" required pattern=".*\S.*" maxlength="200" autocomplete="off" autofocus /></label>
-        <label>O que fazer (opcional) <textarea name="objetivo" rows="3" maxlength="20000"></textarea></label>
-        <div>
-          <button>Criar missão</button>
-          <button type="button">Cancelar</button>
-        </div>
-      </form>
-    </dialog>
     <dialog id="fechar-ajudante" aria-labelledby="fechar-titulo" aria-describedby="fechar-texto">
       <form method="dialog">
         <h2 id="fechar-titulo" class="rotulo"></h2>
@@ -140,11 +86,15 @@
     <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
     <script src="../../node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js"></script>
     <script src="agentes.js"></script>
+    <script src="pecas.js"></script>
     <script src="lateral.js"></script>
     <script src="avisos.js"></script>
     <script src="paineis.js"></script>
     <script src="copiar.js"></script>
     <script src="config.js"></script>
+    <script src="abrir.js"></script>
+    <script src="inicio.js"></script>
+    <script src="mapa.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

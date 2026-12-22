@@ -46,7 +46,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
   const usadas = ['tema', 'lateral', 'paineis', 'avisos', 'config'].flatMap(f => [
     ...ler(`${f}.css`).matchAll(/var\(--([a-z-]+)\)/g),
   ]);
-  const fixas = ['fonte-mono', 'raio', 'lateral', 'cabeca', 'titulo', 'cor']; // não mudam com a paleta
+  const fixas = ['fonte-mono', 'fonte-tela', 'p-raio', 'p-raio-cartao', 'raio', 'lateral', 'cabeca', 'titulo', 'cor']; // não mudam com a paleta
   const preto = variaveis('preto');
   for (const [, nome] of usadas) if (!fixas.includes(nome)) assert.ok(preto[nome], `--${nome} sem valor`);
   assert.deepEqual(Object.keys(temas), ['preto', 'vivo', 'quente']);
@@ -57,13 +57,53 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
   }
 });
 
-// config.ts monta o menu a partir destas seções
-test('cada categoria das Configurações tem nome, título e conteúdo', () => {
-  const html = ler('index.html');
-  const categorias = [...html.matchAll(/<section class="config-categoria"([^>]*)>([\s\S]*?)<\/section>/g)];
+const { Configuracoes: c } = (() => {
+  const janela = {} as { Configuracoes: typeof Configuracoes };
+  runInThisContext(`(function (window) {${ler('config.js')}\n})`)(janela);
+  return janela;
+})();
+const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
+
+test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem maiúscula', () => {
   assert.deepEqual(
-    categorias.map(c => /data-categoria="(\w+)"/.exec(c[1])![1]),
-    ['aparencia', 'orquestrador'],
+    achados(''),
+    ['ias', 'orquestrador', 'terminal', 'aparencia'].map(id => [id, '']),
   );
-  for (const [, , corpo] of categorias) assert.match(corpo, /<h1 id="[^"]+">[^<]+<\/h1>[\s\S]*<input /);
+  assert.deepEqual(achados(' APARENCIA '), [['aparencia', '']]);
+  assert.deepEqual(achados('bypass'), [['orquestrador', 'Trabalhar sem pedir permissão']]);
+  assert.deepEqual(achados('permiss'), [['orquestrador', '']]); // já está na frase do menu (permissões)
+  assert.deepEqual(achados('minutos'), []); // o prazo da pergunta está fora da tela
+  assert.deepEqual(achados('codex'), [['ias', 'Codex']]);
+  assert.deepEqual(achados('fonte'), [['terminal', 'Tamanho da letra']]);
+  assert.deepEqual(achados('cofre'), []);
+});
+
+test('toda categoria tem os campos do menu e nenhuma repete o id', () => {
+  for (const x of c.categorias)
+    assert.ok(x.id && x.grupo && x.nome && x.curta && x.icone && x.frase && x.ajustes.length, x.id);
+  assert.equal(new Set(c.categorias.map(x => x.id)).size, c.categorias.length);
+});
+
+test('minutos viram segundos só de 1 a 1440, inteiros', () => {
+  assert.equal(c.segundos('1'), 60);
+  assert.equal(c.segundos(' 30 '), 1800);
+  assert.equal(c.segundos('1440'), 86400);
+  for (const ruim of ['', ' ', '0', '1441', '-5', '1.5', '1,5', '1e3', 'abc'])
+    assert.equal(c.segundos(ruim), null, ruim);
+});
+
+test('config com os campos do prazo', () => {
+  const com = (s: number, ligado = true) =>
+    c.prazo({ bypass_orquestrador: true, pergunta_prazo_ligado: ligado, pergunta_prazo_s: s });
+  assert.deepEqual({ ...com(1800), frase: '' }, { disponivel: true, ligado: true, minutos: '30', frase: '' });
+  assert.match(com(1800).frase, /em 30 minutos, o orquestrador segue/);
+  assert.equal(com(90).minutos, '1.5'); // gravado por fora: a tela não arredonda para 2
+  assert.match(com(90).frase, /em 1 minuto e 30 segundos,/);
+  assert.match(com(10).frase, /em 10 segundos,/);
+  assert.match(com(1800, false).frase, /sem prazo/);
+});
+
+test('config sem os campos (servidor antigo) ou sem servidor desliga o prazo', () => {
+  for (const config of [null, { bypass_orquestrador: true }])
+    assert.deepEqual(c.prazo(config), { disponivel: false, ligado: false, minutos: '', frase: '' });
 });

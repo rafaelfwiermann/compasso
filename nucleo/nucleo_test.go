@@ -1309,3 +1309,18 @@ func TestBancoAnteriorDoisOrquestradores(t *testing.T) {
 		t.Fatalf("%+v", as)
 	}
 }
+
+// Missão nova com objetivo: o orquestrador começa sozinho; sem objetivo, só diz onde está.
+func TestOrquestradorComecaPeloObjetivo(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	ultimo := func(p pedidoOrq) string {
+		r, _ := b.orq(p)
+		return r.Comando.Args[len(r.Comando.Args)-1]
+	}
+	if x := ultimo(pedidoOrq{Missao: "Login", Objetivo: "Arrumar o login"}); !strings.Contains(x, "comece a atender o Objetivo") {
+		t.Fatalf("com objetivo: %q", x)
+	}
+	if x := ultimo(pedidoOrq{Missao: "Vazia"}); !strings.Contains(x, "Depois espere") {
+		t.Fatalf("sem objetivo: %q", x)
+	}
+}

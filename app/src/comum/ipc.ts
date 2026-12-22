@@ -19,6 +19,36 @@ export interface ParaMain {
   'config-mudar': [mudancas: Partial<Config>];
   /** Cores da paleta para o fundo da janela e os botões dela (#rrggbb). */
   'janela-cores': [fundo: string, simbolos: string];
+  /** Painel avulso, sem orquestrador; o terminal chega por 'aba-abrir'. */
+  'avulso-abrir': [pedido: PedidoAvulso];
+  /** Mata o processo e tira o painel. */
+  'avulso-fechar': [id: string];
+  /** A resposta vem em 'ias'. */
+  'ias-ler': [];
+}
+
+export type TipoAvulso = 'claude' | 'codex' | 'antigravity' | 'terminal';
+/** '' = padrão da CLI. missao: 'M1' ou '' (nenhuma). */
+export interface PedidoAvulso {
+  tipo: TipoAvulso;
+  modelo: string;
+  effort: string;
+  missao: string;
+}
+/** Só do app: o servidor não os conhece. */
+export interface AvulsoTela {
+  id: string; // v1, v2...: o mesmo de 'aba-abrir' e 'pty-*'
+  tipo: TipoAvulso;
+  titulo: string;
+  missao: string;
+  vivo: boolean;
+}
+export interface IaTela {
+  chave: 'claude' | 'codex' | 'antigravity';
+  nome: string;
+  instalada: boolean;
+  versao: string; // '' se não respondeu no prazo
+  caminho: string;
 }
 
 /** Configurações do dono, guardadas pelo servidor (config.json na pasta do usuário do canal). */
@@ -87,6 +117,9 @@ export interface EstadoTela {
   projeto: string;
   caminho: string;
   missoes: MissaoTela[];
+  avulsos?: AvulsoTela[];
+  /** Versão do app. Campo novo do estado é sempre opcional: a tela recarrega antes do lado principal. */
+  versao?: string;
 }
 
 /** Mensagens main -> renderer (webContents.send). */
@@ -100,6 +133,7 @@ export interface ParaRenderer {
   erro: [mensagem: string];
   /** null: não há servidor com configurações (antigo, ou app sem núcleo). */
   config: [config: Config | null];
+  ias: [ias: IaTela[]];
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
@@ -114,6 +148,11 @@ export interface Ponte {
   lerConfig(): void;
   mudarConfig(...a: ParaMain['config-mudar']): void;
   coresJanela(...a: ParaMain['janela-cores']): void;
+  // método novo é opcional: a tela pode recarregar com o preload antigo, e o compilador obriga o `?.`
+  abrirAvulso?(...a: ParaMain['avulso-abrir']): void;
+  fecharAvulso?(...a: ParaMain['avulso-fechar']): void;
+  lerIas?(): void;
+  aoIas?(f: (...a: ParaRenderer['ias']) => void): void;
   /** Um ouvinte por chamada: a tela assina uma vez. */
   aoConfig(f: (...a: ParaRenderer['config']) => void): void;
   aoAbrirAba(f: (...a: ParaRenderer['aba-abrir']) => void): void;
@@ -184,6 +223,26 @@ function cor(v: unknown): string {
   return v;
 }
 
+const TIPOS: readonly string[] = ['claude', 'codex', 'antigravity', 'terminal'] satisfies TipoAvulso[];
+const EFFORTS: readonly unknown[] = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
+// vai como argumento da CLI: nada de espaço nem de começar com "-" (viraria opção)
+const MODELO = /^([a-z0-9][a-z0-9._:/@[\]-]{0,99})?$/i;
+function pedidoAvulso(v: unknown): PedidoAvulso {
+  if (typeof v !== 'object' || !v || Array.isArray(v))
+    throw new Error('pedido de avulso invalido (esperado um objeto)');
+  const extra = Object.keys(v).filter(k => !['tipo', 'modelo', 'effort', 'missao'].includes(k));
+  if (extra.length) throw new Error(`pedido de avulso invalido: campo ${extra.join(', ')}`);
+  const { tipo, modelo, effort, missao: m } = v as Record<string, unknown>;
+  if (typeof tipo !== 'string' || !TIPOS.includes(tipo)) throw new Error(`tipo de avulso invalido: ${String(tipo)}`);
+  if (typeof modelo !== 'string' || !MODELO.test(modelo)) throw new Error(`modelo invalido: ${String(modelo)}`);
+  if (!EFFORTS.includes(effort)) throw new Error(`effort invalido: ${String(effort)}`);
+  return { tipo: tipo as TipoAvulso, modelo, effort: effort as string, missao: m === '' ? '' : missao(m) };
+}
+function idAvulso(v: unknown): string {
+  if (typeof v !== 'string' || !/^v\d{1,9}$/.test(v)) throw new Error(`id de avulso invalido: ${String(v)}`);
+  return v;
+}
+
 function qtd(a: unknown[], n: number, canal: string): unknown[] {
   if (a.length !== n) throw new Error(`${canal}: esperava ${n} argumentos, veio ${a.length}`);
   return a;
@@ -229,6 +288,18 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'janela-cores': a => {
     const [f, s] = qtd(a, 2, 'janela-cores');
     return [cor(f), cor(s)];
+  },
+  'avulso-abrir': a => {
+    const [p] = qtd(a, 1, 'avulso-abrir');
+    return [pedidoAvulso(p)];
+  },
+  'avulso-fechar': a => {
+    const [i] = qtd(a, 1, 'avulso-fechar');
+    return [idAvulso(i)];
+  },
+  'ias-ler': a => {
+    qtd(a, 0, 'ias-ler');
+    return [];
   },
 };
 

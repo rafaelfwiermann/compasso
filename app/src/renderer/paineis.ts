@@ -56,7 +56,7 @@ function arranjarPaineis(
   };
 
   if (acao === 'adicionar') {
-    if (!r.ids.length) r.orq = id;
+    if (!r.ids.length && !/^v\d+$/.test(id)) r.orq = id; // avulso (v1, v2...) nunca é o orquestrador
     r.ids.push(id);
   } else if (acao === 'orquestrador' && r.orq !== id) {
     const antigo = r.orq;
@@ -312,6 +312,13 @@ const Paineis = {
           if (![q.ampliar, q.fechar].some(b => b.contains(e.target as Node))) ampliar(id);
         });
         quadros.set(id, q);
+        if (/^v\d+$/.test(id)) {
+          // avulso: a árvore não o conhece, o cabeçalho fica pronto aqui
+          el.dataset.papel = 'avulso';
+          q.fechar.title = `Fechar ${titulo}`;
+          q.fechar.setAttribute('aria-label', q.fechar.title);
+          situar(q, 'trabalhando', '');
+        }
         aVista ||= missao;
         el.addEventListener('click', () => mostrar(id));
         // no corpo, e não no quadro: o botão do cabeçalho recebe o foco do Tab sem perdê-lo para o terminal

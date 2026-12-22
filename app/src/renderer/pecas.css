@@ -1,0 +1,461 @@
+/* Peças das telas novas (pecas.ts). Cores só pelas variáveis de tema.css; divisões sempre neutras.
+   Os terminais, a lateral e a barra de cima seguem com a letra mono. */
+:root {
+  --fonte-tela: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --p-raio-cartao: 8px;
+  --p-raio: 6px;
+}
+
+/* .p-tela: a raiz de uma tela nova */
+:where(.p-tela, .p-cartao, .p-linha, .p-campo, .p-cabecalho, .p-escolha, .p-janela, .p-menu) {
+  color: var(--texto);
+  font: 14px/20px var(--fonte-tela);
+  accent-color: var(--destaque);
+}
+:where(.p-tela, .p-cartao, .p-linha, .p-campo, .p-cabecalho, .p-escolha, .p-janela, .p-menu) :where(h1, h2, h3, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+:where(.p-tela, .p-janela, .p-menu) ::placeholder {
+  color: var(--texto-suave);
+  opacity: 1;
+}
+[tabindex='-1']:where(h1, .p-cartao):focus {
+  outline: none;
+}
+.p-suave {
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+.p-ajuda {
+  color: var(--texto-suave);
+  font-size: 13px;
+  line-height: 18px;
+}
+.p-erro {
+  color: var(--erro);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* ---------- botões e etiqueta */
+.p-botao {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 14px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--p-raio);
+  color: var(--texto);
+  font: 600 13px/20px var(--fonte-tela);
+  white-space: nowrap;
+}
+.p-botao:hover {
+  background: var(--superficie-alta);
+}
+.p-botao.forte {
+  border-color: transparent;
+  background: var(--texto);
+  color: var(--fundo);
+}
+.p-botao.forte:hover {
+  background: var(--ajudante);
+}
+.p-botao.perigo {
+  border-color: var(--erro);
+  color: var(--erro);
+}
+.p-botao.perigo:hover {
+  background: var(--erro-fundo);
+}
+.p-botao.liso {
+  border-color: transparent;
+}
+.p-botao-icone {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--p-raio);
+  color: var(--texto-suave);
+}
+.p-botao-icone:hover {
+  background: var(--superficie-alta);
+  color: var(--texto);
+}
+:is(.p-botao, .p-botao-icone):disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: none;
+}
+.p-botao.forte:disabled {
+  background: var(--texto);
+}
+:is(.p-botao, .p-botao-icone, .p-seletor, .p-menu-item):focus-visible,
+:where(.p-tela, .p-cartao, .p-linha, .p-campo, .p-escolha, .p-janela) :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 2px;
+}
+.p-etiqueta {
+  display: inline-block;
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--p-raio);
+  color: var(--texto-suave);
+  font: 600 12px/18px var(--fonte-tela);
+  white-space: nowrap;
+}
+.p-etiqueta.claro {
+  color: var(--texto);
+}
+.p-etiqueta.ok {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.p-etiqueta.erro {
+  border-color: var(--erro);
+  color: var(--erro);
+}
+
+/* ---------- controles */
+:where(.p-tela, .p-cartao, .p-linha, .p-campo, .p-janela)
+  :is(input:not([type='checkbox'], [type='radio']), textarea, select),
+.p-seletor {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--p-raio);
+  background: var(--fundo);
+  color: var(--texto);
+  font: 13px/20px var(--fonte-tela);
+}
+:where(.p-tela, .p-janela, .p-campo) textarea {
+  resize: vertical;
+}
+.p-seletor {
+  max-width: 100%;
+  cursor: pointer;
+}
+.p-campo > label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.p-campo > :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+}
+.p-campo > [aria-invalid] {
+  border-color: var(--erro);
+}
+.p-campo > p {
+  margin-top: 4px;
+}
+
+/* ---------- linha de ajuste e chave */
+.p-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.p-linha > .p-texto {
+  flex: 1;
+  min-width: 0;
+}
+.p-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.p-controle {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 60%;
+}
+.p-controle > .p-seletor {
+  min-width: 140px;
+}
+.p-chave [role='switch'] {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--borda-forte);
+  border-radius: 10px;
+  background: var(--fundo);
+  cursor: pointer;
+}
+.p-chave [role='switch']::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--texto-suave);
+}
+.p-chave [role='switch']:checked {
+  border-color: var(--texto);
+  background: var(--texto);
+}
+.p-chave [role='switch']:checked::after {
+  left: 18px;
+  background: var(--fundo);
+}
+.p-chave [role='switch']:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- cartão e cabeçalho */
+.p-cartao + .p-cartao {
+  margin-top: 24px;
+}
+.p-cartao-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin-bottom: 10px;
+}
+.p-cartao-topo h2 {
+  font-size: 16px;
+  line-height: 22px;
+}
+.p-caixa {
+  padding: 0 16px;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie);
+}
+.p-caixa > * {
+  margin-block: 12px;
+}
+.p-caixa > .p-linha {
+  margin-block: 0;
+  padding-block: 12px;
+}
+.p-caixa > * + .p-linha {
+  border-top: 1px solid var(--borda);
+}
+.p-caixa > .p-linha + :not(.p-linha) {
+  margin-top: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--borda);
+}
+.p-cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin-bottom: 24px;
+}
+.p-cabecalho > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.p-cabecalho h1 {
+  font-size: 22px;
+  line-height: 30px;
+}
+.p-cabecalho p {
+  margin-top: 4px;
+  color: var(--texto-suave);
+}
+.p-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- cartões de escolha */
+.p-escolha {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+/* sem peso: dentro do cartão valem as margens da caixa */
+:where(.p-escolha) {
+  margin: 0;
+}
+.p-opcao {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  cursor: pointer;
+}
+.p-opcao:hover {
+  background: var(--superficie-alta);
+}
+.p-opcao:has(:checked) {
+  border-color: var(--borda-ativo);
+  background: var(--superficie-alta);
+  box-shadow: inset 0 0 0 1px var(--borda-ativo);
+}
+.p-opcao:has(:disabled) {
+  opacity: 0.45;
+  cursor: default;
+  background: none;
+}
+.p-opcao input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+}
+.p-opcao > .icone {
+  margin-top: 1px;
+}
+.p-opcao > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.p-opcao b,
+.p-opcao .p-ajuda {
+  display: block;
+}
+
+/* ---------- janela */
+.p-janela {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 40px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie);
+}
+.p-janela.larga {
+  width: min(760px, calc(100vw - 32px));
+}
+.p-janela[open] {
+  display: flex;
+  flex-direction: column;
+}
+.p-janela::backdrop {
+  background: color-mix(in srgb, var(--fundo) 65%, transparent);
+}
+.p-janela > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.p-janela-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 12px 8px 20px;
+}
+.p-janela-topo h2 {
+  font-size: 22px;
+  line-height: 30px;
+}
+.p-janela-corpo {
+  min-height: 0;
+  padding: 4px 20px 20px;
+  overflow: auto;
+}
+.p-janela-corpo > * + * {
+  margin-top: 12px;
+}
+.p-janela-corpo > .p-cartao + .p-cartao {
+  margin-top: 12px;
+}
+.p-janela-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--borda);
+}
+
+/* ---------- menu */
+.p-menu {
+  position: fixed;
+  inset: auto;
+  width: 288px;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 4px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie);
+  user-select: none;
+}
+.p-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px 4px 10px;
+  border-radius: var(--p-raio);
+  font-size: 13px;
+}
+.p-menu-item:focus {
+  background: var(--superficie-alta);
+}
+/* dentro do painel: o contorno para fora seria cortado pela rolagem */
+.p-menu-item:focus-visible {
+  outline-offset: -2px;
+}
+.p-menu-volta {
+  font-weight: 600;
+}
+.p-menu-icone {
+  display: flex;
+  flex: none;
+  width: 16px;
+}
+.p-menu-texto {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.p-menu-nota {
+  flex: none;
+  color: var(--texto-suave);
+  font-size: 12px;
+}
+.p-menu-item > .p-menu-seta {
+  color: var(--texto-suave);
+}
+.p-menu-titulo {
+  padding: 8px 10px 2px;
+  color: var(--texto-suave);
+  font-size: 12px;
+  line-height: 18px;
+}
+.p-divisa {
+  margin: 4px 6px;
+  border-top: 1px solid var(--borda);
+}
