@@ -8,7 +8,7 @@ Antes de mexer: `README.md` (comandos e pastas), `app\README.md` (o papel de cad
 ## Princípios
 1. **Causa, não contorno.** Conserte onde nasce, uma vez. Não deu agora: comentário `shortcut: <limite>, <quando trocar>`.
 2. **Procure antes de criar.** Função, peça ou padrão que já existe é usado. Mesma regra em dois lugares vira uma.
-3. **O menor código que resolve inteiro**, com chamadores, testes e textos. Sem opção ou camada "para depois".
+3. **O menor código que resolve inteiro**, com chamadores, testes e textos. Sem camada "para depois".
 4. **Não misture.** Mudança de comportamento e arrumação de código vão em PRs separados.
 5. **Código morto sai.** O git guarda.
 
@@ -27,6 +27,14 @@ Antes de mexer: `README.md` (comandos e pastas), `app\README.md` (o papel de cad
 - Função que não cabe na tela (cerca de 60 linhas) costuma ser duas.
 - Nomes em português, no vocabulário do projeto: missão, frente, etapa, task, orquestrador, ajudante, avulso, entrega. Não invente sinônimo.
 - Comentário diz o porquê, não o que a linha já mostra.
+
+## Configurações
+Pedido do dono: toda função que age sozinha ou muda o jeito de trabalhar pode ser ajustada por ele.
+- Tem ligar e desligar nas Configurações, e os ajustes que fazem sentido nela (tempo, limite, quantidade, ordem). Conserto e detalhe interno não viram opção.
+- Já vem com um padrão que serve, escrito na tela. Desligada, o app continua funcionando, e a tela diz o que muda.
+- O valor mora no servidor (`nucleo\config.go`), validado dos dois lados. Só aparência fica na tela.
+- A opção só aparece quando funciona, e vale na hora ou diz quando passa a valer.
+- Task que cria função assim entrega junto a configuração dela.
 
 ## O que nunca pode quebrar
 - **Banco:** `esquema*.sql` publicado não se edita. Mudança é migração nova, testada numa cópia, que preserva os dados.
