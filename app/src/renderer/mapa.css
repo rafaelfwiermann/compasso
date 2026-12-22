@@ -107,11 +107,6 @@
   font-weight: 500;
 }
 
-/* o papel do agente: a situação, embaixo, tem cor própria */
-.mapa-no .icone:not([class*='sit-']) {
-  color: var(--texto-fraco);
-}
-
 .mapa-missao {
   border-color: var(--borda-media);
   background: var(--superficie-alta);

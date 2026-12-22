@@ -37,6 +37,11 @@ A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com
 missão à vista, os encerrados num grupo recolhido. Clicar numa missão ou agente mostra os terminais; num encerrado,
 reabre a conversa. A lateral pode ser recolhida.
 
+A agulha da marca aponta para o terminal de quem precisa de você; com vários, para quem espera há mais tempo. O cabeçalho
+desse terminal fica todo amarelo. Se ele não está à vista (outra missão, outro terminal ampliado, ou Mapa, Início e
+Configurações na frente), a agulha aponta para o "N precisam de você" da barra, que acende e leva até ele. O orquestrador
+tem uma agulha pequena ao lado do código. Com "reduzir movimento" no Windows, a agulha muda sem girar.
+
 A barra de cima é uma só: a marca, o botão que recolhe a lateral, a aba do projeto, "Mapa", o "N precisam de você", a
 versão, os avisos e, por último, Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px de largura
 somem o nome da marca, a palavra "Mapa" e a versão.
@@ -117,6 +122,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente                                                 |
 | `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |
 | `src/renderer/paineis.*`   | painéis em grade: quantos cabem, onde cada um fica e quem sai da tela                        |
+| `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                   |
 | `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                 |
 | `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                               |
 | `src/renderer/abrir.*`     | botão "Nova missão", menu e janela "Abrir um terminal"                                       |

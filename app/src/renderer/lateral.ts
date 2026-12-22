@@ -103,6 +103,12 @@ const Lateral = {
       return b;
     }
 
+    function codigoDe(a: AgenteTela) {
+      const el = novo('span', 'codigo', a.codigo);
+      if (orquestradorAtual(a)) el.prepend(icone('orquestrador', 14, 'agulha'));
+      return el;
+    }
+
     function linhaAgente(a: AgenteTela, missao: string, em = '', extra = '') {
       const v = visual(a);
       const quando = novo('span', 'tempo');
@@ -112,7 +118,7 @@ const Lateral = {
         a.id,
         icone(v, 14, `sit-${v}`),
         novo('span', 'oculto', `${PALAVRA[v]} `),
-        novo('span', 'codigo', a.codigo),
+        codigoDe(a),
         quando,
         novo('span', 'nome', nomeAgente(a)),
       );
@@ -152,7 +158,7 @@ const Lateral = {
         `p ${p.missao}`,
         icone('precisa', 14, 'sit-precisa'),
         novo('span', 'oculto', `${PALAVRA.precisa} `),
-        novo('span', 'codigo', p.orq?.codigo ?? p.missao),
+        p.orq ? codigoDe(p.orq) : novo('span', 'codigo', p.missao),
       );
       juntarPerguntas(b, p);
       if (em) b.append(novo('span', 'nome em', `em ${em}`));

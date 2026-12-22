@@ -24,7 +24,7 @@ Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de
 | `--aviso` e `--aviso-*`                        | o dono precisa agir; nada mais é amarelo        | atenção genérica, "em breve"    |
 | `--erro`, `--erro-fundo`                       | falhou, ou a ação não tem volta                 | recado neutro, fechar comum     |
 | `--ok`                                         | terminou bem: entregou, instalada               | "trabalhando", que é `--texto`  |
-| `--destaque`                                   | foco do teclado e marca (o resto, a decidir)    | botão, texto, enfeite           |
+| `--destaque`                                   | foco do teclado e agulha (o resto, a decidir)   | botão, texto, enfeite           |
 | `--ajudante`                                   | código do agente; botão forte sob o mouse       | texto comum                     |
 | `--texto`, `--texto-suave`, `--texto-fraco`    | o que se lê; apoio; ícone, rótulo e tempo       | um tom mais apagado que o fraco |
 | `--fundo`, `--superficie`, `--superficie-alta` | página; caixa sobre ela; o escolhido            | um quarto nível                 |
@@ -32,6 +32,7 @@ Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de
 | `--borda-forte`, `--borda-ativo`               | campo e painel ativo; cartão escolhido          | divisa                          |
 
 - Cor nova nasce nas três paletas, com um significado que nenhuma outra tem.
+- Dentro do cabeçalho de quem chama, que é todo em `--aviso`, as variáveis de texto, ícone e foco viram `--fundo` (`paineis.css`). O que entrar ali usa as de sempre e já sai certo.
 - **Ainda não:** o recado de `avisar()` (`#aviso`) tem contorno de erro até para "copiado".
 
 ## Letra
@@ -56,8 +57,31 @@ Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de
 - `Pecas.icone(nome, lado)`: 12 em situação, 14 na lateral e em linha, 16 em botão, 20 em cartão de escolha, 24 em destaque. Desenho novo é do Lucide, com o mesmo traço, e entra em `DESENHOS`.
 - Ícone sozinho só quando o gesto é conhecido (fechar, ampliar, avisos, Configurações). No resto, leva palavra.
 - Cada situação tem um desenho próprio, em `TRACOS` (`agentes.ts`), com a cor da classe `sit-*`. Não crie outro.
-- Só cor muda com o tempo, com `--tempo`. Nada desliza, pulsa ou entra voando. Transição nova entra também no bloco de movimento reduzido de `tema.css`.
+- Só cor muda com o tempo, com `--tempo`. Nada desliza, pulsa ou entra voando. A única exceção é o giro da agulha da marca, com `--tempo-giro`. Transição nova entra também no bloco de movimento reduzido de `tema.css`.
 - **Ainda não:** lateral e painéis usam lados 11 e 13; a busca e a caixa do Início ficaram fora do movimento reduzido.
+
+## A agulha
+
+- **Na marca** ela aponta para quem precisa do dono. A conta é `apontarAgulha` (`bussola.ts`), e nenhum outro desenho gira para apontar.
+- **Pequena**, ao lado do código, ela diz "quem comanda": só no orquestrador atual, no terminal, na lateral e no Mapa (`.agulha`). Ajudante não tem desenho de papel.
+
+| Situação                                                                                                                   | Para onde aponta                                    |
+| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| ninguém chama                                                                                                              | parada a 45°, como no ícone, sem amarelo            |
+| um chama, com o terminal à vista                                                                                           | o meio do terminal dele                             |
+| vários chamam                                                                                                              | quem espera há mais tempo                           |
+| pergunta aberta da missão                                                                                                  | o orquestrador dela; sem hora, é a primeira da fila |
+| o terminal não está à vista: outra missão, outro ampliado, linha "Fora da tela", ou Mapa, Início e Configurações na frente | o "precisa de você" da barra, que leva até ele      |
+
+- Lateral recolhida não muda a regra. Ela gira de novo quando os terminais mudam de lugar ou de tamanho.
+- Ela não fala com o leitor de tela: quem diz é o chamado.
+
+## Como o app chama você
+
+- **Um lugar forte por chamado: onde o dono vai responder.** É o terminal de quem chama, com cabeçalho e moldura em `--aviso`. Vários chamando, cada terminal acende o seu.
+- Quando a agulha aponta para a barra, o lugar forte é o botão dela (`#chamada.forte`).
+- No resto fala baixo: na lateral e no botão da barra só o ícone é `--aviso`; o selo da missão é cinza, com o "?". Não crie outro lugar.
+- A frase é sempre "precisa de você": "1 precisa de você" na barra, com o código e a pergunta ao lado.
 
 ## Voz e nomes
 
@@ -140,10 +164,7 @@ Cores escritas em `tema.ts` (o xterm exige); terminal sem foco mais apagado e ci
 
 ## A decidir com o dono
 
-| Assunto               | Até lá                                                                                                   |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| Quanto laranja        | foco, marca, aba à frente e bandeira da missão à vista; nenhum uso novo                                  |
-| Onde aparece a agulha | na marca e nos ícones de orquestrador e ajudante; em nenhum outro lugar                                  |
-| Como o app chama você | os cinco lugares de hoje: barra, lateral, selo da missão, moldura e etiqueta do painel; não crie o sexto |
-| Tom das frases        | o de "Voz e nomes"                                                                                       |
-| Diferença das paletas | as três como estão; não mexa nos valores delas                                                           |
+| Assunto               | Até lá                                                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| Quanto laranja        | foco, agulha e etiqueta do orquestrador, aba à frente e bandeira da missão à vista; nenhum uso novo |
+| Diferença das paletas | as três como estão; não mexa nos valores delas                                                      |

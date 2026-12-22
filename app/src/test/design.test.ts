@@ -58,7 +58,7 @@ const TETOS: Tetos = {
     peso: '400 500*2 600*3',
   },
   'paineis.css': {
-    espaco: '1px 3px 5px*2 6px*3 8px*3 10px 12px 16px',
+    espaco: '1px 3px 5px 6px*2 8px*3 10px 12px 16px',
     camada: '5',
     cor: 'color-mix(in_srgb,_var(--texto)_9%,_transparent)',
     peso: '500 600*2',
@@ -71,10 +71,10 @@ const TETOS: Tetos = {
     cor: 'color-mix(in_srgb,_var(--erro)_22%,_var(--erro-fundo)) color-mix(in_srgb,_var(--erro)_55%,_transparent) color-mix(in_srgb,_var(--fundo)_65%,_transparent)',
   },
   'tema.css': {
-    letra: '10px 12px*2 13px',
+    letra: '10px 12px*2',
     tempo: '120ms',
     peso: '500*2 600*4 700',
-    espaco: '3px 4px*4 6px*4 7px 8px*5 9px 10px*2 12px 16px 40px',
+    espaco: '3px 4px*4 6px*4 7px 8px*2 10px*2 12px 16px 40px',
   },
 };
 
