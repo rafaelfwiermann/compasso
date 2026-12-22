@@ -61,5 +61,5 @@ cd ..\app; npm run build; npm test
 ## Entrega
 - Um assunto por PR, com o que muda para quem usa, como foi conferido e o que não foi.
 - Mudou comportamento, comando ou pasta: o README muda no mesmo PR.
-- Commit, push e PR são do orquestrador; ajudante não escreve no git.
+- Commit, push e PR são do orquestrador, liberado pelo dono em 22/12/2026; ajudante não escreve no git.
 - Descobriu problema fora da sua task: relate, não conserte junto.

@@ -6,7 +6,7 @@ description: Triagem de um pedido do dono pelo orquestrador do compasso (sessão
 # Triagem: pedido → plano de tasks paralelas → delegação
 
 Adaptada de `/triage` (Matt Pocock, MIT). Lá a triagem classifica issues; aqui ela quebra um pedido em tasks.
-As ferramentas `c-*` são as do MCP `{{MCP}}`.
+As ferramentas `c-*` são as do MCP `compasso`.
 
 ## 1. Entender (sem perguntar à toa)
 - Leia o pedido e faça uma busca direcionada no código que ele toca, sem ler o repositório inteiro.

@@ -29,8 +29,8 @@ import (
 //go:embed orquestrador.md
 var orqMD string
 
-//go:embed skills/triagem/SKILL.md
-var triagemMD string
+//go:embed skills/planejar/SKILL.md
+var planejarMD string
 
 // cópia de app/recursos/icone.ico (o go:embed não alcança fora do módulo)
 //
@@ -63,7 +63,7 @@ type config struct {
 // nome próprio: o .compasso do usuário também guarda restos do harness antigo
 func arqUltimo() string { return filepath.Join(dirUsuario(), "lancador.json") }
 
-// textoOrq: o prompt do orquestrador. A skill de triagem não vai aqui: ele a carrega do plugin (gravarPlugin).
+// textoOrq: o prompt do orquestrador. A skill planejar não vai aqui: ele a carrega do plugin (gravarPlugin).
 func textoOrq(exe string) string {
 	return strings.NewReplacer("{{NUCLEO}}", q(exe), "{{MCP}}", nomeServidor()).Replace(orqMD)
 }
@@ -342,8 +342,8 @@ func duploClique(exe string, porta int) error {
 
 var muPlugin sync.Mutex // duas missões podem abrir ao mesmo tempo, e os arquivos são os mesmos
 
-// gravarPlugin grava a triagem como plugin na pasta de dados do canal e devolve a pasta, para o --plugin-dir: a skill
-// existe só na sessão do orquestrador, como <nomeMCP>:triagem, sem instalar nada em ~\.claude.
+// gravarPlugin grava a skill planejar como plugin na pasta de dados do canal e devolve a pasta, para o --plugin-dir: ela
+// existe só na sessão do orquestrador, como <nomeMCP>:planejar, sem instalar nada em ~\.claude.
 func (n *Nucleo) gravarPlugin(projeto string) (string, error) {
 	muPlugin.Lock()
 	defer muPlugin.Unlock()
@@ -351,11 +351,15 @@ func (n *Nucleo) gravarPlugin(projeto string) (string, error) {
 	if err := gravarJSON(filepath.Join(dir, ".claude-plugin", "plugin.json"), map[string]any{"name": n.nomeMCP()}); err != nil {
 		return "", err
 	}
-	sk := filepath.Join(dir, "skills", "triagem", "SKILL.md")
+	// a versão anterior gravava a triagem na mesma pasta, e o --plugin-dir carregaria as duas
+	if err := os.RemoveAll(filepath.Join(dir, "skills", "triagem")); err != nil {
+		return "", err
+	}
+	sk := filepath.Join(dir, "skills", "planejar", "SKILL.md")
 	if err := os.MkdirAll(filepath.Dir(sk), 0o755); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(sk, []byte(strings.ReplaceAll(triagemMD, "{{MCP}}", n.nomeMCP())), 0o644); err != nil {
+	if err := os.WriteFile(sk, []byte(strings.ReplaceAll(planejarMD, "{{MCP}}", n.nomeMCP())), 0o644); err != nil {
 		return "", err
 	}
 	if n.Canal == "stable" { // só o stable instalava; o dev continua sem tocar em ~\.claude

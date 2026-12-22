@@ -275,7 +275,7 @@ usa o `tasks\` da raiz. O que fazer com esses arquivos está na decisão D5.
 O que muda fora de `~\.compasso\`:
 - `~\.nucleo\config.json` passa para `config.ultimo_workspace`.
 - `~\.nucleo\` (com o lixo `~\.nucleo\.nucleo\` do P9) deixa de ser usado. Quem apaga é o dono, depois.
-- `~\.claude\skills\triagem\SKILL.md` é novo e só o stable grava (seção 6.3).
+- `~\.claude\skills\triagem\SKILL.md`, que versões antigas gravavam, é apagado pelo stable se ninguém o mudou.
 - `~\.claude\skills\orquestrador-nucleo\SKILL.md` depende da decisão D2.
 
 ---
@@ -334,12 +334,10 @@ Os processos e as conexões:
 - **Fase app:** a regra de cima continua, e por cima vem o job. `nucleo app` roda `CreateJobObject`, liga `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, põe a si mesmo no job e abre o Electron, que herda o job. O Electron abre o servidor e os ptys, que também herdam. O `nucleo app` espera o handle do Electron e sai junto com ele; o último handle do job fecha e o Windows mata o resto.
 - Sem `CREATE_BREAKAWAY_FROM_JOB` no modo app. O `subir` do WT continua com ele.
 
-**Onde a skill de triagem entra** (decisão 9):
-- O `orquestrador.md` troca a seção "Toda demanda" por uma linha: "Toda demanda nova do dono passa pela skill `triagem` antes de qualquer `c-prepare-task`".
-- A skill vira a fonte única do procedimento, e a repetição de hoje deixa de existir.
-- No fluxo, ela vem antes do passo 2: pedido → triagem (entender, destino, quebrar) → tabela do plano mostrada ao dono → `c-prepare-task` × N → `c-delegate` × N na mesma rodada → avisos → `c-result`/`c-close`.
-- O exe embute o `SKILL.md`. O `instalar` do **stable** grava em `~\.claude\skills\triagem\SKILL.md`, com um nome diferente da `triage` original do perfil.
-- O texto da skill troca "8 workers" pelo limite que o servidor informa (P20) e tira o `orquestrador=<seu nome>`.
+**Onde a skill `planejar` entra** (substituiu a `triagem`; decisão 9):
+- O `orquestrador.md` decide pela entrada: cada pedido é confirmado no código; o já atendido ou fora do escopo não vira task; o pequeno e claro é delegado direto; o de várias tasks independentes é dividido por arquivo e delegado em paralelo, sem plano; o grande, com partes em aberto ou com tasks que dependem entre si, passa pela skill antes de `c-prepare-task`.
+- No fluxo: pedido → `planejar` (entender, perguntar numa lista, etapas, `c-plan`) → tabela das tasks ao dono → `c-prepare-task` × N → `c-delegate` × N na mesma rodada → avisos → `c-result` → `c-step` → `c-close`.
+- O exe embute o `SKILL.md` e, a cada abertura do orquestrador, grava o plugin em `~\.compasso\[dev\]plugin` e o passa por `--plugin-dir`: a skill existe só naquela sessão (`<servidor MCP>:planejar`) e nada é instalado em `~\.claude`.
 
 ---
 
@@ -404,7 +402,7 @@ passagem, conserta o P16 (caminho entre aspas).
 | porta | 7777 | 7778 |
 | nome no `.mcp.json` | `compasso` | `compasso-dev` (as ferramentas viram `mcp__compasso-dev__c-*`; o prompt usa `{{MCP}}`) |
 | dados | `<proj>\.compasso\`, `~\.compasso\` | `<proj>\.compasso\dev\`, `~\.compasso\dev\` |
-| grava `~\.claude\skills\…` | sim | **nunca** (resolve P8: um `go build` à mão não sabe ser stable) |
+| mexe em `~\.claude\skills\…` | só apaga a `triagem` antiga | **nunca** (resolve P8: um `go build` à mão não sabe ser stable) |
 
 **Recarga ao salvar** (`C:\compasso-dev\nucleo\dev.ps1`, novo, sem dependência):
 1. Um `FileSystemWatcher` em `nucleo\*.go`, `*.md` e `*.sql` dispara por evento e junta as mudanças de 300 ms.
