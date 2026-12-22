@@ -5,6 +5,7 @@ package main
 // Nada lento (abrir terminal, matar, copiar) roda numa ferramenta nem com trava na mão. A API HTTP está em interno.go.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	_ "embed"
@@ -385,6 +386,7 @@ type argsDelegar struct {
 	CLI    string `json:"cli" jsonschema:"chave do clis.json (ex.: claude)"`
 	Modelo string `json:"modelo" jsonschema:"ex.: haiku, sonnet, opus"`
 	Effort string `json:"effort" jsonschema:"low, medium, high, xhigh ou max"`
+	Etapa  string `json:"etapa,omitempty" jsonschema:"F3.2: a etapa a que a task pertence; vazio: avulsa ou, se redelegada, a mesma"`
 }
 type argsID struct {
 	ID string `json:"id" jsonschema:"id da task (005-slug ou só 005)"`
@@ -401,11 +403,13 @@ type argsEntregar struct {
 	ID       string `json:"id,omitempty" jsonschema:"opcional: o servidor já sabe a sua task"`
 	Estado   string `json:"estado" jsonschema:"done, blocked ou failed"`
 	Resumo   string `json:"resumo" jsonschema:"3-6 linhas: o que foi feito e o resultado; em blocked, a pergunta"`
-	Detalhes string `json:"detalhes,omitempty" jsonschema:"entregáveis, arquivo:linha, arquivos alterados, riscos"`
+	Detalhes string `json:"detalhes,omitempty" jsonschema:"entregáveis, arquivo:linha, riscos"`
+	RegProva
 }
 type argsStatus struct {
-	Todas      bool `json:"todas,omitempty" jsonschema:"true: as tasks de todas as missões do projeto"`
-	Concluidas bool `json:"concluidas,omitempty" jsonschema:"true: lista também as tasks concluídas (done)"`
+	Todas      bool   `json:"todas,omitempty" jsonschema:"true: as tasks de todas as missões do projeto"`
+	Concluidas bool   `json:"concluidas,omitempty" jsonschema:"true: lista também as tasks concluídas (done)"`
+	Frente     string `json:"frente,omitempty" jsonschema:"F3: só essa frente, inteira"`
 }
 type argsRenomear struct {
 	Alvo string `json:"alvo" jsonschema:"M1, O2, A3 ou o número da task (005)"`
@@ -424,8 +428,9 @@ func (n *Nucleo) preparar(c chamador, a argsPreparar) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	n.atualizarMissao(c.e, c.m.ID)
 	return fmt.Sprintf("id: %s\n\nEscreva a task no modelo abaixo (troque cada parêntese pelo conteúdo; caminhos completos) e chame "+
-		"c-delegate(id, task, cli, modelo, effort). CLIs: %s. Não há limite de ajudantes.\n\n%s",
+		"c-delegate(id, task, cli, modelo, effort; etapa, se for de uma frente). CLIs: %s. Não há limite de ajudantes.\n\n%s",
 		t.Codigo, nomesCLI(moldes), strings.ReplaceAll(modeloTask, "{{ID}}", t.Codigo)), nil
 }
 
@@ -461,6 +466,10 @@ func (n *Nucleo) delegar(c chamador, a argsDelegar) (string, error) {
 	case !reToken.MatchString(a.Modelo) || !reToken.MatchString(a.Effort):
 		return "", fmt.Errorf("modelo %q ou effort %q inválido", a.Modelo, a.Effort)
 	}
+	et, err := c.e.etapaDaTask(c.m, t, a.Etapa)
+	if err != nil {
+		return "", err
+	}
 	abrir := n.abrirNoApp
 	if c.a.Terminal == "wt" {
 		if n.Abridor == nil {
@@ -476,7 +485,14 @@ func (n *Nucleo) delegar(c chamador, a argsDelegar) (string, error) {
 	}
 	var cmd Comando
 	ab := n.aberturaDe(c.e, c.m, aj, filepath.Join(c.e.dirTask(c.m, t), aj.Codigo()))
-	if err = gravarTask(c.e.dirTask(c.m, t), a.Task); err == nil {
+	if et.ID != t.EtapaID { // só com a delegação aceita: recusada, a task fica onde estava
+		err = c.e.reg.LigarTask(t.ID, et.ID)
+	}
+	if err == nil {
+		err = gravarTask(c.e.dirTask(c.m, t), a.Task)
+	}
+	n.atualizarMissao(c.e, c.m.ID)
+	if err == nil {
 		cmd, err = n.comandoAjudante(c.e, t, ab, partes, "")
 	}
 	if err != nil {
@@ -648,7 +664,8 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 - Cuidado: não apague nem reescreva o que a task não pede; nada de git commit/push nem SVN de escrita; não mexa em .compasso\.
 - Mexeu em código: rode o build e os testes que existirem.
 - Só pare (estado blocked) se faltar dado ou decisão que só o dono tem; diga o que precisa.
-- No fim: c-deliver(estado done|blocked|failed, resumo do que foi feito, detalhes com os arquivos mexidos). O compasso avisa o orquestrador; não mande SendMessage.
+- No fim: c-deliver(estado done|blocked|failed, resumo do que foi feito, detalhes). O compasso avisa o orquestrador; não mande SendMessage.
+- Mudou arquivo? No c-deliver, preencha também arquivos, provas (cada coisa que rodou ou olhou, o que deu e se passou; a que falhou também entra) e nao_conferi (o que ficou sem conferir e por quê).
 - Reaberto depois de entregar: converse com o dono e só chame c-deliver de novo se o resultado mudar.
 - Não feche a janela: o orquestrador fecha.
 
@@ -667,11 +684,16 @@ func (n *Nucleo) entregar(c chamador, a argsEntregar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ent, err := c.e.reg.Entregar(c.a.ID, a.Estado, a.Resumo)
+	dir := filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo())
+	prova, err := pedirProva(dir, a.Estado, a.RegProva.limpa())
 	if err != nil {
 		return "", err
 	}
-	md := fmt.Sprintf("# Resultado — %s\n## Status: %s\n## Resumo\n%s\n## Detalhes\n%s\n", t.Codigo, a.Estado, a.Resumo, strings.TrimSpace(a.Detalhes))
+	ent, err := c.e.reg.Entregar(c.a.ID, a.Estado, a.Resumo, prova)
+	if err != nil {
+		return "", err
+	}
+	md := fmt.Sprintf("# Resultado — %s\n## Status: %s\n## Resumo\n%s\n%s## Detalhes\n%s\n", t.Codigo, a.Estado, a.Resumo, secaoProva(ent.Prova), strings.TrimSpace(a.Detalhes))
 	err = os.WriteFile(arqEntrega(c, t, ent.N), []byte(md), 0o644)
 	n.evento(c.e.Caminho, map[string]any{"ev": "aviso", "task": t.Codigo, "estado": a.Estado, "agente": c.a.SessaoNome, "n": ent.N})
 	n.publicar(Evento{Tipo: "entrega", WS: c.e.ID, Agente: c.a.ID})
@@ -701,10 +723,10 @@ func (n *Nucleo) resultado(c chamador, a argsResultado) (string, error) {
 	}
 	b, err := os.ReadFile(arqEntrega(c, t, ent.N))
 	if err != nil {
-		return fmt.Sprintf("# Resultado — %s\n## Status: %s\n## Resumo\n%s\n(arquivo da entrega ilegível: %v)\n", t.Codigo, ent.Estado, ent.Resumo, err), nil
+		return fmt.Sprintf("# Resultado — %s\n## Status: %s\n## Resumo\n%s\n%s(arquivo da entrega ilegível: %v)\n", t.Codigo, ent.Estado, ent.Resumo, secaoProva(ent.Prova), err), nil
 	}
 	md := string(b)
-	fim := corteResultado(md, ent.Resumo)
+	fim := corteResultado(md, cmp.Or(secaoProva(ent.Prova), ent.Resumo))
 	if a.Completo || fim == len(md) {
 		return md, nil
 	}
@@ -720,11 +742,11 @@ func (n *Nucleo) resultado(c chamador, a argsResultado) (string, error) {
 const maxResultado = 6000
 
 // corteResultado diz até onde mostrar: no fim de uma linha quando há uma perto, sem partir caractere e nunca antes do
-// fim do resumo. Sobrando pouco, mostra tudo.
-func corteResultado(md, resumo string) int {
+// fim de inteiro (a prova ou, sem ela, o resumo). Sobrando pouco, mostra tudo.
+func corteResultado(md, inteiro string) int {
 	fim := maxResultado
-	if i := strings.Index(md, resumo); i >= 0 {
-		fim = max(fim, i+len(resumo))
+	if i := strings.Index(md, inteiro); i >= 0 {
+		fim = max(fim, i+len(inteiro))
 	}
 	if len(md) <= fim+500 {
 		return len(md)
@@ -843,6 +865,10 @@ func (n *Nucleo) fecharAnteriores(e *espaco, t RegTask, atual int64) (abertos []
 }
 
 func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
+	if a.Frente != "" && c.m.ID != 0 {
+		txt, err := c.e.frenteInteira(c.m, a.Frente)
+		return c.cabecalho() + "\n\n" + txt, err
+	}
 	missoes := []RegMissao{c.m}
 	if a.Todas || c.a.ID == 0 {
 		var err error
@@ -893,7 +919,11 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 		if feitas > 0 && !a.Concluidas {
 			b.WriteString(" (c-status com concluidas: true lista)")
 		}
-		b.WriteString("\n")
+		frentes, err := c.e.resumoFrentes(m)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString("\n" + frentes)
 		for _, l := range linhas {
 			b.WriteString(l + "\n")
 		}
@@ -1017,6 +1047,7 @@ func (n *Nucleo) renomear(e *espaco, m RegMissao, a argsRenomear) (string, error
 				if err := e.reg.RenomearMissao(x.ID, nome); err != nil {
 					return "", err
 				}
+				m = x
 				novo = fmt.Sprintf("%s · M%d %s", e.Nome, num, nome)
 			}
 		}
@@ -1030,6 +1061,7 @@ func (n *Nucleo) renomear(e *espaco, m RegMissao, a argsRenomear) (string, error
 				if err := e.reg.RenomearTask(x.ID, nome); err != nil {
 					return "", err
 				}
+				m.ID = x.MissaoID
 				novo = x.Codigo + " · " + nome
 			}
 		}
@@ -1055,6 +1087,7 @@ func (n *Nucleo) renomear(e *espaco, m RegMissao, a argsRenomear) (string, error
 	if novo == "" {
 		return "", fmt.Errorf("%s não existe", a.Alvo)
 	}
+	n.atualizarMissao(e, m.ID)
 	n.publicar(Evento{Tipo: "renomeado", WS: e.ID})
 	return novo, nil
 }
@@ -1079,12 +1112,14 @@ func (e *espaco) avisos(agente int64, via string) (string, error) {
 func (n *Nucleo) servidorMCP(padrao string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: n.nomeMCP(), Version: "2"}, nil)
 	ferramenta(n, s, padrao, "c-prepare-task", "orquestrador", "Orquestrador: cria a task e devolve o id e o modelo de task.md para você escrever.", n.preparar)
-	ferramenta(n, s, padrao, "c-delegate", "orquestrador", "Orquestrador: grava o task.md e abre um ajudante novo para ela, na CLI, modelo e effort escolhidos. Volta na hora; o aviso da entrega chega sozinho.", n.delegar)
+	ferramenta(n, s, padrao, "c-delegate", "orquestrador", "Orquestrador: grava o task.md e abre um ajudante novo para a task; volta na hora e o aviso da entrega chega sozinho.", n.delegar)
 	ferramenta(n, s, padrao, "c-my-task", "ajudante", "Ajudante: devolve a sua task e o protocolo curto.", n.minhaTask)
-	ferramenta(n, s, padrao, "c-deliver", "ajudante", "Ajudante: entrega a task com o estado (done, blocked ou failed), o resumo e os detalhes. O orquestrador é avisado pelo compasso.", n.entregar)
-	ferramenta(n, s, padrao, "c-result", "orquestrador", "Orquestrador: lê a entrega da task (a última, ou a de número n). A longa vem cortada; completo: true traz tudo.", n.resultado)
+	ferramenta(n, s, padrao, "c-deliver", "ajudante", "Ajudante: entrega a task, com a prova se mudou arquivo; o compasso avisa o orquestrador.", n.entregar)
+	ferramenta(n, s, padrao, "c-plan", "orquestrador", "Orquestrador: cria ou muda uma frente (um assunto do dono), com as etapas e o texto do plano.", n.planejar)
+	ferramenta(n, s, padrao, "c-step", "orquestrador", "Orquestrador: dá uma etapa como feita, cancela ou reabre.", n.passo)
+	ferramenta(n, s, padrao, "c-result", "orquestrador", "Orquestrador: lê a entrega da task e a prova; a longa vem cortada.", n.resultado)
 	ferramenta(n, s, padrao, "c-close", "orquestrador", "Orquestrador: fecha o ajudante da task (mata a árvore do processo).", n.fechar)
-	ferramenta(n, s, padrao, "c-status", "", "A missão agora: resumo, tasks não concluídas (estado, ajudante, cli/modelo/effort), quem espera o dono, quem parou sem entregar, entregas não lidas e avisos. concluidas: true lista as concluídas; todas: true, todas as missões.", n.status)
+	ferramenta(n, s, padrao, "c-status", "", "A missão agora: frentes, tasks não concluídas com o ajudante de cada uma, quem espera o dono, quem parou sem entregar, entregas não lidas e avisos.", n.status)
 	ferramenta(n, s, padrao, "c-rename", "orquestrador", "Orquestrador: muda o nome legível de uma missão (M1), orquestrador (O2), ajudante (A3) ou task (005).",
 		func(c chamador, a argsRenomear) (string, error) { return n.renomear(c.e, c.m, a) })
 	return s

@@ -933,8 +933,9 @@ type espera struct {
 	fora   chan struct{} // fechado quando outro aguardar do mesmo agente toma o lugar
 }
 
-// avisar acorda quem espera aviso da missão. A mensagem já está no registro: sem ninguém esperando, fica pendente.
+// avisar refaz o missao.md e acorda quem espera aviso da missão. A mensagem já está no registro: sem ninguém esperando, fica pendente.
 func (n *Nucleo) avisar(e *espaco, missao int64) {
+	n.atualizarMissao(e, missao)
 	n.trava.Lock()
 	defer n.trava.Unlock()
 	for k, s := range n.esperas {
@@ -1176,6 +1177,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err != nil {
 		return r, err
 	}
+	n.atualizarMissao(e, m.ID)
 	moldes, err := lerCLIs(e.dir)
 	if err != nil {
 		return r, err
@@ -1365,10 +1367,7 @@ func (n *Nucleo) missaoPara(e *espaco, p pedidoOrq) (RegMissao, error) {
 	if err != nil {
 		return m, err
 	}
-	if err := os.MkdirAll(e.dirMissao(m), 0o755); err != nil {
-		return m, err
-	}
-	return m, os.WriteFile(filepath.Join(e.dirMissao(m), "missao.md"), []byte("# "+m.Nome+"\n\n"+p.Objetivo+"\n"), 0o644)
+	return m, os.MkdirAll(e.dirMissao(m), 0o755)
 }
 
 // briefing: o orquestrador.md mais onde a missão está agora. retomada: a sessão que continua ("" = conversa nova).
@@ -1390,6 +1389,13 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 	}
 	if m.Objetivo != "" {
 		b.WriteString("\n## Objetivo da missão\n" + m.Objetivo + "\n")
+	}
+	frentes, err := e.resumoFrentes(m)
+	if err != nil {
+		return "", err
+	}
+	if frentes != "" {
+		b.WriteString("\n## Frentes\n" + frentes)
 	}
 	b.WriteString("\n## Tasks\n")
 	if len(ts) == 0 {
@@ -1470,16 +1476,19 @@ type arvoreTask struct {
 	Estado string `json:"estado"`
 	Motivo string `json:"motivo,omitempty"`
 	// a última entrega
-	Resumo     string `json:"resumo,omitempty"`
-	EntregueEm string `json:"entregue_em,omitempty"`
+	Resumo     string       `json:"resumo,omitempty"`
+	EntregueEm string       `json:"entregue_em,omitempty"`
+	Prova      *arvoreProva `json:"prova,omitempty"`
 }
 
 type arvoreMissao struct {
-	Codigo  string         `json:"codigo"`
-	Nome    string         `json:"nome"`
-	Estado  string         `json:"estado"`
-	Agentes []arvoreAgente `json:"agentes"`
-	Tasks   []arvoreTask   `json:"tasks"`
+	Codigo    string           `json:"codigo"`
+	Nome      string           `json:"nome"`
+	Estado    string           `json:"estado"`
+	Agentes   []arvoreAgente   `json:"agentes"`
+	Tasks     []arvoreTask     `json:"tasks"`
+	Frentes   []arvoreFrente   `json:"frentes"`
+	Perguntas []arvorePergunta `json:"perguntas"`
 }
 
 type arvore struct {
@@ -1510,7 +1519,8 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 				return v, err
 			}
 			if len(ents) > 0 {
-				at.Resumo, at.EntregueEm = ents[len(ents)-1].Resumo, ents[len(ents)-1].Em
+				ent := ents[len(ents)-1]
+				at.Resumo, at.EntregueEm, at.Prova = ent.Resumo, ent.Em, provaNaArvore(ent.Prova)
 			}
 			am.Tasks = append(am.Tasks, at)
 		}
@@ -1524,6 +1534,9 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
 				a.SessaoNome, a.PID, a.PaiID, codigo[a.TaskID], a.CriadoEm, a.FimEm, a.FecharEm != "",
 				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, a.VivoEm})
+		}
+		if am.Frentes, am.Perguntas, err = e.arvoreFrentes(m); err != nil {
+			return v, err
 		}
 		v.Missoes = append(v.Missoes, am)
 	}

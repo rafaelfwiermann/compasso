@@ -50,6 +50,8 @@ Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não 
 - **Criar:** no app, "Nova missão" leva ao Início: escreva o pedido e o orquestrador começa por ele. Também "Nova missão…" nos dois cliques, ou `-missao "<nome>"`.
 - **Reabrir:** cada missão mantém o mesmo orquestrador, e reabri-lo retoma a conversa (`-do-zero` começa sem ela, no mesmo agente). Clicar num orquestrador ou ajudante encerrado retoma a conversa dele.
 - **Ao abrir o app:** volta a última missão usada; as outras, com um clique.
+- **Frentes:** o orquestrador divide um assunto grande em frente (`F3`) e etapas (`F3.2`), e a lateral do app mostra em que pé cada uma está. Pedido pequeno segue como task avulsa. O `missao.md` da missão é gerado com tudo isso; anotações suas vão no fim dele, abaixo da marca.
+- **Prova:** o ajudante que muda arquivo diz, na entrega, o que conferiu, o que falhou e o que ficou sem conferir.
 - **Ainda não existe:** concluir missão (recusando se houver ajudante trabalhando) e aviso quando duas missões mexem no mesmo arquivo.
 
 Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778] [-Fonte <pasta do go.mod>] [-Uma]`): ele vigia os `.go`, `.md` e `.sql`, recompila e troca o servidor dev sem derrubar as sessões.
