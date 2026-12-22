@@ -6,6 +6,9 @@ Quem registra tudo é o servidor local, em SQLite; o desenho está em `docs\arqu
 
 ## Compilar
 
+PC novo, do zero: siga `docs\outro-pc.md`. `preparar.ps1` confere os pré-requisitos e compila; `levar.ps1` junta num
+`.zip` os planos e prints das missões, que o git não leva.
+
 ```powershell
 cd nucleo
 go build -o bin\nucleo.exe .                                                                # dev: porta 7778, MCP compasso-dev
