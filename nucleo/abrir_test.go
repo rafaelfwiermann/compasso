@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -34,6 +35,7 @@ func perfilFalso(t *testing.T) (home, projeto, wt string) {
 	t.Setenv("HOME", home)
 	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	trocarPastaConhecida(t, "", errors.New("perfil falso")) // a pasta conhecida não segue o USERPROFILE: seria a real
 	projeto = filepath.Join(t.TempDir(), "meu proj")
 	if err := os.MkdirAll(projeto, 0o755); err != nil {
 		t.Fatal(err)
@@ -146,6 +148,79 @@ func TestAtalhoComIcone(t *testing.T) {
 	}
 	if got := local(lnk2); got != ",0" {
 		t.Fatal("sem .ico, o atalho fica com o ícone do alvo:", got)
+	}
+}
+
+func trocarPastaConhecida(t *testing.T, pasta string, err error) {
+	antes := pastaConhecida
+	pastaConhecida = func() (string, error) { return pasta, err }
+	t.Cleanup(func() { pastaConhecida = antes })
+}
+
+// A Área de Trabalho redirecionada (OneDrive) vem do Windows; sem resposta, a do perfil.
+func TestDesktopPadrao(t *testing.T) {
+	home, _, _ := perfilFalso(t)
+	reserva := filepath.Join(home, "Desktop")
+	nuvem := filepath.Join(home, "OneDrive - Empresa", "Área de Trabalho")
+	for _, c := range []struct {
+		pasta string
+		err   error
+		quer  string
+	}{{nuvem, nil, nuvem}, {"", nil, reserva}, {nuvem, errors.New("x"), reserva}} {
+		trocarPastaConhecida(t, c.pasta, c.err)
+		if got := desktopPadrao(); got != c.quer {
+			t.Errorf("desktopPadrao(%q, %v) = %q, quero %q", c.pasta, c.err, got, c.quer)
+		}
+	}
+}
+
+// -atalho-app: o .lnk abre o app no projeto, sai no lugar do atalho do modo terminal e o Windows Terminal fica como está.
+func TestAtalhoDoApp(t *testing.T) {
+	_, projeto, wt := perfilFalso(t)
+	repo, desktop := filepath.Join(t.TempDir(), "João repo"), t.TempDir()
+	exe := filepath.Join(repo, "nucleo", "bin", "nucleo.exe")
+	escreverArq(t, exe, "")
+	o := optsInstalar{Projeto: projeto, Porta: 17977, Exe: exe, WT: wt, Atalho: desktop, AtalhoApp: true}
+	lnk := filepath.Join(desktop, "Compasso dev.lnk")
+	if _, err := instalar(o); err == nil || !strings.Contains(err.Error(), "-app <pasta do app>") {
+		t.Fatal("sem o app, não há atalho:", err)
+	}
+	if _, err := os.Stat(lnk); err == nil {
+		t.Fatal("criou um atalho que não abriria")
+	}
+	escreverArq(t, filepath.Join(repo, "app", "package.json"), "{}")
+	msg, err := instalar(o)
+	if err != nil || !strings.Contains(msg, lnk) || strings.Contains(msg, "Windows Terminal") {
+		t.Fatal(msg, err)
+	}
+	r, err := dialogo(`$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); `+
+		`$r = $s.TargetPath, $s.Arguments, $s.WorkingDirectory, $s.IconLocation -join [char]10`, "LNK="+lnk)
+	lido := strings.Split(r, "\n")
+	if err != nil || len(lido) != 4 {
+		t.Fatal(r, err)
+	}
+	mesmo := func(a, b string) bool { // o Windows pode devolver o caminho longo de um 8.3
+		x, errX := os.Stat(a)
+		y, errY := os.Stat(b)
+		return errX == nil && errY == nil && os.SameFile(x, y)
+	}
+	if !mesmo(lido[0], exe) {
+		t.Error("alvo:", lido[0])
+	}
+	if quer := `app -projeto "` + projeto + `" -porta 17977`; lido[1] != quer {
+		t.Errorf("argumentos: %q, quero %q", lido[1], quer)
+	}
+	if !mesmo(lido[2], projeto) {
+		t.Error("pasta inicial:", lido[2])
+	}
+	if ico, ok := strings.CutSuffix(lido[3], ",0"); !ok || !mesmo(ico, filepath.Join(filepath.Dir(exe), "compasso.ico")) {
+		t.Error("ícone:", lido[3])
+	}
+	if ls, _ := filepath.Glob(filepath.Join(desktop, "*.lnk")); len(ls) != 1 {
+		t.Error("só o atalho do app:", ls)
+	}
+	if lerArq(t, wt) != `{"profiles":{"list":[]}}` || !instalado(projeto, 17977) {
+		t.Error("o wt não muda e o projeto fica instalado")
 	}
 }
 

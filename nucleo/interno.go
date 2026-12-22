@@ -234,9 +234,10 @@ type aberturaAgente struct {
 	// do fim do processo, o aviso sai sem dizer que foi ele.
 	dono bool
 	// com a trava na mão: marca vai na URL dos hooks desta abertura ("" = de antes deste servidor); pend é o diálogo aberto
-	marca string
-	pend  pendencia
-	par   parada
+	marca    string
+	pend     pendencia
+	par      parada
+	conversa turnoConversa
 }
 
 // Quem ainda abre tem chave própria: o prazo que vence junto com o olá não desconta o agente vivo.
@@ -605,7 +606,8 @@ type sinalHook struct {
 	Fundo    []struct {      // Stop: o que segue rodando em segundo plano
 		ID string `json:"id"`
 	} `json:"background_tasks"`
-	Agendados []struct { // Stop: o que vai acordar a sessão sozinho
+	Final     json.RawMessage `json:"last_assistant_message"` // Stop: a resposta final do turno
+	Agendados []struct {      // Stop: o que vai acordar a sessão sozinho
 		Prompt string `json:"prompt"`
 	} `json:"session_crons"`
 }
@@ -669,6 +671,7 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) {
 		n.trava.Unlock()
 		return
 	}
+	v.conversa.sinal(h, time.Now())
 	antes := v.pend
 	switch {
 	case pergunta != "":
@@ -1704,6 +1707,7 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		responder(w, v, err)
 	})
 	api.HandleFunc("GET /api/eventos", n.eventos)
+	api.HandleFunc("GET /api/conversa", n.conversaHTTP)
 	api.HandleFunc("GET /api/config", n.lerConfigHTTP)
 	api.HandleFunc("POST /api/config", n.mudarConfigHTTP)
 	if n.Canal != "stable" {

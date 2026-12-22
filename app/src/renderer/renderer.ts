@@ -133,6 +133,7 @@ function aplicarAparencia() {
     aba.term.options.fontSize = aparencia.letra;
     aba.ajustar(); // a letra muda sem o painel mudar de tamanho: o ResizeObserver não avisa
   }
+  paineis.remedir(); // e com outra letra cabe outra quantidade de painéis
   pintarJanela();
 }
 const config = Configuracoes.criar(avista => {
