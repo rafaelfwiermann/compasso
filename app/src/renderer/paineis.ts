@@ -1,6 +1,6 @@
-// Painéis lado a lado: orquestrador à esquerda (34%), até seis ajudantes à direita (66%), em 1 ou 2 colunas; ou um só,
-// ampliado. Cada missão tem o próprio arranjo; só a que está à vista aparece. Script comum (sem import), depois de
-// agentes.js.
+// Painéis em grade de até 4 colunas, o orquestrador no alto à esquerda, do mesmo tamanho dos outros; ou um só,
+// ampliado. Quantos ficam à vista sai do tamanho da área e da letra. Cada missão tem o próprio arranjo; só a que está à
+// vista aparece. Script comum (sem import), depois de agentes.js.
 
 interface Arranjo {
   ids: string[]; // por ordem de chegada
@@ -11,9 +11,11 @@ interface Arranjo {
   foco: string[]; // o focado por último no fim
   marcas?: Record<string, 'precisa' | 'pronto' | 'livre'>; // quem não sai da tela e quem sai primeiro
   ampliado?: boolean; // só o ativo na tela
+  vagas?: number; // ajudantes que cabem à vista (montarPaineis)
 }
 
-const MAX_A_VISTA = 6;
+const MAX_COLUNAS = 4;
+const MAX_A_VISTA = 12; // painéis, contando o orquestrador
 
 /** Decide quem fica à vista e quem é o ativo. Pura: não toca no DOM nem no arranjo recebido. */
 function arranjarPaineis(
@@ -29,11 +31,12 @@ function arranjarPaineis(
     | 'ampliar' // o ativo ampliado volta à grade; qualquer outro vira o ativo, ampliado
     | 'precisa'
     | 'pronto'
-    | 'livre',
-  alvo: string | 1 | -1, // id do painel; em 'proximo', o passo
+    | 'livre'
+    | 'vagas',
+  alvo: string | number, // id do painel; em 'proximo', o passo; em 'vagas', quantos ajudantes cabem
 ): Arranjo {
   const id = String(alvo);
-  if (acao !== 'proximo' && a.ids.includes(id) === (acao === 'adicionar')) return a;
+  if (acao !== 'proximo' && acao !== 'vagas' && a.ids.includes(id) === (acao === 'adicionar')) return a;
   const r = { ...a, ids: [...a.ids], mortos: [...a.mortos], vista: [...a.vista], foco: [...a.foco] };
   const aVista = () => (r.orq === null ? r.vista : [r.orq, ...r.vista]);
   const espera = (x: string) => x !== r.orq && !r.mortos.includes(x) && !r.vista.includes(x);
@@ -41,15 +44,18 @@ function arranjarPaineis(
     r.ativo = x;
     if (x !== null) r.foco = [...r.foco.filter(f => f !== x), x];
   };
+  const vagas = () => r.vagas ?? MAX_A_VISTA - (r.orq === null ? 0 : 1);
+  // nunca o ativo nem quem precisa do dono; primeiro quem já entregou, depois o há mais tempo sem uso (-1: nunca focado)
+  const quemSai = (entre: string[]) =>
+    entre
+      .filter(v => v !== r.ativo && r.marcas?.[v] !== 'precisa')
+      .map(v => ({ v, peso: r.marcas?.[v] === 'pronto' ? 0 : 1, uso: r.foco.indexOf(v) }))
+      .sort((x, y) => x.peso - y.peso || x.uso - y.uso)[0]?.v;
   const mostrar = () => {
     if (!aVista().includes(id)) {
-      // sai primeiro quem já entregou, depois quem está há mais tempo sem uso (-1: nunca focado)
-      const [sai] = r.vista
-        .filter(v => v !== r.ativo && r.marcas?.[v] !== 'precisa')
-        .map(v => ({ v, peso: r.marcas?.[v] === 'pronto' ? 0 : 1, uso: r.foco.indexOf(v) }))
-        .sort((x, y) => x.peso - y.peso || x.uso - y.uso);
-      if (r.vista.length < MAX_A_VISTA) r.vista.push(id);
-      else if (sai) r.vista[r.vista.indexOf(sai.v)] = id;
+      const sai = quemSai(r.vista);
+      if (r.vista.length < vagas()) r.vista.push(id);
+      else if (sai !== undefined) r.vista[r.vista.indexOf(sai)] = id;
       else r.ampliado = true; // ninguém pode sair: aparece sozinho, e a grade fica como estava
     }
     ativar(id);
@@ -90,9 +96,17 @@ function arranjarPaineis(
   } else if (acao === 'proximo') {
     const v = aVista();
     if (v.length) ativar(v[(v.indexOf(r.ativo!) + Number(alvo) + v.length) % v.length]);
+  } else if (acao === 'vagas') {
+    r.vagas = Number(alvo);
+    // no empate sai o que chegou por último: ficam os primeiros, como quando a grade enche
+    while (r.vista.length > r.vagas) {
+      const sai = quemSai([...r.vista].reverse());
+      if (sai === undefined) break; // só sobrou quem não pode sair: a grade aperta
+      r.vista.splice(r.vista.indexOf(sai), 1);
+    }
   }
 
-  for (const x of r.ids) if (r.vista.length < MAX_A_VISTA && espera(x)) r.vista.push(x);
+  for (const x of r.ids) if (r.vista.length < vagas() && espera(x)) r.vista.push(x);
   // o ampliado que acabou ou sumiu devolve a grade
   if (id === a.ativo && (acao === 'remover' || (acao === 'saiu' && id !== r.orq))) r.ampliado = false;
   if (r.ativo === null || !(aVista().includes(r.ativo) || (r.ampliado && r.ids.includes(r.ativo))))
@@ -103,26 +117,89 @@ function arranjarPaineis(
 /** Quem roda e não coube na grade, por ordem de chegada. Pura. */
 const foraDaTela = (a: Arranjo) => a.ids.filter(id => id !== a.orq && !a.vista.includes(id) && !a.mortos.includes(id));
 
+interface Area {
+  largura: number; // px
+  altura: number; // px
+  letra: number; // a dos terminais
+}
+
+// px de um painel que não viram texto: barra de rolagem e recuo do xterm; cabeçalho e recuo. Fora: a linha e o fio dela.
+// shortcut: a célula vem do tamanho da letra (conferida com escala de 100%); noutra escala do Windows pode variar, e aí
+// medir a do xterm.
+const SOBRA_LARGURA = 20;
+const SOBRA_ALTURA = 30;
+const ALTURA_FORA = 27;
+
+/** Colunas para n painéis: entre as que deixam 50x12 de texto, a mais perto de 72x24; no empate, menos filas. Pura. */
+function colunasPara(n: number, { largura, altura, letra }: Area, maxColunas: number) {
+  const larguraLetra = letra * 0.5858; // Cascadia Mono; com 13, 7.615 x 15
+  const alturaLetra = Math.round(letra * 1.163);
+  let melhor = { colunas: 1, cabe: false, nota: -1 };
+  for (let c = 1; c <= Math.min(maxColunas, n); c++) {
+    const texto = Math.max(0, Math.floor(((largura - c + 1) / c - SOBRA_LARGURA) / larguraLetra));
+    const linhas = Math.max(0, Math.floor(((altura + 1) / Math.ceil(n / c) - 1 - SOBRA_ALTURA) / alturaLetra));
+    const cabe = texto >= 50 && linhas >= 12;
+    const nota = Math.min(texto / 72, 1) * Math.min(linhas / 24, 1);
+    if (+cabe > +melhor.cabe || (cabe === melhor.cabe && nota >= melhor.nota)) melhor = { colunas: c, cabe, nota };
+  }
+  return melhor;
+}
+
 /**
- * Onde cada quadro cai: valores de grid-template e grid-column/row, com os ajudantes na ordem de `vista`. fora: há a
- * linha "Fora da tela" embaixo. Pura.
+ * A grade de n painéis na área: colunas, filas, quantos ficam à vista e quantos caberiam (cabem). Se nem um cabe
+ * legível, um fica assim mesmo. Pura.
  */
-function gradePaineis(temOrq: boolean, n: number, fora = false) {
-  const cols = n > 3 ? 2 : 1;
-  const linhas = Math.ceil(n / cols) || 1;
-  const doisLados = temOrq && n > 0;
-  const base = doisLados ? 2 : 1; // primeira coluna dos ajudantes
-  const fr = doisLados ? [34, ...Array<number>(cols).fill(66 / cols)] : Array<number>(cols).fill(1);
-  return {
-    colunas: fr.map(f => `minmax(0, ${f}fr)`).join(' '),
-    linhas: `repeat(${linhas}, minmax(0, 1fr))${fora ? ' auto' : ''}`,
-    fora: `${base} / -1`,
-    ajudantes: Array.from({ length: n }, (_, i) => ({
-      // o ímpar que sobra na última linha ocupa as duas colunas
-      coluna: cols === 2 && i === n - 1 && n % 2 ? `${base} / span 2` : String(base + (i % cols)),
-      linha: String(Math.floor(i / cols) + 1),
-    })),
+function caberPaineis(n: number, area: Area, maxColunas = MAX_COLUNAS, maxAVista = MAX_A_VISTA) {
+  const semFora = { ...area, altura: area.altura - ALTURA_FORA };
+  const limite = (onde: Area) => {
+    let k = maxAVista;
+    while (k > 1 && !colunasPara(k, onde, maxColunas).cabe) k--;
+    return k;
   };
+  let cabem = limite(area);
+  if (n > cabem) cabem = limite(semFora); // a linha "Fora da tela" come altura
+  const aVista = Math.min(n, cabem);
+  const { colunas } = colunasPara(aVista, n > aVista ? semFora : area, maxColunas);
+  return { colunas, filas: Math.ceil(aVista / colunas) || 1, aVista, cabem };
+}
+
+/**
+ * Valores de grid-template e grid-column/row para n painéis em até `colunas`, por linha. A última fila incompleta divide
+ * a largura toda. fora: há a linha "Fora da tela" embaixo. Pura.
+ */
+function gradePaineis(n: number, colunas: number, fora = false) {
+  const porFila = Math.min(colunas, n) || 1;
+  const filas = Math.ceil(n / porFila) || 1;
+  const naUltima = n % porFila || porFila;
+  const trilhas = naUltima === porFila ? porFila : porFila * naUltima; // divide pelas duas
+  return {
+    colunas: `repeat(${trilhas}, minmax(0, 1fr))`,
+    linhas: `repeat(${filas}, minmax(0, 1fr))${fora ? ' auto' : ''}`,
+    celulas: Array.from({ length: n }, (_, i) => {
+      const ultima = i >= n - naUltima;
+      const vao = trilhas / (ultima ? naUltima : porFila);
+      const posicao = ultima ? i - (n - naUltima) : i % porFila;
+      return { coluna: `${1 + posicao * vao} / span ${vao}`, linha: String(Math.floor(i / porFila) + 1) };
+    }),
+  };
+}
+
+/**
+ * Do arranjo e da área: quem fica à vista (ids, na ordem da grade, o orquestrador primeiro), o arranjo ajustado ao que
+ * cabe e a grade. semOrq: só os ajudantes (a aba Agentes da conversa). Pura.
+ */
+function montarPaineis(a: Arranjo, area: Area, semOrq = false, maxColunas = MAX_COLUNAS, maxAVista = MAX_A_VISTA) {
+  const orq = semOrq ? null : a.orq;
+  const doOrq = orq === null ? 0 : 1;
+  const n = doOrq + a.vista.length + foraDaTela(a).length;
+  const { cabem } = caberPaineis(n, area, maxColunas, maxAVista);
+  const arranjo = arranjarPaineis(a, 'vagas', cabem - doOrq);
+  const ids = orq === null ? arranjo.vista : [orq, ...arranjo.vista];
+  const fora = foraDaTela(arranjo);
+  const altura = area.altura - (fora.length ? ALTURA_FORA : 0);
+  // conta de novo com quem ficou: quem não pode sair passa do que cabe
+  const { colunas } = colunasPara(ids.length, { ...area, altura }, maxColunas);
+  return { arranjo, ids, fora, grade: gradePaineis(ids.length, colunas, fora.length > 0) };
 }
 
 const Paineis = {
@@ -158,32 +235,43 @@ const Paineis = {
     const arranjo = (missao: string) => arranjos.get(missao) ?? vazio;
     let aVista = missaoInicial; // '': nenhuma ainda
     let foraDesenhado = '';
+    let tamanho = { largura: Infinity, altura: Infinity }; // até medir, cabe tudo
     raiz.classList.add('paineis');
 
     function desenhar() {
-      const a = arranjo(aVista);
-      const deFora = a.ampliado ? [] : foraDaTela(a);
-      const g = a.ampliado ? gradePaineis(false, 1) : gradePaineis(a.orq !== null, a.vista.length, deFora.length > 0);
+      // escondida (Mapa, Início) a área mede 0: vale a última medida
+      if (raiz.clientWidth) tamanho = { largura: raiz.clientWidth, altura: raiz.clientHeight };
+      const letra = typeof aparencia === 'undefined' ? 13 : aparencia.letra;
+      const m = montarPaineis(arranjo(aVista), { ...tamanho, letra });
+      const a = m.arranjo;
+      if (arranjos.has(aVista)) arranjos.set(aVista, a);
+      const ids = a.ampliado ? [a.ativo] : m.ids;
+      const g = a.ampliado ? gradePaineis(1, 1) : m.grade;
       raiz.classList.toggle('ampliado', !!a.ampliado);
       raiz.style.gridTemplateColumns = g.colunas;
       raiz.style.gridTemplateRows = g.linhas;
       // só estilo: mover o elemento no DOM apagaria o estado do xterm
       for (const [id, q] of quadros) {
         const daqui = q.missao === aVista;
-        const orq = daqui && id === a.orq && !a.ampliado;
-        const i = !daqui ? -1 : a.ampliado ? (id === a.ativo ? 0 : -1) : a.vista.indexOf(id);
-        q.el.hidden = !orq && i < 0;
-        q.el.style.gridColumn = orq ? '1' : (g.ajudantes[i]?.coluna ?? '');
-        q.el.style.gridRow = orq ? '1 / -1' : (g.ajudantes[i]?.linha ?? '');
+        const i = daqui ? ids.indexOf(id) : -1;
+        q.el.hidden = i < 0;
+        q.el.style.gridColumn = g.celulas[i]?.coluna ?? '';
+        q.el.style.gridRow = g.celulas[i]?.linha ?? '';
         q.el.classList.toggle('ativo', daqui && id === a.ativo);
         q.ampliar.title = a.ampliado ? 'Voltar à grade (Ctrl+Shift+Enter)' : 'Ampliar (Ctrl+Shift+Enter)';
         q.ampliar.setAttribute('aria-label', `${a.ampliado ? 'Voltar à grade' : 'Ampliar'} ${q.codigo.textContent}`);
       }
-      if (fora) desenharFora(fora, deFora, g.fora);
+      if (fora) desenharFora(fora, a.ampliado ? [] : m.fora);
     }
-    function desenharFora(el: HTMLElement, ids: string[], coluna: string) {
+    /** A área ou a letra mudaram: outra conta de quantos cabem. */
+    function remedir() {
+      const comFoco = [...quadros.values()].find(q => q.el.contains(document.activeElement));
+      desenhar();
+      if (comFoco?.el.hidden) avisar(); // o quadro que se escondeu levaria o teclado junto
+    }
+    if (window.ResizeObserver) new window.ResizeObserver(remedir).observe(raiz);
+    function desenharFora(el: HTMLElement, ids: string[]) {
       el.hidden = !ids.length;
-      el.style.gridColumn = coluna;
       const itens = ids.map(id => {
         const q = quadros.get(id)!;
         const v = (q.el.dataset.situacao ?? 'abrindo') as Visual;
@@ -229,7 +317,7 @@ const Paineis = {
       q.situacao.className = `etiqueta palavra sit-${v}`;
     }
     /** true: mudou o ativo da missão à vista. */
-    function aplicar(missao: string, acao: Parameters<typeof arranjarPaineis>[1], alvo: string | 1 | -1) {
+    function aplicar(missao: string, acao: Parameters<typeof arranjarPaineis>[1], alvo: string | number) {
       const antes = arranjo(missao);
       arranjos.set(missao, arranjarPaineis(antes, acao, alvo));
       desenhar();
@@ -367,6 +455,7 @@ const Paineis = {
         if (aplicar(q.missao, 'saiu', id) || (tinhaFoco && q.el.hidden)) avisar();
       },
       remover,
+      remedir,
       ver,
       mostrar,
       /** torna ativo dentro da missão dele, sem trocar a missão da tela */

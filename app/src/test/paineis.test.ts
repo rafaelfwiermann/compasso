@@ -7,15 +7,20 @@ import { runInThisContext } from 'node:vm';
 // paineis.js é script comum, depois de agentes.js: avaliados dentro de uma função, com um window de mentira.
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const fonte = ler('agentes') + ler('paineis');
-const [arranjar, grade, fora] = runInThisContext(
-  `(function (window) {${fonte}\nreturn [arranjarPaineis, gradePaineis, foraDaTela]; })`,
-)({}) as [typeof arranjarPaineis, typeof gradePaineis, typeof foraDaTela];
+const [arranjar, grade, fora, caber, montarGrade] = runInThisContext(
+  `(function (window) {${fonte}\nreturn [arranjarPaineis, gradePaineis, foraDaTela, caberPaineis, montarPaineis]; })`,
+)({}) as [typeof arranjarPaineis, typeof gradePaineis, typeof foraDaTela, typeof caberPaineis, typeof montarPaineis];
 
 type Passo = [Parameters<typeof arranjarPaineis>[1], string | 1 | -1];
 const vazio: Arranjo = { ids: [], mortos: [], orq: null, vista: [], ativo: null, foco: [] };
 const depois = (a: Arranjo, ...passos: Passo[]) => passos.reduce((r, [acao, alvo]) => arranjar(r, acao, alvo), a);
+// seis vagas: o bastante para quem sai e quem espera, sem depender de tamanho de tela
 const com = (ajudantes: number) =>
-  depois(vazio, ['adicionar', 'o'], ...Array.from({ length: ajudantes }, (_, i): Passo => ['adicionar', `a${i + 1}`]));
+  depois(
+    { ...vazio, vagas: 6 },
+    ['adicionar', 'o'],
+    ...Array.from({ length: ajudantes }, (_, i): Passo => ['adicionar', `a${i + 1}`]),
+  );
 const ate = (n: number) => Array.from({ length: n }, (_, i) => `a${i + 1}`);
 const tela = ({ orq, vista, ativo }: Arranjo) => ({ orq, vista, ativo });
 
@@ -33,27 +38,89 @@ test('só o orquestrador', () => {
   assert.deepEqual(tela(com(0)), { orq: 'o', vista: [], ativo: 'o' });
 });
 
-test('1, 3, 4, 5, 6 e 7 ajudantes: até seis à vista, sem roubar o foco', () => {
+test('1, 3, 4, 5, 6 e 7 ajudantes: até as vagas à vista, sem roubar o foco', () => {
   for (const n of [1, 3, 4, 5, 6, 7])
     assert.deepEqual(tela(com(n)), { orq: 'o', vista: ate(Math.min(n, 6)), ativo: 'o' });
 });
 
-test('grade: coluna e linha de cada ajudante', () => {
-  const celulas = (n: number, temOrq = true) =>
-    grade(temOrq, Math.min(n, 6)).ajudantes.map(c => `${c.coluna}:${c.linha}`);
-  assert.deepEqual(celulas(1), ['2:1']);
-  assert.deepEqual(celulas(3), ['2:1', '2:2', '2:3']);
-  assert.deepEqual(celulas(4), ['2:1', '3:1', '2:2', '3:2']);
-  assert.deepEqual(celulas(5), ['2:1', '3:1', '2:2', '3:2', '2 / span 2:3']);
-  assert.deepEqual(celulas(6), ['2:1', '3:1', '2:2', '3:2', '2:3', '3:3']);
-  assert.deepEqual(celulas(7), celulas(6));
-  assert.deepEqual(celulas(5, false), ['1:1', '2:1', '1:2', '2:2', '1 / span 2:3']);
-  assert.equal(grade(true, 3).colunas, 'minmax(0, 34fr) minmax(0, 66fr)');
-  assert.equal(grade(true, 6).colunas, 'minmax(0, 34fr) minmax(0, 33fr) minmax(0, 33fr)');
-  assert.equal(grade(true, 6).linhas, 'repeat(3, minmax(0, 1fr))');
-  assert.equal(grade(true, 6, true).linhas, 'repeat(3, minmax(0, 1fr)) auto');
-  assert.equal(grade(true, 0).colunas, 'minmax(0, 1fr)');
-  assert.equal(grade(false, 3).colunas, 'minmax(0, 1fr)');
+test('grade: por linha, e a última fila incompleta divide a largura toda', () => {
+  const celulas = (n: number, colunas: number) => grade(n, colunas).celulas.map(c => `${c.coluna}:${c.linha}`);
+  assert.deepEqual(celulas(1, 4), ['1 / span 1:1']);
+  assert.deepEqual(celulas(4, 2), ['1 / span 1:1', '2 / span 1:1', '1 / span 1:2', '2 / span 1:2']);
+  assert.deepEqual(celulas(5, 3), ['1 / span 2:1', '3 / span 2:1', '5 / span 2:1', '1 / span 3:2', '4 / span 3:2']);
+  assert.deepEqual(celulas(3, 2), ['1 / span 1:1', '2 / span 1:1', '1 / span 2:2']);
+  assert.equal(grade(5, 3).colunas, 'repeat(6, minmax(0, 1fr))');
+  assert.equal(grade(5, 3).linhas, 'repeat(2, minmax(0, 1fr))');
+  assert.equal(grade(5, 3, true).linhas, 'repeat(2, minmax(0, 1fr)) auto');
+  assert.equal(grade(0, 1).colunas, 'repeat(1, minmax(0, 1fr))');
+});
+
+// área dos painéis em cada tela (sem a lateral e a barra de cima), letra 13
+const AREAS = {
+  '1920x1030': { largura: 1728, altura: 990, letra: 13 },
+  '1280x720': { largura: 1088, altura: 680, letra: 13 },
+  '2560x1400': { largura: 2368, altura: 1360, letra: 13 },
+  '800x500': { largura: 608, altura: 460, letra: 13 },
+};
+
+test('caber: de 1 a 12 painéis nas telas do plano e na janela mínima (colunas x filas, +fora)', () => {
+  const tabela = (tela: keyof typeof AREAS) =>
+    Array.from({ length: 12 }, (_, i) => {
+      const g = caber(i + 1, AREAS[tela]);
+      return `${g.colunas}x${g.filas}${g.aVista <= i ? `+${i + 1 - g.aVista}` : ''}`;
+    }).join(' ');
+  assert.equal(tabela('1920x1030'), '1x1 2x1 3x1 3x2 3x2 3x2 3x3 3x3 3x3 4x3 4x3 4x3');
+  assert.equal(tabela('1280x720'), '1x1 2x1 2x2 2x2 2x3 2x3 2x3+1 2x3+2 2x3+3 2x3+4 2x3+5 2x3+6');
+  assert.equal(tabela('2560x1400'), '1x1 2x1 3x1 4x1 4x2 4x2 4x2 4x2 4x3 4x3 4x3 4x3');
+  assert.equal(tabela('800x500'), '1x1 1x2 1x2+1 1x2+2 1x2+3 1x2+4 1x2+5 1x2+6 1x2+7 1x2+8 1x2+9 1x2+10');
+});
+
+test('caber: os máximos são parâmetros; letra maior cabe menos; área sem texto ainda mostra um', () => {
+  const grande = AREAS['2560x1400'];
+  assert.equal(caber(12, grande, 2).colunas, 2);
+  assert.equal(caber(12, grande, 4, 5).aVista, 5);
+  assert.equal(caber(13, grande).aVista, 12);
+  assert.ok(caber(12, { ...AREAS['1920x1030'], letra: 18 }).aVista < 12);
+  assert.deepEqual(caber(3, { largura: 100, altura: 80, letra: 13 }), { colunas: 1, filas: 1, aVista: 1, cabem: 1 });
+});
+
+const livre = (n: number) =>
+  depois(vazio, ['adicionar', 'o'], ...Array.from({ length: n }, (_, i): Passo => ['adicionar', `a${i + 1}`]));
+
+test('montar: orquestrador primeiro; encolher tira da tela, crescer devolve', () => {
+  const grande = montarGrade(livre(8), AREAS['1920x1030']);
+  assert.deepEqual([grande.ids, grande.fora], [['o', ...ate(8)], []]);
+  const pequena = montarGrade(grande.arranjo, AREAS['1280x720']);
+  assert.deepEqual(
+    [pequena.ids, pequena.fora],
+    [
+      ['o', ...ate(5)],
+      ['a6', 'a7', 'a8'],
+    ],
+  );
+  assert.deepEqual(montarGrade(pequena.arranjo, AREAS['1920x1030']).ids, grande.ids);
+});
+
+test('montar: ao encolher ficam o ativo e quem precisa do dono; quem entregou sai primeiro', () => {
+  const a = depois(livre(8), ['mostrar', 'a8'], ['precisa', 'a7'], ['pronto', 'a1']);
+  const m = montarGrade(a, AREAS['1280x720']);
+  assert.deepEqual([m.ids, m.arranjo.ativo], [['o', 'a2', 'a3', 'a4', 'a7', 'a8'], 'a8']);
+  // todos precisam do dono: nenhum sai, e a grade aperta
+  const todos = depois(livre(8), ...ate(8).map((id): Passo => ['precisa', id]));
+  assert.deepEqual(montarGrade(todos, AREAS['1280x720']).ids, ['o', ...ate(8)]);
+});
+
+test('montar: quem saiu e é chamado de volta não toma o lugar de ninguém se ainda cabe', () => {
+  const a = montarGrade(livre(1), AREAS['1920x1030']).arranjo;
+  const b = depois(a, ['saiu', 'a1'], ['mostrar', 'a1']);
+  assert.deepEqual([b.vista, b.ampliado], [['a1'], undefined]);
+});
+
+test('montar sem orquestrador: só os ajudantes, e a vaga dele é de um deles', () => {
+  const m = montarGrade(livre(8), AREAS['1280x720'], true);
+  assert.deepEqual([m.ids, m.fora], [ate(6), ['a7', 'a8']]);
+  assert.equal(m.arranjo.orq, 'o');
+  assert.deepEqual(montarGrade(livre(0), AREAS['1280x720'], true).ids, []);
 });
 
 test('com 5 rodando, clicar em qualquer um só muda o ativo', () => {

@@ -42,7 +42,7 @@ nucleo log              [-projeto .] [-task <id>] [-erros] [-n 50]
 
 `hook`, `aguardar` e `medir` são de uso interno.
 
-`nucleo app` abre o app, com o orquestrador à esquerda e até seis ajudantes à vista à direita. Fechar o app encerra tudo.
+`nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. Fechar o app encerra tudo.
 O app é procurado em `..\app`, a partir da pasta do `nucleo.exe` (por isso o dev vai para `nucleo\bin\`); em outro lugar, use `-app`.
 Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e a saída vai para `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
 

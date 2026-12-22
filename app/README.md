@@ -1,6 +1,6 @@
 # App do compasso (Electron + TypeScript + xterm.js + node-pty)
 
-O app desktop do compasso: o orquestrador à esquerda e os ajudantes à direita, cada um com o Claude Code **inalterado** (o
+O app desktop do compasso: o orquestrador e os ajudantes lado a lado, cada um com o Claude Code **inalterado** (o
 `claude.exe` nativo, num ConPTY). Missões e tasks são do núcleo (`..\nucleo`); o desenho está em `..\docs\arquitetura-v2.md`.
 
 ## Build
@@ -30,7 +30,7 @@ Aberto pelo `nucleo app` a partir de um atalho, sem terminal, não fica janela p
 
 ## Missões e lateral
 
-Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajudantes (à vista, até seis). Usar uma só é
+Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajudantes (à vista, os que couberem). Usar uma só é
 o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou cria a missão.
 
 A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta), as missões e os agentes da
@@ -42,6 +42,11 @@ versão, os avisos e, por último, Configurações. Onde não há botão, ela ar
 somem o nome da marca, a palavra "Mapa" e a versão.
 
 O × no cabeçalho de um ajudante o fecha: direto se já entregou ou o processo saiu; senão (ou se foi reaberto) pergunta.
+
+Os terminais formam uma grade de até 4 colunas, todos do mesmo tamanho, o orquestrador no alto à esquerda; a última fila
+incompleta divide a largura toda. Ficam à vista os que couberem com pelo menos 50 colunas por 12 linhas de texto (no
+máximo 12), e entre as grades possíveis vale a mais perto de 72x24. A conta usa o tamanho da área e da letra, e se refaz
+quando um dos dois muda. Quem não cabe segue rodando na linha "Fora da tela"; nunca sai o ativo nem quem precisa de você.
 
 ## Início, Mapa e terminais avulsos
 
@@ -109,7 +114,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/renderer.ts` | um xterm.js por sessão, ligado à lateral e aos painéis; Ctrl+V nativo, imagem vira Alt+V     |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente                                                 |
 | `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |
-| `src/renderer/paineis.*`   | painéis lado a lado: orquestrador à esquerda, até seis ajudantes à direita                   |
+| `src/renderer/paineis.*`   | painéis em grade: quantos cabem, onde cada um fica e quem sai da tela                        |
 | `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                 |
 | `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                               |
 | `src/renderer/abrir.*`     | botão "Nova missão", menu e janela "Abrir um terminal"                                       |
