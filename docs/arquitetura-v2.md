@@ -378,6 +378,7 @@ Os processos e as conexões:
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}` |
 | `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON |
 | `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela |
+| `GET /api/conversa?ws=&agente=` | app | a conversa do agente em itens, lida da transcrição (`nucleo\conversa.go`). Sem posição, os últimos; `&depois=<posição>` espera até 25 s por novidade; `&antes=<posição>` traz os antigos. A posição é a que veio na resposta, e a tela não a interpreta; a de sessão de outro agente é recusada (400). Saída de ferramenta nunca sai |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |
 | `POST /interno/sessao?ws=&agente=` | hook http | SessionStart/SessionEnd |
