@@ -101,6 +101,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
+| `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                  |
 | `src/main/recarga.ts`      | hot-reload da interface: vigia o fonte e repõe abas e saída após a recarga                   |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |

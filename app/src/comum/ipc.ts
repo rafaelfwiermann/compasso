@@ -25,7 +25,70 @@ export interface ParaMain {
   'avulso-fechar': [id: string];
   /** A resposta vem em 'ias'. */
   'ias-ler': [];
+  /** Acompanha a conversa do agente (uma por vez): as páginas chegam em 'conversa' até trocar ou fechar. */
+  'conversa-ver': [id: string];
+  /** Os itens anteriores à posição ('antes' da página mais antiga). */
+  'conversa-antes': [id: string, posicao: string];
+  'conversa-fechar': [];
+  /** n identifica o envio na resposta, que vem em 'conversa-envio'; não se repete, nem depois da recarga da tela. */
+  'conversa-enviar': [n: number, id: string, partes: ParteEnvio[]];
+  'conversa-interromper': [id: string];
+  'missao-renomear': [missao: string, nome: string];
 }
+
+/** Pedaço da mensagem. colado: texto que o dono colou; o Claude o recebe marcado como colado. */
+export interface ParteEnvio {
+  texto: string;
+  colado?: boolean;
+}
+/** Soma das letras das partes de uma mensagem. */
+export const MAX_MENSAGEM = 1024 * 1024;
+
+/** Do servidor (nucleo/conversa.go). uso e uso-fim têm o mesmo id: a chave de um item é tipo + id. */
+export interface ItemConversa {
+  id: string;
+  tipo:
+    'dono' | 'fila' | 'resposta' | 'uso' | 'uso-fim' | 'aviso' | 'resumo' | 'interrompida' | 'nova-sessao' | 'comando';
+  em: string; // ISO; '' se não se sabe
+  texto?: string;
+  colado?: string[]; // no texto fica "[Texto colado 1]"
+  imagens?: number;
+  nome?: string;
+  resumo?: string;
+  erro?: boolean;
+}
+export interface PaginaConversa {
+  /** inicio: troca tudo; novos: vão no fim; antigos: vão no começo; situacao: sem itens, só ocupado e aviso mudaram. */
+  parte: 'inicio' | 'novos' | 'antigos' | 'situacao';
+  itens: ItemConversa[];
+  /** Só vale em 'inicio' e 'antigos': a posição para 'conversa-antes'; '' = chegou ao começo da conversa. */
+  antes: string;
+  /** Não vale em 'antigos'. */
+  ocupado: boolean;
+  /**
+   * formato e sem-arquivo vêm do servidor. servidor-antigo: não tem a conversa, e o app parou de pedir. sem-servidor e
+   * falhou: o app está tentando de novo.
+   */
+  aviso: '' | 'formato' | 'sem-arquivo' | 'servidor-antigo' | 'sem-servidor' | 'falhou';
+}
+
+/**
+ * enviada e na-fila: o Claude confirmou. sem-confirmacao: foi escrita com Enter e ninguém confirmou; nunca é reenviada.
+ * no-terminal: ficou escrita no terminal, sem Enter. recusada: não foi enviada.
+ */
+export type SituacaoEnvio = 'enviada' | 'na-fila' | 'sem-confirmacao' | 'no-terminal' | 'recusada';
+export type MotivoEnvio =
+  | ''
+  | 'vazia'
+  | 'comando' // começa com "/"
+  | 'comando-windows' // começa com "!"
+  | 'imagem' // termina no caminho de uma imagem
+  | 'pergunta' // há pergunta ou permissão aberta no terminal
+  | 'digitado' // há algo escrito no terminal
+  | 'abrindo'
+  | 'fechado' // o processo saiu
+  | 'servidor' // não respondeu
+  | 'servidor-antigo';
 
 export type TipoAvulso = 'claude' | 'codex' | 'antigravity' | 'terminal';
 /** '' = padrão da CLI. missao: 'M1' ou '' (nenhuma). */
@@ -134,6 +197,8 @@ export interface ParaRenderer {
   /** null: não há servidor com configurações (antigo, ou app sem núcleo). */
   config: [config: Config | null];
   ias: [ias: IaTela[]];
+  conversa: [id: string, pagina: PaginaConversa];
+  'conversa-envio': [n: number, situacao: SituacaoEnvio, motivo: MotivoEnvio];
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
@@ -153,6 +218,14 @@ export interface Ponte {
   fecharAvulso?(...a: ParaMain['avulso-fechar']): void;
   lerIas?(): void;
   aoIas?(f: (...a: ParaRenderer['ias']) => void): void;
+  verConversa?(...a: ParaMain['conversa-ver']): void;
+  conversaAntes?(...a: ParaMain['conversa-antes']): void;
+  fecharConversa?(): void;
+  enviarConversa?(...a: ParaMain['conversa-enviar']): void;
+  interromper?(...a: ParaMain['conversa-interromper']): void;
+  renomearMissao?(...a: ParaMain['missao-renomear']): void;
+  aoConversa?(f: (...a: ParaRenderer['conversa']) => void): void;
+  aoEnvio?(f: (...a: ParaRenderer['conversa-envio']) => void): void;
   /** Um ouvinte por chamada: a tela assina uma vez. */
   aoConfig(f: (...a: ParaRenderer['config']) => void): void;
   aoAbrirAba(f: (...a: ParaRenderer['aba-abrir']) => void): void;
@@ -243,6 +316,23 @@ function idAvulso(v: unknown): string {
   return v;
 }
 
+// texto fechado do servidor, que confere o conteúdo
+function posicao(v: unknown): string {
+  if (typeof v !== 'string' || !/^[\w:.-]{1,200}$/.test(v)) throw new Error('posicao da conversa invalida');
+  return v;
+}
+function partesEnvio(v: unknown): ParteEnvio[] {
+  const boa = (p: unknown) =>
+    typeof p === 'object' &&
+    !!p &&
+    Object.keys(p).every(k => k === 'texto' || k === 'colado') &&
+    typeof (p as ParteEnvio).texto === 'string' &&
+    ['undefined', 'boolean'].includes(typeof (p as ParteEnvio).colado);
+  if (!Array.isArray(v) || !v.length || v.length > 100 || !v.every(boa)) throw new Error('partes invalidas');
+  if ((v as ParteEnvio[]).reduce((t, p) => t + p.texto.length, 0) > MAX_MENSAGEM) throw new Error('mensagem longa');
+  return v as ParteEnvio[];
+}
+
 function qtd(a: unknown[], n: number, canal: string): unknown[] {
   if (a.length !== n) throw new Error(`${canal}: esperava ${n} argumentos, veio ${a.length}`);
   return a;
@@ -300,6 +390,35 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'ias-ler': a => {
     qtd(a, 0, 'ias-ler');
     return [];
+  },
+  'conversa-ver': a => {
+    const [i] = qtd(a, 1, 'conversa-ver');
+    return [id(i)];
+  },
+  'conversa-antes': a => {
+    const [i, p] = qtd(a, 2, 'conversa-antes');
+    return [id(i), posicao(p)];
+  },
+  'conversa-fechar': a => {
+    qtd(a, 0, 'conversa-fechar');
+    return [];
+  },
+  'conversa-enviar': a => {
+    try {
+      const [n, i, p] = qtd(a, 3, 'conversa-enviar');
+      return [inteiro(n, 'n', 1, Number.MAX_SAFE_INTEGER), id(i), partesEnvio(p)];
+    } catch {
+      // sem repetir o valor: o erro vai para o log, e o texto do dono não pode ir junto
+      throw new Error(`conversa-enviar: esperava n, id e de 1 a 100 partes, com até ${MAX_MENSAGEM} letras somadas`);
+    }
+  },
+  'conversa-interromper': a => {
+    const [i] = qtd(a, 1, 'conversa-interromper');
+    return [id(i)];
+  },
+  'missao-renomear': a => {
+    const [m, n] = qtd(a, 2, 'missao-renomear');
+    return [missao(m), nomeMissao(n)];
   },
 };
 
