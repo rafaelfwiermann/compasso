@@ -137,7 +137,7 @@ const Pecas = (() => {
     const el = h('span', { class: `icone ${classe}`, 'aria-hidden': 'true' });
     const traco = (DESENHOS as Record<string, string>)[nome] ?? TRACOS[nome as Traco];
     // innerHTML só com os traços fixos
-    el.innerHTML = `<svg width="${lado}" height="${lado}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${traco}</svg>`;
+    el.innerHTML = desenho(nome, traco, lado);
     return el;
   }
 
@@ -454,14 +454,19 @@ const Pecas = (() => {
     const painel = h('div', { class: 'p-menu', role: 'menu', popover: 'manual', tabindex: '-1' });
     // um nível por submenu aberto; de: o item do nível de cima que o abriu
     const niveis: { itens: ItemMenu[]; nome: string; de: number }[] = [{ itens, nome: '', de: 0 }];
-    let caixa = ancora.getBoundingClientRect();
+    // no botão partido ("Nova missão" e a seta), o menu alinha com o começo dos dois
+    const medir = () => {
+      const { top, bottom } = ancora.getBoundingClientRect();
+      return { top, bottom, left: (ancora.closest('[data-menu-comeco]') ?? ancora).getBoundingClientRect().left };
+    };
+    let caixa = medir();
     let aberto = true;
 
     const botoes = () => [...painel.querySelectorAll<HTMLButtonElement>('button')];
     const doNivel = () => botoes().filter(b => !b.dataset.volta);
 
     function posicionar() {
-      if (ancora.isConnected) caixa = ancora.getBoundingClientRect();
+      if (ancora.isConnected) caixa = medir();
       painel.style.maxHeight = 'none';
       const p = posicaoMenu(caixa, painel.offsetWidth, painel.offsetHeight, {
         largura: innerWidth,

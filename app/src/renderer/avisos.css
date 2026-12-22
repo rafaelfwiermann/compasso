@@ -1,43 +1,52 @@
 /* Caixas que abrem: avisos (avisos.ts) e a mensagem de recusa do servidor. Cores só pelas variáveis do tema. */
 #avisos {
+  inset: calc(var(--barra) + 8px) 8px auto auto;
+  width: min(420px, calc(100vw - 16px));
+  max-height: calc(100vh - 110px);
   margin: 0;
   padding: 0;
-  border: 1px solid var(--borda-forte);
-  border-radius: var(--raio);
-  background: var(--superficie);
-  color: var(--texto);
-}
-
-#avisos {
-  inset: calc(var(--titulo) + 36px) 6px auto auto;
-  width: 420px;
-  max-height: calc(100vh - 110px);
   overflow: hidden auto;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+  color: var(--texto);
+  font-size: 13px;
+  line-height: 18px;
 }
 
+/* o título e o "marcar tudo" seguem à vista com a lista rolada */
 #avisos header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  min-height: 34px;
-  padding: 0 6px 0 14px;
-  border-bottom: 1px solid var(--borda);
+  min-height: 42px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--borda-suave);
+  background: var(--superficie);
+}
+
+#avisos h2 {
+  color: var(--texto);
+  font: 600 14px/20px var(--fonte-tela);
 }
 
 #avisos header button {
-  padding: 3px 8px;
-  border-radius: var(--raio);
+  padding: 4px 8px;
+  border-radius: var(--p-raio);
   color: var(--texto-suave);
 }
 
 #avisos header button:hover {
-  background: var(--superficie-alta);
   color: var(--texto);
 }
 
 #avisos p {
   margin: 0;
-  padding: 16px 14px;
+  padding: 16px;
   color: var(--texto-suave);
 }
 
@@ -47,21 +56,22 @@
   gap: 2px 10px;
   align-items: center;
   width: 100%;
-  padding: 9px 14px;
+  padding: 10px 16px;
   color: var(--texto-suave);
 }
 
 .aviso + .aviso {
-  border-top: 1px solid var(--borda);
+  border-top: 1px solid var(--borda-suave);
 }
 
-.aviso:hover {
-  background: var(--superficie-alta);
+.aviso :is(.tempo, .onde) {
+  color: var(--texto-fraco);
+  font-size: 12px;
 }
 
 .aviso.novo .titulo {
   color: var(--texto);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .aviso :is(.resumo, .onde) {
@@ -81,36 +91,9 @@
   color: var(--texto);
 }
 
-#fechar-ajudante::backdrop {
-  background: color-mix(in srgb, var(--fundo) 50%, transparent);
-}
-
-#fechar-ajudante form > div {
-  display: flex;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-#fechar-ajudante button {
-  padding: 6px 14px;
-  border-radius: var(--raio);
-  color: var(--texto-suave);
-}
-
-#fechar-ajudante button:hover {
-  background: var(--superficie-alta);
-  color: var(--texto);
-}
-
-/* confirmação do × de um ajudante ou avulso: no meio da janela */
+/* confirmação do × de um ajudante ou avulso */
 #fechar-ajudante {
-  width: min(372px, calc(100vw - 32px));
-  margin: auto;
-  padding: 12px 14px 14px;
-}
-
-#fechar-ajudante p {
-  margin: 10px 0 0;
+  width: min(400px, calc(100vw - 32px));
 }
 
 /* recusa do servidor: não cobre clique nem pega foco */
@@ -120,10 +103,13 @@
   bottom: 12px;
   z-index: 10;
   max-width: min(480px, calc(100% - 24px));
-  padding: 8px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--erro);
-  border-radius: var(--raio);
+  border-radius: var(--p-raio-cartao);
   background: var(--superficie-alta);
+  box-shadow: var(--sombra);
+  font-size: 13px;
+  line-height: 18px;
   overflow-wrap: anywhere;
   pointer-events: none;
 }
@@ -131,6 +117,7 @@
 #aviso:empty {
   padding: 0;
   border: 0;
+  box-shadow: none;
 }
 
 /* prova da entrega: destaque só no que não passou */
@@ -139,7 +126,7 @@
   border: 1px solid currentcolor;
   border-radius: var(--raio);
   color: var(--texto);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .aviso .prova.falhou {

@@ -48,7 +48,7 @@ const tela = new Tela(
 );
 const enviar = <C extends keyof ParaRenderer>(canal: C, ...a: ParaRenderer[C]) => tela.enviar(canal, ...a);
 let pararRecarga = () => {};
-const ALTURA_TITULO = 28;
+const ALTURA_TITULO = 39; // --barra (tema.css) menos a linha de baixo, que passa por baixo dos botões
 // Cores do fundo e dos botões da janela: quem manda é a paleta da tela. Guardadas para a próxima abertura já vir certa.
 const arquivoCores = () => path.join(app.getPath('userData'), 'janela-cores.json');
 function coresGuardadas(): ParaMain['janela-cores'] {
