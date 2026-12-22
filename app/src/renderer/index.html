@@ -30,21 +30,21 @@
     </style>
   </head>
   <body>
-    <header id="titulo">
-      <!-- recursos/icone.svg, com as cores do tema -->
-      <svg viewBox="0 0 256 256" width="16" height="16" aria-hidden="true">
-        <rect class="marca-fundo" x="8" y="8" width="240" height="240" rx="56" />
-        <circle class="marca-anel" cx="128" cy="128" r="94" stroke-width="10" />
-        <g transform="rotate(45 128 128)">
-          <path class="marca-ponta" d="M128 30 L164 128 L92 128 Z" />
-          <path class="marca-agulha" d="M128 226 L164 128 L92 128 Z" />
-          <circle class="marca-fundo" cx="128" cy="128" r="13" />
-        </g>
-      </svg>
-      compasso
-    </header>
-    <div id="barra">
-      <button id="alternar-lateral" class="botao-icone" type="button" aria-controls="lateral"></button>
+    <header id="barra">
+      <span id="marca">
+        <!-- recursos/icone.svg, com as cores do tema -->
+        <svg viewBox="0 0 256 256" width="16" height="16" aria-hidden="true">
+          <rect class="marca-fundo" x="8" y="8" width="240" height="240" rx="56" />
+          <circle class="marca-anel" cx="128" cy="128" r="94" stroke-width="10" />
+          <g transform="rotate(45 128 128)">
+            <path class="marca-ponta" d="M128 30 L164 128 L92 128 Z" />
+            <path class="marca-agulha" d="M128 226 L164 128 L92 128 Z" />
+            <circle class="marca-fundo" cx="128" cy="128" r="13" />
+          </g>
+        </svg>
+        compasso
+      </span>
+      <button id="alternar-lateral" class="barra-botao" type="button" aria-controls="lateral"></button>
       <nav id="projetos" aria-label="Projetos">
         <span id="aba-config" hidden>
           <button type="button" class="projeto">Configurações</button>
@@ -53,11 +53,20 @@
           </button>
         </span>
       </nav>
-      <button id="ver-mapa" class="projeto" type="button" aria-pressed="false">Mapa</button>
+      <button id="ver-mapa" class="barra-botao" type="button" title="Mapa" aria-label="Mapa" aria-pressed="false">
+        <span class="texto">Mapa</span>
+      </button>
       <button id="chamada" type="button" hidden></button>
       <span id="versao" title="Versão do compasso"></span>
-      <button id="sino" type="button" popovertarget="avisos"></button>
-    </div>
+      <button id="sino" class="barra-botao" type="button" title="Avisos" popovertarget="avisos"></button>
+      <button
+        id="ver-config"
+        class="barra-botao"
+        type="button"
+        title="Configurações"
+        aria-label="Configurações"
+      ></button>
+    </header>
     <main id="corpo">
       <nav id="lateral" aria-label="Missões e agentes"></nav>
       <section id="inicio" aria-label="Início do projeto" hidden></section>
@@ -71,13 +80,15 @@
       <section id="config" class="p-tela" aria-label="Configurações" hidden></section>
     </main>
     <section id="avisos" popover aria-label="Avisos"></section>
-    <dialog id="fechar-ajudante" aria-labelledby="fechar-titulo" aria-describedby="fechar-texto">
+    <dialog id="fechar-ajudante" class="p-janela" aria-labelledby="fechar-titulo" aria-describedby="fechar-texto">
       <form method="dialog">
-        <h2 id="fechar-titulo" class="rotulo"></h2>
-        <p id="fechar-texto">Ele para onde está. A conversa pode ser reaberta pela lateral.</p>
-        <div>
-          <button type="submit" value="" autofocus>Cancelar</button>
-          <button type="submit" value="fechar">Fechar</button>
+        <div class="p-janela-topo"><h2 id="fechar-titulo"></h2></div>
+        <div class="p-janela-corpo">
+          <p id="fechar-texto">Ele para onde está. A conversa pode ser reaberta pela lateral.</p>
+        </div>
+        <div class="p-janela-rodape">
+          <button type="submit" class="p-botao liso" value="" autofocus>Cancelar</button>
+          <button type="submit" class="p-botao perigo" value="fechar">Fechar</button>
         </div>
       </form>
     </dialog>

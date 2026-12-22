@@ -35,8 +35,24 @@
 }
 
 .abrir-detalhes summary {
+  width: max-content;
+  padding: 4px 8px 4px 4px;
+  border-radius: var(--p-raio);
   cursor: pointer;
+  font-size: 13px;
   font-weight: 600;
+}
+
+.abrir-detalhes summary:hover {
+  background: var(--sobre);
+}
+
+.abrir-detalhes summary:active {
+  background: var(--apertado);
+}
+
+.abrir-detalhes summary::marker {
+  color: var(--texto-fraco);
 }
 
 .abrir-detalhes summary + .p-cartao {
@@ -45,7 +61,7 @@
 
 .abrir-janela kbd {
   padding: 0 5px;
-  border: 1px solid var(--borda-forte);
-  border-radius: 4px;
+  border: 1px solid var(--borda-media);
+  border-radius: var(--raio);
   font: 12px/18px var(--fonte-mono);
 }

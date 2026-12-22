@@ -58,7 +58,6 @@ const lateral = Lateral.criar(
   escolher,
   id => paineis.ampliar(id),
   pedirFechar,
-  () => config.abrir(),
 );
 
 const alternarLateral = document.getElementById('alternar-lateral')!;
@@ -85,6 +84,10 @@ botaoMapa.onclick = () => {
   config.ocultar();
   mostrar(abrir ? 'mapa' : '');
 };
+botaoMapa.prepend(Pecas.icone('mapa'));
+const botaoConfig = document.getElementById('ver-config')!;
+botaoConfig.append(icone('engrenagem', 16));
+botaoConfig.onclick = () => config.abrir();
 
 // "Precisa de você" na barra: quantos esperam e a pergunta do próximo, que é para onde o clique vai.
 const chamada = document.getElementById('chamada')!;
@@ -211,7 +214,9 @@ function verAvulso(id: string, missao = avulsoDe(id)?.missao) {
   if (abas.has(id)) return paineis.mostrar(id);
   avisar(`${avulsoDe(id)?.titulo ?? id} já saiu e não tem mais o que mostrar. O × tira ele da lista.`);
 }
-document.getElementById('lateral')!.prepend(Abrir.botaoNova(irAoInicio, pedirAvulso, missaoAVista));
+const botaoNova = Abrir.botaoNova(irAoInicio, pedirAvulso, missaoAVista);
+botaoNova.dataset.menuComeco = ''; // o menu da seta alinha com o botão inteiro
+document.getElementById('lateral')!.prepend(botaoNova);
 mostrar(salvo.frente);
 
 // Depois de trocar de missão ou de estado: lateral, texto de missão fechada e o que volta após recarregar.

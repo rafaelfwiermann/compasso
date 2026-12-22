@@ -1,26 +1,28 @@
 /* A aba e a tela de Configurações (config.ts). Cores só pelas variáveis do tema. */
 #aba-config {
+  flex: 0 1 auto;
   display: flex;
   align-items: center;
+  min-width: 84px;
   padding-right: 6px;
-  border-right: 1px solid var(--borda);
 }
 
 #aba-config .projeto {
   align-self: stretch;
-  padding-right: 10px;
-  border-right: 0;
+  padding-right: 8px;
 }
 
 /* a marca de aba atual é a da .projeto, estendida ao botão de fechar */
 #aba-config:has([aria-current]) {
-  background: var(--destaque-fundo);
   box-shadow: inset 0 -2px var(--destaque);
 }
 
 #aba-config .projeto[aria-current] {
-  background: none;
   box-shadow: none;
+}
+
+#aba-config .botao-icone {
+  font-size: 16px;
 }
 
 #corpo {
@@ -42,14 +44,7 @@
 }
 
 #alternar-lateral:disabled {
-  background: none;
   opacity: 0.4;
-  cursor: default;
-}
-
-#config :is(input, select, button):focus-visible {
-  outline: 2px solid var(--destaque);
-  outline-offset: 1px;
 }
 
 .config-estado:not(:empty) {
@@ -69,9 +64,14 @@
 .config-voltar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
+  gap: 6px;
+  width: max-content;
+  margin: 8px;
+  padding: 6px 10px 6px 6px;
+  border-radius: var(--p-raio);
   color: var(--texto-suave);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .config-voltar:hover {
@@ -82,22 +82,34 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 10px 6px;
+  margin: 0 8px 6px;
   padding: 0 8px;
   border: 1px solid var(--borda-forte);
   border-radius: var(--p-raio);
+  transition: border-color 120ms ease-out;
+}
+
+.config-busca:hover {
+  border-color: var(--borda-ativo);
 }
 
 .config-busca:focus-within {
   border-color: var(--destaque);
+  box-shadow: 0 0 0 1px var(--destaque);
+}
+
+.config-busca .icone {
+  color: var(--texto-fraco);
 }
 
 .config-busca input {
   flex: 1;
   min-width: 0;
   height: 32px;
+  min-height: 0;
   padding: 0;
   border: 0;
+  outline: 0; /* o foco é a borda da caixa */
   background: none;
   color: var(--texto);
   font: 13px var(--fonte-tela);
@@ -107,7 +119,7 @@
   padding: 0 5px;
   border: 1px solid var(--borda);
   border-radius: 4px;
-  color: var(--texto-suave);
+  color: var(--texto-fraco);
   font: 11px/16px var(--fonte-mono);
   white-space: nowrap;
 }
@@ -125,9 +137,9 @@
 }
 
 #config .config-lista h2 {
-  padding: 12px 8px 4px;
-  color: var(--texto-suave);
-  font: 13px/19px var(--fonte-tela);
+  padding: 14px 8px 6px;
+  color: var(--texto-fraco);
+  font: 500 12px/16px var(--fonte-tela);
 }
 
 #config .config-lista .config-estado {
@@ -144,13 +156,20 @@
   border-radius: var(--p-raio);
 }
 
-.config-lista button:hover {
-  background: var(--superficie);
+.config-lista button + button {
+  margin-top: 2px;
 }
 
 .config-lista button[aria-current] {
   background: var(--superficie-alta);
-  box-shadow: inset 2px 0 var(--destaque);
+}
+
+.config-lista button[aria-current]:hover {
+  background: var(--escolhido-sobre);
+}
+
+.config-lista button[aria-current]:active {
+  background: var(--escolhido-apertado);
 }
 
 .config-lista button > span:last-child {
@@ -167,7 +186,11 @@
 
 .config-lista button b {
   color: var(--texto);
-  font-size: 14px;
+  font-weight: 500;
+}
+
+.config-lista button[aria-current] b {
+  font-weight: 600;
 }
 
 .config-quadro {
@@ -177,8 +200,14 @@
   width: 32px;
   height: 32px;
   border: 1px solid var(--borda);
-  border-radius: var(--p-raio-cartao);
+  border-radius: var(--p-raio);
   background: var(--superficie);
+  color: var(--texto-suave);
+}
+
+.config-lista button[aria-current] .config-quadro {
+  border-color: var(--borda-media);
+  color: var(--texto);
 }
 
 /* ---------- conteúdo */
@@ -190,7 +219,7 @@
 
 .config-pagina {
   max-width: 1100px;
-  padding: 24px 56px 40px 40px; /* a direita é do × */
+  padding: 28px 56px 40px 40px; /* a direita é do × */
 }
 
 .config-fechar {
@@ -221,7 +250,7 @@
   margin-inline: -16px;
   margin-bottom: 0;
   padding: 14px 16px;
-  border-top: 1px solid var(--borda);
+  border-top: 1px solid var(--borda-suave);
   border-radius: 0 0 var(--p-raio-cartao) var(--p-raio-cartao);
   background: var(--fundo);
   font-family: var(--fonte-mono);
@@ -244,8 +273,10 @@
   cursor: pointer;
 }
 
-.config-paleta input {
-  accent-color: var(--destaque);
+.config-paleta > :last-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .config-mini {
@@ -253,14 +284,19 @@
   grid-template-columns: 1fr 1.4fr 1.4fr;
   width: 220px;
   height: 100px;
-  border: 1px solid var(--borda-forte);
-  border-radius: var(--p-raio);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
   background: var(--fundo);
   overflow: hidden;
 }
 
+.config-paleta:hover .config-mini {
+  border-color: var(--borda-ativo);
+}
+
 .config-paleta:has(:checked) .config-mini {
-  outline: 2px solid var(--destaque);
+  outline: 2px solid var(--texto);
+  outline-offset: 1px;
 }
 
 .config-mini > span {
@@ -312,6 +348,7 @@
 
 .config-grupo h2 {
   font-size: 16px;
+  font-weight: 600;
   line-height: 22px;
 }
 
@@ -325,7 +362,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 4px;
   padding: 16px;
   border: 1px solid var(--borda);
   border-radius: var(--p-raio-cartao);
@@ -333,12 +370,58 @@
 }
 
 .config-ia:hover {
-  border-color: var(--borda-forte);
+  border-color: var(--borda-media);
+  background: var(--superficie-alta);
+}
+
+.config-ia:active {
+  background: var(--borda);
 }
 
 .config-ia.fora {
   border-style: dashed;
+}
+
+.config-ia.fora:not(:hover, :active) {
   background: none;
+}
+
+.config-ia > .icone {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 8px;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--fundo);
+  color: var(--texto-suave);
+}
+
+.config-ia > b {
+  font-weight: 600;
+}
+
+/* aqui a situação é uma linha do cartão, não uma etiqueta: ponto e palavra */
+.config-ia > .p-etiqueta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  font: 500 13px/18px var(--fonte-tela);
+}
+
+.config-ia > .p-etiqueta::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+}
+
+.config-ia > .p-etiqueta.ok::before {
+  background: currentcolor;
 }
 
 .config-pagina .p-controle {
@@ -353,9 +436,11 @@
 
 .config-caminho button {
   padding: 0;
+  border-radius: var(--raio);
 }
 
 .config-caminho button:hover {
+  background: none;
   color: var(--texto);
   text-decoration: underline;
 }

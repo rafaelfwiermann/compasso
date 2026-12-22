@@ -192,7 +192,7 @@ const Mapa = {
       Pecas.botaoIcone('menosZoom', 'Diminuir o zoom', () => aproximar(1 / 1.25, ...meio())),
       porcento,
       Pecas.botaoIcone('maisZoom', 'Aumentar o zoom', () => aproximar(1.25, ...meio())),
-      Pecas.botao('Ajustar à tela', () => ajustar(ZOOM_MIN), 'liso'),
+      Pecas.botaoIcone('ampliar', 'Ajustar à tela', () => ajustar(ZOOM_MIN)),
     );
     const detalhe = h('aside', { class: 'mapa-detalhe', 'aria-label': 'Detalhes' });
     raiz.classList.add('mapa', 'p-tela');

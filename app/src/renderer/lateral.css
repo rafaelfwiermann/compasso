@@ -1,36 +1,19 @@
-/* Lateral (lateral.ts): quem precisa do dono, missões e agentes da que está à vista. Cores só pelas variáveis do tema. */
+/* Lateral (lateral.ts): quem precisa do dono, missões e agentes da que está à vista. Cores só pelas variáveis do tema.
+   Mouse em cima e pressionado são os de todo botão (tema.css). */
 .lateral {
+  display: flex;
+  flex-direction: column;
   width: var(--lateral);
   height: 100%;
   border-right: 1px solid var(--borda);
   user-select: none;
 }
 
-.lateral {
-  display: flex;
-  flex-direction: column;
-}
-
 .lateral-rolo {
   flex: 1;
   min-height: 0;
+  padding-bottom: 8px;
   overflow: hidden auto;
-}
-
-.lateral-pe {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 32px;
-  padding: 0 10px;
-  border-top: 1px solid var(--borda);
-  color: var(--texto-suave);
-}
-
-.lateral-pe:hover {
-  background: var(--superficie);
-  color: var(--texto);
 }
 
 .secao {
@@ -41,26 +24,34 @@
   padding: 0 6px 0 10px;
 }
 
+/* as linhas têm canto e recuo: o fundo não encosta nas bordas da lateral */
+:is(.missao, .encerrados, .agente, .avulso-linha, .frente, .etapa) {
+  width: calc(100% - 8px);
+  margin: 0 4px;
+  border-radius: var(--p-raio);
+}
+
 .missao,
 .encerrados {
   display: flex;
   align-items: center;
-  gap: 9px;
-  width: 100%;
+  gap: 8px;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 6px;
   color: var(--texto-suave);
 }
 
-.missao:hover,
-.encerrados:hover {
-  background: var(--superficie);
+:is(.missao, .encerrados):hover {
   color: var(--texto);
 }
 
 .missao[aria-current] {
   color: var(--texto);
-  font-weight: 700;
+  font-weight: 600;
+}
+
+.missao .icone {
+  color: var(--texto-fraco);
 }
 
 .missao[aria-current] .bandeira {
@@ -73,7 +64,7 @@
 }
 
 .quantos {
-  color: var(--texto-suave);
+  color: var(--texto-fraco);
   font-weight: 400;
 }
 
@@ -91,7 +82,7 @@
   height: 12px;
   background: var(--aviso);
   color: var(--fundo);
-  font: 700 10px/12px var(--fonte-mono);
+  font: 700 10px/12px var(--fonte-tela);
   border-radius: 6px;
 }
 
@@ -101,13 +92,13 @@
 }
 
 .ramo {
-  margin: 0 0 6px 13px;
-  border-left: 1px solid var(--borda);
+  margin: 0 0 6px 15px;
+  border-left: 1px solid var(--borda-suave);
 }
 
 .encerrados {
-  gap: 6px;
-  padding: 0 10px 0 5px;
+  gap: 4px;
+  padding: 0 6px 0 4px;
 }
 
 .encerrados[aria-expanded='true'] .icone {
@@ -119,19 +110,21 @@
   position: relative;
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr) auto;
-  column-gap: 4px;
+  column-gap: 5px;
   align-items: center;
-  width: 100%;
-  padding: 3px 4px 3px 5px;
+  padding: 3px 6px 3px 4px;
 }
 
-.agente:hover {
-  background: var(--superficie);
-}
-
-.agente[aria-current] {
+:is(.agente[aria-current], .avulso-linha:has([aria-current])) {
   background: var(--superficie-alta);
-  box-shadow: inset 2px 0 var(--destaque);
+}
+
+:is(.agente[aria-current]:hover, .avulso-linha:has([aria-current]:hover)) {
+  background: var(--escolhido-sobre);
+}
+
+:is(.agente[aria-current]:active, .avulso-linha:has([aria-current]:active)) {
+  background: var(--escolhido-apertado);
 }
 
 .agente :is(.nome, .pergunta) {
@@ -160,24 +153,33 @@
   grid-area: 1 / 4;
 }
 
+.precisam {
+  padding-bottom: 8px;
+}
+
 .precisam .rotulo {
   padding: 6px 10px;
   color: var(--aviso);
 }
 
 .precisam .agente {
-  padding: 6px 8px 7px 10px;
-  border-block: 1px solid var(--aviso-borda);
+  width: calc(100% - 16px);
+  margin: 0 8px;
+  padding: 6px 8px 7px 6px;
+  border: 1px solid var(--aviso-borda);
   background: var(--aviso-fundo);
-  box-shadow: inset 3px 0 var(--aviso);
 }
 
 .precisam .agente + .agente {
-  border-top: 0;
+  margin-top: 4px;
 }
 
 .precisam .agente:is(:hover, [aria-current]) {
   background: var(--aviso-fundo-alto);
+}
+
+.precisam .agente:active {
+  background: var(--aviso-borda);
 }
 
 .precisam .agente :is(.nome, .tempo) {
@@ -200,9 +202,24 @@
   align-items: stretch;
 }
 
+/* o fundo é o da linha inteira, com o × dentro */
 .avulso-linha .agente {
   flex: 1;
   min-width: 0;
+  margin: 0;
+  background: none;
+}
+
+.avulso-linha .agente[aria-current]:is(:hover, :active) {
+  background: none;
+}
+
+.avulso-linha:has(.agente:not([aria-current]):hover) {
+  background: var(--sobre);
+}
+
+.avulso-linha:has(.agente:not([aria-current]):active) {
+  background: var(--apertado);
 }
 
 .avulso-linha.saiu {
@@ -210,9 +227,8 @@
 }
 
 .avulso-fechar {
-  flex: none;
-  width: 24px;
-  color: var(--texto-suave);
+  align-self: center;
+  margin-right: 2px;
 }
 
 .avulso-fechar:hover {
@@ -236,7 +252,7 @@
   display: none;
 }
 
-.recolhida :is(.secao, .missao, .lateral-pe) {
+.recolhida :is(.secao, .missao) {
   justify-content: center;
   padding: 0;
 }
@@ -253,23 +269,26 @@
   padding: 6px 0;
 }
 
+.recolhida .precisam .agente {
+  width: calc(100% - 8px);
+  margin-inline: 4px;
+}
+
 /* frentes: uma linha por assunto; aberta, as etapas */
 .frentes .rotulo {
-  padding: 8px 6px 3px;
+  padding: 8px 8px 3px;
 }
 
 .frente {
   display: flex;
   align-items: center;
-  gap: 6px;
-  width: 100%;
+  gap: 4px;
   height: 26px;
-  padding: 0 4px 0 5px;
+  padding: 0 6px 0 4px;
 }
 
-.frente:hover,
-button.etapa:hover {
-  background: var(--superficie);
+.frente .seta {
+  color: var(--texto-fraco);
 }
 
 .frente .nome {
@@ -299,8 +318,7 @@ button.etapa:hover {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  width: 100%;
-  padding: 2px 4px 2px 16px;
+  padding: 3px 6px 3px 16px;
   color: var(--texto-suave);
 }
 

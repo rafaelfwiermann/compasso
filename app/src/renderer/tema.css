@@ -7,14 +7,16 @@
   --fundo: #000000;
   --superficie: #0c0c0c;
   --superficie-alta: #191919;
+  --borda-suave: #1c1c1c; /* divisa dentro de uma caixa */
   --borda: #2a2a2a;
-  --borda-forte: #6e6e6e; /* contorno de etiqueta e botão */
-  --borda-ativo: #b4b4b4; /* contorno do painel ativo */
+  --borda-media: #3a3a3a; /* contorno de botão e etiqueta */
+  --borda-forte: #6e6e6e; /* contorno de campo e do painel ativo */
+  --borda-ativo: #b4b4b4; /* contorno da opção marcada */
   --texto: #f2f2f2;
   --texto-suave: #a3a3a3;
+  --texto-fraco: #8a8a8a; /* ícone, rótulo de seção e tempo */
   --destaque: #d97757; /* foco, seleção e o orquestrador */
   --destaque-alto: #ea8e70; /* botão sob o mouse */
-  --destaque-fundo: #24110a; /* aba do projeto atual */
   --ajudante: #d6d6d6;
   --ok: #86c96a;
   --erro: #ff6492;
@@ -33,14 +35,16 @@
   --fundo: #000000;
   --superficie: #0a0a0c;
   --superficie-alta: #17171b;
+  --borda-suave: #1d1d22;
   --borda: #2c2c33;
+  --borda-media: #3d3d46;
   --borda-forte: #74747f;
   --borda-ativo: #bcbcc8;
   --texto: #ffffff;
   --texto-suave: #b0b0ba;
+  --texto-fraco: #8f8f9a;
   --destaque: #ff7a3d;
   --destaque-alto: #ff9a68;
-  --destaque-fundo: #2e1204;
   --ajudante: #eeeef4;
   --ok: #2ee67a;
   --erro: #ff619c;
@@ -59,14 +63,16 @@
   --fundo: #040201;
   --superficie: #0f0a07;
   --superficie-alta: #1d1510;
+  --borda-suave: #211812;
   --borda: #31231b;
+  --borda-media: #43322a;
   --borda-forte: #7d6859;
   --borda-ativo: #bdb0a4;
   --texto: #fbf3ea;
   --texto-suave: #b3a293;
+  --texto-fraco: #94836f;
   --destaque: #e8825a;
   --destaque-alto: #f59b76;
-  --destaque-fundo: #2a1409;
   --ajudante: #e3d3c2;
   --ok: #9ccb72;
   --erro: #ff6c93;
@@ -83,11 +89,17 @@
 
 :root {
   --fonte-mono: 'Cascadia Mono', Consolas, monospace;
-  --raio: 3px;
+  --raio: 4px;
   --lateral: 192px;
   --cabeca: 26px;
-  /* a janela diz a altura dos botões dela; sem eles, a de main/index.ts */
-  --titulo: env(titlebar-area-height, 28px);
+  --barra: 40px; /* ALTURA_TITULO (main/index.ts) mais a linha de baixo */
+  /* mouse em cima e pressionado: somam ao fundo que estiver embaixo */
+  --sobre: color-mix(in srgb, var(--texto) 8%, transparent);
+  --apertado: color-mix(in srgb, var(--texto) 15%, transparent);
+  /* o mesmo, no que está escolhido e já tem fundo */
+  --escolhido-sobre: color-mix(in srgb, var(--texto) 6%, var(--superficie-alta));
+  --escolhido-apertado: color-mix(in srgb, var(--texto) 12%, var(--superficie-alta));
+  --sombra: 0 8px 24px rgb(0 0 0 / 60%);
 }
 
 * {
@@ -112,7 +124,7 @@ body {
   flex-direction: column;
   background: var(--fundo);
   color: var(--texto);
-  font: 11px/16px var(--fonte-mono);
+  font: 12px/16px var(--fonte-tela);
   font-variant-ligatures: none;
 }
 
@@ -125,8 +137,33 @@ button {
   cursor: pointer;
 }
 
+/* todo botão responde igual; quem tem fundo próprio (forte, aviso, cartão) diz o dele */
+button:hover {
+  background: var(--sobre);
+}
+
+button:active {
+  background: var(--apertado);
+}
+
+button:disabled {
+  background: none;
+  cursor: default;
+}
+
+:is(button, summary, label, input, select, textarea) {
+  transition: 120ms ease-out;
+  transition-property: background-color, border-color, color;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(button, summary, label, input, select, textarea) {
+    transition: none;
+  }
+}
+
 :focus-visible {
-  outline: 2px solid var(--texto);
+  outline: 2px solid var(--destaque);
   outline-offset: -2px;
 }
 
@@ -142,10 +179,8 @@ button {
 /* rótulo de seção */
 .rotulo {
   margin: 0;
-  color: var(--texto-suave);
-  font: 600 10px/16px var(--fonte-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  color: var(--texto-fraco);
+  font: 500 12px/16px var(--fonte-tela);
 }
 
 /* só para leitor de tela: a situação, que na tela é o ícone */
@@ -159,12 +194,17 @@ button {
 }
 
 .codigo {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .tempo {
-  color: var(--texto-suave);
+  color: var(--texto-fraco);
   white-space: nowrap;
+}
+
+/* o número muda sem empurrar o que está ao lado */
+:is(.codigo, .tempo, .quantos) {
+  font-variant-numeric: tabular-nums;
 }
 
 .nome {
@@ -202,25 +242,41 @@ button {
   height: 22px;
   padding: 0;
   border-radius: var(--raio);
-  color: var(--texto-suave);
+  color: var(--texto-fraco);
 }
 
 .botao-icone:hover {
-  background: var(--superficie-alta);
   color: var(--texto);
 }
 
-/* linha 1, por onde se arrasta a janela; a direita fica livre para minimizar, maximizar e fechar */
-#titulo {
+/* A barra: marca e abas à esquerda; mapa, atenção, versão, avisos e Configurações à direita. Onde não há botão, arrasta
+   a janela. O lado direito fica para os botões da janela; o lado principal antigo os faz com 28 px, e cabem também. */
+#barra {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--barra);
+  padding: 0 calc(100vw - env(titlebar-area-width, 100vw) + 4px) 0 12px;
+  border-bottom: 1px solid var(--borda);
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+/* o que abre por cima da barra também não arrasta */
+#barra :is(button, #versao),
+:is(dialog, [popover]) {
+  -webkit-app-region: no-drag;
+}
+
+#marca {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: var(--titulo);
-  padding-left: 10px;
+  margin-right: 8px;
+  font-size: 13px;
   font-weight: 600;
-  user-select: none;
-  -webkit-app-region: drag;
 }
 
 .marca-fundo {
@@ -240,68 +296,112 @@ button {
   fill: var(--marca-agulha);
 }
 
-/* linha 2: projetos à esquerda, atenção à direita */
-#barra {
-  flex: none;
+/* a margem é o que sobra para arrastar a janela com a barra cheia */
+#projetos {
   display: flex;
-  height: 32px;
-  border-block: 1px solid var(--borda);
-  user-select: none;
+  align-self: stretch;
+  min-width: 60px;
+  margin: 0 40px 0 4px;
+  overflow: auto hidden;
+  scrollbar-width: none;
 }
 
-#barra > * {
+#projetos > * {
   border-right: 1px solid var(--borda);
 }
 
-#alternar-lateral {
-  width: 36px;
-  height: auto;
-  border-radius: 0;
-}
-
-#projetos {
-  flex: 1;
-  display: flex;
-  min-width: 0;
+#projetos > :first-child {
+  border-left: 1px solid var(--borda);
 }
 
 .projeto {
   min-width: 60px;
   max-width: 220px;
-  padding: 0 18px;
+  padding: 0 16px;
   overflow: hidden;
-  border-right: 1px solid var(--borda);
   color: var(--texto-suave);
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.projeto:hover {
-  background: var(--superficie);
+.projeto:is(:hover, [aria-current]) {
   color: var(--texto);
 }
 
 .projeto[aria-current] {
-  background: var(--destaque-fundo);
-  color: var(--texto);
-  font-weight: 700;
   box-shadow: inset 0 -2px var(--destaque);
+}
+
+.barra-botao {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: var(--p-raio);
+  color: var(--texto-suave);
+  font-weight: 500;
+}
+
+.barra-botao .icone {
+  color: var(--texto-fraco);
+}
+
+:is(.barra-botao:hover, .barra-botao:hover .icone) {
+  color: var(--texto);
+}
+
+#ver-mapa {
+  margin-left: auto;
+  padding: 0 10px 0 8px;
+}
+
+/* a tela dele está na frente */
+#ver-mapa[aria-pressed='true'],
+#barra:has(#aba-config [aria-current]) #ver-config {
+  background: var(--superficie-alta);
+  color: var(--texto);
+}
+
+#ver-mapa[aria-pressed='true']:hover,
+#barra:has(#aba-config [aria-current]) #ver-config:hover {
+  background: var(--escolhido-sobre);
+}
+
+#ver-mapa[aria-pressed='true']:active,
+#barra:has(#aba-config [aria-current]) #ver-config:active {
+  background: var(--escolhido-apertado);
 }
 
 #chamada {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
-  max-width: 60vw;
-  padding: 0 12px 0 0;
-  border-left: 1px solid var(--borda);
+  gap: 8px;
+  flex-shrink: 3;
+  min-width: 160px;
+  max-width: 36vw;
+  height: 26px;
+  margin: 0 4px;
+  padding: 0 10px 0 0;
+  overflow: hidden;
+  border: 1px solid var(--aviso-borda);
+  border-radius: var(--p-raio);
   background: var(--aviso-fundo);
+  color: var(--aviso-texto);
   white-space: nowrap;
 }
 
 #chamada:hover {
   background: var(--aviso-fundo-alto);
+}
+
+#chamada:active {
+  background: var(--aviso-borda);
 }
 
 #chamada b {
@@ -310,9 +410,10 @@ button {
   align-items: center;
   gap: 6px;
   align-self: stretch;
-  padding: 0 10px;
+  padding: 0 9px 0 8px;
   background: var(--aviso);
   color: var(--fundo);
+  font-weight: 600;
 }
 
 #chamada > span {
@@ -320,41 +421,48 @@ button {
   text-overflow: ellipsis;
 }
 
-#ver-mapa[aria-pressed='true'] {
-  background: var(--superficie-alta);
-  color: var(--texto);
-}
-
 #versao {
   flex: none;
-  align-self: center;
-  padding: 0 10px;
-  border: 0;
-  color: var(--texto-suave);
-  font-size: 11px;
+  padding: 0 6px;
+  color: var(--texto-fraco);
 }
 
 #versao:empty {
   display: none;
 }
 
-#sino {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 14px;
-  border-right: 0;
-  color: var(--texto-suave);
-}
-
-#sino:hover {
-  background: var(--superficie-alta);
-  color: var(--texto);
+/* o nome fica no aria-label */
+#sino > span:not(.icone) {
+  display: none;
 }
 
 #sino b {
-  color: var(--texto);
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--texto);
+  color: var(--fundo);
+  font: 700 10px/14px var(--fonte-tela);
+  text-align: center;
+}
+
+/* janela estreita: a barra guarda o lugar das abas e da pergunta */
+@media (max-width: 1000px) {
+  #marca {
+    font-size: 0;
+  }
+
+  #versao,
+  #ver-mapa .texto {
+    display: none;
+  }
+
+  #ver-mapa {
+    padding: 0 6px;
+  }
 }
 
 #corpo {

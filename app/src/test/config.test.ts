@@ -37,16 +37,34 @@ test('guardado vazio, estragado ou fora da faixa volta ao padrão', () => {
   assert.deepEqual(lerGuardado('preto', '18'), { paleta: 'preto', letra: 18 });
 });
 
+const variaveis = (nome: string) => {
+  const bloco = new RegExp(`\\[data-cores='${nome}'\\] \\{([^}]*)\\}`).exec(ler('tema.css'))![1];
+  return Object.fromEntries([...bloco.matchAll(/--([a-z-]+): (#[0-9a-f]{6});/g)].map(m => [m[1], m[2]]));
+};
+
+test('os três tons de texto têm contraste de 4,5:1 ou mais sobre os três fundos, em toda paleta', () => {
+  const luz = (cor: string) =>
+    [1, 3, 5]
+      .map(i => parseInt(cor.slice(i, i + 2), 16) / 255)
+      .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((soma, c, i) => soma + c * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const paleta of Object.keys(temas)) {
+    const v = variaveis(paleta);
+    for (const texto of ['texto', 'texto-suave', 'texto-fraco'])
+      for (const fundo of ['fundo', 'superficie', 'superficie-alta']) {
+        const razao = (luz(v[texto]) + 0.05) / (luz(v[fundo]) + 0.05);
+        assert.ok(razao >= 4.5, `${paleta}: ${texto} sobre ${fundo} dá ${razao.toFixed(2)}`);
+      }
+  }
+});
+
 test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => {
-  const css = ler('tema.css');
-  const variaveis = (nome: string) => {
-    const bloco = new RegExp(`\\[data-cores='${nome}'\\] \\{([^}]*)\\}`).exec(css)![1];
-    return Object.fromEntries([...bloco.matchAll(/--([a-z-]+): (#[0-9a-f]{6});/g)].map(m => [m[1], m[2]]));
-  };
-  const usadas = ['tema', 'lateral', 'paineis', 'avisos', 'config'].flatMap(f => [
-    ...ler(`${f}.css`).matchAll(/var\(--([a-z-]+)\)/g),
-  ]);
-  const fixas = ['fonte-mono', 'fonte-tela', 'p-raio', 'p-raio-cartao', 'raio', 'lateral', 'cabeca', 'titulo', 'cor']; // não mudam com a paleta
+  const folhas = ['tema', 'lateral', 'paineis', 'avisos', 'pecas', 'config', 'abrir', 'inicio', 'mapa'];
+  const usadas = folhas.flatMap(f => [...ler(`${f}.css`).matchAll(/var\(--([a-z-]+)\)/g)]);
+  // não mudam com a paleta, ou saem das cores dela
+  const fixas = ['fonte-mono', 'fonte-tela', 'fonte-titulo', 'raio', 'p-raio', 'p-raio-cartao', 'p-raio-janela'].concat(
+    ['lateral', 'cabeca', 'barra', 'sombra', 'sobre', 'apertado', 'escolhido-sobre', 'escolhido-apertado'],
+  );
   const preto = variaveis('preto');
   for (const [, nome] of usadas) if (!fixas.includes(nome)) assert.ok(preto[nome], `--${nome} sem valor`);
   assert.deepEqual(Object.keys(temas), ['preto', 'vivo', 'quente']);

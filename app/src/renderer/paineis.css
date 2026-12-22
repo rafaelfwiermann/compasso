@@ -15,7 +15,6 @@
 }
 
 .quadro {
-  --cor: var(--ajudante); /* a cor do papel: as duas pontas da agulha do ícone */
   position: relative;
   display: flex;
   flex-direction: column;
@@ -31,7 +30,7 @@
   position: absolute;
   inset: 0;
   z-index: 5;
-  border: 1px solid var(--borda-ativo);
+  border: 1px solid var(--borda-forte);
   pointer-events: none;
 }
 
@@ -40,7 +39,7 @@
 }
 
 .quadro.ativo[data-situacao='precisa']::after {
-  border-top-color: var(--borda-ativo);
+  border-top-color: var(--borda-forte);
 }
 
 .quadro-cabeca {
@@ -48,9 +47,7 @@
   flex: none;
   height: var(--cabeca);
   background: var(--superficie);
-  box-shadow:
-    inset 3px 0 var(--cor),
-    inset 0 -1px var(--borda);
+  box-shadow: inset 0 -1px var(--borda-suave);
   color: var(--texto-suave);
   user-select: none;
 }
@@ -73,9 +70,9 @@
 .quadro-linha {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   height: 100%;
-  padding: 0 3px 0 10px;
+  padding: 0 3px 0 8px;
   white-space: nowrap;
 }
 
@@ -88,10 +85,6 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  height: 17px;
-  padding: 0 5px;
-  border: 1px solid var(--borda-forte);
-  border-radius: var(--raio);
 }
 
 /* sem árvore (app aberto só numa pasta) não há papel nem código */
@@ -102,27 +95,35 @@
 }
 
 .etiqueta.papel {
-  border-color: color-mix(in srgb, var(--cor) 65%, transparent);
-  background: color-mix(in srgb, var(--cor) 9%, transparent);
-  color: var(--cor);
+  height: 18px;
+  padding: 0 6px 0 5px;
+  border-radius: var(--raio);
+  background: color-mix(in srgb, var(--texto) 9%, transparent);
+  color: var(--ajudante);
+}
+
+.etiqueta.papel b {
+  font-weight: 600;
+}
+
+.quadro-linha .nome {
+  font-weight: 500;
 }
 
 .palavra {
-  font-weight: 700;
-}
-
-.palavra.sit-falhou {
-  border-color: currentColor;
+  font-weight: 600;
 }
 
 .palavra.sit-precisa {
-  border-color: var(--aviso);
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--raio);
   background: var(--aviso);
   color: var(--fundo);
 }
 
 .quadro:is(.ativo, [data-situacao='precisa'], [data-situacao='falhou']) :is(.tempo, .modelo) {
-  color: var(--texto);
+  color: var(--texto-suave);
 }
 
 /* painel estreito: sai o modelo, depois o tempo; o nome fica */
@@ -197,7 +198,6 @@
 }
 
 #fora button:hover {
-  background: var(--superficie-alta);
   color: var(--texto);
 }
 
@@ -210,6 +210,7 @@
   margin: 0;
   padding: 16px;
   color: var(--texto-suave);
+  font-size: 13px;
   text-align: center;
 }
 
