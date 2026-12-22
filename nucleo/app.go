@@ -1,0 +1,155 @@
+package main
+
+// "nucleo app" (docs/arquitetura-v2.md, seção 5): este processo entra num job KILL_ON_JOB_CLOSE e abre o Electron. O app
+// sobe o servidor e os ptys, que herdam o job; quando o Electron sai, este processo sai junto, o último handle do job
+// fecha e o Windows mata o que sobrou.
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"unsafe"
+)
+
+type pedidoApp struct {
+	Projeto, Missao string
+	App             string // pasta do app Electron (app\)
+	DoZero          bool
+}
+
+// dirApp: o app\ ao lado da pasta do exe (no repo, nucleo\ e app\).
+func dirApp(exe string) string { return filepath.Join(filepath.Dir(exe), "..", "app") }
+
+// comandoApp confere as pastas e monta a linha do Electron.
+func comandoApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
+	pasta, err := filepath.Abs(p.Projeto)
+	if err != nil {
+		return nil, err
+	}
+	if st, err := os.Stat(pasta); err != nil || !st.IsDir() {
+		return nil, fmt.Errorf("pasta do projeto não existe: %s", pasta)
+	}
+	app, err := filepath.Abs(p.App)
+	if err != nil {
+		return nil, err
+	}
+	electron := filepath.Join(app, "node_modules", "electron", "dist", "electron.exe")
+	for _, f := range []string{electron, filepath.Join(app, "dist", "main", "index.js")} {
+		if _, err := os.Stat(f); err != nil {
+			return nil, fmt.Errorf("falta %s: em %s rode npm install, npm run electron:baixar e npm run build (ou passe -app <pasta>)", f, app)
+		}
+	}
+	args := []string{app, "--nucleo", exe, "--porta", strconv.Itoa(porta), "--pasta", pasta}
+	if p.Missao != "" {
+		args = append(args, "--missao", p.Missao)
+	}
+	if p.DoZero {
+		args = append(args, "--do-zero")
+	}
+	c := exec.Command(electron, args...)
+	// ELECTRON_RUN_AS_NODE herdado (terminal de um editor) faria o electron.exe virar node
+	c.Env = append(slices.DeleteFunc(os.Environ(), func(v string) bool {
+		return strings.HasPrefix(strings.ToUpper(v), "ELECTRON_RUN_AS_NODE=")
+	}), "NUCLEO_MODO=app")
+	return c, nil
+}
+
+// rodarApp põe este processo num job e espera o Electron. O job não é fechado aqui de propósito: o Fechar mataria este
+// processo; o handle fecha quando ele sai. Electron que saiu com erro (morto à força): o resto do job morre já, porque
+// este processo ainda fica de pé na caixa de erro até o dono clicar.
+func rodarApp(c *exec.Cmd) error {
+	j, err := NovoJob()
+	if err != nil {
+		return err
+	}
+	// antes de abrir o Electron: o que já estivesse aberto ficaria fora do job
+	if err := j.Por(os.Getpid()); err != nil {
+		return errors.Join(err, j.Fechar())
+	}
+	c.Stdout, c.Stderr = os.Stdout, os.Stderr
+	err = c.Run()
+	if err != nil {
+		j.MatarOutros()
+	}
+	return err
+}
+
+// ---- sem janela de console ----
+
+// envLogApp: o arquivo de log, passado ao "nucleo app" relançado sem janela. Vazio: aberto de um terminal.
+const envLogApp = "NUCLEO_APP_LOG"
+
+var (
+	pNoConsole = kernel32.NewProc("GetConsoleProcessList")
+	pCaixa     = user32.NewProc("MessageBoxW")
+)
+
+// consoleSoMeu: ninguém mais no console, ou seja, o Windows o criou para este processo (atalho, dois cliques). Aberto de
+// um terminal, o shell também está nele.
+func consoleSoMeu() bool {
+	var pids [2]uint32
+	n, _, _ := pNoConsole.Call(uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids)))
+	return n < 2
+}
+
+// relancarSemJanela abre o exe de novo com um console oculto, que os filhos herdam (nenhum abre janela), e a saída no log.
+// Quem chama sai em seguida, e a janela preta fecha com ele. Não é FreeConsole: sem console nenhum, o que o Electron
+// abrisse sem windowsHide ganharia janela própria.
+func relancarSemJanela(exe string, args []string, logArq string) error {
+	if err := os.MkdirAll(filepath.Dir(logArq), 0o755); err != nil {
+		return err
+	}
+	lf, err := os.OpenFile(logArq, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer lf.Close()
+	c := exec.Command(exe, args...)
+	c.Env, c.Stdout, c.Stderr = append(os.Environ(), envLogApp+"="+logArq), lf, lf
+	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+	if err := c.Start(); err != nil {
+		return err
+	}
+	return c.Process.Release()
+}
+
+// textoErro: o erro e o fim do que foi para o log desde o byte "desde" (é lá que o Electron diz por que saiu).
+func textoErro(err error, logArq string, desde int64) string {
+	b, _ := os.ReadFile(logArq)
+	b = b[min(max(desde, 0), int64(len(b))):]
+	b = b[max(len(b)-1500, 0):]
+	s := err.Error()
+	if t := strings.TrimSpace(strings.ToValidUTF8(string(b), "")); t != "" {
+		s += "\n\n" + t
+	}
+	return s + "\n\nLog: " + logArq
+}
+
+// caixaErro: a caixa de mensagem do Windows; só volta quando o dono a fecha.
+func caixaErro(texto string) {
+	t, _ := syscall.UTF16PtrFromString(strings.ReplaceAll(texto, "\x00", ""))
+	titulo, _ := syscall.UTF16PtrFromString("compasso")
+	pCaixa.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(titulo)), 0x10|0x10000) // ICONERROR | SETFOREGROUND
+}
+
+// abrirApp: o "nucleo app". O orquestrador, quem pede é o próprio app (POST /api/orquestrador, terminal=app).
+func abrirApp(exe string, porta int, p pedidoApp) error {
+	c, err := comandoApp(exe, porta, p)
+	if err != nil {
+		return err
+	}
+	pasta, _ := filepath.Abs(p.Projeto)
+	if !instalado(pasta, porta) {
+		if _, err := instalar(optsInstalar{Projeto: pasta, Porta: porta, Exe: exe, SemWT: true}); err != nil {
+			return err
+		}
+		fmt.Println("MCP " + nomeServidor() + " registrado em " + pasta)
+	}
+	return rodarApp(c)
+}

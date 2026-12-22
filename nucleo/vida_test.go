@@ -1,0 +1,126 @@
+package main
+
+import (
+	"os"
+	"sync"
+	"testing"
+	"time"
+)
+
+// TestMain: o binário de teste também faz o papel de processo que dorme até ser morto, e o de dono de job.
+func TestMain(m *testing.M) {
+	if os.Getenv("NUCLEO_TESTE_DORME") == "1" {
+		time.Sleep(time.Minute)
+		return
+	}
+	if pids := os.Getenv("NUCLEO_TESTE_JOB"); pids != "" {
+		donoDoJob(pids)
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func encerrou(sai chan struct{}, d time.Duration) bool {
+	select {
+	case <-sai:
+		return true
+	case <-time.After(d):
+		return false
+	}
+}
+
+// relogioFake: guarda os timers armados; vencer(i) dispara o i-ésimo mesmo que desarmado (a corrida real).
+type relogioFake struct {
+	mu     sync.Mutex
+	ds     []time.Duration
+	fs     []func()
+	parado []bool
+	espera time.Duration
+}
+
+func vidaFake() (*Vida, *relogioFake, *int) {
+	r, saidas := &relogioFake{}, new(int)
+	v := NovaVida(30*time.Second, func() { *saidas++ })
+	v.Depois = r.depois
+	return v, r, saidas
+}
+
+func (r *relogioFake) depois(d time.Duration, f func()) func() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := len(r.fs)
+	r.fs, r.parado, r.ds, r.espera = append(r.fs, f), append(r.parado, false), append(r.ds, d), d
+	return func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.parado[i] = true
+	}
+}
+
+// vencerAte dispara, uma vez, os prazos armados de até max e espera o trabalho de fundo que eles soltaram.
+func (r *relogioFake) vencerAte(n *Nucleo, max time.Duration) {
+	r.mu.Lock()
+	var fs []func()
+	for i, f := range r.fs {
+		if !r.parado[i] && r.ds[i] <= max {
+			fs, r.parado[i] = append(fs, f), true
+		}
+	}
+	r.mu.Unlock()
+	for _, f := range fs {
+		f()
+	}
+	n.fila.Wait()
+}
+
+func TestVidaSaiQuandoZeraEVence(t *testing.T) {
+	v, r, saidas := vidaFake()
+	v.Entrar("O1")
+	v.Entrar("A2")
+	v.Sair("O1")
+	v.Sair("O1") // fim repetido não desconta o A2
+	if len(r.fs) != 0 {
+		t.Fatal("armou com ajudante vivo")
+	}
+	v.Sair("A2")
+	v.Sair("A2")
+	if len(r.fs) != 1 || r.espera != 30*time.Second || *saidas != 0 {
+		t.Fatalf("esperava 1 timer de 30 s sem sair: %d %v %d", len(r.fs), r.espera, *saidas)
+	}
+	r.fs[0]()
+	r.fs[0]()
+	if *saidas != 1 {
+		t.Fatalf("saídas = %d, queria 1", *saidas)
+	}
+	if v.Entrar("O3") {
+		t.Fatal("Entrar depois de vencido deve devolver false")
+	}
+}
+
+func TestVidaNaoSaiSeVoltaAntes(t *testing.T) {
+	v, r, saidas := vidaFake()
+	v.Sair("") // servidor sem ninguém
+	v.Entrar("O1")
+	if len(r.parado) != 1 || !r.parado[0] {
+		t.Fatal("Entrar não desarmou o timer")
+	}
+	r.fs[0]() // venceu ao mesmo tempo em que o O1 entrou
+	v.Sair("O1")
+	r.fs[0]() // o timer velho não vale pelo novo
+	if *saidas != 0 || len(r.fs) != 2 {
+		t.Fatalf("saídas %d, timers %d", *saidas, len(r.fs))
+	}
+	r.fs[1]()
+	if *saidas != 1 {
+		t.Fatal("o timer novo deveria encerrar")
+	}
+}
+
+func TestVidaRelogioReal(t *testing.T) {
+	sai := make(chan struct{})
+	v := NovaVida(20*time.Millisecond, func() { close(sai) })
+	v.Sair("")
+	if !encerrou(sai, 2*time.Second) {
+		t.Fatal("o timer real não venceu")
+	}
+}
