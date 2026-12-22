@@ -1,5 +1,5 @@
 // O lado do app no servidor, com um servidor HTTP falso e processos node.exe de verdade no pty. Roda com: npm test
-import { test } from 'node:test';
+import { test, TestContext } from 'node:test';
 import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as http from 'http';
@@ -22,10 +22,38 @@ const vivo = (pid: number) => {
     return false;
   }
 };
+let situacao = () => ''; // do último montar(): sem isto, "tempo esgotado" não diz se o processo abriu, morreu ou calou
+// 8 s cobre a morte de um processo: quando o fechar do ConPTY não basta, o node-pty só o mata depois de 5 s.
 const esperar = async (f: () => boolean, ms = 8000) => {
   for (const fim = Date.now() + ms; Date.now() < fim; await new Promise(r => setTimeout(r, 20))) if (f()) return;
-  throw new Error('tempo esgotado');
+  throw new Error(`tempo esgotado: ${situacao()}`);
 };
+
+// Prazos que só vencem quando o teste manda (relogio). Um dia: se escaparem do relógio falso, não vencem sozinhos.
+const RESERVA = 86_400_000;
+const JUNTAR = RESERVA + 1;
+
+/** Relógio falso só para RESERVA e JUNTAR; os outros prazos (node-pty, esperar) seguem no relógio de verdade. */
+function relogio(t: TestContext) {
+  const marcar = globalThis.setTimeout;
+  const desmarcar = globalThis.clearTimeout;
+  const correndo = new Map<unknown, { ms?: number; f: () => void }>();
+  t.mock.method(globalThis, 'setTimeout', (f: () => void, ms?: number) => {
+    if (ms !== RESERVA && ms !== JUNTAR) return marcar(f, ms);
+    const id = {};
+    correndo.set(id, { ms, f });
+    return id;
+  });
+  t.mock.method(globalThis, 'clearTimeout', (id?: NodeJS.Timeout) => {
+    if (!correndo.delete(id)) desmarcar(id);
+  });
+  return {
+    correndo: (ms: number) => [...correndo.values()].filter(p => p.ms === ms).length,
+    vencer: (ms: number) => {
+      for (const [id, p] of [...correndo]) if (p.ms === ms && correndo.delete(id)) p.f();
+    },
+  };
+}
 
 const PERDIDA = 'a conversa do O1 não existe mais: não achei x; para começar outra com o mesmo O1, abra com -do-zero';
 
@@ -39,6 +67,7 @@ async function montar(
     // o que a tela faz ao receber a aba; o padrão é responder na hora
     tela = undefined as ((id: string) => void) | undefined,
     reservaMs = undefined as number | undefined,
+    juntarMs = 20,
   } = {},
 ) {
   const pasta = fs.realpathSync.native(os.tmpdir());
@@ -52,6 +81,7 @@ async function montar(
   let sse: http.ServerResponse | undefined;
   const arvore: Arvore = { ws: 'ab-cd', nome: 'proj', caminho: pasta, missoes: [] };
   let buscas = 0;
+  const olasAcabados: number[] = []; // a conexão fechou: o app já tratou a resposta
   let config: Config = { bypass_orquestrador: true };
   const srv = http.createServer((req, res) => {
     if (req.url === '/api/eventos') {
@@ -70,6 +100,7 @@ async function montar(
     req.on('end', async () => {
       const corpo = JSON.parse(txt);
       pedidos.push({ rota: req.url!, corpo });
+      if (req.url === '/interno/ola') req.socket.once('close', () => olasAcabados.push(corpo.agente));
       if (req.url === '/api/config') {
         if ('outro' in corpo) return void res.writeHead(400).end('campo desconhecido: outro\n');
         config = { ...config, ...corpo };
@@ -107,7 +138,7 @@ async function montar(
   const configs: (Config | null)[] = [];
   const ptys = new Ptys({
     dados: (id, d) => (saida[id] = (saida[id] ?? '') + d),
-    saiu: id => void (saiu.push(id), ordem.push(`saiu ${id}`)),
+    saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`)),
   });
   const abrir = ptys.abrir.bind(ptys);
   ptys.abrir = (...a) => {
@@ -116,6 +147,10 @@ async function montar(
     tamanhos.push(`${a[4]}x${a[5]}`);
     return pid;
   };
+  const vistos = new Set<string>(); // ids por que o Servidor perguntou
+  const saidaDoPty = ptys.saida.bind(ptys);
+  ptys.saida = id => (vistos.add(id), saidaDoPty(id));
+  situacao = () => JSON.stringify({ ordem, pids, vivos: ptys.vivos(), saiu, avisos, erros });
   let subidas = 0;
   const s = new Servidor({
     porta: (srv.address() as AddressInfo).port,
@@ -136,9 +171,16 @@ async function montar(
     confirmarDoZero: async o => (perguntas.push(o), confirma),
     pausaMs: 20,
     reservaMs,
-    juntarMs: 20,
+    juntarMs,
   });
   const evento = (e: object) => sse!.write(`data: ${JSON.stringify(e)}\n\n`);
+  // Resolve quando tudo o que evento() mandou antes já foi tratado: o SSE chega em ordem, e o "falhou" de um agente que
+  // não existe só faz o Servidor perguntar por ele.
+  let marcos = 0;
+  const tratados = async () => {
+    evento({ tipo: 'falhou', ws: 'marco', agente: ++marcos });
+    await esperar(() => vistos.has(`marco-${marcos}`));
+  };
   const olas = () => pedidos.filter(p => p.rota === '/interno/ola').map(p => p.corpo);
   const fim = async () => {
     await s.encerrar();
@@ -153,7 +195,9 @@ async function montar(
     comando,
     pedidos,
     evento,
+    tratados,
     olas,
+    olasAcabados,
     saida,
     saiu,
     avisos,
@@ -201,7 +245,7 @@ test('abre com env/cwd do Comando, manda o olá e, ao fechar, encerra e nada fic
 
     await m.fim();
     assert.equal(m.pedidos.at(-1)!.rota, '/interno/encerrar');
-    await esperar(() => !m.pids.some(vivo), 2000);
+    await esperar(() => !m.pids.some(vivo));
   } finally {
     await m.fim();
   }
@@ -219,7 +263,7 @@ test('olá recusado mata o processo; 503 sobe o servidor e repete', async () => 
     m.evento({ tipo: 'abrir', ws: 'ab-cd', agente: 2, sessao_nome: 'aj', comando: m.comando(2) });
     await esperar(() => m.saiu.length === 1);
     assert.match(m.avisos.join(), /recusado/);
-    await esperar(() => !vivo(m.pids[1]), 2000);
+    await esperar(() => !vivo(m.pids[1]));
     assert.ok(vivo(m.pids[0]));
   } finally {
     await m.fim();
@@ -474,39 +518,58 @@ test('fechado: só com c-close pedido e o processo acabado', () => {
   );
 });
 
-test('evento do SSE manda o estado novo; estado igual não é reenviado; reconectar busca de novo', async () => {
-  const m = await montar(() => 200);
-  const pausa = () => new Promise(r => setTimeout(r, 150));
+test('evento do SSE manda o estado novo; estado igual não é reenviado; reconectar busca de novo', async t => {
+  const r = relogio(t);
+  const m = await montar(() => 200, { juntarMs: JUNTAR });
+  const buscar = async () => {
+    await esperar(() => r.correndo(JUNTAR) === 1);
+    r.vencer(JUNTAR);
+  };
   try {
     await m.s.conectar();
     await m.s.orquestrador(m.pasta, '', false);
+    await buscar();
     await esperar(() => m.estados.length === 1);
     assert.deepEqual(m.estados[0], { projeto: 'proj', caminho: m.pasta, missoes: [] });
 
     m.arvore.missoes.push({ codigo: 'M1', nome: 'um', agentes: [ag(1, 'O1', 'vivo')], tasks: [] });
     for (let i = 0; i < 5; i++) m.evento({ tipo: 'vivo', ws: 'ab-cd', agente: 1 });
+    await m.tratados();
+    assert.equal(r.correndo(JUNTAR), 1); // a rajada virou uma busca
+    r.vencer(JUNTAR);
     await esperar(() => m.estados.length === 2);
     assert.equal(m.estados[1].missoes[0].atual, true);
-    await pausa();
-    assert.equal(m.buscas(), 2); // a rajada virou uma busca
 
-    m.evento({ tipo: 'sessao', ws: 'ab-cd', agente: 1 });
-    await esperar(() => m.buscas() === 3);
     m.evento({ tipo: 'vivo', ws: 'outro', agente: 1 });
-    await pausa();
-    assert.deepEqual([m.buscas(), m.estados.length], [3, 2]);
+    await m.tratados();
+    assert.deepEqual([r.correndo(JUNTAR), m.buscas()], [0, 2]);
+
+    m.evento({ tipo: 'sessao', ws: 'ab-cd', agente: 1 }); // mesma árvore: não reenvia (conferido no fim)
+    await buscar();
+    await esperar(() => m.buscas() === 3);
 
     m.arvore.missoes[0].frentes = [{ codigo: 'F1', nome: 'f', parada: false, etapas: [] }];
     m.evento({ tipo: 'sessao', ws: 'ab-cd', agente: 1 });
+    await buscar();
     await esperar(() => m.estados.length === 3);
     m.evento({ tipo: 'sessao', ws: 'ab-cd', agente: 1 }); // mesma árvore com frentes: não reenvia
+    await buscar();
     await esperar(() => m.buscas() === 5);
-    await pausa();
-    assert.equal(m.estados.length, 3);
 
     m.arvore.missoes[0].nome = 'renomeada';
     m.cairSse();
-    await esperar(() => m.estados.length === 4);
+    await buscar();
+    await esperar(() => m.estados.at(-1)!.missoes[0].nome === 'renomeada');
+    // uma busca por vez: um reenvio teria chegado antes deste último estado
+    assert.deepEqual(
+      m.estados.map(e => [e.missoes[0]?.nome, e.missoes[0]?.frentes.length]),
+      [
+        [undefined, undefined],
+        ['um', 0],
+        ['um', 1],
+        ['renomeada', 1],
+      ],
+    );
   } finally {
     await m.fim();
   }
@@ -597,7 +660,7 @@ test('id encerrado abre de novo; com o pty antigo saindo, espera e não recebe a
     );
     assert.ok(!m.saida[id].includes('vez=1;'), m.saida[id]);
     assert.equal(m.pids.length, 3);
-    await esperar(() => !vivo(m.pids[1]), 2000);
+    await esperar(() => !vivo(m.pids[1]));
     assert.ok(vivo(m.pids[2]));
     assert.equal(m.missoes.at(-1), 2);
 
@@ -634,8 +697,12 @@ test('árvore atrasada não fecha o agente vivo, e o "fechado" velho sai antes d
     abrir();
     await esperar(() => m.olas().length === 3);
     assert.equal(m.estados[antes].missoes[0].agentes[0].fechado, false);
-    m.evento({ tipo: 'sessao', ws: 'ab-cd', agente: 2 });
-    await new Promise(r => setTimeout(r, 150));
+    // uma busca por vez: quando a segunda chega, a resposta da primeira já foi tratada
+    for (let i = 0; i < 2; i++) {
+      const buscas = m.buscas();
+      m.evento({ tipo: 'sessao', ws: 'ab-cd', agente: 2 });
+      await esperar(() => m.buscas() > buscas);
+    }
     assert.equal(fechado(), false);
   } finally {
     await m.fim();
@@ -658,8 +725,8 @@ test('o olá da abertura velha, recusado depois, não mata o processo reaberto',
     abrir();
     await esperar(() => m.olas().length === 3);
     recusar();
-    await new Promise(r => setTimeout(r, 200));
-    assert.ok(vivo(m.pids[2]));
+    await esperar(() => m.olasAcabados.length === 3);
+    assert.ok(m.ptys.vivos().includes('abcd-2') && vivo(m.pids[2]));
     assert.deepEqual(m.avisos, []);
   } finally {
     await m.fim();
@@ -746,16 +813,19 @@ test('servidor antigo sem /api/config: a tela recebe null, sem erro', async () =
   }
 });
 
-const passar = (ms: number) => new Promise(r => setTimeout(r, ms));
 const abrirAj = (m: Awaited<ReturnType<typeof montar>>, vez = 1) =>
   m.evento({ tipo: 'abrir', ws: 'ab-cd', agente: 2, sessao_nome: 'aj', comando: m.comando(2, vez) });
 
-test('tela que nunca responde: abre pela reserva em 80x24 e manda o olá', async () => {
-  const m = await montar(() => 200, { tela: () => {}, reservaMs: 40 });
+test('tela que nunca responde: abre pela reserva em 80x24 e manda o olá', async t => {
+  const r = relogio(t);
+  const m = await montar(() => 200, { tela: () => {}, reservaMs: RESERVA });
   try {
     await m.s.conectar();
     await m.s.orquestrador(m.pasta, '', false);
     abrirAj(m);
+    await m.tratados();
+    assert.deepEqual([r.correndo(RESERVA), m.pids], [2, []]);
+    r.vencer(RESERVA);
     await esperar(() => m.olas().length === 2);
     assert.deepEqual(m.tamanhos, ['80x24', '80x24']);
     assert.ok(m.pids.every(vivo));
@@ -764,13 +834,14 @@ test('tela que nunca responde: abre pela reserva em 80x24 e manda o olá', async
   }
 });
 
-test('tela que responde a tempo: a reserva não faz nada', async () => {
-  const m = await montar(() => 200, { reservaMs: 40 });
+test('tela que responde a tempo: a reserva não faz nada', async t => {
+  const r = relogio(t);
+  const m = await montar(() => 200, { reservaMs: RESERVA });
   try {
     await m.s.conectar();
     await m.s.orquestrador(m.pasta, '', false);
     await esperar(() => m.olas().length === 1);
-    await passar(150);
+    assert.equal(r.correndo(RESERVA), 0);
     assert.deepEqual([m.tamanhos, m.olas().length, m.avisos], [['200x30'], 1, []]);
   } finally {
     await m.fim();
@@ -778,76 +849,91 @@ test('tela que responde a tempo: a reserva não faz nada', async () => {
 });
 
 // o 'pty-abrir' como em main/index.ts: sessão viva só é redimensionada
-test('resposta atrasada ou junto com a reserva: um processo só, redimensionado', async () => {
-  for (const atraso of [0, 40, 200]) {
-    const t = new Tela(
+test('resposta antes, junto ou depois da reserva: um processo só, redimensionado', async t => {
+  const r = relogio(t);
+  for (const quando of ['antes', 'junto', 'depois']) {
+    const tela = new Tela(
       () => {},
       async () => {},
     );
     const tamanhos: number[][] = [];
-    const m: Awaited<ReturnType<typeof montar>> = await montar(() => 200, {
-      reservaMs: 40,
-      tela: id => {
-        t.enviar('aba-abrir', id, 'orq', 1);
-        setTimeout(() => {
-          if (!t.abrir(id, m.ptys.vivos().includes(id))) return void m.s.abrirPty(id, 120, 40);
-          tamanhos.push([120, 40]);
-          m.ptys.redimensionar(id, 120, 40);
-        }, atraso);
-      },
+    const m = await montar(() => 200, {
+      reservaMs: RESERVA,
+      tela: id => tela.enviar('aba-abrir', id, 'orq', 1),
     });
+    const responder = () => {
+      const id = 'abcd-1';
+      if (!tela.abrir(id, m.ptys.vivos().includes(id))) return void m.s.abrirPty(id, 120, 40);
+      tamanhos.push([120, 40]);
+      m.ptys.redimensionar(id, 120, 40);
+    };
     try {
       await m.s.conectar();
       await m.s.orquestrador(m.pasta, '', false);
+      assert.equal(r.correndo(RESERVA), 1);
+      if (quando === 'antes') responder();
+      r.vencer(RESERVA);
+      if (quando === 'depois') await esperar(() => m.olas().length === 1);
+      if (quando !== 'antes') responder();
       await esperar(() => m.olas().length === 1);
-      await passar(250);
-      assert.equal(m.pids.length, 1, `atraso ${atraso}`);
-      assert.equal(m.olas().length, 1);
-      if (atraso === 200) assert.deepEqual([m.tamanhos, tamanhos], [['80x24'], [[120, 40]]]);
+      assert.deepEqual(
+        [m.tamanhos, tamanhos, m.avisos],
+        quando === 'antes' ? [['120x40'], [], []] : [['80x24'], [[120, 40]], []],
+        quando,
+      );
     } finally {
       await m.fim();
     }
   }
 });
 
-test('reserva correndo: "abrir" repetido vale o mais novo; aba cancelada não abre; reaberta abre uma vez', async () => {
-  const m = await montar(() => 200, { tela: () => {}, reservaMs: 100 });
+test('reserva correndo: "abrir" repetido vale o mais novo; aba cancelada não abre; reaberta abre uma vez', async t => {
+  const r = relogio(t);
+  const m = await montar(() => 200, { tela: () => {}, reservaMs: RESERVA });
   const id = 'abcd-2';
+  // quantas reservas correm e quantos processos já abriram, com os eventos todos tratados
+  const contas = async () => {
+    await m.tratados();
+    return [r.correndo(RESERVA), m.pids.length];
+  };
   try {
     await m.s.conectar();
     abrirAj(m, 1);
     abrirAj(m, 2);
+    assert.deepEqual(await contas(), [1, 0]);
+    r.vencer(RESERVA);
     await esperar(() => !!m.saida[id]?.includes('vez=2;'));
-    assert.equal(m.pids.length, 1);
 
     m.evento({ tipo: 'encerrado', ws: 'ab-cd', agente: 2 });
     m.ptys.fechar(id);
     await esperar(() => m.saiu.length === 1);
     abrirAj(m, 3);
+    assert.deepEqual(await contas(), [1, 1]);
     m.evento({ tipo: 'falhou', ws: 'ab-cd', agente: 2 }); // fechado antes de abrir
-    await passar(250);
-    assert.equal(m.pids.length, 1);
+    assert.deepEqual(await contas(), [0, 1]);
 
     abrirAj(m, 4);
-    await passar(40);
+    assert.deepEqual(await contas(), [1, 1]);
     m.evento({ tipo: 'encerrado', ws: 'ab-cd', agente: 2 });
     abrirAj(m, 5);
+    assert.deepEqual(await contas(), [1, 1]);
+    r.vencer(RESERVA);
     await esperar(() => !!m.saida[id]?.includes('vez=5;'));
-    await passar(150);
-    assert.equal(m.pids.length, 2);
+    assert.deepEqual(await contas(), [0, 2]);
   } finally {
     await m.fim();
   }
 });
 
-test('fechar o app com a reserva correndo não abre nada', async () => {
-  const m = await montar(() => 200, { tela: () => {}, reservaMs: 100 });
+test('fechar o app com a reserva correndo não abre nada', async t => {
+  const r = relogio(t);
+  const m = await montar(() => 200, { tela: () => {}, reservaMs: RESERVA });
   try {
     await m.s.conectar();
     await m.s.orquestrador(m.pasta, '', false);
+    assert.equal(r.correndo(RESERVA), 1);
     await m.s.encerrar();
-    await passar(250);
-    assert.deepEqual([m.pids, m.olas()], [[], []]);
+    assert.deepEqual([r.correndo(RESERVA), m.pids, m.olas()], [0, [], []]);
   } finally {
     await m.fim();
   }
