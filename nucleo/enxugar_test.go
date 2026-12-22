@@ -1,0 +1,59 @@
+package main
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// O ajudante leva as chaves que encolhem a abertura, sem perder nenhum hook; o orquestrador leva só os hooks, como antes.
+func TestEnxugarSoNoAjudante(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	r, _ := b.orq(pedidoOrq{})
+	e, err := b.n.espaco(b.projeto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := func(papel string) map[string]json.RawMessage {
+		j, err := json.Marshal(b.n.settings(e, RegAgente{ID: r.Agente, Papel: papel}, false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(j, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	chaves := func(m map[string]json.RawMessage) (s []string) {
+		for k := range m {
+			s = append(s, k)
+		}
+		slices.Sort(s)
+		return s
+	}
+	orq, aj := settings("orquestrador"), settings("ajudante")
+	if x := chaves(orq); !slices.Equal(x, []string{"hooks"}) {
+		t.Fatal("orquestrador:", x)
+	}
+	for k, v := range map[string]string{"autoMemoryEnabled": "false", "enableArtifact": "false", "disableClaudeAiConnectors": "true",
+		"disableWorkflows": "true", "permissions": `{"deny":["ScheduleWakeup","ReportFindings","ListAgents"]}`} {
+		if string(aj[k]) != v {
+			t.Errorf("%s = %s, quero %s", k, aj[k], v)
+		}
+	}
+	var skills map[string]string
+	if err := json.Unmarshal(aj["skillOverrides"], &skills); err != nil || len(skills) != 17 || skills["loop"] != "off" || skills["anthropic-skills:skill-creator"] != "off" {
+		t.Fatal("skillOverrides:", skills, err)
+	}
+	var hooks map[string]json.RawMessage
+	if err := json.Unmarshal(aj["hooks"], &hooks); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range []string{"SessionStart", "SessionEnd", "PreToolUse", "PermissionRequest", "PostToolUse", "UserPromptSubmit", "Stop", "Interrupt"} {
+		if !strings.Contains(string(hooks[ev]), "/interno/") {
+			t.Error("o ajudante perdeu o hook", ev)
+		}
+	}
+}

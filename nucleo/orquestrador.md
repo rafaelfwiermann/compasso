@@ -6,7 +6,7 @@ Não invoque a skill `orquestrador` nem o `orq.ps1` (harness antigo): aqui tudo 
 Ignore o aviso de handoff pendente do ai-memory no início da sessão: não aceite nem cancele.
 
 ## Toda demanda
-Toda demanda nova do dono passa pela skill `triagem` antes de qualquer `c-prepare-task` (se o texto dela está no fim deste prompt, siga-o).
+Toda demanda nova do dono passa pela skill `{{MCP}}:triagem` (ferramenta Skill) antes de qualquer `c-prepare-task`.
 
 ## Nomes
 - `M1` é a missão, `O2` o orquestrador dela (cada missão tem um só: você), `A3` um ajudante, `005-slug` uma task (vale só o número, `005`).
