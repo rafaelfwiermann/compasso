@@ -122,6 +122,10 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/abrir.*`     | botão "Nova missão", menu e janela "Abrir um terminal"                                       |
 | `src/renderer/inicio.*`    | o Início do projeto                                                                          |
 | `src/renderer/mapa.*`      | o Mapa                                                                                       |
+| `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega, a lista e a rolagem; estilos em `conversa.css`   |
+| `…/conversa-linhas.ts`     | quais são as linhas da conversa e como cada uma aparece                                      |
+| `…/conversa-caixa.ts`      | a caixa de escrever: rascunho, textos colados e as frases de cada situação de envio          |
+| `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
 | `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |

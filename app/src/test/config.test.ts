@@ -59,7 +59,7 @@ test('os três tons de texto têm contraste de 4,5:1 ou mais sobre os três fund
 });
 
 test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => {
-  const folhas = ['tema', 'lateral', 'paineis', 'avisos', 'pecas', 'config', 'abrir', 'inicio', 'mapa'];
+  const folhas = ['tema', 'lateral', 'paineis', 'avisos', 'pecas', 'config', 'abrir', 'inicio', 'mapa', 'conversa'];
   const usadas = folhas.flatMap(f => [...ler(`${f}.css`).matchAll(/var\(--([\w-]+)/g)]);
   // não mudam com a paleta, ou saem das cores dela: as dos blocos ":root {" de tema.css
   const fixas = [...ler('tema.css').matchAll(/^:root \{([^}]*)\}/gm)].flatMap(r =>
