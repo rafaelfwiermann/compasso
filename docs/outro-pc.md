@@ -94,17 +94,13 @@ Escolha o tema, faça o login no navegador e responda que **confia na pasta**. D
 
 ### Criar o atalho
 
-Na pasta `C:\compasso-dev`, cole o bloco inteiro:
+Na pasta `C:\compasso-dev`:
 
 ```powershell
-$p = (Get-Location).Path
-$a = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\Compasso dev.lnk")
-$a.TargetPath = "$p\nucleo\bin\nucleo.exe"
-$a.Arguments = "app -projeto `"$p`" -app `"$p\app`""
-$a.WorkingDirectory = $p
-$a.IconLocation = "$p\app\recursos\icone.ico"
-$a.Save()
+.\nucleo\bin\nucleo.exe instalar -projeto . -atalho-app
 ```
+
+Deve aparecer `atalho em …\Compasso dev.lnk`.
 
 Aparece **Compasso dev** na Área de Trabalho. Dois cliques: a janela do compasso abre em poucos segundos. Na primeira
 vez ele já cria a "Primeira missão" e abre o orquestrador (`O1`). Fechar a janela encerra tudo.
@@ -186,9 +182,9 @@ dependência nova), feche o app e rode o `preparar.ps1`.
 | "a execução de scripts foi desabilitada neste sistema" | Use os comandos como estão aqui: `powershell -ExecutionPolicy Bypass -File …`, `npm.cmd` e `claude.cmd` |
 | `preparar.ps1` diz que falta um programa que você acabou de instalar | Feche o PowerShell e abra outro. Se só o atalho não achar, saia do Windows e entre de novo |
 | Falha citando `claude.cmd` ou `claude.exe` | `where.exe claude.cmd` deve mostrar um caminho. Se não, repita o `npm.cmd install -g …` do passo 1 |
-| Porta em uso, ou "ja ha um app aberto na porta" | Feche o outro compasso. Se for outro programa (`Get-NetTCPConnection -LocalPort 7778 -State Listen`), troque a porta: acrescente ` -porta 7790` no campo Destino do atalho (e `-Porta 7790` no `atualizar.ps1`) |
+| Porta em uso, ou "ja ha um app aberto na porta" | Feche o outro compasso. Se for outro programa (`Get-NetTCPConnection -LocalPort 7778 -State Listen`), troque a porta: crie o atalho de novo, com `-porta 7790` no fim do comando da seção 3 (e `-Porta 7790` no `atualizar.ps1`) |
 | O atalho não abre nada | Leia o fim de `$HOME\.compasso\dev\app.log` |
-| `falta …\nucleo\app\…` ao rodar `nucleo app` | Faltou `-app C:\compasso-dev\app` no comando (o atalho acima já leva) |
+| `não achei o app` | O `nucleo.exe` saiu de `nucleo\bin` ou falta a pasta `app`. Rode o `preparar.ps1` e use o `nucleo.exe` que ele compila |
 | Antivírus apaga ou bloqueia o `nucleo.exe` | Acontece com programa compilado em casa. Veja o histórico em "Segurança do Windows" e, se você concordar, crie uma exceção para `C:\compasso-dev\nucleo\bin` |
 | Erro com `node-pty` ou `node-gyp` | O `node-pty` já vem compilado para o Node 22 de 64 bits. Confira `node --version` e rode o `preparar.ps1` de novo |
 | Falha só na etapa `Testes` | O app já foi compilado e abre. Mande a saída para o orquestrador investigar |

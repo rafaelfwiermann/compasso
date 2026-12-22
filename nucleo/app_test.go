@@ -47,6 +47,29 @@ func TestComandoApp(t *testing.T) {
 	}
 }
 
+func TestDirApp(t *testing.T) {
+	for _, onde := range []string{`nucleo\bin\nucleo.exe`, `nucleo\nucleo.exe`, `nucleo.exe`} {
+		repo := filepath.Join(t.TempDir(), "João da Silva", "meu compasso")
+		app := filepath.Join(repo, "app")
+		escreverArq(t, filepath.Join(app, "package.json"), "{}")
+		if got, err := dirApp(filepath.Join(repo, onde)); err != nil || got != app {
+			t.Errorf("exe em %s: %q %v", onde, got, err)
+		}
+	}
+	// sem app: o erro diz onde procurou e o que fazer, também pelo "nucleo app" sem -app
+	repo := filepath.Join(t.TempDir(), "sem app")
+	exe := filepath.Join(repo, "nucleo", "bin", "nucleo.exe")
+	_, err := comandoApp(exe, 17977, pedidoApp{Projeto: t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), filepath.Join(repo, "app")) || !strings.Contains(err.Error(), "-app <pasta do app>") {
+		t.Fatal("sem app:", err)
+	}
+	// achado, mas sem compilar: segue para o aviso de sempre, apontando a pasta certa
+	escreverArq(t, filepath.Join(repo, "app", "package.json"), "{}")
+	if _, err := comandoApp(exe, 17977, pedidoApp{Projeto: t.TempDir()}); err == nil || !strings.Contains(err.Error(), "em "+filepath.Join(repo, "app")+" rode npm install") {
+		t.Fatal("sem build:", err)
+	}
+}
+
 // -do-zero entrou no lugar do -retomar, que ainda é aceito e não faz nada.
 func TestOpcaoDoZero(t *testing.T) {
 	for arg, quer := range map[string]bool{"-do-zero": true, "-retomar": false} {
