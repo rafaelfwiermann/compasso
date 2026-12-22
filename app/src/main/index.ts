@@ -8,6 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
 import { Avulsos, lerIas } from './avulsos';
+import { Conversa } from './conversa';
 import { aplicarIcone } from './icone';
 import { acharClaude, envLimpo, Ptys } from './ptys';
 import { aplicar, scriptTrocarCss, Tela, vigiar } from './recarga';
@@ -17,6 +18,7 @@ const autoteste = process.argv.includes('--autoteste');
 let win: BrowserWindow | null = null;
 let servidor: Servidor | null = null;
 let avulsos: Avulsos | null = null;
+let conversa: Conversa | null = null;
 
 const opcao = (nome: string): string | undefined => {
   const i = process.argv.indexOf(nome);
@@ -173,7 +175,10 @@ async function iniciar(): Promise<void> {
         enviar('erro', mensagem);
       },
       aviso: (id, texto) => enviar('pty-dados', id, `\r\n[${texto}]\r\n`),
-      estado: e => meus.estado(e),
+      estado: e => {
+        conversa?.estado(e);
+        meus.estado(e);
+      },
       config: c => enviar('config', c),
       confirmarDoZero: async orquestrador => {
         const r = await dialog.showMessageBox(win!, {
@@ -191,6 +196,14 @@ async function iniciar(): Promise<void> {
         return r.response === 0;
       },
     });
+    const ponte = new Conversa({ ptys, servidor, enviar });
+    conversa = ponte;
+    receber('conversa-ver', id => ponte.ver(id));
+    receber('conversa-antes', (id, posicao) => void ponte.antigos(id, posicao));
+    receber('conversa-fechar', () => ponte.fechar());
+    receber('conversa-enviar', (n, id, partes) => void ponte.enviar(n, id, partes));
+    receber('conversa-interromper', id => void ponte.interromper(id));
+    receber('missao-renomear', (missao, nome) => void ponte.renomear(missao, nome));
     receber('pty-abrir', (id, cols, rows) => {
       if (!reatar(id, cols, rows)) void servidor!.abrirPty(id, cols, rows);
     });
@@ -218,7 +231,10 @@ async function iniciar(): Promise<void> {
       }
     });
   }
-  receber('pty-escrever', (id, d) => ptys.escrever(id, d));
+  receber('pty-escrever', (id, d) => {
+    conversa?.digitou(id, d);
+    ptys.escrever(id, d);
+  });
   receber('pty-redimensionar', (id, cols, rows) => ptys.redimensionar(id, cols, rows));
   receber('janela-cores', (fundo, simbolos) => {
     win!.setBackgroundColor(fundo);
@@ -297,6 +313,7 @@ app.on('before-quit', e => {
   if (sessoesFechadas) return;
   e.preventDefault();
   pararRecarga();
+  conversa?.fechar();
   avulsos?.encerrar();
   // primeiro o servidor (marca os agentes e copia as transcricoes), depois os terminais
   void Promise.resolve(servidor?.encerrar())
