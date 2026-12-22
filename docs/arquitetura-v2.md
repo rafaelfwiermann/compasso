@@ -1,0 +1,616 @@
+# Arquitetura v2 do compasso: registro, ciclo de vida, hot-reload
+
+Desenho para o dono aprovar antes de qualquer código. Task 005, 2026-12-21. Base: raio-x da task 004
+(`C:\compasso-dev\.compasso\tasks\004-varredura-analise-nucleo-compasso\analise.md`), o código atual de
+`C:\compasso-dev\nucleo` e `C:\compasso-dev\app`, e a documentação do Claude Code (fontes na seção 11).
+Onde está escrito **(a confirmar Sn)**, o ponto depende do teste real Sn da fatia F0.
+
+---
+
+## 1. Visão em 10 linhas
+
+1. Um **banco SQLite por projeto** (`<projeto>\.compasso\compasso.db`) guarda missão → orquestrador → ajudante → task, mais sessões, entregas e mensagens. Um banco global (`~\.compasso\compasso.db`) guarda os workspaces e o histórico do servidor.
+2. **Só o servidor escreve nos bancos.** O lançador, o app, os hooks e o `run.ps1` falam com ele por HTTP em 127.0.0.1.
+3. Cada processo de agente nasce como linha `abrindo`. Quem abre o processo (o `run.ps1` no WT, o app no pty) manda um **"olá" com o PID**.
+4. A partir do olá, o servidor **segura o handle do processo** e espera o fim do Windows. Não há laço de polling. O fim vira evento: registra a saída e, se o ajudante não entregou, a task vai para `sem_entrega` e o orquestrador é avisado.
+5. O agente se identifica pelo **header `X-Compasso-Agente`**, que o `.mcp.json` tira de uma variável de ambiente. O orquestrador e o ajudante não precisam saber o próprio id nem passar `orquestrador=`.
+6. Os **avisos ao orquestrador saem do servidor**: um hook `Stop` com `asyncRewake` fica em espera longa e acorda a sessão quando chega uma entrega ou uma morte. A resposta de toda ferramenta `c-*` também traz os avisos pendentes.
+7. Os hooks `SessionStart`/`SessionEnd` (tipo `http`) mandam `session_id` e `transcript_path`. O servidor **copia a transcrição** para `.compasso` no fim da sessão, no fim do processo e a cada entrega.
+8. O MCP é **stateless**: não há sessão MCP para perder. O dev recompila ao salvar, e o servidor velho sobe o novo e sai. O novo readota os processos pelo PID e pela hora de criação, e as sessões do Claude Code seguem.
+9. Fase WT: o servidor vive enquanto houver agente vivo em qualquer projeto. Fase app: `nucleo app` cria um **job object com KILL_ON_JOB_CLOSE**, e o app, o servidor e todos os ptys morrem juntos. O registro é o mesmo nas duas fases: muda só quem abre o processo (`agente.terminal`).
+10. Nenhum trabalho lento roda dentro de lock: o banco serializa transações de milissegundos, e abrir o wt, ajustar o layout, matar e copiar rodam em goroutines fora delas.
+
+---
+
+## 2. Esquema
+
+### 2.1 Banco global: `~\.compasso\compasso.db` (dev: `~\.compasso\dev\compasso.db`)
+
+```sql
+PRAGMA user_version = 1;          -- versão do esquema: o servidor migra para frente e recusa banco mais novo
+
+CREATE TABLE workspace (
+  id         TEXT PRIMARY KEY,     -- uuid; o banco do projeto guarda o mesmo id (a pasta pode mudar de lugar)
+  caminho    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  nome       TEXT NOT NULL,        -- legível e renomeável (padrão: nome da pasta)
+  slug       TEXT NOT NULL UNIQUE, -- fixo: vai nos nomes de sessão e de janela do wt
+  criado_em  TEXT NOT NULL,
+  usado_em   TEXT NOT NULL         -- última abertura; a reconciliação ao subir olha os usados nos últimos 30 dias
+);
+
+CREATE TABLE servidor (            -- uma linha por processo "serve" (resolve P9: o início e o fim ficam num lugar só)
+  id          INTEGER PRIMARY KEY,
+  pid         INTEGER NOT NULL,
+  inicio_proc INTEGER NOT NULL,    -- FILETIME de criação
+  porta       INTEGER NOT NULL,
+  exe         TEXT NOT NULL,
+  versao      TEXT NOT NULL,       -- data do build + hash da lista de ferramentas
+  modo        TEXT NOT NULL CHECK (modo IN ('wt','app')),
+  iniciado_em TEXT NOT NULL,
+  fim_em      TEXT,
+  motivo_fim  TEXT CHECK (motivo_fim IN ('ocioso','app','recarga','erro','sumiu'))
+);
+
+CREATE TABLE config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);  -- ex.: ultimo_workspace (hoje ~\.nucleo\config.json)
+```
+
+### 2.2 Banco do projeto: `<projeto>\.compasso\compasso.db` (dev: `<projeto>\.compasso\dev\compasso.db`)
+
+Configuração ao abrir: `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000`, `synchronous=NORMAL`, uma conexão de
+escrita (`SetMaxOpenConns(1)`). Leitores de fora (`nucleo status`, `nucleo log`) abrem com `mode=ro`.
+
+```sql
+PRAGMA user_version = 1;
+
+CREATE TABLE projeto (
+  id           INTEGER PRIMARY KEY CHECK (id = 1),
+  workspace_id TEXT NOT NULL,      -- = workspace.id do banco global
+  criado_em    TEXT NOT NULL
+);
+
+CREATE TABLE missao (
+  id           INTEGER PRIMARY KEY,
+  num          INTEGER NOT NULL UNIQUE,      -- M<num>: fixo, nome da pasta
+  nome         TEXT NOT NULL,                -- renomeável
+  objetivo     TEXT NOT NULL DEFAULT '',
+  estado       TEXT NOT NULL DEFAULT 'ativa'
+               CHECK (estado IN ('ativa','concluida','arquivada')),  -- só 'ativa' é usado agora
+  criada_em    TEXT NOT NULL,
+  concluida_em TEXT,                         -- reservado (concluir: depois)
+  arquivada_em TEXT                          -- reservado (arquivar: depois)
+);
+
+CREATE TABLE task (
+  id            INTEGER PRIMARY KEY,
+  num           INTEGER NOT NULL UNIQUE,     -- 005: único no workspace, não só na missão
+  codigo        TEXT NOT NULL UNIQUE,        -- 005-desenhar-arquitetura-compasso: o id nas ferramentas e o nome da pasta
+  missao_id     INTEGER NOT NULL REFERENCES missao(id),
+  criada_por    INTEGER REFERENCES agente(id),  -- o orquestrador que preparou
+  pedido        TEXT NOT NULL,
+  estado        TEXT NOT NULL CHECK (estado IN ('preparada','delegada','done','blocked','failed','sem_entrega')),
+  motivo        TEXT,                        -- em sem_entrega: "A3 saiu (código 1) sem c-deliver"
+  criada_em     TEXT NOT NULL,
+  atualizada_em TEXT NOT NULL
+);
+
+CREATE TABLE agente (                         -- orquestrador e ajudante numa tabela só: o mesmo ciclo de processo
+  id           INTEGER PRIMARY KEY,
+  missao_id    INTEGER NOT NULL REFERENCES missao(id),
+  papel        TEXT NOT NULL CHECK (papel IN ('orquestrador','ajudante')),
+  num          INTEGER NOT NULL,             -- O<num> / A<num>: sequência por missão e papel, fixa
+  nome         TEXT NOT NULL DEFAULT '',     -- apelido opcional, renomeável
+  pai_id       INTEGER REFERENCES agente(id),-- ajudante: o orquestrador que delegou
+  task_id      INTEGER REFERENCES task(id),  -- ajudante: a task que ele roda (1 ajudante = 1 task)
+  sessao_nome  TEXT NOT NULL UNIQUE,         -- o -n do claude, feito só de códigos: orq-compasso-dev-M1-O2
+  terminal     TEXT NOT NULL CHECK (terminal IN ('wt','app')),
+  cli          TEXT, modelo TEXT, effort TEXT,
+  estado       TEXT NOT NULL CHECK (estado IN ('abrindo','vivo','encerrado','falhou')),
+  pid          INTEGER,                      -- processo-âncora: o powershell do run.ps1 (wt) ou o claude.exe (app)
+  inicio_proc  INTEGER,                      -- FILETIME de criação do processo-âncora
+  codigo_saida INTEGER,
+  motivo_fim   TEXT CHECK (motivo_fim IN ('c-close','saiu','app','sumiu','prazo','duplicado','importado')),
+  fechar_em    TEXT,                         -- c-close pedido; o evento de fim completa
+  inbox        TEXT,                         -- CLAUDE_CODE_MESSAGING_SOCKET da sessão (guardado; uso: S8)
+  criado_em    TEXT NOT NULL,
+  vivo_em      TEXT,
+  fim_em       TEXT,
+  UNIQUE (missao_id, papel, num),
+  CHECK ((papel = 'ajudante') = (task_id IS NOT NULL))
+);
+-- decisão 1 do dono: 1 orquestrador por vez por missão; e nunca 2 ajudantes vivos na mesma task
+CREATE UNIQUE INDEX um_orq_vivo ON agente(missao_id) WHERE papel = 'orquestrador' AND estado IN ('abrindo','vivo');
+CREATE UNIQUE INDEX um_aj_vivo  ON agente(task_id)   WHERE estado IN ('abrindo','vivo');
+CREATE INDEX agente_vivo ON agente(estado) WHERE estado IN ('abrindo','vivo');
+
+CREATE TABLE sessao (                         -- cada sessão do Claude Code de um agente (/clear e resume abrem outra)
+  id          INTEGER PRIMARY KEY,
+  agente_id   INTEGER NOT NULL REFERENCES agente(id),
+  session_id  TEXT NOT NULL,                 -- uuid do Claude Code (o 1º é escolhido por nós com --session-id)
+  origem      TEXT NOT NULL CHECK (origem IN ('startup','resume','clear','compact','fork')),
+  transcricao TEXT NOT NULL,                 -- transcript_path original (~\.claude\projects\<pasta>\<id>.jsonl)
+  copia       TEXT,                          -- caminho relativo da cópia dentro de .compasso
+  modelo      TEXT,
+  aberta_em   TEXT NOT NULL,
+  fechada_em  TEXT,
+  motivo_fim  TEXT,                          -- reason do SessionEnd, ou 'processo saiu'
+  copiada_em  TEXT,
+  bytes       INTEGER,
+  UNIQUE (agente_id, session_id)             -- um --resume pode pôr a mesma sessão em outro agente
+);
+
+CREATE TABLE entrega (                        -- cada c-deliver; nenhuma é sobrescrita (resolve P13)
+  id          INTEGER PRIMARY KEY,
+  task_id     INTEGER NOT NULL REFERENCES task(id),
+  ajudante_id INTEGER NOT NULL REFERENCES agente(id),
+  n           INTEGER NOT NULL,              -- arquivo entrega-<n>.md
+  estado      TEXT NOT NULL CHECK (estado IN ('done','blocked','failed')),
+  resumo      TEXT NOT NULL,
+  em          TEXT NOT NULL,
+  lida_em     TEXT,
+  lida_por    INTEGER REFERENCES agente(id),
+  UNIQUE (task_id, n)
+);
+
+CREATE TABLE mensagem (                       -- os avisos que o servidor manda; são só o empurrão (a verdade é o estado da task)
+  id          INTEGER PRIMARY KEY,
+  missao_id   INTEGER NOT NULL REFERENCES missao(id),
+  de_id       INTEGER REFERENCES agente(id), -- NULL = o servidor
+  para_id     INTEGER REFERENCES agente(id), -- NULL = o orquestrador da missão, seja quem for na hora
+  tipo        TEXT NOT NULL CHECK (tipo IN ('entrega','sem_entrega','falhou_abrir','abriu_atrasado','texto')),
+  task_id     INTEGER REFERENCES task(id),
+  texto       TEXT NOT NULL,
+  criada_em   TEXT NOT NULL,
+  entregue_em TEXT,
+  entregue_a  INTEGER REFERENCES agente(id),
+  via         TEXT CHECK (via IN ('rewake','resposta','inbox','sendmessage'))
+);
+CREATE INDEX msg_pendente ON mensagem(missao_id) WHERE entregue_em IS NULL;
+```
+
+**Nome legível.** É montado na hora, nunca guardado: `workspace.nome · M<num> missao.nome · O<num> · A<num>`, por
+exemplo `compasso-dev · M1 Limpeza · O1 · A3`. Renomear muda só a coluna `nome`. `num`, `codigo`, `sessao_nome` e as
+pastas usam só códigos fixos, e por isso nenhum vínculo quebra. O `sessao_nome` de cada agente é único na máquina
+(leva o slug do workspace), e isso também resolve o P4.
+
+### 2.3 Estados e transições
+
+| entidade | de → para | quem dispara |
+|---|---|---|
+| missão | (nova) → `ativa` | lançador/app ao abrir um orquestrador com uma missão nova |
+| missão | `ativa` → `concluida` → `arquivada` | **reservado**, sem implementação |
+| agente | (novo) → `abrindo` | `POST /api/orquestrador` (lançador/app; desde 2026-12-22, só se a missão não tem orquestrador) ou `c-delegate` |
+| agente | `encerrado`/`falhou` → `abrindo` | **2026-12-22:** reabrir, na mesma linha (mesmo id, código e pasta). No registro já existe (`Reabrir`, `AbrirOrquestrador`); as rotas do servidor são **planejadas** |
+| agente | `abrindo` → `vivo` | olá com o PID; o servidor abre o handle e confere a hora de criação |
+| agente | `abrindo` → `falhou` | prazo de 60 s sem olá (`prazo`); wt ou pty que falhou ao iniciar; c-close antes do olá |
+| agente | `falhou` → `vivo` | olá atrasado, se a task não tem outro ajudante vivo (gera mensagem `abriu_atrasado`) |
+| agente | `falhou` → `encerrado` | olá atrasado com outro ajudante vivo na task, ou com c-close já pedido: o servidor mata na hora (`duplicado`) |
+| agente | `vivo` → `encerrado` | handle sinalizado (`c-close` se havia `fechar_em`, senão `saiu`); `POST /interno/encerrar` do app (`app`); a reconciliação não achou o processo (`sumiu`) |
+| task | (nova) → `preparada` | `c-prepare-task` |
+| task | `preparada`/`done`/`blocked`/`failed`/`sem_entrega` → `delegada` | `c-delegate` (re-delegar = ajudante novo) |
+| task | `delegada` → `done`/`blocked`/`failed` | `c-deliver` do ajudante vivo dela |
+| task | `done`/`blocked`/`failed` → idem | 2ª entrega do mesmo ajudante ainda vivo (vira `entrega` n+1, a anterior fica) |
+| task | `delegada` → `sem_entrega` | o ajudante dela foi para `encerrado`/`falhou` sem nenhuma entrega |
+| sessão | (nova) → aberta → fechada | hook SessionStart; hook SessionEnd ou fim do processo |
+| mensagem | pendente → entregue | `aguardar` (rewake), resposta de uma `c-*` do orquestrador, ou inbox (S8) |
+
+### 2.4 Linhas de exemplo
+
+```
+workspace  9f1c…  C:\compasso-dev  nome=compasso-dev  slug=compasso-dev
+missao     id=1 num=1 nome="Limpeza do núcleo" estado=ativa
+agente     id=1 M1 orquestrador num=1 sessao_nome=orq-compasso-dev-M1-O1 terminal=wt estado=encerrado pid=14052 motivo_fim=saiu
+agente     id=2 M1 orquestrador num=2 sessao_nome=orq-compasso-dev-M1-O2 terminal=wt estado=vivo     pid=9120
+task       id=5 num=5 codigo=005-desenhar-arquitetura-compasso-registro missao=1 criada_por=1 estado=delegada
+agente     id=3 M1 ajudante num=3 pai=1 task=5 sessao_nome=aj-compasso-dev-M1-A3 cli=claude modelo=opus effort=high estado=vivo pid=6112
+sessao     agente=3 session_id=1ad5c915-… origem=startup transcricao=C:\Users\RLZ\.claude\projects\C--compasso-dev\1ad5c915-….jsonl
+           copia=missoes\M1\tasks\005-desenhar-arquitetura-compasso-registro\A3\sessoes\1ad5c915-….jsonl
+entrega    task=5 ajudante=3 n=1 estado=done resumo="…" lida_em=NULL
+mensagem   missao=1 de=3 para=NULL tipo=entrega task=5 texto="[orq:005] done — …" entregue_em=NULL
+```
+O O1 delegou o A3 e fechou. A entrega do A3 fica pendente para o O2, que é o orquestrador vivo da M1: ele a recebe no
+próximo `aguardar` ou na próxima `c-*`. Nome legível: `compasso-dev · M1 Limpeza do núcleo · O1 · A3`.
+**2026-12-22:** o exemplo é do desenho de 21/12. Agora cada missão tem um orquestrador só, que é reaberto; o O1 antigo da M1 fica como histórico.
+
+---
+
+## 3. Pastas
+
+### 3.1 Projeto: `<projeto>\.compasso\` (substitui `.nucleo\`)
+
+```
+<projeto>\.compasso\
+  .gitignore                 "*" (já existe: nada daqui vai para o git)
+  compasso.db, -wal, -shm    registro do projeto (seção 2.2)
+  eventos-2026-12.jsonl      todo evento do projeto, um arquivo por mês, nunca apagado (substitui log.jsonl)
+  clis.json                  moldes de CLI (vem de .nucleo\clis.json)
+  wt\paineis-M1.json         só na fase WT: árvore de painéis da janela da missão; só o arrumador dela escreve
+  missoes\
+    M1\
+      missao.md              objetivo inicial que o dono escreveu (o nome atual fica no banco)
+      O1\
+        prompt.md            prompt de sistema anexado (orquestrador.md + briefing da missão), como foi entregue
+        abrir.ps1            o que rodou no wt (no app: comando.json)
+        settings.json        hooks deste agente (passado com --settings)
+        sessoes\
+          <session_id>.jsonl cópia da transcrição
+          <session_id>\      cópia de subagents\ e tool-results\ da sessão
+      O2\ …
+      tasks\
+        005-desenhar-arquitetura-compasso-registro\
+          task.md            a task como foi delegada (a re-delegação guarda a anterior como task-<n>.md)
+          entrega-1.md       cada c-deliver (resumo + detalhes); nenhuma é sobrescrita
+          A3\
+            run.ps1          comando do ajudante (wt) ou comando.json (app)
+            settings.json    hooks
+            sessoes\<session_id>.jsonl, <session_id>\
+          A5\ …              re-delegação da mesma task
+  dev\                       mesma árvore, do canal dev (seção 7)
+```
+
+As conversas, as mensagens e os contextos de cada agente (decisão 4) ficam assim:
+- **conversa:** `sessoes\` do agente (cópia), com o caminho original na tabela `sessao`;
+- **contexto entregue:** `prompt.md` / `task.md` e o comando (`abrir.ps1`/`run.ps1`/`comando.json`);
+- **mensagens trocadas pelo compasso:** tabela `mensagem`;
+- **mensagens entre sessões (SendMessage):** dentro das transcrições copiadas;
+- **tudo que aconteceu, em ordem:** `eventos-AAAA-MM.jsonl`.
+
+Os arquivos do harness antigo que já estão em `C:\compasso-dev\.compasso\` não têm nenhum nome em comum com os de cima
+e ficam onde estão: `config.json`, `projeto.json`, `caixa.jsonl`, `contexto\`, `sessoes-orq\`, `tasks\`,
+`workflows\`, `decisor-log.jsonl` e `varredura.json`. Por isso a v2 aninha as tasks em `missoes\M<n>\tasks\` e não
+usa o `tasks\` da raiz. O que fazer com esses arquivos está na decisão D5.
+
+### 3.2 Usuário: `C:\Users\RLZ\.compasso\` (só acréscimos; nada é apagado)
+
+```
+~\.compasso\
+  compasso.db               novo: workspace, servidor, config (seção 2.1)
+  eventos-2026-12.jsonl     novo: início, fim e recarga do servidor, reconciliação (resolve P9)
+  serve.log                 novo lugar do stdout do serve (hoje ~\.nucleo\serve.log)
+  nucleo\nucleo.exe         stable (já existe; continua aqui)
+  dev\                      novo: compasso.db, eventos e serve.log do canal dev
+  — restos do harness antigo, intocados: orquestra\ (orq.ps1), bin\compasso.exe, compasso\, config\, skills\,
+    skills-opcionais\, instalar.ps1, CLAUDE.global.md, INSTALAR.md, README.md, .env*, .git\
+```
+O que muda fora de `~\.compasso\`:
+- `~\.nucleo\config.json` passa para `config.ultimo_workspace`.
+- `~\.nucleo\` (com o lixo `~\.nucleo\.nucleo\` do P9) deixa de ser usado. Quem apaga é o dono, depois.
+- `~\.claude\skills\triagem\SKILL.md` é novo e só o stable grava (seção 6.3).
+- `~\.claude\skills\orquestrador-nucleo\SKILL.md` depende da decisão D2.
+
+---
+
+## 4. Formatos (com motivo)
+
+| o quê | formato | proposta ao dono | motivo |
+|---|---|---|---|
+| registro (missão, agente, task, sessão, entrega, mensagem) | **SQLite** com `modernc.org/sqlite` (sem cgo) | confirmada | Os vínculos são relacionais. Os índices únicos parciais garantem as regras do dono (1 orquestrador vivo por missão, 1 ajudante vivo por task) no próprio banco, sem lock no Go. A transação troca o `gravarJSON` com tmp+rename (P15) e a leitura que engolia JSON corrompido (P14). O WAL deixa a CLI e o app lerem enquanto o servidor escreve. Custo: o exe cresce alguns MB e o 1º build é lento (medir em S9). |
+| eventos (ferramenta chamada, processo aberto/fechado, servidor, layout) | **JSONL** append-only, um arquivo por mês | confirmada | Volume alto, só escrita, dá para ler com grep e sobrevive a mudança de esquema. O mês no nome dispensa a rotação de 5 MiB de hoje e nada se perde. |
+| mensagens | **tabela `mensagem`**, não JSONL | **corrigida** | O aviso tem estado: pendente → entregue a quem e por qual via. As consultas são "pendentes da missão M1" e "o que o O2 ainda não viu". Num JSONL isso exigiria um ponteiro guardado à parte. O volume é pequeno (dezenas por missão). O registro em ordem continua nos eventos. |
+| conversas | **cópia byte a byte** do JSONL de transcrição do Claude Code **e da pasta `<session_id>\`** (subagents, tool-results), com o caminho original em `sessao.transcricao` | confirmada, com acréscimo | O Claude Code apaga as transcrições depois de `cleanupPeriodDays` (30 dias por padrão), e o formato é interno e "pode quebrar em qualquer versão". Por isso o compasso copia e nunca lê o conteúdo. Cópias: (1) ao receber o SessionEnd; (2) no fim do processo, porque o kill pode não disparar o SessionEnd (S3); (3) a cada `c-deliver`, como foto; (4) na reconciliação ao subir, para sessão sem `copiada_em`. Cada cópia sobrescreve a anterior: o arquivo só cresce. Copia em goroutine, fora de transação. |
+| task, entrega, prompt, objetivo da missão | **MD** | confirmada | Texto que o modelo e o dono leem. |
+| comando do agente, hooks, moldes | `.ps1` / `.json` | igual a hoje | `run.ps1` no WT; `settings.json` por agente, para o `--settings`; `clis.json`. |
+
+**Como obter `session_id` e `transcript_path`:**
+- O 1º `session_id` é **escolhido pelo servidor** e passado com `claude --session-id <uuid>`. Assim a linha `sessao` já sai certa no olá, antes de qualquer hook.
+- O `settings.json` de cada agente leva hooks `type: "http"` para `SessionStart` e `SessionEnd`, com a URL `http://127.0.0.1:<porta>/interno/sessao?ws=<uuid>&agente=<id>`. O Claude Code manda no corpo o JSON do hook: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `source` (startup, resume, clear, compact, fork) ou `reason` (clear, resume, logout, prompt_input_exit, other) e `model`.
+- Um header `X-Compasso-Inbox: $CLAUDE_CODE_MESSAGING_SOCKET` (com `allowedEnvVars`) guarda o socket de mensagens da sessão em `agente.inbox`, para a S8.
+- O `/clear` gera um SessionEnd com `reason=clear` e depois um SessionStart com `source=clear` e id novo. Por isso o agente tem N sessões.
+- O SessionEnd tem orçamento de 1,5 s: o servidor responde na hora e copia depois.
+
+---
+
+## 5. Ciclo de vida
+
+Os processos e as conexões:
+- **Servidor** (`nucleo serve`): único por canal e por máquina.
+- **Abridor**: no WT, o adaptador de wt do servidor; no app, o próprio app, avisado por SSE em `/api/eventos`.
+- **Processo-âncora** de cada agente: o powershell do `run.ps1` no wt; o `claude.exe` no pty do app.
+- **`nucleo aguardar`**: hook `Stop` do orquestrador com `asyncRewake: true`. Faz uma espera longa em
+  `/interno/aguardar`, em que o servidor segura o pedido até ter um aviso, por no máximo 10 min, e refaz. Com aviso:
+  escreve o texto no stderr e sai com código 2, o que acorda a sessão. Conexão recusada: roda `nucleo subir` e refaz.
+  O servidor guarda um aguardar por agente: o novo substitui o velho, que sai com 0.
+
+| passo | quem dispara | quem grava o quê | quem avisa quem |
+|---|---|---|---|
+| **1. Abrir orquestrador** (WT) | `nucleo orquestrador -missao M1\|"nome novo"` (dois cliques: seletor de missão; D8) | O lançador roda `subir` e chama `POST /api/orquestrador`. O servidor, numa transação: upsert do workspace no global; missão (cria se for nome novo); **2026-12-22 (planejado):** reabre o orquestrador da missão ou, se não há, cria o O1 (`AbrirOrquestrador`), em `abrindo`; o índice `um_orq_vivo` recusa um 2º vivo; `session_id` novo só na 1ª abertura ou com `do_zero`. Fora da transação: `prompt.md` (orquestrador.md + briefing: tasks e estados, entregas não lidas, conversas anteriores com o caminho das transcrições), `settings.json`, `abrir.ps1` e o evento. | O lançador abre `wt -w compasso-<slug>-M1 new-tab … abrir.ps1`. O `abrir.ps1` põe `COMPASSO_URL/WS/AGENTE` no ambiente, manda o **olá** {pid=$PID} e roda `claude --session-id …` (na retomada, `--resume <id>`) `-n orq-…-M1-O2 --append-system-prompt-file prompt.md --settings settings.json`. |
+| 1a. olá | `abrir.ps1` / `run.ps1` / app | Fora da transação: `OpenProcess(SYNCHRONIZE\|QUERY_LIMITED\|TERMINATE)` e a hora de criação. Na transação: `abrindo`/`falhou` → `vivo`, pid, inicio_proc. Depois: goroutine `WaitForSingleObject(handle)` e evento. | O arrumador da janela põe a folha e ajusta o layout (só WT). |
+| 1b. sessão | hook http SessionStart | linha `sessao` (ou atualiza a pré-criada); `agente.inbox` | — |
+| **2. Delegar ajudante** | `c-delegate(id, task, cli, modelo, effort)` do O2 | Na transação: task da missão do chamador; limite de 8 ajudantes `abrindo`/`vivo` no workspace; agente `A<n>` `abrindo` (o índice `um_aj_vivo` recusa o 2º); task `delegada`. Fora: `task.md` (o anterior vira `task-<n>.md`), `A<n>\run.ps1`, `settings.json`, evento. Arma o prazo de 60 s (um `time.AfterFunc`, não um laço). | A ferramenta **devolve na hora** "A3 abrindo para 005". O pedido de abertura vai ao abridor: no WT, a goroutine do arrumador roda `wt split-pane` e o `devolverQuandoTomar`; no app, um evento SSE `abrir`. O ajudante manda o olá (1a) e o hook de sessão (1b). |
+| **3. Entregar** | `c-deliver(estado, resumo, detalhes)` do A3 | Na transação, só aceita se o A3 está `vivo` e é o ajudante vivo da task (P13): `entrega` n, task.estado e `mensagem` tipo `entrega` para o orquestrador da missão. Fora: `entrega-<n>.md`, foto da transcrição e evento. | O servidor acorda o `aguardar` do orquestrador vivo da missão, que sai com 2 e acorda a sessão com "[orq:005] done — resumo… Chame c-result(005)". Sem orquestrador vivo, a mensagem espera o próximo. O ajudante recebe "Entregue. O orquestrador é avisado pelo compasso." (com fallback de SendMessage se S1 falhar: D1). |
+| 3a. ler | `c-result(id)` | `entrega.lida_em/lida_por`; mensagens da task marcadas entregues | — |
+| **4. Fechar** | `c-close(id)` | Na transação: `fechar_em`. Fora: `TerminateProcess(handle)` + `taskkill /T /F /PID` (o PID não é reaproveitado enquanto o servidor segura o handle). Devolve na hora "fechando A3". Ajudante ainda `abrindo`: vai para `falhou`, e um olá atrasado é morto. | O evento de fim (5) completa: `encerrado`, motivo `c-close`, layout. |
+| **5. Fim do processo** (normal ou inesperado) | handle sinalizado | `GetExitCodeProcess` e fecha o handle. Na transação: agente `encerrado` (motivo `c-close` ou `saiu`), código e fim_em, sessões abertas fechadas com "processo saiu". Ajudante cuja task está `delegada` a ele sem entrega: task `sem_entrega` com motivo e `mensagem` tipo `sem_entrega`. Fora: cópia das transcrições e evento. | Acorda o `aguardar` do orquestrador ("[orq:005] sem_entrega — A3 saiu (código 1) sem c-deliver"); o arrumador tira a folha e ajusta; a conta de vivos do servidor desce. **Orquestrador que morre**: a missão continua, os ajudantes continuam, e os avisos esperam o próximo orquestrador. |
+| 5a. não abriu | prazo de 60 s sem olá | agente `falhou` (`prazo`), task `sem_entrega`, mensagem `falhou_abrir` | o orquestrador é acordado |
+| 5b. servidor morreu | — | (nada: os processos seguem no WT) | O próximo `aguardar` ou `run.ps1` que achar a porta fechada roda `nucleo subir`. O servidor novo **reconcilia** (6). |
+| **6. Reconciliação** ao subir (resolve P10) | início do `serve` | Para cada workspace usado nos últimos 30 dias, cada agente `abrindo`/`vivo`: `OpenProcess(pid)` e compara `inicio_proc`. Igual: adota (handle e espera de novo). Diferente ou morto: `encerrado`/`sumiu`, com o passo 5 para a task. Copia as sessões sem cópia. | avisos como no passo 5 |
+| **7. Fechar o app** | `before-quit` do Electron | `POST /interno/encerrar`: todos os agentes `terminal=app` vão para `encerrado`/`app`, tasks `delegada` para `sem_entrega` (motivo "app fechado"), transcrições copiadas. Depois o app mata os ptys e sai. O `nucleo app` vê o Electron sair, fecha o job e o **KILL_ON_JOB_CLOSE** mata o servidor e o que sobrou. App que quebra: o job mata tudo do mesmo jeito, e a reconciliação seguinte marca `sumiu`. | — |
+| **8. Reabrir** (**2026-12-22**, planejado) | `nucleo app`, dois cliques ou clique na lateral | As missões estão `ativa`. O app volta só a última usada. Orquestrador: `POST /api/orquestrador` reabre o mesmo agente com `--resume` (padrão), todas as opções de novo e `--system-prompt-snapshot off`, para o briefing novo valer; `do_zero` (`-do-zero`) abre sessão nova no mesmo agente. Ajudante: `POST /api/ajudante/reabrir {ws, agente}` retoma a sessão com o mesmo modelo e effort e o bloqueio de commit/push; recusa = 409. Exceção: o O1 antigo da M1 é histórico e não reabre. | O comando segue pelo evento `abrir`, com `missao`. |
+
+**Antes (21/12/2026), substituído em 2026-12-22:** abrir criava um agente `O<n>` novo a cada vez (`session_id` novo). No passo 8, "Abrir a M1 cria o `O<n+1>` com o briefing (passo 1), e ele recebe na hora as mensagens pendentes. Com `-retomar` (D3), o comando leva `--resume <última sessão do orquestrador anterior>`."
+
+**Vida do servidor** (decisão 7, resolve o P3):
+- **Fase WT:** o servidor guarda em memória a conta dos agentes `abrindo`/`vivo` de **todos** os workspaces, orquestradores e ajudantes, mais a conexão SSE do app se houver. Quando a conta zera, arma um timer de 30 s; se ela volta a subir, desarma. O timer chegou ao fim: `Shutdown` e `servidor.motivo_fim=ocioso`.
+- **Fase app:** a regra de cima continua, e por cima vem o job. `nucleo app` roda `CreateJobObject`, liga `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, põe a si mesmo no job e abre o Electron, que herda o job. O Electron abre o servidor e os ptys, que também herdam. O `nucleo app` espera o handle do Electron e sai junto com ele; o último handle do job fecha e o Windows mata o resto.
+- Sem `CREATE_BREAKAWAY_FROM_JOB` no modo app. O `subir` do WT continua com ele.
+
+**Onde a skill de triagem entra** (decisão 9):
+- O `orquestrador.md` troca a seção "Toda demanda" por uma linha: "Toda demanda nova do dono passa pela skill `triagem` antes de qualquer `c-prepare-task`".
+- A skill vira a fonte única do procedimento, e a repetição de hoje deixa de existir.
+- No fluxo, ela vem antes do passo 2: pedido → triagem (entender, destino, quebrar) → tabela do plano mostrada ao dono → `c-prepare-task` × N → `c-delegate` × N na mesma rodada → avisos → `c-result`/`c-close`.
+- O exe embute o `SKILL.md`. O `instalar` do **stable** grava em `~\.claude\skills\triagem\SKILL.md`, com um nome diferente da `triage` original do perfil.
+- O texto da skill troca "8 workers" pelo limite que o servidor informa (P20) e tira o `orquestrador=<seu nome>`.
+
+---
+
+## 6. Ferramentas `c-*` e identidade
+
+### 6.1 Como cada agente sabe quem é e a que missão pertence
+- O `.mcp.json` do projeto passa a ser `{"type":"http","url":"http://127.0.0.1:7777/mcp","headers":{"X-Nucleo-Projeto":"<proj>","X-Compasso-Agente":"${COMPASSO_AGENTE:-}"}}`. O Claude Code expande `${VAR:-padrão}` em `url` e `headers` (S4 confere no Windows).
+- Quem abre o agente põe `COMPASSO_AGENTE=<id>` (e `COMPASSO_URL`, `COMPASSO_WS`) no ambiente: o `run.ps1`/`abrir.ps1` ou o app. O `envLimpo` do app tira `COMPASSO*` herdado e põe de volta só o do agente.
+- O handler lê `req.Extra.Header`, que o go-sdk v1.9.0 entrega em `shared.go:729-731`. Com isso sabe o agente, a missão e o papel. O modelo não passa id nenhum.
+- O texto também diz: o `prompt.md` e o `promptWorker` trazem "Você é O2 · M1 Limpeza · compasso-dev", e toda resposta de `c-status`/`c-my-task` começa com esse cabeçalho.
+- **Sessão sem agente** (o dono abriu o `claude` à mão no projeto): só o `c-status`, só leitura. As outras ferramentas respondem "esta sessão não foi aberta pelo compasso: abra pelo `nucleo orquestrador` ou pelo app" (D2).
+- Um só `mcp.Server` em modo **stateless** (`StreamableHTTPOptions{Stateless: true}`, `streamable.go:148-163`). Sai o `servidores` por projeto e o `n.mu` que o protegia.
+
+### 6.2 Ferramentas
+
+| ferramenta | quem | entrada | saída | grava |
+|---|---|---|---|---|
+| `c-status` | orquestrador (e sessão sem agente, só leitura) | `todas?: bool` (todas as missões) | cabeçalho; tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
+| `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, limite de ajudantes | task `preparada` na missão do chamador |
+| `c-delegate` | orquestrador | `id, task, cli, modelo, effort` (**sai** `orquestrador`) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." | passo 2 |
+| `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo + task.md | — |
+| `c-deliver` | ajudante | `estado, resumo, detalhes?, id?` | "Entregue (done). O orquestrador é avisado pelo compasso." | passo 3 |
+| `c-result` | orquestrador | `id, n?` (padrão: a última) | entrega-n.md | passo 3a |
+| `c-close` | orquestrador | `id` | "fechando A3" | passo 4 |
+| `c-rename` (nova) | orquestrador | `alvo` (M1, O2, A3 ou 005), `nome` | nome legível novo | coluna `nome` |
+
+- Toda resposta de ferramenta do orquestrador termina com os avisos pendentes ("⚠ 005 sem_entrega: A3 saiu sem c-deliver").
+- Nenhuma ferramenta espera processo, layout ou sleep: todas respondem em milissegundos. É bem abaixo do limite de 60 s por pedido HTTP do Claude Code (`MCP_TIMEOUT`).
+- O protocolo do ajudante perde o passo do SendMessage, se a S1 confirmar (D1). Também perde o "não mexa em .nucleo\", que vira "não mexa em .compasso\".
+
+### 6.3 API interna (127.0.0.1; recusa pedido com `Origin` e `Host` diferente de 127.0.0.1:<porta>)
+
+| rota | quem chama | o quê |
+|---|---|---|
+| `POST /mcp` | Claude Code | MCP stateless |
+| `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}` |
+| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON |
+| `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela |
+| `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
+| `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |
+| `POST /interno/sessao?ws=&agente=` | hook http | SessionStart/SessionEnd |
+| `GET /interno/aguardar?ws=&agente=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso |
+| `POST /interno/encerrar` | app ao fechar | passo 7 |
+| `POST /interno/recarregar` | `dev.ps1` (só canal dev) | seção 7 |
+
+O comando de cada agente é montado num lugar só, `comando{exe,args,env,cwd}`. O adaptador WT o escreve como
+`run.ps1`; o app o recebe pelo SSE e abre o pty com ele. O `comBloqueio` (`--disallowedTools`) entra aqui. De
+passagem, conserta o P16 (caminho entre aspas).
+
+---
+
+## 7. Hot-reload do dev e stable × dev
+
+**Separação** (decisão 8):
+
+| | stable | dev |
+|---|---|---|
+| exe | `~\.compasso\nucleo\nucleo.exe` | `C:\compasso-dev\nucleo\bin\nucleo.exe` |
+| canal | `-ldflags "-X main.canal=stable"` (só o script de instalação do stable passa) | padrão do `go build` |
+| porta | 7777 | 7778 |
+| nome no `.mcp.json` | `compasso` | `compasso-dev` (as ferramentas viram `mcp__compasso-dev__c-*`; o prompt usa `{{MCP}}`) |
+| dados | `<proj>\.compasso\`, `~\.compasso\` | `<proj>\.compasso\dev\`, `~\.compasso\dev\` |
+| grava `~\.claude\skills\…` | sim | **nunca** (resolve P8: um `go build` à mão não sabe ser stable) |
+
+**Recarga ao salvar** (`C:\compasso-dev\nucleo\dev.ps1`, novo, sem dependência):
+1. Um `FileSystemWatcher` em `nucleo\*.go`, `*.md` e `*.sql` dispara por evento e junta as mudanças de 300 ms.
+2. Roda `go vet ./... ; go build -o bin\nucleo.novo.exe`. Se der erro, mostra e não troca nada.
+3. Renomeia o exe em uso para `bin\nucleo.velho-<ts>.exe` e o `nucleo.novo.exe` para `bin\nucleo.exe`. No Windows dá para renomear um exe em execução; o servidor seguinte apaga os `velho-*`.
+4. `POST http://127.0.0.1:7778/interno/recarregar`. Se ninguém escuta, sobe o servidor.
+5. O servidor velho abre `bin\nucleo.exe serve -substituir <pid velho>` **como filho**, que herda o job no modo app. Depois roda `Shutdown` com 2 s para os pedidos em andamento, solta a porta e sai (`motivo_fim=recarga`).
+6. O novo tenta escutar a porta de novo por no máximo 2 s, em passos de 50 ms. É uma espera curta e com limite pela porta, não um vigia de estado. Depois **reconcilia** (passo 6 do ciclo): readota cada agente vivo pelo PID e pela hora de criação. Estimativa de tempo fora: menos de 1 s (medir em S5/S9).
+
+**O que fica de pé:**
+- Não há estado em memória que importe: o banco, os arquivos e os handles readotados bastam.
+- O MCP stateless não tem `Mcp-Session-Id`, então a recarga não invalida sessão nenhuma.
+- Os `aguardar` e os `run.ps1` cujo pedido cai repetem sozinhos.
+- O que vale ao vivo: mudança no **corpo** das ferramentas e na API interna.
+- O que pede atualizar a lista: ferramenta nova, ou entrada/descrição mudada. Duas saídas:
+  - (a) o servidor novo compara o hash da lista de ferramentas com o do velho, que vem na tabela `servidor`. Se mudou, manda `notifications/tools/list_changed` dentro da resposta das próximas chamadas. O go-sdk só entrega notificação no modo stateless "no contexto de um pedido" (`streamable.go:152-155`) **(a confirmar S5)**;
+  - (b) o garantido: `/mcp` → compasso-dev → Reconnect.
+
+**O que o cliente MCP do Claude Code aguenta** (documentação, seção 11):
+- Servidor remoto que cai no meio da sessão: o Claude Code tenta reconectar **até 5 vezes**, com espera exponencial a partir de **1 s**, dobrando (1, 2, 4, 8 e 16 s: cerca de 31 s no total). A recarga de menos de 1 s cabe na 1ª tentativa.
+- Falha na 1ª conexão (5xx, recusada, timeout): **3 tentativas** e depois o servidor fica `failed`.
+- Numa sessão interativa, `list_changed` faz o Claude Code buscar a lista de novo sem reconectar.
+- `/mcp` reconecta à mão um servidor `failed`; `/mcp reconnect all` reconecta todos (v2.1.284+).
+- `MCP_TIMEOUT`: 30 s para subir e 60 s por pedido HTTP.
+- A documentação não diz como um 404 com `Mcp-Session-Id` velho é tratado. Não importa aqui, porque o servidor stateless não usa sessão.
+- **A confirmar (S5):** o que o Claude Code conta como "queda" num servidor HTTP stateless. A chamada que cai junto com a recarga deve voltar como erro para o modelo, que tenta de novo.
+
+---
+
+## 8. Migração e o que sai do código
+
+### 8.1 `<projeto>\.nucleo\` para a v2
+Roda na 1ª abertura do workspace pela v2, ou com `nucleo migrar -projeto <pasta>`. Pode rodar de novo sem estrago: não
+faz nada se o banco já tem a marca `importado`. **Recusa** se algum `pid` de `.nucleo\tasks\*\pid` ou o
+`janela-wt.pid` está vivo ("feche os workers do núcleo antigo antes").
+
+| hoje | vira |
+|---|---|
+| (nada) | missão `M1` "Antes das missões" e orquestrador `O1` `encerrado`/`importado`, sem sessão |
+| `.nucleo\tasks\<id>\status.json` | linha `task` com `codigo=<id>` e `num` do prefixo. Estado: `preparada`, `done`, `blocked` e `failed` iguais; `aberta` vira `sem_entrega` se não há `result.md`, senão o estado do result; `fila` e `cancelada` (da 003) viram `preparada` |
+| `task.md` | `missoes\M1\tasks\<id>\task.md` |
+| `result.md`, `result-<ts>.md` | `entrega-<n>.md` em ordem de data, com as linhas `entrega` (ajudante `A<n>` `encerrado`/`importado`; o modelo vem do status) |
+| `run.ps1` | `missoes\M1\tasks\<id>\A<n>\run.ps1` |
+| `pid`, `orquestrador.pid`, `janela-wt.pid`, `paineis.json`, `orquestrador.ps1`, `orquestrador.md` | nada: são refeitos |
+| `log.jsonl`, `log.1.jsonl` | `eventos-legado.jsonl` (igual, só concatenado) |
+| `clis.json` | `.compasso\clis.json` |
+| a pasta `.nucleo\` inteira | **movida** para `.compasso\legado\nucleo\` depois de importar; nada é apagado |
+
+Notas:
+- Em `C:\compasso-dev`, `.nucleo\clis.json`, `orquestrador.md` e `orquestrador.ps1` estão no git. O `git rm --cached` e o commit ficam com o dono.
+- O `.mcp.json` e o `.claude\settings.local.json` são regravados pelo `instalar`: entra o header `X-Compasso-Agente` e fica o `X-Nucleo-Projeto`.
+- `<projeto>\.compasso\tasks\` (harness antigo) **não é importado**: o formato é outro (`decisao.json`, `sinais.json`, `tentativas.jsonl`). Fica onde está (D5).
+
+### 8.2 O que sai do código atual
+
+| sai | onde | por quê |
+|---|---|---|
+| `vigiar` (polling de 2 s / 200 ms) | painel.go:257-322 | Vira o evento de fim + o arrumador por janela, alimentado pelos eventos de olá e fim. Vão junto P10, P11 e P12. |
+| `vigiarOrquestradores`, `arqsOrq`, `visto` | vida.go:9-60 | Vira a conta de agentes vivos com timer (seção 5). |
+| `pidVivo`, `lerPID`, `esperarPID` | painel.go:394-410, 444-452 | Vira o handle segurado e o olá. O `inicioProc` (vida.go:63) vai para `processo.go` e é usado na reconciliação. |
+| `Status`, `status.json`, `lerStatus`, `gravarStatus`, `novoID` por ReadDir | nucleo.go:38-122, 160-170 | Vai para o banco. O `gravarJSON` fica só para `.mcp.json`, `settings` e `clis.json`. |
+| `n.mu`, `servidores`, `vigias`, `pendente` global | nucleo.go:66-68, painel.go | Vai para o MCP stateless, as transações curtas e o arrumador como dono único do layout de cada janela. |
+| `janela-wt.pid`, `orquestrador.pid` | abrir.go:150-168 | O orquestrador é uma linha `agente` com handle. |
+| `paineis.json` em `.nucleo\` | painel.go:325-338 | Fica só como estado do adaptador WT em `.compasso\wt\paineis-M<n>.json`, podado por evento e não por `pidVivo`. Sai de vez quando o WT sair. |
+| migração `nucleo`→`compasso` e atalhos antigos | abrir.go:277-304, main.go:151, abrir.go:246 | Já cumpriram o papel (raio-x §4). |
+| `fila()`, `abrir()` de fila, estados `fila`/`cancelada` | nucleo.go:287-369 | Já estão saindo pela task 006. |
+| pergunta do `orquestrador=` e o SendMessage do protocolo | nucleo.go:220, 197-206 | Vai para a identidade por header e os avisos do servidor (D1). |
+
+Fica:
+- `slug`, `molde`, `comBloqueio` (com o P16 corrigido) e `instalar` (sem abortar por causa do WT: P7);
+- todo o layout do WT (`escolher`, `argsWT`, `medir`, `ajustarWT`, `devolverQuandoTomar`) como adaptador, chamado só pelo arrumador;
+- `gravarLog`, com o caminho por mês e o `muLog` em volta de uma única Write.
+
+---
+
+## 9. Como o desenho resolve P1, P2, P3, P5 e P6
+
+| # | problema | como fica resolvido |
+|---|---|---|
+| **P1** | `c-close` pode matar processo alheio (PID reaproveitado) | O servidor segura o handle do processo desde o olá, depois de conferir a hora de criação. Enquanto o handle está aberto, o Windows não reaproveita o PID, então o `TerminateProcess`/`taskkill /T /PID` do `c-close` sempre acerta. Depois do fim, o agente fica `encerrado` e o `c-close` não mata nada. Na reconciliação, PID com outra `inicio_proc` é outro processo e não é adotado. |
+| **P2** | worker morto sem entrega deixa o orquestrador esperando | O fim do processo é um evento (`WaitForSingleObject` no handle). Se a task ainda está `delegada` a esse ajudante, sem entrega, ela vai para `sem_entrega` e uma `mensagem` vai para o orquestrador da missão. Ele acorda pelo `aguardar` com `asyncRewake`, ou vê o aviso na próxima `c-*`. Abertura que nunca chega vira `falhou` pelo prazo de 60 s, com aviso. |
+| **P3** | o serve desliga com workers trabalhando, e o projeto A derruba o B | O servidor conta todos os agentes `abrindo`/`vivo` (orquestradores e ajudantes) de todos os workspaces, mais a conexão do app, e só sai 30 s depois de a conta zerar. Fechar o orquestrador não derruba ninguém. No modo app, quem decide é o job: o servidor vive enquanto o app vive. |
+| **P5** | `n.mu` único preso em trabalho lento | O `n.mu` sai. O estado fica no SQLite, em transações de milissegundos sem nenhuma chamada externa dentro. Abrir o wt, `devolverQuandoTomar`, medir, ajustar, matar e copiar transcrição rodam fora, em goroutines. Cada janela do WT tem um arrumador que é o único dono do seu `paineis-M<n>.json`, e por isso não precisa de lock. `c-delegate` e `c-close` devolvem na hora. |
+| **P6** | timeout do `esperarPID` deixa worker órfão | Não existe mais espera de PID. O agente nasce `abrindo`, e o olá chega quando chegar. Olá atrasado é adotado; se a task já tem outro ajudante vivo, ou se houve `c-close`, o servidor o mata na hora. O prazo só marca `falhou` e avisa. Todo processo que chega a dar olá fica com handle, conta no limite de 8 e pode ser fechado. |
+
+Vêm de brinde:
+- P4: nomes de sessão únicos, feitos de códigos, e avisos sem endereçar por nome.
+- P8: o canal dev não grava nada global.
+- P9: os eventos do servidor vão para o global.
+- P10: a reconciliação ao subir.
+- P13: entregas numeradas, só de ajudante vivo.
+- P14 e P15: o banco.
+- P20: o limite vem do servidor.
+
+---
+
+## 10. Riscos e o que fica em aberto
+
+### 10.1 Testes reais da fatia F0 (cada um vira sim/não com evidência em `docs\spikes-v2.md`)
+
+| id | o que confirmar | se falhar |
+|---|---|---|
+| S1 | Um hook `Stop` com `asyncRewake: true` e espera longa acorda uma sessão **ociosa** no Windows e mostra o stderr? Qual o maior `timeout` aceito (a documentação diz que vale o `timeout` do hook; o padrão de command é 600 s)? Um `Stop` novo enquanto o anterior espera: os dois rodam? | Os avisos de entrega voltam a ser o SendMessage do ajudante ao `sessao_nome` do orquestrador **atual**, que o `c-deliver` informa. O aviso de morte fica só na resposta da próxima `c-*` e na S8. |
+| S2 | Os hooks de `claude --settings <arquivo>` **somam** com os hooks do usuário (graft, ai-memory)? A documentação garante a soma só entre usuário, projeto e local. | Os hooks vão para `<proj>\.claude\settings.local.json`, com URL e headers por variável de ambiente (`$COMPASSO_AGENTE`, `allowedEnvVars`), e não fazem nada sem a variável. |
+| S3 | O hook `http` com `allowedEnvVars` funciona no Windows? O corpo traz o que a seção 4 diz? O **SessionEnd** dispara ao fechar a aba do wt e no `taskkill`? | Se não dispara (o esperado), a cópia no fim do processo já cobre. Se o hook http falhar, ele vira `command` com `nucleo hook`. |
+| S4 | `${COMPASSO_AGENTE:-}` no header do `.mcp.json` do projeto é expandido, e vazio quando falta? | `--mcp-config` por agente com o header escrito por extenso (conferir qual vence quando o nome coincide). |
+| S5 | Servidor stateless que reinicia entre duas chamadas: a chamada seguinte funciona? Uma única falha marca o servidor como `failed`? Um `list_changed` mandado dentro de uma resposta atualiza a lista? | O hot-reload continua, mas pede `/mcp` Reconnect depois de cada recarga. |
+| S6 | O job: o Electron aberto pelo `nucleo app` (a partir do Explorer e do WT) herda o job? `KILL_ON_JOB_CLOSE` mata ConPTY, claude.exe e os netos dele? E o `AssignProcessToJobObject` aninhado? | `nucleo app` abre o servidor e faz `AssignProcessToJobObject` em cada pid que o app informar no olá. |
+| S7 | `--session-id` com `-n`: o `--resume <id>` mantém o mesmo `session_id` ou gera outro? Qual o tamanho típico da pasta `<session_id>\`? | Só muda o que a linha `sessao` guarda (o esquema já aceita N sessões). |
+| S8 | O inbox da sessão (`CLAUDE_CODE_MESSAGING_SOCKET` + `CLAUDE_CODE_MESSAGING_TOKEN`, named pipe no Windows): o formato da mensagem depois do `auth` não está na documentação. Só fazer se S1 falhar. | Fica sem esse caminho. |
+| S9 | `modernc.org/sqlite`: o tamanho do exe e o tempo do build incremental, que pesa no hot-reload. | `github.com/ncruces/go-sqlite3`, que também dispensa cgo. |
+
+### 10.2 Riscos que ficam
+- **Confiança em localhost.** Qualquer processo do usuário pode chamar `/interno/*`, como já pode chamar o `/mcp` hoje. Um ajudante com `--dangerously-skip-permissions` pode forjar um olá ou uma entrega de outro agente. Um token por agente só ajudaria em parte, porque o token estaria no `run.ps1` em disco. Fica a decisão D7.
+- **asyncRewake e channels são recursos novos do Claude Code.** O channel (push de servidor MCP para a sessão) foi descartado: exige servidor **stdio**, `--channels` e o modo de pré-visualização de pesquisa. Não serve para o servidor HTTP compartilhado.
+- **Disco.** Este projeto já tem 128 MB em `~\.claude\projects\C--compasso-dev`, e as cópias dobram isso. A decisão D6 define se a pasta `<session_id>\` entra.
+- **Duas fontes de layout na fase WT.** O `paineis-M<n>.json` pode divergir do wt real se o dono mexer à mão, como já acontece hoje.
+- **O CLAUDE.md global** ainda manda usar a skill `orquestrador` (harness antigo) para o compasso. O `prompt.md` já diz para ignorar, mas o conflito continua até o dono trocar o texto global.
+- **Corrida no olá.** Entre o POST e o `OpenProcess`, o processo poderia morrer e o PID ser reaproveitado. Isso é tratado: a hora de criação tem de ser posterior a `agente.criado_em`, senão o olá é recusado.
+
+### 10.3 Decisões do dono
+
+| # | decisão | recomendação | decisão do dono (21/12/2026) |
+|---|---|---|---|
+| D1 | Quem avisa o orquestrador: o servidor (asyncRewake + resposta das `c-*`) ou o ajudante (SendMessage, como hoje)? | Servidor, se a S1 passar. O ajudante para de mandar SendMessage. | Servidor avisa (asyncRewake + resposta das `c-*`), se a S1 passar. |
+| D2 | A skill `/orquestrador-nucleo` (uma sessão comum vira orquestrador) fica? Sem a variável de ambiente, ela não tem identidade. | Tirar. O orquestrador só abre pelo `nucleo orquestrador` ou pelo app. | Tirar a skill `/orquestrador-nucleo`. |
+| D3 | O orquestrador novo de uma missão começa do zero com briefing ou com `--resume` da sessão do anterior? | Zero + briefing como padrão; `-retomar` como opção. | Zero + briefing; `-retomar` vira opção. **2026-12-22:** substituída. Um orquestrador por missão, que ao reabrir **retoma** a conversa; `-do-zero` é a opção para começar limpo (planejado). |
+| D4 | O canal dev com dados à parte (`.compasso\dev\`, porta 7778, MCP `compasso-dev`)? | Sim. | Sim: `.compasso\dev\`, porta 7778, MCP `compasso-dev`. |
+| D5 | Os arquivos do harness antigo em `<proj>\.compasso\` ficam onde estão ou vão para `.compasso\legado\harness\`? | Ficar até o harness antigo sair de todos os projetos. Depois, `nucleo migrar -legado`. | Vão para `.compasso\legado\harness\` (não ficam onde estão). |
+| D6 | Copiar a pasta `<session_id>\` (subagents, tool-results) além do `.jsonl`? | Sim; medir com a S7. | Sim, copiar também a pasta `<session_id>\`. |
+| D7 | Token por agente em `/interno/*`? | Não por enquanto (só cobre engano, não ataque local). | Não, sem token por agente por enquanto. |
+| D8 | Dois cliques sem `-missao`: última missão ativa, M1 nova ou um seletor? | Última missão ativa (M1 se não há). O app terá a lista. | **Em aberto.** O dono perguntou como seria; o orquestrador propôs um seletor de missão depois da pasta (lista das missões do projeto + "nova missão…"). **2026-12-22:** fechada. Os dois cliques abrem o seletor de missão, com a última marcada (feito); ao abrir o app volta só a última missão usada, as outras com um clique (planejado). |
+| D9 | 1 ajudante = 1 task, e re-delegar = ajudante novo? | Sim. | Sim: 1 ajudante = 1 task; re-delegar cria ajudante novo. |
+| D10 | O limite de 8 ajudantes vale por workspace ou por missão? | Por workspace, como hoje. | **Sem limite** de ajudantes (nem por workspace nem por missão). |
+| D11 | Trocar o nome `nucleo.exe` para `compasso.exe`? | Depois. Só muda o nome. | Renomear para `compasso.exe` depois. |
+
+Onde a decisão do dono diverge da recomendação:
+- **D5:** a migração F7 também move os arquivos do harness antigo para `legado\harness\`, em vez de deixá-los onde estão.
+- **D10:** sai qualquer limite de ajudantes; o limite de 8 deixa de existir.
+
+**Missões, decisões de 2026-12-22:** um projeto tem quantas missões quiser, cada uma com um orquestrador e quantos ajudantes precisar; separar em missões é opcional. Planejado, ainda não implementado: recusar concluir missão com ajudante trabalhando; duas missões no mesmo arquivo só geram aviso, sem impedir.
+
+---
+
+## 11. Fontes conferidas (documentação do Claude Code, lida em 2026-12-21)
+
+A documentação foi lida por um subagente com WebFetch, que devolve o texto resumido pelo modelo. Por isso as frases
+podem não estar palavra por palavra. O que não estava na página está marcado "a confirmar" na seção 10.1.
+
+| ponto | o que diz | fonte |
+|---|---|---|
+| SessionStart `source` | startup, resume, clear, compact, fork; também pode vir `model` | https://code.claude.com/docs/en/hooks#sessionstart-input |
+| SessionEnd `reason` | clear, resume, logout, prompt_input_exit, other | https://code.claude.com/docs/en/hooks#sessionend |
+| campos comuns | `session_id`, `transcript_path`, `cwd`, `hook_event_name` (+ `agent_id`, `permission_mode`…) | https://code.claude.com/docs/en/hooks#common-input-fields |
+| orçamento do SessionEnd | 1,5 s ao sair, no `/clear` e no `/resume` (`CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS`); o caso de aba fechada ou kill **não está na documentação** | https://code.claude.com/docs/en/hooks#timeouts |
+| hook `http` | POST do JSON do hook; `url`, `headers` com `$VAR`, `allowedEnvVars` | https://code.claude.com/docs/en/hooks#http-hook-fields |
+| `async` / `asyncRewake` | `asyncRewake`: "runs in the background and wakes Claude on exit code 2", com o stderr como lembrete do sistema; o `timeout` vale para ele | https://code.claude.com/docs/en/hooks#command-hook-fields, https://code.claude.com/docs/en/hooks#configure-an-async-hook |
+| onde ficam os hooks | user, project, local; "Hook entries merge across settings levels" | https://code.claude.com/docs/en/hooks#hook-locations |
+| `--settings` | sobrescreve chaves, "most lists merge"; a soma dos hooks não está dita (S2) | https://code.claude.com/docs/en/settings#change-a-setting-for-one-session |
+| transcrição | `~/.claude/projects/<projeto>/<session-id>.jsonl`, com não-alfanuméricos trocados por `-`; o formato "can break on any release" | https://code.claude.com/docs/en/sessions#where-transcripts-are-stored |
+| `cleanupPeriodDays` | 30 dias por padrão | https://code.claude.com/docs/en/data-usage#data-retention |
+| `--session-id`, `-n`, `--resume`, `--mcp-config`, `--strict-mcp-config`, `--append-system-prompt-file` | `--session-id`: "Use a specific session ID … (must be a valid UUID)" | https://code.claude.com/docs/en/cli-reference#cli-flags |
+| `${VAR}` no `.mcp.json` | expande em `command`, `args`, `env`, `url`, `headers`; `${VAR:-padrão}` | https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json |
+| reconexão | 5 tentativas, exponencial a partir de 1 s; 1ª conexão: 3 tentativas e `failed` | https://code.claude.com/docs/en/mcp#automatic-reconnection, https://code.claude.com/docs/en/mcp#failed-first-connections |
+| lista dinâmica | numa sessão interativa, busca a lista nova sem reconectar | https://code.claude.com/docs/en/mcp#dynamic-tool-updates |
+| `/mcp` Reconnect, `reconnect all` | reconecta à mão | https://code.claude.com/docs/en/mcp#retry-failed-servers-yourself |
+| `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` | 30 s para subir, 60 s por pedido HTTP; ferramenta: cerca de 28 h | https://code.claude.com/docs/en/mcp#time-limits-on-mcp-tool-calls |
+| channels | servidor stdio, `--channels`, pré-visualização de pesquisa; `.mcp.json` não basta | https://code.claude.com/docs/en/channels, https://code.claude.com/docs/en/channels-reference |
+| mensagens entre sessões | SendMessage/ListAgents; inbox por sessão (named pipe no Windows), `CLAUDE_CODE_MESSAGING_SOCKET`/`_TOKEN` para hooks e Bash; o formato da mensagem **não está na documentação** | https://code.claude.com/docs/en/cross-session-messaging#the-sessions-inbox-socket |
+| Bash em segundo plano / Monitor | não diz que o fim de um comando acorda uma sessão ociosa (por isso o desenho usa o asyncRewake) | https://code.claude.com/docs/en/tools-reference#background-commands, https://code.claude.com/docs/en/tools-reference#monitor-tool |
+
+No código (conferido localmente):
+- go-sdk v1.9.0, `mcp/streamable.go:148-163`: `Stateless` não usa `Mcp-Session-Id`, cria uma sessão temporária por pedido e só entrega notificação dentro de um pedido.
+- go-sdk v1.9.0, `mcp/shared.go:729-731`: `RequestExtra.Header`.
+- A transcrição deste worker está em `C:\Users\RLZ\.claude\projects\C--compasso-dev\1ad5c915-….jsonl`, e a pasta `1ad5c915-…\tool-results\` fica ao lado.
+
+---
+
+## 12. Fatias de implementação
+
+Regra: um dono por arquivo. Fatias da mesma onda rodam em paralelo; a próxima onda espera as dependências.
+Só a F1 mexe em `go.mod`/`go.sum`. As chamadas Win32 (job, handle) usam `syscall.NewLazyDLL` da stdlib, como o
+`painel.go` já faz, sem dependência nova. Tipos combinados antes da onda 2, para ninguém esperar ninguém:
+- `Comando{Exe, Args, Env, Cwd}`;
+- o abridor: `interface { Abrir(Comando, agente) }`;
+- o canal de eventos `Evento{Tipo, WS, Agente}`.
+
+| fatia | objetivo | arquivos (dono único) | depende de | pronto quando | modelo/effort |
+|---|---|---|---|---|---|
+| **F0** onda 1 | Testes reais S1–S9 em projeto temporário no scratchpad, sem tocar no stable | `C:\compasso-dev\docs\spikes-v2.md` (novo) | — | Cada S1–S9 com sim/não, a versão do Claude Code e a evidência (comando + saída) | sonnet / high |
+| **F1** onda 1 | Bancos global e do projeto: esquema, migração por `user_version`, funções de transição | `nucleo\esquema.sql` (novo), `nucleo\registro.go` (novo), `nucleo\registro_test.go` (novo), `nucleo\go.mod`, `nucleo\go.sum` | — | `go test ./...` passa. Testes cobrem: 2º orquestrador vivo na missão recusado; 2º ajudante vivo na task recusado; `num` de M/O/A/task em sequência; renomear não muda `codigo`/`sessao_nome`; transição inválida (ex.: `encerrado`→`vivo`) recusada; banco com `user_version` maior recusado | sonnet / high |
+| **F2** onda 1 | Processo por handle: abrir com a hora de criação, esperar o fim (callback), matar a árvore com o handle segurado, adotar por pid+início | `nucleo\processo.go` (novo), `nucleo\processo_test.go` (novo) | — | Teste com processo filho real: evento de fim com o código de saída; adoção recusada com hora diferente; matar pelo handle derruba o filho e o neto | sonnet / medium |
+| **F3** onda 1 | Cópia de transcrição (`.jsonl` + pasta) e eventos por mês | `nucleo\transcricao.go` (novo), `nucleo\transcricao_test.go` (novo), `nucleo\log.go`, `nucleo\log_test.go` | — | Cópia sobrescreve com a versão maior e funciona com o arquivo aberto em escrita por outro processo; `eventos-AAAA-MM.jsonl`; `nucleo log` lê os meses e o `eventos-legado.jsonl` | sonnet / low |
+| **F4** onda 1 | Vida do servidor (conta + timer) e `nucleo app` com job KILL_ON_JOB_CLOSE | `nucleo\vida.go` (reescrito), `nucleo\vida_test.go`, `nucleo\job.go` (novo), `nucleo\job_test.go` (novo) | — | Conta zerada → sai depois de N s (com fake de tempo), volta antes disso → não sai; job: o filho morre quando o processo dono do job sai | sonnet / medium |
+| **F5** onda 2 | Servidor stateless, ferramentas `c-*` sobre o registro, API interna, aguardar, reconciliação | `nucleo\nucleo.go` (reescrito), `nucleo\interno.go` (novo), `nucleo\nucleo_test.go` | F1, F2, F3, F4; resultados de S1, S4, S5 | Teste ponta a ponta com httptest e abridor falso: prepare → delegate → olá → deliver → `aguardar` devolve o aviso → result → close → fim. Morte sem entrega → `sem_entrega` + aviso. `c-deliver` sem ajudante vivo recusado. Identidade pelo header. `Nucleo` novo no mesmo banco readota. Com abridor falso de 3 s, `c-delegate` responde em < 50 ms. `go test -race ./...` passa | opus / high |
+| **F6** onda 3 | Adaptador WT: arrumador por janela de missão, alimentado por eventos; `run.ps1`/`abrir.ps1` com ambiente, olá, `--session-id`, `--settings` | `nucleo\painel.go`, `nucleo\painel_foco_test.go` | F5 | `vigiar`, `pidVivo`, `esperarPID` e `lerPID` não existem mais (`grep` vazio); teste: abrir e fechar com fakes ajusta o layout só na goroutine do arrumador; o `run.ps1` gerado tem o olá antes do claude | sonnet / high |
+| **F7** onda 2 | Migração do `.nucleo\` | `nucleo\migrar.go` (novo), `nucleo\migrar_test.go` (novo) | F1 | Fixture com cópia de um `.nucleo\` real → linhas e arquivos da seção 8.1; 2ª execução não faz nada; nenhum arquivo apagado (tudo em `legado\nucleo\`); recusa com pid vivo | sonnet / medium |
+| **F8** onda 3 | Lançador, `instalar`, canal stable/dev, textos | `nucleo\abrir.go`, `nucleo\main.go`, `nucleo\orquestrador.md`, `nucleo\modelo-task.md`, `nucleo\skills\triagem\SKILL.md` | F5, F7 (F6 em paralelo, pelo `Comando`) | `nucleo orquestrador -missao` abre pelo `/api/orquestrador`; o build sem `-ldflags` usa a porta 7778 e `.compasso\dev\` e nunca grava `~\.claude\skills`; `.mcp.json` com `X-Compasso-Agente`; triagem instalada pelo stable; `instalar` não aborta por causa do WT (P7); `go build` e `go test ./...` passam | sonnet / medium |
+| **F9** onda 4 | Hot-reload do dev | `nucleo\recarga.go` (novo), `nucleo\dev.ps1` (novo), uma linha em `nucleo\main.go` (a F8 já terminou) | F5, F8 | Salvar um `.go` → build → troca → recarga em < 1 s (medido no evento `recarga`); um ajudante vivo continua `vivo` e com handle depois da recarga; a sessão do Claude Code chama `c-status` de novo sem `/mcp` (se S5 passar) | sonnet / medium |
+| **F10** onda 4 | O app hospeda o servidor e os agentes | `app\src\main\servidor.ts` (novo), `app\src\main\index.ts`, `app\src\comum\ipc.ts`, `app\src\test\servidor.test.ts` (novo) | F4, F5, F8 | `nucleo app` abre o Electron no job; o app sobe o servidor, recebe `abrir` pelo SSE, abre o pty com o `Comando` e manda o olá; fechar o app → `/interno/encerrar` e, 2 s depois, nenhum pid dos agentes vivo (teste); `npm run build` e `npm test` passam | sonnet / high |
+
+Fora deste plano: a tela de missões do app (lista, renomear, abrir orquestrador) e concluir/arquivar missão
+(o esquema já tem espaço).
+
+Ordem curta:
+- **onda 1:** F0, F1, F2, F3 e F4 juntas;
+- **onda 2:** F5 e F7;
+- **onda 3:** F6 e F8;
+- **onda 4:** F9 e F10.
+
+A F5 é o caminho crítico e espera S1, S4 e S5 da F0 só para escolher o caminho dos avisos e da identidade. A
+interface dela não muda com o resultado.

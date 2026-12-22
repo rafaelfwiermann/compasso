@@ -1,0 +1,55 @@
+# compasso
+
+Orquestra sessões Claude Code no Windows: um núcleo MCP em Go (`nucleo\`) e um app desktop (`app\`, Electron + xterm + node-pty).
+Um projeto tem quantas missões quiser; cada missão tem um orquestrador, que delega tasks a quantos ajudantes precisar pelas ferramentas `c-*`.
+Quem registra tudo é o servidor local, em SQLite; o desenho está em `docs\arquitetura-v2.md`.
+
+## Compilar
+
+```powershell
+cd nucleo
+go build -o bin\nucleo.exe .                                                                # dev: porta 7778, MCP compasso-dev
+go build -ldflags "-X main.canal=stable" -o $HOME\.compasso\nucleo\nucleo.exe .             # stable: porta 7777, MCP compasso
+cd ..\app
+npm install; npm run electron:baixar; npm run build
+```
+
+Para trocar o dev em uso por uma versão nova, feche o app e rode `atualizar.ps1` (`-Voltar` repõe a anterior).
+
+## Comandos
+
+```
+nucleo                  (dois cliques) escolhe a pasta, depois a missão, e abre o orquestrador
+nucleo orquestrador     [-projeto .] [-missao <nome|M<n>>] [-do-zero] [-porta N] [-imprimir]
+nucleo app              [-projeto .] [-missao <nome|M<n>>] [-do-zero] [-porta N] [-app <pasta do app>]
+nucleo subir            [-porta N]   sobe o servidor em segundo plano
+nucleo serve            [-porta N]
+nucleo instalar         [-projeto .] [-porta N] [-wt <arq> | -sem-wt] [-sem-skill] [-atalho <pasta>|""] [-iniciar-com-windows]
+nucleo log              [-projeto .] [-task <id>] [-erros] [-n 50]
+```
+
+`hook`, `aguardar` e `medir` são de uso interno.
+
+`nucleo app` abre o app, com o orquestrador à esquerda e até seis ajudantes à vista à direita. Fechar o app encerra tudo.
+O app é procurado em `..\app`, a partir da pasta do `nucleo.exe` (por isso o dev vai para `nucleo\bin\`); em outro lugar, use `-app`.
+Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e a saída vai para `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
+
+## Missões
+
+Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não tem passo a mais.
+
+- **Criar:** o botão "+" do app, "Nova missão…" nos dois cliques, ou `-missao "<nome>"`.
+- **Reabrir:** cada missão mantém o mesmo orquestrador, e reabri-lo retoma a conversa (`-do-zero` começa sem ela, no mesmo agente). Clicar num orquestrador ou ajudante encerrado retoma a conversa dele.
+- **Ao abrir o app:** volta a última missão usada; as outras, com um clique.
+- **Ainda não existe:** concluir missão (recusando se houver ajudante trabalhando) e aviso quando duas missões mexem no mesmo arquivo.
+
+Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778] [-Fonte <pasta do go.mod>] [-Uma]`): ele vigia os `.go`, `.md` e `.sql`, recompila e troca o servidor dev sem derrubar as sessões.
+
+## Pastas
+
+- `nucleo\` (servidor e comandos), `app\` (janela), `docs\` (desenho e testes reais).
+- `<projeto>\.compasso\` — registro do projeto (`compasso.db`), eventos por mês, `clis.json` e `missoes\M<n>\`. O dev usa a subpasta `dev\`.
+- `~\.compasso\` — banco global, logs, o `nucleo.exe` stable em `nucleo\` e o canal dev em `dev\`.
+- `skills-opcionais\` — skills para copiar em `~\.claude\skills`, com `orquestra\lib\harness-env.ps1` ao lado dos scripts (e trocando `{{SKILLS_DIR}}` no `SKILL.md`, onde houver). `jev` e `browser-jev` usam `HARNESS_HOME`, apontando para uma pasta que tenha `orquestra\lib\typesafe.ps1`.
+- `config\statusline.ps1` — statusline do Claude Code (PowerShell).
+- `orquestra\lib\` — apoio das skills.

@@ -1,0 +1,30 @@
+# Configuracao local e segredos
+.env
+.env.*
+!.env.example
+*.bak-*
+.ai-memory.toml
+.mcp.json
+.claude/settings.local.json
+
+# Estado local do compasso (banco, missoes, transcricoes, logs)
+.compasso/
+.nucleo/
+
+# Binarios de terceiros
+fbclient.dll
+
+# Binarios do nucleo (go build); o app tem o proprio app/.gitignore
+nucleo/nucleo.exe
+nucleo/nucleo.exe~
+nucleo/bin/
+nucleo/Microsoft/
+
+# Logs e temporarios
+*.log
+*.log.err
+*.tmp
+__pycache__/
+
+# cache local do graft (graft build)
+/graft/

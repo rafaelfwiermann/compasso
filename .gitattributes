@@ -1,0 +1,4 @@
+# LF no repositorio e no disco (Go e Prettier exigem); nao depende do core.autocrlf da maquina.
+* text=auto eol=lf
+*.ico binary
+*.png binary
