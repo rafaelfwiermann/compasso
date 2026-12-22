@@ -1,0 +1,112 @@
+# App do compasso (Electron + TypeScript + xterm.js + node-pty)
+
+O app desktop do compasso: o orquestrador à esquerda e os ajudantes à direita, cada um com o Claude Code **inalterado** (o
+`claude.exe` nativo, num ConPTY). Missões e tasks são do núcleo (`..\nucleo`); o desenho está em `..\docs\arquitetura-v2.md`.
+
+## Build
+
+Pré-requisitos: Windows, Node 22+, Claude Code instalado via npm (`claude.cmd` no PATH).
+Rode com o app fechado (o `npm ci` recria o `node_modules`).
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File app\build.ps1             # npm ci, binário do Electron, lint, compilação, testes
+powershell -NoProfile -ExecutionPolicy Bypass -File app\build.ps1 -Autoteste  # + checklist do spike no app real
+```
+
+## Rodar
+
+No dia a dia, `nucleo app` (ver o README da raiz). Sem o núcleo, para mexer na tela:
+
+```powershell
+cd app
+npm start                                  # pergunta a pasta do projeto
+npx electron . --pasta C:\caminho\projeto  # abre direto na pasta
+```
+
+`COMPASSO_APP_CLAUDE` troca o executável do painel (padrão: o `claude.exe` ao lado do `claude.cmd`).
+
+Aberto pelo `nucleo app` a partir de um atalho, sem terminal, não fica janela preta: a saída vai para
+`~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
+
+## Missões e lateral
+
+Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajudantes (à vista, até seis). Usar uma só é
+o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou cria a missão.
+
+A lateral mostra quem precisa de você (com a pergunta), as missões com o botão "+" e os agentes da missão à vista, os
+encerrados num grupo recolhido. Clicar num agente leva até ele, e num encerrado reabre a conversa. A barra de cima tem a
+aba do projeto, o "N precisam de você" e os avisos. A lateral pode ser recolhida.
+
+O × no cabeçalho de um ajudante o fecha: direto se já entregou ou o processo saiu; senão (ou se foi reaberto) pergunta.
+
+## Atalhos e mouse
+
+| Ação                       | O que faz                                                                        |
+| -------------------------- | -------------------------------------------------------------------------------- |
+| `Ctrl+Shift+Enter`         | amplia o painel ativo e volta (também duplo clique no cabeçalho)                 |
+| `F6`                       | leva o teclado do terminal à lateral e volta; nas Configurações, menu e conteúdo |
+| `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
+| arrastar, duplo clique     | copia a seleção                                                                  |
+| `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
+| `Ctrl+V`                   | cola texto; com imagem na área de transferência, manda `Alt+V`                   |
+
+## Configurações
+
+A engrenagem no pé da lateral abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
+menu de categorias (Aparência e Orquestrador); os terminais seguem rodando atrás.
+
+- **Paleta de cores**: Preto (padrão), Vivo ou Quente. Vale na hora, inclusive nos botões da janela.
+- **Tamanho da letra dos terminais**: de 12 a 18 (padrão 13).
+- **Abrir em bypass permissions** (só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
+  o Claude Code já usa bypass como modo padrão, desligar não muda nada. Precisa do app aberto pelo `nucleo app`.
+
+Paleta e letra ficam no `localStorage` da tela; o bypass, no `config.json` do servidor.
+
+## Atualizar ao vivo
+
+Com o app aberto a partir do código-fonte (`src` ao lado de `dist`; nunca no `--autoteste`), salvar um arquivo atualiza
+a tela sem reiniciar as sessões dos terminais:
+
+- CSS de `src/renderer`: a folha é trocada na página, sem recarregar.
+- HTML ou TypeScript de `src/renderer`, `src/preload` ou `src/comum`: compila o projeto e recarrega a página. Com erro de
+  compilação a tela fica como está e o erro sai no console do main.
+
+Exigem reabrir o app: `src/main`, o servidor núcleo e o que o main usa de `src/comum` (ex.: canal novo de IPC ou a
+validação). Na recarga, os painéis à vista voltam à ordem de chegada, sessões já encerradas somem e cada terminal
+repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só reaparece quando ela volta.
+
+## Estrutura
+
+| Caminho                    | Papel                                                                                        |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| `src/main/index.ts`        | janela, ciclo de vida, escolha da pasta, recepção do IPC (só da nossa janela, validado)      |
+| `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
+| `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
+| `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
+| `src/main/recarga.ts`      | hot-reload da interface: vigia o fonte e repõe abas e saída após a recarga                   |
+| `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
+| `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
+| `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
+| `src/renderer/renderer.ts` | um xterm.js por sessão, ligado à lateral e aos painéis; Ctrl+V nativo, imagem vira Alt+V     |
+| `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente                                                 |
+| `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível) e a engrenagem                          |
+| `src/renderer/paineis.*`   | painéis lado a lado: orquestrador à esquerda, até seis ajudantes à direita                   |
+| `src/renderer/tema.*`      | as três paletas (página e terminais) e a aparência guardada                                  |
+| `src/renderer/config.*`    | a aba de Configurações                                                                       |
+| `src/renderer/avisos.*`    | caixa de avisos                                                                              |
+| `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |
+| `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |
+
+## Scripts
+
+`npm run build` (lint + Prettier + tsc), `npm test`, `npm run format`, `npm start`, `npm run autoteste`
+(saída em `out/autoteste/`: `autoteste.json` e capturas). Os testes de colar precisam da sessão do Windows
+desbloqueada: com a tela bloqueada o Windows nega o clipboard e eles saem como `n/a`.
+
+## Patch do node-pty (`patches/node-pty+1.1.0.patch`)
+
+Aplicado pelo `patch-package` no `postinstall`. No node-pty 1.1.0 (e no 1.2.0-beta.19), quando o processo da sessão
+sai sozinho, o código nativo descarta o pseudoconsole sem `ClosePseudoConsole`, e a limpeza em JS não fecha o pipe
+de entrada nem o worker do conout. Assim, o `conhost.exe --headless` fica vivo e o Electron não termina. O patch fecha
+os dois na limpeza da saída natural. Coberto pelo teste "saida sozinha nao deixa conhost do ConPTY vivo". Ao atualizar
+o node-pty, confira se ainda é preciso e regenere com `npx patch-package node-pty`.

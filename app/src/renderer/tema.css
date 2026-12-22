@@ -1,0 +1,358 @@
+/* Cores, base da página e barras de cima. Toda cor sai destas variáveis; os nomes são os do protótipo do cockpit.
+   São três paletas (tabela do 038), escolhidas nas Configurações: data-cores no <html> (tema.ts) e, nas amostras, no
+   próprio elemento. --fundo e --texto-suave também vão para os botões da janela (main/index.ts). */
+:root,
+[data-cores='preto'] {
+  color-scheme: dark;
+  --fundo: #000000;
+  --superficie: #0c0c0c;
+  --superficie-alta: #191919;
+  --borda: #2a2a2a;
+  --borda-forte: #6e6e6e; /* contorno de etiqueta e botão */
+  --borda-ativo: #b4b4b4; /* contorno do painel ativo */
+  --texto: #f2f2f2;
+  --texto-suave: #a3a3a3;
+  --destaque: #d97757; /* foco, seleção e o orquestrador */
+  --destaque-alto: #ea8e70; /* botão sob o mouse */
+  --destaque-fundo: #24110a; /* aba do projeto atual */
+  --ajudante: #d6d6d6;
+  --ok: #86c96a;
+  --erro: #ff6492;
+  --erro-fundo: #22070c;
+  --aviso: #f2b84b; /* só "precisa de você" */
+  --aviso-fundo: #1c1303;
+  --aviso-fundo-alto: #2f2107;
+  --aviso-borda: #544016;
+  --aviso-texto: #ffd99a; /* a pergunta */
+  --marca-fundo: #1a1a1a;
+  --marca-anel: #525252;
+  --marca-agulha: #f2f2f2;
+}
+
+[data-cores='vivo'] {
+  --fundo: #000000;
+  --superficie: #0a0a0c;
+  --superficie-alta: #17171b;
+  --borda: #2c2c33;
+  --borda-forte: #74747f;
+  --borda-ativo: #bcbcc8;
+  --texto: #ffffff;
+  --texto-suave: #b0b0ba;
+  --destaque: #ff7a3d;
+  --destaque-alto: #ff9a68;
+  --destaque-fundo: #2e1204;
+  --ajudante: #eeeef4;
+  --ok: #2ee67a;
+  --erro: #ff619c;
+  --erro-fundo: #2b0512;
+  --aviso: #ffd000;
+  --aviso-fundo: #211a00;
+  --aviso-fundo-alto: #382c00;
+  --aviso-borda: #6b5600;
+  --aviso-texto: #ffe680;
+  --marca-fundo: #1a1a1e;
+  --marca-anel: #585862;
+  --marca-agulha: #ffffff;
+}
+
+[data-cores='quente'] {
+  --fundo: #040201;
+  --superficie: #0f0a07;
+  --superficie-alta: #1d1510;
+  --borda: #31231b;
+  --borda-forte: #7d6859;
+  --borda-ativo: #bdb0a4;
+  --texto: #fbf3ea;
+  --texto-suave: #b3a293;
+  --destaque: #e8825a;
+  --destaque-alto: #f59b76;
+  --destaque-fundo: #2a1409;
+  --ajudante: #e3d3c2;
+  --ok: #9ccb72;
+  --erro: #ff6c93;
+  --erro-fundo: #260808;
+  --aviso: #f5b23e;
+  --aviso-fundo: #201203;
+  --aviso-fundo-alto: #341f07;
+  --aviso-borda: #5c3f14;
+  --aviso-texto: #ffd595;
+  --marca-fundo: #201813;
+  --marca-anel: #5c4d42;
+  --marca-agulha: #fbf3ea;
+}
+
+:root {
+  --fonte-mono: 'Cascadia Mono', Consolas, monospace;
+  --raio: 3px;
+  --lateral: 192px;
+  --cabeca: 26px;
+  /* a janela diz a altura dos botões dela; sem eles, a de main/index.ts */
+  --titulo: env(titlebar-area-height, 28px);
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--borda-forte) transparent;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--fundo);
+  color: var(--texto);
+  font: 11px/16px var(--fonte-mono);
+  font-variant-ligatures: none;
+}
+
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--texto);
+  outline-offset: -2px;
+}
+
+.icone {
+  flex: none;
+  display: block;
+}
+
+.icone svg {
+  display: block;
+}
+
+/* rótulo de seção */
+.rotulo {
+  margin: 0;
+  color: var(--texto-suave);
+  font: 600 10px/16px var(--fonte-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* só para leitor de tela: a situação, que na tela é o ícone */
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.codigo {
+  font-weight: 700;
+}
+
+.tempo {
+  color: var(--texto-suave);
+  white-space: nowrap;
+}
+
+.nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sit-trabalhando {
+  color: var(--texto);
+}
+
+.sit-abrindo,
+.sit-encerrado {
+  color: var(--texto-suave);
+}
+
+.sit-entregou {
+  color: var(--ok);
+}
+
+.sit-falhou {
+  color: var(--erro);
+}
+
+.sit-precisa {
+  color: var(--aviso);
+}
+
+.botao-icone {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--raio);
+  color: var(--texto-suave);
+}
+
+.botao-icone:hover {
+  background: var(--superficie-alta);
+  color: var(--texto);
+}
+
+/* linha 1, por onde se arrasta a janela; a direita fica livre para minimizar, maximizar e fechar */
+#titulo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--titulo);
+  padding-left: 10px;
+  font-weight: 600;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+.marca-fundo {
+  fill: var(--marca-fundo);
+}
+
+.marca-anel {
+  fill: none;
+  stroke: var(--marca-anel);
+}
+
+.marca-ponta {
+  fill: var(--destaque);
+}
+
+.marca-agulha {
+  fill: var(--marca-agulha);
+}
+
+/* linha 2: projetos à esquerda, atenção à direita */
+#barra {
+  flex: none;
+  display: flex;
+  height: 32px;
+  border-block: 1px solid var(--borda);
+  user-select: none;
+}
+
+#barra > * {
+  border-right: 1px solid var(--borda);
+}
+
+#alternar-lateral {
+  width: 36px;
+  height: auto;
+  border-radius: 0;
+}
+
+#projetos {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+
+.projeto {
+  min-width: 60px;
+  max-width: 220px;
+  padding: 0 18px;
+  overflow: hidden;
+  border-right: 1px solid var(--borda);
+  color: var(--texto-suave);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projeto:hover {
+  background: var(--superficie);
+  color: var(--texto);
+}
+
+.projeto[aria-current] {
+  background: var(--destaque-fundo);
+  color: var(--texto);
+  font-weight: 700;
+  box-shadow: inset 0 -2px var(--destaque);
+}
+
+#chamada {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 60vw;
+  padding: 0 12px 0 0;
+  border-left: 1px solid var(--borda);
+  background: var(--aviso-fundo);
+  white-space: nowrap;
+}
+
+#chamada:hover {
+  background: var(--aviso-fundo-alto);
+}
+
+#chamada b {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: stretch;
+  padding: 0 10px;
+  background: var(--aviso);
+  color: var(--fundo);
+}
+
+#chamada > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#sino {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  border-right: 0;
+  color: var(--texto-suave);
+}
+
+#sino:hover {
+  background: var(--superficie-alta);
+  color: var(--texto);
+}
+
+#sino b {
+  color: var(--texto);
+}
+
+#corpo {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+#lateral {
+  flex: none;
+  min-height: 0;
+}
+
+#paineis {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}

@@ -1,0 +1,49 @@
+// Ponte minima main <-> renderer. Com sandbox o preload so carrega 'electron': do contrato vem apenas tipo.
+import { contextBridge, ipcRenderer } from 'electron';
+import type { ParaMain, ParaRenderer, Ponte } from '../comum/ipc';
+
+const enviar = <C extends keyof ParaMain>(canal: C, ...a: ParaMain[C]) => ipcRenderer.send(canal, ...a);
+const ouvir = <C extends keyof ParaRenderer>(canal: C, f: (...a: ParaRenderer[C]) => void) =>
+  ipcRenderer.on(canal, (_e, ...a) => f(...(a as ParaRenderer[C])));
+
+const aoDados = new Map<string, (dados: string) => void>();
+const aoSair = new Map<string, (codigo: number) => void>();
+ouvir('pty-dados', (id, dados) => aoDados.get(id)?.(dados));
+ouvir('pty-saiu', (id, codigo) => aoSair.get(id)?.(codigo));
+
+const ponte: Ponte = {
+  abrir: (id, cols, rows) => enviar('pty-abrir', id, cols, rows),
+  escrever: (id, dados) => enviar('pty-escrever', id, dados),
+  redimensionar: (id, cols, rows) => enviar('pty-redimensionar', id, cols, rows),
+  abrirMissao: missao => enviar('missao-abrir', missao),
+  criarMissao: (nome, objetivo) => enviar('missao-criar', nome, objetivo),
+  reabrir: id => enviar('agente-reabrir', id),
+  fechar: id => enviar('agente-fechar', id),
+  lerConfig: () => enviar('config-ler'),
+  mudarConfig: mudancas => enviar('config-mudar', mudancas),
+  coresJanela: (fundo, simbolos) => enviar('janela-cores', fundo, simbolos),
+  aoConfig: f => {
+    ouvir('config', f);
+  },
+  // corpo em bloco: o retorno do Map.set nao pode voltar pelo contextBridge (nao e clonavel)
+  aoAbrirAba: f => {
+    ouvir('aba-abrir', f);
+  },
+  aoEstado: f => {
+    ouvir('estado', f);
+  },
+  aoErro: f => {
+    ouvir('erro', f);
+  },
+  aoDados: (id, f) => {
+    aoDados.set(id, f);
+  },
+  aoSair: (id, f) => {
+    aoSair.set(id, f);
+  },
+  soltar: id => {
+    aoDados.delete(id);
+    aoSair.delete(id);
+  },
+};
+contextBridge.exposeInMainWorld('ponte', ponte);

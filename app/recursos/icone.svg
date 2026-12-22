@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#2e2a27"/>
+  <circle id="anel" cx="128" cy="128" r="94" fill="none" stroke="#57504a" stroke-width="10"/>
+  <g id="agulha" transform="rotate(45 128 128)">
+    <path d="M128 30 L164 128 L92 128 Z" fill="#d97757"/>
+    <path d="M128 226 L164 128 L92 128 Z" fill="#ece6df"/>
+    <circle id="eixo" cx="128" cy="128" r="13" fill="#2e2a27"/>
+  </g>
+</svg>

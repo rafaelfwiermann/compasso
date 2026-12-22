@@ -1,0 +1,854 @@
+// O lado do app no servidor, com um servidor HTTP falso e processos node.exe de verdade no pty. Roda com: npm test
+import { test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as fs from 'fs';
+import * as http from 'http';
+import { AddressInfo } from 'net';
+import * as os from 'os';
+import * as path from 'path';
+import { Ptys } from '../main/ptys';
+import { Tela } from '../main/recarga';
+import type { Config, EstadoTela } from '../comum/ipc';
+import { Arvore, Comando, estadoTela, Servidor } from '../main/servidor';
+
+// O "agente": imprime o que recebeu de env e cwd e fica vivo, repetindo de qual abertura é.
+const AGENTE = `process.stdout.write('ag='+process.env.COMPASSO_AGENTE+' cwd='+process.cwd()+' fim');setInterval(()=>process.stdout.write(' vez='+process.env.VEZ+';'),15);`;
+
+const vivo = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const esperar = async (f: () => boolean, ms = 8000) => {
+  for (const fim = Date.now() + ms; Date.now() < fim; await new Promise(r => setTimeout(r, 20))) if (f()) return;
+  throw new Error('tempo esgotado');
+};
+
+const PERDIDA = 'a conversa do O1 não existe mais: não achei x; para começar outra com o mesmo O1, abra com -do-zero';
+
+async function montar(
+  statusOla: (agente: number) => number | Promise<number>,
+  // recusa: o 409 de /api/orquestrador sem do_zero; semConfig: servidor antigo, sem /api/config
+  {
+    recusa = '',
+    confirma = false,
+    semConfig = false,
+    // o que a tela faz ao receber a aba; o padrão é responder na hora
+    tela = undefined as ((id: string) => void) | undefined,
+    reservaMs = undefined as number | undefined,
+  } = {},
+) {
+  const pasta = fs.realpathSync.native(os.tmpdir());
+  const comando = (n: number, vez = 1): Comando => ({
+    exe: process.execPath,
+    args: ['-e', AGENTE],
+    env: [`COMPASSO_AGENTE=${n}`, `VEZ=${vez}`],
+    cwd: pasta,
+  });
+  const pedidos: { rota: string; corpo: Record<string, unknown> }[] = [];
+  let sse: http.ServerResponse | undefined;
+  const arvore: Arvore = { ws: 'ab-cd', nome: 'proj', caminho: pasta, missoes: [] };
+  let buscas = 0;
+  let config: Config = { bypass_orquestrador: true };
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/api/eventos') {
+      sse = res;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      return void res.write(': conectado\n\n');
+    }
+    if (req.url === '/api/arvore?ws=ab-cd' || req.url!.startsWith('/api/arvore?projeto=')) {
+      buscas++;
+      return void res.end(JSON.stringify(arvore));
+    }
+    if (req.url === '/api/config' && semConfig) return void res.writeHead(404).end('404 page not found\n');
+    if (req.url === '/api/config' && req.method === 'GET') return void res.end(JSON.stringify(config));
+    let txt = '';
+    req.on('data', d => (txt += d));
+    req.on('end', async () => {
+      const corpo = JSON.parse(txt);
+      pedidos.push({ rota: req.url!, corpo });
+      if (req.url === '/api/config') {
+        if ('outro' in corpo) return void res.writeHead(400).end('campo desconhecido: outro\n');
+        config = { ...config, ...corpo };
+        return void res.end(JSON.stringify(config));
+      }
+      let status = req.url === '/interno/ola' ? await statusOla(corpo.agente) : 200;
+      let r: object = {};
+      if (req.url === '/api/orquestrador') {
+        // M1 (ou vazio) é o agente 1; qualquer outra missão é a M2, do agente 11
+        const missao = ['', 'M1'].includes(corpo.missao) ? 1 : 2;
+        const agente = missao === 1 ? 1 : 11;
+        r = { ws: 'ab-cd', agente, missao, sessao_nome: missao === 1 ? 'orq' : 'orq2', comando: comando(agente) };
+      }
+      if (req.url === '/api/orquestrador' && recusa && !corpo.do_zero) {
+        status = 409;
+        r = { erro: recusa };
+      }
+      if (req.url!.startsWith('/api/ajudante/')) status = corpo.agente === 9 ? 409 : 200;
+      res.writeHead(status).end(JSON.stringify(status === 200 || 'erro' in r ? r : { erro: 'recusado' }));
+    });
+  });
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
+
+  const saida: Record<string, string> = {};
+  const saiu: string[] = [];
+  const avisos: string[] = [];
+  const abas: string[] = [];
+  const missoes: number[] = [];
+  const erros: string[] = [];
+  const ordem: string[] = []; // abas pedidas e processos que saíram, na ordem
+  const pids: number[] = [];
+  const tamanhos: string[] = [];
+  const estados: EstadoTela[] = [];
+  const perguntas: string[] = [];
+  const configs: (Config | null)[] = [];
+  const ptys = new Ptys({
+    dados: (id, d) => (saida[id] = (saida[id] ?? '') + d),
+    saiu: id => void (saiu.push(id), ordem.push(`saiu ${id}`)),
+  });
+  const abrir = ptys.abrir.bind(ptys);
+  ptys.abrir = (...a) => {
+    const pid = abrir(...a);
+    pids.push(pid);
+    tamanhos.push(`${a[4]}x${a[5]}`);
+    return pid;
+  };
+  let subidas = 0;
+  const s = new Servidor({
+    porta: (srv.address() as AddressInfo).port,
+    subir: async () => void subidas++,
+    ptys,
+    aba: (id, titulo, missao) => {
+      abas.push(titulo);
+      missoes.push(missao);
+      ordem.push(`aba ${id}`);
+      saida[id] = ''; // terminal novo
+      if (tela) tela(id);
+      else void s.abrirPty(id, 200, 30);
+    },
+    aviso: (_id, t) => avisos.push(t),
+    estado: e => estados.push(e),
+    erro: m => erros.push(m),
+    config: c => configs.push(c),
+    confirmarDoZero: async o => (perguntas.push(o), confirma),
+    pausaMs: 20,
+    reservaMs,
+    juntarMs: 20,
+  });
+  const evento = (e: object) => sse!.write(`data: ${JSON.stringify(e)}\n\n`);
+  const olas = () => pedidos.filter(p => p.rota === '/interno/ola').map(p => p.corpo);
+  const fim = async () => {
+    await s.encerrar();
+    await ptys.fecharTodos();
+    srv.closeAllConnections();
+    srv.close();
+  };
+  return {
+    s,
+    ptys,
+    pasta,
+    comando,
+    pedidos,
+    evento,
+    olas,
+    saida,
+    saiu,
+    avisos,
+    abas,
+    missoes,
+    erros,
+    ordem,
+    pids,
+    tamanhos,
+    estados,
+    perguntas,
+    configs,
+    arvore,
+    buscas: () => buscas,
+    cairSse: () => sse!.end(),
+    fim,
+    subidas: () => subidas,
+  };
+}
+
+test('abre com env/cwd do Comando, manda o olá e, ao fechar, encerra e nada fica vivo', async () => {
+  const m = await montar(() => 200);
+  try {
+    await m.s.conectar();
+    await m.s.orquestrador(m.pasta, '', false);
+    const abrir = { tipo: 'abrir', ws: 'ab-cd', agente: 2, sessao_nome: 'aj', comando: m.comando(2) };
+    m.evento(abrir);
+    m.evento(abrir); // repetido não abre de novo
+    await esperar(() => m.olas().length === 2 && Object.values(m.saida).filter(t => t.includes('fim')).length === 2);
+
+    assert.deepEqual(m.abas, ['orq', 'aj']);
+    assert.deepEqual(m.missoes, [1, 1]); // evento sem "missao" (servidor antigo): a do orquestrador
+    assert.deepEqual(
+      m.olas().map(o => [o.ws, o.agente, o.pid]),
+      [
+        ['ab-cd', 1, m.pids[0]],
+        ['ab-cd', 2, m.pids[1]],
+      ],
+    );
+    assert.equal(m.pedidos[0].corpo.terminal, 'app');
+    const tudo = Object.values(m.saida).join('\n');
+    for (const n of [1, 2]) assert.ok(tudo.includes(`ag=${n} `), tudo);
+    assert.ok(tudo.toLowerCase().includes(`cwd=${path.resolve(m.pasta).toLowerCase()}`), tudo);
+    assert.ok(m.pids.every(vivo));
+
+    await m.fim();
+    assert.equal(m.pedidos.at(-1)!.rota, '/interno/encerrar');
+    await esperar(() => !m.pids.some(vivo), 2000);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('olá recusado mata o processo; 503 sobe o servidor e repete', async () => {
+  let n503 = 1;
+  const m = await montar(agente => (agente === 1 ? (n503-- > 0 ? 503 : 200) : 410));
+  try {
+    await m.s.conectar();
+    await m.s.orquestrador(m.pasta, '', false);
+    await esperar(() => m.olas().length === 2);
+    assert.equal(m.subidas(), 2); // a do conectar e a do 503
+
+    m.evento({ tipo: 'abrir', ws: 'ab-cd', agente: 2, sessao_nome: 'aj', comando: m.comando(2) });
+    await esperar(() => m.saiu.length === 1);
+    assert.match(m.avisos.join(), /recusado/);
+    await esperar(() => !vivo(m.pids[1]), 2000);
+    assert.ok(vivo(m.pids[0]));
+  } finally {
+    await m.fim();
+  }
+});
+
+type Ag = Arvore['missoes'][number]['agentes'][number];
+const ag = (id: number, codigo: string, estado: Ag['estado'], task?: string): Ag => ({
+  id,
+  codigo,
+  estado,
+  ...(task ? { papel: 'ajudante', pai: 1, task } : { papel: 'orquestrador' }),
+});
+
+test('converte a árvore em EstadoTela', () => {
+  const e = estadoTela(
+    {
+      ws: 'ab-cd',
+      nome: 'proj',
+      caminho: 'C:\\proj',
+      missoes: [
+        {
+          codigo: 'M1',
+          nome: 'velha',
+          agentes: [{ ...ag(1, 'O1', 'encerrado'), modelo: 'opus', effort: 'high' }],
+          tasks: [],
+        },
+        {
+          codigo: 'M2',
+          nome: 'nova',
+          agentes: [
+            ag(2, 'O1', 'vivo'),
+            ag(3, 'A1', 'vivo', '001-a'),
+            ag(4, 'A2', 'encerrado', '002-b'),
+            ag(5, 'A3', 'encerrado', '003-c'),
+            ag(6, 'A4', 'falhou', '004-d'),
+            ag(7, 'A5', 'abrindo', '005-e'),
+            ag(8, 'A6', 'vivo', '004-d'), // 004-d redelegada: o A4 não herda o estado novo
+          ],
+          tasks: [
+            { codigo: '001-a', estado: 'delegada' },
+            { codigo: '002-b', estado: 'done' },
+            { codigo: '003-c', estado: 'sem_entrega' },
+            { codigo: '004-d', estado: 'done' },
+            { codigo: '005-e', estado: 'delegada' },
+          ],
+        },
+      ],
+    },
+    2,
+  );
+  assert.deepEqual([e.projeto, e.caminho], ['proj', 'C:\\proj']);
+  assert.deepEqual(
+    e.missoes.map(m => [m.codigo, m.nome, m.atual, m.aberta]),
+    [
+      ['M1', 'velha', false, false],
+      ['M2', 'nova', true, true],
+    ],
+  );
+  assert.deepEqual(
+    e.missoes[1].agentes.map(a => [a.codigo, a.situacao]),
+    [
+      ['O1', 'trabalhando'],
+      ['A1', 'trabalhando'],
+      ['A2', 'entregou'],
+      ['A3', 'falhou'],
+      ['A4', 'falhou'],
+      ['A5', 'abrindo'],
+      ['A6', 'entregou'],
+    ],
+  );
+  assert.deepEqual(e.missoes[0].agentes[0], {
+    id: 'abcd-1',
+    pai: null,
+    codigo: 'O1',
+    papel: 'orquestrador',
+    situacao: 'encerrado',
+    fechado: false,
+    task: null,
+    modelo: 'opus',
+    effort: 'high',
+    anterior: false,
+    reaberto: false,
+    precisa: false,
+    pergunta: '',
+    desde: '',
+    resumo: '',
+    prova: null,
+  });
+  // árvore sem frentes nem perguntas (servidor antigo): listas vazias
+  assert.deepEqual([e.missoes[0].frentes, e.missoes[0].perguntas], [[], []]);
+  const a1 = e.missoes[1].agentes[1];
+  assert.deepEqual([a1.id, a1.pai, a1.task, a1.modelo, a1.effort], ['abcd-3', 'abcd-1', '001-a', '', '']);
+});
+
+test('situação do ajudante pelo estado da task, com o processo vivo e encerrado', () => {
+  const casos = [
+    ['done', 'entregou'],
+    ['blocked', 'travou'],
+    ['failed', 'falhou'],
+    ['sem_entrega', 'falhou'],
+  ];
+  for (const [estado, situacao] of casos)
+    for (const processo of ['vivo', 'encerrado'] as const) {
+      const missao = {
+        codigo: 'M1',
+        nome: 'm',
+        agentes: [ag(2, 'A1', processo, 't')],
+        tasks: [{ codigo: 't', estado }],
+      };
+      const e = estadoTela({ ws: 'ab', nome: 'p', caminho: 'c', missoes: [missao] }, 1);
+      assert.equal(e.missoes[0].agentes[0].situacao, situacao, `${estado}, ${processo}`);
+    }
+});
+
+const h = (m: number) => `2026-12-22T12:${String(m).padStart(2, '0')}:00-03:00`;
+type Task = Arvore['missoes'][number]['tasks'][number];
+const dono = (agentes: Ag[], tasks: Task[] = []) =>
+  estadoTela(
+    { ws: 'ab', nome: 'p', caminho: 'c', missoes: [{ codigo: 'M1', nome: 'm', agentes, tasks }] },
+    1,
+  ).missoes[0].agentes.map(a => [a.precisa, a.pergunta, a.desde, a.resumo]);
+// ajudante da task t, criado às 12:01 e de pé desde 12:02
+const aj = (estado: Ag['estado'], mais: Partial<Ag> = {}, id = 2): Ag => ({
+  ...ag(id, 'A1', estado, 't'),
+  criado_em: h(1),
+  aberto_em: h(2),
+  ...mais,
+});
+const entregue = (estado: string): Task => ({ codigo: 't', estado, resumo: 'r?', entregue_em: h(5) });
+const espera = { esperando: true, pergunta: 'qual?', esperando_desde: h(3) };
+
+test('quem espera o dono: diálogo, blocked e blocked reaberto', () => {
+  const delegada = [{ codigo: 't', estado: 'delegada' }];
+  assert.deepEqual(dono([aj('vivo', espera)], delegada), [[true, 'qual?', h(3), '']]);
+  assert.deepEqual(dono([{ ...ag(1, 'O1', 'vivo'), ...espera }]), [[true, 'qual?', h(3), '']]);
+  assert.deepEqual(dono([aj('vivo')], delegada), [[false, '', h(2), '']]);
+  assert.deepEqual(dono([aj('vivo', { aberto_em: undefined })], delegada), [[false, '', h(1), '']]);
+  for (const p of ['vivo', 'encerrado'] as const)
+    assert.deepEqual(dono([aj(p)], [entregue('blocked')]), [[true, 'r?', h(5), 'r?']]);
+
+  const reaberto = { reaberto: true, aberto_em: h(9) };
+  assert.deepEqual(dono([aj('vivo', reaberto)], [entregue('blocked')]), [[false, '', h(5), 'r?']]);
+  assert.deepEqual(dono([aj('abrindo', { aberto_em: undefined })], [entregue('blocked')]), [[false, '', h(5), 'r?']]);
+  assert.deepEqual(dono([aj('vivo', { ...reaberto, ...espera })], [entregue('blocked')]), [
+    [true, 'qual?', h(3), 'r?'],
+  ]);
+  // reaberto que entregou blocked de novo volta a precisar
+  const denovo = { ...entregue('blocked'), entregue_em: h(10) };
+  assert.deepEqual(dono([aj('vivo', reaberto)], [denovo]), [[true, 'r?', h(10), 'r?']]);
+});
+
+test('desde e resumo de done, failed, sem_entrega, encerrado e substituído', () => {
+  for (const estado of ['done', 'failed'])
+    assert.deepEqual(dono([aj('vivo')], [entregue(estado)]), [[false, '', h(5), 'r?']]);
+  const fim = { fim_em: h(7) };
+  assert.deepEqual(dono([aj('encerrado', fim)], [{ codigo: 't', estado: 'sem_entrega' }]), [[false, '', h(7), '']]);
+  assert.deepEqual(dono([aj('encerrado', fim)], [{ codigo: 't', estado: 'delegada' }]), [[false, '', h(7), '']]);
+
+  // o substituto (criado depois da entrega) e o substituído não ficam com a pergunta nem o resumo
+  const novo = aj('vivo', { criado_em: h(6), aberto_em: h(6) }, 3);
+  assert.deepEqual(dono([aj('encerrado', fim), novo], [entregue('delegada')]), [
+    [false, '', h(7), ''],
+    [false, '', h(6), ''],
+  ]);
+});
+
+test('servidor sem os campos novos e texto longo cortado sem partir caractere', () => {
+  assert.deepEqual(dono([ag(2, 'A1', 'vivo', 't')], [{ codigo: 't', estado: 'blocked' }]), [[true, '', '', '']]);
+  assert.deepEqual(dono([ag(1, 'O1', 'vivo')]), [[false, '', '', '']]);
+
+  const longo = 'é😀'.repeat(2000);
+  const [[, pergunta, , resumo]] = dono([aj('vivo')], [{ ...entregue('blocked'), resumo: longo }]);
+  assert.equal(pergunta, `${'é😀'.repeat(249)}é…`);
+  assert.equal(resumo, `${'é😀'.repeat(999)}é…`);
+});
+
+test('frentes, etapas, perguntas e prova vêm da árvore; etapa estranha e agente ausente não passam', () => {
+  const prova = { passaram: 4, falharam: 0, ressalva: true };
+  const etapa = { codigo: 'F3.2', nome: 'Ver .md', situacao: 'andando' };
+  const e = estadoTela(
+    {
+      ws: 'ab',
+      nome: 'p',
+      caminho: 'c',
+      missoes: [
+        {
+          codigo: 'M1',
+          nome: 'm',
+          agentes: [ag(2, 'A1', 'encerrado', 't'), ag(12, 'A2', 'vivo', 't')],
+          tasks: [{ codigo: 't', estado: 'done', prova }],
+          frentes: [
+            {
+              codigo: 'F3',
+              nome: 'Arquivos',
+              parada: false,
+              etapas: [
+                { ...etapa, agente: 12 },
+                { ...etapa, situacao: 'inventada', agente: 99 },
+                { ...etapa, situacao: 'esperando você', nome: 'x'.repeat(600) },
+              ],
+            },
+            { codigo: 'F4', nome: 'vazia', parada: true, etapas: null },
+          ],
+          perguntas: [
+            { codigo: 'P7', texto: 'qual?', vence_em: h(30), por: '' },
+            { codigo: 'P8', texto: 'x'.repeat(600), por: 'dono' },
+          ],
+        },
+      ],
+    },
+    1,
+  ).missoes[0];
+  assert.deepEqual(e.frentes, [
+    {
+      codigo: 'F3',
+      nome: 'Arquivos',
+      parada: false,
+      etapas: [
+        { ...etapa, agente: 'ab-12' },
+        { ...etapa, situacao: 'a fazer', agente: null },
+        { ...etapa, situacao: 'esperando você', nome: `${'x'.repeat(499)}…`, agente: null },
+      ],
+    },
+    { codigo: 'F4', nome: 'vazia', parada: true, etapas: [] },
+  ]);
+  assert.deepEqual(e.perguntas, [
+    { codigo: 'P7', texto: 'qual?', vence: h(30), por: '' },
+    { codigo: 'P8', texto: `${'x'.repeat(499)}…`, vence: '', por: 'dono' },
+  ]);
+  assert.deepEqual(
+    e.agentes.map(a => a.prova),
+    [null, prova],
+  );
+});
+
+test('fechado: só com c-close pedido e o processo acabado', () => {
+  const agentes: Ag[] = [
+    { ...ag(2, 'A1', 'encerrado', '001-a'), fechamento_pedido: true }, // fechado com a task done
+    ag(3, 'A2', 'encerrado', '002-b'), // caiu sozinho
+    { ...ag(4, 'A3', 'vivo', '003-c'), fechamento_pedido: true }, // ainda vivo
+    { ...ag(5, 'A4', 'falhou', '004-d'), fechamento_pedido: true }, // fechado antes de abrir
+  ];
+  const tasks = [{ codigo: '001-a', estado: 'done' }];
+  const e = estadoTela(
+    { ws: 'ab', nome: 'p', caminho: 'c', missoes: [{ codigo: 'M1', nome: 'm', agentes, tasks }] },
+    1,
+  );
+  assert.deepEqual(
+    e.missoes[0].agentes.map(a => a.fechado),
+    [true, false, false, true],
+  );
+});
+
+test('evento do SSE manda o estado novo; estado igual não é reenviado; reconectar busca de novo', async () => {
+  const m = await montar(() => 200);
+  const pausa = () => new Promise(r => setTimeout(r, 150));
+  try {
+    await m.s.conectar();
+    await m.s.orquestrador(m.pasta, '', false);
+    await esperar(() => m.estados.length === 1);
+    assert.deepEqual(m.estados[0], { projeto: 'proj', caminho: m.pasta, missoes: [] });
+
+    m.arvore.missoes.push({ codigo: 'M1', nome: 'um', agentes: [ag(1, 'O1', 'vivo')], tasks: [] });
+    for (let i = 0; i < 5; i++) m.evento({ tipo: 'vivo', ws: 'ab-cd', agente: 1 });
+    await esperar(() => m.estados.length === 2);
+    assert.equal(m.estados[1].missoes[0].atual, true);
+    await pausa();
+    assert.equal(m.buscas(), 2); // a rajada virou uma busca
+
+    m.evento({ tipo: 'sessao', ws: 'ab-cd', agente: 1 });
+    await esperar(() => m.buscas() === 3);
+    m.evento({ tipo: 'vivo', ws: 'outro', agente: 1 });
+    await pausa();
+    assert.deepEqual([m.buscas(), m.estados.length], [3, 2]);
+
+    m.arvore.missoes[0].frentes = [{ codigo: 'F1', nome: 'f', parada: false, etapas: [] }];
+    m.evento({ tipo: 'sessao', ws: 'ab-cd', agente: 1 });
+    await esperar(() => m.estados.length === 3);
+    m.evento({ tipo: 'sessao', ws: 'ab-cd', agente: 1 }); // mesma árvore com frentes: não reenvia
+    await esperar(() => m.buscas() === 5);
+    await pausa();
+    assert.equal(m.estados.length, 3);
+
+    m.arvore.missoes[0].nome = 'renomeada';
+    m.cairSse();
+    await esperar(() => m.estados.length === 4);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('ajudantes do orquestrador anterior aparecem sob o atual', () => {
+  const agentes: Ag[] = [
+    { ...ag(1, 'O1', 'encerrado'), anterior: true },
+    ag(2, 'O2', 'vivo'),
+    { ...ag(3, 'A1', 'vivo', '001-a'), reaberto: true }, // pai: 1, o O1
+  ];
+  const missoes = [{ codigo: 'M1', nome: 'm', agentes, tasks: [] }];
+  const e = estadoTela({ ws: 'ab', nome: 'p', caminho: 'c', missoes }, 1);
+  assert.deepEqual(
+    e.missoes[0].agentes.map(a => [a.codigo, a.pai, a.anterior, a.reaberto]),
+    [
+      ['O1', null, true, false],
+      ['O2', null, false, false],
+      ['A1', 'ab-2', false, true],
+    ],
+  );
+});
+
+test('duas missões abertas ao mesmo tempo, criar missão e recusas viram mensagem para a tela', async () => {
+  const m = await montar(() => 200);
+  try {
+    await m.s.conectar();
+    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.abrirMissao('M2');
+    await m.s.criarMissao('Tela nova', 'o objetivo');
+    await esperar(() => m.olas().length === 2);
+    assert.deepEqual(m.abas, ['orq', 'orq2']); // a M2 já aberta não duplica
+    assert.deepEqual(m.missoes, [1, 2]);
+    assert.ok(m.pids.every(vivo));
+    assert.deepEqual(m.pedidos.filter(p => p.rota === '/api/orquestrador').at(-1)!.corpo, {
+      projeto: m.pasta,
+      missao: 'Tela nova',
+      objetivo: 'o objetivo',
+      terminal: 'app',
+    });
+
+    await m.s.reabrir('abcd-9');
+    await m.s.reabrir('outro-3');
+    await m.s.reabrir('abcd-3');
+    await m.s.fechar('abcd-9');
+    await m.s.fechar('outro-3');
+    await m.s.fechar('abcd-3');
+    const recusas = ['recusado', 'agente desconhecido: outro-3'];
+    assert.deepEqual(m.erros, [...recusas, ...recusas]);
+    assert.deepEqual(
+      m.pedidos.filter(p => p.rota === '/api/ajudante/fechar').map(p => p.corpo),
+      [
+        { ws: 'ab-cd', agente: 9 },
+        { ws: 'ab-cd', agente: 3 },
+      ],
+    );
+    assert.deepEqual(
+      m.pedidos.filter(p => p.rota === '/api/ajudante/reabrir').map(p => p.corpo),
+      [
+        { ws: 'ab-cd', agente: 9 },
+        { ws: 'ab-cd', agente: 3 },
+      ],
+    );
+  } finally {
+    await m.fim();
+  }
+});
+
+test('id encerrado abre de novo; com o pty antigo saindo, espera e não recebe a saída dele', async () => {
+  const m = await montar(() => 200);
+  const id = 'abcd-2';
+  const abrir = (vez: number) =>
+    m.evento({ tipo: 'abrir', ws: 'ab-cd', agente: 2, missao: 2, sessao_nome: 'aj', comando: m.comando(2, vez) });
+  try {
+    await m.s.conectar();
+    await m.s.orquestrador(m.pasta, '', false);
+    abrir(1);
+    await esperar(() => !!m.saida[id]?.includes('vez=1;'));
+
+    // o servidor deu por encerrado, o pty ainda não saiu; o "abrir" repetido não duplica
+    m.evento({ tipo: 'encerrado', ws: 'ab-cd', agente: 2 });
+    abrir(2);
+    abrir(2);
+    await esperar(() => !!m.saida[id]?.includes('vez=2;'));
+    assert.deepEqual(
+      m.ordem.filter(o => o.endsWith(id)),
+      [`aba ${id}`, `saiu ${id}`, `aba ${id}`],
+    );
+    assert.ok(!m.saida[id].includes('vez=1;'), m.saida[id]);
+    assert.equal(m.pids.length, 3);
+    await esperar(() => !vivo(m.pids[1]), 2000);
+    assert.ok(vivo(m.pids[2]));
+    assert.equal(m.missoes.at(-1), 2);
+
+    // já saiu: abre direto
+    m.ptys.fechar(id);
+    await esperar(() => m.saiu.length === 2);
+    abrir(3);
+    await esperar(() => !!m.saida[id]?.includes('vez=3;'));
+  } finally {
+    await m.fim();
+  }
+});
+
+test('árvore atrasada não fecha o agente vivo, e o "fechado" velho sai antes da aba reaberta', async () => {
+  const m = await montar(() => 200);
+  const id = 'abcd-2';
+  const fechado = () => m.estados.at(-1)?.missoes[0]?.agentes[0].fechado;
+  const abrir = () => m.evento({ tipo: 'abrir', ws: 'ab-cd', agente: 2, sessao_nome: 'aj', comando: m.comando(2) });
+  try {
+    await m.s.conectar();
+    await m.s.orquestrador(m.pasta, '', false);
+    abrir();
+    await esperar(() => m.olas().length === 2);
+    // a árvore é a de antes da reabertura: c-close pedido e encerrado
+    const velho: Ag = { ...ag(2, 'A1', 'encerrado', '001-a'), fechamento_pedido: true };
+    m.arvore.missoes.push({ codigo: 'M1', nome: 'um', agentes: [velho], tasks: [] });
+    m.evento({ tipo: 'sessao', ws: 'ab-cd', agente: 2 });
+    await esperar(() => fechado() === false);
+
+    m.ptys.fechar(id); // o pty saiu: agora o painel pode sair
+    await esperar(() => fechado() === true);
+
+    const antes = m.estados.length;
+    abrir();
+    await esperar(() => m.olas().length === 3);
+    assert.equal(m.estados[antes].missoes[0].agentes[0].fechado, false);
+    m.evento({ tipo: 'sessao', ws: 'ab-cd', agente: 2 });
+    await new Promise(r => setTimeout(r, 150));
+    assert.equal(fechado(), false);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('o olá da abertura velha, recusado depois, não mata o processo reaberto', async () => {
+  let recusar = () => {};
+  let n = 0;
+  const m = await montar(agente =>
+    agente === 2 && n++ === 0 ? new Promise<number>(r => (recusar = () => r(410))) : 200,
+  );
+  const abrir = () => m.evento({ tipo: 'abrir', ws: 'ab-cd', agente: 2, sessao_nome: 'aj', comando: m.comando(2) });
+  try {
+    await m.s.conectar();
+    await m.s.orquestrador(m.pasta, '', false);
+    abrir();
+    await esperar(() => m.olas().length === 2);
+    m.evento({ tipo: 'encerrado', ws: 'ab-cd', agente: 2 });
+    abrir();
+    await esperar(() => m.olas().length === 3);
+    recusar();
+    await new Promise(r => setTimeout(r, 200));
+    assert.ok(vivo(m.pids[2]));
+    assert.deepEqual(m.avisos, []);
+  } finally {
+    await m.fim();
+  }
+});
+
+// pedidos a /api/orquestrador: o do_zero de cada um
+const doZero = (m: Awaited<ReturnType<typeof montar>>) =>
+  m.pedidos.filter(p => p.rota === '/api/orquestrador').map(p => p.corpo.do_zero);
+
+test('conversa perdida, na partida e no clique: só começa do zero com o sim do dono', async () => {
+  for (const confirma of [true, false]) {
+    const m = await montar(() => 200, { recusa: PERDIDA, confirma });
+    try {
+      await m.s.conectar();
+      assert.equal(await m.s.orquestrador(m.pasta, '', false), confirma);
+      await m.s.abrirMissao('M2');
+      assert.deepEqual(m.perguntas, ['O1', 'O1']);
+      assert.deepEqual(doZero(m), confirma ? [undefined, true, undefined, true] : [undefined, undefined]);
+      assert.deepEqual(m.erros, confirma ? [] : Array(2).fill('O orquestrador O1 continua fechado.'));
+      if (confirma) await esperar(() => m.olas().length === 2);
+      else {
+        // cancelado na partida: a lateral vem pela pasta
+        assert.equal(await m.s.mostrarProjeto(), true);
+        assert.equal(m.estados.at(-1)!.projeto, 'proj');
+        assert.deepEqual(m.abas, []);
+      }
+    } finally {
+      await m.fim();
+    }
+  }
+});
+
+test('outro 409 não oferece começar do zero', async () => {
+  const m = await montar(() => 200, { recusa: 'a M1 já tem O1 vivo', confirma: true });
+  try {
+    await m.s.conectar();
+    await assert.rejects(m.s.orquestrador(m.pasta, '', false), /já tem O1 vivo/);
+    await m.s.abrirMissao('M1');
+    assert.deepEqual([m.perguntas, m.erros, doZero(m)], [[], ['a M1 já tem O1 vivo'], [undefined, undefined]]);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('blocked fechado por c-close não precisa do dono; aberto ou caído sozinho precisa', () => {
+  const t = [entregue('blocked')];
+  for (const p of ['encerrado', 'falhou'] as const)
+    assert.deepEqual(dono([aj(p, { fechamento_pedido: true })], t), [[false, '', h(5), 'r?']]);
+  // fechamento pedido e processo ainda de pé, ou sem pedido nenhum
+  assert.deepEqual(dono([aj('vivo', { fechamento_pedido: true })], t), [[true, 'r?', h(5), 'r?']]);
+  assert.deepEqual(dono([aj('encerrado')], t), [[true, 'r?', h(5), 'r?']]);
+});
+
+test('configurações: ida e volta em ordem, e a recusa vira mensagem para a tela', async () => {
+  const m = await montar(() => 200);
+  try {
+    await Promise.all([
+      m.s.lerConfig(),
+      m.s.mudarConfig({ bypass_orquestrador: false }),
+      m.s.mudarConfig({ bypass_orquestrador: true }),
+      m.s.mudarConfig({ bypass_orquestrador: false }),
+    ]);
+    await m.s.lerConfig();
+    assert.deepEqual(
+      m.configs.map(c => c?.bypass_orquestrador),
+      [true, false, true, false, false],
+    );
+    await m.s.mudarConfig({ outro: 1 } as object);
+    assert.deepEqual([m.erros, m.configs.length], [['campo desconhecido: outro'], 5]);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('servidor antigo sem /api/config: a tela recebe null, sem erro', async () => {
+  const m = await montar(() => 200, { semConfig: true });
+  try {
+    await m.s.lerConfig();
+    await m.s.mudarConfig({ bypass_orquestrador: false });
+    assert.deepEqual([m.configs, m.erros], [[null, null], []]);
+  } finally {
+    await m.fim();
+  }
+});
+
+const passar = (ms: number) => new Promise(r => setTimeout(r, ms));
+const abrirAj = (m: Awaited<ReturnType<typeof montar>>, vez = 1) =>
+  m.evento({ tipo: 'abrir', ws: 'ab-cd', agente: 2, sessao_nome: 'aj', comando: m.comando(2, vez) });
+
+test('tela que nunca responde: abre pela reserva em 80x24 e manda o olá', async () => {
+  const m = await montar(() => 200, { tela: () => {}, reservaMs: 40 });
+  try {
+    await m.s.conectar();
+    await m.s.orquestrador(m.pasta, '', false);
+    abrirAj(m);
+    await esperar(() => m.olas().length === 2);
+    assert.deepEqual(m.tamanhos, ['80x24', '80x24']);
+    assert.ok(m.pids.every(vivo));
+  } finally {
+    await m.fim();
+  }
+});
+
+test('tela que responde a tempo: a reserva não faz nada', async () => {
+  const m = await montar(() => 200, { reservaMs: 40 });
+  try {
+    await m.s.conectar();
+    await m.s.orquestrador(m.pasta, '', false);
+    await esperar(() => m.olas().length === 1);
+    await passar(150);
+    assert.deepEqual([m.tamanhos, m.olas().length, m.avisos], [['200x30'], 1, []]);
+  } finally {
+    await m.fim();
+  }
+});
+
+// o 'pty-abrir' como em main/index.ts: sessão viva só é redimensionada
+test('resposta atrasada ou junto com a reserva: um processo só, redimensionado', async () => {
+  for (const atraso of [0, 40, 200]) {
+    const t = new Tela(
+      () => {},
+      async () => {},
+    );
+    const tamanhos: number[][] = [];
+    const m: Awaited<ReturnType<typeof montar>> = await montar(() => 200, {
+      reservaMs: 40,
+      tela: id => {
+        t.enviar('aba-abrir', id, 'orq', 1);
+        setTimeout(() => {
+          if (!t.abrir(id, m.ptys.vivos().includes(id))) return void m.s.abrirPty(id, 120, 40);
+          tamanhos.push([120, 40]);
+          m.ptys.redimensionar(id, 120, 40);
+        }, atraso);
+      },
+    });
+    try {
+      await m.s.conectar();
+      await m.s.orquestrador(m.pasta, '', false);
+      await esperar(() => m.olas().length === 1);
+      await passar(250);
+      assert.equal(m.pids.length, 1, `atraso ${atraso}`);
+      assert.equal(m.olas().length, 1);
+      if (atraso === 200) assert.deepEqual([m.tamanhos, tamanhos], [['80x24'], [[120, 40]]]);
+    } finally {
+      await m.fim();
+    }
+  }
+});
+
+test('reserva correndo: "abrir" repetido vale o mais novo; aba cancelada não abre; reaberta abre uma vez', async () => {
+  const m = await montar(() => 200, { tela: () => {}, reservaMs: 100 });
+  const id = 'abcd-2';
+  try {
+    await m.s.conectar();
+    abrirAj(m, 1);
+    abrirAj(m, 2);
+    await esperar(() => !!m.saida[id]?.includes('vez=2;'));
+    assert.equal(m.pids.length, 1);
+
+    m.evento({ tipo: 'encerrado', ws: 'ab-cd', agente: 2 });
+    m.ptys.fechar(id);
+    await esperar(() => m.saiu.length === 1);
+    abrirAj(m, 3);
+    m.evento({ tipo: 'falhou', ws: 'ab-cd', agente: 2 }); // fechado antes de abrir
+    await passar(250);
+    assert.equal(m.pids.length, 1);
+
+    abrirAj(m, 4);
+    await passar(40);
+    m.evento({ tipo: 'encerrado', ws: 'ab-cd', agente: 2 });
+    abrirAj(m, 5);
+    await esperar(() => !!m.saida[id]?.includes('vez=5;'));
+    await passar(150);
+    assert.equal(m.pids.length, 2);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('fechar o app com a reserva correndo não abre nada', async () => {
+  const m = await montar(() => 200, { tela: () => {}, reservaMs: 100 });
+  try {
+    await m.s.conectar();
+    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.encerrar();
+    await passar(250);
+    assert.deepEqual([m.pids, m.olas()], [[], []]);
+  } finally {
+    await m.fim();
+  }
+});

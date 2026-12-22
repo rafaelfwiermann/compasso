@@ -1,0 +1,346 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runInThisContext } from 'node:vm';
+
+// agentes.js e avisos.js são scripts comuns: avaliados dentro de uma função, com um window de mentira.
+const fonte = ['agentes', 'avisos'].map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
+const t = runInThisContext(
+  `(function (window) {${fonte}\nreturn { montarLateral, resumoMissao, proximoQuePrecisa, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva }; })`,
+)({}) as {
+  montarLateral: typeof montarLateral;
+  resumoMissao: typeof resumoMissao;
+  proximoQuePrecisa: typeof proximoQuePrecisa;
+  tempo: typeof tempo;
+  nomeAgente: typeof nomeAgente;
+  visual: typeof visual;
+  atualizarAvisos: typeof atualizarAvisos;
+  fechaSemPerguntar: typeof fechaSemPerguntar;
+  montarFrentes: typeof montarFrentes;
+  falta: typeof falta;
+  textoProva: typeof textoProva;
+};
+
+const agente = (codigo: string, extra: Partial<AgenteTela> = {}): AgenteTela => ({
+  id: codigo.toLowerCase(),
+  pai: null,
+  codigo,
+  papel: codigo[0] === 'O' ? 'orquestrador' : 'ajudante',
+  situacao: 'trabalhando',
+  fechado: false,
+  task: codigo[0] === 'O' ? null : `0${codigo.slice(1)}-uma-task`,
+  modelo: 'sonnet',
+  effort: '',
+  anterior: false,
+  reaberto: false,
+  precisa: false,
+  pergunta: '',
+  desde: '',
+  resumo: '',
+  prova: null,
+  ...extra,
+});
+const missao = (codigo: string, ...agentes: AgenteTela[]): MissaoTela => ({
+  codigo,
+  nome: `nome ${codigo}`,
+  atual: false,
+  aberta: true,
+  agentes,
+  frentes: [],
+  perguntas: [],
+});
+const pergunta = (texto = 'qual?', desde = '2026-01-01T10:00:00Z') => ({ precisa: true, pergunta: texto, desde });
+const codigos = (l: AgenteTela[]) => l.map(a => a.codigo);
+const todosVivos = () => true;
+
+test('lateral: orquestrador primeiro, depois por urgência; quem precisa sobe, de qualquer missão', () => {
+  const m1 = missao(
+    'M1',
+    agente('O1'),
+    agente('A1', { situacao: 'entregou' }),
+    agente('A2'),
+    agente('A3', { situacao: 'abrindo' }),
+    agente('A4', { situacao: 'falhou' }),
+    agente('A5', pergunta()),
+    agente('A6'),
+  );
+  const v = t.montarLateral([m1, missao('M2', agente('O2'), agente('A7', pergunta()))], 'M1', todosVivos);
+  assert.deepEqual(codigos(v.agentes), ['O1', 'A4', 'A2', 'A6', 'A3', 'A1']);
+  assert.deepEqual(
+    v.precisam.map(p => [p.a.codigo, p.missao, p.em]),
+    [
+      ['A5', 'M1', ''],
+      ['A7', 'M2', 'nome M2'],
+    ],
+  );
+});
+
+test('lateral: 35 encerrados e o orquestrador anterior ficam no grupo, o mais novo primeiro', () => {
+  const velhos = Array.from({ length: 35 }, (_, i) => agente(`A${i + 1}`, { situacao: 'entregou', fechado: true }));
+  const m = missao(
+    'M1',
+    agente('O1', { situacao: 'encerrado', anterior: true }),
+    ...velhos,
+    agente('O2'),
+    agente('A36', { situacao: 'entregou' }), // entregou e segue de pé
+    agente('A37', { situacao: 'entregou' }), // entregou e o processo acabou
+    agente('A38', { situacao: 'falhou' }), // pede atenção mesmo sem processo
+    agente('A39', { situacao: 'falhou', fechado: true }),
+    agente('A40', { situacao: 'encerrado' }),
+  );
+  const v = t.montarLateral([m], 'M1', id => ['o2', 'a36'].includes(id));
+  assert.deepEqual(codigos(v.agentes), ['O2', 'A38', 'A36']);
+  assert.equal(v.encerrados.length, 39);
+  assert.deepEqual(codigos(v.encerrados).slice(0, 4), ['A40', 'A39', 'A37', 'A35']);
+  assert.equal(v.encerrados.at(-1)!.codigo, 'O1');
+  assert.equal(v.missoes[0].abertos, 3);
+});
+
+test('lateral: missão fechada mostra o orquestrador para continuar, e não o conta como aberto', () => {
+  const m = missao('M1', agente('O1', { situacao: 'encerrado' }), agente('A1', { situacao: 'encerrado' }));
+  const v = t.montarLateral([m], 'M1', () => false);
+  assert.deepEqual([codigos(v.agentes), codigos(v.encerrados), v.missoes[0].abertos], [['O1'], ['A1'], 0]);
+  assert.deepEqual(t.montarLateral([m], 'M9', () => false).agentes, []);
+});
+
+test('missão: contagem e selo', () => {
+  const resumo = (...a: AgenteTela[]) => {
+    const { abertos, selo, frase } = t.resumoMissao(missao('M1', ...a), todosVivos);
+    return [abertos, selo, frase];
+  };
+  const falhou = agente('A1', { situacao: 'falhou' });
+  assert.deepEqual(resumo(agente('O1')), [1, '', '1 agente aberto']);
+  assert.deepEqual(resumo(agente('O1'), falhou), [2, 'falhou', '2 agentes abertos, 1 falhou']);
+  assert.deepEqual(resumo(agente('O1', pergunta()), agente('A2', pergunta()), falhou), [
+    3,
+    'precisa',
+    '3 agentes abertos, 2 precisam de você, 1 falhou',
+  ]);
+  assert.deepEqual(resumo(agente('O1'), agente('A1', { situacao: 'falhou', fechado: true }))[1], '');
+});
+
+test('travou só pede atenção com precisa: reaberto conversando é trabalho, dispensado é encerrado', () => {
+  assert.equal(t.visual(agente('A1', { situacao: 'travou', precisa: true })), 'precisa');
+  assert.equal(t.visual(agente('A1', { situacao: 'travou', reaberto: true })), 'trabalhando');
+  assert.equal(t.visual(agente('A1', { situacao: 'travou', fechado: true })), 'encerrado');
+  assert.equal(t.visual(agente('O1', { precisa: true })), 'precisa'); // diálogo na tela, ainda 'trabalhando'
+});
+
+test('próximo que precisa do dono: o seguinte ao ativo, em outra missão, e de volta ao começo', () => {
+  const missoes = [
+    missao('M1', agente('O1'), agente('A1', pergunta()), agente('A2', pergunta())),
+    missao('M2', agente('O2'), agente('A3', pergunta())),
+  ];
+  const seguinte = (ativo: string) => {
+    const p = t.proximoQuePrecisa(missoes, ativo)!;
+    return [p.a.codigo, p.missao.codigo, p.total];
+  };
+  assert.deepEqual(seguinte('o1'), ['A1', 'M1', 3]);
+  assert.deepEqual(seguinte('a1'), ['A2', 'M1', 3]);
+  assert.deepEqual(seguinte('a2'), ['A3', 'M2', 3]);
+  assert.deepEqual(seguinte('a3'), ['A1', 'M1', 3]);
+  assert.equal(t.proximoQuePrecisa([missao('M1', agente('O1'))], 'o1'), null);
+});
+
+test('tempo e nome', () => {
+  const agora = Date.parse('2026-01-10T12:00:00Z');
+  const ha = (min: number) => t.tempo(new Date(agora - min * 60000).toISOString(), agora);
+  assert.deepEqual([-5, 0, 1, 59, 60, 1439, 1440, 4400].map(ha), [
+    ...['agora', 'agora', '1 min', '59 min'],
+    ...['1 h', '23 h', '1 d', '3 d'],
+  ]);
+  assert.equal(t.tempo('', agora), '');
+  assert.equal(t.tempo('2026-01-10T08:56:00-03:00', agora), '4 min'); // o servidor manda com fuso
+  assert.equal(t.nomeAgente(agente('A1', { task: '039-aplicar-app-layout' })), 'aplicar app layout');
+  assert.equal(t.nomeAgente(agente('O1')), 'orquestrador');
+});
+
+test('avisos: ao abrir o app só a pergunta pendente entra, como lida', () => {
+  const m = missao(
+    'M1',
+    agente('A1', { situacao: 'entregou', desde: '2026-01-01T09:00:00Z' }),
+    agente('A2', { situacao: 'falhou' }),
+    agente('A3', pergunta()),
+  );
+  const r = t.atualizarAvisos(null, [m]);
+  assert.deepEqual(
+    r.lista.map(v => [v.codigo, v.lido, v.pendente]),
+    [['A3', true, true]],
+  );
+  assert.deepEqual(t.atualizarAvisos(r, [m]), r); // estado repetido não muda nada
+});
+
+test('avisos: o que acontece depois chega como não lido, uma vez só', () => {
+  const o1 = agente('O1');
+  let r = t.atualizarAvisos(null, [missao('M1', o1, agente('A1'), agente('A2'), agente('A3'))]);
+  assert.deepEqual(r.lista, []);
+  const a1 = agente('A1', { situacao: 'entregou', resumo: 'feito', desde: '2026-01-01T10:05:00Z' });
+  const a2 = agente('A2', { situacao: 'falhou', desde: '2026-01-01T10:06:00Z' });
+  const a3 = agente('A3', pergunta('apago?'));
+  r = t.atualizarAvisos(r, [missao('M1', o1, a1, a2, a3)]);
+  // a pergunta pendente na frente, depois o mais novo
+  assert.deepEqual(
+    r.lista.map(v => [v.codigo, v.tipo, v.texto, v.lido]),
+    [
+      ['A3', 'precisa', 'apago?', false],
+      ['A2', 'falhou', '', false],
+      ['A1', 'entregou', 'feito', false],
+    ],
+  );
+  // lido continua lido; respondida sai da frente e conta como lida; fechar o ajudante não repete o aviso
+  r.lista.find(v => v.codigo === 'A1')!.lido = true;
+  r = t.atualizarAvisos(r, [missao('M1', o1, { ...a1, fechado: true }, a2, agente('A3'))]);
+  assert.deepEqual(
+    r.lista.map(v => [v.codigo, v.lido, v.pendente]),
+    [
+      ['A2', false, false],
+      ['A1', true, false],
+      ['A3', true, false],
+    ],
+  );
+  // reaberto que entrega de novo é outro aviso
+  r = t.atualizarAvisos(r, [missao('M1', o1, { ...a1, desde: '2026-01-01T11:00:00Z' }, a2)]);
+  assert.deepEqual(r.lista.map(v => [v.codigo, v.lido]).slice(0, 2), [
+    ['A1', false],
+    ['A2', false],
+  ]);
+});
+
+test('o × fecha direto quem acabou e pergunta a quem pode estar trabalhando', () => {
+  const direto = (extra: Partial<AgenteTela>, vivo = true) => t.fechaSemPerguntar(agente('A1', extra), vivo);
+  const situacoes = ['abrindo', 'trabalhando', 'entregou', 'travou', 'falhou', 'encerrado'] as const;
+  assert.deepEqual(
+    situacoes.filter(situacao => direto({ situacao })),
+    ['entregou', 'encerrado'],
+  );
+  for (const situacao of situacoes) {
+    assert.ok(direto({ situacao }, false), `${situacao} sem processo`);
+    assert.ok(!direto({ situacao, reaberto: true }), `${situacao} reaberto`);
+    assert.ok(!direto({ situacao, precisa: true }), `${situacao} precisa`);
+  }
+  assert.ok(direto({ situacao: 'travou', fechado: true })); // aparece como encerrado
+});
+
+type Etapa = MissaoTela['frentes'][number]['etapas'][number];
+const frente = (codigo: string, etapas: Etapa['situacao'][], parada = false) => ({
+  codigo,
+  nome: `frente ${codigo}`,
+  parada,
+  etapas: etapas.map((situacao, i) => ({ codigo: `${codigo}.${i + 1}`, nome: 'etapa', situacao, agente: null })),
+});
+
+test('frentes: contagem sem as canceladas, selo, ordem e o que fica guardado', () => {
+  const v = t.montarFrentes([
+    frente('F1', ['feita', 'andando', 'cancelada', 'a fazer']),
+    frente('F2', ['feita', 'feita', 'cancelada']), // concluída
+    frente('F3', ['travou', 'a fazer']),
+    frente('F4', ['a fazer'], true), // parada
+    frente('F5', ['travou', 'esperando você']),
+    frente('F6', []), // sem etapas: ainda não começou
+    frente('F7', ['cancelada']),
+    frente('F8', ['esperando você'], true), // parada, mas pede o dono: não se esconde
+  ]);
+  assert.deepEqual(
+    v.abertas.map(f => [f.codigo, f.feitas, f.total, f.selo]),
+    [
+      ['F5', 0, 2, 'precisa'],
+      ['F8', 0, 1, 'precisa'],
+      ['F3', 0, 2, 'falhou'],
+      ['F1', 1, 3, ''],
+      ['F6', 0, 0, ''],
+    ],
+  );
+  assert.deepEqual(
+    v.guardadas.map(f => f.codigo),
+    ['F2', 'F4', 'F7'],
+  );
+});
+
+test('quanto falta para a pergunta vencer', () => {
+  const agora = Date.parse('2026-01-10T12:00:00Z');
+  const em = (s: number) => t.falta(new Date(agora + s * 1000).toISOString(), agora);
+  assert.deepEqual([-60, 0, 1, 26 * 60, 3600, 2 * 86400].map(em), [
+    ...['vence agora', 'vence agora', 'vence em 1 min', 'vence em 26 min'],
+    ...['vence em 1 h', 'vence em 2 d'],
+  ]);
+  assert.equal(t.falta('', agora), '');
+});
+
+const duvida = (codigo: string, por: '' | 'dono' | 'prazo' = '', vence = '') => ({
+  codigo,
+  texto: `texto ${codigo}`,
+  vence,
+  por,
+});
+const comPerguntas = (m: MissaoTela, ...perguntas: MissaoTela['perguntas']) => ({ ...m, perguntas });
+
+test('perguntas: uma linha do orquestrador, a que vence primeiro, e cada uma conta na barra', () => {
+  const m = comPerguntas(
+    missao('M1', agente('O1'), agente('A1', pergunta())),
+    duvida('P1', 'dono'),
+    duvida('P2', '', '2026-01-01T15:00:00-03:00'),
+    duvida('P3', '', '2026-01-01T17:00:00Z'), // 14:00-03:00, antes da P2
+    duvida('P4'),
+  );
+  const v = t.montarLateral([m], 'M1', todosVivos);
+  assert.deepEqual(
+    v.perguntas.map(p => [p.orq?.codigo, p.quantas, p.vence]),
+    [['O1', '3 perguntas', '2026-01-01T17:00:00Z']],
+  );
+  assert.deepEqual(codigos(v.agentes), ['O1']); // segue na árvore
+
+  const seguinte = (ativo: string) => {
+    const p = t.proximoQuePrecisa([m], ativo)!;
+    return [p.a.codigo, p.a.pergunta, p.total];
+  };
+  assert.deepEqual(seguinte(''), ['O1', '3 perguntas', 4]);
+  assert.deepEqual(seguinte('o1'), ['A1', 'qual?', 4]);
+  assert.deepEqual(seguinte('a1'), ['O1', '3 perguntas', 4]);
+
+  // com diálogo na tela, o orquestrador é uma linha e uma parada da fila só
+  const dialogo = comPerguntas(missao('M1', agente('O1', pergunta('posso?'))), duvida('P1'));
+  const w = t.montarLateral([dialogo], 'M1', todosVivos);
+  assert.deepEqual([w.perguntas.length, w.precisam[0].perguntas?.quantas], [0, '1 pergunta']);
+  assert.deepEqual(
+    [t.proximoQuePrecisa([dialogo], 'o1')!.a.pergunta, t.proximoQuePrecisa([dialogo], '')!.total],
+    ['posso?', 2],
+  );
+  assert.equal(t.proximoQuePrecisa([comPerguntas(missao('M1', agente('O1')), duvida('P1', 'prazo'))], ''), null);
+});
+
+test('avisos: decidido pelo prazo, uma vez só, também depois da recarga', () => {
+  const o1 = agente('O1');
+  const aberta = comPerguntas(missao('M1', o1), duvida('P7'));
+  const vencida = comPerguntas(missao('M1', o1), duvida('P7', 'prazo'));
+  const agora = Date.parse('2026-01-01T12:00:00Z');
+  assert.deepEqual(t.atualizarAvisos(null, [vencida], agora).lista, []); // já era assim ao abrir o app
+  let r = t.atualizarAvisos(t.atualizarAvisos(null, [aberta]), [vencida], agora);
+  assert.deepEqual(
+    r.lista.map(v => [v.tipo, v.pergunta, v.codigo, v.id, v.texto, v.lido]),
+    [['decidido', 'P7', 'O1', 'o1', 'texto P7', false]],
+  );
+  // o registro volta do sessionStorage como JSON
+  r = t.atualizarAvisos(JSON.parse(JSON.stringify(r)), [vencida], agora + 60000);
+  assert.deepEqual([r.lista.length, r.lista[0].desde], [1, '2026-01-01T12:00:00.000Z']);
+  const dono = t.atualizarAvisos(t.atualizarAvisos(null, [aberta]), [
+    comPerguntas(missao('M1', o1), duvida('P7', 'dono')),
+  ]);
+  assert.deepEqual(dono.lista, []);
+});
+
+test('avisos: a prova da entrega, com destaque só no que não passou', () => {
+  const prova = (passaram: number, falharam = 0, ressalva = false) => t.textoProva({ passaram, falharam, ressalva });
+  assert.deepEqual(prova(4), { texto: '4 conferências', classe: '' });
+  assert.deepEqual(prova(1), { texto: '1 conferência', classe: '' });
+  assert.deepEqual(prova(3, 0, true), { texto: 'com ressalva', classe: 'ressalva' });
+  assert.deepEqual(prova(3, 1, true), { texto: 'conferência falhou', classe: 'falhou' });
+  assert.equal(prova(0), null);
+  assert.equal(t.textoProva(null), null);
+
+  const antes = t.atualizarAvisos(null, [missao('M1', agente('A1'))]);
+  const a1 = agente('A1', { situacao: 'entregou', prova: { passaram: 2, falharam: 0, ressalva: false } });
+  let r = t.atualizarAvisos(antes, [missao('M1', a1)]);
+  r = t.atualizarAvisos(r, [missao('M1', { ...a1, prova: null })]); // deixa de vir: o aviso guarda a que tinha
+  assert.equal(r.lista[0].prova?.texto, '2 conferências');
+});

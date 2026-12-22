@@ -1,0 +1,190 @@
+/* A aba e a tela de Configurações (config.ts). Cores só pelas variáveis do tema. */
+#aba-config {
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+  border-right: 1px solid var(--borda);
+}
+
+#aba-config .projeto {
+  align-self: stretch;
+  padding-right: 10px;
+  border-right: 0;
+}
+
+/* a marca de aba atual é a da .projeto, estendida ao botão de fechar */
+#aba-config:has([aria-current]) {
+  background: var(--destaque-fundo);
+  box-shadow: inset 0 -2px var(--destaque);
+}
+
+#aba-config .projeto[aria-current] {
+  background: none;
+  box-shadow: none;
+}
+
+#corpo {
+  position: relative;
+}
+
+/* a barra de rolagem do xterm tem z-index próprio: sem isto ela atravessa as Configurações */
+#paineis {
+  z-index: 0;
+}
+
+/* por cima da lateral e dos painéis, que seguem lá, inertes (config.ts) */
+#config {
+  position: absolute;
+  inset: 0;
+  z-index: 6; /* acima das molduras dos painéis */
+  display: flex;
+  background: var(--fundo);
+}
+
+#alternar-lateral:disabled {
+  background: none;
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* como a lateral de missões */
+#config-menu {
+  flex: none;
+  width: var(--lateral);
+  overflow: hidden auto;
+  border-right: 1px solid var(--borda);
+  user-select: none;
+}
+
+#config-menu h2 {
+  padding: 6px 10px;
+}
+
+#config-menu button {
+  display: block;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--texto-suave);
+}
+
+#config-menu button:hover {
+  background: var(--superficie);
+  color: var(--texto);
+}
+
+#config-menu button[aria-current] {
+  background: var(--superficie-alta);
+  box-shadow: inset 2px 0 var(--destaque);
+  color: var(--texto);
+  font-weight: 700;
+}
+
+.config-corpo {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.config-categoria {
+  max-width: 560px;
+  padding: 20px 32px;
+}
+
+.config-corpo h1 {
+  margin: 0 0 20px;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.config-corpo fieldset + label {
+  display: block;
+}
+
+.config-corpo fieldset {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.config-corpo legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.config-corpo fieldset label {
+  display: grid;
+  grid-template-columns: auto 130px auto;
+  justify-content: start;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+
+.config-corpo input {
+  margin: 0;
+  accent-color: var(--destaque);
+}
+
+.config-corpo select {
+  margin-left: 8px;
+  padding: 3px 6px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  color: var(--texto);
+  font: inherit;
+}
+
+.config-corpo :is(input, select):focus-visible {
+  outline-offset: 2px;
+}
+
+.config-corpo p {
+  margin: 6px 0 0 23px;
+  color: var(--texto-suave);
+}
+
+#bypass-estado {
+  color: var(--texto);
+}
+
+/* cada amostra tem as variáveis da paleta dela (data-cores) */
+.amostra {
+  display: flex;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  overflow: hidden;
+}
+
+.amostra i {
+  width: 18px;
+  height: 18px;
+  background: var(--fundo);
+}
+
+.amostra i:nth-child(2) {
+  background: var(--superficie-alta);
+}
+
+.amostra i:nth-child(3) {
+  background: var(--texto);
+}
+
+.amostra i:nth-child(4) {
+  background: var(--destaque);
+}
+
+.amostra i:nth-child(5) {
+  background: var(--ok);
+}
+
+.amostra i:nth-child(6) {
+  background: var(--aviso);
+}
+
+.amostra i:nth-child(7) {
+  background: var(--erro);
+}

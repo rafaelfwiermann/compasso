@@ -1,0 +1,238 @@
+// Contrato do IPC entre main e renderer. O preload (sandbox) so importa tipos daqui; o main valida tudo que chega.
+
+/** Mensagens renderer -> main (ipcRenderer.send). */
+export interface ParaMain {
+  'pty-abrir': [id: string, cols: number, rows: number];
+  'pty-escrever': [id: string, dados: string];
+  'pty-redimensionar': [id: string, cols: number, rows: number];
+  /** Abre ou reabre o orquestrador da missão (código: M2). */
+  'missao-abrir': [missao: string];
+  /** Nome novo cria a missão; nome que já existe abre a missão. */
+  'missao-criar': [nome: string, objetivo: string];
+  /** Reabre o ajudante encerrado; o id é o do painel. */
+  'agente-reabrir': [id: string];
+  /** Fecha o ajudante; o id é o do painel, que some quando a árvore o marcar fechado. */
+  'agente-fechar': [id: string];
+  /** A resposta vem em 'config'. */
+  'config-ler': [];
+  /** Só os campos que mudaram; a resposta vem em 'config'. */
+  'config-mudar': [mudancas: Partial<Config>];
+  /** Cores da paleta para o fundo da janela e os botões dela (#rrggbb). */
+  'janela-cores': [fundo: string, simbolos: string];
+}
+
+/** Configurações do dono, guardadas pelo servidor (config.json na pasta do usuário do canal). */
+export interface Config {
+  /** Abrir o orquestrador em bypass permissions; vale na próxima abertura. */
+  bypass_orquestrador: boolean;
+  /** Pergunta sem resposta segue com a recomendada depois do prazo. Opcional: o servidor antigo não manda. */
+  pergunta_prazo_ligado?: boolean;
+  /** O prazo em segundos, de 10 a 86400. Opcional como o de cima. */
+  pergunta_prazo_s?: number;
+}
+
+export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado';
+export interface AgenteTela {
+  id: string; // o mesmo id de 'aba-abrir' e 'pty-*'
+  pai: string | null; // id do orquestrador que o abriu; null no orquestrador
+  codigo: string; // O1, A3
+  papel: 'orquestrador' | 'ajudante';
+  situacao: Situacao;
+  fechado: boolean; // c-close pedido e processo acabado: o painel sai do app
+  task: string | null; // código da task, ex.: 001-tema
+  modelo: string; // '' se não informado
+  effort: string;
+  anterior: boolean; // orquestrador substituído: fica na lista e não abre
+  reaberto: boolean;
+  precisa: boolean; // espera o dono: diálogo na tela, ou task blocked dele sem resposta
+  pergunta: string; // a do diálogo ou, blocked, o resumo da entrega; cortada
+  desde: string; // ISO: desde quando está na situação atual (ou esperando); '' se não se sabe
+  resumo: string; // o da última entrega, só no último ajudante da task; cortado
+  prova: ProvaTela | null; // da última entrega; null: não há prova
+}
+/** A prova da entrega, resumida. */
+export interface ProvaTela {
+  passaram: number; // conferências que passaram
+  falharam: number;
+  ressalva: boolean; // ficou algo sem conferir
+}
+export interface EtapaTela {
+  codigo: string; // F3.2
+  nome: string;
+  situacao: 'a fazer' | 'andando' | 'travou' | 'esperando você' | 'conferir' | 'feita' | 'cancelada';
+  agente: string | null; // id do painel de quem está nela
+}
+export interface FrenteTela {
+  codigo: string; // F3
+  nome: string;
+  parada: boolean; // guardada para depois
+  etapas: EtapaTela[];
+}
+export interface PerguntaTela {
+  codigo: string; // P7
+  texto: string;
+  vence: string; // ISO; '': não vence (ou já decidida)
+  por: '' | 'dono' | 'prazo'; // quem decidiu; '': aberta
+}
+export interface MissaoTela {
+  codigo: string;
+  nome: string;
+  atual: boolean; // a última que o app abriu
+  aberta: boolean; // o orquestrador dela está abrindo ou vivo
+  agentes: AgenteTela[];
+  frentes: FrenteTela[]; // vazias com o servidor antigo
+  perguntas: PerguntaTela[];
+}
+export interface EstadoTela {
+  projeto: string;
+  caminho: string;
+  missoes: MissaoTela[];
+}
+
+/** Mensagens main -> renderer (webContents.send). */
+export interface ParaRenderer {
+  /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
+  'aba-abrir': [id: string, titulo: string, missao: number];
+  'pty-dados': [id: string, dados: string];
+  'pty-saiu': [id: string, codigo: number];
+  estado: [estado: EstadoTela];
+  /** Recusa ou falha de um pedido da tela, para mostrar ao dono. */
+  erro: [mensagem: string];
+  /** null: não há servidor com configurações (antigo, ou app sem núcleo). */
+  config: [config: Config | null];
+}
+
+/** API que o preload expoe ao renderer como `window.ponte`. */
+export interface Ponte {
+  abrir(...a: ParaMain['pty-abrir']): void;
+  escrever(...a: ParaMain['pty-escrever']): void;
+  redimensionar(...a: ParaMain['pty-redimensionar']): void;
+  abrirMissao(...a: ParaMain['missao-abrir']): void;
+  criarMissao(...a: ParaMain['missao-criar']): void;
+  reabrir(...a: ParaMain['agente-reabrir']): void;
+  fechar(...a: ParaMain['agente-fechar']): void;
+  lerConfig(): void;
+  mudarConfig(...a: ParaMain['config-mudar']): void;
+  coresJanela(...a: ParaMain['janela-cores']): void;
+  /** Um ouvinte por chamada: a tela assina uma vez. */
+  aoConfig(f: (...a: ParaRenderer['config']) => void): void;
+  aoAbrirAba(f: (...a: ParaRenderer['aba-abrir']) => void): void;
+  aoErro(f: (mensagem: string) => void): void;
+  aoDados(id: string, f: (dados: string) => void): void;
+  aoSair(id: string, f: (codigo: number) => void): void;
+  /** Solta os ouvintes de aoDados e aoSair do id. */
+  soltar(id: string): void;
+  aoEstado(f: (e: EstadoTela) => void): void;
+}
+
+const MAX_DADOS = 8 * 1024 * 1024; // um colar enorme ainda cabe; acima disso e erro do renderer
+
+function id(v: unknown): string {
+  if (typeof v !== 'string' || !/^[a-z0-9-]{1,32}$/i.test(v)) throw new Error(`id de sessao invalido: ${String(v)}`);
+  return v;
+}
+function inteiro(v: unknown, nome: string, min: number, max: number): number {
+  if (!Number.isInteger(v) || (v as number) < min || (v as number) > max)
+    throw new Error(`${nome} invalido: ${String(v)} (esperado inteiro de ${min} a ${max})`);
+  return v as number;
+}
+function dados(v: unknown): string {
+  if (typeof v !== 'string' || v.length > MAX_DADOS) throw new Error('dados para o PTY invalidos (texto de ate 8 MiB)');
+  return v;
+}
+
+function missao(v: unknown): string {
+  if (typeof v !== 'string' || !/^M\d{1,9}$/.test(v))
+    throw new Error(`missao invalida: ${String(v)} (esperado M<numero>)`);
+  return v;
+}
+// o servidor trata nome vazio como "a ultima usada": criar exige um nome
+function nomeMissao(v: unknown): string {
+  const t = typeof v === 'string' ? v.trim() : '';
+  // eslint-disable-next-line no-control-regex
+  if (!t || t.length > 200 || /[\x00-\x1f\x7f]/.test(t))
+    throw new Error('nome de missao invalido (1 a 200 caracteres, uma linha)');
+  return t;
+}
+function objetivo(v: unknown): string {
+  if (typeof v !== 'string' || v.length > 20000) throw new Error('objetivo invalido (texto de ate 20000 caracteres)');
+  return v;
+}
+
+// um validador por campo: configuração nova entra aqui
+const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
+  bypass_orquestrador: v => typeof v === 'boolean',
+  pergunta_prazo_ligado: v => typeof v === 'boolean',
+  pergunta_prazo_s: v => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 86400,
+};
+// o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
+const erroConfig: { [C in keyof Config]?: string } = {
+  pergunta_prazo_s: 'o prazo da pergunta vai de 10 segundos a 24 horas, em segundos inteiros',
+};
+function mudancas(v: unknown): Partial<Config> {
+  if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error('configuracao invalida (esperado um objeto)');
+  for (const [nome, valor] of Object.entries(v))
+    if (!Object.hasOwn(camposConfig, nome) || !camposConfig[nome as keyof Config](valor))
+      throw new Error(
+        `configuracao invalida: ${(Object.hasOwn(erroConfig, nome) && erroConfig[nome as keyof Config]) || `${nome} = ${String(valor)}`}`,
+      );
+  return v as Partial<Config>;
+}
+
+function cor(v: unknown): string {
+  if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) throw new Error(`cor invalida: ${String(v)} (#rrggbb)`);
+  return v;
+}
+
+function qtd(a: unknown[], n: number, canal: string): unknown[] {
+  if (a.length !== n) throw new Error(`${canal}: esperava ${n} argumentos, veio ${a.length}`);
+  return a;
+}
+
+const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
+  'pty-abrir': a => {
+    const [i, c, r] = qtd(a, 3, 'pty-abrir');
+    return [id(i), inteiro(c, 'cols', 1, 1000), inteiro(r, 'rows', 1, 1000)];
+  },
+  'pty-escrever': a => {
+    const [i, d] = qtd(a, 2, 'pty-escrever');
+    return [id(i), dados(d)];
+  },
+  'pty-redimensionar': a => {
+    const [i, c, r] = qtd(a, 3, 'pty-redimensionar');
+    return [id(i), inteiro(c, 'cols', 0, 1000), inteiro(r, 'rows', 0, 1000)]; // 0x0 = painel oculto; o Ptys ignora
+  },
+  'missao-abrir': a => {
+    const [m] = qtd(a, 1, 'missao-abrir');
+    return [missao(m)];
+  },
+  'missao-criar': a => {
+    const [n, o] = qtd(a, 2, 'missao-criar');
+    return [nomeMissao(n), objetivo(o)];
+  },
+  'agente-reabrir': a => {
+    const [i] = qtd(a, 1, 'agente-reabrir');
+    return [id(i)];
+  },
+  'agente-fechar': a => {
+    const [i] = qtd(a, 1, 'agente-fechar');
+    return [id(i)];
+  },
+  'config-ler': a => {
+    qtd(a, 0, 'config-ler');
+    return [];
+  },
+  'config-mudar': a => {
+    const [m] = qtd(a, 1, 'config-mudar');
+    return [mudancas(m)];
+  },
+  'janela-cores': a => {
+    const [f, s] = qtd(a, 2, 'janela-cores');
+    return [cor(f), cor(s)];
+  },
+};
+
+/** Valida os argumentos de uma mensagem renderer -> main; lanca Error com a causa. */
+export function validar<C extends keyof ParaMain>(canal: C, args: unknown[]): ParaMain[C] {
+  return validadores[canal](args);
+}

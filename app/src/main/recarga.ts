@@ -1,0 +1,248 @@
+// Hot-reload da interface quando o app roda do codigo-fonte. A pagina recarrega, os processos seguem no main: a Tela
+// guarda o que repor. Sem Electron aqui: testado em node puro (test/recarga.test.ts).
+import { execFile } from 'child_process';
+import * as fs from 'fs';
+import * as path from 'path';
+import type { EstadoTela, ParaRenderer } from '../comum/ipc';
+
+type Mandar = <C extends keyof ParaRenderer>(canal: C, ...a: ParaRenderer[C]) => void;
+
+/** Saida gerada num mesmo tamanho de terminal. cols 0: antes de o processo abrir. */
+export interface Trecho {
+  cols: number;
+  rows: number;
+  dados: string;
+}
+
+interface Aba {
+  titulo: string;
+  missao: number;
+  trechos: Trecho[];
+  /** Soma dos dados dos trechos. */
+  total: number;
+  /** Modos do terminal (CSI ? n h/l) que estavam no trecho descartado da saida. */
+  modos: Map<string, string>;
+  /** Pagina nova ainda sem a saida: o que chega so e guardado, senao sairia em dobro. */
+  presa: boolean;
+  /** Reposicao a caminho: o que chegou depois dela, para mandar quando a pagina confirmar. */
+  fila?: (() => void)[];
+  saiu: boolean;
+}
+
+/* eslint-disable no-control-regex */
+const MODO = /\x1b\[\?([\d;]+)([hl])/g;
+// Perguntas ao terminal (DA, DSR, XTVERSION, DECRQM, cor): repetidas, o xterm responderia de novo dentro do processo.
+const PERGUNTA = /\x1b\[[?>=]?[\d;]*(?:c|n|\$p)|\x1b\[>[\d;]*q|\x1b\]\d+;(?:\d+;)?\?(?:\x07|\x1b\\)/g;
+/* eslint-enable no-control-regex */
+
+/** Fica entre o main e a pagina: repassa as mensagens e guarda o necessario para repor a tela depois da recarga. */
+export class Tela {
+  private abas = new Map<string, Aba>(); // na ordem de abertura: o orquestrador primeiro
+  private estado?: EstadoTela;
+  private carregando = false;
+  constructor(
+    private mandar: Mandar,
+    private executar: (script: string) => Promise<unknown>, // roda na pagina
+    private limite = 2 * 1024 * 1024, // caracteres por sessao
+  ) {}
+
+  enviar: Mandar = (canal, ...a) => {
+    const [x, y, z] = a as unknown[];
+    let presa = false;
+    if (canal === 'estado') this.estado = x as EstadoTela;
+    else if (canal === 'aba-abrir')
+      // id reaberto: entra no lugar da aba velha, sem a saída dela
+      this.abas.set(x as string, {
+        titulo: y as string,
+        missao: z as number,
+        trechos: [{ cols: 0, rows: 0, dados: '' }],
+        total: 0,
+        modos: new Map(),
+        presa: this.carregando, // criada durante a recarga: a página ainda não a tem
+        saiu: false,
+      });
+    else {
+      const id = x as string;
+      const aba = this.abas.get(id);
+      if (aba && !aba.saiu) {
+        if (canal === 'pty-dados') {
+          this.guardar(aba, y as string);
+          presa = aba.presa;
+          aba.fila?.push(() => this.mandar(canal, ...a));
+        } else if (canal === 'pty-saiu') {
+          if (!this.carregando) this.soltar(id, aba); // saiu antes de a pagina nova pedir: a saida vai na frente
+          aba.saiu = true;
+          aba.trechos = [];
+          presa = !!aba.fila;
+          aba.fila?.push(() => this.mandar(canal, ...a));
+        }
+      }
+    }
+    if (!this.carregando && !presa) this.mandar(canal, ...a);
+  };
+
+  /** O pty do id abriu ou mudou de tamanho: o que vier depois foi desenhado para ele. */
+  tamanho(id: string, cols: number, rows: number): void {
+    const a = this.abas.get(id);
+    if (!a || a.saiu) return;
+    const t = a.trechos[a.trechos.length - 1];
+    if (t.cols === cols && t.rows === rows) return;
+    if (t.dados) a.trechos.push({ cols, rows, dados: '' });
+    else Object.assign(t, { cols, rows });
+  }
+
+  /** A pagina ainda nao recebeu a saida do id: quem acerta o tamanho e a reposicao, nao o pedido dela. */
+  presa(id: string): boolean {
+    return !!this.abas.get(id)?.presa;
+  }
+
+  /** Antes de recarregar a pagina. */
+  prender(): void {
+    this.carregando = true;
+    for (const a of this.abas.values()) {
+      a.presa = true;
+      a.fila = undefined; // reposicao para a pagina velha: nada dela vale mais
+    }
+  }
+
+  /** Pagina carregada: repoe as abas das sessoes vivas e o ultimo estado. Sem prender() antes, nao faz nada. */
+  repor(): void {
+    if (!this.carregando) return;
+    this.carregando = false;
+    for (const [id, a] of this.abas) if (!a.saiu) this.mandar('aba-abrir', id, a.titulo, a.missao);
+    if (this.estado) this.mandar('estado', this.estado);
+  }
+
+  /** 'pty-abrir' da pagina. true: ja atendido, nao abrir processo. */
+  abrir(id: string, vivo: boolean): boolean {
+    if (this.carregando) return true; // resto da pagina velha
+    const a = this.abas.get(id);
+    if (!a) return false;
+    if (a.saiu) return true;
+    this.soltar(id, a);
+    return vivo;
+  }
+
+  private soltar(id: string, a: Aba): void {
+    if (!a.presa || a.fila) return;
+    const fila: (() => void)[] = (a.fila = []);
+    const modos = [...a.modos].map(([n, v]) => `\x1b[?${n}${v}`).join('');
+    const trechos = a.trechos.map((t, i) => ({ ...t, dados: (i ? '' : modos) + t.dados.replace(PERGUNTA, '') }));
+    // executeJavaScript e send nao chegam na ordem em que sao chamados: o resto espera a confirmacao da pagina
+    const seguir = (falha?: Error) => {
+      if (a.fila !== fila) return; // recarregou de novo no meio
+      a.fila = undefined;
+      a.presa = false;
+      if (falha) {
+        console.error(`[recarga] ${id}: ${falha.message}`); // sem os tamanhos, mas sem perder a saida
+        this.mandar('pty-dados', id, trechos.map(t => t.dados).join(''));
+      }
+      for (const mandar of fila) mandar();
+    };
+    this.executar(scriptRepor(id, trechos)).then(() => seguir(), seguir);
+  }
+
+  // Passou do limite: corta para 3/4 dele (nao copia o buffer inteiro a cada lote), de preferencia num fim de linha.
+  private guardar(a: Aba, d: string): void {
+    a.trechos[a.trechos.length - 1].dados += d;
+    a.total += d.length;
+    if (a.total <= this.limite) return;
+    let sobra = a.total - Math.floor((this.limite * 3) / 4);
+    const descartar = (s: string) => {
+      for (const m of s.matchAll(MODO)) for (const n of m[1].split(';')) a.modos.set(n, m[2]);
+      a.total -= s.length;
+      sobra -= s.length;
+    };
+    while (a.trechos.length > 1 && a.trechos[0].dados.length <= sobra) descartar(a.trechos.shift()!.dados);
+    if (sobra <= 0) return;
+    const t = a.trechos[0];
+    let corte = sobra;
+    const nl = t.dados.indexOf('\n', corte);
+    if (nl >= 0 && nl < t.dados.length - 1) corte = nl + 1;
+    descartar(t.dados.slice(0, corte));
+    t.dados = t.dados.slice(corte);
+  }
+}
+
+/**
+ * Roda na pagina: repoe a saida redimensionando o xterm como a tela viva fez (repassada num tamanho so, o que o ConPTY
+ * posicionou em outro cai no lugar errado). O callback do write roda entre o que ja esta na fila e o trecho seguinte.
+ * No fim, ajustar() leva o terminal ao tamanho do painel e avisa o pty; painel oculto fica no tamanho do pty.
+ * Usa o `abas` de renderer/renderer.ts.
+ */
+export const scriptRepor = (id: string, trechos: Trecho[]) => `{
+const aba = abas.get(${JSON.stringify(id)});
+for (const t of ${JSON.stringify(trechos)}) {
+  if (t.cols) aba.term.write('', () => aba.term.resize(t.cols, t.rows));
+  aba.term.write(t.dados);
+}
+aba.term.write('', () => aba.ajustar());
+}`;
+
+/** Vigia as pastas e entrega os arquivos de tela mudados, uma rajada por vez. Devolve como parar. */
+export function vigiar(dirs: string[], aoMudar: (arquivos: string[]) => unknown, juntarMs = 200): () => void {
+  const mudados = new Set<string>();
+  let t: NodeJS.Timeout | undefined;
+  let fila: Promise<unknown> = Promise.resolve();
+  const despejar = () => {
+    const arquivos = [...mudados];
+    mudados.clear();
+    fila = fila.then(() => aoMudar(arquivos)).catch((e: Error) => console.error(`[recarga] ${e.message}`));
+  };
+  const vigias = dirs.map(dir =>
+    fs
+      .watch(dir, { recursive: true }, (_evento, nome) => {
+        if (!nome || !/\.(ts|html|css)$/i.test(nome)) return; // temporarios de editor
+        mudados.add(path.join(dir, nome));
+        clearTimeout(t);
+        t = setTimeout(despejar, juntarMs);
+      })
+      .on('error', e => console.error(`[recarga] ${dir}: ${e.message}`)),
+  );
+  return () => {
+    clearTimeout(t);
+    for (const v of vigias) v.close();
+  };
+}
+
+// O tsc do projeto, num processo a parte para nao travar os terminais. Com erro, nao emite nada.
+function compilar(appDir: string): Promise<void> {
+  return new Promise((ok, erro) => {
+    execFile(
+      process.execPath,
+      [require.resolve('typescript/bin/tsc'), '-p', appDir, '--noEmitOnError'],
+      { cwd: appDir, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, timeout: 120000 },
+      (e, stdout, stderr) => (e ? erro(new Error(`compilacao falhou:\n${stdout || stderr || e.message}`)) : ok()),
+    );
+  });
+}
+
+export interface Pagina {
+  trocarCss(nomes: string[]): unknown;
+  recarregar(): unknown;
+}
+
+/** So CSS: copia e troca a folha na pagina. Qualquer outra mudanca: compila, copia HTML/CSS e recarrega. */
+export async function aplicar(appDir: string, arquivos: string[], pagina: Pagina): Promise<void> {
+  const origem = path.join(appDir, 'src', 'renderer');
+  const soCss = arquivos.every(f => /\.css$/i.test(f));
+  if (!soCss) await compilar(appDir);
+  const nomes = soCss ? arquivos.map(f => path.basename(f)) : fs.readdirSync(origem);
+  for (const n of nomes)
+    if (/\.(html|css)$/i.test(n) && fs.existsSync(path.join(origem, n)))
+      fs.copyFileSync(path.join(origem, n), path.join(appDir, 'dist', 'renderer', n));
+  await (soCss ? pagina.trocarCss(nomes) : pagina.recarregar());
+}
+
+/** Roda na pagina: poe a folha nova ao lado da velha e tira a velha quando a nova carregar (sem piscar). */
+export const scriptTrocarCss = (
+  nomes: string[],
+) => `for (const l of document.querySelectorAll('link[rel=stylesheet]')) {
+  const u = new URL(l.href);
+  if (!${JSON.stringify(nomes)}.includes(u.pathname.split('/').pop())) continue;
+  const n = l.cloneNode();
+  u.search = Date.now();
+  n.href = u.href;
+  n.onload = () => l.remove();
+  l.after(n);
+}`;

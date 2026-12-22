@@ -1,0 +1,363 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runInThisContext } from 'node:vm';
+
+// paineis.js é script comum, depois de agentes.js: avaliados dentro de uma função, com um window de mentira.
+const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
+const fonte = ler('agentes') + ler('paineis');
+const [arranjar, grade, fora] = runInThisContext(
+  `(function (window) {${fonte}\nreturn [arranjarPaineis, gradePaineis, foraDaTela]; })`,
+)({}) as [typeof arranjarPaineis, typeof gradePaineis, typeof foraDaTela];
+
+type Passo = [Parameters<typeof arranjarPaineis>[1], string | 1 | -1];
+const vazio: Arranjo = { ids: [], mortos: [], orq: null, vista: [], ativo: null, foco: [] };
+const depois = (a: Arranjo, ...passos: Passo[]) => passos.reduce((r, [acao, alvo]) => arranjar(r, acao, alvo), a);
+const com = (ajudantes: number) =>
+  depois(vazio, ['adicionar', 'o'], ...Array.from({ length: ajudantes }, (_, i): Passo => ['adicionar', `a${i + 1}`]));
+const ate = (n: number) => Array.from({ length: n }, (_, i) => `a${i + 1}`);
+const tela = ({ orq, vista, ativo }: Arranjo) => ({ orq, vista, ativo });
+
+test('só o orquestrador', () => {
+  assert.deepEqual(tela(com(0)), { orq: 'o', vista: [], ativo: 'o' });
+});
+
+test('1, 3, 4, 5, 6 e 7 ajudantes: até seis à vista, sem roubar o foco', () => {
+  for (const n of [1, 3, 4, 5, 6, 7])
+    assert.deepEqual(tela(com(n)), { orq: 'o', vista: ate(Math.min(n, 6)), ativo: 'o' });
+});
+
+test('grade: coluna e linha de cada ajudante', () => {
+  const celulas = (n: number, temOrq = true) =>
+    grade(temOrq, Math.min(n, 6)).ajudantes.map(c => `${c.coluna}:${c.linha}`);
+  assert.deepEqual(celulas(1), ['2:1']);
+  assert.deepEqual(celulas(3), ['2:1', '2:2', '2:3']);
+  assert.deepEqual(celulas(4), ['2:1', '3:1', '2:2', '3:2']);
+  assert.deepEqual(celulas(5), ['2:1', '3:1', '2:2', '3:2', '2 / span 2:3']);
+  assert.deepEqual(celulas(6), ['2:1', '3:1', '2:2', '3:2', '2:3', '3:3']);
+  assert.deepEqual(celulas(7), celulas(6));
+  assert.deepEqual(celulas(5, false), ['1:1', '2:1', '1:2', '2:2', '1 / span 2:3']);
+  assert.equal(grade(true, 3).colunas, 'minmax(0, 34fr) minmax(0, 66fr)');
+  assert.equal(grade(true, 6).colunas, 'minmax(0, 34fr) minmax(0, 33fr) minmax(0, 33fr)');
+  assert.equal(grade(true, 6).linhas, 'repeat(3, minmax(0, 1fr))');
+  assert.equal(grade(true, 6, true).linhas, 'repeat(3, minmax(0, 1fr)) auto');
+  assert.equal(grade(true, 0).colunas, 'minmax(0, 1fr)');
+  assert.equal(grade(false, 3).colunas, 'minmax(0, 1fr)');
+});
+
+test('com 5 rodando, clicar em qualquer um só muda o ativo', () => {
+  for (const id of ['o', ...ate(5)])
+    assert.deepEqual(tela(depois(com(5), ['mostrar', id])), { orq: 'o', vista: ate(5), ativo: id });
+});
+
+test('mostrar() do sétimo entra no lugar do focado há mais tempo', () => {
+  const focos = ['a1', 'a3', 'a2', 'a4', 'a5', 'a6', 'o'].map((id): Passo => ['mostrar', id]);
+  const a = depois(com(7), ...focos, ['mostrar', 'a7']);
+  assert.deepEqual(tela(a), { orq: 'o', vista: ['a7', 'a2', 'a3', 'a4', 'a5', 'a6'], ativo: 'a7' });
+  // nunca focado sai antes dos focados
+  assert.deepEqual(depois(com(7), ['mostrar', 'a1'], ['mostrar', 'a7']).vista, ['a1', 'a7', 'a3', 'a4', 'a5', 'a6']);
+});
+
+test('ao trazer outro nunca sai o ativo nem quem precisa do dono; quem já entregou sai primeiro', () => {
+  const focos = ['a2', 'a3', 'a4', 'a5', 'a6', 'a1'].map((id): Passo => ['mostrar', id]);
+  // a1 é o ativo; a2, o focado há mais tempo, precisa do dono: sai o a3
+  const a = depois(com(8), ...focos, ['precisa', 'a2']);
+  assert.deepEqual(depois(a, ['mostrar', 'a7']).vista, ['a1', 'a2', 'a7', 'a4', 'a5', 'a6']);
+  // a5 já entregou: sai antes do a3
+  const b = depois(a, ['pronto', 'a5'], ['mostrar', 'a7']);
+  assert.deepEqual(b.vista, ['a1', 'a2', 'a3', 'a4', 'a7', 'a6']);
+  assert.deepEqual(fora(b), ['a5', 'a8']);
+  assert.deepEqual(fora(depois(b, ['saiu', 'a5'])), ['a8']); // processo acabado não fica na linha
+  // respondida: volta a poder sair
+  assert.deepEqual(depois(a, ['livre', 'a2'], ['mostrar', 'a7']).vista, ['a1', 'a7', 'a3', 'a4', 'a5', 'a6']);
+});
+
+test('se ninguém pode sair, o que se traz aparece ampliado e a grade fica como estava', () => {
+  const a = depois(com(7), ...ate(6).map((id): Passo => ['precisa', id]), ['mostrar', 'a7']);
+  assert.deepEqual([a.vista, a.ativo, a.ampliado], [ate(6), 'a7', true]);
+  const b = depois(a, ['ampliar', 'a7']);
+  assert.deepEqual([b.vista, b.ativo, b.ampliado], [ate(6), 'o', false]);
+});
+
+test('ampliar e voltar', () => {
+  const antes = depois(com(6), ['mostrar', 'a2']);
+  const a = depois(antes, ['ampliar', 'a2']);
+  assert.deepEqual([a.ativo, a.ampliado, a.vista], ['a2', true, ate(6)]);
+  // clicar em outro troca o painel e continua ampliado; quem chega não desfaz
+  const b = depois(a, ['mostrar', 'a4'], ['adicionar', 'a7']);
+  assert.deepEqual([b.ativo, b.ampliado], ['a4', true]);
+  const c = depois(b, ['ampliar', 'a4']);
+  assert.deepEqual([c.ativo, c.ampliado, c.vista], ['a4', false, ate(6)]);
+  // o ampliado que termina ou é fechado devolve a grade; outro, não
+  assert.equal(depois(a, ['saiu', 'a2']).ampliado, false);
+  assert.equal(depois(a, ['remover', 'a2']).ampliado, false);
+  assert.equal(depois(a, ['saiu', 'a3'], ['remover', 'a3']).ampliado, true);
+});
+
+test('término de um à vista abre lugar ao mais antigo que ainda roda', () => {
+  assert.deepEqual(tela(depois(com(8), ['saiu', 'a2'])), {
+    orq: 'o',
+    vista: ['a1', 'a7', 'a3', 'a4', 'a5', 'a6'],
+    ativo: 'o',
+  });
+  assert.deepEqual(depois(com(8), ['saiu', 'a7'], ['saiu', 'a2']).vista, ['a1', 'a8', 'a3', 'a4', 'a5', 'a6']);
+  assert.deepEqual(depois(com(2), ['saiu', 'a1']).vista, ['a2']);
+  // o encerrado volta por mostrar() e o orquestrador nunca sai
+  assert.deepEqual(depois(com(1), ['saiu', 'a1'], ['mostrar', 'a1']).vista, ['a1']);
+  assert.equal(depois(com(1), ['saiu', 'o']).orq, 'o');
+});
+
+test('término do ativo passa o foco ao orquestrador', () => {
+  const a = depois(com(7), ['mostrar', 'a2'], ['saiu', 'a2']);
+  assert.deepEqual(tela(a), { orq: 'o', vista: ['a1', 'a7', 'a3', 'a4', 'a5', 'a6'], ativo: 'o' });
+});
+
+test('proximo() percorre só os à vista, nos dois sentidos', () => {
+  assert.equal(depois(com(7), ['proximo', -1]).ativo, 'a6');
+  assert.equal(depois(com(7), ...Array<Passo>(7).fill(['proximo', 1])).ativo, 'o');
+});
+
+test('papel dito por agente() troca o orquestrador; id sem painel é ignorado', () => {
+  const a = depois(com(1), ['ajudante', 'o'], ['orquestrador', 'a1']);
+  assert.deepEqual(tela(a), { orq: 'a1', vista: ['o'], ativo: 'o' });
+  assert.deepEqual(tela(depois(com(1), ['orquestrador', 'a1'])), { orq: 'a1', vista: ['o'], ativo: 'o' });
+  assert.equal(depois(a, ['mostrar', 'x'], ['saiu', 'x']), a);
+});
+
+test('remover tira de tudo, traz quem esperava e corrige o ativo', () => {
+  const a = depois(com(7), ['mostrar', 'a2'], ['remover', 'a2']);
+  assert.deepEqual(tela(a), { orq: 'o', vista: ['a1', 'a3', 'a4', 'a5', 'a6', 'a7'], ativo: 'o' });
+  assert.ok(![...a.ids, ...a.mortos, ...a.vista, ...a.foco].includes('a2'));
+  const morto = depois(com(1), ['saiu', 'a1'], ['remover', 'a1']);
+  assert.deepEqual([morto.ids, morto.mortos, morto.vista], [['o'], [], []]);
+  assert.equal(depois(a, ['remover', 'a2'], ['remover', 'x']), a);
+});
+
+// A tela com várias missões, sobre um DOM de mentira: só o que paineis.js toca.
+class Falso {
+  filhos: Falso[] = [];
+  pai?: Falso;
+  hidden = false;
+  className = '';
+  textContent = '';
+  title = '';
+  style: Record<string, string> = {};
+  dataset: Record<string, string> = {};
+  classes = new Set<string>();
+  innerHTML = '';
+  classList = {
+    add: (c: string) => this.classes.add(c),
+    toggle: (c: string, liga: boolean) => (liga ? this.classes.add(c) : this.classes.delete(c)),
+  };
+  setAttribute() {}
+  contains() {
+    return false;
+  }
+  addEventListener() {}
+  appendChild(f: Falso) {
+    f.pai = this;
+    this.filhos.push(f);
+    return f;
+  }
+  remove() {
+    this.pai!.filhos.splice(this.pai!.filhos.indexOf(this), 1);
+  }
+}
+const Tela = runInThisContext(`(function (window, document) {${fonte}\nreturn Paineis; })`)(
+  {},
+  { createElement: () => new Falso() },
+) as typeof Paineis;
+
+function montar() {
+  const raiz = new Falso();
+  const focos: (string | null)[] = [];
+  const p = Tela.criar(raiz as unknown as HTMLElement, id => focos.push(id));
+  const corpos = new Map<string, unknown>();
+  const abrir = (missao: string, ...ids: string[]) => ids.forEach(id => corpos.set(id, p.adicionar(id, id, missao)));
+  // ids na ordem dos quadros no DOM
+  const ids = () => raiz.filhos.map(q => [...corpos].find(([, c]) => c === q.filhos[1])![0]);
+  const aVista = () => ids().filter((_, i) => !raiz.filhos[i].hidden);
+  const ativos = () => ids().filter((_, i) => raiz.filhos[i].classes.has('ativo'));
+  return { p, raiz, focos, abrir, ids, aVista, ativos };
+}
+
+test('trocar de missão e voltar preserva o arranjo e o ativo, sem mover quadro no DOM', () => {
+  const t = montar();
+  t.abrir('M1', 'o', 'a1', 'a2');
+  t.abrir('M2', 'o2');
+  t.p.mostrar('a1');
+  const estilos = () => t.raiz.filhos.map(q => [q.hidden, q.style.gridColumn, q.style.gridRow]);
+  const antes = { estilos: estilos(), ids: t.ids(), colunas: t.raiz.style.gridTemplateColumns };
+  t.p.ver('M2');
+  assert.deepEqual([t.aVista(), t.ativos(), t.focos.at(-1)], [['o2'], ['o2'], 'o2']);
+  t.p.ver('M1');
+  assert.deepEqual({ estilos: estilos(), ids: t.ids(), colunas: t.raiz.style.gridTemplateColumns }, antes);
+  assert.deepEqual([t.ativos(), t.focos.at(-1)], [['a1'], 'a1']);
+  t.p.ver('M3'); // sem painel nenhum: nada à vista, nada a focar
+  assert.deepEqual([t.aVista(), t.focos.at(-1)], [[], null]);
+});
+
+test('agente aberto em missão fora da vista não muda a tela nem o foco', async () => {
+  const t = montar();
+  t.abrir('M1', 'o');
+  await Promise.resolve();
+  const focos = [...t.focos];
+  t.abrir('M2', 'o2', 'b1');
+  t.p.saiu('b1');
+  await Promise.resolve();
+  assert.deepEqual([t.p.aVista(), t.aVista(), t.ativos(), t.focos], ['M1', ['o'], ['o'], focos]);
+  t.p.ativar('b1'); // o ativo da outra missão muda sem trocar a tela
+  assert.deepEqual([t.p.aVista(), t.aVista(), t.focos], ['M1', ['o'], focos]);
+  t.p.ver('M2');
+  assert.deepEqual(t.ativos(), ['b1']);
+});
+
+test('a árvore corrige a missão do painel que veio sem ela', () => {
+  const t = montar();
+  t.abrir('Mundefined', 'o', 'a1');
+  for (const [id, papel] of [
+    ['o', 'orquestrador'],
+    ['a1', 'ajudante'],
+  ])
+    t.p.agente({ id, papel, codigo: id, situacao: 'trabalhando' } as Parameters<typeof t.p.agente>[0], 'M1');
+  t.p.ver('M1');
+  assert.deepEqual([t.aVista(), t.ativos()], [['o', 'a1'], ['o']]);
+  t.p.ver('Mundefined');
+  assert.deepEqual(t.aVista(), []);
+});
+
+test('reabrir um id remove o painel antigo', () => {
+  const t = montar();
+  t.abrir('M1', 'o', 'a1');
+  const velho = t.raiz.filhos[1];
+  t.abrir('M1', 'a1');
+  assert.deepEqual(t.ids(), ['o', 'a1']);
+  assert.ok(!t.raiz.filhos.includes(velho));
+});
+
+test('ampliado, só o ativo aparece; voltar repõe a grade; cada missão tem o seu', () => {
+  const t = montar();
+  t.abrir('M1', 'o', 'a1', 'a2');
+  t.abrir('M2', 'o2');
+  const quadros = [...t.raiz.filhos];
+  const estilos = () => quadros.map(q => [q.hidden, q.style.gridColumn, q.style.gridRow]);
+  const antes = estilos();
+  t.p.ampliar('a1');
+  assert.deepEqual([t.aVista(), t.focos.at(-1), t.p.ampliados()], [['a1'], 'a1', ['a1']]);
+  t.p.ver('M2');
+  t.p.ver('M1');
+  assert.deepEqual(t.aVista(), ['a1']);
+  t.p.ampliar('a1');
+  assert.deepEqual([estilos(), t.p.ampliados()], [antes, []]);
+  assert.deepEqual(t.raiz.filhos, quadros); // nada mudou de lugar no DOM
+  t.p.ampliar(null); // sem ativo
+});
+
+test('Ctrl+Tab fica na missão à vista', () => {
+  const t = montar();
+  t.abrir('M1', 'o', 'a1');
+  t.abrir('M2', 'o2', 'b1');
+  const passos = [1, 1, 1].map(() => {
+    t.p.proximo(1);
+    return t.focos.at(-1);
+  });
+  assert.deepEqual(passos, ['a1', 'o', 'a1']);
+  assert.equal(t.p.aVista(), 'M1');
+});
+
+// lateral.js também é script comum; só a decisão do clique e os pedidos pendentes são usados.
+const [decidir, pedidosNovos] = runInThisContext(
+  `(function (window) {${ler('lateral')}\nreturn [decidirClique, criarPedidos]; })`,
+)({}) as [typeof decidirClique, typeof criarPedidos];
+
+test('o que o clique na lateral faz em cada situação', () => {
+  const agente = (papel: 'orquestrador' | 'ajudante', situacao: string, anterior = false) =>
+    ({ papel, situacao, anterior }) as Parameters<typeof decidirClique>[0];
+  assert.equal(decidir(null, null), 'missao'); // linha da missão, aberta ou fechada: não abre processo
+
+  // orquestrador: missão aberta (vivo), fechada (encerrado, falhou, caído) e o substituído
+  assert.equal(decidir(agente('orquestrador', 'trabalhando'), 'vivo'), 'focar');
+  assert.equal(decidir(agente('orquestrador', 'abrindo'), null), 'missao');
+  assert.equal(decidir(agente('orquestrador', 'encerrado'), null), 'abrirMissao');
+  assert.equal(decidir(agente('orquestrador', 'encerrado'), 'saiu'), 'abrirMissao');
+  assert.equal(decidir(agente('orquestrador', 'falhou'), null), 'abrirMissao');
+  assert.equal(decidir(agente('orquestrador', 'trabalhando'), 'saiu'), 'abrirMissao'); // árvore atrasada
+  assert.equal(decidir(agente('orquestrador', 'encerrado', true), null), 'historico');
+  assert.equal(decidir(agente('orquestrador', 'encerrado', true), 'saiu'), 'historico');
+
+  // ajudante: vivo, entregue (com processo vivo e encerrado) e caído
+  assert.equal(decidir(agente('ajudante', 'trabalhando'), 'vivo'), 'focar');
+  assert.equal(decidir(agente('ajudante', 'entregou'), 'vivo'), 'focar');
+  assert.equal(decidir(agente('ajudante', 'falhou'), 'vivo'), 'focar'); // task falhou, processo vivo
+  assert.equal(decidir(agente('ajudante', 'entregou'), null), 'reabrir');
+  assert.equal(decidir(agente('ajudante', 'entregou'), 'saiu'), 'reabrir');
+  assert.equal(decidir(agente('ajudante', 'encerrado'), null), 'reabrir');
+  assert.equal(decidir(agente('ajudante', 'encerrado'), 'vivo'), 'reabrir'); // o servidor já o deu por encerrado
+  assert.equal(decidir(agente('ajudante', 'travou'), 'saiu'), 'reabrir');
+  assert.equal(decidir(agente('ajudante', 'falhou'), 'saiu'), 'reabrir');
+});
+
+test('dois cliques mandam um pedido só, até a árvore mostrar o agente de pé ou vir erro', () => {
+  const p = pedidosNovos();
+  let mandados = 0;
+  const clicar = (chave = 'M1') => p.pedir(chave, () => mandados++);
+  const arvore = (aberta: boolean, ajudante: object = {}) => ({
+    projeto: 'p',
+    caminho: 'c',
+    missoes: [
+      {
+        codigo: 'M1',
+        nome: 'm',
+        atual: true,
+        aberta,
+        agentes: [
+          { id: 'o', papel: 'orquestrador' },
+          { id: 'a1', papel: 'ajudante', situacao: 'entregou', ...ajudante },
+        ] as import('../comum/ipc').AgenteTela[],
+        frentes: [],
+        perguntas: [],
+      },
+    ],
+  });
+  const nenhum = () => false;
+
+  clicar();
+  clicar();
+  assert.equal(mandados, 1);
+  // a aba chega antes do estado: o pedido continua
+  assert.deepEqual([p.aba('M1'), p.aba('M1')], [true, false]);
+  clicar();
+  p.estado(arvore(false), nenhum);
+  clicar();
+  // árvore atrasada diz aberta, mas o painel ainda é o do processo que saiu
+  p.estado(arvore(true), id => id === 'o');
+  clicar();
+  assert.equal(mandados, 1);
+  p.estado(arvore(true), nenhum);
+  clicar();
+  assert.equal(mandados, 2);
+  p.soltarTudo(); // erro
+  clicar();
+  assert.equal(mandados, 3);
+
+  clicar('a1');
+  p.estado(arvore(false), nenhum);
+  clicar('a1');
+  assert.equal(mandados, 4);
+  p.estado(arvore(false, { reaberto: true }), nenhum);
+  clicar('a1');
+  assert.equal(mandados, 5);
+  p.soltarTudo(); // e nenhum prazo segura o fim do teste
+});
+
+test('o painel que se esconde ou sai com o foco dentro devolve o foco ao ativo', () => {
+  const t = montar();
+  t.abrir('M1', 'o', 'a1', 'a2');
+  for (const [i, acao] of [t.p.saiu, t.p.remover].entries()) {
+    t.raiz.filhos[1].contains = () => true;
+    const antes = t.focos.length;
+    acao(['a1', 'a1'][i]);
+    assert.deepEqual(t.focos.slice(antes), ['o']);
+  }
+});

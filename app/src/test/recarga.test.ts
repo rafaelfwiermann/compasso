@@ -1,0 +1,277 @@
+// Hot-reload da interface sem Electron: vigia, escolha CSS x recarga e reposicao da tela. Roda com: npm test
+import { test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { aplicar, Tela, vigiar } from '../main/recarga';
+
+const pausa = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+// Pagina de mentira: o script de reposicao roda de verdade, sobre um xterm que so anota (write vazio nao conta).
+function tela(limite?: number) {
+  const msgs: unknown[][] = [];
+  const anotar = (...m: unknown[]) => void msgs.push(m);
+  const executar = async (script: string) => {
+    const abas = {
+      get: (id: string) => ({
+        term: {
+          write: (d: string, depois?: () => void) => {
+            if (d) anotar('pty-dados', id, d);
+            depois?.();
+          },
+          resize: (c: number, r: number) => anotar('resize', c, r),
+        },
+        ajustar: () => {},
+      }),
+    };
+    new Function('abas', script)(abas);
+  };
+  const t = new Tela(anotar as ConstructorParameters<typeof Tela>[0], executar, limite);
+  const recarregar = () => {
+    t.prender();
+    msgs.length = 0;
+    t.repor();
+  };
+  return { t, msgs, recarregar };
+}
+
+function projeto(): string {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'recarga-'));
+  for (const p of ['src/renderer', 'dist/renderer']) fs.mkdirSync(path.join(d, p), { recursive: true });
+  fs.writeFileSync(path.join(d, 'tsconfig.json'), '{"compilerOptions":{"rootDir":"src","outDir":"dist","types":[]}}');
+  fs.writeFileSync(path.join(d, 'src/renderer/a.css'), 'a{}');
+  return d;
+}
+
+test('rajada de mudancas vira uma entrega so; temporario de editor e ignorado', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vigia-'));
+  const lotes: string[][] = [];
+  const parar = vigiar([d], a => lotes.push(a.map(f => path.basename(f)).sort()), 300);
+  try {
+    for (const n of ['a.css', 'b.ts', 'a.css', 'c.tmp', 'b.ts']) {
+      fs.writeFileSync(path.join(d, n), n);
+      await pausa(20);
+    }
+    await pausa(800);
+    assert.deepEqual(lotes, [['a.css', 'b.ts']]);
+  } finally {
+    parar();
+  }
+});
+
+test('so CSS copia e nao recarrega; script recarrega; erro de compilacao nao mexe na tela', async () => {
+  const d = projeto();
+  const chamadas: string[] = [];
+  const pagina = {
+    trocarCss: (n: string[]) => chamadas.push(`css ${n.join()}`),
+    recarregar: () => chamadas.push('recarregar'),
+  };
+  const css = path.join(d, 'src/renderer/a.css');
+  const ts = path.join(d, 'src/renderer/b.ts');
+  const dist = (n: string) => path.join(d, 'dist/renderer', n);
+
+  await aplicar(d, [css], pagina);
+  assert.deepEqual(chamadas, ['css a.css']);
+  assert.equal(fs.readFileSync(dist('a.css'), 'utf8'), 'a{}');
+
+  fs.writeFileSync(ts, 'const b: number = "erro";');
+  fs.writeFileSync(css, 'b{}');
+  await assert.rejects(aplicar(d, [css, ts], pagina), /compilacao falhou/);
+  assert.equal(chamadas.length, 1);
+  assert.ok(!fs.existsSync(dist('b.js')));
+  assert.equal(fs.readFileSync(dist('a.css'), 'utf8'), 'a{}');
+
+  fs.writeFileSync(ts, 'const b: number = 1;');
+  await aplicar(d, [ts], pagina);
+  assert.deepEqual(chamadas.slice(1), ['recarregar']);
+  assert.ok(fs.existsSync(dist('b.js')));
+  assert.equal(fs.readFileSync(dist('a.css'), 'utf8'), 'b{}');
+});
+
+test('saida guardada respeita o limite, mantem os modos do terminal e nao repete perguntas', () => {
+  const { t, msgs, recarregar } = tela(100);
+  t.enviar('aba-abrir', 'p1', 'claude', 1);
+  t.enviar('pty-dados', 'p1', '\x1b[?2004h\x1b[c\n');
+  for (let i = 0; i < 50; i++) t.enviar('pty-dados', 'p1', `linha ${i}\n`);
+  t.enviar('pty-dados', 'p1', '\x1b[6nfim');
+  recarregar();
+  msgs.length = 0;
+  t.abrir('p1', true);
+  const d = msgs[0][2] as string;
+  assert.ok(d.startsWith('\x1b[?2004hlinha '), JSON.stringify(d));
+  assert.ok(d.endsWith('linha 49\nfim'), JSON.stringify(d));
+  assert.ok(d.length <= 100 + '\x1b[?2004h'.length);
+});
+
+test('a saida e reposta nos tamanhos em que foi gerada; so a primeira entrega deixa o tamanho com a pagina', async () => {
+  const { t, msgs, recarregar } = tela();
+  t.enviar('aba-abrir', 'a', 'A', 1);
+  assert.equal(t.presa('a'), false); // primeira abertura: o pedido da pagina ainda ajusta o pty
+  t.tamanho('a', 80, 24);
+  t.tamanho('a', 200, 50); // sem saida no meio: vale o ultimo
+  t.enviar('pty-dados', 'a', 'largo');
+  t.tamanho('a', 200, 50);
+  t.enviar('pty-dados', 'a', ' mais');
+  t.tamanho('a', 70, 50);
+  t.enviar('pty-dados', 'a', 'estreito');
+  recarregar();
+  assert.equal(t.presa('a'), true);
+  msgs.length = 0;
+  t.abrir('a', true);
+  await pausa(0);
+  assert.equal(t.presa('a'), false);
+  assert.deepEqual(msgs, [
+    ['resize', 200, 50],
+    ['pty-dados', 'a', 'largo mais'],
+    ['resize', 70, 50],
+    ['pty-dados', 'a', 'estreito'],
+  ]);
+});
+
+test('o corte do limite descarta trechos velhos inteiros, sem perder os modos deles nem o tamanho do resto', () => {
+  const { t, msgs, recarregar } = tela(100);
+  t.enviar('aba-abrir', 'a', 'A', 1);
+  t.tamanho('a', 200, 50);
+  t.enviar('pty-dados', 'a', `\x1b[?2004h${'a'.repeat(40)}`);
+  t.tamanho('a', 70, 50);
+  t.enviar('pty-dados', 'a', `${'b'.repeat(30)}\n`);
+  t.enviar('pty-dados', 'a', 'c'.repeat(60));
+  recarregar();
+  msgs.length = 0;
+  t.abrir('a', true);
+  assert.deepEqual(msgs, [
+    ['resize', 70, 50],
+    ['pty-dados', 'a', `\x1b[?2004h${'c'.repeat(60)}`],
+  ]);
+});
+
+test('o que chega com a reposicao a caminho sai depois dela; outra recarga no meio descarta a fila', async () => {
+  const msgs: unknown[][] = [];
+  const paginas: (() => void)[] = [];
+  const t = new Tela(
+    ((...m: unknown[]) => void msgs.push(m)) as ConstructorParameters<typeof Tela>[0],
+    () => new Promise<void>(ok => paginas.push(ok)),
+  );
+  const recarregar = () => {
+    t.prender();
+    t.repor();
+    msgs.length = 0;
+    t.abrir('a', true);
+  };
+  t.enviar('aba-abrir', 'a', 'A', 1);
+  recarregar();
+  t.enviar('pty-dados', 'a', 'velho');
+  recarregar(); // a confirmacao da primeira pagina chega tarde
+  paginas[0]();
+  await pausa(0);
+  t.enviar('pty-dados', 'a', 'novo');
+  t.enviar('pty-saiu', 'a', 0);
+  assert.deepEqual(msgs, []);
+  paginas[1]();
+  await pausa(0);
+  assert.deepEqual(msgs, [
+    ['pty-dados', 'a', 'novo'],
+    ['pty-saiu', 'a', 0],
+  ]);
+});
+
+test('pagina que nao aceita o script recebe a saida inteira do jeito antigo', async () => {
+  const msgs: unknown[][] = [];
+  const t = new Tela(((...m: unknown[]) => void msgs.push(m)) as ConstructorParameters<typeof Tela>[0], () =>
+    Promise.reject(new Error('sem abas')),
+  );
+  t.prender();
+  t.enviar('aba-abrir', 'a', 'A', 1);
+  t.tamanho('a', 90, 30);
+  t.enviar('pty-dados', 'a', 'um');
+  t.tamanho('a', 60, 30);
+  t.enviar('pty-dados', 'a', 'dois');
+  t.repor();
+  msgs.length = 0;
+  t.abrir('a', true);
+  await pausa(10);
+  assert.deepEqual(msgs, [['pty-dados', 'a', 'umdois']]);
+});
+
+test('reabrir um id vivo repoe a saida na ordem, sem abrir processo nem duplicar o que chega na recarga', async () => {
+  const { t, msgs } = tela();
+  const estado = { projeto: 'x', caminho: 'x', missoes: [] };
+  t.enviar('aba-abrir', 'o1', 'orquestrador', 1);
+  t.enviar('aba-abrir', 'a1', 'ajudante', 1);
+  t.enviar('estado', estado);
+  assert.equal(t.abrir('o1', false), false); // primeira abertura: abre o processo
+  t.enviar('pty-dados', 'o1', 'antes ');
+
+  msgs.length = 0;
+  t.prender();
+  t.enviar('pty-dados', 'o1', 'durante ');
+  assert.equal(t.abrir('o1', true), true); // resto da pagina velha
+  assert.deepEqual(msgs, []);
+  t.repor();
+  t.enviar('pty-dados', 'o1', 'depois');
+  assert.deepEqual(msgs, [
+    ['aba-abrir', 'o1', 'orquestrador', 1],
+    ['aba-abrir', 'a1', 'ajudante', 1],
+    ['estado', estado],
+  ]);
+
+  msgs.length = 0;
+  assert.equal(t.abrir('o1', true), true);
+  await pausa(0);
+  t.enviar('pty-dados', 'o1', '!');
+  assert.deepEqual(msgs, [
+    ['pty-dados', 'o1', 'antes durante depois'],
+    ['pty-dados', 'o1', '!'],
+  ]);
+  assert.equal(t.abrir('a1', false), false); // aba ainda sem processo: segue o caminho normal
+});
+
+test('sessao encerrada nao e reposta; a que sai antes de a pagina pedir entrega a saida e nao reabre', async () => {
+  const { t, msgs, recarregar } = tela();
+  t.enviar('aba-abrir', 'a', 'A', 1);
+  t.enviar('pty-saiu', 'a', 0);
+  t.enviar('aba-abrir', 'b', 'B', 1);
+  t.enviar('pty-dados', 'b', 'tchau');
+  recarregar();
+  assert.deepEqual(msgs, [['aba-abrir', 'b', 'B', 1]]);
+
+  msgs.length = 0;
+  t.enviar('pty-saiu', 'b', 3);
+  await pausa(0);
+  assert.deepEqual(msgs, [
+    ['pty-dados', 'b', 'tchau'],
+    ['pty-saiu', 'b', 3],
+  ]);
+  assert.equal(t.abrir('b', false), true);
+  recarregar();
+  assert.deepEqual(msgs, []);
+});
+
+test('id reaberto troca a aba: sem a saida velha, com a missao, e reposto depois da recarga', () => {
+  const { t, msgs, recarregar } = tela();
+  t.enviar('aba-abrir', 'a', 'A', 1);
+  t.enviar('pty-dados', 'a', 'velho');
+  t.enviar('pty-saiu', 'a', 0);
+  t.enviar('aba-abrir', 'a', 'A', 2);
+  assert.equal(t.abrir('a', false), false); // a aba nova abre processo
+  t.enviar('pty-dados', 'a', 'novo');
+  recarregar();
+  assert.deepEqual(msgs, [['aba-abrir', 'a', 'A', 2]]);
+  msgs.length = 0;
+  t.abrir('a', true);
+  assert.deepEqual(msgs, [['pty-dados', 'a', 'novo']]);
+});
+
+test('aba criada durante a recarga (aberta pela reserva) repõe a saída quando a página pede', () => {
+  const { t, msgs } = tela();
+  t.prender();
+  t.enviar('aba-abrir', 'p1', 'claude', 1);
+  t.enviar('pty-dados', 'p1', 'oi');
+  t.repor();
+  assert.equal(t.abrir('p1', true), true);
+  assert.deepEqual(msgs, [
+    ['aba-abrir', 'p1', 'claude', 1],
+    ['pty-dados', 'p1', 'oi'],
+  ]);
+});

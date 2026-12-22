@@ -1,0 +1,383 @@
+// Painéis lado a lado: orquestrador à esquerda (34%), até seis ajudantes à direita (66%), em 1 ou 2 colunas; ou um só,
+// ampliado. Cada missão tem o próprio arranjo; só a que está à vista aparece. Script comum (sem import), depois de
+// agentes.js.
+
+interface Arranjo {
+  ids: string[]; // por ordem de chegada
+  mortos: string[];
+  orq: string | null;
+  vista: string[]; // ajudantes à vista, na ordem da grade (por linha)
+  ativo: string | null;
+  foco: string[]; // o focado por último no fim
+  marcas?: Record<string, 'precisa' | 'pronto' | 'livre'>; // quem não sai da tela e quem sai primeiro
+  ampliado?: boolean; // só o ativo na tela
+}
+
+const MAX_A_VISTA = 6;
+
+/** Decide quem fica à vista e quem é o ativo. Pura: não toca no DOM nem no arranjo recebido. */
+function arranjarPaineis(
+  a: Arranjo,
+  acao:
+    | 'adicionar'
+    | 'orquestrador'
+    | 'ajudante'
+    | 'saiu'
+    | 'remover'
+    | 'mostrar'
+    | 'proximo'
+    | 'ampliar' // o ativo ampliado volta à grade; qualquer outro vira o ativo, ampliado
+    | 'precisa'
+    | 'pronto'
+    | 'livre',
+  alvo: string | 1 | -1, // id do painel; em 'proximo', o passo
+): Arranjo {
+  const id = String(alvo);
+  if (acao !== 'proximo' && a.ids.includes(id) === (acao === 'adicionar')) return a;
+  const r = { ...a, ids: [...a.ids], mortos: [...a.mortos], vista: [...a.vista], foco: [...a.foco] };
+  const aVista = () => (r.orq === null ? r.vista : [r.orq, ...r.vista]);
+  const espera = (x: string) => x !== r.orq && !r.mortos.includes(x) && !r.vista.includes(x);
+  const ativar = (x: string | null) => {
+    r.ativo = x;
+    if (x !== null) r.foco = [...r.foco.filter(f => f !== x), x];
+  };
+  const mostrar = () => {
+    if (!aVista().includes(id)) {
+      // sai primeiro quem já entregou, depois quem está há mais tempo sem uso (-1: nunca focado)
+      const [sai] = r.vista
+        .filter(v => v !== r.ativo && r.marcas?.[v] !== 'precisa')
+        .map(v => ({ v, peso: r.marcas?.[v] === 'pronto' ? 0 : 1, uso: r.foco.indexOf(v) }))
+        .sort((x, y) => x.peso - y.peso || x.uso - y.uso);
+      if (r.vista.length < MAX_A_VISTA) r.vista.push(id);
+      else if (sai) r.vista[r.vista.indexOf(sai.v)] = id;
+      else r.ampliado = true; // ninguém pode sair: aparece sozinho, e a grade fica como estava
+    }
+    ativar(id);
+  };
+
+  if (acao === 'adicionar') {
+    if (!r.ids.length) r.orq = id;
+    r.ids.push(id);
+  } else if (acao === 'orquestrador' && r.orq !== id) {
+    const antigo = r.orq;
+    r.orq = id;
+    const i = r.vista.indexOf(id);
+    if (i >= 0) r.vista.splice(i, 1, ...(antigo !== null && !r.mortos.includes(antigo) ? [antigo] : []));
+  } else if (acao === 'ajudante' && r.orq === id) {
+    r.orq = null;
+  } else if (acao === 'saiu' && !r.mortos.includes(id)) {
+    r.mortos.push(id);
+    const i = r.vista.indexOf(id);
+    const proximo = r.ids.find(espera);
+    if (i >= 0) r.vista.splice(i, 1, ...(proximo === undefined ? [] : [proximo]));
+  } else if (acao === 'remover') {
+    const sem = (l: string[]) => l.filter(x => x !== id);
+    r.ids = sem(r.ids);
+    r.mortos = sem(r.mortos);
+    r.vista = sem(r.vista); // quem esperava entra pelo laço do fim
+    r.foco = sem(r.foco);
+    if (r.orq === id) r.orq = null;
+  } else if (acao === 'mostrar') {
+    mostrar();
+  } else if (acao === 'ampliar') {
+    if (r.ampliado && r.ativo === id) r.ampliado = false;
+    else {
+      mostrar();
+      r.ampliado = true;
+    }
+  } else if (acao === 'precisa' || acao === 'pronto' || acao === 'livre') {
+    r.marcas = { ...r.marcas, [id]: acao };
+  } else if (acao === 'proximo') {
+    const v = aVista();
+    if (v.length) ativar(v[(v.indexOf(r.ativo!) + Number(alvo) + v.length) % v.length]);
+  }
+
+  for (const x of r.ids) if (r.vista.length < MAX_A_VISTA && espera(x)) r.vista.push(x);
+  // o ampliado que acabou ou sumiu devolve a grade
+  if (id === a.ativo && (acao === 'remover' || (acao === 'saiu' && id !== r.orq))) r.ampliado = false;
+  if (r.ativo === null || !(aVista().includes(r.ativo) || (r.ampliado && r.ids.includes(r.ativo))))
+    ativar(aVista()[0] ?? null);
+  return r;
+}
+
+/** Quem roda e não coube na grade, por ordem de chegada. Pura. */
+const foraDaTela = (a: Arranjo) => a.ids.filter(id => id !== a.orq && !a.vista.includes(id) && !a.mortos.includes(id));
+
+/**
+ * Onde cada quadro cai: valores de grid-template e grid-column/row, com os ajudantes na ordem de `vista`. fora: há a
+ * linha "Fora da tela" embaixo. Pura.
+ */
+function gradePaineis(temOrq: boolean, n: number, fora = false) {
+  const cols = n > 3 ? 2 : 1;
+  const linhas = Math.ceil(n / cols) || 1;
+  const doisLados = temOrq && n > 0;
+  const base = doisLados ? 2 : 1; // primeira coluna dos ajudantes
+  const fr = doisLados ? [34, ...Array<number>(cols).fill(66 / cols)] : Array<number>(cols).fill(1);
+  return {
+    colunas: fr.map(f => `minmax(0, ${f}fr)`).join(' '),
+    linhas: `repeat(${linhas}, minmax(0, 1fr))${fora ? ' auto' : ''}`,
+    fora: `${base} / -1`,
+    ajudantes: Array.from({ length: n }, (_, i) => ({
+      // o ímpar que sobra na última linha ocupa as duas colunas
+      coluna: cols === 2 && i === n - 1 && n % 2 ? `${base} / span 2` : String(base + (i % cols)),
+      linha: String(Math.floor(i / cols) + 1),
+    })),
+  };
+}
+
+const Paineis = {
+  /**
+   * aoFocar avisa o ativo da missão à vista (null: não há), para focar o terminal e marcar a lateral. fora: onde vai a
+   * linha "Fora da tela", já dentro da raiz. aoFechar: o × de um ajudante foi clicado.
+   */
+  criar(
+    raiz: HTMLElement,
+    aoFocar: (id: string | null) => void,
+    missaoInicial = '',
+    fora?: HTMLElement,
+    aoFechar?: (id: string) => void,
+  ) {
+    interface Quadro {
+      missao: string;
+      el: HTMLElement;
+      corpo: HTMLElement;
+      cabeca: HTMLElement;
+      icone: HTMLElement;
+      papel: HTMLElement;
+      codigo: HTMLElement;
+      nome: HTMLElement;
+      situacao: HTMLElement;
+      modelo: HTMLElement;
+      tempo: HTMLElement;
+      ampliar: HTMLElement;
+      fechar: HTMLElement;
+    }
+    const quadros = new Map<string, Quadro>();
+    const arranjos = new Map<string, Arranjo>();
+    const vazio: Arranjo = { ids: [], mortos: [], orq: null, vista: [], ativo: null, foco: [] };
+    const arranjo = (missao: string) => arranjos.get(missao) ?? vazio;
+    let aVista = missaoInicial; // '': nenhuma ainda
+    let foraDesenhado = '';
+    raiz.classList.add('paineis');
+
+    function desenhar() {
+      const a = arranjo(aVista);
+      const deFora = a.ampliado ? [] : foraDaTela(a);
+      const g = a.ampliado ? gradePaineis(false, 1) : gradePaineis(a.orq !== null, a.vista.length, deFora.length > 0);
+      raiz.classList.toggle('ampliado', !!a.ampliado);
+      raiz.style.gridTemplateColumns = g.colunas;
+      raiz.style.gridTemplateRows = g.linhas;
+      // só estilo: mover o elemento no DOM apagaria o estado do xterm
+      for (const [id, q] of quadros) {
+        const daqui = q.missao === aVista;
+        const orq = daqui && id === a.orq && !a.ampliado;
+        const i = !daqui ? -1 : a.ampliado ? (id === a.ativo ? 0 : -1) : a.vista.indexOf(id);
+        q.el.hidden = !orq && i < 0;
+        q.el.style.gridColumn = orq ? '1' : (g.ajudantes[i]?.coluna ?? '');
+        q.el.style.gridRow = orq ? '1 / -1' : (g.ajudantes[i]?.linha ?? '');
+        q.el.classList.toggle('ativo', daqui && id === a.ativo);
+        q.ampliar.title = a.ampliado ? 'Voltar à grade (Ctrl+Shift+Enter)' : 'Ampliar (Ctrl+Shift+Enter)';
+        q.ampliar.setAttribute('aria-label', `${a.ampliado ? 'Voltar à grade' : 'Ampliar'} ${q.codigo.textContent}`);
+      }
+      if (fora) desenharFora(fora, deFora, g.fora);
+    }
+    function desenharFora(el: HTMLElement, ids: string[], coluna: string) {
+      el.hidden = !ids.length;
+      el.style.gridColumn = coluna;
+      const itens = ids.map(id => {
+        const q = quadros.get(id)!;
+        const v = (q.el.dataset.situacao ?? 'abrindo') as Visual;
+        return { id, v, codigo: q.codigo.textContent, nome: q.nome.textContent };
+      });
+      const json = JSON.stringify(itens);
+      if (json === foraDesenhado) return;
+      foraDesenhado = json;
+      redesenhar(el, () =>
+        el.replaceChildren(
+          novo('span', 'rotulo', 'Fora da tela'),
+          ...itens.map(x => {
+            const b = novo('button', '');
+            b.type = 'button';
+            b.dataset.k = x.id;
+            b.title = `Mostrar ${x.codigo} ${x.nome}`;
+            b.append(
+              icone(x.v, 14, `sit-${x.v}`),
+              novo('span', 'oculto', `${PALAVRA[x.v]} `),
+              novo('span', 'codigo', x.codigo!),
+              novo('span', 'nome', x.nome!),
+            );
+            b.onclick = () => mostrar(x.id);
+            return b;
+          }),
+        ),
+      );
+    }
+    /** Amplia; o que já está ampliado volta à grade. */
+    function ampliar(id: string | null) {
+      const q = quadros.get(id ?? '');
+      if (!q) return;
+      aplicar(q.missao, 'ampliar', id!);
+      if (q.missao === aVista) avisar();
+    }
+    function situar(q: Quadro, v: Visual, palavra: string) {
+      if (q.el.dataset.situacao !== v) {
+        q.icone.className = `icone sit-${v}`;
+        q.icone.innerHTML = svg(v, 14);
+      }
+      q.el.dataset.situacao = v;
+      q.situacao.textContent = palavra;
+      q.situacao.className = `etiqueta palavra sit-${v}`;
+    }
+    /** true: mudou o ativo da missão à vista. */
+    function aplicar(missao: string, acao: Parameters<typeof arranjarPaineis>[1], alvo: string | 1 | -1) {
+      const antes = arranjo(missao);
+      arranjos.set(missao, arranjarPaineis(antes, acao, alvo));
+      desenhar();
+      return missao === aVista && arranjo(missao).ativo !== antes.ativo;
+    }
+    function avisar() {
+      aoFocar(arranjo(aVista).ativo);
+    }
+    /** troca a missão da tela, sem abrir nem fechar nada */
+    function ver(missao: string) {
+      if (missao === aVista) return;
+      aVista = missao;
+      desenhar();
+      avisar();
+    }
+    /** traz à tela (e à missão dele), se preciso, e torna ativo */
+    function mostrar(id: string) {
+      const q = quadros.get(id);
+      if (!q) return;
+      aplicar(q.missao, 'mostrar', id);
+      aVista = q.missao;
+      desenhar();
+      avisar(); // mesmo já ativo: o clique na lateral ou no cabeçalho tirou o foco do terminal
+    }
+    /** tira o painel de vez; id sem painel é ignorado */
+    function remover(id: string) {
+      const q = quadros.get(id);
+      if (!q) return;
+      quadros.delete(id);
+      const tinhaFoco = q.el.contains(document.activeElement); // fechado pelo ×: o teclado não fica no nada
+      q.el.remove();
+      if (aplicar(q.missao, 'remover', id) || tinhaFoco) avisar();
+    }
+
+    return {
+      /** devolve o corpo onde o xterm é montado; id que já tinha painel ganha um novo */
+      adicionar(id: string, titulo: string, missao: string): HTMLElement {
+        remover(id);
+        const criarEm = (pai: HTMLElement, tag: string, classe: string) => {
+          const e = pai.appendChild(document.createElement(tag));
+          e.className = classe;
+          return e;
+        };
+        const el = criarEm(raiz, 'section', 'quadro');
+        el.setAttribute('aria-label', titulo);
+        const cabeca = criarEm(el, 'header', 'quadro-cabeca');
+        const linha = criarEm(cabeca, 'div', 'quadro-linha');
+        const situacao = criarEm(linha, 'span', 'icone');
+        const etiqueta = criarEm(linha, 'span', 'etiqueta papel');
+        const q: Quadro = {
+          missao,
+          el,
+          cabeca,
+          icone: situacao,
+          papel: criarEm(etiqueta, 'span', 'icone'),
+          codigo: criarEm(etiqueta, 'b', ''),
+          nome: criarEm(linha, 'span', 'nome'),
+          situacao: criarEm(linha, 'span', 'etiqueta palavra'),
+          modelo: criarEm(linha, 'span', 'etiqueta modelo'),
+          tempo: criarEm(linha, 'span', 'tempo'),
+          ampliar: criarEm(linha, 'button', 'botao-icone'),
+          fechar: criarEm(linha, 'button', 'botao-icone fechar'),
+          corpo: criarEm(el, 'div', 'quadro-corpo'),
+        };
+        q.nome.textContent = cabeca.title = titulo;
+        q.ampliar.innerHTML = svg('ampliar', 12) + svg('voltar', 12); // o CSS mostra um dos dois
+        q.ampliar.setAttribute('type', 'button');
+        q.ampliar.addEventListener('click', e => {
+          e.stopPropagation();
+          ampliar(id);
+        });
+        q.fechar.innerHTML = svg('falhou', 12);
+        q.fechar.setAttribute('type', 'button');
+        q.fechar.addEventListener('click', e => {
+          e.stopPropagation(); // não torna ativo
+          if (e.detail < 2) aoFechar?.(id); // o 2º de um duplo clique pode já cair no × de outro painel
+        });
+        // só no cabeçalho: no terminal, duplo clique seleciona a palavra
+        cabeca.addEventListener('dblclick', e => {
+          if (![q.ampliar, q.fechar].some(b => b.contains(e.target as Node))) ampliar(id);
+        });
+        quadros.set(id, q);
+        aVista ||= missao;
+        el.addEventListener('click', () => mostrar(id));
+        // no corpo, e não no quadro: o botão do cabeçalho recebe o foco do Tab sem perdê-lo para o terminal
+        q.corpo.addEventListener('focusin', () => {
+          if (aplicar(q.missao, 'mostrar', id)) avisar();
+        });
+        // o aviso do primeiro espera quem chamou montar o terminal no corpo devolvido
+        if (aplicar(missao, 'adicionar', id)) queueMicrotask(() => arranjo(aVista).ativo === id && aoFocar(id));
+        return q.corpo;
+      },
+      /** atualiza cabeçalho, papel e missão; id sem painel é ignorado */
+      agente(a: AgenteTela, missao: string, nomeMissao = ''): void {
+        const q = quadros.get(a.id);
+        if (!q) return;
+        // a árvore manda: o número que veio com a aba pode faltar (app antigo) ou ser de outra missão (servidor antigo)
+        if (q.missao !== missao) {
+          const trocou = aplicar(q.missao, 'remover', a.id);
+          q.missao = missao;
+          if (aplicar(missao, 'adicionar', a.id) || trocou) avisar();
+        }
+        const v = visual(a);
+        q.el.setAttribute('aria-label', `${a.codigo} ${a.task ?? a.papel}, ${PALAVRA[v]}`);
+        if (q.el.dataset.papel !== a.papel) q.papel.innerHTML = svg(a.papel, 11);
+        q.el.dataset.papel = a.papel;
+        q.codigo.textContent = a.codigo;
+        q.fechar.title = `Fechar ${a.codigo}`;
+        q.fechar.setAttribute('aria-label', q.fechar.title);
+        q.nome.textContent = a.task ? nomeAgente(a) : nomeMissao || a.papel;
+        q.cabeca.title = [a.task ?? a.papel, a.modelo, a.effort].filter(Boolean).join(', ');
+        q.modelo.textContent = a.modelo;
+        porTempo(q.tempo, a.desde);
+        // "trabalhando" não se escreve: é o normal, e o ponto já diz
+        situar(q, v, v === 'trabalhando' ? '' : PALAVRA[v]);
+        aplicar(q.missao, v === 'precisa' ? v : v === 'entregou' || v === 'encerrado' ? 'pronto' : 'livre', a.id);
+        // o orquestrador substituído não toma de volta o lugar do atual
+        if (aplicar(q.missao, a.anterior ? 'ajudante' : a.papel, a.id)) avisar();
+      },
+      /** o processo terminou */
+      saiu(id: string): void {
+        const q = quadros.get(id);
+        if (!q) return;
+        // a pergunta e a falha continuam no cabeçalho depois que o processo sai
+        if (!['precisa', 'falhou'].includes(q.el.dataset.situacao!)) situar(q, 'encerrado', 'saiu');
+        const tinhaFoco = q.el.contains(document.activeElement);
+        // o quadro que se esconde leva o foco junto (o × clicado), antes mesmo de ser removido
+        if (aplicar(q.missao, 'saiu', id) || (tinhaFoco && q.el.hidden)) avisar();
+      },
+      remover,
+      ver,
+      mostrar,
+      /** torna ativo dentro da missão dele, sem trocar a missão da tela */
+      ativar(id: string): void {
+        const q = quadros.get(id);
+        if (q && aplicar(q.missao, 'mostrar', id)) avisar();
+      },
+      ampliar,
+      /** ids dos ampliados, um por missão no máximo */
+      ampliados: () => [...arranjos.values()].flatMap(a => (a.ampliado && a.ativo !== null ? [a.ativo] : [])),
+      /** código da missão à vista */
+      aVista: () => aVista,
+      /** Ctrl+Tab: percorre os painéis à vista */
+      proximo(passo: 1 | -1): void {
+        aplicar(aVista, 'proximo', passo);
+        avisar();
+      },
+    };
+  },
+};
+Object.assign(window, { Paineis });

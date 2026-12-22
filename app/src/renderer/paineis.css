@@ -1,0 +1,217 @@
+/* Painéis lado a lado (paineis.ts), separados por fios de 1px. A grade (colunas, linhas, posição) vem do script; cores,
+   das variáveis do tema. */
+.paineis {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* o fio é o fundo que aparece no vão */
+.paineis:has(> .quadro:not([hidden])) {
+  background: var(--borda);
+}
+
+.quadro {
+  --cor: var(--ajudante); /* a cor do papel: as duas pontas da agulha do ícone */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--fundo);
+}
+
+/* a moldura fica por cima, para não tirar linha do terminal */
+.quadro:is(.ativo, [data-situacao='precisa'])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border: 1px solid var(--borda-ativo);
+  pointer-events: none;
+}
+
+.quadro[data-situacao='precisa']::after {
+  border: 2px solid var(--aviso);
+}
+
+.quadro.ativo[data-situacao='precisa']::after {
+  border-top-color: var(--borda-ativo);
+}
+
+.quadro-cabeca {
+  container-type: inline-size;
+  flex: none;
+  height: var(--cabeca);
+  background: var(--superficie);
+  box-shadow:
+    inset 3px 0 var(--cor),
+    inset 0 -1px var(--borda);
+  color: var(--texto-suave);
+  user-select: none;
+}
+
+.quadro.ativo .quadro-cabeca {
+  background: var(--superficie-alta);
+  color: var(--texto);
+}
+
+.quadro[data-situacao='precisa'] .quadro-cabeca {
+  background: var(--aviso-fundo);
+  color: var(--texto);
+}
+
+.quadro[data-situacao='falhou'] .quadro-cabeca {
+  background: var(--erro-fundo);
+  color: var(--texto);
+}
+
+.quadro-linha {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 3px 0 10px;
+  white-space: nowrap;
+}
+
+.quadro-linha .nome {
+  flex: 1;
+}
+
+.etiqueta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 17px;
+  padding: 0 5px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+}
+
+/* sem árvore (app aberto só numa pasta) não há papel nem código */
+.quadro:not([data-papel]) .papel,
+.etiqueta:empty {
+  display: none;
+}
+
+.etiqueta.papel {
+  border-color: color-mix(in srgb, var(--cor) 65%, transparent);
+  background: color-mix(in srgb, var(--cor) 9%, transparent);
+  color: var(--cor);
+}
+
+.palavra {
+  font-weight: 700;
+}
+
+.palavra.sit-falhou {
+  border-color: currentColor;
+}
+
+.palavra.sit-precisa {
+  border-color: var(--aviso);
+  background: var(--aviso);
+  color: var(--fundo);
+}
+
+.quadro:is(.ativo, [data-situacao='precisa'], [data-situacao='falhou']) :is(.tempo, .modelo) {
+  color: var(--texto);
+}
+
+/* painel estreito: sai o modelo, depois o tempo; o nome fica */
+@container (max-width: 420px) {
+  .quadro-linha .modelo {
+    display: none;
+  }
+}
+
+@container (max-width: 340px) {
+  .quadro-linha .tempo {
+    display: none;
+  }
+}
+
+/* o botão tem os dois ícones: ampliar e voltar */
+.paineis:not(.ampliado) .quadro-linha .botao-icone:not(.fechar) svg:last-child,
+.paineis.ampliado .quadro-linha .botao-icone:not(.fechar) svg:first-child {
+  display: none;
+}
+
+/* só ajudante fecha pela tela */
+.quadro:not([data-papel='ajudante']) .fechar {
+  display: none;
+}
+
+.quadro-corpo {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* menos que isso derruba o cinza do Claude Code abaixo do contraste mínimo */
+.quadro:not(.ativo, [data-situacao='precisa']) .quadro-corpo {
+  opacity: 0.88;
+}
+
+.quadro:is([data-situacao='entregou'], [data-situacao='encerrado']):not(.ativo) .quadro-corpo {
+  filter: grayscale(0.7);
+}
+
+/* quem não cabe na grade */
+#fora {
+  grid-row: -2 / -1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--cabeca);
+  padding-left: 10px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  background: var(--superficie);
+  color: var(--texto-suave);
+  white-space: nowrap;
+}
+
+#fora .rotulo {
+  flex: none;
+  margin-right: 8px;
+}
+
+#fora button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 76px;
+  height: 100%;
+  padding: 0 12px;
+  border-left: 1px solid var(--borda);
+}
+
+#fora button:hover {
+  background: var(--superficie-alta);
+  color: var(--texto);
+}
+
+/* missão fechada sem nada na tela */
+.paineis-vazio {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  padding: 16px;
+  color: var(--texto-suave);
+  text-align: center;
+}
+
+.paineis:has(> .quadro:not([hidden])) .paineis-vazio {
+  display: none;
+}

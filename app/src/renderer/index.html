@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <title>compasso</title>
+    <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css" />
+    <link rel="stylesheet" href="tema.css" />
+    <link rel="stylesheet" href="lateral.css" />
+    <link rel="stylesheet" href="paineis.css" />
+    <link rel="stylesheet" href="avisos.css" />
+    <link rel="stylesheet" href="config.css" />
+    <!-- no head: a paleta guardada vale no primeiro quadro -->
+    <script src="tema.js"></script>
+    <style>
+      /* o FitAddon desconta o padding do .xterm, nao o do pai */
+      .quadro-corpo .xterm {
+        height: 100%;
+        padding: 2px 0 2px 6px;
+      }
+      /* xterm.css pinta o viewport de preto e o scrollbar-width do tema mostraria a barra nativa dele */
+      .quadro-corpo .xterm .xterm-viewport {
+        background-color: var(--fundo);
+        scrollbar-width: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header id="titulo">
+      <!-- recursos/icone.svg, com as cores do tema -->
+      <svg viewBox="0 0 256 256" width="16" height="16" aria-hidden="true">
+        <rect class="marca-fundo" x="8" y="8" width="240" height="240" rx="56" />
+        <circle class="marca-anel" cx="128" cy="128" r="94" stroke-width="10" />
+        <g transform="rotate(45 128 128)">
+          <path class="marca-ponta" d="M128 30 L164 128 L92 128 Z" />
+          <path class="marca-agulha" d="M128 226 L164 128 L92 128 Z" />
+          <circle class="marca-fundo" cx="128" cy="128" r="13" />
+        </g>
+      </svg>
+      compasso
+    </header>
+    <div id="barra">
+      <button id="alternar-lateral" class="botao-icone" type="button" aria-controls="lateral"></button>
+      <nav id="projetos" aria-label="Projetos">
+        <span id="aba-config" hidden>
+          <button type="button" class="projeto">Configurações</button>
+          <button type="button" class="botao-icone" title="Fechar Configurações" aria-label="Fechar Configurações">
+            ×
+          </button>
+        </span>
+      </nav>
+      <button id="chamada" type="button" hidden></button>
+      <button id="sino" type="button" popovertarget="avisos"></button>
+    </div>
+    <main id="corpo">
+      <nav id="lateral" aria-label="Missões e agentes"></nav>
+      <section id="paineis" aria-label="Terminais">
+        <div id="fora" hidden></div>
+        <p id="vazio" class="paineis-vazio" hidden>
+          Missão fechada. Clique no orquestrador dela, na lateral, para continuar.
+        </p>
+      </section>
+      <section id="config" aria-label="Configurações" hidden>
+        <!-- os itens do menu saem das categorias abaixo (config.ts): categoria nova é só mais uma .config-categoria -->
+        <nav id="config-menu" aria-label="Categorias">
+          <h2 class="rotulo">Configurações</h2>
+        </nav>
+        <div class="config-corpo">
+          <section class="config-categoria" data-categoria="aparencia" aria-labelledby="titulo-aparencia">
+            <h1 id="titulo-aparencia">Aparência</h1>
+            <fieldset>
+              <legend>Paleta de cores</legend>
+              <label>
+                <input type="radio" name="paleta" value="preto" />
+                <span>Preto (padrão)</span>
+                <span class="amostra" data-cores="preto" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </span>
+              </label>
+              <label>
+                <input type="radio" name="paleta" value="vivo" />
+                <span>Vivo</span>
+                <span class="amostra" data-cores="vivo" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </span>
+              </label>
+              <label>
+                <input type="radio" name="paleta" value="quente" />
+                <span>Quente</span>
+                <span class="amostra" data-cores="quente" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </span>
+              </label>
+            </fieldset>
+            <label
+              >Tamanho da letra dos terminais
+              <select id="letra"></select
+            ></label>
+          </section>
+          <section class="config-categoria" data-categoria="orquestrador" aria-labelledby="titulo-orquestrador" hidden>
+            <h1 id="titulo-orquestrador">Orquestrador</h1>
+            <label>
+              <input id="bypass" type="checkbox" disabled aria-describedby="bypass-texto bypass-estado" />
+              <span>Abrir em bypass permissions</span>
+            </label>
+            <p id="bypass-texto">
+              Ligado, o orquestrador roda comandos e altera arquivos sem pedir a sua permissão. Desligado, o Claude Code
+              pergunta antes. Vale na próxima abertura do orquestrador. Os ajudantes continuam sempre em bypass. Se o
+              seu Claude Code já usa bypass como padrão, desligar aqui não muda nada.
+            </p>
+            <p id="bypass-estado" role="status">Indisponível agora: feche e abra o compasso para usar.</p>
+          </section>
+        </div>
+      </section>
+    </main>
+    <section id="avisos" popover aria-label="Avisos"></section>
+    <dialog id="nova-missao" aria-labelledby="nova-missao-titulo">
+      <form method="dialog">
+        <h2 id="nova-missao-titulo" class="rotulo">Nova missão</h2>
+        <label>Nome <input name="nome" required pattern=".*\S.*" maxlength="200" autocomplete="off" autofocus /></label>
+        <label>O que fazer (opcional) <textarea name="objetivo" rows="3" maxlength="20000"></textarea></label>
+        <div>
+          <button>Criar missão</button>
+          <button type="button">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="fechar-ajudante" aria-labelledby="fechar-titulo" aria-describedby="fechar-texto">
+      <form method="dialog">
+        <h2 id="fechar-titulo" class="rotulo"></h2>
+        <p id="fechar-texto">Ele para onde está. A conversa pode ser reaberta pela lateral.</p>
+        <div>
+          <button type="submit" value="" autofocus>Cancelar</button>
+          <button type="submit" value="fechar">Fechar</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="aviso" role="status"></div>
+    <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+    <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+    <script src="../../node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js"></script>
+    <script src="agentes.js"></script>
+    <script src="lateral.js"></script>
+    <script src="avisos.js"></script>
+    <script src="paineis.js"></script>
+    <script src="copiar.js"></script>
+    <script src="config.js"></script>
+    <script src="renderer.js"></script>
+  </body>
+</html>
