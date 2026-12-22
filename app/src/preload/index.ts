@@ -22,6 +22,12 @@ const ponte: Ponte = {
   lerConfig: () => enviar('config-ler'),
   mudarConfig: mudancas => enviar('config-mudar', mudancas),
   coresJanela: (fundo, simbolos) => enviar('janela-cores', fundo, simbolos),
+  abrirAvulso: pedido => enviar('avulso-abrir', pedido),
+  fecharAvulso: id => enviar('avulso-fechar', id),
+  lerIas: () => enviar('ias-ler'),
+  aoIas: f => {
+    ouvir('ias', f);
+  },
   aoConfig: f => {
     ouvir('config', f);
   },

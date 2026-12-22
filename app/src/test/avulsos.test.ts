@@ -1,0 +1,177 @@
+// Avulsos e deteccao das IAs, sem Electron e sem as CLIs de verdade. Roda com: npm test
+import { test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import type { EstadoTela, PedidoAvulso } from '../comum/ipc';
+import { argumentos, Avulsos, lerIas } from '../main/avulsos';
+import { Ptys } from '../main/ptys';
+import { Tela } from '../main/recarga';
+
+const pedido = (p: Partial<PedidoAvulso> = {}): PedidoAvulso => ({
+  tipo: 'terminal',
+  modelo: '',
+  effort: '',
+  missao: '',
+  ...p,
+});
+
+// Só o que o teste poe no PATH existe.
+const ambiente = (dir: string): NodeJS.ProcessEnv => ({
+  PATH: dir,
+  PATHEXT: '.EXE;.CMD',
+  LOCALAPPDATA: dir,
+  SystemRoot: process.env.SystemRoot,
+});
+
+async function esperar(f: () => boolean, ms = 30000) {
+  for (const fim = Date.now() + ms; Date.now() < fim; await new Promise(r => setTimeout(r, 50))) if (f()) return;
+  throw new Error('tempo esgotado');
+}
+
+test('CLI ausente: instalada false, sem erro', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ias-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ias = await lerIas(ambiente(dir));
+  assert.deepEqual(
+    ias.map(i => [i.chave, i.instalada, i.versao, i.caminho]),
+    [
+      ['claude', false, '', ''],
+      ['codex', false, '', ''],
+      ['antigravity', false, '', ''],
+    ],
+  );
+});
+
+test('CLI no PATH mostra versao; a que nao responde no prazo fica sem versao e nao trava', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ias-'));
+  t.after(() =>
+    fs.rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 200,
+    }),
+  );
+  const exe = path.join(dir, 'agy.exe');
+  fs.copyFileSync(process.execPath, exe); // um "agy" que responde a --version
+  const agy = async (prazo?: number) => (await lerIas(ambiente(dir), prazo))[2];
+  assert.deepEqual(await agy(), {
+    chave: 'antigravity',
+    nome: 'Antigravity',
+    instalada: true,
+    versao: process.versions.node,
+    caminho: exe,
+  });
+  // um cmd.exe no lugar ignora o --version e fica esperando o stdin
+  fs.copyFileSync(path.join(process.env.SystemRoot!, 'System32', 'cmd.exe'), exe);
+  const antes = Date.now();
+  const lenta = await agy(2000);
+  assert.deepEqual([lenta.instalada, lenta.versao], [true, '']);
+  assert.ok(Date.now() - antes < 15000);
+});
+
+test('argumentos de cada CLI', () => {
+  const de = (tipo: PedidoAvulso['tipo'], bypass = false) =>
+    argumentos(pedido({ tipo, modelo: 'm', effort: 'high' }), bypass);
+  assert.deepEqual(de('claude', true).args, ['--dangerously-skip-permissions', '--model', 'm', '--effort', 'high']);
+  assert.deepEqual(argumentos(pedido({ tipo: 'claude' }), false), {
+    args: [],
+    aviso: '',
+  });
+  assert.deepEqual(de('codex', true).args, ['--no-daemon', '-m', 'm', '-c', 'model_reasoning_effort=high']);
+  assert.deepEqual(argumentos(pedido({ tipo: 'codex' }), false).args, ['--no-daemon']);
+  assert.deepEqual(de('antigravity', true).args, ['--no-server', '--model', 'm', '--effort', 'high']);
+  assert.deepEqual(de('terminal').args, []);
+  assert.match(de('terminal').aviso, /não aceita modelo nem effort/);
+});
+
+test('ids v1, v2; estado junta missoes e avulsos; sair sozinho; fechar; recarga', async t => {
+  const estados: EstadoTela[] = [];
+  const mandadas: unknown[][] = [];
+  const erros: string[] = [];
+  const saida: Record<string, string> = {};
+  const tela = new Tela(
+    (canal, ...a) => void mandadas.push([canal, ...a]),
+    async () => {},
+  );
+  const ptys = new Ptys({
+    dados: (id, d) => (saida[id] = (saida[id] ?? '') + d),
+    saiu: id => avulsos.saiu(id),
+  });
+  const avulsos: Avulsos = new Avulsos({
+    pasta: os.tmpdir(),
+    ptys,
+    estado: e => {
+      estados.push(e);
+      tela.enviar('estado', e);
+    },
+    aba: (id, titulo, missao) => tela.enviar('aba-abrir', id, titulo, missao),
+    dados: () => {},
+    saiu: () => {},
+    tirar: id => tela.tirar(id),
+    erro: m => void erros.push(m),
+    bypass: async () => false,
+  });
+  t.after(() => ptys.fecharTodos());
+  const ultimo = () => estados[estados.length - 1];
+  const resumo = () => ultimo().avulsos!.map(a => [a.id, a.missao, a.vivo]);
+
+  await avulsos.abrir(pedido({ missao: 'M1' }));
+  await avulsos.abrir(pedido());
+  assert.deepEqual(resumo(), [
+    ['v1', 'M1', true],
+    ['v2', '', true],
+  ]);
+  assert.deepEqual(
+    mandadas.filter(m => m[0] === 'aba-abrir').map(m => [m[1], m[3]]),
+    [
+      ['v1', 1],
+      ['v2', 0],
+    ],
+  );
+  // o estado com o avulso chega antes da aba dele
+  assert.equal(mandadas[0][0], 'estado');
+
+  // estado novo do servidor: missoes dele, avulsos do app
+  const missao = {
+    codigo: 'M1',
+    nome: 'm',
+    atual: true,
+    aberta: false,
+    agentes: [],
+    frentes: [],
+    perguntas: [],
+  };
+  avulsos.estado({ projeto: 'p', caminho: 'c', missoes: [missao] });
+  assert.equal(ultimo().missoes.length, 1);
+  assert.equal(resumo().length, 2);
+
+  await esperar(() => !!saida.v2);
+  ptys.escrever('v2', 'exit\r');
+  await esperar(() => !ultimo().avulsos![1].vivo);
+  assert.equal(ultimo().missoes.length, 1);
+
+  avulsos.fechar('v1');
+  assert.deepEqual(resumo(), [['v2', '', false]]);
+  avulsos.fechar('v1'); // repetido: nada
+  avulsos.fechar('v2');
+  assert.deepEqual(resumo(), []);
+
+  await avulsos.abrir(pedido({ effort: 'low' }));
+  assert.deepEqual(resumo(), [['v3', '', true]]); // id nunca repete
+  assert.equal(erros.length, 1);
+
+  mandadas.length = 0;
+  tela.prender();
+  tela.repor();
+  assert.deepEqual(
+    mandadas.filter(m => m[0] === 'aba-abrir').map(m => m[1]),
+    ['v3'],
+  );
+
+  avulsos.encerrar();
+  await avulsos.abrir(pedido()); // o app fechando: nada abre
+  assert.equal(resumo().length, 1);
+});

@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runInThisContext } from 'node:vm';
+
+// abrir.js é script comum: avaliado dentro de uma função, sem ponte e com window de mentira.
+const Abr = runInThisContext(
+  `(function (window) {${readFileSync(join(__dirname, '../renderer/abrir.js'), 'utf8')}\nreturn Abrir; })`,
+)({}) as typeof Abrir;
+
+type Ia = import('../comum/ipc').IaTela;
+type Item = ReturnType<typeof Abr.itens>[number];
+type Entrada = Extract<Item, { texto: string }>;
+
+const ia = (chave: Ia['chave'], instalada = true): Ia => ({ chave, nome: chave, instalada, versao: '', caminho: '' });
+const TRES = [ia('claude'), ia('codex'), ia('antigravity')];
+
+function montar(ias: Ia[]) {
+  const feito: unknown[] = [];
+  const itens = Abr.itens(
+    ias,
+    () => feito.push('nova'),
+    e => feito.push(e),
+    () => feito.push('mais'),
+  );
+  return { itens, feito };
+}
+const textos = (l: Item[]) => l.map(i => (i === 'divisa' ? i : 'titulo' in i ? i.titulo : i.texto));
+const achar = (l: Item[], texto: string) => l.find(i => textos([i])[0] === texto) as Entrada;
+const filhos = (i: Entrada) => i.filhos as Item[];
+const pedido = (tipo: string, modelo = '', effort = '') => ({ tipo, modelo, effort });
+
+const FIM = ['Terminal de comandos', 'Mais opções…'];
+const INICIO = ['Nova missão', 'divisa', 'Abrir um terminal'];
+
+test('menu com 0, 1 e 3 IAs: só as instaladas', () => {
+  assert.deepEqual(textos(montar([]).itens), [...INICIO, ...FIM]);
+  assert.deepEqual(textos(montar([ia('claude', false), ia('codex')]).itens), [...INICIO, 'Codex', ...FIM]);
+  assert.deepEqual(textos(montar(TRES).itens), [...INICIO, 'Claude', 'Codex', 'Antigravity', ...FIM]);
+});
+
+test('cada caminho do menu gera o pedido dele', () => {
+  const { itens, feito } = montar(TRES);
+  const modelos = filhos(achar(itens, 'Claude'));
+  assert.deepEqual(textos(modelos), ['Padrão', 'Fable', 'Opus', 'Sonnet', 'Haiku']);
+  const opus = achar(modelos, 'Opus');
+  opus.fazer!(); // o nome do modelo abre na hora
+  assert.deepEqual(textos(filhos(opus)), ['Esforço', 'padrão', 'baixo', 'médio', 'alto', 'muito alto', 'máximo']);
+  achar(filhos(opus), 'muito alto').fazer!();
+  achar(itens, 'Codex').fazer!();
+  achar(filhos(achar(itens, 'Antigravity')), 'nenhum').fazer!();
+  achar(itens, 'Terminal de comandos').fazer!();
+  achar(itens, 'Nova missão').fazer!();
+  achar(itens, 'Mais opções…').fazer!();
+  assert.deepEqual(feito, [
+    pedido('claude', 'opus'),
+    pedido('claude', 'opus', 'xhigh'),
+    pedido('codex'),
+    pedido('antigravity', '', 'none'),
+    pedido('terminal'),
+    'nova',
+    'mais',
+  ]);
+});
+
+test('última escolha: a guardada volta; estragada ou impossível não quebra', () => {
+  const ler = (v: unknown, ias: Ia[] | undefined = TRES) =>
+    Abr.ultima(typeof v === 'string' ? v : JSON.stringify(v), ias);
+  assert.deepEqual(ler(pedido('claude', 'sonnet', 'high')), pedido('claude', 'sonnet', 'high'));
+  for (const ruim of ['', '{', 'null', '7', '"claude"', '[]', '{"tipo":"__proto__"}', '{"tipo":"constructor"}'])
+    assert.deepEqual(ler(ruim), pedido('claude'), ruim);
+  assert.deepEqual(Abr.ultima(null, TRES), pedido('claude'));
+  assert.deepEqual(ler(pedido('codex', 'opus', 'high')), pedido('codex')); // fora do catálogo dele
+  assert.deepEqual(ler({ tipo: 'claude', modelo: 3, effort: {} }), pedido('claude'));
+  assert.deepEqual(ler(pedido('claude'), []), pedido('terminal')); // a IA guardada sumiu
+  assert.deepEqual(ler(pedido('codex'), [ia('antigravity')]), pedido('antigravity'));
+  assert.deepEqual(Abr.ultima(JSON.stringify(pedido('codex')), undefined), pedido('codex')); // lista não chegou
+});

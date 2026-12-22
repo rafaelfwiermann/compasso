@@ -1,0 +1,240 @@
+/* Mapa do projeto (mapa.ts). Cores só pelas variáveis do tema; --destaque só em seleção e foco. */
+.mapa {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  font: 14px/20px var(--fonte-tela);
+}
+
+.mapa-topo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--borda);
+}
+
+.mapa-titulo {
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mapa-topo .p-chave {
+  gap: 8px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.mapa-fraco {
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 13px;
+}
+
+.mapa-corpo {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.mapa-area {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+
+/* clip, não hidden: o foco num nó de fora não pode rolar a caixa por baixo do transform */
+.mapa-tela {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background: radial-gradient(var(--borda) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+
+.mapa-tela:active {
+  cursor: grabbing;
+}
+
+.mapa-mundo {
+  position: absolute;
+  transform-origin: 0 0;
+}
+
+.mapa-mundo.mexendo {
+  will-change: transform;
+}
+
+.mapa-mundo svg {
+  display: block;
+  overflow: visible;
+  fill: none;
+  stroke: var(--borda-forte);
+}
+
+.mapa-mundo path {
+  vector-effect: non-scaling-stroke;
+}
+
+/* largura e altura de MAPA_W e MAPA_H */
+.mapa-no {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  width: 224px;
+  height: 72px;
+  padding: 0 12px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  background: var(--superficie);
+  color: var(--texto);
+}
+
+.mapa-no:hover {
+  background: var(--superficie-alta);
+}
+
+.mapa-missao {
+  border-color: var(--borda-forte);
+  background: var(--superficie-alta);
+  font-weight: 600;
+}
+
+.mapa-precisa {
+  border-color: var(--aviso-borda);
+  background: var(--aviso-fundo);
+}
+
+.mapa-encerrado {
+  border-style: dashed;
+}
+
+.mapa-encerrado .nome {
+  color: var(--texto-suave);
+}
+
+.mapa-no[aria-current] {
+  border-color: var(--destaque);
+  box-shadow: 0 0 0 1px var(--destaque);
+}
+
+.mapa-no:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 2px;
+}
+
+.mapa-linha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.mapa-linha:last-child {
+  color: var(--texto-suave);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.mapa-linha > :empty {
+  display: none;
+}
+
+.mapa-vazio {
+  position: absolute;
+  inset: 40% 0 auto;
+  margin: 0;
+  color: var(--texto-suave);
+  text-align: center;
+}
+
+.mapa-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  background: var(--superficie);
+}
+
+.mapa-porcento {
+  min-width: 44px;
+  text-align: center;
+  font-size: 13px;
+}
+
+.mapa-detalhe {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 300px;
+  padding: 16px;
+  overflow-y: auto;
+  border-left: 1px solid var(--borda);
+  overflow-wrap: anywhere;
+}
+
+.mapa-detalhe > * {
+  flex: none;
+}
+
+.mapa-detalhe h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.mapa-detalhe h3 {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--texto-suave);
+}
+
+.mapa-detalhe ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.mapa-tabela {
+  margin: 0;
+}
+
+.mapa-tabela > div {
+  display: flex;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--borda);
+}
+
+.mapa-tabela dt {
+  flex: none;
+  width: 72px;
+  color: var(--texto-suave);
+}
+
+.mapa-tabela dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.mapa-fala {
+  margin: 0;
+  white-space: pre-wrap;
+}

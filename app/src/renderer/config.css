@@ -47,144 +47,319 @@
   cursor: default;
 }
 
-/* como a lateral de missões */
-#config-menu {
+#config :is(input, select, button):focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 1px;
+}
+
+.config-estado:not(:empty) {
+  margin-bottom: 16px;
+}
+
+/* ---------- menu */
+.config-menu {
   flex: none;
-  width: var(--lateral);
-  overflow: hidden auto;
+  display: flex;
+  flex-direction: column;
+  width: 288px;
   border-right: 1px solid var(--borda);
   user-select: none;
 }
 
-#config-menu h2 {
-  padding: 6px 10px;
-}
-
-#config-menu button {
-  display: block;
-  width: 100%;
-  height: 28px;
-  padding: 0 10px;
+.config-voltar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
   color: var(--texto-suave);
 }
 
-#config-menu button:hover {
-  background: var(--superficie);
+.config-voltar:hover {
   color: var(--texto);
 }
 
-#config-menu button[aria-current] {
+.config-busca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 10px 6px;
+  padding: 0 8px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--p-raio);
+}
+
+.config-busca:focus-within {
+  border-color: var(--destaque);
+}
+
+.config-busca input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--texto);
+  font: 13px var(--fonte-tela);
+}
+
+.config-busca kbd {
+  padding: 0 5px;
+  border: 1px solid var(--borda);
+  border-radius: 4px;
+  color: var(--texto-suave);
+  font: 11px/16px var(--fonte-mono);
+  white-space: nowrap;
+}
+
+/* com texto, o lugar é do × do próprio campo */
+.config-busca input:not(:placeholder-shown) + kbd {
+  display: none;
+}
+
+.config-lista {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 12px;
+  overflow: hidden auto;
+}
+
+#config .config-lista h2 {
+  padding: 12px 8px 4px;
+  color: var(--texto-suave);
+  font: 13px/19px var(--fonte-tela);
+}
+
+#config .config-lista .config-estado {
+  padding: 12px 8px;
+  overflow-wrap: anywhere;
+}
+
+.config-lista button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--p-raio);
+}
+
+.config-lista button:hover {
+  background: var(--superficie);
+}
+
+.config-lista button[aria-current] {
   background: var(--superficie-alta);
   box-shadow: inset 2px 0 var(--destaque);
-  color: var(--texto);
-  font-weight: 700;
 }
 
-.config-corpo {
+.config-lista button > span:last-child {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--texto-suave);
+}
+
+.config-lista button b,
+.config-lista button b + span {
+  display: block;
+}
+
+.config-lista button b {
+  color: var(--texto);
+  font-size: 14px;
+}
+
+.config-quadro {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie);
+}
+
+/* ---------- conteúdo */
+.config-conteudo {
   flex: 1;
   min-width: 0;
   overflow: auto;
-  font-size: 12px;
-  line-height: 18px;
 }
 
-.config-categoria {
-  max-width: 560px;
-  padding: 20px 32px;
+.config-pagina {
+  max-width: 1100px;
+  padding: 24px 56px 40px 40px; /* a direita é do × */
 }
 
-.config-corpo h1 {
-  margin: 0 0 20px;
+.config-fechar {
+  position: absolute;
+  top: 10px;
+  right: 18px;
+}
+
+#config input[type='number'] {
+  width: 90px;
+}
+
+#config input[aria-invalid] {
+  border-color: var(--erro);
+}
+
+#config input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* parágrafo vazio não abre espaço na caixa */
+#config .p-caixa > p:empty {
+  display: none;
+}
+
+#config .config-terminal {
+  margin-inline: -16px;
+  margin-bottom: 0;
+  padding: 14px 16px;
+  border-top: 1px solid var(--borda);
+  border-radius: 0 0 var(--p-raio-cartao) var(--p-raio-cartao);
+  background: var(--fundo);
+  font-family: var(--fonte-mono);
+  line-height: 1.3;
+  white-space: pre-wrap;
+}
+
+/* ---------- paletas: cada miniatura tem as variáveis da dela (data-cores) */
+.config-paletas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 4px 0;
+  border: 0;
+}
+
+.config-paleta {
+  display: grid;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.config-paleta input {
+  accent-color: var(--destaque);
+}
+
+.config-mini {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1.4fr;
+  width: 220px;
+  height: 100px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--p-raio);
+  background: var(--fundo);
+  overflow: hidden;
+}
+
+.config-paleta:has(:checked) .config-mini {
+  outline: 2px solid var(--destaque);
+}
+
+.config-mini > span {
+  padding: 10px 8px;
+  border-right: 1px solid var(--borda);
+}
+
+.config-mini > span:last-child {
+  background: var(--aviso-fundo);
+}
+
+.config-mini i {
+  display: block;
+  width: 70%;
+  height: 3px;
+  margin-bottom: 6px;
+  background: var(--texto);
+}
+
+.config-mini i:nth-child(2) {
+  background: var(--destaque);
+}
+
+.config-mini i:nth-child(3) {
+  width: 50%;
+  background: var(--texto-suave);
+}
+
+.config-mini > span:nth-child(2) i:nth-child(2) {
+  background: var(--ok);
+}
+
+.config-mini > span:last-child i:first-child {
+  background: var(--aviso);
+}
+
+.config-mini > span:last-child i:nth-child(3) {
+  background: var(--erro);
+}
+
+/* ---------- Suas IAs */
+.config-grupo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 24px 0 10px;
+}
+
+.config-grupo h2 {
   font-size: 16px;
   line-height: 22px;
 }
 
-.config-corpo fieldset + label {
-  display: block;
-}
-
-.config-corpo fieldset {
-  margin: 0 0 16px;
-  padding: 0;
-  border: 0;
-}
-
-.config-corpo legend {
-  margin-bottom: 6px;
-  padding: 0;
-}
-
-.config-corpo fieldset label {
+.config-ias {
   display: grid;
-  grid-template-columns: auto 130px auto;
-  justify-content: start;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 0;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
 }
 
-.config-corpo input {
-  margin: 0;
-  accent-color: var(--destaque);
-}
-
-.config-corpo select {
-  margin-left: 8px;
-  padding: 3px 6px;
-  border: 1px solid var(--borda-forte);
-  border-radius: var(--raio);
-  background: var(--superficie);
-  color: var(--texto);
-  font: inherit;
-}
-
-.config-corpo :is(input, select):focus-visible {
-  outline-offset: 2px;
-}
-
-.config-corpo p {
-  margin: 6px 0 0 23px;
-  color: var(--texto-suave);
-}
-
-#bypass-estado {
-  color: var(--texto);
-}
-
-/* cada amostra tem as variáveis da paleta dela (data-cores) */
-.amostra {
+.config-ia {
   display: flex;
-  border: 1px solid var(--borda-forte);
-  border-radius: var(--raio);
-  overflow: hidden;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie);
 }
 
-.amostra i {
-  width: 18px;
-  height: 18px;
-  background: var(--fundo);
+.config-ia:hover {
+  border-color: var(--borda-forte);
 }
 
-.amostra i:nth-child(2) {
-  background: var(--superficie-alta);
+.config-ia.fora {
+  border-style: dashed;
+  background: none;
 }
 
-.amostra i:nth-child(3) {
-  background: var(--texto);
+.config-pagina .p-controle {
+  overflow-wrap: anywhere;
 }
 
-.amostra i:nth-child(4) {
-  background: var(--destaque);
+.config-caminho {
+  margin-bottom: 8px;
+  color: var(--texto-suave);
+  font-size: 13px;
 }
 
-.amostra i:nth-child(5) {
-  background: var(--ok);
+.config-caminho button {
+  padding: 0;
 }
 
-.amostra i:nth-child(6) {
-  background: var(--aviso);
+.config-caminho button:hover {
+  color: var(--texto);
+  text-decoration: underline;
 }
 
-.amostra i:nth-child(7) {
-  background: var(--erro);
+.config-caminho [aria-current] {
+  color: var(--texto);
 }

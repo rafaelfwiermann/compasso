@@ -81,6 +81,11 @@ export class Tela {
     if (!this.carregando && !presa) this.mandar(canal, ...a);
   };
 
+  /** O painel do id foi fechado: a recarga não o repõe. */
+  tirar(id: string): void {
+    this.abas.delete(id);
+  }
+
   /** O pty do id abriu ou mudou de tamanho: o que vier depois foi desenhado para ele. */
   tamanho(id: string, cols: number, rows: number): void {
     const a = this.abas.get(id);

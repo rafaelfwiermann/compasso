@@ -1,6 +1,5 @@
-/* Caixas que abrem: avisos (avisos.ts), nova missão e a mensagem de recusa do servidor. Cores só pelas variáveis do tema. */
-#avisos,
-#nova-missao {
+/* Caixas que abrem: avisos (avisos.ts) e a mensagem de recusa do servidor. Cores só pelas variáveis do tema. */
+#avisos {
   margin: 0;
   padding: 0;
   border: 1px solid var(--borda-forte);
@@ -82,64 +81,28 @@
   color: var(--texto);
 }
 
-/* o lugar vem do botão que abriu */
-#nova-missao {
-  position: fixed;
-  width: min(372px, calc(100vw - 32px));
-  padding: 12px 14px 14px;
-}
-
-:is(#nova-missao, #fechar-ajudante)::backdrop {
+#fechar-ajudante::backdrop {
   background: color-mix(in srgb, var(--fundo) 50%, transparent);
 }
 
-#nova-missao label {
-  display: block;
-  margin-top: 10px;
-  color: var(--texto-suave);
-}
-
-#nova-missao :is(input, textarea) {
-  display: block;
-  width: 100%;
-  margin-top: 3px;
-  padding: 6px 8px;
-  border: 1px solid var(--borda-forte);
-  border-radius: var(--raio);
-  background: var(--fundo);
-  color: var(--texto);
-  font: 12px/16px var(--fonte-mono);
-  resize: none;
-}
-
-:is(#nova-missao, #fechar-ajudante) form > div {
+#fechar-ajudante form > div {
   display: flex;
   gap: 8px;
   margin-top: 14px;
 }
 
-:is(#nova-missao, #fechar-ajudante) button {
+#fechar-ajudante button {
   padding: 6px 14px;
   border-radius: var(--raio);
   color: var(--texto-suave);
 }
 
-:is(#nova-missao, #fechar-ajudante) button:hover {
+#fechar-ajudante button:hover {
   background: var(--superficie-alta);
   color: var(--texto);
 }
 
-#nova-missao button:not([type]) {
-  background: var(--destaque);
-  color: var(--fundo);
-  font-weight: 700;
-}
-
-#nova-missao button:not([type]):hover {
-  background: var(--destaque-alto);
-}
-
-/* confirmação do × do ajudante: no meio da janela */
+/* confirmação do × de um ajudante ou avulso: no meio da janela */
 #fechar-ajudante {
   width: min(372px, calc(100vw - 32px));
   margin: auto;

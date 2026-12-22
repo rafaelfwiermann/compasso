@@ -320,6 +320,24 @@ button {
   text-overflow: ellipsis;
 }
 
+#ver-mapa[aria-pressed='true'] {
+  background: var(--superficie-alta);
+  color: var(--texto);
+}
+
+#versao {
+  flex: none;
+  align-self: center;
+  padding: 0 10px;
+  border: 0;
+  color: var(--texto-suave);
+  font-size: 11px;
+}
+
+#versao:empty {
+  display: none;
+}
+
 #sino {
   flex: none;
   display: flex;

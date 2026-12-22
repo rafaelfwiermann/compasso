@@ -19,6 +19,16 @@ const com = (ajudantes: number) =>
 const ate = (n: number) => Array.from({ length: n }, (_, i) => `a${i + 1}`);
 const tela = ({ orq, vista, ativo }: Arranjo) => ({ orq, vista, ativo });
 
+test('o primeiro avulso não vira orquestrador', () => {
+  const a = depois(vazio, ['adicionar', 'v1']);
+  assert.deepEqual(tela(a), { orq: null, vista: ['v1'], ativo: 'v1' });
+  assert.deepEqual(tela(depois(a, ['adicionar', 'o'], ['orquestrador', 'o'])), {
+    orq: 'o',
+    vista: ['v1'],
+    ativo: 'v1',
+  });
+});
+
 test('só o orquestrador', () => {
   assert.deepEqual(tela(com(0)), { orq: 'o', vista: [], ativo: 'o' });
 });

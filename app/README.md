@@ -33,17 +33,30 @@ Aberto pelo `nucleo app` a partir de um atalho, sem terminal, não fica janela p
 Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajudantes (à vista, até seis). Usar uma só é
 o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou cria a missão.
 
-A lateral mostra quem precisa de você (com a pergunta), as missões com o botão "+" e os agentes da missão à vista, os
-encerrados num grupo recolhido. Clicar num agente leva até ele, e num encerrado reabre a conversa. A barra de cima tem a
-aba do projeto, o "N precisam de você" e os avisos. A lateral pode ser recolhida.
+A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta), as missões e os agentes da
+missão à vista, os encerrados num grupo recolhido. Clicar numa missão ou agente mostra os terminais; num encerrado,
+reabre a conversa. A barra de cima tem a aba do projeto, o botão "Mapa", o "N precisam de você", a versão e os avisos. A
+lateral pode ser recolhida.
 
 O × no cabeçalho de um ajudante o fecha: direto se já entregou ou o processo saiu; senão (ou se foi reaberto) pergunta.
+
+## Início, Mapa e terminais avulsos
+
+- **Início** ("Nova missão" ou a aba do projeto): a caixa do pedido cria a missão, e o orquestrador começa por ele. Abaixo,
+  as missões do projeto. Abre sozinho quando não há missão nem terminal.
+- **Terminais avulsos** (a seta ao lado de "Nova missão", ou "Eu abro os terminais" no Início): Claude, Codex, Antigravity
+  (só as instaladas) ou PowerShell, sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
+  estiver vivo. Sobrevivem à recarga da tela, não a fechar o app.
+- **Mapa**: missões, orquestradores, ajudantes e avulsos em árvore, com o detalhe ao lado.
+
+A tela recarrega antes do lado principal: campo novo do estado é opcional no tipo, e método novo da ponte também.
 
 ## Atalhos e mouse
 
 | Ação                       | O que faz                                                                        |
 | -------------------------- | -------------------------------------------------------------------------------- |
 | `Ctrl+Shift+Enter`         | amplia o painel ativo e volta (também duplo clique no cabeçalho)                 |
+| `Ctrl+Shift+N`             | abre um terminal avulso com a última escolha                                     |
 | `F6`                       | leva o teclado do terminal à lateral e volta; nas Configurações, menu e conteúdo |
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
@@ -53,11 +66,13 @@ O × no cabeçalho de um ajudante o fecha: direto se já entregou ou o processo 
 ## Configurações
 
 A engrenagem no pé da lateral abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
-menu de categorias (Aparência e Orquestrador); os terminais seguem rodando atrás.
+menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Terminal e Aparência; os terminais seguem rodando atrás.
+
+- **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
 
 - **Paleta de cores**: Preto (padrão), Vivo ou Quente. Vale na hora, inclusive nos botões da janela.
 - **Tamanho da letra dos terminais**: de 12 a 18 (padrão 13).
-- **Abrir em bypass permissions** (só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
+- **Trabalhar sem pedir permissão** (bypass permissions, só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
   o Claude Code já usa bypass como modo padrão, desligar não muda nada. Precisa do app aberto pelo `nucleo app`.
 
 Paleta e letra ficam no `localStorage` da tela; o bypass, no `config.json` do servidor.
@@ -83,6 +98,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
+| `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                  |
 | `src/main/recarga.ts`      | hot-reload da interface: vigia o fonte e repõe abas e saída após a recarga                   |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
@@ -92,6 +108,10 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível) e a engrenagem                          |
 | `src/renderer/paineis.*`   | painéis lado a lado: orquestrador à esquerda, até seis ajudantes à direita                   |
 | `src/renderer/tema.*`      | as três paletas (página e terminais) e a aparência guardada                                  |
+| `src/renderer/pecas.*`     | botões, cartões, janela e menu das telas novas                                               |
+| `src/renderer/abrir.*`     | botão "Nova missão", menu e janela "Abrir um terminal"                                       |
+| `src/renderer/inicio.*`    | o Início do projeto                                                                          |
+| `src/renderer/mapa.*`      | o Mapa                                                                                       |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
 | `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |

@@ -1245,6 +1245,16 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 func (e *espaco) perguntaInicial(m RegMissao, a RegAgente, retomada bool) (string, error) {
 	quem := fmt.Sprintf("Voce e o %s da missao M%d. ", a.Codigo(), m.Num)
 	if !retomada {
+		// missao com objetivo e nada delegado ainda: o pedido do dono esta por fazer
+		if m.Objetivo != "" {
+			ts, err := e.reg.Tasks(m.ID)
+			if err != nil {
+				return "", err
+			}
+			if len(ts) == 0 {
+				return quem + "Chame c-status e comece a atender o Objetivo da missao, que esta nas suas instrucoes. Pergunte ao dono so o que faltar.", nil
+			}
+		}
 		return quem + "Chame c-status e diga ao dono, em poucas linhas, onde a missao esta. Depois espere.", nil
 	}
 	avisos, err := e.reg.Pendentes(a.ID)

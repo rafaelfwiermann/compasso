@@ -1,0 +1,268 @@
+// Início do projeto: o dono escreve o pedido e a missão nasce dele. Script comum (sem import), depois de agentes.js e
+// pecas.js; os estilos estão em inicio.css.
+
+/** O que só o renderer sabe fazer. */
+interface AcoesInicio {
+  /** Missão nova com o pedido como objetivo. */
+  criar(nome: string, objetivo: string): void;
+  /** Vai à missão (código: M2) e reabre o orquestrador se ela está fechada. */
+  continuar(missao: string): void;
+  abrirTerminais(): void;
+  mapa(): void;
+  /** A tela tem o processo do agente de pé. */
+  vivo(id: string): boolean;
+}
+type NomeDeMissao = { codigo: string; nome: string };
+
+const LIMITE_NOME = 48; // do nome tirado do pedido; o digitado vai até 200, como o servidor aceita
+const LIMITE_PEDIDO = 20000; // o mesmo do validador do main
+
+/** Uma linha só, sem caractere de controle (o main recusa o nome com eles) e com os espaços juntos. */
+function limparNome(texto: string): string {
+  return texto
+    .replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Como o servidor casa o nome: sem diferenciar maiúsculas, o código também vale, a última ganha. */
+function missaoComNome<T extends NomeDeMissao>(missoes: T[], nome: string): T | undefined {
+  const n = nome.toLowerCase();
+  return [...missoes].reverse().find(m => m.codigo.toLowerCase() === n || m.nome.toLowerCase() === n);
+}
+
+/** "M7": o servidor lê como código de missão e recusa criar uma com esse nome. */
+const pareceCodigo = (nome: string) => /^m\d+$/i.test(nome);
+
+/** A primeira frase do pedido, curta e que ainda não é nome de missão; '' se o pedido não tem letra nem número. */
+function nomeDoPedido(pedido: string, missoes: NomeDeMissao[]): string {
+  const linha =
+    pedido
+      .split(/[\r\n\u2028\u2029]+/)
+      .map(l => limparNome(l).replace(/^[-*#>• ]+/, ''))
+      .find(l => /[\p{L}\p{N}]/u.test(l)) ?? '';
+  let nome = linha.split(/(?<=[.!?…]) /)[0];
+  const letras = Array.from(nome); // por caractere: cortar no meio de um emoji sobraria meio
+  if (letras.length > LIMITE_NOME) {
+    const corte = letras.slice(0, LIMITE_NOME + 1).join('');
+    const espaco = corte.lastIndexOf(' ');
+    nome = espaco > 0 ? corte.slice(0, espaco) : letras.slice(0, LIMITE_NOME).join('');
+  }
+  nome = nome.replace(/[ .,;:!?…–—-]+$/, '');
+  if (!nome) return '';
+  if (pareceCodigo(nome)) nome = `Pedido ${nome}`;
+  let livre = nome;
+  for (let n = 2; missaoComNome(missoes, livre); n++) livre = `${nome} ${n}`;
+  return livre;
+}
+
+/** A mais recente primeiro: o número da missão só cresce. */
+function ordemMissoes<T extends NomeDeMissao>(missoes: T[]): T[] {
+  return [...missoes].sort((a, b) => Number(b.codigo.slice(1)) - Number(a.codigo.slice(1)));
+}
+
+/** O que a linha da missão diz; quem precisa do dono ganha de tudo. */
+function situacaoMissao(m: MissaoTela, vivo: (id: string) => boolean): { visual: Visual; texto: string } {
+  const precisa = m.agentes.filter(a => a.precisa);
+  if (precisa.length) {
+    const [a] = precisa;
+    const mais = precisa.length > 1 ? ` (e mais ${precisa.length - 1})` : '';
+    return { visual: 'precisa', texto: `precisa de você · ${a.codigo}: ${a.pergunta || nomeAgente(a)}${mais}` };
+  }
+  const r = resumoMissao(m, vivo);
+  if (r.selo === 'falhou') return { visual: 'falhou', texto: r.frase };
+  return m.aberta ? { visual: 'trabalhando', texto: `aberta · ${r.frase}` } : { visual: 'encerrado', texto: 'fechada' };
+}
+
+/** "2 missões, 1 painel aberto." Painel: todo terminal de pé, de agente ou avulso. */
+function contagemInicio(missoes: MissaoTela[], avulsos: { vivo: boolean }[], vivo: (id: string) => boolean): string {
+  const paineis =
+    missoes.flatMap(m => m.agentes).filter(a => !a.fechado && vivo(a.id)).length + avulsos.filter(a => a.vivo).length;
+  const m = missoes.length;
+  return `${m ? `${m} ${m === 1 ? 'missão' : 'missões'}` : 'Nenhuma missão ainda'}, ${
+    paineis ? `${paineis} ${paineis === 1 ? 'painel aberto' : 'painéis abertos'}` : 'nenhum painel aberto'
+  }.`;
+}
+
+const Inicio = {
+  criar(raiz: HTMLElement, acoes: AcoesInicio) {
+    const CHAVE = 'compasso.inicio';
+    // shortcut: um rascunho por janela, que hoje é de um projeto só; com a Home de vários (078), a chave leva o caminho
+    const rascunho: { pedido: string; nome: string; enviado: string } = {
+      pedido: '',
+      nome: '', // '': o tirado do pedido
+      enviado: '', // o nome pedido ao servidor; o rascunho só sai quando a missão aparece
+      ...JSON.parse(window.sessionStorage.getItem(CHAVE) ?? '{}'),
+    };
+    const guardar = () => window.sessionStorage.setItem(CHAVE, JSON.stringify(rascunho));
+    let estado: import('../comum/ipc').EstadoTela | undefined;
+    let prazo: ReturnType<typeof setTimeout> | undefined; // de pé: esperando a missão nascer
+
+    const { h, botao, cabecalho } = Pecas;
+    const contagem = h('span');
+    const topo = cabecalho(
+      '',
+      contagem,
+      botao('Mapa', () => acoes.mapa(), '', {}, 'mapa'),
+    );
+    const titulo = topo.querySelector('h1')!;
+    const texto = h('textarea', {
+      id: 'inicio-pedido',
+      rows: '3',
+      maxlength: String(LIMITE_PEDIDO),
+      placeholder: 'O que vamos fazer agora?',
+      'aria-label': 'O que vamos fazer agora?',
+      'aria-describedby': 'inicio-aviso',
+      value: rascunho.pedido,
+    });
+    const nome = h('input', {
+      id: 'inicio-nome',
+      maxlength: '200',
+      autocomplete: 'off',
+      'aria-describedby': 'inicio-aviso',
+    });
+    nome.value = rascunho.nome;
+    const linhaNome = h('label', { class: 'inicio-nome' }, h('span', {}, 'Nome da missão'), nome);
+    const comecar = botao('Começar', null, 'forte', { type: 'submit' });
+    const aviso = h('p', { id: 'inicio-aviso', class: 'p-ajuda inicio-aviso', role: 'status' });
+    const caixa = h(
+      'form',
+      { class: 'inicio-caixa', novalidate: true },
+      texto,
+      h('div', { class: 'inicio-pe' }, linhaNome, comecar),
+    );
+
+    const jeito = (nomeDoJeito: string, frase: string, onclick: () => void, atual = false) =>
+      h(
+        'button',
+        { type: 'button', class: 'inicio-jeito', onclick, 'aria-current': atual ? 'true' : null },
+        h('b', {}, nomeDoJeito),
+        h('span', {}, frase),
+      );
+    const jeitos = h(
+      'details',
+      { class: 'inicio-jeitos' },
+      h('summary', {}, 'Outros jeitos de começar'),
+      h(
+        'div',
+        {},
+        jeito(
+          'Com o orquestrador',
+          'Você escreve o pedido, ele divide o trabalho. É o padrão.',
+          () => texto.focus(),
+          true,
+        ),
+        jeito('Eu abro os terminais', 'Você abre e dirige cada um.', () => acoes.abrirTerminais()),
+      ),
+    );
+    const lista = h('div', { class: 'inicio-lista' });
+    const missoes = h('section', { class: 'inicio-missoes', hidden: true }, h('h2', {}, 'Missões'), lista);
+
+    raiz.classList.add('inicio', 'p-tela');
+    raiz.replaceChildren(h('div', { class: 'inicio-coluna' }, topo, caixa, aviso, jeitos, missoes));
+
+    const nomeFinal = () => limparNome(rascunho.nome) || nomeDoPedido(texto.value, estado?.missoes ?? []);
+
+    /** O nome sugerido, o botão e o aviso. Não toca no que o dono está digitando. */
+    function atualizar() {
+      const final = nomeFinal();
+      const existe = missaoComNome(estado?.missoes ?? [], final);
+      const codigo = !existe && pareceCodigo(final);
+      if (!rascunho.nome && document.activeElement !== nome && nome.value !== final) nome.value = final;
+      linhaNome.hidden = !texto.value.trim() && !rascunho.nome;
+      texto.readOnly = nome.readOnly = prazo !== undefined;
+      const rotulo = prazo !== undefined ? 'Começando…' : existe ? `Abrir a ${existe.codigo}` : 'Começar';
+      if (comecar.textContent !== rotulo) comecar.textContent = rotulo;
+      comecar.disabled = prazo !== undefined || !estado || codigo || (!existe && !(texto.value.trim() && final));
+      const recado = existe
+        ? `Já existe a missão ${existe.codigo} com esse nome. O pedido não vai para ela e continua guardado aqui: para começar outra, troque o nome.`
+        : codigo
+          ? `${final} é o código de uma missão: escolha outro nome.`
+          : texto.value.length >= LIMITE_PEDIDO - 1
+            ? 'O pedido chegou a 20.000 caracteres: o que passar disso fica de fora.'
+            : '';
+      if (aviso.textContent !== recado) aviso.textContent = recado; // trocar igual faria o leitor de tela repetir
+    }
+
+    function soltar() {
+      clearTimeout(prazo);
+      prazo = undefined;
+      atualizar();
+    }
+
+    texto.oninput = () => {
+      rascunho.pedido = texto.value;
+      rascunho.enviado = '';
+      guardar();
+      atualizar();
+    };
+    nome.oninput = () => {
+      rascunho.nome = nome.value.trim() ? nome.value : '';
+      rascunho.enviado = '';
+      guardar();
+      atualizar();
+    };
+    nome.onblur = atualizar; // apagado: volta a sugestão
+    texto.onkeydown = e => {
+      // Enter começa; Shift+Enter quebra a linha
+      if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      e.preventDefault();
+      if (!e.repeat) caixa.requestSubmit();
+    };
+    caixa.onsubmit = e => {
+      e.preventDefault();
+      if (comecar.disabled || !estado) return;
+      const final = nomeFinal();
+      const existe = missaoComNome(estado.missoes, final);
+      // criar com um nome que já existe abriria a antiga sem o pedido: só vai até ela
+      if (existe) return acoes.continuar(existe.codigo);
+      rascunho.enviado = final;
+      guardar();
+      prazo = setTimeout(() => {
+        soltar();
+        aviso.textContent = 'A missão não apareceu. O pedido continua aqui: tente de novo.';
+      }, 30000);
+      atualizar();
+      acoes.criar(final, texto.value.trim());
+    };
+
+    function linhaMissao(m: MissaoTela) {
+      const s = situacaoMissao(m, acoes.vivo);
+      return h(
+        'button',
+        { type: 'button', class: 'inicio-missao', 'data-k': m.codigo, onclick: () => acoes.continuar(m.codigo) },
+        h('span', { class: 'inicio-missao-nome', title: m.nome }, m.nome),
+        h('span', { class: 'inicio-missao-codigo' }, m.codigo),
+        h(
+          'span',
+          { class: `inicio-situacao sit-${s.visual}`, title: s.texto },
+          icone(s.visual, 12),
+          h('span', {}, s.texto),
+        ),
+      );
+    }
+
+    atualizar();
+    return {
+      desenhar(e: import('../comum/ipc').EstadoTela) {
+        estado = e;
+        if (rascunho.enviado && missaoComNome(e.missoes, rascunho.enviado)) {
+          Object.assign(rascunho, { pedido: '', nome: '', enviado: '' });
+          texto.value = nome.value = '';
+          guardar();
+          soltar();
+        }
+        titulo.textContent = e.projeto;
+        titulo.title = e.caminho;
+        contagem.textContent = contagemInicio(e.missoes, e.avulsos ?? [], id => acoes.vivo(id));
+        missoes.hidden = !e.missoes.length;
+        redesenhar(lista, () => lista.replaceChildren(...ordemMissoes(e.missoes).map(linhaMissao)));
+        atualizar();
+      },
+      focar: () => texto.focus(),
+      /** O servidor recusou um pedido: o botão volta, e o que foi escrito continua ali. */
+      soltar,
+    };
+  },
+};
+Object.assign(window, { Inicio });

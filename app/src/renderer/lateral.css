@@ -194,6 +194,39 @@
   -webkit-line-clamp: 5;
 }
 
+/* avulso: a linha e o × ao lado */
+.avulso-linha {
+  display: flex;
+  align-items: stretch;
+}
+
+.avulso-linha .agente {
+  flex: 1;
+  min-width: 0;
+}
+
+.avulso-linha.saiu {
+  color: var(--texto-suave);
+}
+
+.avulso-fechar {
+  flex: none;
+  width: 24px;
+  color: var(--texto-suave);
+}
+
+.avulso-fechar:hover {
+  color: var(--erro);
+}
+
+.sem-missao .nome {
+  flex: 1;
+}
+
+.recolhida .avulso-fechar {
+  display: none;
+}
+
 /* recolhida: ícone e código, na mesma ordem */
 .lateral.recolhida {
   width: 48px;

@@ -1,0 +1,51 @@
+/* Botão "Nova missão" e janela "Abrir um terminal" (abrir.ts). O resto vem de pecas.css. */
+.abrir-nova {
+  display: flex;
+  flex: none;
+  gap: 1px;
+  padding: 8px;
+}
+
+.abrir-nova > .p-botao:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--p-raio) 0 0 var(--p-raio);
+}
+
+.abrir-nova > .abrir-seta {
+  padding-inline: 6px;
+  border-radius: 0 var(--p-raio) var(--p-raio) 0;
+}
+
+/* lateral recolhida (48 px): só os ícones, um embaixo do outro */
+.recolhida .abrir-nova {
+  flex-direction: column;
+  padding: 6px;
+}
+
+.recolhida .abrir-nova > .p-botao {
+  flex: none;
+  padding-inline: 0;
+  border-radius: var(--p-raio);
+}
+
+.recolhida .abrir-texto {
+  display: none;
+}
+
+.abrir-detalhes summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.abrir-detalhes summary + .p-cartao {
+  margin-top: 8px;
+}
+
+.abrir-janela kbd {
+  padding: 0 5px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 4px;
+  font: 12px/18px var(--fonte-mono);
+}
