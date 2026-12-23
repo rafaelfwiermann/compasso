@@ -249,6 +249,9 @@ Peça ou tela nova só está pronta com os oito:
 - **Busca no terminal** (`busca.ts`): flutua no canto do painel e não tira linha dele. As achadas têm contorno cinza e a da vez,
   branco (`BUSCA_CORES`, em `tema.ts`): amarelo ali pareceria chamado.
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.
+- **Página que se salva** (Quem faz cada tarefa): só quando um ajuste depende de outros e não dá para valer na hora. Uma barra
+  no pé da página, que não some ao rolar, diz o que falta salvar, com Descartar e Salvar; sem isso nem um recado, ela não existe.
+  A linha nova ou mudada leva uma etiqueta neutra. A recusa abre a linha e fica no campo. Sair com algo por salvar pergunta.
 - **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.
 - Cada tela tem um jeito visível de sair, mais o `Esc` em janela e menu.
 - Nome cortado tem o texto inteiro no `title`. Pergunta para o dono aparece inteira em algum lugar a um clique.

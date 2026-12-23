@@ -65,6 +65,10 @@ const ponte: Ponte = {
   aoMemoria: f => {
     ouvir('memoria', f);
   },
+  tabela: pedido => enviar('tabela', pedido),
+  aoTabela: f => {
+    ouvir('tabela', f);
+  },
   atualizarUso: () => enviar('uso-ler'),
   aoUso: f => {
     ouvir('uso', f);

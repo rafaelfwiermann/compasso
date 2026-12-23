@@ -1,0 +1,210 @@
+/* A página "Quem faz cada tarefa" das Configurações (config-tabela.ts). */
+.tabela {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-16);
+}
+
+.tabela-vazia {
+  padding-block: var(--esp-4);
+}
+
+.tabela-vazia h2 {
+  font-size: var(--letra-16);
+  font-weight: var(--peso-forte);
+}
+
+.tabela-vazia .p-ajuda {
+  margin-top: calc(-1 * var(--esp-8)); /* a frase é do título, não outro bloco */
+}
+
+/* ---------- a lista: as colunas são as mesmas nos títulos e em cada linha */
+.tabela-colunas {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 5fr) minmax(0, 2fr) minmax(0, 2fr) minmax(0, 4fr);
+  gap: var(--esp-2) var(--esp-12);
+  align-items: center;
+  padding: var(--esp-8) var(--esp-10);
+}
+
+.p-caixa.tabela-lista {
+  padding: 0 var(--esp-6);
+}
+
+.tabela-lista > * {
+  margin-block: 0;
+}
+
+.tabela-titulos {
+  padding-right: calc(var(--esp-10) + 2 * var(--esp-16)); /* o "⋯" da linha */
+  color: var(--texto-suave);
+  font-size: var(--letra-12);
+}
+
+.tabela-lista ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tabela-linha {
+  padding-block: var(--esp-4);
+  border-top: 1px solid;
+  border-image: var(--vinco) 1;
+  background: var(--vinco-luz);
+}
+
+.tabela-topo {
+  display: flex;
+  align-items: center;
+}
+
+.tabela-abre {
+  flex: 1;
+  min-width: 0;
+  border-radius: var(--p-raio);
+  color: var(--texto-suave);
+  font-size: var(--letra-13);
+  overflow-wrap: anywhere;
+}
+
+.tabela-abre > .icone {
+  color: var(--texto-fraco);
+  transition: transform var(--tempo);
+}
+
+.tabela-abre[aria-expanded='true'] > .icone {
+  transform: rotate(90deg);
+}
+
+.tabela-nome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-8);
+  min-width: 0;
+}
+
+.tabela-nome b {
+  min-width: 0;
+  color: var(--texto);
+  font-weight: var(--peso-forte);
+}
+
+/* o recado e o formulário começam embaixo do nome */
+.tabela-avisos,
+.tabela-form {
+  margin-left: calc(var(--esp-10) + 2 * var(--esp-12));
+  margin-right: calc(var(--esp-10) + 2 * var(--esp-16));
+}
+
+.tabela-avisos > p {
+  margin-bottom: var(--esp-6);
+}
+
+/* ---------- a linha aberta */
+.tabela-form {
+  display: grid;
+  gap: var(--esp-16);
+  padding-block: var(--esp-8) var(--esp-16);
+}
+
+.tabela-par {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--esp-16);
+}
+
+.tabela-exemplos {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tabela-exemplos legend {
+  margin-bottom: var(--esp-4);
+  padding: 0;
+  font-weight: var(--peso-forte);
+}
+
+.tabela-exemplos input + input {
+  margin-top: var(--esp-6);
+}
+
+.tabela-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-6);
+  margin-bottom: var(--esp-6);
+}
+
+.tabela-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding-left: var(--esp-10);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio);
+  background: var(--superficie-alta);
+  font-size: var(--letra-13);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- em volta */
+.tabela-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-8);
+}
+
+.tabela-barra {
+  position: sticky;
+  bottom: var(--esp-12);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8) var(--esp-16);
+  padding: var(--esp-10) var(--esp-16);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie-alta);
+  box-shadow: var(--sombra);
+  font-size: var(--letra-13);
+}
+
+.tabela-barra > div:first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.tabela-barra p[role='status'] {
+  max-height: 5lh; /* com muitas mudanças, rola aqui e não cobre a lista */
+  overflow: auto;
+}
+
+.tabela-mudancas {
+  margin: 0;
+  padding-left: var(--esp-20);
+  overflow-wrap: anywhere;
+}
+
+/* estreita: o nome na primeira linha, o resto embaixo dele */
+@media (max-width: 1000px) {
+  .tabela-titulos {
+    display: none;
+  }
+
+  .tabela-colunas {
+    grid-template-columns: 12px auto auto minmax(0, 1fr);
+  }
+
+  .tabela-nome {
+    grid-column: 2 / -1;
+  }
+
+  .tabela-nome + span {
+    grid-column: 2;
+  }
+}

@@ -12,6 +12,7 @@ interface CategoriaConfig {
   curta: string; // a frase do menu
   icone: NomeIcone;
   frase: string; // a do alto da página
+  oculta?: boolean; // o servidor não tem o que ela mostra
   ajustes: [titulo: string, outrasPalavras: string][]; // o que a busca acha dentro dela; a página marca data-ajuste=titulo
 }
 
@@ -43,6 +44,7 @@ const Configuracoes = {
       ],
     },
     ConfigAjudantes.categoria,
+    ConfigTabela.categoria,
     ConfigLimite.categoria,
     ConfigMemoria.categoria,
     {
@@ -74,6 +76,7 @@ const Configuracoes = {
         .toLowerCase();
     const b = simples(texto.trim());
     return Configuracoes.categorias.flatMap(c => {
+      if (c.oculta) return [];
       if (simples(`${c.nome} ${c.curta}`).includes(b)) return [{ c, ajuste: '' }];
       const a = c.ajustes.find(([t, mais]) => simples(`${t} ${mais}`).includes(b));
       return a ? [{ c, ajuste: a[0] }] : [];
@@ -138,6 +141,7 @@ const Configuracoes = {
     const limite = ConfigLimite.criar(gravar, INDISPONIVEL);
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
+    const tabela = ConfigTabela.criar(some => (some && naTabela() ? ir('') : redesenhar(lista, desenharMenu)));
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
       const p = PrazoPergunta.prazo(real);
@@ -349,6 +353,7 @@ const Configuracoes = {
         // o prazo da pergunta (linhaPrazo e minutos) fica fora da página: o servidor ainda não usa esse valor
       ],
       ajudantes: () => ajudantes.pagina,
+      tabela: () => tabela.pagina,
       limite: () => limite.pagina,
       memoria: () => memoria.pagina,
       terminal: () => [
@@ -435,6 +440,7 @@ const Configuracoes = {
 
     let rota = window.sessionStorage.getItem(CHAVE_CATEGORIA) ?? '';
     const atual = () => rota.split('/')[0];
+    const naTabela = () => atual() === ConfigTabela.categoria.id;
     const item = () => lista.querySelector<HTMLElement>('[aria-current]') ?? busca;
     function desenharMenu() {
       const achados = Configuracoes.buscar(busca.value);
@@ -468,8 +474,9 @@ const Configuracoes = {
     }
     /** ajuste: o que a busca achou, para onde vai o foco. */
     function ir(para: string, ajuste = '') {
+      if (naTabela() && para !== rota && tabela.segurar(() => ir(para, ajuste))) return;
       const teveFoco = conteudo.contains(document.activeElement);
-      rota = Configuracoes.categorias.some(c => c.id === para.split('/')[0]) ? para : Configuracoes.categorias[0].id;
+      rota = Configuracoes.buscar('').some(a => a.c.id === para.split('/')[0]) ? para : Configuracoes.categorias[0].id;
       window.sessionStorage.setItem(CHAVE_CATEGORIA, rota);
       areas.forEach((a, i) => (a.hidden = Configuracoes.categorias[i].id !== atual()));
       desenharIas();
@@ -502,6 +509,7 @@ const Configuracoes = {
     }
     function ler() {
       ponte.lerConfig();
+      tabela.ler();
       procurar();
     }
     // o controle marcado ou o primeiro da página; sem nenhum ligado, o item dela no menu
@@ -524,6 +532,7 @@ const Configuracoes = {
       else focar();
     }
     function sair() {
+      if (naTabela() && tabela.segurar(sair)) return;
       aba.hidden = true;
       mostrar(false);
     }

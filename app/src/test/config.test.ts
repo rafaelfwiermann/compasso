@@ -105,6 +105,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
     'avisos',
     'pecas',
     'config',
+    'config-tabela',
     'abrir',
     'inicio',
     'mapa',
@@ -129,7 +130,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
 });
 
 const [c, p, limite, ajudantes] = runInThisContext(
-  `(function (window) {${['config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'config.js'].map(ler).join('\n')}
+  `(function (window) {${['config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'config.js'].map(ler).join('\n')}
 return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes]; })`,
 )({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite, typeof ConfigAjudantes];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
@@ -178,6 +179,15 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   for (const palavra of ['lento', 'travando'])
     assert.deepEqual(achados(palavra), [['ajudantes', 'Fila de ajudantes']], palavra);
   assert.deepEqual(achados('cofre'), []);
+});
+
+test('categoria que o servidor não tem fica fora do menu e da busca', () => {
+  const tabela = c.categorias.find(x => x.id === 'tabela')!;
+  assert.deepEqual(achados('quem faz'), []);
+  tabela.oculta = false;
+  assert.deepEqual(achados('quem faz'), [['tabela', '']]);
+  assert.deepEqual(achados('sonnet'), [['tabela', 'Linhas da tabela']]);
+  tabela.oculta = true;
 });
 
 test('toda categoria tem os campos do menu e nenhuma repete o id', () => {

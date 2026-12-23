@@ -2,6 +2,7 @@
 import { mudancas, type Config } from './config';
 import { imagensColadas, type ImagemColada } from './imagens';
 import { ACOES_PRIMEIRA, type AcaoPrimeira, type EstadoPrimeira } from './primeira';
+import { pedidoTabela, type PedidoTabela, type RespostaTabela } from './tabela';
 import type { UsoTela } from './uso';
 
 export type { Config } from './config';
@@ -62,6 +63,8 @@ export interface ParaMain {
   'falha-fechar': [chave: string];
   /** Ler o estado, tentar de novo ou abrir a pasta que o servidor informar (main/memoria.ts). */
   memoria: [pedido: 'ler' | 'tentar' | 'pasta'];
+  /** Ler, salvar ou desfazer a tabela "Quem faz cada tarefa"; a resposta vem em 'tabela'. */
+  tabela: [pedido: PedidoTabela];
   /** Ler já os limites das contas; a resposta vem em 'uso'. */
   'uso-ler': [];
 }
@@ -279,6 +282,7 @@ export interface ParaRenderer {
   falhas: [falhas: FalhasTela];
   /** A resposta de /api/memoria. null: servidor sem ela. modo '': não deu para saber, e o motivo diz por quê. */
   memoria: [estado: { modo: string; motivo: string } | null];
+  tabela: [resposta: RespostaTabela | null]; // null: servidor sem ela
   /** Os limites das contas, a cada mudança. null: servidor sem eles. */
   uso: [uso: UsoTela | null];
 }
@@ -324,6 +328,8 @@ export interface Ponte {
   aoEnvio?(f: (...a: ParaRenderer['conversa-envio']) => void): void;
   memoria?(...a: ParaMain['memoria']): void;
   aoMemoria?(f: (...a: ParaRenderer['memoria']) => void): void;
+  tabela?(...a: ParaMain['tabela']): void;
+  aoTabela?(f: (...a: ParaRenderer['tabela']) => void): void;
   atualizarUso?(): void;
   aoUso?(f: (...a: ParaRenderer['uso']) => void): void;
   guardarImagens?(...a: ParaMain['imagens-guardar']): void;
@@ -554,6 +560,7 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     if (p !== 'ler' && p !== 'tentar' && p !== 'pasta') throw new Error(`pedido de memoria invalido: ${String(p)}`);
     return [p];
   },
+  tabela: a => [pedidoTabela(qtd(a, 1, 'tabela')[0])],
   'uso-ler': a => {
     qtd(a, 0, 'uso-ler');
     return [];

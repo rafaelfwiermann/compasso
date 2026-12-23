@@ -26,6 +26,7 @@ import { reabrirNaVez } from './reabrir';
 import { aplicar, ehF5, f5Ligado, scriptTrocarCss, Tela, vigiar } from './recarga';
 import { Recomeco } from './recomeco';
 import { Servidor } from './servidor';
+import { tabela } from './tabela';
 import { limites } from './uso';
 
 const autoteste = process.argv.includes('--autoteste');
@@ -371,6 +372,8 @@ async function iniciar(): Promise<void> {
       erro: mensagem => enviar('erro', mensagem),
     });
     receber('memoria', pedido => void daMemoria(pedido));
+    const daTabela = tabela(servidor, r => enviar('tabela', r));
+    receber('tabela', pedido => void daTabela(pedido));
   } else {
     try {
       claude = exigirClaude();
@@ -380,6 +383,7 @@ async function iniciar(): Promise<void> {
     }
     receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
     receber('memoria', () => enviar('memoria', null));
+    receber('tabela', () => enviar('tabela', null));
     const SO_COM_NUCLEO = 'Isto só funciona com o compasso aberto pelo "nucleo app".';
     receber('sessao-recomecar', () => enviar('erro', SO_COM_NUCLEO));
     receber('conversa-copiar', id => enviar('conversa-copiada', id, SO_COM_NUCLEO));
