@@ -9,9 +9,10 @@
 .inicio-coluna {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--esp-16);
   max-width: 720px;
   margin: 0 auto;
+  animation: subir var(--tempo-entrada);
 }
 
 .inicio .p-cabecalho {
@@ -20,24 +21,27 @@
 }
 
 .inicio-caixa {
-  border: 1px solid var(--borda-media);
+  border: 1px solid var(--borda-forte);
   border-radius: var(--p-raio-janela);
   background: var(--superficie);
-  transition: border-color 120ms ease-out;
+  box-shadow: var(--sulco);
+  transition: border-color var(--tempo);
 }
 
 .inicio-caixa:hover {
-  border-color: var(--borda-forte);
+  border-color: var(--borda-ativo);
 }
 
 .inicio-caixa:focus-within {
   border-color: var(--destaque);
-  box-shadow: 0 0 0 1px var(--destaque);
+  box-shadow: var(--foco-campo);
 }
 
 /* no alto da página o Mapa é atalho, não ação dela */
-.inicio .p-acoes > .p-botao {
+.inicio .p-acoes > .p-botao:not(:hover, :active) {
   border-color: transparent;
+  background: none;
+  box-shadow: none;
 }
 
 .inicio textarea {
@@ -47,14 +51,19 @@
   field-sizing: content;
   min-height: 116px;
   max-height: 45vh;
-  padding: 16px 18px;
+  padding: var(--esp-16) 18px;
   border: 0;
   outline: 0; /* o foco é a borda da caixa */
   background: none;
+  box-shadow: none;
   color: var(--texto);
-  font-size: 16px;
+  font-size: var(--letra-16);
   line-height: 24px;
   resize: none;
+}
+
+.inicio .inicio-caixa textarea:focus-visible {
+  box-shadow: none;
 }
 
 .inicio-pe {
@@ -87,7 +96,6 @@
 .inicio-nome input {
   flex: 1;
   min-width: 0;
-  border-color: var(--borda-media);
 }
 
 .inicio-aviso {
@@ -161,7 +169,9 @@
 }
 
 .inicio-jeito[aria-current] {
-  border-color: var(--borda-forte);
+  border-color: var(--borda-ativo);
+  background: var(--superficie-alta);
+  box-shadow: inset 0 0 0 1px var(--borda-ativo);
 }
 
 .inicio-missoes h2 {
@@ -175,7 +185,8 @@
   overflow: hidden;
   border: 1px solid var(--borda);
   border-radius: var(--p-raio-cartao);
-  background: var(--superficie);
+  background: var(--relevo) 0 0 / 100% 48px no-repeat var(--superficie);
+  box-shadow: var(--brilho);
 }
 
 .inicio-missao {
@@ -187,7 +198,8 @@
 }
 
 .inicio-missao + .inicio-missao {
-  border-top: 1px solid var(--borda-suave);
+  border-top: 1px solid;
+  border-image: var(--fio) 1;
 }
 
 .inicio-missao-nome {

@@ -1,20 +1,21 @@
-/* Mapa do projeto (mapa.ts). Cores só pelas variáveis do tema; --destaque só em seleção e foco. */
+/* Mapa do projeto (mapa.ts). Cores só pelas variáveis do tema; --destaque só no foco. */
 .mapa {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  font: 14px/20px var(--fonte-tela);
+  font: var(--letra-14)/20px var(--fonte-tela);
+  animation: surgir var(--tempo-entrada);
 }
 
 .mapa-topo {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--esp-12);
   min-height: 48px;
-  padding: 8px 16px;
+  padding: var(--esp-8) var(--esp-16);
   border-bottom: 1px solid var(--borda);
 }
 
@@ -59,7 +60,7 @@
   cursor: grab;
   touch-action: none;
   user-select: none;
-  background: radial-gradient(var(--borda-suave) 1px, transparent 1px) 0 0 / 24px 24px;
+  background: radial-gradient(var(--borda) 1px, transparent 1px) 0 0 / 24px 24px;
 }
 
 .mapa-tela:active {
@@ -80,7 +81,7 @@
   display: block;
   overflow: visible;
   fill: none;
-  stroke: var(--borda-media);
+  stroke: var(--borda-botao);
 }
 
 .mapa-mundo > svg path {
@@ -96,10 +97,11 @@
   gap: 4px;
   width: 224px;
   height: 72px;
-  padding: 0 12px;
-  border: 1px solid var(--borda);
+  padding: 0 var(--esp-12);
+  border: 1px solid var(--borda-media);
   border-radius: var(--p-raio-cartao);
-  background: var(--superficie);
+  background: var(--relevo) var(--superficie);
+  box-shadow: var(--tecla-alta);
   color: var(--texto);
 }
 
@@ -108,8 +110,8 @@
 }
 
 .mapa-missao {
-  border-color: var(--borda-media);
-  background: var(--superficie-alta);
+  border-color: var(--borda-botao);
+  background-color: var(--superficie-alta);
 }
 
 .mapa-missao .nome {
@@ -118,26 +120,27 @@
 
 .mapa-precisa {
   border-color: var(--aviso-borda);
-  background: var(--aviso-fundo);
+  background-color: var(--aviso-fundo);
 }
 
 /* fundos opacos: por baixo passam as linhas e os pontos */
 .mapa-no:hover {
-  border-color: var(--borda-forte);
-  background: var(--superficie-alta);
+  border-color: var(--borda-ativo);
+  background-color: var(--tecla);
 }
 
 .mapa-no:active {
-  background: var(--borda);
+  background-color: var(--tecla-apertada);
+  box-shadow: var(--tecla-funda);
 }
 
 .mapa-precisa:is(:hover, :active) {
   border-color: var(--aviso);
-  background: var(--aviso-fundo-alto);
+  background-color: var(--aviso-fundo-alto);
 }
 
 .mapa-precisa:active {
-  background: var(--aviso-borda);
+  background-color: var(--aviso-borda);
 }
 
 .mapa-encerrado {
@@ -149,8 +152,15 @@
 }
 
 .mapa-no[aria-current] {
-  border-color: var(--destaque);
-  box-shadow: 0 0 0 1px var(--destaque);
+  border-color: var(--borda-ativo);
+  background-color: var(--superficie-alta);
+  box-shadow:
+    0 0 0 1px var(--borda-ativo),
+    var(--brilho);
+}
+
+.mapa-no:is(:hover, [aria-current]) .tempo {
+  color: var(--texto-suave);
 }
 
 .mapa-no:focus-visible {
@@ -186,15 +196,16 @@
 
 .mapa-zoom {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
+  right: var(--esp-12);
+  bottom: var(--esp-12);
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--borda);
+  gap: var(--esp-2);
+  padding: var(--esp-2);
+  border: 1px solid var(--borda-botao);
   border-radius: var(--p-raio-cartao);
-  background: var(--superficie);
+  background: var(--relevo) var(--superficie-alta);
+  box-shadow: var(--sombra), var(--brilho);
 }
 
 .mapa-zoom .p-botao-icone {
@@ -215,11 +226,12 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--esp-8);
   width: 300px;
-  padding: 16px;
+  padding: var(--esp-16);
   overflow-y: auto;
   border-left: 1px solid var(--borda);
+  background: var(--moldura);
   overflow-wrap: anywhere;
 }
 
