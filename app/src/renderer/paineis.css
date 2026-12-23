@@ -68,6 +68,22 @@
   color: var(--texto);
 }
 
+/* na mão do dono; o lugar em que ele cai é a linha */
+.quadro.arrastando {
+  opacity: 0.5;
+}
+
+.quadro.arrastando .quadro-cabeca {
+  cursor: grabbing;
+}
+
+.linha-queda {
+  position: absolute;
+  z-index: var(--camada-pagina); /* acima do contorno dos painéis */
+  background: var(--destaque);
+  pointer-events: none;
+}
+
 /* o fim do trabalho corre uma vez pela base do cabeçalho e fica: verde entregou, vermelho falhou */
 .quadro-cabeca::before {
   content: '';

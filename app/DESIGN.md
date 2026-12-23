@@ -27,7 +27,7 @@ Só por variável, e a mesma variável serve às três paletas: **Preto** (padr�
 | `--aviso-cheio`, `--aviso-letra`               | o amarelo que preenche e o que se lê nele       | ícone e letra, que são `--aviso` |
 | `--erro`, `--erro-fundo`                       | falhou, não tem volta, ou a conta está no teto  | recado neutro, fechar comum      |
 | `--ok`                                         | terminou bem: entregou, instalada               | "trabalhando", que é `--texto`   |
-| `--destaque`                                   | foco do teclado e agulha (o resto, a decidir)   | botão, texto, enfeite            |
+| `--destaque`                                   | foco, agulha e a linha de onde o terminal cai   | botão, texto, enfeite            |
 | `--ajudante`                                   | código do agente; botão forte sob o mouse       | texto comum                      |
 | `--texto`, `--texto-suave`, `--texto-fraco`    | o que se lê; apoio; ícone, rótulo e tempo       | um tom mais apagado que o fraco  |
 | `--fundo`, `--superficie`, `--superficie-alta` | página; caixa sobre ela; o escolhido            | um quarto nível                  |
@@ -122,6 +122,7 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 | alguém chama                             | o cabeçalho e o contorno acendem; o botão da barra surge   | `--tempo-entrada` |
 | alguém entrega ou falha                  | um fio corre pela base do cabeçalho e fica                 | `--tempo-entrada` |
 | a chave liga                             | o miolo desliza                                            | `--tempo-entrada` |
+| o dono arrasta um terminal               | ele fica a meia força, e uma linha pula para onde vai cair | na hora           |
 | alguém trabalha                          | o halo do ponto, na lateral, respira duas vezes e descansa | `--tempo-vida`    |
 | o pedido do clique não voltou            | um fio corre no botão até a resposta                       | `--tempo-espera`  |
 | os limites das contas estão sendo lidos  | o ícone de atualizar gira, só com o quadro aberto          | `--tempo-espera`  |
@@ -265,6 +266,6 @@ Cores escritas em `tema.ts` (o xterm exige); terminal sem foco mais apagado e ci
 
 ## A decidir com o dono
 
-| Assunto        | Até lá                                                                  |
-| -------------- | ----------------------------------------------------------------------- |
-| Quanto laranja | foco, agulha e etiqueta do orquestrador e aba à frente; nenhum uso novo |
+| Assunto        | Até lá                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Quanto laranja | foco, agulha e etiqueta do orquestrador e aba à frente; o único uso novo é a linha de onde o terminal arrastado cai (23/12/2026) |
