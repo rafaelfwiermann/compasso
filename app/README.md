@@ -105,7 +105,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 ## Configurações
 
 A engrenagem no fim da barra de cima abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
-menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Terminal e Aparência; os terminais seguem rodando atrás.
+menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Terminal e Aparência; os terminais seguem rodando atrás.
 
 - **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
 
@@ -117,7 +117,10 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Terminal e Aparê
 - **Abrir a missão em**: Terminais (padrão), Conversa ou Como eu deixei. Vale na primeira vez que a missão aparece depois de
   abrir o app. Com servidor antigo, a opção não aparece.
 
-Paleta e letra ficam no `localStorage` da tela; o bypass e "Abrir a missão em", no `config.json` do servidor.
+- **Continuar quando o limite voltar** (orquestrador e ajudantes): ligado por padrão. Quem parou pelo limite de 5 horas da
+  conta continua sozinho. Vale na próxima abertura de cada agente. Com servidor antigo, a opção não aparece.
+
+Paleta e letra ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
 
 ## Atualizar ao vivo
 
@@ -169,6 +172,8 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado, o menu da missão e a memória de como cada uma ficou |
 | `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
+| `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
+| `…/config-prazo.ts`        | o prazo da pergunta: o que se digita e o que a tela mostra                                   |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
 | `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |
 | `src/renderer/emenda.ts`   | ao mudar a altura, tira do histórico as linhas repetidas e repõe as que sumiriam             |

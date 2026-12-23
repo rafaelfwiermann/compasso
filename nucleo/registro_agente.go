@@ -224,25 +224,39 @@ func regSemEntrega(tx *sql.Tx, a RegAgente, tipo, motivo string) error {
 	return regAviso(tx, a, 0, tipo, "sem_entrega", motivo)
 }
 
-// AvisarParado manda ao orquestrador o aviso do ajudante que parou sem entregar. false = a task já não espera por ele
-// (entregue, outro ajudante no lugar, ou ele não está mais vivo).
-func (r *Registro) AvisarParado(id int64, motivo string) (avisou bool, err error) {
+// AvisarParado manda ao orquestrador o aviso do ajudante que parou sem entregar; texto vem depois do código dele.
+// false = a task já não espera por ele (entregue, outro ajudante no lugar, ou ele não está mais vivo).
+func (r *Registro) AvisarParado(id int64, texto string) (avisou bool, err error) {
 	_, err = r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
-		var estado string
-		if a.Papel != "ajudante" || a.Estado != "vivo" {
-			return nil
-		}
-		if err := tx.QueryRow("SELECT estado FROM task WHERE id = ?", a.TaskID).Scan(&estado); err != nil {
-			return err
-		}
-		superado, err := regSuperado(tx, a)
-		if err != nil || superado || estado != "delegada" {
+		deve, err := regDeveEntrega(tx, a)
+		if err != nil || !deve {
 			return err
 		}
 		avisou = true
-		return regAviso(tx, a, 0, "texto", "parado", a.Codigo()+" parou sem entregar ("+motivo+")")
+		return regAviso(tx, a, 0, "texto", "parado", a.Codigo()+" "+texto)
 	})
 	return avisou && err == nil, err
+}
+
+// DeveEntrega: o ajudante está vivo e a task ainda espera a entrega dele.
+func (r *Registro) DeveEntrega(id int64) (bool, error) {
+	a, err := regAgente(r.db, id)
+	if err != nil {
+		return false, err
+	}
+	return regDeveEntrega(r.db, a)
+}
+
+func regDeveEntrega(q regQ, a RegAgente) (bool, error) {
+	if a.Papel != "ajudante" || a.Estado != "vivo" {
+		return false, nil
+	}
+	var estado string
+	if err := q.QueryRow("SELECT estado FROM task WHERE id = ?", a.TaskID).Scan(&estado); err != nil {
+		return false, err
+	}
+	superado, err := regSuperado(q, a)
+	return estado == "delegada" && !superado && err == nil, err
 }
 
 // regMudarAgente roda f com o agente lido na mesma transação e devolve como ele ficou.

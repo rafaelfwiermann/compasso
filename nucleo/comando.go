@@ -170,8 +170,9 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	// diálogo aberto na tela (testado na 2.1.355, em bypass): PermissionRequest vem antes da pergunta, do plano e do pedido
 	// de permissão; o PreToolUse dá o id da pergunta e do plano. O que cada um dos demais fecha está em dialogos.sinal: o
 	// Esc só dá Interrupt, e a recusa com texto só dá PostToolBatch. O Notification fica de fora (o idle_prompt não é espera).
-	// http não muda a decisão do Claude Code. O timeout (em segundos) descarta o aviso de quem demora: com a máquina
-	// cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado, recusa na hora.
+	// A resposta só decide algo na volta do limite de uso (limite.go). O timeout (em segundos) descarta o aviso de quem
+	// demora: com a máquina cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado,
+	// recusa na hora.
 	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 5}
 	hooks["PreToolUse"] = []any{map[string]any{"matcher": "AskUserQuestion|ExitPlanMode", "hooks": []any{aviso}}}
 	for _, ev := range []string{"PermissionRequest", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "Elicitation", "ElicitationResult",
@@ -187,7 +188,8 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 		}
 	}
 	// o servidor do canal também aqui: a aprovação do settings.local.json do projeto depende de o Claude Code rodar o Git
-	s := map[string]any{"hooks": hooks, "enabledMcpjsonServers": []string{n.nomeMCP()}}
+	s := map[string]any{"hooks": hooks, "enabledMcpjsonServers": []string{n.nomeMCP()},
+		"autoContinueAtUsageLimit": n.config().LimiteContinuar} // vence a configuração da pessoa, ligada ou desligada
 	if a.Papel != "orquestrador" {
 		enxugar(s)
 	}
