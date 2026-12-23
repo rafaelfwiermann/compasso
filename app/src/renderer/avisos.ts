@@ -101,6 +101,7 @@ const Avisos = {
         novo('span', 'resumo', v.texto || (v.tipo === 'falhou' ? 'Terminou sem entregar.' : 'Sem texto.')),
         novo('span', 'onde', missao ? `${v.nome}, em ${missao}` : v.nome),
       );
+      b.title = v.texto; // o resumo é cortado em 6 linhas
       b.onclick = () => {
         ler(x => x === v);
         aoEscolher(v);

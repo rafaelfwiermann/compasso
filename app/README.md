@@ -173,8 +173,21 @@ desbloqueada: com a tela bloqueada o Windows nega o clipboard e eles saem como `
 
 ## Patch do node-pty (`patches/node-pty+1.1.0.patch`)
 
-Aplicado pelo `patch-package` no `postinstall`. No node-pty 1.1.0 (e no 1.2.0-beta.19), quando o processo da sessão
-sai sozinho, o código nativo descarta o pseudoconsole sem `ClosePseudoConsole`, e a limpeza em JS não fecha o pipe
-de entrada nem o worker do conout. Assim, o `conhost.exe --headless` fica vivo e o Electron não termina. O patch fecha
-os dois na limpeza da saída natural. Coberto pelo teste "saida sozinha nao deixa conhost do ConPTY vivo". Ao atualizar
-o node-pty, confira se ainda é preciso e regenere com `npx patch-package node-pty`.
+Aplicado pelo `patch-package` no `postinstall`. São quatro trechos independentes, marcados no código com o número:
+
+1. **Saída natural**: quando o processo da sessão sai sozinho, o código nativo (1.1.0 e 1.2.0-beta.19) descarta o
+   pseudoconsole sem `ClosePseudoConsole`, e a limpeza em JS não fecha o pipe de entrada nem o worker do conout. O
+   `conhost.exe --headless` ficaria vivo e o Electron não terminaria; o patch fecha os dois. Coberto pelo teste "saida
+   sozinha nao deixa conhost do ConPTY vivo".
+2. **Binário com trava**: o `conpty.node` da 1.1.0 derruba o app inteiro quando dois terminais terminam juntos
+   ([#921](https://github.com/microsoft/node-pty/issues/921)). O patch carrega o da 1.2.0-beta.19, já compilado pela
+   Microsoft, do pacote `node-pty-nativo` (apelido no `package.json`). O resto do node-pty segue na 1.1.0: na beta, o `pid`
+   só existe depois de o `spawn` voltar, e o app usa o `pid` na hora.
+3. **Encerramento atrasado**: 5 s depois de fechar um terminal, o node-pty matava o PID antigo mesmo com o processo já
+   terminado; o Windows pode ter dado o número a outro programa. Agora só mata se ainda não terminou.
+4. **Saída só depois do fim**: o node-pty avisava a saída quando o pipe fechava, às vezes antes de o processo terminar. O
+   app encerrava nesse intervalo, o aviso do código nativo chegava com o Node já sendo desmontado e o Electron abortava
+   (`0xC0000409`). Agora o `onExit` espera o processo terminar.
+
+Quando sair a 1.2.0 estável: tire o `node-pty-nativo`, atualize o `node-pty`, trate o `pid` atrasado, confira se cada
+trecho ainda é preciso e regenere com `npx patch-package node-pty`.

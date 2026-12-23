@@ -435,9 +435,9 @@ test('servidor sem os campos novos e texto longo cortado sem partir caractere', 
   assert.deepEqual(dono([ag(2, 'A1', 'vivo', 't')], [{ codigo: 't', estado: 'blocked' }]), [[true, '', '', '']]);
   assert.deepEqual(dono([ag(1, 'O1', 'vivo')]), [[false, '', '', '']]);
 
-  const longo = 'é😀'.repeat(2000);
+  const longo = 'é😀'.repeat(3000);
   const [[, pergunta, , resumo]] = dono([aj('vivo')], [{ ...entregue('blocked'), resumo: longo }]);
-  assert.equal(pergunta, `${'é😀'.repeat(249)}é…`);
+  assert.equal(pergunta, `${'é😀'.repeat(1999)}é…`);
   assert.equal(resumo, `${'é😀'.repeat(999)}é…`);
 });
 
@@ -470,7 +470,7 @@ test('frentes, etapas, perguntas e prova vêm da árvore; etapa estranha e agent
           ],
           perguntas: [
             { codigo: 'P7', texto: 'qual?', vence_em: h(30), por: '' },
-            { codigo: 'P8', texto: 'x'.repeat(600), por: 'dono' },
+            { codigo: 'P8', texto: 'x'.repeat(5000), por: 'dono' },
           ],
         },
       ],
@@ -492,7 +492,7 @@ test('frentes, etapas, perguntas e prova vêm da árvore; etapa estranha e agent
   ]);
   assert.deepEqual(e.perguntas, [
     { codigo: 'P7', texto: 'qual?', vence: h(30), por: '' },
-    { codigo: 'P8', texto: `${'x'.repeat(499)}…`, vence: '', por: 'dono' },
+    { codigo: 'P8', texto: `${'x'.repeat(3999)}…`, vence: '', por: 'dono' },
   ]);
   assert.deepEqual(
     e.agentes.map(a => a.prova),

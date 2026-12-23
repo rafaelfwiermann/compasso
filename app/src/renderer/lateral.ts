@@ -127,6 +127,7 @@ const Lateral = {
       b.dataset.id = a.id;
       b.dataset.missao = missao;
       b.title = [a.task ?? a.papel, a.modelo, a.anterior && 'histórico'].filter(Boolean).join(', ');
+      if (a.precisa && a.pergunta) b.title += `\n${a.pergunta}`; // o cartão corta em 5 linhas
       return b;
     }
 

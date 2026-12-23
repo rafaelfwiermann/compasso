@@ -1,15 +1,72 @@
 diff --git a/node_modules/node-pty/lib/windowsPtyAgent.js b/node_modules/node-pty/lib/windowsPtyAgent.js
-index a358ffb..199470e 100644
+index a358ffb..05a8823 100644
 --- a/node_modules/node-pty/lib/windowsPtyAgent.js
 +++ b/node_modules/node-pty/lib/windowsPtyAgent.js
-@@ -243,6 +243,10 @@ var WindowsPtyAgent = /** @class */ (function () {
+@@ -39,7 +39,9 @@ var WindowsPtyAgent = /** @class */ (function () {
+         }
+         if (this._useConpty) {
+             if (!conptyNative) {
+-                conptyNative = utils_1.loadNativeModule('conpty').module;
++                // compasso-app, trecho 2: o conpty.node da 1.1.0 derruba o processo quando dois terminais terminam juntos
++                // (node-pty #921). Este vem da 1.2.0-beta.19, com a trava do PR #922 e as mesmas funcoes.
++                conptyNative = require('node-pty-nativo/prebuilds/' + process.platform + '-' + process.arch + '/conpty.node');
+             }
+         }
+         else {
+@@ -189,7 +191,8 @@ var WindowsPtyAgent = /** @class */ (function () {
+             var timeout = setTimeout(function () {
+                 // Something went wrong, just send back the shell PID
+                 agent.kill();
+-                resolve([_this._innerPid]);
++                // compasso-app, trecho 3: processo que ja terminou nao e morto pelo PID, que o Windows pode ter dado a outro.
++                resolve(_this._exitCode === undefined ? [_this._innerPid] : []);
+             }, 5000);
+         });
+     };
+@@ -221,11 +224,20 @@ var WindowsPtyAgent = /** @class */ (function () {
+     WindowsPtyAgent.prototype._$onProcessExit = function (exitCode) {
+         var _this = this;
+         this._exitCode = exitCode;
++        if (this._avisarFim)
++            this._avisarFim();
+         if (!this._useConptyDll) {
+             this._flushDataAndCleanUp();
+             this._outSocket.on('data', function () { return _this._flushDataAndCleanUp(); });
+         }
+     };
++    // compasso-app, trecho 4: chama f quando o processo terminou (na hora, se ja terminou)
++    WindowsPtyAgent.prototype.aoTerminar = function (f) {
++        if (this._exitCode !== undefined)
++            f();
++        else
++            this._avisarFim = f;
++    };
+     WindowsPtyAgent.prototype._flushDataAndCleanUp = function () {
+         var _this = this;
+         if (this._useConptyDll) {
+@@ -243,6 +255,10 @@ var WindowsPtyAgent = /** @class */ (function () {
          this._inSocket.readable = false;
          this._outSocket.readable = false;
          this._outSocket.destroy();
-+        // compasso-app: na saida natural o native ja descartou o HPCON (sem ClosePseudoConsole); so o pipe de
++        // compasso-app, trecho 1: na saida natural o native ja descartou o HPCON (sem ClosePseudoConsole); so o pipe de
 +        // entrada rompido encerra o conhost headless. O worker do conout tambem so era descartado no kill().
 +        this._inSocket.destroy();
 +        this._conoutSocketWorker.dispose();
      };
      return WindowsPtyAgent;
  }());
+diff --git a/node_modules/node-pty/lib/windowsTerminal.js b/node_modules/node-pty/lib/windowsTerminal.js
+index 3c38f89..d3a42b7 100644
+--- a/node_modules/node-pty/lib/windowsTerminal.js
++++ b/node_modules/node-pty/lib/windowsTerminal.js
+@@ -95,7 +95,9 @@ var WindowsTerminal = /** @class */ (function (_super) {
+             });
+             // Cleanup after the socket is closed.
+             _this._socket.on('close', function () {
+-                _this.emit('exit', _this._agent.exitCode);
++                // compasso-app, trecho 4: o pipe pode fechar antes de o processo morrer. Avisar a saida ja aqui faz o app encerrar
++                // com o fim do processo ainda por chegar, e o native derruba o Electron no desmonte (0xC0000409).
++                _this._agent.aoTerminar(function () { return _this.emit('exit', _this._agent.exitCode); });
+                 _this._close();
+             });
+         });

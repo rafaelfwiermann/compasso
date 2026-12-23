@@ -612,9 +612,11 @@ type sinalHook struct {
 	} `json:"session_crons"`
 }
 
-const maxPergunta = 200 // letras
+// Em letras. A tela mostra a pergunta inteira (issue #55) e só corta o que um agente mandar de desmedido, porque a
+// árvore é lida a toda hora.
+const maxPergunta = 4000
 
-// pergunta: o texto curto do diálogo, numa linha.
+// pergunta: o texto do diálogo, com as quebras de linha dele.
 func (h sinalHook) pergunta() string {
 	var in struct {
 		Questions []struct {
@@ -641,7 +643,7 @@ func (h sinalHook) pergunta() string {
 			s += ": " + d
 		}
 	}
-	s = strings.Join(strings.Fields(s), " ")
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
 	if r := []rune(s); len(r) > maxPergunta {
 		s = string(r[:maxPergunta-1]) + "…"
 	}
