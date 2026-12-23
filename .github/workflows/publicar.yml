@@ -26,6 +26,11 @@ jobs:
       - run: node publicar.mjs conferir
         env:
           GH_TOKEN: ${{ github.token }}
+      # só avisa: trazer a versão nova é decisão de quem publica (docs\instalador.md)
+      - name: Há ai-memory mais novo?
+        run: node atualizar-memoria.mjs --avisar
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   prova:
     name: Prova
