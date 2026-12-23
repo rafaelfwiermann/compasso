@@ -257,7 +257,8 @@ func TestPainelCLI(t *testing.T) {
 	}
 	var env []string
 	for _, v := range os.Environ() {
-		if strings.HasPrefix(v, "COMPASSO") || strings.HasPrefix(v, "CLAUDE") {
+		if strings.HasPrefix(v, "COMPASSO") || strings.HasPrefix(v, "CLAUDE") || strings.HasPrefix(v, "ANTHROPIC_API_KEY=") ||
+			strings.HasPrefix(v, "ANTHROPIC_BASE_URL=") || strings.HasPrefix(v, "HTTPS_PROXY=") {
 			env = append(env, v)
 		}
 	}
@@ -311,7 +312,8 @@ func TestScriptPS1(t *testing.T) {
 				t.Fatal(err)
 			}
 			cmd := exec.Command("powershell.exe", psArgs(ps1)[1:]...)
-			cmd.Env = append(os.Environ(), "PAINEL_CLI="+cli, "COMPASSO_VELHO=1", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=x")
+			cmd.Env = append(os.Environ(), "PAINEL_CLI="+cli, "COMPASSO_VELHO=1", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=x",
+				"ANTHROPIC_API_KEY=inventada", "ANTHROPIC_BASE_URL=inventada", "HTTPS_PROXY=http://proxy.da.empresa")
 			out, err := cmd.CombinedOutput()
 
 			mu.Lock()
@@ -334,7 +336,8 @@ func TestScriptPS1(t *testing.T) {
 			if !slices.Equal(got["args"], args) {
 				t.Errorf("args: %q", got["args"])
 			}
-			if env := []string{"COMPASSO_AGENTE=3", "COMPASSO_URL=" + srv.URL}; !slices.Equal(got["env"], env) {
+			// o proxy da empresa continua; a chave e o endereço que cobrariam saem
+			if env := []string{"COMPASSO_AGENTE=3", "COMPASSO_URL=" + srv.URL, "HTTPS_PROXY=http://proxy.da.empresa"}; !slices.Equal(got["env"], env) {
 				t.Errorf("env: %q", got["env"])
 			}
 		})

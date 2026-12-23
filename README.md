@@ -58,6 +58,8 @@ rascunho de Release, com o texto de `docs\versoes\<versão>.md`. Os comandos est
 
 Ainda falta: a assinatura e a atualização.
 
+**Assinatura, nunca chave paga:** agentes, avulsos e leituras de limite abrem sem as chaves, os tokens, os cabeçalhos e os endereços de API do ambiente do Windows (`ANTHROPIC_API_KEY` e afins; a lista está em `nucleo\cobranca.go`). O código do projeto que um agente roda também não as vê; o PowerShell avulso continua com elas. Chave posta no `settings.json` do Claude ou no `~\.codex\.env` ainda vale.
+
 ### Primeira abertura
 
 Sem projeto anterior, ou com a pasta dele apagada, aparece a tela "Vamos começar", com três linhas que se conferem sozinhas:
@@ -102,6 +104,8 @@ nucleo subir            [-porta N]   sobe o servidor em segundo plano
 nucleo serve            [-porta N]
 nucleo instalar         [-projeto .] [-porta N] [-wt <arq> | -sem-wt] [-atalho <pasta>|""] [-atalho-app] [-iniciar-com-windows]
 nucleo log              [-projeto .] [-task <id>] [-erros] [-n 50]
+nucleo arquivar         -missao <nome|M<n>> [-projeto .] [-porta N]
+nucleo desarquivar      -missao <nome|M<n>> [-projeto .] [-porta N]
 ```
 
 `hook`, `aguardar`, `medir` e `preparar` (o app o chama quando a pasta é escolhida) são de uso interno.
@@ -135,7 +139,8 @@ Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não 
 - **Histórico no terminal:** o orquestrador e os ajudantes abrem sempre no modo clássico do Claude Code, o que deixa rolar para cima, mesmo que você tenha escolhido tela cheia no seu Claude. A sua configuração não muda, e os terminais avulsos seguem a sua escolha (num usuário novo, o padrão do Claude é tela cheia: `/tui default` neles traz o histórico).
 - **Imagem no terminal:** colar um print (`Ctrl+V`) ou arrastar imagens guarda os arquivos em `prints`, na pasta da missão, e escreve o caminho na linha, sem enviar; assim o orquestrador consegue passá-los aos ajudantes. Num terminal avulso sem missão, vão para `prints` no `.compasso` do projeto. PNG, JPG, GIF e WebP, até 10 por vez, de até 20 MB. Em Configurações, Terminal, "Ao colar imagem" volta ao jeito antigo (o programa lê a área de transferência), e vale na hora.
 - **Memória entre conversas:** ligada por padrão. O compasso guarda, só neste computador (`~\.compasso\memoria`), os seus pedidos ao orquestrador e as decisões de cada projeto, e os agentes consultam antes de perguntar de novo. É o ai-memory como ele vem: o orquestrador tem as ferramentas e skills dele, a conversa retoma o fio depois de compactar, e uma preferência sua que vale em geral aparece em todos os projetos. O recado de uma conversa para a seguinte é só avisado na abertura, e o orquestrador o aceita, uma vez; o automático só aparece para a mesma missão. Só o orquestrador grava, e arquivos lidos e saídas de comandos não são guardados. Sem chave de IA nem modelo baixado, ficam de fora os resumos feitos por IA e a busca por sentido. Um filtro tira senhas escritas nos formatos mais comuns, não todos. Uma cópia de segurança por dia de uso fica em `~\.compasso\memoria-copias` (as 7 últimas). Quem já usa o ai-memory por conta própria continua só com o seu. Fora do ar, os agentes abrem sem ela. Liga e desliga em Configurações, Memória, que mostra se está funcionando, tenta de novo quando para e abre a pasta dela. A mudança vale para os agentes abertos depois; ao desligar, os já abertos precisam ser fechados e reabertos.
-- **Ainda não existe:** concluir missão (recusando se houver ajudante trabalhando) e aviso quando duas missões mexem no mesmo arquivo.
+- **Arquivar:** `nucleo arquivar -missao M2` (a tela ainda não tem o botão) tira da frente uma missão que acabou, sem apagar nada: tasks, frentes, entregas, conversas, prints e o `missao.md` ficam. É recusado, dizendo quem, com ajudante aberto, abrindo, na fila ou esperando o limite, ou com o orquestrador trabalhando ou com uma pergunta na tela; orquestrador parado é fechado junto. Arquivada, ela não recebe aviso, não abre agente, sai do `c-status` e não é a que volta ao abrir o app; com todas arquivadas, comece uma nova. `nucleo desarquivar -missao M2` devolve tudo, e o orquestrador reabre com a conversa. O compasso não vê os terminais avulsos da missão: feche-os você.
+- **Mesmos arquivos:** ao delegar, o compasso compara o "Onde mexer" da task com o das tasks em andamento das outras missões ativas do projeto. Se o caminho for o mesmo, ou um estiver dentro do outro, o orquestrador é avisado de qual missão, task e arquivos, e delega assim mesmo. Na dúvida ele não avisa: um nome solto sem pasta conhecida pode passar.
 
 Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778] [-Fonte <pasta do go.mod>] [-Uma]`): ele vigia os `.go`, `.md` e `.sql`, recompila e troca o servidor dev sem derrubar as sessões.
 

@@ -68,7 +68,23 @@ func moldeDe(dir, cli string) ([]string, error) {
 	return partes, nil
 }
 
+// delegar é o c-delegate: delega e, se outra missão já mexe nos mesmos arquivos, avisa na resposta.
 func (n *Nucleo) delegar(c chamador, a argsDelegar) (string, error) {
+	txt, err := n.delegarTask(c, a)
+	if err != nil {
+		return "", err
+	}
+	aviso, err := c.e.avisoArquivos(c.m, a.Task)
+	if err != nil { // a delegação já foi feita: o erro aparece, sem a desfazer
+		aviso = "Não consegui conferir se outra missão mexe nos mesmos arquivos: " + err.Error()
+	}
+	if aviso != "" {
+		txt += "\n" + aviso
+	}
+	return txt, nil
+}
+
+func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if strings.TrimSpace(a.Task) == "" {
 		return "", errors.New("task vazia")
 	}
@@ -167,6 +183,9 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 	m, err := e.reg.Missao(aj.MissaoID)
 	if err != nil {
 		return aj, err
+	}
+	if m.Estado == estadoArquivada { // antes das outras recusas, que mandariam fazer o que não resolve
+		return aj, missaoArquivada(m.Num)
 	}
 	as, err := e.reg.Agentes(m.ID)
 	if err != nil {

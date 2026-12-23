@@ -369,14 +369,15 @@ func conversar(ctx context.Context, exe string, args, env []string, dir string,
 	return d, err
 }
 
-// reForaDoAmbiente: chave paga, token e o que liga o programa a outra sessão, ao compasso ou à memória.
+// reForaDoAmbiente: além do que cobra (cobranca.go), a leitura não precisa de segredo nenhum nem do que liga o programa a
+// outra sessão, ao compasso ou à memória.
 var reForaDoAmbiente = regexp.MustCompile(`(?i)^(ANTHROPIC|OPENAI|AZURE_OPENAI|GEMINI|CLAUDE|COMPASSO|AI_MEMORY|AI_AGENT|HARNESS_HOME|ELECTRON_)` +
 	`|API_?KEY|TOKEN|SECRET|^GOOGLE_APPLICATION_CREDENTIALS$`)
 
 func envLeitura(base []string) []string {
 	env := slices.DeleteFunc(slices.Clone(base), func(v string) bool {
 		nome, _, _ := strings.Cut(v, "=")
-		return reForaDoAmbiente.MatchString(nome)
+		return reCobranca.MatchString(nome) || reForaDoAmbiente.MatchString(nome)
 	})
 	// sem isto cada leitura solta um atualizador em segundo plano, que o job mataria no meio
 	return append(env, "DISABLE_AUTOUPDATER=1", "AGY_CLI_DISABLE_AUTO_UPDATE=1")
