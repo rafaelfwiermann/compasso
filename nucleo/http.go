@@ -106,6 +106,7 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		v, err := n.orquestrador(p)
 		responder(w, v, err)
 	}))
+	api.HandleFunc("POST /api/orquestrador/escrevendo", n.escrevendo)
 	for rota, f := range map[string]func(*espaco, int64) (RegAgente, error){
 		"ajudante/reabrir":     n.reabrirAjudante,
 		"ajudante/fechar":      n.fecharPeloDono, // na fila: sai dela sem abrir
@@ -161,6 +162,7 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 	api.HandleFunc("GET /api/tabela/historico", n.historicoTabelaHTTP)
 	api.HandleFunc("POST /api/tabela/desfazer", n.desfazerTabelaHTTP)
 	api.HandleFunc("GET /api/uso", n.usoHTTP)
+	api.HandleFunc("GET /api/cobranca", n.cobrancaHTTP)
 	api.HandleFunc("POST /api/uso/ler", n.lerUsoHTTP)
 	if n.Canal != "stable" {
 		api.HandleFunc("POST /interno/recarregar", n.recarregar)

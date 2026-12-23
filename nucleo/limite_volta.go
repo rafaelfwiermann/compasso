@@ -28,7 +28,7 @@ const (
 	menuSegura = 5 * time.Second
 )
 
-// horaLimite: o relógio de tudo que se compara com a hora da leitura do uso.
+// horaLimite: o relógio de tudo que se compara com a hora da leitura do uso, e do prazo das perguntas (o teste troca).
 func (n *Nucleo) horaLimite() time.Time { return n.uso.leitor.agora() }
 
 // ---------- quem parou, guardado ----------

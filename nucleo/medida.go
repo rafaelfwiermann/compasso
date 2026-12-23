@@ -1,7 +1,8 @@
 package main
 
 // Medida do computador para a fila de ajudantes: memória física livre e processador na média de 1 minuto.
-// O servidor lê a cada 5 s e confere a fila em seguida; a regra que usa a medida fica em fila.go.
+// O servidor lê a cada 5 s e confere a fila em seguida; a regra que usa a medida fica em fila.go. O prazo das perguntas
+// (pergunta.go) é conferido no mesmo passo.
 
 import (
 	"fmt"
@@ -104,6 +105,7 @@ func (n *Nucleo) medida() Medida {
 func (n *Nucleo) comecarMedida() {
 	n.medir()
 	n.conferirFila()
+	n.conferirPerguntas()
 	go func() {
 		t := time.NewTicker(n.Leitura)
 		defer t.Stop()
@@ -120,7 +122,7 @@ func (n *Nucleo) lacoMedida(tique <-chan time.Time) {
 			n.medir()
 			// no fundo, para o Parar esperar por ela, e uma por vez: com a máquina cheia, uma pode passar de 5 s
 			pronto := make(chan struct{})
-			n.fundo(func() { defer close(pronto); n.conferirFila() })
+			n.fundo(func() { defer close(pronto); n.conferirFila(); n.conferirPerguntas() })
 			select {
 			case <-pronto:
 			case <-n.ctx.Done():
