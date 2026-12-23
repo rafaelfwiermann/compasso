@@ -12,8 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// Assinar recebe os eventos dos agentes: abrir, vivo, falhou, encerrado, entrega, sessao, espera, limite, na_fila, renomeado. Canal
-// fechado = ficou para trás (ou o servidor parou): releia o registro e assine de novo.
+// Assinar recebe os eventos dos agentes: abrir, vivo, falhou, encerrado, entrega, sessao, espera, limite, na_fila, renomeado; e
+// uso, sem agente (limites_ligar.go). Canal fechado = ficou para trás (ou o servidor parou): releia o registro e assine de novo.
 func (n *Nucleo) Assinar() (<-chan Evento, func()) {
 	c := make(chan Evento, 256)
 	n.trava.Lock()
@@ -93,6 +93,9 @@ func (n *Nucleo) eventos(w http.ResponseWriter, r *http.Request) {
 	c, sair := n.Assinar()
 	defer sair()
 	n.trava.Lock()
+	if n.vendoApp == 0 {
+		n.uso.appDesde = n.uso.leitor.agora()
+	}
 	n.vendoApp++
 	n.trava.Unlock()
 	defer func() { n.trava.Lock(); n.vendoApp--; n.trava.Unlock() }()

@@ -125,7 +125,7 @@ func TestLerUso(t *testing.T) {
 
 func leitorFalso(rodar func(context.Context, string) (dadosUso, error), agora func() time.Time) *LeitorLimites {
 	l := NovoLeitorLimites()
-	l.rodar, l.agora = rodar, agora
+	l.rodar, l.agora, l.instalado = rodar, agora, func(string) bool { return true }
 	return l
 }
 
@@ -148,9 +148,13 @@ func TestLeitorRecuoVelhoEVolta(t *testing.T) {
 		t.Fatalf("leitura: %+v", u)
 	}
 	lido := agora
-	agora = agora.Add(16 * time.Minute)
+	agora = agora.Add(usoSemAgente + usoFolga)
+	if u := l.Ultima(usoClaude); u.Velha {
+		t.Fatalf("dentro do intervalo e da folga não é velha: %+v", u)
+	}
+	agora = agora.Add(time.Second)
 	if u := l.Ultima(usoClaude); !u.Velha || len(u.Janelas) != 2 {
-		t.Fatalf("depois de 16 min é velha: %+v", u)
+		t.Fatalf("depois do intervalo e da folga é velha: %+v", u)
 	}
 
 	falha = errSemConsulta

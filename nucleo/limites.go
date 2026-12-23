@@ -28,8 +28,12 @@ const (
 	janela5h     = "5 horas"
 	janelaSemana = "semana"
 
-	usoVelho = 15 * time.Minute // número lido há mais que isto é velho
+	usoFolga       = 5 * time.Minute  // passado o intervalo entre leituras e mais isto, o número é velho
+	usoDepoisVolta = time.Minute      // a janela que voltou é lida de novo depois disto
+	usoPiso        = 30 * time.Second // entre leituras pedidas da mesma IA: clique repetido não abre programa em série
 )
+
+var ordemUso = []string{usoClaude, usoCodex, usoAntigravity} // a de ler e a de mostrar
 
 var recuoUso = []time.Duration{10 * time.Minute, 20 * time.Minute, time.Hour} // depois de cada falha seguida
 
@@ -49,6 +53,7 @@ type UsoIA struct {
 	Quando     time.Time   `json:"quando,omitzero"`   // de quando são os números
 	Velha      bool        `json:"velha,omitempty"`   // não valem como o uso de agora
 	SemLeitura string      `json:"semLeitura,omitempty"`
+	Ausente    bool        `json:"ausente,omitempty"` // o programa não está neste computador
 }
 
 // dadosUso: o que se aproveita do que o programa devolveu.
@@ -78,13 +83,16 @@ func nomeDeFora(s string) string {
 
 // ---------- o que se sabe e quando ler ----------
 
-// LeitorLimites guarda a última leitura de cada IA. Não lê sozinho: quem liga decide de quanto em quanto tempo chamar Ler.
+// LeitorLimites guarda a última leitura de cada IA e sabe quais venceram. Não lê sozinho: quem chama Ler é limites_ligar.go.
 type LeitorLimites struct {
-	agora func() time.Time
-	rodar func(ctx context.Context, ia string) (dadosUso, error)
-	ctx   context.Context
-	parar context.CancelFunc
-	ias   map[string]*estadoUso // fixo depois de criado
+	agora     func() time.Time
+	rodar     func(ctx context.Context, ia string) (dadosUso, error)
+	instalado func(ia string) bool
+	permitida func() bool          // conferida com a leitura já ao alcance do Interromper: desligar nunca chega tarde
+	intervalo func() time.Duration // o em vigor entre leituras
+	ctx       context.Context
+	parar     context.CancelFunc
+	ias       map[string]*estadoUso // fixo depois de criado
 }
 
 type estadoUso struct {
@@ -94,41 +102,110 @@ type estadoUso struct {
 	dados   dadosUso
 	quando  time.Time
 	erro    error
-	falhas  int // seguidas
-	proxima time.Time
+	falhas  int       // seguidas
+	proxima time.Time // o fim do recuo; zero = sem falha
+	tentou  time.Time // o fim da última leitura, boa ou não
+	pedida  bool      // o dono pediu agora: não espera o intervalo nem o recuo
+	// da leitura em andamento (ou da última, e aí não faz nada)
+	cancelar context.CancelFunc
+}
+
+// vence: quando ler de novo. Só com o mu na mão e fora do errGastou.
+func (e *estadoUso) vence(intervalo time.Duration) time.Time {
+	switch {
+	case e.pedida || e.quando.IsZero() && e.falhas == 0:
+		return time.Time{}
+	case e.falhas > 0:
+		return e.proxima
+	}
+	v := e.quando.Add(intervalo)
+	for _, j := range e.dados.janelas {
+		// a volta que esta leitura já viu passar não conta: o programa que repete a hora antiga seria lido sem parar
+		if x := j.Volta.Add(usoDepoisVolta); !j.Volta.IsZero() && x.After(e.quando) && x.Before(v) {
+			v = x
+		}
+	}
+	return v
 }
 
 func NovoLeitorLimites() *LeitorLimites {
 	ctx, parar := context.WithCancel(context.Background())
-	l := &LeitorLimites{agora: time.Now, rodar: rodarLeitura, ctx: ctx, parar: parar, ias: map[string]*estadoUso{}}
+	l := &LeitorLimites{agora: time.Now, rodar: rodarLeitura, ctx: ctx, parar: parar, ias: map[string]*estadoUso{},
+		instalado: func(ia string) bool { return programasUso[ia].achar() != "" },
+		permitida: func() bool { return true }, intervalo: func() time.Duration { return usoSemAgente }}
 	for ia := range programasUso {
 		l.ias[ia] = &estadoUso{}
 	}
 	return l
 }
 
+// vencidas: as IAs instaladas que está na hora de ler, na ordem; soPedidas deixa só as que o dono pediu.
+func (l *LeitorLimites) vencidas(soPedidas bool) (ias []string) {
+	intervalo, agora := l.intervalo(), l.agora()
+	for _, ia := range ordemUso {
+		e := l.ias[ia]
+		e.mu.Lock()
+		ler := !errors.Is(e.erro, errGastou) && (e.pedida || !soPedidas) && !agora.Before(e.vence(intervalo))
+		e.mu.Unlock()
+		if ler && l.instalado(ia) {
+			ias = append(ias, ia)
+		}
+	}
+	return ias
+}
+
+// Pedir marca a IA para ser lida já, furando o recuo. false = lida há menos do que o piso, ou não se lê mais.
+func (l *LeitorLimites) Pedir(ia string) bool {
+	if !l.instalado(ia) {
+		return false
+	}
+	e := l.ias[ia]
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if errors.Is(e.erro, errGastou) || l.agora().Before(e.tentou.Add(usoPiso)) {
+		return false
+	}
+	e.pedida = true
+	return true
+}
+
+// Interromper encerra a leitura em andamento, sem contar como falha, e esquece as pedidas. Não espera.
+func (l *LeitorLimites) Interromper() {
+	for _, e := range l.ias {
+		e.mu.Lock()
+		e.pedida = false
+		if e.cancelar != nil {
+			e.cancelar()
+		}
+		e.mu.Unlock()
+	}
+}
+
 // Ler roda o programa da IA (leva segundos) e devolve o que se sabe. Com uma leitura dela em andamento, ou dentro do
-// recuo de uma falha, devolve na hora o que já se sabe, sem rodar.
+// recuo de uma falha (a não ser que o dono tenha pedido), devolve na hora o que já se sabe, sem rodar.
 func (l *LeitorLimites) Ler(ia string) UsoIA {
 	e := l.ias[ia]
 	if e == nil || !e.fila.TryLock() {
 		return l.Ultima(ia)
 	}
 	defer e.fila.Unlock()
+	ctx, cancelar := context.WithTimeout(l.ctx, programasUso[ia].prazo)
+	defer cancelar()
 	e.mu.Lock()
-	pular := errors.Is(e.erro, errGastou) || l.agora().Before(e.proxima) || l.ctx.Err() != nil
+	e.cancelar = cancelar
+	pular := errors.Is(e.erro, errGastou) || l.agora().Before(e.proxima) && !e.pedida || l.ctx.Err() != nil
 	e.mu.Unlock()
-	if pular {
+	if pular || !l.permitida() {
 		return l.Ultima(ia)
 	}
 
-	ctx, cancelar := context.WithTimeout(l.ctx, programasUso[ia].prazo)
 	d, err := l.rodar(ctx, ia)
-	cancelar()
-	if l.ctx.Err() != nil { // parando: a leitura interrompida não é falha da IA
+	e.mu.Lock()
+	e.tentou, e.pedida = l.agora(), false
+	if errors.Is(err, context.Canceled) { // parando ou desligada no meio: não é falha da IA
+		e.mu.Unlock()
 		return l.Ultima(ia)
 	}
-	e.mu.Lock()
 	e.erro = err
 	if err == nil {
 		e.dados, e.quando, e.falhas, e.proxima = d, l.agora(), 0, time.Time{}
@@ -148,11 +225,16 @@ func (l *LeitorLimites) Ultima(ia string) UsoIA {
 		u.SemLeitura = "IA desconhecida"
 		return u
 	}
+	if !l.instalado(ia) {
+		u.Ausente, u.SemLeitura = true, programasUso[ia].nome+" "+errSemPrograma.Error()
+		return u
+	}
+	velho := l.intervalo() + usoFolga
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	agora := l.agora()
 	u.UsoPago, u.Quando = e.dados.usoPago, e.quando
-	u.Velha = !e.quando.IsZero() && (e.erro != nil || agora.Sub(e.quando) > usoVelho)
+	u.Velha = !e.quando.IsZero() && (e.erro != nil || agora.Sub(e.quando) > velho)
 	for _, j := range e.dados.janelas {
 		if !j.Volta.IsZero() && !j.Volta.After(agora) {
 			u.Velha = true

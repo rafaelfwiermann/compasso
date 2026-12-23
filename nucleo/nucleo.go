@@ -70,6 +70,9 @@ type Nucleo struct {
 	travaFila sync.Mutex // decidir e gravar quem entra e quem sai da fila de ajudantes; vem antes das outras travas
 	erroFila  string     // com a travaFila: o último erro da conferência que foi para o log
 
+	OlhaUso time.Duration // de quanto em quanto tempo vê se está na hora de ler o limite de alguma IA
+	uso     usoLigado
+
 	// Depois: o relógio dos prazos do olá e do parado (o teste troca); devolve a função que desarma.
 	Depois func(d time.Duration, f func()) (parar func())
 
@@ -90,16 +93,18 @@ func NovoNucleo() *Nucleo {
 	casa, _ := os.UserHomeDir()
 	exe, _ := os.Executable()
 	ctx, cancelar := context.WithCancel(context.Background())
-	return &Nucleo{Canal: "dev", Casa: casa, Porta: 7778, Exe: exe, Modo: "wt",
+	n := &Nucleo{Canal: "dev", Casa: casa, Porta: 7778, Exe: exe, Modo: "wt",
 		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute, Leitura: leituraCada,
-		EsperaMemoria: 8 * time.Second,
-		ctx:           ctx, cancelar: cancelar, Medir: lerWindows,
+		EsperaMemoria: 8 * time.Second, OlhaUso: 5 * time.Second,
+		ctx: ctx, cancelar: cancelar, Medir: lerWindows,
 		Depois: func(d time.Duration, f func()) func() {
 			t := time.AfterFunc(d, f)
 			return func() { t.Stop() }
 		},
 		abertos: map[string]*abrindoEspaco{}, porID: map[string]*espaco{}, processos: map[string]*processo{},
 		aberturas: map[string]*aberturaAgente{}, copias: map[string]*sync.Mutex{}, esperas: map[string]*espera{}, assinantes: map[chan Evento]struct{}{}}
+	n.uso = n.novoUso()
+	return n
 }
 
 // dados: <base>\.compasso, ou a pasta dev dentro dela.
@@ -188,6 +193,7 @@ func (n *Nucleo) Iniciar(sair func()) error {
 	n.acertarMemoria()
 	n.recarregou()
 	n.comecarMedida()
+	n.comecarUso()
 	return nil
 }
 
@@ -213,6 +219,7 @@ func (n *Nucleo) Parar(motivo string) {
 	for _, p := range ps {
 		p.soltar()
 	}
+	n.uso.leitor.Parar()
 	pronto := make(chan struct{})
 	go func() { n.fila.Wait(); close(pronto) }()
 	select {
