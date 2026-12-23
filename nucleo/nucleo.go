@@ -48,6 +48,7 @@ type Nucleo struct {
 	EsperaAviso time.Duration // quanto o /interno/aguardar segura um pedido
 	Ociosa      time.Duration // sem agente vivo por este tempo, o servidor sai
 	Tolerancia  time.Duration // ajudante parado sem entregar por este tempo: o orquestrador é avisado
+	Leitura     time.Duration // de quanto em quanto tempo mede o computador e confere a fila de ajudantes
 
 	global   *RegistroGlobal
 	servID   int64
@@ -62,6 +63,9 @@ type Nucleo struct {
 	// Medir: a leitura de memória e processador (o teste troca). O laço guarda as leituras no medidor.
 	Medir   func() (Amostra, error)
 	medidor medidor
+
+	travaFila sync.Mutex // decidir e gravar quem entra e quem sai da fila de ajudantes; vem antes das outras travas
+	erroFila  string     // com a travaFila: o último erro da conferência que foi para o log
 
 	// Depois: o relógio dos prazos do olá e do parado (o teste troca); devolve a função que desarma.
 	Depois func(d time.Duration, f func()) (parar func())
@@ -84,7 +88,7 @@ func NovoNucleo() *Nucleo {
 	exe, _ := os.Executable()
 	ctx, cancelar := context.WithCancel(context.Background())
 	return &Nucleo{Canal: "dev", Casa: casa, Porta: 7778, Exe: exe, Modo: "wt",
-		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute,
+		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute, Leitura: leituraCada,
 		ctx: ctx, cancelar: cancelar, Medir: lerWindows,
 		Depois: func(d time.Duration, f func()) func() {
 			t := time.AfterFunc(d, f)
@@ -224,6 +228,9 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 		return err
 	}
 	for _, a := range vivos {
+		if a.NaFila() { // não tem processo nem prazo: fica para depois de se saber quem está de pé
+			continue
+		}
 		if a.Estado == "abrindo" { // o pedido de abrir pode ainda chegar ao olá: o prazo recomeça
 			n.recuperar(e, a, n.nasceu(e, a, time.Time{}))
 			continue
@@ -239,6 +246,9 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 		n.vida.Entrar(v.chave)
 		n.guardar(e.chave(a.ID), &processo{h: h})
 		n.recuperar(e, a, v)
+	}
+	if err := n.reconciliarFila(e); err != nil {
+		return err
 	}
 	semCopia, err := e.reg.SessoesSemCopia()
 	if err != nil {

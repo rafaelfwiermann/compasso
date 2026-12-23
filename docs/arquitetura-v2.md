@@ -190,9 +190,9 @@ pastas usam só códigos fixos, e por isso nenhum vínculo quebra. O `sessao_nom
 | missão | `ativa` → `concluida` → `arquivada` | **reservado**, sem implementação |
 | agente | (novo) → `abrindo` | `POST /api/orquestrador` (lançador/app; desde 2026-12-22, só se a missão não tem orquestrador) ou `c-delegate` |
 | agente | `encerrado`/`falhou` → `abrindo` | **2026-12-22:** reabrir, na mesma linha (mesmo id, código e pasta). No registro já existe (`Reabrir`, `AbrirOrquestrador`); as rotas do servidor são **planejadas** |
-| agente | (novo) → na fila | **2026-12-22, ainda não ligado:** `DelegarNaFila`; a task já fica `delegada`, sem processo e sem prazo do olá |
-| agente | na fila → `abrindo` | **ainda não ligado:** `AbrirDaFila`; `fila_em` some e `criado_em` vira a hora da abertura |
-| agente | na fila → `falhou` | **ainda não ligado:** `TirarDaFila` (`c-close`, `app` ou `sumiu`); a task vai para `sem_entrega`, com aviso |
+| agente | (novo) → na fila | `c-delegate` com a fila ligada e sem espaço (5.1): a task já fica `delegada`, sem processo e sem prazo do olá |
+| agente | na fila → `abrindo` | a conferência da fila achou espaço, ou o dono mandou abrir mesmo assim; `fila_em` some, `criado_em` vira a hora da abertura e o prazo do olá começa |
+| agente | na fila → `falhou` | `c-close`, o dono tirou, o app fechou (`app`) ou o servidor subiu sem o orquestrador de pé (`sumiu`); a task vai para `sem_entrega`, com aviso |
 | agente | `abrindo` → `vivo` | olá com o PID; o servidor abre o handle e confere a hora de criação |
 | agente | `abrindo` → `falhou` | prazo de 60 s sem olá (`prazo`); wt ou pty que falhou ao iniciar; c-close antes do olá |
 | agente | `falhou` → `vivo` | olá atrasado, se a task não tem outro ajudante vivo (gera mensagem `abriu_atrasado`) |
@@ -352,6 +352,29 @@ Os processos e as conexões:
 - No fluxo: pedido → `planejar` (entender, perguntar numa lista, etapas, `c-plan`) → tabela das tasks ao dono → `c-prepare-task` × N → `c-delegate` × N na mesma rodada → avisos → `c-result` → `c-step` → `c-close`.
 - O exe embute o `SKILL.md` e, a cada abertura do orquestrador, grava o plugin em `~\.compasso\[dev\]plugin` e o passa por `--plugin-dir`: a skill existe só naquela sessão (`<servidor MCP>:planejar`) e nada é instalado em `~\.claude`.
 
+### 5.1 Fila de ajudantes (`nucleo\fila.go` e `nucleo\fila_ajudantes.go`)
+
+Com `fila_ligada` nas Configurações (o padrão é desligada), o ajudante que não cabe no computador espera e abre sozinho.
+Desligada, todo ajudante abre na hora. A fila é uma só para todas as missões e projetos do servidor.
+
+- **Regra** (`fila.go`, funções puras): abre se sobrar o mínimo de memória depois de reservar 0,8 GB para ele e para cada
+  agente aberto há menos de 3 min, e se a média de 1 min do processador, com 15 pontos por recente, couber no limite. Com
+  nenhum ajudante trabalhando, o primeiro abre mesmo apertado; por isso a fila não trava sozinha. Trabalhando é o ajudante
+  aberto, com a task por entregar, sem aviso de parado e sem pergunta aberta. Medição que falha: abre.
+- **Conferência** (`fila_ajudantes.go`): a cada 5 s, depois da leitura da medida, e sempre que alguém mexe na fila. Delegar
+  é entrar no fim dela e conferir na hora: com espaço, a resposta do `c-delegate` é a mesma de sempre. Só é pulado quem
+  abre no app com o app desconectado.
+- **Nunca esperam:** o orquestrador, o reabrir do dono, o terminal avulso e o "Abrir mesmo assim".
+- **Travas:** `travaFila` cobre decidir e gravar, e vem antes de `e.transicao` e `n.trava`. Montar o comando e abrir o
+  terminal ficam fora dela. Um `c-close` no instante da abertura ou tira da fila, ou fecha quem já abriu.
+- **Quem espera não conta como vivo**, e o servidor que está saindo não tira ninguém da fila: quem abre é o próximo.
+- **Ao subir**, depois de readotar os vivos: com o orquestrador da missão de pé, a fila continua do banco; sem ele, quem
+  esperava sai com aviso.
+- **Demora:** passado `fila_aviso_s`, um aviso ao orquestrador, uma vez por ajudante. A mensagem sai em nome dele
+  (`de_id`); já ter uma é já ter avisado, até depois de o servidor reiniciar.
+- **Log:** evento `fila` (`entrou`, `abriu`, `demorou`, `saiu`) com memória livre, processador, recentes, trabalhando, motivo e
+  segundos de espera. É com ele que se ajustam os números da regra.
+
 ---
 
 ## 6. Ferramentas `c-*` e identidade
@@ -368,15 +391,15 @@ Os processos e as conexões:
 
 | ferramenta | quem | entrada | saída | grava |
 |---|---|---|---|---|
-| `c-status` | orquestrador (e sessão sem agente, só leitura) | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
-| `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, limite de ajudantes | task `preparada` na missão do chamador |
-| `c-delegate` | orquestrador | `id, task, cli, modelo, effort` (**sai** `orquestrador`), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." | passo 2 |
+| `c-status` | orquestrador (e sessão sem agente, só leitura) | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
+| `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) | task `preparada` na missão do chamador |
+| `c-delegate` | orquestrador | `id, task, cli, modelo, effort` (**sai** `orquestrador`), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila | passo 2 |
 | `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo + task.md | — |
 | `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?` | a frente como ficou | `frente`, `etapa`, `frentes\F3.md` |
 | `c-step` | orquestrador | `etapa, estado` (feita, cancelada ou aberta), `nota?`; feita com task sem entrega ou prova que falhou pede `nota` | a etapa e quantas da frente estão feitas | `etapa.estado`, `nota` |
 | `c-deliver` | ajudante | `estado, resumo, detalhes?, id?`; `arquivos?, provas?: [{rodou, resultado, passou}], nao_conferi?`: done com arquivos e sem prova é recusado uma vez por ajudante, depois passa com ressalva | "Entregue (done). O orquestrador é avisado pelo compasso." | passo 3; a prova em `entrega.prova` |
 | `c-result` | orquestrador | `id, n?` (padrão: a última) | entrega-n.md | passo 3a |
-| `c-close` | orquestrador | `id` | "fechando A3" | passo 4 |
+| `c-close` | orquestrador | `id` | "fechando A3"; na fila, "A3 saiu da fila; não chegou a abrir" | passo 4 |
 | `c-rename` (nova) | orquestrador | `alvo` (M1, O2, A3 ou 005), `nome` | nome legível novo | coluna `nome` |
 
 - Toda resposta de ferramenta do orquestrador termina com os avisos pendentes ("⚠ 005 sem_entrega: A3 saiu sem c-deliver").
@@ -389,8 +412,9 @@ Os processos e as conexões:
 |---|---|---|
 | `POST /mcp` | Claude Code | MCP stateless |
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}` |
-| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4) |
-| `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela |
+| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou}`; motivo é `memoria`, `processador`, `medindo` ou `app` |
+| `POST /api/ajudante/abrir-agora` | app | `{ws, agente}`: abre já quem está na fila, fora da ordem e sem medir. 409 se ele não está na fila ou se o app, onde ele abriria, não está conectado. Tirar da fila é o `POST /api/ajudante/fechar` |
+| `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela. `na_fila`: mudou a posição, o motivo ou a demora de quem espera, ou ele saiu para abrir |
 | `GET /api/conversa?ws=&agente=` | app | a conversa do agente em itens, lida da transcrição (`nucleo\conversa.go`). Sem posição, os últimos; `&depois=<posição>` espera até 25 s por novidade; `&antes=<posição>` traz os antigos. A posição é a que veio na resposta, e a tela não a interpreta; a de sessão de outro agente é recusada (400). Saída de ferramenta nunca sai |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |

@@ -65,6 +65,23 @@ func (r *Registro) TirarDaFila(id int64, motivo, aviso string) (RegAgente, error
 	})
 }
 
+// AvisarDemora manda ao orquestrador, uma vez por ajudante, o aviso de quem espera demais. A mensagem sai em nome dele
+// (de_id): quem está na fila nunca abriu e não mandou nenhuma, então já ter uma é já ter avisado, até por outro servidor.
+func (r *Registro) AvisarDemora(id int64, texto string) (avisou bool, err error) {
+	_, err = r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
+		if !a.NaFila() {
+			return regForaDaFila(a)
+		}
+		var avisado bool
+		if err := tx.QueryRow("SELECT EXISTS (SELECT 1 FROM mensagem WHERE de_id = ?)", id).Scan(&avisado); err != nil || avisado {
+			return err
+		}
+		avisou = true
+		return regAviso(tx, a, id, "texto", "na_fila", texto)
+	})
+	return avisou && err == nil, err
+}
+
 func regForaDaFila(a RegAgente) error {
 	return fmt.Errorf("%s não está mais na fila (está %s): %w", a.Codigo(), a.Estado, ErrRegTransicao)
 }

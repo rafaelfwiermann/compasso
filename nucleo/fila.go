@@ -1,11 +1,12 @@
 package main
 
 // Regra da fila de ajudantes: com a medida (medida.go) e os limites (config.go), o ajudante novo abre ou espera.
-// Só funções puras: sem banco, relógio nem Windows.
+// Só funções puras: sem banco, relógio nem Windows. Quem lê, grava e abre é o fila_ajudantes.go.
 
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 const (
@@ -13,6 +14,8 @@ const (
 	// o que cada ajudante aberto há pouco (e o novo) ainda vai ocupar e a medida não mostra
 	reservaAjudante = 8 * gb / 10 // bytes: medido, de 677 a 861 MB
 	pontosAjudante  = 15          // de processador: suposição, entre um leve e um pesado
+	// quanto tempo um agente aberto leva para pesar por inteiro na medida: medido, de 257 a 677 MB
+	tempoRecente = 3 * time.Minute
 )
 
 // Por que esperar. Vazio com abrir=false: a medida deixaria abrir, mas há gente na frente.
@@ -20,6 +23,7 @@ const (
 	motivoMemoria     = "memoria"
 	motivoProcessador = "processador"
 	motivoMedindo     = "medindo"
+	motivoApp         = "app" // o terminal dele é do app, que não está conectado
 )
 
 // regraFila decide por um ajudante. recentes: abertos há pouco, que ainda não pesam por inteiro na medida;
@@ -37,6 +41,25 @@ func regraFila(m Medida, c Config, recentes, trabalhando, esperando int) (abrir 
 		return true, ""
 	}
 	return false, motivo
+}
+
+// motivosFila: por que cada um da fila, na ordem de chegada, ainda espera; vazio = abre agora. doApp diz quais precisam do
+// app. Quem abre já pesa na conta do seguinte, e só é pulado quem precisa do app desconectado.
+func motivosFila(m Medida, c Config, recentes, trabalhando int, doApp []bool, app bool) []string {
+	motivos, presos := make([]string, len(doApp)), 0
+	for i, precisa := range doApp {
+		if precisa && !app {
+			motivos[i] = motivoApp
+			continue
+		}
+		abrir, motivo := regraFila(m, c, recentes, trabalhando, presos)
+		if abrir {
+			recentes, trabalhando = recentes+1, trabalhando+1
+			continue
+		}
+		motivos[i], presos = motivo, presos+1
+	}
+	return motivos
 }
 
 // aperto diz o que falta no computador para mais um ajudante; vazio: cabe, ou não deu para medir.
@@ -71,4 +94,16 @@ func fraseMedida(m Medida, c Config) string {
 	livre := strings.Replace(fmt.Sprintf("%.1f", float64(m.Livre)/gb), ".", ",", 1)
 	partes = append(partes, fmt.Sprintf("memória livre %s GB, mínimo %d", livre, c.FilaMemoriaGB))
 	return strings.Join(partes, "; ")
+}
+
+// porqueEspera: a frase da medida, com o que ela sozinha não explica.
+func porqueEspera(motivo string, m Medida, c Config) string {
+	if motivo == motivoApp {
+		return "o app do compasso não está conectado"
+	}
+	s := fraseMedida(m, c)
+	if motivo == motivoMemoria && m.Livre >= uint64(c.FilaMemoriaGB)*gb || motivo == motivoProcessador && m.Processador <= c.FilaProcessadorPct {
+		s += "; a conta reserva espaço para ele e para os que acabaram de abrir"
+	}
+	return s
 }

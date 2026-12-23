@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,6 +22,8 @@ type espaco struct {
 	// em volta de cada mudança de estado de agente no registro, para ela valer só na abertura a que pertence
 	transicao sync.Mutex
 	nomes     sync.Mutex // ler os nomes de missão e gravar um: um de cada vez
+	// quem do projeto está na fila de ajudantes, por id, como a última conferência viu; o mapa guardado não muda mais
+	lugares atomic.Pointer[map[int64]lugarFila]
 }
 
 type abrindoEspaco struct {
