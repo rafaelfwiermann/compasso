@@ -445,7 +445,7 @@ func (n *Nucleo) limiteAgora(e *espaco, a RegAgente) (limiteAgente, bool) {
 
 // descrever: a situação em poucas palavras (c-status) e o texto do aviso, que vem depois do código do ajudante.
 func (l limiteAgente) descrever(agora time.Time) (curto, texto string) {
-	const parou, mandar = "parou pelo limite da conta", "espera alguém mandar continuar"
+	const parou, mandar = "parou pelo limite da conta", "espera você mandar continuar (c-continue)"
 	volta := ""
 	if !l.volta.IsZero() {
 		verbo := "volta "
@@ -454,8 +454,8 @@ func (l limiteAgente) descrever(agora time.Time) (curto, texto string) {
 		}
 		volta = verbo + horaVolta(l.volta, agora)
 	}
-	noTerminal := func(por string) (string, string) {
-		curto, texto = por+"; "+mandar, fmt.Sprintf("%s e não continua sozinho: %s. Ele %s no terminal dele.", parou, por, mandar)
+	esperaMandar := func(por string) (string, string) {
+		curto, texto = por+"; "+mandar, fmt.Sprintf("%s e não continua sozinho: %s. Ele %s.", parou, por, mandar)
 		if volta != "" {
 			curto, texto = curto+"; o limite "+volta, texto+" O limite "+volta+"."
 		}
@@ -471,16 +471,16 @@ func (l limiteAgente) descrever(agora time.Time) (curto, texto string) {
 		}
 		return curto, texto + ". Não feche nem delegue de novo."
 	case l.situacao == limiteEnter:
-		return "o limite voltou; falta um Enter no terminal dele", parou + " e não continuou sozinho: o limite voltou com o computador dormindo. " +
-			"Peça ao dono para apertar Enter no terminal dele. Não feche nem delegue de novo."
+		return "o limite voltou; " + mandar, parou + " e não continuou sozinho: o limite voltou com o computador dormindo. " +
+			"Chame c-continue para ele seguir. Não feche nem delegue de novo."
 	case l.situacao == limiteCancelada:
-		return noTerminal("a espera foi cancelada no terminal dele")
+		return esperaMandar("a espera foi cancelada no terminal dele")
 	case l.situacao == limiteParou:
-		return noTerminal(cmp.Or(l.motivo, "o Claude Code desistiu de esperar"))
+		return esperaMandar(cmp.Or(l.motivo, "o Claude Code desistiu de esperar"))
 	case l.volta.Sub(agora) > esperaMaxima: // a hora zero é passado
-		return mandar + "; o limite " + volta, fmt.Sprintf("%s, que só %s. Faltando mais de 24 horas ele não continua sozinho: %s no terminal dele.", parou, volta, mandar)
+		return mandar + "; o limite " + volta, fmt.Sprintf("%s, que só %s. Faltando mais de 24 horas ele não continua sozinho: %s.", parou, volta, mandar)
 	}
-	curto, texto = mandar, parou+" e "+mandar+" no terminal dele."
+	curto, texto = mandar, parou+" e "+mandar+"."
 	if volta != "" {
 		curto, texto = curto+"; o limite "+volta, texto+" O limite "+volta+"."
 	}
