@@ -41,6 +41,23 @@ func gravarJSON(caminho string, v any) error {
 	return os.Rename(tmp, caminho)
 }
 
+// gravarAtomico: quem lê vê o arquivo velho ou o novo inteiro.
+func gravarAtomico(arq, texto string) error {
+	if err := os.MkdirAll(filepath.Dir(arq), 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(arq), "*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name()) // depois do Rename não há o que apagar
+	_, err = f.WriteString(texto)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), arq)
+}
+
 var semAcento = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c")
 
 // slug: até 4 palavras (de 3 letras ou mais) do texto, sem acento, ligadas por hífen; vazio vira padrao.

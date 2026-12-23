@@ -169,7 +169,8 @@ func TestWorkflowVersaoHistoricoEDesfazer(t *testing.T) {
 
 func TestWorkflowProposta(t *testing.T) {
 	n, p := nucleoWorkflow(t)
-	avisos, err := n.guardarProposta(origemDono, p, wfTexto("Novo", "primeira"))
+	primeira, err := n.guardarProposta(origemDono, p, wfTexto("Novo", "primeira"))
+	avisos := primeira.Problemas.Avisos
 	if err != nil || len(avisos) != 1 {
 		t.Fatal(avisos, err)
 	}

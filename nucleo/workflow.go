@@ -409,7 +409,7 @@ func validarPassos(w *Workflow, p *Problemas, raiz *yaml.Node, passos []*yaml.No
 		return
 	}
 	nomes := map[string]int{}
-	pausa := false
+	pausa, avisou := false, false
 	for i, s := range w.Passos {
 		em := func(campo string) Problema {
 			linha := passos[i].Line
@@ -434,13 +434,17 @@ func validarPassos(w *Workflow, p *Problemas, raiz *yaml.Node, passos []*yaml.No
 		}
 		validarEntrega(s, p, em)
 		pausa = pausa || s.Pausa != ""
+		if !pausa && (s.Area == "banco" || s.Area == "registro") {
+			p.aviso(em("pausa"), "o passo é de %s e não há pausa nele nem antes dele: grava sem o seu ok", s.Area)
+			avisou = true
+		}
 		for _, k := range s.Skills {
 			if temSkill != nil && !temSkill(k) {
 				p.aviso(em("skills"), "não achei a skill %q neste computador", curto(k))
 			}
 		}
 	}
-	if !pausa {
+	if !pausa && !avisou {
 		p.aviso(Problema{}, "nenhuma pausa: vai do começo ao fim sem o seu ok")
 	}
 }

@@ -36,7 +36,12 @@ const (
 //  5. andando: há task delegada
 //  6. conferir: há task, e as que valem estão todas entregues (done)
 //  7. a fazer: sem task, ou com task ainda só preparada
+//
+// A pausa de workflow abre com a etapa já fechada, e vence o 1 e o 2.
 func situacaoEtapa(e RegEtapa, ps []RegPergunta) (string, *RegEtapaTask) {
+	if e.pausada(ps) {
+		return sitEsperando, nil
+	}
 	switch e.Estado {
 	case "cancelada":
 		return sitCancelada, nil
@@ -148,10 +153,12 @@ func (q quadro) agente(t *RegEtapaTask) (a RegAgente) {
 	return a
 }
 
-// contagem: etapas feitas e quantas valem (sem as canceladas); concluida = há etapas e nenhuma aberta.
-func contagem(f RegFrente) (feitas, total int, concluida bool) {
+// contagem: etapas feitas e quantas valem (sem as canceladas); concluida = há etapas e nenhuma aberta nem
+// com pausa à espera do dono.
+func contagem(f RegFrente, ps []RegPergunta) (feitas, total int, concluida bool) {
 	concluida = len(f.Etapas) > 0
 	for _, et := range f.Etapas {
+		concluida = concluida && !et.pausada(ps)
 		switch et.Estado {
 		case "cancelada":
 			continue
@@ -203,6 +210,7 @@ type arvorePergunta struct {
 	Texto   string `json:"texto"`
 	VenceEm string `json:"vence_em,omitempty"`
 	Por     string `json:"por"`
+	Tipo    string `json:"tipo,omitempty"` // pausa ou workflow (POST /api/pergunta/ok); vazio = pergunta comum
 }
 
 // arvoreFrentes: as frentes e, das perguntas, as abertas e as decididas pelo prazo (o app avisa estas).
@@ -231,6 +239,9 @@ func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
 			if p.Aberta() {
 				ap.VenceEm = p.VenceEm
 			}
+			if p.Tipo != "pergunta" {
+				ap.Tipo = p.Tipo
+			}
 			ps = append(ps, ap)
 		}
 	}
@@ -253,7 +264,7 @@ func (q quadro) resumo(agora time.Time) string {
 	var b strings.Builder
 	concluidas := 0
 	for _, f := range q.Frentes {
-		feitas, total, concluida := contagem(f)
+		feitas, total, concluida := contagem(f, q.Perguntas)
 		if concluida {
 			concluidas++
 			continue
@@ -313,7 +324,7 @@ func (e *espaco) frenteInteira(m RegMissao, codigo string) (string, error) {
 		return "", err
 	}
 	var b strings.Builder
-	feitas, total, _ := contagem(f)
+	feitas, total, _ := contagem(f, q.Perguntas)
 	fmt.Fprintf(&b, "%s %s (%d de %d)", f.Codigo(), umaLinha(f.Nome, 120), feitas, total)
 	if f.Parada {
 		b.WriteString(" · parada")
@@ -322,6 +333,7 @@ func (e *espaco) frenteInteira(m RegMissao, codigo string) (string, error) {
 	if arq := e.arqPlano(m, f.Num); existe(arq) {
 		b.WriteString("plano: " + arq + "\n")
 	}
+	b.WriteString(f.cabecaWorkflow())
 	q.etapas(&b, f, true)
 	for _, p := range q.Perguntas {
 		if slices.ContainsFunc(f.Etapas, func(et RegEtapa) bool { return et.ID == p.EtapaID }) {
@@ -400,6 +412,9 @@ type argsPlano struct {
 	Plano  string      `json:"plano,omitempty" jsonschema:"texto do plano; a versão anterior é guardada"`
 	Etapas []argsEtapa `json:"etapas,omitempty" jsonschema:"a lista inteira, na ordem; a de mesmo nome mantém estado e tasks, a que sumir é cancelada"`
 	Parada *bool       `json:"parada,omitempty" jsonschema:"true: guarda para depois; false: retoma"`
+
+	Workflow  string   `json:"workflow,omitempty" jsonschema:"nome do workflow a usar numa frente nova; as etapas saem dele"`
+	Respostas []string `json:"respostas,omitempty" jsonschema:"às perguntas do workflow, na ordem; vazio = o padrão dela"`
 }
 
 const maxNome = 120
@@ -438,6 +453,9 @@ func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
 		p.Etapas = append(p.Etapas, RegEtapaPlano{Nome: nome, Pronto: strings.TrimSpace(et.Pronto)})
 	}
 	plano := strings.TrimSpace(a.Plano)
+	if err := n.planoDoWorkflow(c, a, &p); err != nil {
+		return "", err
+	}
 
 	var f RegFrente
 	verbo := "criada"
@@ -456,6 +474,9 @@ func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
 		}
 		if p.Nome == "" && p.Parada == nil && len(p.Etapas) == 0 && plano == "" {
 			return "", fmt.Errorf("nada a mudar em %s: passe nome, plano, etapas ou parada", f.Codigo())
+		}
+		if err := q.mantemPausas(f, p.Etapas); err != nil {
+			return "", err
 		}
 		verbo = "atualizada"
 		f, err = c.e.reg.MudarFrente(f.ID, p)
@@ -484,7 +505,7 @@ func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
 	if len(canceladas) > 0 {
 		txt += "Atenção: " + strings.Join(canceladas, ", ") + " está no plano mas continua cancelada. Para voltar, reabra com c-step (estado aberta).\n"
 	}
-	return f.Codigo() + " " + verbo + ".\n" + txt, nil
+	return f.Codigo() + " " + verbo + ".\n" + txt + f.comoComecar(p.Workflow), nil
 }
 
 // gravarPlano grava o F<n>.md; o anterior, se mudou, vira F<n>-<i>.md.
@@ -507,23 +528,6 @@ func gravarPlano(arq, texto string) error {
 		}
 	}
 	return gravarAtomico(arq, texto)
-}
-
-// gravarAtomico: quem lê vê o arquivo velho ou o novo inteiro.
-func gravarAtomico(arq, texto string) error {
-	if err := os.MkdirAll(filepath.Dir(arq), 0o755); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(arq), "*.tmp")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name()) // depois do Rename não há o que apagar
-	_, err = f.WriteString(texto)
-	if err = errors.Join(err, f.Close()); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), arq)
 }
 
 // ---------- missao.md ----------
@@ -620,7 +624,7 @@ func (q quadro) markdown() string {
 	}
 	var andando, paradas, concluidas []RegFrente
 	for _, f := range q.Frentes {
-		switch _, _, fim := contagem(f); {
+		switch _, _, fim := contagem(f, q.Perguntas); {
 		case fim:
 			concluidas = append(concluidas, f)
 		case f.Parada:
@@ -635,7 +639,7 @@ func (q quadro) markdown() string {
 			b.WriteString("Nada.\n")
 		}
 		for _, f := range fs {
-			feitas, total, _ := contagem(f)
+			feitas, total, _ := contagem(f, q.Perguntas)
 			fmt.Fprintf(&b, "### %s %s (%d de %d)", f.Codigo(), md(f.Nome, maxNome), feitas, total)
 			if q.Planos[f.Num] {
 				b.WriteString(" · plano: " + filepath.Join("frentes", f.Codigo()+".md"))
@@ -685,6 +689,9 @@ func (q quadro) etapas(b *strings.Builder, f RegFrente, detalhado bool) {
 		b.WriteString("\n")
 		if detalhado && et.Pronto != "" {
 			b.WriteString("  - pronto quando: " + md(et.Pronto, 500) + "\n")
+		}
+		if detalhado {
+			b.WriteString(et.linhasDoPasso())
 		}
 		for _, t := range et.Tasks {
 			b.WriteString("  - " + q.linhaTask(t) + "\n")
@@ -760,6 +767,9 @@ func (q quadro) linhaPergunta(p RegPergunta) string {
 		return s
 	}
 	resposta := p.Resposta
+	if p.Por == "" {
+		return s + " — retirada: " + md(resposta, 300)
+	}
 	if p.Ok != nil {
 		sim := "não"
 		if *p.Ok {

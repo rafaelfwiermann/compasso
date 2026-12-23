@@ -44,6 +44,13 @@ type ItemWorkflow struct {
 	Workflow  Workflow  `json:"workflow"`
 	Problemas Problemas `json:"problemas"`
 	Encoberto string    `json:"encoberto,omitempty"` // a origem que vale no lugar deste, de mesmo nome
+	Novo      bool      `json:"novo,omitempty"`      // veio com o projeto, e o dono ainda não o aprovou neste computador
+}
+
+// ItemProposta: o texto de um agente à espera do dono. VersaoAtual é a do workflow que ela mudaria; "" = é um novo.
+type ItemProposta struct {
+	ItemWorkflow
+	VersaoAtual string `json:"versao_atual"`
 }
 
 // CopiaWorkflow: como o arquivo era antes de uma gravação ou de ser apagado.
@@ -66,6 +73,7 @@ func (e erroWorkflow) Error() string {
 
 var (
 	errWorkflowMudou = errors.New("o workflow mudou desde que você leu: recarregue e faça a mudança de novo")
+	errPropostaMudou = errors.New("esta proposta já foi decidida ou trocada por outra mais nova")
 	// um só para o processo: o servidor é o único que grava
 	travaWorkflow sync.Mutex
 )
@@ -209,8 +217,10 @@ func (n *Nucleo) listarWorkflows(projeto string, temSkill func(string) bool) ([]
 	itens, err := lerPasta(origemCompasso, "", embutidos, temSkill)
 	out = append(out, itens...)
 
+	aprovados := n.aprovados()
 	vale := map[string]string{}
 	for i := range out {
+		out[i].Novo = out[i].Origem == origemProjeto && !slices.Contains(aprovados, somaTexto(out[i].Texto))
 		chave := chaveNome(out[i].Nome)
 		if origem, ja := vale[chave]; ja {
 			out[i].Encoberto = origem
@@ -325,6 +335,11 @@ func (n *Nucleo) substituirWorkflow(origem, projeto, chave, versaoLida string, t
 	if err := gravarAtomico(arq, string(texto)); err != nil {
 		return ItemWorkflow{}, err
 	}
+	if origem == origemProjeto { // quem grava é o dono: não se pergunta de novo no primeiro uso
+		if err := n.aprovar(somaTexto(string(texto))); err != nil {
+			return ItemWorkflow{}, err
+		}
+	}
 	w, p := lerWorkflow(texto, nil)
 	return ItemWorkflow{Nome: w.Nome, Origem: origem, Arquivo: arq, Versao: versaoTexto(texto), Texto: string(texto), Workflow: w, Problemas: p}, nil
 }
@@ -426,35 +441,132 @@ func (n *Nucleo) desfazerWorkflow(origem, projeto, nome, versaoLida, id string) 
 }
 
 // guardarProposta guarda o texto de um agente, sem valer. Outra de mesmo nome substitui; o nome de um workflow da
-// mesma origem é uma proposta de mudança. Devolve os avisos, para o dono.
-func (n *Nucleo) guardarProposta(origem, projeto string, texto []byte) ([]Problema, error) {
-	chave, avisos, err := conferirTextoNovo(texto)
+// mesma origem é uma proposta de mudança. Os avisos vêm em Problemas, para o dono.
+func (n *Nucleo) guardarProposta(origem, projeto string, texto []byte) (p ItemProposta, err error) {
+	chave, _, err := conferirTextoNovo(texto)
 	if err != nil {
-		return nil, err
+		return p, err
 	}
 	travaWorkflow.Lock()
 	defer travaWorkflow.Unlock()
 	dir, err := n.pastaWorkflows(origem, projeto, "propostas")
 	if err != nil {
-		return nil, err
+		return p, err
 	}
-	if err := n.nomeLivre(projeto, chave, origem); err != nil {
-		return nil, err
+	if p.VersaoAtual, err = n.versaoAtual(origem, projeto, chave); err != nil {
+		return p, err
+	}
+	if p.VersaoAtual == "" { // mudar o que já existe não cria nome repetido
+		if err := n.nomeLivre(projeto, chave, origem); err != nil {
+			return p, err
+		}
 	}
 	arq := filepath.Join(dir, chave+".yaml")
 	if _, err := os.Lstat(arq); errors.Is(err, os.ErrNotExist) {
 		outras, err := lerPasta(origem, dir, os.DirFS(dir), nil)
 		if err != nil {
-			return nil, err
+			return p, err
 		}
 		if len(outras) >= maxWorkflows {
-			return nil, cheia(dir)
+			return p, cheia(dir)
 		}
 	}
-	return avisos, gravarAtomico(arq, string(texto))
+	w, ps := lerWorkflow(texto, nil)
+	p.ItemWorkflow = ItemWorkflow{Nome: w.Nome, Origem: origem, Arquivo: arq, Versao: versaoTexto(texto), Texto: string(texto), Workflow: w, Problemas: ps}
+	return p, gravarAtomico(arq, string(texto))
+}
+
+// versaoAtual do workflow desta origem com este nome; "" = não há.
+func (n *Nucleo) versaoAtual(origem, projeto, chave string) (string, error) {
+	_, atual, existe, err := n.arquivoDe(origem, projeto, chave)
+	if err != nil || !existe {
+		return "", err
+	}
+	return versaoTexto(atual), nil
 }
 
 // propostas: as que esperam o dono, do projeto e de Seus.
-func (n *Nucleo) propostas(projeto string, temSkill func(string) bool) ([]ItemWorkflow, error) {
-	return n.lerOrigens(projeto, "propostas", temSkill)
+func (n *Nucleo) propostas(projeto string, temSkill func(string) bool) ([]ItemProposta, error) {
+	itens, falha := n.lerOrigens(projeto, "propostas", temSkill)
+	out := []ItemProposta{}
+	for _, it := range itens {
+		atual, err := n.versaoAtual(it.Origem, projeto, chaveNome(it.Nome))
+		falha = errors.Join(falha, err)
+		out = append(out, ItemProposta{it, atual})
+	}
+	return out, falha
+}
+
+// decidirProposta: com o sim, a proposta que o dono leu (versao) passa a valer no lugar do workflow que ele leu (atual; ""
+// = não havia); com o não, sai. Repetir o sim que já valeu não é erro.
+func (n *Nucleo) decidirProposta(origem, projeto, nome, versao, atual string, ok bool) error {
+	travaWorkflow.Lock()
+	defer travaWorkflow.Unlock()
+	chave := chaveNome(nome)
+	dir, err := n.pastaWorkflows(origem, projeto, "propostas")
+	if err != nil {
+		return err
+	}
+	arq := filepath.Join(dir, chave+".yaml")
+	var texto []byte
+	st, err := os.Lstat(arq)
+	if err == nil {
+		texto, err = lerTexto(os.DirFS(dir), fs.FileInfoToDirEntry(st))
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err != nil || versaoTexto(texto) != versao {
+		if vale, err := n.versaoAtual(origem, projeto, chave); err == nil && ok && vale == versao {
+			return nil
+		}
+		return errPropostaMudou
+	}
+	if ok {
+		if do, _, err := conferirTextoNovo(texto); err != nil {
+			return err
+		} else if do != chave {
+			return errado("o arquivo %s tem o workflow %q: o nome não bate", arq, do)
+		}
+		if atual == "" {
+			if err := n.nomeLivre(projeto, chave, origem); err != nil {
+				return err
+			}
+		}
+		if _, err := n.substituirWorkflow(origem, projeto, chave, atual, texto); err != nil {
+			return err
+		}
+	}
+	return os.Remove(arq)
+}
+
+// ---------- os do projeto que o dono já aprovou neste computador ----------
+
+// somaTexto é o hash inteiro: a versão é curta, e quem escreve o projeto poderia fabricar dois textos com a mesma.
+func somaTexto(texto string) string {
+	soma := sha256.Sum256([]byte(texto))
+	return hex.EncodeToString(soma[:])
+}
+
+// arqAprovados fica com o dono, e não no projeto, que viaja de um computador para outro.
+func (n *Nucleo) arqAprovados() string {
+	return filepath.Join(n.dados(n.Casa), "workflows", "aprovados.json")
+}
+
+// aprovados: as somas dos textos. Arquivo que não dá para ler vale vazio: o pior é perguntar de novo.
+func (n *Nucleo) aprovados() (somas []string) {
+	if err := lerJSON(n.arqAprovados(), &somas); err != nil && !errors.Is(err, os.ErrNotExist) {
+		n.evento(n.Casa, map[string]any{"ev": "workflow", "acao": "aprovados", "erro": err.Error()})
+		return nil
+	}
+	return somas
+}
+
+// aprovar: com a travaWorkflow presa.
+func (n *Nucleo) aprovar(soma string) error {
+	somas := n.aprovados()
+	if slices.Contains(somas, soma) {
+		return nil
+	}
+	return gravarJSON(n.arqAprovados(), append(somas, soma))
 }

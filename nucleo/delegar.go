@@ -99,7 +99,15 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	r, tab, err := n.escolher(c.e, a)
+	et, err := c.e.etapaDaTask(c.m, t, a.Etapa)
+	if err != nil {
+		return "", err
+	}
+	passo, anexo, lembrete, err := c.passoDaTask(t, et)
+	if err != nil {
+		return "", err
+	}
+	r, tab, err := n.escolher(c.e, a, passo)
 	if err != nil {
 		return "", err
 	}
@@ -115,10 +123,6 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	case !reToken.MatchString(r.Modelo) || !reToken.MatchString(r.Effort):
 		return "", fmt.Errorf("modelo %q ou effort %q inválido", r.Modelo, r.Effort)
 	}
-	et, err := c.e.etapaDaTask(c.m, t, a.Etapa)
-	if err != nil {
-		return "", err
-	}
 	if c.a.Terminal == "wt" && n.Abridor == nil {
 		return "", errors.New("este servidor não tem abridor de terminal wt")
 	}
@@ -132,14 +136,14 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 				return err
 			}
 		}
-		if err := gravarTask(c.e.dirTask(c.m, t), a.Task); err != nil {
+		if err := gravarTask(c.e.dirTask(c.m, t), a.Task+anexo); err != nil {
 			return err
 		}
 		return n.guardarEscolha(c, t, aj, r)
 	}
 	if n.config().FilaLigada {
 		txt, err := n.delegarNaFila(c, t, novo, gravar)
-		return txt + recibo(r, tab), err
+		return txt + recibo(r, tab) + lembrete, err
 	}
 	aj, v, err := n.abrirAgente(c.e, func() (RegAgente, error) { return c.e.reg.Delegar(t.ID, c.a.ID, novo) })
 	if err != nil {
@@ -154,7 +158,7 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err := n.lancar(c.e, c.m, t, aj, v, partes); err != nil {
 		return "", err
 	}
-	return textoAbrindo(aj, t) + recibo(r, tab), nil
+	return textoAbrindo(aj, t) + recibo(r, tab) + lembrete, nil
 }
 
 func textoAbrindo(aj RegAgente, t RegTask) string {
