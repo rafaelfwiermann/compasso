@@ -21,6 +21,8 @@
 #     abriu         depois da troca: o app de -Projeto, -Usuario e -Porta (so ela os recebe) abriu de verdade?
 #   Deu certo: sai com 0. Senao, sai com outro codigo e escreve no stderr a frase que o dono vai ler. Passou do prazo, conta
 #   como falha. No fim de cada etapa, tudo o que ela abriu e encerrado.
+#   Tambem nao mudam: os lugares de nucleo\bin\nucleo.exe, app\dist e app\node_modules, e o comando com que este abre a
+#   versao nova, nucleo.exe app -projeto <pasta> -app <pasta>\app [-porta <n>].
 # Versao sem -Etapa (mais velha que isto): este script monta e confere do jeito dele.
 # Sem acentos de proposito: o PowerShell 5 le arquivo sem BOM como ANSI.
 param(
@@ -37,6 +39,8 @@ $ProgressPreference = 'SilentlyContinue'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}   # git e npm escrevem em UTF-8
 $env:GIT_TERMINAL_PROMPT = '0'   # sem login salvo, o git falha em vez de esperar uma senha
 $env:GCM_INTERACTIVE = 'never'
+# aberto de um PowerShell 7 pelo atualizar.cmd, herdaria os modulos dele, e o Get-FileHash deste sumiria
+$env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$PSHOME\Modules"
 
 $Projeto = (Resolve-Path -LiteralPath $Projeto).ProviderPath.TrimEnd('\')
 $app = "$Projeto\app"
@@ -261,11 +265,36 @@ function Restore-Banco([string]$Agora, [string]$Copia) {
     Write-Tela "O banco voltou ao formato de antes. O que estava em uso ficou guardado em $guardado"
 }
 
+# Um merge ou reset que para no meio (arquivo preso por outro programa, PC desligado) deixa arquivos ja trocados com o HEAD
+# no lugar, e dai em diante o git os recusa como mudanca do dono. Repoe os que estao iguais aos do outro commit da troca;
+# o que nao bate com ele e do dono, e fica. Pode ser repetida.
+function Repair-Codigo($V) {
+    $trava = "$Projeto\.git\index.lock"   # sobra de um git morto; um vivo a solta logo
+    for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $trava); $i++) { Start-Sleep -Milliseconds 500 }
+    Remove-Item -LiteralPath $trava -Force -ErrorAction SilentlyContinue
+    $aqui = Invoke-Programa $Projeto { git rev-parse HEAD }
+    $outro = if ($aqui -eq $V.commit) { $V.commitNovo } else { $V.commit }
+    Invoke-Programa $Projeto { git read-tree $outro } | Out-Null
+    Invoke-Programa $Projeto { git update-index -q --refresh } 1 | Out-Null   # 1 = ha diferencas
+    $diferentes = @(Invoke-Programa $Projeto { git -c core.quotepath=off diff-files --name-only })
+    $mudados = @(Invoke-Programa $Projeto { git -c core.quotepath=off diff --name-only --no-renames --diff-filter=d $aqui $outro })
+    $apagados = @(Invoke-Programa $Projeto { git -c core.quotepath=off diff --name-only --no-renames --diff-filter=D $aqui $outro })
+    $trocados = @($mudados | Where-Object { $_ -notin $diferentes }) + @($apagados | Where-Object { -not (Test-Path -LiteralPath "$Projeto\$_") })
+    if ($trocados) {
+        [IO.File]::WriteAllLines("$dados\repor.txt", [string[]]$trocados)
+        Invoke-Programa $Projeto { git --literal-pathspecs restore "--source=$aqui" --staged --worktree "--pathspec-from-file=$dados\repor.txt" } | Out-Null
+        Remove-Item -LiteralPath "$dados\repor.txt" -Force
+    }
+    Invoke-Programa $Projeto { git read-tree $aqui } | Out-Null
+    Invoke-Programa $Projeto { git update-index -q --refresh } 1 | Out-Null
+}
+
 # Repoe codigo, exe, dist, node_modules e banco. Pode ser repetida: interrompida no meio, a proxima completa.
 function Restore-Versao([string]$De) {
     $origem = $De
     if (Test-Path -LiteralPath "$De\versao.json") {
         $v = Get-Content -LiteralPath "$De\versao.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+        Repair-Codigo $v
         # --keep: recusa, em vez de apagar, se houver mudanca local no caminho. Por isso vem primeiro.
         if ((Invoke-Programa $Projeto { git rev-parse HEAD }) -ne $v.commit) {
             Invoke-Programa $Projeto { git reset --keep $v.commit } | Out-Null
