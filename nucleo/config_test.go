@@ -45,7 +45,7 @@ func TestConfig(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
 	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
 	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
-		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"memoria_ligada":true,"colar_imagem":"arquivo"}`
+		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"memoria_ligada":true,"colar_imagem":"arquivo","ajudante_permissao":"recusar"}`
 	const ligado, desligado = `{"bypass_orquestrador":true` + prazo, `{"bypass_orquestrador":false` + prazo
 	quer := func(cod int, corpo string, c int, texto string) {
 		t.Helper()
@@ -72,7 +72,7 @@ func TestConfig(t *testing.T) {
 	cod, corpo = b.mudar(ligado)
 	quer(cod, corpo, 200, ligado)
 	var m map[string]any
-	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais bypass_orquestrador:true colar_imagem:arquivo fila_aviso_s:900 fila_ligada:true "+
+	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais ajudante_permissao:recusar bypass_orquestrador:true colar_imagem:arquivo fila_aviso_s:900 fila_ligada:true "+
 		"fila_memoria_pct:10 fila_processador_pct:60 limite_avisar:true limite_continuar:true memoria_ligada:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1]]" {
 		t.Fatal(err, m)
 	}
@@ -111,6 +111,8 @@ func TestConfig(t *testing.T) {
 		`{"memoria_ligada":null}`:                 "memoria_ligada: esperava",
 		`{"colar_imagem":"sim"}`:                  "colar_imagem: esperava arquivo ou area",
 		`{"colar_imagem":null}`:                   "colar_imagem: esperava",
+		`{"ajudante_permissao":"sim"}`:            "ajudante_permissao: esperava recusar ou esperar",
+		`{"ajudante_permissao":null}`:             "ajudante_permissao: esperava",
 		`null`:                                    "esperava um objeto JSON",
 		`[1]`:                                     "JSON inválido",
 		`{`:                                       "JSON inválido",

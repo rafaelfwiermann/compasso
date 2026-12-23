@@ -220,12 +220,14 @@ func (n *Nucleo) marcar(e *espaco, id int64) string {
 	return marca
 }
 
-// sinal: um hook diz que um diálogo abriu na tela do agente, que fechou ou que o turno mudou.
-func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) {
+// sinal: um hook diz que um diálogo abriu na tela do agente, que fechou ou que o turno mudou. true = é um pedido de permissão
+// que o compasso recusa (permissao.go): não espera o dono.
+func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) (recusa bool) {
 	v := n.abertura(e, a.ID)
 	d := h.dialogo(time.Now())
+	recusa = recusavel(a, h) && n.config().AjudantePermissao == "recusar" // lê o arquivo antes da trava, como o de baixo
 	continua := false
-	if h.Erro == "rate_limit" { // lê o arquivo antes da trava
+	if h.Erro == "rate_limit" {
 		var err error
 		if continua, err = e.abertoSozinho(a); err != nil {
 			n.eventoAgente(e, a, "limite", err)
@@ -234,10 +236,19 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) {
 	n.trava.Lock()
 	if v.marca != "" && marca != v.marca { // hook atrasado de uma abertura anterior
 		n.trava.Unlock()
-		return
+		return false
 	}
 	antes, aberto, limite, tinha := v.pendencia(), v.dialogos.doPrincipal(), v.lim, slices.Clone(v.dialogos)
+	ocupado := v.conversa.ocupado
 	v.conversa.sinal(h, d.desde)
+	if !ocupado && v.conversa.ocupado { // turno novo
+		v.recusas = 0
+	}
+	if recusa = recusa && v.recusas < maxRecusas; recusa {
+		v.recusas++
+		h.Evento = "" // daqui em diante não há diálogo: só conta como trabalho
+	}
+	vez := v.recusas
 	v.comecou(h)
 	v.pronto = true // nenhum hook sai antes de o dono passar pelos avisos de abertura
 	v.dialogos = v.dialogos.sinal(h, d)
@@ -255,6 +266,11 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) {
 	if mudou {
 		n.publicar(Evento{Tipo: "espera", WS: e.ID, Agente: a.ID})
 	}
+	if recusa { // sem o comando: pode ter segredo
+		n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "permissao_recusada", "agente": a.SessaoNome,
+			"ferramenta": h.Ferramenta, "vez": vez})
+	}
+	return recusa
 }
 
 // pendente: o que o agente espera do dono. Só de quem está vivo: agente encerrado não espera ninguém.

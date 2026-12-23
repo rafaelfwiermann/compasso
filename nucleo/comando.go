@@ -179,7 +179,7 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	// de permissão; o PreToolUse dá o id da pergunta e do plano. O que cada um dos demais fecha está em dialogos.sinal: o
 	// Esc só dá Interrupt, e a recusa com texto só dá PostToolBatch. Do Notification só vêm os do limite de uso (o idle_prompt
 	// não é espera).
-	// A resposta só decide algo na volta do limite de uso (limite.go). O timeout (em segundos) descarta o aviso de quem
+	// A resposta só decide algo na volta do limite de uso (limite.go) e na permissão do ajudante (permissao.go). O timeout (em segundos) descarta o aviso de quem
 	// demora: com a máquina cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado,
 	// recusa na hora.
 	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 5}
