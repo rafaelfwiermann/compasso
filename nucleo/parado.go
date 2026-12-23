@@ -76,6 +76,9 @@ func (n *Nucleo) erroTurno(tipo string) (string, time.Duration) {
 // do principal aberto.
 func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, aberto bool) {
 	p := &v.par
+	if h.Evento == "Notification" { // só conta do limite (limite.go): não é trabalho nem conversa
+		return
+	}
 	if h.Subagente != "" { // segue depois do Stop do principal: ainda há trabalho, e o prazo recomeça
 		if p.motivo != "" && !p.avisada {
 			n.armar(e, id, v, p.motivo, p.prazo)
@@ -154,8 +157,15 @@ func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
 		return
 	}
 	texto := "parou sem entregar (" + motivo + ")"
-	if curto, doLimite := n.paradaLimite(e, id, motivo); doLimite != "" { // lê a conversa: fora das travas
-		motivo, texto = curto, doLimite
+	if motivo == motivoLimite || motivo == motivoStop {
+		n.olharLimite(e, id, v) // lê a conversa: fora das travas
+		n.trava.Lock()
+		l := v.lim
+		n.trava.Unlock()
+		if l.situacao != "" {
+			motivo = motivoLimite
+			_, texto = l.descrever(time.Now())
+		}
 	}
 	_, err := n.mudar(e, id, v, func() (RegAgente, error) {
 		a, err := e.reg.Agente(id)
