@@ -141,7 +141,7 @@ func TestLeitorRecuoVelhoEVolta(t *testing.T) {
 		return dadosUso{janelas: []JanelaUso{{Nome: janela5h, Usado: 50, Volta: agora.Add(2 * time.Hour)}, {Nome: janelaSemana, Usado: 20}}}, nil
 	}, func() time.Time { return agora })
 
-	if u := l.Ultima(usoClaude); u.SemLeitura != "Ainda não li" || u.Velha || vezes != 0 {
+	if u := l.Ultima(usoClaude); u.SemLeitura != "Não lida" || u.Velha || vezes != 0 {
 		t.Fatalf("antes de ler: %+v, %d", u, vezes)
 	}
 	if u := l.Ler(usoClaude); u.SemLeitura != "" || u.Velha || len(u.Janelas) != 2 || !u.Quando.Equal(agora) {
@@ -188,7 +188,7 @@ func TestLeitorRecuoVelhoEVolta(t *testing.T) {
 	l.Ler(usoClaude)
 	antes := vezes
 	agora, falha = agora.Add(48*time.Hour), nil
-	if u := l.Ler(usoClaude); vezes != antes || u.SemLeitura != "Parei de ler o Claude Code: a leitura gastou tokens. Volta ao reabrir o compasso" {
+	if u := l.Ler(usoClaude); vezes != antes || u.SemLeitura != "Parei de ler: a leitura gastou tokens. Volta ao reabrir o compasso" {
 		t.Fatalf("depois de gastar não lê mais: %d %+v", vezes-antes, u)
 	}
 	if u := l.Ler(usoCodex); vezes != antes+1 || u.SemLeitura != "" {
@@ -215,7 +215,7 @@ func TestLeitorUmaPorVezEParar(t *testing.T) {
 	wg.Go(func() { res = l.Ler(usoClaude) })
 	<-entrou
 	// com a primeira parada lá dentro, a segunda volta na hora sem abrir outro programa
-	if u := l.Ler(usoClaude); u.SemLeitura != "Ainda não li" || len(entrou) != 0 {
+	if u := l.Ler(usoClaude); u.SemLeitura != "Não lida" || len(entrou) != 0 {
 		t.Fatalf("duas leituras ao mesmo tempo: %d %+v", len(entrou), u)
 	}
 	close(solta)
@@ -229,7 +229,7 @@ func TestLeitorUmaPorVezEParar(t *testing.T) {
 	<-entrou
 	l.Parar()
 	wg.Wait()
-	if res.SemLeitura != "Ainda não li" {
+	if res.SemLeitura != "Não lida" {
 		t.Fatalf("parar não é falha: %+v", res)
 	}
 	if l.Ler(usoAntigravity); len(entrou) != 0 {
@@ -412,7 +412,7 @@ func TestFraseSemLeitura(t *testing.T) {
 		quer string
 	}{
 		{errFormato, "Sem leitura"},
-		{errSemLogin, "Codex sem login. Entre na sua conta"},
+		{errSemLogin, "Sem login. Entre na sua conta"},
 		{errSemPrograma, "Codex " + errSemPrograma.Error()},
 	} {
 		if tem := fraseSemLeitura("Codex", c.err); tem != c.quer {
