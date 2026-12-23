@@ -50,7 +50,11 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 				esperando++
 				fmt.Fprintf(&det, "esperando o dono: %s%s há %s, na tela dele: %s\n", x.Codigo(), tasks[x.TaskID], idade(p.desde), umaLinha(p.pergunta, 200))
 			}
-			if motivo, desde := n.paradoAgora(c.e, x); motivo != "" && porID[x.TaskID].Estado == "delegada" {
+			if l, ok := n.limiteAgora(c.e, x); ok {
+				parados++
+				curto, _ := l.descrever(time.Now())
+				fmt.Fprintf(&det, "parado pelo limite da conta: %s%s há %s (%s)\n", x.Codigo(), tasks[x.TaskID], duracao(time.Since(l.desde)), curto)
+			} else if motivo, desde := n.paradoAgora(c.e, x); motivo != "" && porID[x.TaskID].Estado == "delegada" {
 				parados++
 				fmt.Fprintf(&det, "parado sem entregar: %s%s há %s (%s)\n", x.Codigo(), tasks[x.TaskID], idade(desde), motivo)
 			}

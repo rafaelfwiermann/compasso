@@ -59,10 +59,14 @@ func (r *relogioFake) depois(d time.Duration, f func()) func() {
 
 // vencerAte dispara, uma vez, os prazos armados de até max e espera o trabalho de fundo que eles soltaram.
 func (r *relogioFake) vencerAte(n *Nucleo, max time.Duration) {
+	r.vencer(n, func(d time.Duration) bool { return d <= max })
+}
+
+func (r *relogioFake) vencer(n *Nucleo, vale func(time.Duration) bool) {
 	r.mu.Lock()
 	var fs []func()
 	for i, f := range r.fs {
-		if !r.parado[i] && r.ds[i] <= max {
+		if !r.parado[i] && vale(r.ds[i]) {
 			fs, r.parado[i] = append(fs, f), true
 		}
 	}
