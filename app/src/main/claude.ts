@@ -49,10 +49,32 @@ export function faltaClaude({ procurado }: Achado): string {
   return `Não achei o Claude Code.\r\n${saida}\r\nProcurei em: ${procurado.join('; ')}`;
 }
 
+/** O programa não está no computador. variavel: a do Windows que aponta para o nada. */
+export class FaltaPrograma extends Error {
+  constructor(
+    readonly programa: string,
+    detalhe: string,
+    readonly variavel = '',
+  ) {
+    super(detalhe);
+  }
+}
+
 export function exigirClaude(env: Env = process.env): string {
   const achado = acharClaude(env);
-  if (!achado.caminho) throw new Error(faltaClaude(achado));
+  if (!achado.caminho)
+    throw new FaltaPrograma('Claude Code', faltaClaude(achado), env.COMPASSO_APP_CLAUDE && 'COMPASSO_APP_CLAUDE');
   return achado.caminho;
+}
+
+// O que o servidor manda abrir: claude pelo nome vira o que o acharClaude achar (o pty não resolve extensão, e o "claude" sem ela no npm é um script de sh).
+export function acharExe(exe: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (path.isAbsolute(exe)) return exe;
+  if (/^claude(\.exe|\.cmd)?$/i.test(exe)) return exigirClaude(env);
+  // shortcut: outra CLI só se houver um .exe no PATH; abrir o .cmd dela pede testar os argumentos dela
+  const [achado] = noPath(env, [/\.exe$/i.test(exe) ? exe : `${exe}.exe`]);
+  if (!achado) throw new FaltaPrograma(exe, `${exe}: não há .exe no PATH`);
+  return achado;
 }
 
 /**

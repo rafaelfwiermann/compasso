@@ -334,13 +334,43 @@ function escolher(codigo: string, id: string | null) {
   else if (acao === 'reabrir') pedidos.pedir(id!, () => ponte.reabrir(id!));
 }
 
-ponte.aoErro(mensagem => {
-  fechar.soltarTodos();
+function soltarPedidos() {
   pedidos.soltarTudo(); // o erro não diz de qual pedido é
   querVer = '';
   avulsoPedido = false;
   inicio.soltar();
+}
+ponte.aoErro(mensagem => {
+  fechar.soltarTodos();
+  soltarPedidos();
   avisar(mensagem, 8000, 'erro');
+});
+
+const falhas = Falhas.criar(document.getElementById('lateral')!, {
+  estado: () => ultimo,
+  tentar: f => {
+    const tentar = () => ponte.tentarFalha?.(f.chave);
+    if (f.chave.startsWith('nova:')) querVer = f.chave.slice(5);
+    else if (/^avulso:|^v\d/.test(f.chave)) avulsoPedido = true;
+    else if (f.chave !== 'servidor') {
+      // como o clique na lateral: o terminal que chegar ganha o teclado. Repetir quem segura é o lado principal
+      const chave = f.chave.replace(/^missao:/, '');
+      pedidos.soltar(chave);
+      return pedidos.pedir(chave, tentar);
+    }
+    tentar();
+  },
+  fechar: chave => ponte.fecharFalha?.(chave),
+  irAoOrquestrador: missao => {
+    const orq = missaoDe(missao)?.agentes.find(orquestradorAtual);
+    if (orq) escolher(missao, orq.id);
+  },
+  avisar,
+  coberta: () => config.avista() || lateral.recolhida(),
+  largarFoco: focarMissao,
+});
+ponte.aoFalhas?.(f => {
+  if (falhas.mostrar(f)) soltarPedidos();
 });
 
 function aplicarEstado() {
@@ -378,6 +408,7 @@ ponte.aoEstado(e => {
   }
   sincronizar();
   fila.atualizar();
+  falhas.desenhar();
   if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada
 });
 
