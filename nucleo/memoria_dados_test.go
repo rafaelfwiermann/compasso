@@ -156,6 +156,9 @@ func ondeEsta(t *testing.T, raiz, texto string) (onde []string) {
 			return err
 		}
 		b, err := os.ReadFile(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil // o journal do SQLite some entre a listagem e a leitura: o que não existe não guarda nada
+		}
 		if err != nil && d.Name() == "memory.sqlite-shm" {
 			return nil // trancado com o banco aberto; não guarda texto, e com ele fechado a busca o lê
 		}

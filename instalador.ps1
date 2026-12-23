@@ -2,8 +2,9 @@
 # Sai em .compasso\instalador\Compasso Setup.exe. Nao executa o instalador e nao instala nada neste computador.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\instalador.ps1
 #   ... -File .\instalador.ps1 -ConferirPacote <pasta win-unpacked>     so confere um pacote ja montado
+#   ... -File .\instalador.ps1 -ConferirPrograma <exe>                  so as DLLs que um programa pede (atualizar-memoria.mjs)
 # Sem acentos de proposito: o PowerShell 5 le arquivo sem BOM como ANSI.
-param([string]$ConferirPacote)
+param([string]$ConferirPacote, [string]$ConferirPrograma)
 $ErrorActionPreference = 'Stop'
 $raiz = $PSScriptRoot
 
@@ -41,6 +42,18 @@ function Test-DllDoWindows([string]$Nome) {
     if ($Nome -match '^(api|ext)-ms-') { return $true }
     $dll = Join-Path "$env:SystemRoot\System32" $Nome
     (Test-Path -LiteralPath $dll) -and (Get-Item -LiteralPath $dll).VersionInfo.ProductName -match 'Windows'
+}
+
+# Devolve o que um programa pede e nao vem no Windows nem ao lado dele (nada = bom).
+function Get-DllEstranha([string]$Arquivo) {
+    $exe = Get-Item -LiteralPath $Arquivo
+    $pedidas = @(Get-DllPedida $exe.FullName)
+    # sem isto, uma falha do leitor aprovaria qualquer programa
+    if ($pedidas -notcontains 'kernel32.dll') { "Nao consegui ler as DLLs de $($exe.Name)." }
+    foreach ($dll in $pedidas) {
+        if ((Test-Path -LiteralPath (Join-Path $exe.DirectoryName $dll)) -or (Test-DllDoWindows $dll)) { continue }
+        "$($exe.Name) pede $dll, que nao vem no Windows nem ao lado dele."
+    }
 }
 
 # Devolve o que esta errado no pacote desempacotado (nada = pacote bom).
@@ -136,6 +149,12 @@ function Assert-Pacote([string]$Pasta) {
 $saida = Join-Path $raiz '.compasso\instalador'
 $instalador = Join-Path $saida 'Compasso Setup.exe'
 try {
+    if ($ConferirPrograma) {
+        $erros = @(Get-DllEstranha $ConferirPrograma)
+        if ($erros) { throw ($erros -join "`n") }
+        exit 0
+    }
+
     if ($ConferirPacote) {
         Assert-Pacote $ConferirPacote
         exit 0
