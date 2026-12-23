@@ -94,8 +94,9 @@ func TestInstalarDev(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := cfg.MCPServers["compasso-dev"]
-	quer := map[string]string{"X-Nucleo-Projeto": projeto, "X-Compasso-Agente": "${COMPASSO_AGENTE:-}", "X-Compasso-WS": "${COMPASSO_WS:-}"}
-	if s.Type != "http" || s.URL != "http://127.0.0.1:7778/mcp" || len(s.Headers) != 3 {
+	quer := map[string]string{"X-Nucleo-Projeto": projeto, "X-Compasso-Agente": "${COMPASSO_AGENTE:-}", "X-Compasso-WS": "${COMPASSO_WS:-}",
+		"X-Compasso-Chave": "${COMPASSO_CHAVE:-}"}
+	if s.Type != "http" || s.URL != "http://127.0.0.1:7778/mcp" || len(s.Headers) != len(quer) {
 		t.Fatalf("compasso-dev: %+v", s)
 	}
 	for k, v := range quer {
@@ -284,7 +285,7 @@ func TestPromptSemSkill(t *testing.T) {
 func TestTextosCitamSoFerramentasQueExistem(t *testing.T) {
 	ctx := context.Background()
 	doServidor, doCliente := mcp.NewInMemoryTransports()
-	if _, err := NovoNucleo().servidorMCP("").Connect(ctx, doServidor, nil); err != nil {
+	if _, err := NovoNucleo().servidorMCP().Connect(ctx, doServidor, nil); err != nil {
 		t.Fatal(err)
 	}
 	s, err := mcp.NewClient(&mcp.Implementation{Name: "teste", Version: "t"}, nil).Connect(ctx, doCliente, nil)

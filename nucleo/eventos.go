@@ -59,7 +59,15 @@ func (n *Nucleo) abrirNoApp(c Comando, ab Abertura) error {
 	if err := n.semApp(); err != nil {
 		return err
 	}
-	n.publicar(Evento{Tipo: "abrir", WS: ab.WS, Agente: ab.Agente.ID})
+	e, err := n.espacoID(ab.WS)
+	if err != nil {
+		return err
+	}
+	chave, err := n.darChave(e, ab.Agente) // fora do comando.json, que fica em disco
+	if err != nil {
+		return err
+	}
+	n.publicar(Evento{Tipo: "abrir", WS: ab.WS, Agente: ab.Agente.ID, chave: chave})
 	return nil
 }
 
@@ -128,6 +136,7 @@ func (n *Nucleo) eventos(w http.ResponseWriter, r *http.Request) {
 							n.eventoAgente(e, a, "abrir", err)
 							continue
 						}
+						j.Comando.Env = append(j.Comando.Env, envChave+"="+ev.chave)
 					}
 				}
 			}

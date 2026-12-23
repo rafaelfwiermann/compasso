@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -76,17 +77,18 @@ type Nucleo struct {
 	// Depois: o relógio dos prazos do olá e do parado (o teste troca); devolve a função que desarma.
 	Depois func(d time.Duration, f func()) (parar func())
 
-	trava      sync.Mutex // só em volta dos mapas abaixo, nunca de I/O
-	parado     bool
-	abertos    map[string]*abrindoEspaco // caminho em minúsculas
-	porID      map[string]*espaco
-	processos  map[string]*processo   // chave do agente
-	copias     map[string]*sync.Mutex // chave do agente
-	esperas    map[string]*espera     // chave do agente
-	assinantes map[chan Evento]struct{}
-	vendoApp   int                        // conexões abertas no /api/eventos
-	aberturas  map[string]*aberturaAgente // chave do agente: a atual
-	nAberturas int
+	trava       sync.Mutex // só em volta do que está abaixo, nunca de I/O
+	resumoChave string     // o da chave do servidor (chave.go)
+	parado      bool
+	abertos     map[string]*abrindoEspaco // caminho em minúsculas
+	porID       map[string]*espaco
+	processos   map[string]*processo   // chave do agente
+	copias      map[string]*sync.Mutex // chave do agente
+	esperas     map[string]*espera     // chave do agente
+	assinantes  map[chan Evento]struct{}
+	vendoApp    int                        // conexões abertas no /api/eventos
+	aberturas   map[string]*aberturaAgente // chave do agente: a atual
+	nAberturas  int
 }
 
 func NovoNucleo() *Nucleo {
@@ -156,6 +158,9 @@ func (n *Nucleo) Iniciar(sair func()) error {
 	}
 	if n.mem == nil {
 		n.mem = n.novaMemoria()
+	}
+	if err := n.trocarChave(); err != nil {
+		return errors.Join(err, g.Fechar())
 	}
 	n.global, n.vida = g, NovaVida(n.Ociosa, sair)
 	velhos, err := g.ServidoresAbertos()

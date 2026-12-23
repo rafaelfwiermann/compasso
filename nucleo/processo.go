@@ -24,6 +24,7 @@ type Evento struct {
 	Tipo   string
 	WS     string
 	Agente int64
+	chave  string // no "abrir": a do agente. Só em memória, a caminho do app
 }
 
 var (

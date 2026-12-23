@@ -99,10 +99,11 @@ type aberturaAgente struct {
 	conf     conferencia
 	par      parada
 	conversa turnoConversa
-	guarda   sync.Mutex // um por vez grava os diálogos (guardados.go); antes da trava
+	guarda   sync.Mutex // um por vez grava os diálogos (guardados.go) ou a chave (chave.go); antes da trava
 	lim      limiteAgente
 	recusas  int              // permissões recusadas neste turno (permissao.go)
 	chamada  *pedidoContinuar // o c-continue que ele ainda não atendeu
+	acesso   acesso           // com a trava na mão: a chave dele (chave.go); vazio = ninguém passa por ele
 }
 
 // Quem ainda abre tem chave própria: o prazo que vence junto com o olá não desconta o agente vivo.

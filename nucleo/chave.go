@@ -1,0 +1,250 @@
+package main
+
+// Quem pode falar com o servidor (docs/arquitetura-v2.md, 6.1 e 6.3). São duas chaves sorteadas: a do servidor, num arquivo
+// que só o usuário do Windows lê, para o app e a linha de comando; e a de cada agente, de uma abertura só, que ele recebe pelo
+// ambiente do processo. O servidor guarda só o resumo delas.
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+const (
+	HeaderChave = "X-Compasso-Chave"
+	envChave    = "COMPASSO_CHAVE" // a do agente, no processo dele
+)
+
+var (
+	errForaDoCompasso = errors.New("Este MCP só funciona dentro do compasso: abra a sessão pelo app.")
+	errSemChave       = errors.New("Pedido recusado: ele veio sem a chave do compasso que está aberto. Feche e abra o compasso.")
+)
+
+// donoDaRota: quem pode chamar cada rota. "app" é o app e a linha de comando, com a chave do servidor; "agente" é o agente
+// que está na URL, com a chave dele. O /mcp confere sozinho (quem).
+var donoDaRota = map[string]string{
+	"POST /interno/ola":        "app", // também o run.ps1 e o abrir.ps1, que recebem nele a chave do agente
+	"POST /interno/encerrar":   "app",
+	"POST /interno/recarregar": "app", // o dev.ps1
+
+	"POST /interno/sessao": "agente",
+	"POST /interno/espera": "agente",
+	"GET " + rotaAguardar:  "agente",
+
+	"POST /api/orquestrador":         "app",
+	"POST /api/ajudante/reabrir":     "app",
+	"POST /api/ajudante/fechar":      "app",
+	"POST /api/ajudante/abrir-agora": "app",
+	"POST /api/renomear":             "app",
+	"GET /api/arvore":                "app",
+	"GET /api/prints":                "app",
+	"GET /api/eventos":               "app",
+	"GET /api/conversa":              "app",
+	"GET /api/config":                "app",
+	"POST /api/config":               "app",
+	"GET /api/memoria":               "app",
+	"POST /api/memoria/tentar":       "app",
+	"GET /api/memoria/dados":         "app",
+	"POST /api/memoria/copiar":       "app",
+	"POST /api/memoria/restaurar":    "app",
+	"POST /api/memoria/apagar":       "app",
+	"GET /api/uso":                   "app",
+	"POST /api/uso/ler":              "app",
+}
+
+// rotas: o mux da API, que não aceita rota sem dono.
+type rotas struct{ *http.ServeMux }
+
+func (m rotas) HandleFunc(padrao string, f func(http.ResponseWriter, *http.Request)) {
+	if donoDaRota[padrao] == "" {
+		panic("rota sem dono, declare em donoDaRota: " + padrao)
+	}
+	m.ServeMux.HandleFunc(padrao, f)
+}
+
+// autorizar: nil se o pedido traz a chave de quem é dono da rota. dono vazio = ninguém passa.
+func (n *Nucleo) autorizar(dono string, r *http.Request) error {
+	chave := r.Header.Get(HeaderChave)
+	if dono == "agente" {
+		q := r.URL.Query()
+		_, _, err := n.agenteCom(q.Get("ws"), q.Get("agente"), chave)
+		if errors.Is(err, errForaDoCompasso) {
+			return errSemChave
+		}
+		return err
+	}
+	n.trava.Lock()
+	resumo := n.resumoChave
+	n.trava.Unlock()
+	if dono != "app" || !confere(chave, resumo) {
+		return errSemChave
+	}
+	return nil
+}
+
+func novaChave() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b) // não falha: sem sorteio, o Go derruba o programa
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func resumoDe(chave string) string {
+	s := sha256.Sum256([]byte(chave))
+	return hex.EncodeToString(s[:])
+}
+
+func confere(chave, resumo string) bool {
+	return resumo != "" && subtle.ConstantTimeCompare([]byte(resumoDe(chave)), []byte(resumo)) == 1
+}
+
+// ---------- a chave do servidor ----------
+
+// arqChave: dados é a pasta do compasso do canal. Uma por porta: dois servidores do mesmo usuário não trocam a do outro.
+func arqChave(dados string, porta int) string {
+	return filepath.Join(dados, fmt.Sprintf("servidor-%d.chave", porta))
+}
+
+// lerChave: "" = não há arquivo (servidor antigo). Se não deu para ler, quem diz é a recusa do servidor.
+func lerChave(porta int) string {
+	b, _ := os.ReadFile(arqChave(dirUsuario(), porta))
+	return string(b)
+}
+
+// trocarChave sorteia a chave desta partida do servidor.
+func (n *Nucleo) trocarChave() error {
+	chave := novaChave()
+	if err := gravarSoMeu(arqChave(n.dados(n.Casa), n.Porta), chave); err != nil {
+		return fmt.Errorf("gravar a chave do servidor: %w", err)
+	}
+	n.trava.Lock()
+	n.resumoChave = resumoDe(chave)
+	n.trava.Unlock()
+	return nil
+}
+
+// gravarSoMeu grava um arquivo que só o usuário atual do Windows abre. A permissão nasce com ele: nunca há um instante com a
+// da pasta.
+func gravarSoMeu(arq, texto string) error {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return err
+	}
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + u.User.Sid.String() + ")")
+	if err != nil {
+		return err
+	}
+	tmp := arq + ".tmp"
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	nome, err := windows.UTF16PtrFromString(tmp)
+	if err != nil {
+		return err
+	}
+	sa := windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(sa))
+	h, err := windows.CreateFile(nome, windows.GENERIC_WRITE, 0, &sa, windows.CREATE_NEW, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return &os.PathError{Op: "criar", Path: tmp, Err: err}
+	}
+	f := os.NewFile(uintptr(h), tmp)
+	_, err = f.WriteString(texto)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	err = os.Rename(tmp, arq)
+	for espera := 10 * time.Millisecond; err != nil && espera < time.Second; espera *= 2 { // alguém pode estar lendo a velha
+		time.Sleep(espera)
+		err = os.Rename(tmp, arq)
+	}
+	return err
+}
+
+// ---------- a chave de um agente ----------
+
+// acesso: o acesso.json, na pasta do agente, por onde o servidor que reinicia reconhece quem já estava aberto.
+type acesso struct {
+	Marca  string `json:"marca"` // a da abertura: o de outra não vale
+	Resumo string `json:"resumo"`
+	antigo bool   // aberto por uma versão que não dava chave: passa sem ela até encerrar
+}
+
+func (e *espaco) arqAcesso(a RegAgente) (string, error) {
+	dir, err := e.dirAgente(a)
+	return filepath.Join(dir, "acesso.json"), err
+}
+
+// darChave sorteia a chave da abertura atual do agente e a devolve; a anterior deixa de valer.
+func (n *Nucleo) darChave(e *espaco, a RegAgente) (string, error) {
+	if err := mandarChaveNoMCP(e.Caminho); err != nil {
+		return "", err
+	}
+	arq, err := e.arqAcesso(a)
+	if err != nil {
+		return "", err
+	}
+	chave, v := novaChave(), n.abertura(e, a.ID)
+	v.guarda.Lock() // a do arquivo é a mesma da memória
+	defer v.guarda.Unlock()
+	n.trava.Lock()
+	v.acesso = acesso{Marca: v.marca, Resumo: resumoDe(chave)}
+	guardar := v.acesso
+	n.trava.Unlock()
+	return chave, gravarJSON(arq, guardar)
+}
+
+// recuperarAcesso: o de um agente que este servidor achou aberto, com a marca da abertura dele.
+func (n *Nucleo) recuperarAcesso(e *espaco, a RegAgente, marca string) (g acesso) {
+	arq, err := e.arqAcesso(a)
+	if err == nil {
+		err = lerJSON(arq, &g)
+	}
+	switch {
+	case errors.Is(err, os.ErrNotExist) || err == nil && g.Marca != marca:
+		return acesso{antigo: a.Estado == "vivo"}
+	case err != nil: // há um e não dá para ler: não vira "antigo", que passaria sem chave
+		n.eventoAgente(e, a, "acesso", err)
+		return acesso{}
+	}
+	return g
+}
+
+// agenteCom: o agente id do projeto ws, se a chave é a dele e ele não encerrou; senão, errForaDoCompasso.
+func (n *Nucleo) agenteCom(ws, id, chave string) (*espaco, RegAgente, error) {
+	num, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || ws == "" {
+		return nil, RegAgente{}, errForaDoCompasso
+	}
+	e, err := n.espacoID(ws)
+	var a RegAgente
+	if err == nil {
+		a, err = e.reg.Agente(num)
+	}
+	switch {
+	case errors.Is(err, sql.ErrNoRows) || err == nil && a.Estado == "encerrado":
+		return nil, RegAgente{}, errForaDoCompasso
+	case err != nil:
+		return nil, RegAgente{}, err
+	}
+	v := n.abertura(e, num)
+	n.trava.Lock()
+	g := v.acesso
+	n.trava.Unlock()
+	if !confere(chave, g.Resumo) && !(g.antigo && chave == "") {
+		return nil, RegAgente{}, errForaDoCompasso
+	}
+	return e, a, nil
+}

@@ -17,14 +17,19 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Handler serve /mcp, /interno/* e /api/*. padrao é o projeto de quem não manda o header (vazio = recusa).
-func (n *Nucleo) Handler(padrao string) http.Handler {
-	s := n.servidorMCP(padrao)
+// Handler serve /mcp, /interno/* e /api/*. Quem pode chamar cada rota está em donoDaRota (chave.go).
+func (n *Nucleo) Handler() http.Handler {
+	aberto, fechado := n.servidorMCP(), n.mcpFechado()
 	mux := http.NewServeMux()
 	// o go-sdk já recusa Host que não é local, e navegador não manda application/json a outra origem sem preflight
-	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true}))
+	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		if _, err := n.quem(r.Header); err != nil {
+			return fechado
+		}
+		return aberto
+	}, &mcp.StreamableHTTPOptions{Stateless: true}))
 
-	api := http.NewServeMux()
+	api := rotas{http.NewServeMux()}
 	api.HandleFunc("POST /interno/ola", n.segurando(func(w http.ResponseWriter, r *http.Request) {
 		var p struct {
 			WS     string `json:"ws"`
@@ -39,7 +44,11 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		if err == nil {
 			a, err = n.ola(e, p.Agente, p.PID)
 		}
-		responder(w, map[string]any{"agente": p.Agente, "sessao_nome": a.SessaoNome, "estado": a.Estado}, err)
+		v := map[string]any{"agente": p.Agente, "sessao_nome": a.SessaoNome, "estado": a.Estado}
+		if err == nil && a.Terminal == "wt" { // o run.ps1 fica em disco: a chave só pode chegar a ele por aqui
+			v["chave"], err = n.darChave(e, a)
+		}
+		responder(w, v, err)
 	}))
 	api.HandleFunc("POST /interno/sessao", func(w http.ResponseWriter, r *http.Request) {
 		var h sessaoHook
@@ -190,6 +199,12 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 			http.Error(w, "servidor ainda não iniciado", http.StatusServiceUnavailable)
 			return
 		}
+		if _, padrao := api.Handler(r); padrao != "" { // sem padrão é 404 ou 405
+			if err := n.autorizar(donoDaRota[padrao], r); err != nil {
+				responder(w, nil, err)
+				return
+			}
+		}
 		api.ServeHTTP(w, r)
 	}
 	mux.HandleFunc("/interno/", local)
@@ -242,11 +257,13 @@ func recusado(formato string, args ...any) error {
 	return fmt.Errorf(formato+": %w", append(args, ErrRegTransicao)...)
 }
 
-// responder: 404 não achei, 410 duplicado (o processo será morto), 409 transição recusada, 400 o resto.
+// responder: 401 sem a chave certa, 404 não achei, 410 duplicado (o processo será morto), 409 transição recusada, 400 o resto.
 func responder(w http.ResponseWriter, v any, err error) {
 	cod := http.StatusOK
 	switch {
 	case err == nil:
+	case errors.Is(err, errSemChave):
+		cod = http.StatusUnauthorized
 	case errors.Is(err, sql.ErrNoRows):
 		cod = http.StatusNotFound
 	case errors.Is(err, errDuplicado):

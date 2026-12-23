@@ -58,7 +58,7 @@ type hookComando struct {
 	Args    []string
 }
 
-// Ponta a ponta: prepare → delegate → olá → deliver → aguardar → result → close → fim, com a identidade pelo header.
+// Ponta a ponta: prepare → delegate → olá → deliver → aguardar → result → close → fim, com a identidade pelos headers (a chave: chave_test.go).
 func TestFluxoHTTP(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
 	r, orq := b.orq(pedidoOrq{Missao: "Limpeza do núcleo", Objetivo: "Deixar limpo."})
@@ -90,19 +90,6 @@ func TestFluxoHTTP(t *testing.T) {
 	}
 	if cod, corpo := b.post("/api/orquestrador", pedidoOrq{Projeto: b.projeto, Missao: "m1"}); cod != 409 || !strings.Contains(corpo, "já tem O1 vivo") {
 		t.Fatal("2º orquestrador na missão:", cod, corpo)
-	}
-
-	// identidade: sem o header, só o c-status; com o de outro papel, recusa
-	mao := conectar(t, b.srv.URL, b.projeto, "")
-	deve(t, mao, "c-status", nil, "sessão sem agente")
-	recusa(t, mao, "c-prepare-task", map[string]any{"pedido": "x"}, "não foi aberta pelo compasso")
-
-	h := http.Header{}
-	h.Set(HeaderProjeto, b.projeto)
-	h.Set(HeaderAgente, "1")
-	h.Set(HeaderWS, "outro-workspace")
-	if c, err := b.n.quem(h, ""); err != nil || c.a.ID != 0 {
-		t.Fatalf("agente de outro workspace passou por %s: %v", c.a.SessaoNome, err)
 	}
 
 	deve(t, orq, "c-prepare-task", map[string]any{"pedido": "Resumir o README"}, "## Critérios de pronto")
@@ -196,9 +183,9 @@ func TestFluxoHTTP(t *testing.T) {
 			t.Fatalf("fechamento_pedido: %+v", a)
 		}
 	}
-	recusa(t, aj, "c-deliver", map[string]any{"estado": "done", "resumo": "tarde"}, "c-deliver recusado")
-	if resp, err := http.Get(b.urlAguardar(r.WS, aj1.ID)); err != nil || resp.StatusCode != http.StatusGone {
-		t.Fatal("aguardar de agente encerrado deveria mandar sair:", resp, err)
+	recusa(t, aj, "c-deliver", map[string]any{"estado": "done", "resumo": "tarde"}, errForaDoCompasso.Error())
+	if x := b.aviso(r.WS, aj1.ID); x != "" {
+		t.Fatal("o aguardar de agente encerrado deveria sair calado:", x)
 	}
 
 	// re-delegar: ajudante novo, a task anterior guardada

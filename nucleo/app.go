@@ -94,7 +94,7 @@ func comandoApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
 			}
 		}
 	}
-	args = append(append(args, "--nucleo", exe, "--porta", strconv.Itoa(porta)), projeto...)
+	args = append(append(args, "--nucleo", exe, "--porta", strconv.Itoa(porta), "--chave", arqChave(dirUsuario(), porta)), projeto...)
 	if p.Missao != "" {
 		args = append(args, "--missao", p.Missao)
 	}

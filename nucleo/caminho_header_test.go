@@ -1,7 +1,7 @@
 package main
 
 import (
-	"net/http"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,7 +78,7 @@ func TestProjetoComAcentoJaInstalado(t *testing.T) {
 	}
 }
 
-// Os três formatos, por HTTP até o quem, abrem o mesmo projeto.
+// Os três formatos, por HTTP até o quem, são o projeto do agente.
 func TestQuemComAcentoNoHeader(t *testing.T) {
 	casa := t.TempDir()
 	projeto := filepath.Join(t.TempDir(), "João Ação 100% pronto")
@@ -86,13 +86,8 @@ func TestQuemComAcentoNoHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := novaBancada(t, casa, projeto, nil)
+	r, _ := b.orq(pedidoOrq{})
 	for _, v := range []string{caminhoNoHeader(projeto), projeto, latin1(t, projeto)} {
-		h := http.Header{}
-		h.Set(HeaderProjeto, v)
-		c, err := b.n.quem(h, "")
-		if err != nil || c.e.Caminho != projeto {
-			t.Fatalf("header %q: %v", v, err)
-		}
-		deve(t, conectar(t, b.srv.URL, v, ""), "c-status", nil, "sessão sem agente")
+		deve(t, conectarCom(t, b.srv.URL, headers{projeto: v, ws: r.WS, agente: fmt.Sprint(r.Agente)}), "c-status", nil, "O1")
 	}
 }

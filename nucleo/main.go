@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -195,7 +196,7 @@ func novoServidor(porta int, exe string) *Nucleo {
 
 // servir atende em ln até o servidor ficar sem agente vivo por Ociosa.
 func servir(n *Nucleo, ln net.Listener) error {
-	srv := &http.Server{Handler: n.Handler("")}
+	srv := &http.Server{Handler: n.Handler()}
 	srv.RegisterOnShutdown(n.Soltar)
 	fim := make(chan error, 2)
 	// com a porta já escutando: quem chega durante a reconciliação espera na fila em vez de subir outro servidor
@@ -253,7 +254,33 @@ type optsInstalar struct {
 // entradaMCP: o servidor no .mcp.json. O Claude Code expande ${VAR:-} com o ambiente de quem abriu a sessão.
 func entradaMCP(projeto string, porta int) map[string]any {
 	return map[string]any{"type": "http", "url": fmt.Sprintf("http://127.0.0.1:%d/mcp", porta),
-		"headers": map[string]string{HeaderProjeto: caminhoNoHeader(projeto), HeaderAgente: "${COMPASSO_AGENTE:-}", HeaderWS: "${COMPASSO_WS:-}"}}
+		"headers": map[string]string{HeaderProjeto: caminhoNoHeader(projeto), HeaderAgente: "${COMPASSO_AGENTE:-}", HeaderWS: "${COMPASSO_WS:-}", HeaderChave: chaveNoMCP}}
+}
+
+const chaveNoMCP = "${" + envChave + ":-}"
+
+var muMCP sync.Mutex // dois agentes podem abrir ao mesmo tempo
+
+// mandarChaveNoMCP acerta o .mcp.json gravado por uma versão que não tinha chave: sem o header, o agente que vai abrir ficaria
+// sem ferramentas. Projeto sem a entrada deste servidor fica como está.
+func mandarChaveNoMCP(projeto string) error {
+	muMCP.Lock()
+	defer muMCP.Unlock()
+	arq := filepath.Join(projeto, ".mcp.json")
+	cfg := map[string]any{}
+	if err := lerJSON(arq, &cfg); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("%s ilegível: %w", arq, err)
+	}
+	srvs, _ := cfg["mcpServers"].(map[string]any)
+	srv, _ := srvs[nomeServidor()].(map[string]any)
+	h, _ := srv["headers"].(map[string]any)
+	if h == nil || h[HeaderChave] == chaveNoMCP {
+		return nil
+	}
+	h[HeaderChave] = chaveNoMCP
+	return gravarJSON(arq, cfg)
 }
 
 func instalar(o optsInstalar) (string, error) {

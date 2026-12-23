@@ -330,15 +330,16 @@ func (e *espaco) sinaisDe(a RegAgente) (marca string, pronto bool) {
 	return string(m[1]), errors.Join(err, erroSessao, erroHora) == nil && aberta.After(st.ModTime())
 }
 
-// recuperar refaz o que o servidor anterior sabia dos diálogos do agente e da parada pelo limite.
+// recuperar refaz o que o servidor anterior sabia do agente: os diálogos, a parada pelo limite e a chave dele.
 func (n *Nucleo) recuperar(e *espaco, a RegAgente, v *aberturaAgente) {
 	marca, pronto := e.sinaisDe(a)
 	guardados, err := e.dialogosGuardados(a, marca)
 	if err != nil { // sem eles, vale o que a transcrição disser
 		n.eventoAgente(e, a, "dialogos", err)
 	}
+	g := n.recuperarAcesso(e, a, marca)
 	n.trava.Lock()
-	v.marca, v.pronto = marca, pronto
+	v.marca, v.pronto, v.acesso = marca, pronto, g
 	if a.Estado == "vivo" { // quem ainda abre não chamou o Claude: os sinais dele virão todos para cá
 		v.conf.faltam, v.dialogos = olhadasAoSubir, guardados
 	}

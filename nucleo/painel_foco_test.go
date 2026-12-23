@@ -276,6 +276,7 @@ func TestScriptPS1(t *testing.T) {
 		subiu   int
 	}{
 		{"503 e depois 200", []int{503, 200}, true, 1},
+		{"401 e depois 200", []int{401, 200}, true, 0}, // o servidor que acabou de subir troca a chave
 		{"410", []int{410}, false, 0},
 		{"409", []int{409}, false, 0},
 	} {
@@ -299,14 +300,19 @@ func TestScriptPS1(t *testing.T) {
 				}
 				corpo, _ := io.ReadAll(r.Body)
 				olas = append(olas, r.URL.Path+" "+string(corpo))
+				if r.Header.Get(HeaderChave) != "a-do-servidor" {
+					t.Error("olá sem a chave do servidor")
+				}
 				w.WriteHeader(caso.codigos[min(len(olas), len(caso.codigos))-1])
+				_, _ = io.WriteString(w, `{"chave":"a-do-agente"}`)
 			}))
 			defer srv.Close()
 
 			ps1 := filepath.Join(dir, "run.ps1")
 			c := Comando{Exe: os.Args[0], Args: append([]string{"-test.run=^TestPainelCLI$", "--"}, args...), Cwd: dir,
 				Env: []string{"COMPASSO_URL=" + srv.URL, "COMPASSO_AGENTE=3"}}
-			s := scriptPS1(c, Abertura{Agente: RegAgente{ID: 3}, WS: "w-1", URL: srv.URL}, falso, "7778")
+			escrever(t, filepath.Join(dir, "servidor.chave"), "a-do-servidor")
+			s := scriptPS1(c, Abertura{Agente: RegAgente{ID: 3}, WS: "w-1", URL: srv.URL}, falso, "7778", filepath.Join(dir, "servidor.chave"))
 			if err := os.WriteFile(ps1, []byte(s), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -334,7 +340,7 @@ func TestScriptPS1(t *testing.T) {
 			if !slices.Equal(got["args"], args) {
 				t.Errorf("args: %q", got["args"])
 			}
-			if env := []string{"COMPASSO_AGENTE=3", "COMPASSO_URL=" + srv.URL}; !slices.Equal(got["env"], env) {
+			if env := []string{"COMPASSO_AGENTE=3", "COMPASSO_CHAVE=a-do-agente", "COMPASSO_URL=" + srv.URL}; !slices.Equal(got["env"], env) {
 				t.Errorf("env: %q", got["env"])
 			}
 		})
