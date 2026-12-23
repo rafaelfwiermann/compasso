@@ -253,7 +253,7 @@ type optsInstalar struct {
 // entradaMCP: o servidor no .mcp.json. O Claude Code expande ${VAR:-} com o ambiente de quem abriu a sessão.
 func entradaMCP(projeto string, porta int) map[string]any {
 	return map[string]any{"type": "http", "url": fmt.Sprintf("http://127.0.0.1:%d/mcp", porta),
-		"headers": map[string]string{HeaderProjeto: projeto, HeaderAgente: "${COMPASSO_AGENTE:-}", HeaderWS: "${COMPASSO_WS:-}"}}
+		"headers": map[string]string{HeaderProjeto: caminhoNoHeader(projeto), HeaderAgente: "${COMPASSO_AGENTE:-}", HeaderWS: "${COMPASSO_WS:-}"}}
 }
 
 func instalar(o optsInstalar) (string, error) {

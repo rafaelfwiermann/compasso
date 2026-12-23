@@ -1,7 +1,7 @@
 // Prova do instalador (docs\instalador.md): abre o compasso com um Claude de mentira (claude-falso.mjs), faz um ajudante
 // entregar e confere o que sobra. Cada conferência sai com nome, resultado e motivo; alguma falhou, o código de saída é 1.
-//   node instalador-prova\prova.mjs abrir <pasta win-unpacked> [--saida <pasta>] [--acento]
-//       só abre e confere, com usuário e porta temporários; as janelas ficam fora da tela (mesa.ps1)
+//   node instalador-prova\prova.mjs abrir <pasta win-unpacked> [--saida <pasta>]
+//       só abre e confere, com usuário (com acento) e porta temporários; as janelas ficam fora da tela (mesa.ps1)
 //   node instalador-prova\prova.mjs instalado "<Compasso Setup.exe>" [--saida <pasta>]
 //       instala, abre, confere e desinstala neste computador: só no GitHub Actions
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 const emActions = process.env.GITHUB_ACTIONS === 'true';
 const { values: opcoes, positionals } = parseArgs({
   allowPositionals: true,
-  options: { saida: { type: 'string' }, acento: { type: 'boolean' } },
+  options: { saida: { type: 'string' } },
 });
 const [modo, alvo] = positionals;
 const sair = (texto, codigo) => {
@@ -55,14 +55,13 @@ const dorme = ms => new Promise(r => setTimeout(r, ms));
 const ler = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
 
 // ---- pastas, usuário e porta ----
-// shortcut: sem acento por padrão, porque o Claude Code manda o caminho do projeto em latin1 no header e o servidor o lê
-// como UTF-8 (nucleo\ferramentas.go, quem): consertado isso, o acento vira o padrão e o --acento sai.
+// Usuário e pastas com acento, sempre: é onde o caminho se estraga (header, console, código de página).
 const e = process.env;
 // native: o TEMP do GitHub vem no formato curto (RUNNER~1), que não bate com o caminho dos processos
-const base = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), `prova compasso ${opcoes.acento ? 'é ' : ''}`));
+const base = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'prova compasso é '));
 const saida = path.resolve(opcoes.saida ?? `${base} saida`);
 fs.mkdirSync(saida, { recursive: true });
-const casa = modo === 'instalado' ? e.USERPROFILE : path.join(base, opcoes.acento ? 'João da Silva' : 'Joao da Silva');
+const casa = modo === 'instalado' ? e.USERPROFILE : path.join(base, 'João da Silva');
 const appData = modo === 'instalado' ? e.APPDATA : path.join(casa, 'AppData', 'Roaming');
 const localAppData = modo === 'instalado' ? e.LOCALAPPDATA : path.join(casa, 'AppData', 'Local');
 fs.mkdirSync(appData, { recursive: true });
