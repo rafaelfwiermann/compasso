@@ -32,6 +32,8 @@ export interface Arvore {
       trava?: 'abrindo' | 'incerto';
       /** Só em quem espera para abrir (nucleo/arvore.go). */
       fila?: { posicao: number; motivo: string; desde: string; demorou?: boolean };
+      /** Só em quem está parado pelo limite da conta (nucleo/limite.go). */
+      limite?: { situacao: string; volta?: string; sozinho: boolean };
     }[];
     tasks: { codigo: string; estado: string; resumo?: string; entregue_em?: string; prova?: ProvaTela }[];
     // o servidor antigo não manda; em Go, lista vazia pode vir null
@@ -58,6 +60,15 @@ const DA_ETAPA: readonly string[] = [
   'feita',
   'cancelada',
 ] satisfies EtapaTela['situacao'][];
+
+/** O que dizer a quem precisa agir porque o agente não continua sozinho depois do limite. */
+const PARADO_NO_LIMITE = new Map([
+  ['falta-enter', 'O limite voltou com o computador dormindo. Aperte Enter no terminal dele.'],
+  ['parou', 'Ele desistiu de esperar o limite da conta. Quando o limite voltar, peça no terminal dele para continuar.'],
+  ['cancelada', 'A espera do limite foi cancelada no terminal dele. Quando o limite voltar, peça lá para continuar.'],
+]);
+// esperando sem continuar sozinho (opção desligada ou mais de 24 h), e a situação que esta tela ainda não conhece
+const PARADO_SEM_VOLTA = 'Ele não continua sozinho depois do limite da conta. Veja o terminal dele.';
 
 const MAX_PERGUNTA = 4000; // a pergunta vai inteira à tela (issue #55): o mesmo maxPergunta do servidor
 // por ponto de código: não parte um emoji ao meio
@@ -108,11 +119,19 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
         else if (s !== 'abrindo') desde = e?.entregue_em || x.fim_em; // sem_entrega ou processo que falhou: o fim
         const fila = x.estado === 'abrindo' ? x.fila : undefined;
         if (fila) desde = fila.desde;
+        // com uma pergunta aberta na tela dele, é a ela que o dono responde
+        const limite = x.esperando ? undefined : x.limite;
+        const preso = !!limite && !limite.sozinho;
+        if (limite) desde = ''; // o servidor não diz desde quando parou
+        const doLimite = preso ? (PARADO_NO_LIMITE.get(limite.situacao) ?? PARADO_SEM_VOLTA) : '';
         return {
           ...(fila && { fila: { posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou } }),
+          ...(limite && {
+            limite: { situacao: limite.situacao, volta: limite.volta ?? '', sozinho: !!limite.sozinho },
+          }),
           situacao: s,
-          precisa: !!x.esperando || travado,
-          pergunta: cortar((x.esperando ? x.pergunta : travado ? e?.resumo : '') ?? '', MAX_PERGUNTA),
+          precisa: !!x.esperando || travado || preso,
+          pergunta: cortar((x.esperando ? x.pergunta : travado ? e?.resumo : doLimite) ?? '', MAX_PERGUNTA),
           desde: desde ?? '',
           resumo: cortar(e?.resumo ?? '', 2000),
           prova: e?.prova ?? null,

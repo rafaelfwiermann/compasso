@@ -114,7 +114,9 @@ const Lateral = {
       const v = visual(a);
       // na fila, o lugar fica onde fica o tempo: a linha a menos conta na lateral estreita
       const quando = novo('span', 'tempo', v === 'fila' ? posicaoFila(a) : '');
-      if (v !== 'fila') porTempo(quando, a.desde);
+      // parado no limite, a hora da volta fica onde fica o tempo
+      if (a.limite?.volta) porVolta(quando, a.limite.volta);
+      else if (v !== 'fila') porTempo(quando, a.desde);
       const b = botao(
         `agente ${extra}`,
         a.id,
@@ -126,12 +128,17 @@ const Lateral = {
       );
       if (em) b.append(novo('span', 'nome em', `em ${em}`));
       if (v === 'fila') b.append(linhaEspera(a));
+      if (v === 'limite') {
+        const espera = b.appendChild(novo('span', 'espera', PALAVRA.limite));
+        espera.setAttribute('aria-hidden', 'true'); // o leitor de tela já a disse, antes do código
+      }
       if (a.precisa && a.pergunta) b.append(novo('span', 'pergunta', a.pergunta));
       b.dataset.id = a.id;
       b.dataset.missao = missao;
       b.title = [a.task ?? a.papel, a.modelo, a.anterior && 'histórico'].filter(Boolean).join(', ');
       if (a.precisa && a.pergunta) b.title += `\n${a.pergunta}`; // o cartão corta em 5 linhas
       if (v === 'fila') b.title += `\n${lugarFila(a)}`;
+      if (a.limite) b.title += `\n${situacaoAgente(a)}`;
       return b;
     }
 

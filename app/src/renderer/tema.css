@@ -330,6 +330,7 @@ button:disabled {
 
 .sit-abrindo,
 .sit-fila,
+.sit-limite,
 .sit-encerrado {
   color: var(--texto-suave);
 }

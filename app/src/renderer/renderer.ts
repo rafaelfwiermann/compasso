@@ -128,8 +128,9 @@ const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => 
   config.ocultar();
   ver(v.missao);
   if (abas.has(v.id)) mostrarTerminal(v.id);
-  avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele na lateral.`);
+  if (v.codigo) avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele na lateral.`);
 });
+ponte.aoConfig(c => avisos.config(c));
 
 // Os botões da janela e o fundo dela são do main: recebem as cores da paleta.
 function pintarJanela() {
@@ -438,6 +439,9 @@ document.addEventListener(
   true,
 );
 
-setInterval(pintarTempos, 10000);
+setInterval(() => {
+  pintarTempos();
+  avisos.passarTempo();
+}, 10000);
 
 Terminais.ganchos(() => ativa);
