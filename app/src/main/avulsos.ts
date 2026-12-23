@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { AvulsoTela, EstadoTela, IaTela, PedidoAvulso, TipoAvulso } from '../comum/ipc';
+import { acharClaude, faltaClaude, linhaDeComando } from './claude';
 import { envLimpo, Ptys } from './ptys';
 
 type Env = NodeJS.ProcessEnv;
@@ -18,12 +19,9 @@ const NOMES: Record<TipoAvulso, string> = {
   terminal: 'Terminal',
 };
 // npm: o .exe nativo, relativo à pasta do .cmd (o pty não passa por cmd.exe). fora: instalação fora do PATH.
+// O claude não usa nenhum dos dois: a regra dele é a do claude.ts.
 const CLIS: Record<Ia, { cmd: string; nome: string; npm?: string; fora?: string }> = {
-  claude: {
-    cmd: 'claude',
-    nome: 'Claude Code',
-    npm: 'node_modules/@anthropic-ai/claude-code/bin/claude.exe',
-  },
+  claude: { cmd: 'claude', nome: 'Claude Code' },
   codex: {
     cmd: 'codex',
     nome: 'Codex',
@@ -42,13 +40,17 @@ function rodar(exe: string, args: string[], env: Env, prazoMs: number): Promise<
       ok(saida);
     };
     try {
+      const c = linhaDeComando(exe, args, env);
+      const linhaPronta = typeof c.args === 'string';
       const opcoes = {
         env,
         timeout: prazoMs,
         windowsHide: true,
+        windowsVerbatimArguments: linhaPronta,
         cwd: os.tmpdir(),
       };
-      execFile(exe, args, opcoes, (e, saida) => fim(e ? '' : saida));
+      // shortcut: no prazo morre só o cmd.exe de um .cmd preso; o filho dele sai com o job do "nucleo app"
+      execFile(c.exe, ([] as string[]).concat(c.args), opcoes, (e, saida) => fim(e ? '' : saida));
     } catch {
       fim('');
     }
@@ -67,13 +69,13 @@ async function noPath(nome: string, env: Env, prazoMs: number): Promise<string[]
 
 /** O .exe da IA; '' se não está instalada. */
 export async function acharIa(chave: Ia, env: Env = process.env, prazoMs = PRAZO): Promise<string> {
-  if (chave === 'claude' && env.COMPASSO_APP_CLAUDE) return env.COMPASSO_APP_CLAUDE;
+  if (chave === 'claude') return acharClaude(env).caminho;
   const { cmd, npm, fora } = CLIS[chave];
   const achados = await noPath(cmd, env, prazoMs);
   const doNpm = achados.find(f => /\.cmd$/i.test(f));
   return (
     [
-      npm && doNpm && path.join(path.dirname(doNpm), npm), // o mesmo que o orquestrador usa (acharClaude)
+      npm && doNpm && path.join(path.dirname(doNpm), npm),
       achados.find(f => /\.exe$/i.test(f)),
       fora && env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, fora),
     ].find((f): f is string => !!f && fs.existsSync(f)) ?? ''
@@ -174,7 +176,10 @@ export class Avulsos {
     const exe = p.tipo === 'terminal' ? await acharShell(env) : await acharIa(p.tipo, env);
     const bypass = p.tipo === 'claude' && (await this.o.bypass());
     if (this.fim) return; // o app fechando: um processo aberto agora sobraria
-    if (!exe) return this.o.erro(`${NOMES[p.tipo]} não está instalado nesta máquina.`);
+    if (!exe) {
+      const falta = `${NOMES[p.tipo]} não está instalado nesta máquina.`;
+      return this.o.erro(p.tipo === 'claude' ? faltaClaude(acharClaude(env)) : falta);
+    }
     const { args, aviso } = argumentos(p, bypass);
     if (aviso) this.o.erro(aviso);
     const id = `v${++this.n}`;

@@ -5,7 +5,7 @@ O app desktop do compasso: o orquestrador e os ajudantes lado a lado, cada um co
 
 ## Build
 
-Pré-requisitos: Windows, Node 22+, Claude Code instalado via npm (`claude.cmd` no PATH).
+Pré-requisitos: Windows, Node 22+ e Claude Code (npm, instalador oficial ou winget).
 Rode com o app fechado (o `npm ci` recria o `node_modules`).
 
 ```powershell
@@ -23,7 +23,9 @@ npm start                                  # pergunta a pasta do projeto
 npx electron . --pasta C:\caminho\projeto  # abre direto na pasta
 ```
 
-`COMPASSO_APP_CLAUDE` troca o executável do painel (padrão: o `claude.exe` ao lado do `claude.cmd`).
+O `claude` de todos os painéis é o que o `src/main/claude.ts` achar, nesta ordem: `COMPASSO_APP_CLAUDE` (troca o
+executável; tem de ser o caminho de um arquivo), o primeiro `claude` do PATH (se for o `.cmd` do npm, vale o `.exe` do
+pacote), o instalador oficial (`%USERPROFILE%\.local\bin`) e o winget. O `preparar.ps1` segue a mesma ordem.
 
 Aberto pelo `nucleo app` a partir de um atalho, sem terminal, não fica janela preta: a saída vai para
 `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
@@ -140,6 +142,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/index.ts`        | janela, ciclo de vida, escolha da pasta, recepção do IPC (só da nossa janela, validado)      |
 | `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
+| `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
