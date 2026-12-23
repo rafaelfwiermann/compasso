@@ -384,7 +384,8 @@ computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila 
 - **Conferência** (`fila_ajudantes.go`): a cada 5 s, depois da leitura da medida, e sempre que alguém mexe na fila. Delegar
   é entrar no fim dela e conferir na hora: com espaço, a resposta do `c-delegate` é a mesma de sempre. Só é pulado quem
   abre no app com o app desconectado.
-- **Nunca esperam:** o orquestrador, o reabrir do dono, o terminal avulso e o "Abrir mesmo assim".
+- **Nunca esperam:** o orquestrador, o reabrir de um só pelo dono, o terminal avulso e o "Abrir mesmo assim". O "Reabrir"
+  de vários (`na_vez`, abaixo) não entra na fila: só abre quem ela deixaria abrir agora, e o resto é recusado com o motivo.
 - **Travas:** `travaFila` cobre decidir e gravar, e vem antes de `e.transicao` e `n.trava`. Montar o comando e abrir o
   terminal ficam fora dela. Um `c-close` no instante da abertura ou tira da fila, ou fecha quem já abriu.
 - **Quem espera não conta como vivo**, e o servidor que está saindo não tira ninguém da fila: quem abre é o próximo.
@@ -580,6 +581,7 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 | `POST /mcp` | Claude Code | MCP stateless |
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}` |
 | `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou}`; motivo é `memoria`, `processador`, `medindo` ou `app`. Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
+| `POST /api/ajudante/reabrir` | app | `{ws, agente, na_vez?}`: retoma a conversa do ajudante encerrado. `na_vez: true`: só se a regra da fila deixar (409 com o motivo). A árvore diz por que cada um acabou no campo `motivo` (`app` e `sumiu`: fechou sem querer) |
 | `POST /api/ajudante/abrir-agora` | app | `{ws, agente}`: abre já quem está na fila, fora da ordem e sem medir. 409 se ele não está na fila ou se o app, onde ele abriria, não está conectado. Tirar da fila é o `POST /api/ajudante/fechar` |
 | `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela. `na_fila`: mudou a posição, o motivo ou a demora de quem espera, ou ele saiu para abrir. `limite`: mudou a parada pelo limite de uso (5.2). `fechar_menu`: mandar um Esc ao terminal daquele agente (5.2.1) |
 | `GET /api/conversa?ws=&agente=` | app | a conversa do agente em itens, lida da transcrição (`nucleo\conversa.go`). Sem posição, os últimos; `&depois=<posição>` espera até 25 s por novidade; `&antes=<posição>` traz os antigos. A posição é a que veio na resposta, e a tela não a interpreta; a de sessão de outro agente é recusada (400). Saída de ferramenta nunca sai |

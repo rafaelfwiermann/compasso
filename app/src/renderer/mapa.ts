@@ -389,6 +389,7 @@ const Mapa = {
         const frentes = [...abertas, ...guardadas].map(f =>
           h('li', null, `${f.codigo} ${f.nome}: ${f.feitas} de ${f.total} etapas feitas${f.parada ? ' (parada)' : ''}`),
         );
+        const interrompidos = ajudantes.filter(a => visual(a) === 'interrompido').length;
         return [
           ...cabeca(`Missão ${m.codigo}${m.aberta ? '' : ', fechada'}`, m.nome),
           tabela(
@@ -396,6 +397,7 @@ const Mapa = {
             ...(naFila ? [['Na fila', naFila] as [string, number]] : []),
             ['Entregaram', ajudantes.filter(a => visual(a) === 'entregou').length],
             ['Falharam', ajudantes.filter(a => visual(a) === 'falhou').length],
+            ...(interrompidos ? [['Interrompidos', interrompidos] as [string, number]] : []),
           ),
           ...(precisam.length ? [h('h3', null, 'Precisam de você'), ...precisam] : []),
           ...(frentes.length ? [h('h3', null, 'Frentes'), h('ul', null, frentes)] : []),
@@ -433,7 +435,17 @@ const Mapa = {
         // quem nunca abriu não tem painel nem conversa
         ...(v === 'nao-abriu'
           ? []
-          : [acao(v === 'fila' ? 'Ver a espera' : acoes.vivo(a.id) ? 'Ir para o painel' : 'Reabrir a conversa')]),
+          : [
+              acao(
+                v === 'fila'
+                  ? 'Ver a espera'
+                  : v === 'interrompido'
+                    ? 'Retomar'
+                    : acoes.vivo(a.id)
+                      ? 'Ir para o painel'
+                      : 'Reabrir a conversa',
+              ),
+            ]),
       ];
     }
 

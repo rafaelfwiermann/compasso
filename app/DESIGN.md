@@ -165,15 +165,15 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 - Erro diz o que houve e o que fazer. Vazio diz o que vai aparecer ali. Espera usa gerúndio: "Procurando…".
 - Valor interno não chega à tela: "Sonnet, esforço alto", não "sonnet high"; "orquestrador novo", não "085-orquestrador-novo".
 
-| O que é                    | Nome na tela                                                                                                                                       | Não use                               |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, trabalhando, abrindo, na fila, esperando o limite, parado, entregou, não abriu, encerrado | travou, esperando você, saiu, fechado |
-| missão                     | aberta, fechada                                                                                                                                    | encerrada                             |
-| o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                                                                        | painel (só no código)                 |
-| avulso sem IA              | Terminal de comandos                                                                                                                               | PowerShell como nome                  |
-| trabalho de um ajudante    | task                                                                                                                                               | tarefa                                |
-| IA neste computador        | instalada, não instalada                                                                                                                           | ligada                                |
-| opção que já vem escolhida | Padrão                                                                                                                                             | padrão, automático                    |
+| O que é                    | Nome na tela                                                                                                                                                     | Não use                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, interrompido, trabalhando, abrindo, na fila, esperando o limite, parado, entregou, não abriu, encerrado | travou, esperando você, saiu, fechado |
+| missão                     | aberta, fechada                                                                                                                                                  | encerrada                             |
+| o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                                                                                      | painel (só no código)                 |
+| avulso sem IA              | Terminal de comandos                                                                                                                                             | PowerShell como nome                  |
+| trabalho de um ajudante    | task                                                                                                                                                             | tarefa                                |
+| IA neste computador        | instalada, não instalada                                                                                                                                         | ligada                                |
+| opção que já vem escolhida | Padrão                                                                                                                                                           | padrão, automático                    |
 
 **Ainda não:** quase todas as palavras da última coluna aparecem em algum lugar do app.
 
@@ -241,6 +241,8 @@ Peça ou tela nova só está pronta com os oito:
   setinha ↵; depois o tempo e a setinha em todos; por último o "⋯". Situação, código e nome ficam. Ação do terminal que não
   cabe em ícone conhecido vai no "⋯" dele, em quatro grupos: Conversa (ou Texto, sem conversa gravada), Quem faz, Janela e
   Avançado. O que não se aplica não aparece.
+- **Terminais que fecharam** (`caidos.ts`): faixa de uma linha no alto dos terminais, só quando há o que reabrir e só da
+  missão à vista. Em `--superficie`, sem amarelo, e não pega o teclado. Aberta, a lista tem altura máxima e rola.
 - **Busca no terminal** (`busca.ts`): flutua no canto do painel e não tira linha dele. As achadas têm contorno cinza e a da vez,
   branco (`BUSCA_CORES`, em `tema.ts`): amarelo ali pareceria chamado.
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.

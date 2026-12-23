@@ -12,6 +12,7 @@ type AvulsoTela = import('../comum/ipc').AvulsoTela;
 const URGENCIA = [
   'precisa',
   'falhou',
+  'interrompido',
   'trabalhando',
   'abrindo',
   'fila',
@@ -25,6 +26,7 @@ type Visual = (typeof URGENCIA)[number];
 const PALAVRA: Record<Visual, string> = {
   precisa: 'precisa de você',
   falhou: 'falhou',
+  interrompido: 'interrompido',
   trabalhando: 'trabalhando',
   abrindo: 'abrindo',
   fila: 'na fila',
@@ -37,6 +39,7 @@ const PALAVRA: Record<Visual, string> = {
 const PLURAL: Partial<Record<Visual, string>> = {
   precisa: 'precisam de você',
   falhou: 'falharam',
+  interrompido: 'interrompidos',
   parado: 'parados',
   entregou: 'entregaram',
 };
@@ -75,12 +78,20 @@ const SAIDAS = new Map([
 // só para quem não abriu
 const motivoSaida = (a: AgenteTela) => SAIDAS.get(a.naoAbriu!) ?? 'saiu da fila';
 
+const INTERROMPIDO = 'Parou no meio quando o compasso fechou. Ainda não entregou.';
+
+/** O ajudante que ainda deve a entrega: fechar é desistir do que ele estava fazendo. */
+const semEntrega = (a: AgenteTela) =>
+  a.papel === 'ajudante' &&
+  (['abrindo', 'trabalhando', 'interrompido'].includes(a.situacao) || (a.situacao === 'falhou' && !a.resumo));
+
 /**
  * O × do painel fecha no clique só quem já acabou. Reaberto de pé pergunta sempre: a árvore segue dizendo 'entregou'
  * enquanto ele responde de novo. vivo: a tela tem o processo dele de pé.
  */
 function fechaSemPerguntar(a: AgenteTela, vivo: boolean): boolean {
   if (visual(a) === 'fila') return false; // não tem processo, mas tirar desfaz a delegação
+  if (a.situacao === 'interrompido' || (a.situacao === 'falhou' && semEntrega(a))) return false;
   return !vivo || (!a.reaberto && ['entregou', 'encerrado'].includes(visual(a)));
 }
 
@@ -131,6 +142,7 @@ function dicaAgente(a: AgenteTela, agora = Date.now()): string {
   return [
     `${a.codigo} ${a.task ?? a.papel}${a.anterior ? ' anterior' : ''}`,
     comTempo ? `${palavra} há ${ha}` : palavra,
+    v === 'interrompido' && `${INTERROMPIDO} Clique para retomar.`,
     [modeloEsforco(a), MARCAS[IA_DO_AGENTE].nome].filter(Boolean).join(', '),
     a.precisa && a.pergunta,
   ]
@@ -208,6 +220,7 @@ function resumoMissao(m: MissaoTela, vivo: (id: string) => boolean) {
   const abertos = m.agentes.filter(a => !estaEncerrado(a, vivo(a.id)));
   const conta = (v: Visual) => abertos.filter(a => visual(a) === v).length;
   const [precisam, falharam, naFila] = [conta('precisa'), conta('falhou'), conta('fila')];
+  const parouNoMeio = conta('interrompido');
   const n = abertos.length - naFila; // quem está na fila ainda não abriu: conta à parte
   const v = URGENCIA.find(conta);
   return {
@@ -228,6 +241,7 @@ function resumoMissao(m: MissaoTela, vivo: (id: string) => boolean) {
       `${n} ${n === 1 ? 'agente aberto' : 'agentes abertos'}`,
       precisam && quantosEm(precisam, 'precisa'),
       falharam && quantosEm(falharam, 'falhou'),
+      parouNoMeio && quantosEm(parouNoMeio, 'interrompido'),
       naFila && quantosEm(naFila, 'fila'),
     ]
       .filter(Boolean)
@@ -420,6 +434,7 @@ const TRACOS = {
   parado: '<circle cx="12" cy="12" r="5"/>',
   precisa: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   falhou: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  interrompido: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
   entregou: '<path d="M20 6 9 17l-5-5"/>',
   'nao-abriu': '<circle cx="12" cy="12" r="10"/><line x1="9" x2="15" y1="15" y2="9"/>',
   encerrado: '<path d="M5 12h14"/>',

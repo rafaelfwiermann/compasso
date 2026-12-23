@@ -56,6 +56,12 @@ const fechar = Fechar.criar({
   },
 });
 const fila = Fila.criar({ ponte, estado: () => ultimo, tirar: pedirFechar, avisar });
+const caidos = Caidos.criar(document.getElementById('caidos')!, {
+  ponte,
+  estado: () => ultimo,
+  um: (missao, id) => escolher(missao, id),
+  largarFoco: () => focarMissao(),
+});
 const lateral = Lateral.criar(
   document.getElementById('lateral')!,
   vivo,
@@ -310,6 +316,7 @@ function sincronizar() {
     historico.desenhar(ultimo.missoes, salvo.missao);
     inicio.desenhar(ultimo);
     mapa.desenhar(ultimo);
+    caidos.desenhar(salvo.missao);
   }
   salvar();
 }

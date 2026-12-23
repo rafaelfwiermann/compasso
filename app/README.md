@@ -47,6 +47,16 @@ motivo (na dica e com o foco do teclado), e a missão diz "2 na fila" se ningué
 Quem sai da fila sem abrir (você ou o orquestrador tirou, o app foi fechado) vai para o Histórico como "não abriu",
 sem aviso de falha; o título e o Mapa dizem o motivo.
 
+Ajudante que parou sem entregar porque o app, o servidor ou o computador fechou aparece como **interrompido** (não como
+"falhou"), com "interrompido · retomar" na linha; o clique reabre a mesma conversa, e ele espera a sua mensagem. Quem deu
+erro sozinho segue "falhou", e quem você ou o orquestrador fechou, "encerrado". O × de um ajudante que ainda não entregou
+avisa antes.
+
+No alto dos terminais da missão à vista, uma faixa diz quantos dela fecharam assim (o orquestrador também conta), com
+**Reabrir**, a lista (um Reabrir por terminal) e **Dispensar**, que vale até outro fechar. O "Reabrir" de todos traz um por
+vez e respeita a fila de ajudantes: quem não cabe agora fica na lista com o motivo (o de um só abre mesmo assim). Nada
+reabre sozinho.
+
 A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta) e as missões. No pé, o Histórico.
 
 - **Missão**: uma linha com a IA do orquestrador, o nome, quantos estão abertos, o "⋯" e, embaixo, a situação mais
@@ -304,6 +314,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                           |
 | `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador           |
 | `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página             |
+| `src/main/reabrir.ts`      | o pedido do "Reabrir" de todos, que respeita a fila, e o motivo de quem não abriu            |
 | `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                  |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
@@ -319,6 +330,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                        |
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                            |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
+| `src/renderer/caidos.*`    | a faixa dos terminais que fecharam: quem entra, o Reabrir de todos e o dispensar             |
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |

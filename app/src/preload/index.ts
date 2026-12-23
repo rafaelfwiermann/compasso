@@ -17,7 +17,10 @@ const ponte: Ponte = {
   redimensionar: (id, cols, rows) => enviar('pty-redimensionar', id, cols, rows),
   abrirMissao: missao => enviar('missao-abrir', missao),
   criarMissao: (nome, objetivo) => enviar('missao-criar', nome, objetivo),
-  reabrir: id => enviar('agente-reabrir', id),
+  reabrir: (id, naVez) => enviar('agente-reabrir', id, naVez),
+  aoReabertura: f => {
+    ouvir('reabertura', f);
+  },
   fechar: id => enviar('agente-fechar', id),
   abrirAgora: id => enviar('agente-abrir-agora', id),
   recomecar: id => enviar('sessao-recomecar', id),

@@ -17,6 +17,8 @@ export interface Arvore {
       pai?: number;
       task?: string;
       fechamento_pedido?: boolean;
+      /** Por que o processo acabou (motivo_fim do registro): app, sumiu, saiu, c-close... */
+      motivo?: string;
       modelo?: string;
       effort?: string;
       anterior?: boolean;
@@ -89,6 +91,13 @@ const cortar = (s: string, max: number) => {
   return r.length > max ? `${r.slice(0, max - 1).join('')}…` : s;
 };
 
+type AgenteArvore = Arvore['missoes'][number]['agentes'][number];
+/** Fechou porque o app, o servidor ou o computador fechou, e ninguém mandou tirar. Sem o motivo, não se sabe: false. */
+const fechouSemQuerer = (x: AgenteArvore) =>
+  (x.motivo === 'app' || x.motivo === 'sumiu') &&
+  !x.fechamento_pedido &&
+  (x.estado === 'encerrado' || x.estado === 'falhou');
+
 /**
  * missaoAtual: o número da missão do último orquestrador que este app abriu.
  * emUso: o agente tem aba pendente ou pty que não saiu, e não pode ser marcado fechado (a árvore pode vir atrasada).
@@ -109,6 +118,10 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
           const t = task.get(x.task!)?.estado;
           if (t === 'done') return 'entregou';
           if (t === 'blocked') return 'travou';
+          if (t === 'sem_entrega' && fechouSemQuerer(x)) return 'interrompido';
+          // fechado de propósito (c-close, ou o dono mandou tirar quem o app interrompeu): não é falha dele
+          if (t === 'sem_entrega' && (x.motivo === 'c-close' || x.motivo === 'app' || x.motivo === 'sumiu'))
+            return 'encerrado';
           if (t === 'failed' || t === 'sem_entrega') return 'falhou';
         }
         // o processo está de pé, mas o Claude ainda carrega ou mostra um aviso de abertura
@@ -144,7 +157,10 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
             PARADO_NO_LIMITE.get(limite.situacao) ??
             PARADO_SEM_VOLTA)
           : '';
+        // o orquestrador não entrega: não é "interrompido", mas volta pela faixa como os outros
+        const caiu = s === 'interrompido' || (x.papel === 'orquestrador' && !x.anterior && fechouSemQuerer(x));
         return {
+          ...(caiu && !x.nao_abriu && { caiu: x.fim_em || x.motivo }),
           ...(fila && { fila: { posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou } }),
           ...(x.nao_abriu && { naoAbriu: x.nao_abriu }),
           ...(limite && {

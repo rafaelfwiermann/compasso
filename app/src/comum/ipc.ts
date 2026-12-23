@@ -16,8 +16,8 @@ export interface ParaMain {
   'missao-abrir': [missao: string];
   /** Nome novo cria a missão; nome que já existe abre a missão. */
   'missao-criar': [nome: string, objetivo: string];
-  /** Reabre o ajudante encerrado; o id é o do painel. */
-  'agente-reabrir': [id: string];
+  /** Reabre o ajudante encerrado; o id é o do painel. naVez: só se a fila deixar, e a resposta vem em 'reabertura'. */
+  'agente-reabrir': [id: string, naVez?: boolean];
   /** Fecha o ajudante; o id é o do painel, que some quando a árvore o marcar fechado. */
   'agente-fechar': [id: string];
   /** Abre quem está na fila, sem esperar a vez. Tirar da fila é o 'agente-fechar'. */
@@ -189,7 +189,7 @@ export interface IaTela {
   caminho: string;
 }
 
-export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado';
+export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado' | 'interrompido';
 export interface AgenteTela {
   id: string; // o mesmo id de 'aba-abrir' e 'pty-*'
   pai: string | null; // id do orquestrador que o abriu; null no orquestrador
@@ -219,6 +219,7 @@ export interface AgenteTela {
    * manda, e ele aparece como 'falhou'.
    */
   naoAbriu?: string;
+  caiu?: string; // quando fechou sem querer (app ou computador) e pode voltar: entra na faixa (caidos.ts)
 }
 export interface LimiteTela {
   situacao: string; // esperando, falta-enter, parou ou cancelada
@@ -300,6 +301,7 @@ export interface ParaRenderer {
   /** textos: o que colar no terminal, cada um numa colagem. erro: o que não entrou e por quê; '' se entrou tudo. */
   'imagens-guardadas': [id: string, textos: string[], erro: string];
   estado: [estado: EstadoTela];
+  reabertura: [id: string, motivo: string]; // motivo: por que não abriu; '' se o servidor aceitou
   /** Recusa ou falha de um pedido da tela, para mostrar ao dono. */
   erro: [mensagem: string];
   /** null: não há servidor com configurações (antigo, ou app sem núcleo). */
@@ -330,6 +332,7 @@ export interface Ponte {
   reabrir(...a: ParaMain['agente-reabrir']): void;
   fechar(...a: ParaMain['agente-fechar']): void;
   abrirAgora?(...a: ParaMain['agente-abrir-agora']): void;
+  aoReabertura?(f: (...a: ParaRenderer['reabertura']) => void): void;
   recomecar?(...a: ParaMain['sessao-recomecar']): void;
   copiarConversa?(...a: ParaMain['conversa-copiar']): void;
   aoCopiada?(f: (...a: ParaRenderer['conversa-copiada']) => void): void;
@@ -487,8 +490,9 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     return [nomeMissao(n), objetivo(o)];
   },
   'agente-reabrir': a => {
-    const [i] = qtd(a, 1, 'agente-reabrir');
-    return [id(i)];
+    const [i, v = false] = a.length === 1 ? a : qtd(a, 2, 'agente-reabrir');
+    if (typeof v !== 'boolean') throw new Error(`agente-reabrir: naVez invalido: ${String(v)}`);
+    return v ? [id(i), v] : [id(i)];
   },
   'agente-fechar': a => {
     const [i] = qtd(a, 1, 'agente-fechar');

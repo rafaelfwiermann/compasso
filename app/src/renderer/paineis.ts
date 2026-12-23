@@ -547,7 +547,7 @@ const Paineis = {
         const q = quadros.get(id);
         if (!q) return;
         // a pergunta e a falha continuam no cabeçalho depois que o processo sai
-        if (!['precisa', 'falhou'].includes(q.el.dataset.situacao!)) situar(q, 'encerrado', 'saiu');
+        if (!['precisa', 'falhou', 'interrompido'].includes(q.el.dataset.situacao!)) situar(q, 'encerrado', 'saiu');
         const tinhaFoco = q.el.contains(document.activeElement);
         // o quadro que se esconde leva o foco junto (o × clicado), antes mesmo de ser removido
         if (aplicar(q.missao, 'saiu', id) || (tinhaFoco && q.el.hidden)) avisar(tinhaFoco);

@@ -21,6 +21,7 @@ import { imagens } from './imagens';
 import { memoria } from './memoria';
 import { Primeira } from './primeira';
 import { envLimpo, Ptys } from './ptys';
+import { reabrirNaVez } from './reabrir';
 import { aplicar, ehF5, f5Ligado, scriptTrocarCss, Tela, vigiar } from './recarga';
 import { Recomeco } from './recomeco';
 import { Servidor } from './servidor';
@@ -347,7 +348,10 @@ async function iniciar(): Promise<void> {
     abrirPty = (id, cols, rows) => void servidor!.abrirPty(id, cols, rows);
     receber('missao-abrir', missao => void servidor!.abrirMissao(missao));
     receber('missao-criar', (nome, objetivo) => void servidor!.criarMissao(nome, objetivo));
-    receber('agente-reabrir', id => void servidor!.reabrir(id));
+    receber('agente-reabrir', (id, naVez) => {
+      if (!naVez) return void servidor!.reabrir(id);
+      void reabrirNaVez(servidor!, id).then(motivo => enviar('reabertura', id, motivo));
+    });
     receber('agente-fechar', id => void servidor!.fechar(id));
     receber('agente-abrir-agora', id => void servidor!.abrirAgora(id));
     receber('config-ler', () => void servidor!.lerConfig());

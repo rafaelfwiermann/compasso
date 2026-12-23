@@ -68,19 +68,22 @@ const Fechar = {
       const a = agente(id);
       if (!a || fechando.has(id)) return;
       if (fechaSemPerguntar(a, vivo(id))) return mandarFechar(id);
-      if (visual(a) !== 'fila')
+      if (visual(a) !== 'fila') {
+        const parou = vivo(id) ? 'Ele para onde está. ' : '';
         return confirmarFechar(
           id,
           `Fechar ${a.codigo}?`,
-          'Ele para onde está. A conversa pode ser reaberta pelo Histórico.',
+          `${semEntrega(a) ? 'Ele ainda não entregou. ' : ''}${parou}A conversa pode ser reaberta pelo Histórico.`,
         );
+      }
       confirmarFechar(id, `Tirar ${a.codigo} da fila?`, 'Ele ainda não começou.', 'Tirar da fila');
       daFila = a.codigo;
     }
     confirmacao.onclose = () => {
       if (confirmacao.returnValue !== 'fechar') return;
       if (ehAvulso(aConfirmar)) return void fecharAvulso(aConfirmar);
-      if (!daFila) return void (abas.has(aConfirmar) && mandarFechar(aConfirmar));
+      // o interrompido pode não ter painel: vale o que o estado ainda mostra
+      if (!daFila) return void ((abas.has(aConfirmar) || agente(aConfirmar)) && mandarFechar(aConfirmar));
       const a = agente(aConfirmar);
       // abriu enquanto a pergunta estava na tela: "ainda não começou" já não vale
       if (a && visual(a) === 'fila') mandarFechar(aConfirmar);

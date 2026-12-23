@@ -315,7 +315,8 @@ const Lateral = {
         IA_DO_AGENTE,
         nomeAgente(a),
         v,
-        modeloEsforco(a) || MARCAS[IA_DO_AGENTE].nome,
+        // a palavra à vista: confundido com "falhou" ou "entregou", o dono fecha quem só parou no meio
+        v === 'interrompido' ? 'interrompido · retomar' : modeloEsforco(a) || MARCAS[IA_DO_AGENTE].nome,
         quem,
       );
       // o aviso de quem espera demais na fila (Configurações, Ajudantes)

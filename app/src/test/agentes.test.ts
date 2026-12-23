@@ -332,11 +332,14 @@ test('o × fecha direto quem acabou e pergunta a quem pode estar trabalhando', (
     ['entregou', 'encerrado'],
   );
   for (const situacao of situacoes) {
-    assert.ok(direto({ situacao }, false), `${situacao} sem processo`);
+    // quem falhou sem entregar nada ainda deve a task: fechar é desistir dela, com ou sem processo
+    assert.equal(direto({ situacao }, false), situacao !== 'falhou', `${situacao} sem processo`);
     assert.ok(!direto({ situacao, reaberto: true }), `${situacao} reaberto`);
     assert.ok(!direto({ situacao, precisa: true }), `${situacao} precisa`);
   }
   assert.ok(direto({ situacao: 'travou', fechado: true })); // aparece como encerrado
+  assert.ok(direto({ situacao: 'falhou', resumo: 'não deu' }, false)); // entregou "failed"
+  assert.ok(!direto({ situacao: 'interrompido' }, false));
 });
 
 type Etapa = MissaoTela['frentes'][number]['etapas'][number];

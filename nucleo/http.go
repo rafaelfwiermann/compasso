@@ -116,14 +116,19 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 			var p struct {
 				WS     string `json:"ws"`
 				Agente int64  `json:"agente"`
+				NaVez  bool   `json:"na_vez"` // só o reabrir: só abre se a fila deixar
 			}
 			if !ler(w, r, &p) {
 				return
 			}
+			abrir := f
+			if p.NaVez && rota == "ajudante/reabrir" {
+				abrir = n.reabrirNaVez
+			}
 			e, err := n.espacoID(p.WS)
 			var a RegAgente
 			if err == nil {
-				a, err = f(e, p.Agente)
+				a, err = abrir(e, p.Agente)
 			}
 			responder(w, map[string]any{"agente": a.ID, "estado": a.Estado}, err)
 		}))
