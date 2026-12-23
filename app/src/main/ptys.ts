@@ -71,7 +71,7 @@ export class Ptys {
       if (this.m.get(id) === p) this.m.delete(id);
       this.pendentes.delete(sessao);
       terminou();
-      this.ev.saiu(id, exitCode ?? -1); // morto pelo kill, o node-pty entrega exitCode undefined
+      this.ev.saiu(id, exitCode ?? -1); // reserva: com o trecho 4 do patch o codigo sempre chega
     });
     return p.pid;
   }

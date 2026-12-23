@@ -1,8 +1,12 @@
 // Ciclo de vida do PTY com processo falso (node.exe), sem Electron e sem Claude Code. Roda com: npm test
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { execFileSync } from 'child_process';
+import cp, { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import type { Socket } from 'net';
+import * as pty from 'node-pty';
 import * as os from 'os';
+import * as path from 'path';
 import { envLimpo, Ptys } from '../main/ptys';
 
 // Processo falso: imprime "pronto", devolve o que chega entre <>, imprime o tamanho a cada resize e,
@@ -37,6 +41,104 @@ function sessao() {
   return { ptys, saida, codigo, saidaAoSair, tamanhos, esperar, abrir, pronto };
 }
 
+// Trechos 2 a 4 do patch do node-pty. Nenhum teste derruba processo: confere o que o trecho muda, com um terminal so.
+const semTrecho = (n: number) =>
+  `o trecho ${n} do patch do node-pty nao esta valendo: veja app/README.md, "Patch do node-pty"`;
+
+// por dentro do node-pty, onde os trechos 3 e 4 moram; pegar antes de fechar, que tira a sessao do mapa
+interface Agente {
+  exitCode: number | undefined;
+  outSocket: Socket;
+  _getConsoleProcessList(): Promise<number[]>;
+  _$onProcessExit(codigo: number): void;
+}
+const agenteDe = (ptys: Ptys, id: string) =>
+  (ptys as unknown as { m: Map<string, { _agent: Agente }> }).m.get(id)!._agent;
+
+const existe = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+test('trecho 2 do patch: o conpty.node carregado e o do node-pty-nativo 1.2.0-beta.19', async () => {
+  const s = sessao();
+  s.abrir('t2'); // o node-pty so carrega o binario no primeiro spawn
+  await s.pronto('t2');
+  s.ptys.escrever('t2', 'q'); // um terminal terminando sozinho nao dispara a queda do binario antigo
+  await s.esperar(() => 't2' in s.codigo);
+  const carregados = Object.keys(require.cache).filter(f => path.basename(f) === 'conpty.node');
+  assert.equal(carregados.length, 1, semTrecho(2));
+  const pacote = path.resolve(carregados[0], '../../../package.json'); // de prebuilds/<arq>/ para a raiz
+  const versao = JSON.parse(fs.readFileSync(pacote, 'utf8')).version;
+  assert.deepEqual([path.basename(path.dirname(pacote)), versao], ['node-pty-nativo', '1.2.0-beta.19'], semTrecho(2));
+});
+
+test('trecho 3 do patch: passados os 5 s, processo que ja terminou nao e morto pelo PID', async t => {
+  const s = sessao();
+  const pid = s.abrir('t3');
+  await s.pronto('t3');
+  const agente = agenteDe(s.ptys, 't3');
+  // o ajudante do node-pty que lista os processos do terminal nunca responde: vale o prazo de 5 s
+  t.mock.method(cp, 'fork', () => ({ on() {}, kill() {} }));
+  // nada e morto por PID aqui: o processo termina com o fechamento do pseudoconsole
+  const mortos = t.mock.method(process, 'kill', () => true);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // com o processo vivo, o prazo devolve o PID: prova que o relogio falso chega ao prazo
+  const lista = agente._getConsoleProcessList();
+  t.mock.timers.tick(5000);
+  assert.deepEqual(await lista, [pid]);
+  s.ptys.fechar('t3');
+  // setImmediate e Date continuam de verdade
+  const fim = Date.now() + 8000;
+  while (agente.exitCode === undefined && Date.now() < fim) await new Promise(r => setImmediate(r));
+  assert.notEqual(agente.exitCode, undefined, 'o processo do terminal fechado nao terminou');
+  t.mock.timers.tick(5000);
+  await new Promise(r => setImmediate(r));
+  const pedidos = mortos.mock.calls.map(c => c.arguments[0]);
+  assert.deepEqual(pedidos, [], semTrecho(3));
+  t.mock.timers.reset();
+  await s.ptys.saida('t3');
+});
+
+test('trecho 4 do patch: o "saiu" do terminal fechado espera o processo terminar e traz o codigo real', async () => {
+  const s = sessao();
+  const pid = s.abrir('t4');
+  await s.pronto('t4');
+  const agente = agenteDe(s.ptys, 't4');
+  // segura o aviso de fim do processo ate o pipe fechar: a ordem que sem o teste so acontece as vezes
+  const avisar = agente._$onProcessExit.bind(agente);
+  let real: number | undefined;
+  agente._$onProcessExit = c => void (real = c);
+  let pipeFechado = false;
+  agente.outSocket.once('close', () => (pipeFechado = true));
+  s.ptys.fechar('t4');
+  await s.esperar(() => real !== undefined && pipeFechado);
+  const saiuAntes = 't4' in s.codigo;
+  avisar(real!);
+  await s.esperar(() => 't4' in s.codigo);
+  assert.equal(saiuAntes, false, semTrecho(4));
+  assert.equal(s.codigo.t4, real, semTrecho(4));
+  assert.equal(existe(pid), false);
+});
+
+// Ptys usa sempre o padrao do node-pty; o winpty (Windows abaixo da build 18309) so da para forcar por fora.
+test('trecho 4 do patch: no winpty o "saiu" tambem chega, com o codigo real', async () => {
+  const p = pty.spawn(process.execPath, ['-e', 'process.exit(3)'], { useConpty: false, env: envLimpo() });
+  let codigo: number | undefined;
+  p.onExit(e => (codigo = e.exitCode));
+  for (const fim = Date.now() + 8000; codigo === undefined && Date.now() < fim;)
+    await new Promise(r => setTimeout(r, 50));
+  // no winpty o kill() solta o agente, mas nao o worker do conout nem o pipe de entrada: o teste nao terminaria
+  const { _agent } = p as unknown as { _agent: { inSocket: Socket; _conoutSocketWorker: { dispose(): void } } };
+  p.kill();
+  _agent.inSocket.destroy();
+  _agent._conoutSocketWorker.dispose();
+  assert.equal(codigo, 3, semTrecho(4));
+});
+
 test('avisa o tamanho ao abrir e ao mudar; painel oculto e sessao inexistente nao avisam', async () => {
   const s = sessao();
   s.abrir('a');
@@ -61,11 +163,12 @@ test('abre, escreve, recebe eco e fecha', async () => {
 
 test('processo que sai sozinho: codigo de saida e saida pendente entregue antes do saiu', async () => {
   const s = sessao();
-  s.abrir('b');
+  const pid = s.abrir('b');
   await s.pronto('b');
   s.ptys.escrever('b', 'q');
   await s.esperar(() => 'b' in s.codigo);
   assert.equal(s.codigo.b, 3);
+  assert.equal(existe(pid), false);
   assert.match(s.saidaAoSair.b, /tchau/);
   assert.deepEqual(s.ptys.vivos(), []);
   s.ptys.escrever('b', 'x'); // sessao morta: escrever, redimensionar e fechar nao lancam
@@ -113,7 +216,7 @@ test('id repetido e recusado; fecharTodos encerra todas', async () => {
   await s.pronto('e');
   await s.ptys.fecharTodos(); // resolve so depois que as duas sessoes sairam
   assert.ok('d' in s.codigo && 'e' in s.codigo);
-  assert.equal(typeof s.codigo.d, 'number'); // morta pelo kill o node-pty pode entregar undefined; o Ptys troca por -1
+  assert.equal(typeof s.codigo.d, 'number'); // morta pelo kill, chega o codigo real (trecho 4 do patch)
   assert.deepEqual(s.ptys.vivos(), []);
   await s.ptys.fecharTodos(); // sem sessoes: resolve na hora
 });
