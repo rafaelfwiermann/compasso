@@ -308,8 +308,8 @@ func (n *Nucleo) reabrirNaVez(e *espaco, id int64) (RegAgente, error) {
 // ---------- entrar ----------
 
 // delegarNaFila é o fim do c-delegate com a fila ligada: o ajudante entra no fim da fila e ela é conferida na hora, então
-// com espaço ele abre já. gravar põe a etapa e o task.md no lugar.
-func (n *Nucleo) delegarNaFila(c chamador, t RegTask, novo RegNovoAgente, gravar func() error) (string, error) {
+// com espaço ele abre já. gravar põe a etapa, o task.md e a escolha no lugar.
+func (n *Nucleo) delegarNaFila(c chamador, t RegTask, novo RegNovoAgente, gravar func(RegAgente) error) (string, error) {
 	var aj RegAgente
 	saem, err := n.mexerNaFila(func() (err error) {
 		c.e.transicao.Lock()
@@ -319,7 +319,7 @@ func (n *Nucleo) delegarNaFila(c chamador, t RegTask, novo RegNovoAgente, gravar
 			return err
 		}
 		id := aj.ID
-		if err = gravar(); err == nil {
+		if err = gravar(aj); err == nil {
 			aj, err = c.e.reg.EntrarNaFila(id)
 		}
 		if err != nil {

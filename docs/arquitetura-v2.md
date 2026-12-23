@@ -256,6 +256,7 @@ próximo `aguardar` ou na próxima `c-*`. Nome legível: `compasso-dev · M1 Lim
           A3\
             run.ps1          comando do ajudante (wt) ou comando.json (app)
             settings.json    hooks
+            escolha.json     linha da tabela, skills, quem escolheu e o motivo da troca; só se houve linha ou skills (6.2)
             sessoes\<session_id>.jsonl, <session_id>\
           A5\ …              re-delegação da mesma task
   dev\                       mesma árvore, do canal dev (seção 7)
@@ -559,9 +560,9 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 | ferramenta | quem | entrada | saída | grava |
 |---|---|---|---|---|
 | `c-status` | orquestrador (e sessão sem agente, só leitura) | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
-| `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) | task `preparada` na missão do chamador |
-| `c-delegate` | orquestrador | `id, task, cli, modelo, effort` (**sai** `orquestrador`), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila | passo 2 |
-| `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo + task.md | — |
+| `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) e, com linhas na tabela "Quem faz cada tarefa", o título, o que é e o que não é de cada uma | task `preparada` na missão do chamador |
+| `c-delegate` | orquestrador | `id, task`, `linha?` ou `cli, modelo, effort` (**sai** `orquestrador`), `skills?`, `porque?` (obrigatório para trocar o que a linha usa), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila. Na linha seguinte, o recibo: linha, skills, troca com o motivo e avisos; sem tabela nem skills, nada | passo 2; `A<n>\escolha.json` e o evento `escolha` |
+| `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo (com as skills a carregar, do `escolha.json`) + task.md | — |
 | `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?` | a frente como ficou | `frente`, `etapa`, `frentes\F3.md` |
 | `c-step` | orquestrador | `etapa, estado` (feita, cancelada ou aberta), `nota?`; feita com task sem entrega ou prova que falhou pede `nota` | a etapa e quantas da frente estão feitas | `etapa.estado`, `nota` |
 | `c-deliver` | ajudante | `estado, resumo, detalhes?, id?`; `arquivos?, provas?: [{rodou, resultado, passou}], nao_conferi?`: done com arquivos e sem prova é recusado uma vez por ajudante, depois passa com ressalva | "Entregue (done). O orquestrador é avisado pelo compasso." | passo 3; a prova em `entrega.prova` |
@@ -591,6 +592,10 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 | `GET /api/memoria/dados` | app | `{modo, motivo, projetos, tamanho, copias, aviso, pendente}`. `projetos` (`{nome, pasta, paginas, atividade}`) é `null` se a memória não está funcionando; `copias` (`{nome, quando, versao, tamanho}`) vem da mais nova para a mais velha. Em `do_dono`, tudo vazio |
 | `POST /api/memoria/copiar`, `restaurar`, `apagar` | app | corpo `{}`, `{copia, confirma}` e `{projeto, confirma}` ou `{tudo: true, confirma: "apagar tudo"}`; `confirma` repete o nome. Respondem como o `GET` acima, já com o resultado. 409: `do_dono`, agente aberto com a memória ou memória ocupada; 400: o resto |
 | `POST /api/memoria/tentar?ws=` | app | abre de novo a que parou, ou troca a que não responde, espera até 8 s e responde como o `GET`. Funcionando, `do_dono` ou `desligada`: não faz nada |
+| `GET /api/tabela?ws=` | app | a tabela "Quem faz cada tarefa" do dono (`nucleo\tabela.go`, `nucleo\tabela_http.go`): `{versao, padrao, linhas, avisos, historico, erro?}`. `avisos` vai por id de linha (`""` é o padrão) e diz o que está quebrado e o que vale no lugar; `historico` diz se há cópia para desfazer; `erro`, que o arquivo está estragado e vale a vazia. `ws`, opcional nas três que conferem, soma as CLIs e as skills do projeto |
+| `POST /api/tabela?ws=` | app | `{versao, padrao, linhas}`, com a `versao` lida; responde como o `GET`. 400: "linha 2 (Título): campo: motivo", e nada é gravado; 409: mudou desde a leitura, releia; 500: o disco |
+| `GET /api/tabela/historico` | app | `[{id, quando, versao, linhas}]`, da mais nova à mais velha, até 20 |
+| `POST /api/tabela/desfazer?ws=` | app | `{versao, id}`: volta à cópia do histórico, e a atual vai para ele; responde e recusa como o `POST /api/tabela` |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /api/missao/arquivar` | app, CLI | `{ws, missao: "M2" ou o nome, arquivar: true ou false}` → `{missao, estado}`; recusa com 409 e a frase do porquê. Publica o evento `missao`. A árvore continua trazendo todas as missões, e a arquivada tem `estado: "arquivada"` e o campo opcional `arquivada_em` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |

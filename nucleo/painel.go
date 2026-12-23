@@ -354,12 +354,12 @@ func (a *AbridorWT) gravarPS1(nome string, c Comando, ab Abertura) (string, erro
 	return arq, os.WriteFile(arq, []byte(scriptPS1(c, ab, a.n.Exe, u.Port())), 0o644)
 }
 
-// scriptPS1: a âncora do agente. Limpa o ambiente de sessão herdado, manda o olá e só com o 200 abre a CLI (é no olá que
+// scriptPS1: a âncora do agente. Limpa o ambiente de sessão herdado e o que cobraria por uso, manda o olá e só com o 200 abre a CLI (é no olá que
 // o ajudante entra no job). Servidor fora (ou saindo, 503): "nucleo subir" e de novo; qualquer outra recusa (400, 404,
 // 409, 410) sai sem abrir. Os argumentos vão citados um a um; aspas duplas dentro deles o PowerShell 5 perde.
 func scriptPS1(c Comando, ab Abertura, exe, porta string) string {
 	var b strings.Builder
-	b.WriteString("\uFEFFGet-ChildItem env: | Where-Object { $_.Name -match '^(CLAUDE|COMPASSO)|^NO_COLOR$' } | " +
+	b.WriteString("\uFEFFGet-ChildItem env: | Where-Object { $_.Name -match '^(CLAUDE|COMPASSO)|^NO_COLOR$|" + semCobranca + "' } | " +
 		"ForEach-Object { Remove-Item -LiteralPath \"env:$($_.Name)\" }\r\n")
 	for _, v := range c.Env {
 		nome, valor, _ := strings.Cut(v, "=")

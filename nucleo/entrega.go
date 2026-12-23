@@ -49,7 +49,7 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 - Reaberto depois de entregar: converse com o dono e só chame c-deliver de novo se o resultado mudar.
 - Não feche a janela: o orquestrador fecha.
 
-`, t.Codigo, c.e.linhaMemoria(c.a)) + string(b), nil
+`, t.Codigo, linhaSkills(filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo()))+c.e.linhaMemoria(c.a)) + string(b), nil
 }
 
 func (n *Nucleo) entregar(c chamador, a argsEntregar) (string, error) {
