@@ -1,0 +1,56 @@
+name: publicar versão
+
+# Manual e só da main: monta, passa na prova do instalador e deixa o .exe num RASCUNHO de Release. Publicar é à mão.
+# Como disparar: docs\instalador.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# nunca cancela no meio: um envio interrompido deixaria rascunho pela metade
+concurrency:
+  group: publicar-versao
+  cancel-in-progress: false
+
+jobs:
+  # em Linux e antes da prova: não gasta 25 minutos de Windows para recusar no fim
+  conferir:
+    name: Conferir versão e etiqueta
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: node publicar.mjs conferir
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  prova:
+    name: Prova
+    needs: conferir
+    uses: ./.github/workflows/instalador.yml
+    with:
+      guardar: true
+
+  rascunho:
+    name: Criar o rascunho do Release
+    needs: prova
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: instalador
+          path: ${{ runner.temp }}/instalador
+      - name: Rascunho
+        run: node publicar.mjs rascunho "$RUNNER_TEMP/instalador/Compasso Setup.exe" "$SHA256"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA256: ${{ needs.prova.outputs.sha256 }}

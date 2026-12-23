@@ -1,4 +1,4 @@
-# Instalador: montar e provar
+# Instalador: montar, provar e publicar
 
 ## Montar
 
@@ -7,7 +7,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\instalador.ps1
 ```
 
 Sai em `.compasso\instalador\Compasso Setup.exe`. O que ele confere e onde instala está no `README.md`, seção Instalador.
-**Não distribua o exe:** falta a assinatura, há licenças que pedem mais que o aviso (abaixo) e os ícones das IAs são os coloridos.
+**Não distribua o exe** (o Release do repositório privado é só para teste do dono): falta a assinatura, há licenças que pedem mais que o aviso (abaixo) e os ícones das IAs são os coloridos.
 
 ## A memória dentro do instalador
 
@@ -82,7 +82,7 @@ gh run watch
 O botão e o comando só aparecem depois que o arquivo da rotina estiver na `main`.
 
 O resultado de cada conferência, com o motivo da falha, fica no resumo da execução. As capturas e os logs ficam no artefato
-`prova`, por 5 dias. O instalador não é guardado.
+`prova`, por 5 dias. O instalador só é guardado (um dia) quando é a `publicar versão` que roda a prova.
 
 Ela monta o instalador, instala em silêncio, abre pelo `Compasso.exe` sem Go, Node, npm e Git no PATH, passa pela tela de
 boas-vindas, cria uma missão com um orquestrador de mentira, faz um ajudante entregar e o orquestrador ser acordado, dá o
@@ -113,22 +113,69 @@ ficam as capturas, os logs (com os eventos do servidor) e o `resumo.md`. A parte
 - **Claude de verdade:** instalação, login, as perguntas de confiança e de Bypass, e os hooks sem Git.
 - **SmartScreen, antivírus,** atualização por cima e o foco da janela na tela.
 
+## Publicar uma versão
+
+A rotina `publicar versão` (`.github\workflows\publicar.yml`) roda a prova acima e, só se ela passar, cria um **rascunho**
+de Release, marcado como pré-lançamento, com o mesmo `.exe` que passou (`Compasso-Setup-<versão>.exe`) e o `.sha256` dele.
+Ninguém além de quem escreve no repositório vê o rascunho.
+
+Antes, na `main`: a versão nova em `app\package.json` e no lock (`npm version <versão> --no-git-tag-version`, em `app`) e o
+texto dela em `docs\versoes\<versão>.md`. No texto, confira os itens guardados em comentário. Depois:
+
+```powershell
+gh workflow run publicar.yml --ref main
+gh run watch
+gh release view v<versão> --web    # confira o texto e os dois arquivos
+gh release edit v<versão> --draft=false
+```
+
+A etiqueta `v<versão>` só nasce ao publicar. A rotina recusa, sem criar nada, fora da `main`, sem o texto ou com a etiqueta
+já usada por uma etiqueta, um Release ou um rascunho (a lógica é o `publicar.mjs`, testado no `npm test`). Ela nunca apaga
+nem troca arquivo: rascunho que não serviu se apaga à mão. Release publicado não se troca; suba a versão.
+
+## Testar num PC formatado
+
+O que as outras provas não alcançam: Windows sem nenhum programa de desenvolvimento, SmartScreen, o Claude Code de verdade.
+Anote a versão do Windows (`Win+R`, `winver`) e siga; parou num passo, mande o que a coluna pede.
+
+| Passo | Tem de acontecer | Se falhar, mande |
+|---|---|---|
+| 1. Baixar o `.exe` da página do Release | O sha256 bate: `Get-FileHash <arquivo>` | foto da página e do resultado |
+| 2. Dois cliques; **Mais informações → Executar assim mesmo** | Não pede senha de administrador; o compasso abre sozinho | foto do aviso ou do erro, e o nome do antivírus |
+| 3. **Instalar o Claude Code** | A linha fica "pronto", com a versão | foto da tela inteira, com o terminal |
+| 4. **Entrar na conta** | O navegador abre e a linha fica "pronto" | foto da tela, **sem o código** do login |
+| 5. **Usar a sugerida** e **Abrir o compasso** | A missão abre com o orquestrador | foto e os logs |
+| 6. Responder às perguntas do Claude | O Claude fica pronto para escrever | foto do terminal e os logs |
+| 7. Pedir: "delegue a um ajudante criar o arquivo oi.txt" | O ajudante abre e entrega; o orquestrador avisa sozinho; o arquivo existe | foto e os logs |
+| 8. Configurações → Memória | Estado "funcionando" | foto e os logs |
+| 9. Fechar e olhar o Gerenciador de Tarefas | Não sobra `Compasso.exe`, `nucleo.exe`, `ai-memory.exe` nem `claude.exe` | foto da lista |
+| 10. Abrir pelo atalho | Volta a mesma missão, sem "Vamos começar" | foto e os logs |
+| 11. Desinstalar (Configurações → Aplicativos) | Saem o programa e os atalhos; ficam `%USERPROFILE%\.compasso` e a pasta do projeto | o que sobrou |
+
+Se no passo 2 o Windows bloquear **sem** "Executar assim mesmo", é o Controle de Aplicativo Inteligente (o texto da versão
+diz o que fazer). Anote que aconteceu.
+
+**Os logs:** feche o compasso e rode no PowerShell. Sai o `compasso-logs.zip` na Área de Trabalho.
+
+```powershell
+$c = "$env:USERPROFILE\.compasso"
+$logs = "$c\*.log", "$c\eventos-*.jsonl", "$c\memoria\saida.log" | Where-Object { Test-Path $_ }
+Compress-Archive -Path $logs -DestinationPath "$([Environment]::GetFolderPath('Desktop'))\compasso-logs.zip" -Force
+```
+
+| Arquivo | O que conta |
+|---|---|
+| `%USERPROFILE%\.compasso\app.log` | a abertura e a janela, inclusive a tela "Vamos começar" |
+| `%USERPROFILE%\.compasso\serve.log` | o servidor |
+| `%USERPROFILE%\.compasso\eventos-AAAA-MM.jsonl` e o da pasta `.compasso` do projeto | o que cada agente fez e por que não abriu |
+| `%USERPROFILE%\.compasso\memoria\saida.log` | a memória entre conversas |
+
+Mande também o `eventos-*.jsonl` de `<projeto>\.compasso`, se a falha foi depois de abrir o projeto. Olhe antes de mandar:
+eles podem citar o texto dos seus pedidos. **Não mande** a pasta `%USERPROFILE%\.claude` (guarda o login), o `compasso.db`
+nem a pasta `memoria` inteira.
+
 ## Provar no Windows Sandbox
 
-O Sandbox é um Windows limpo e descartável. Precisa do Windows Pro. Para ligar, uma vez: Painel de Controle → Programas →
-Ativar ou desativar recursos do Windows → Área Restrita do Windows (pede administrador e reiniciar).
-
-1. Monte o instalador e abra a **Área Restrita do Windows**.
-2. Copie o `Compasso Setup.exe` e cole dentro dela.
-3. Dois cliques. Não pode pedir senha de administrador. No aviso do Windows: Mais informações → Executar assim mesmo.
-4. Na tela "Vamos começar": Instalar o Claude Code, Entrar na conta (plano pago) e Usar a sugerida.
-5. Abrir o compasso e responder às duas perguntas do Claude.
-6. Peça: "delegue a um ajudante criar o arquivo oi.txt". O ajudante tem de abrir e entregar, e o orquestrador tem de
-   avisar sozinho que ele entregou. Em Configurações → Memória, o estado tem de ser "funcionando": o Sandbox não tem o
-   Visual C++.
-7. Feche o compasso. No Gerenciador de Tarefas não pode sobrar `Compasso.exe`, `nucleo.exe`, `ai-memory.exe` nem `claude.exe`.
-8. Abra de novo pelo atalho: volta a mesma missão, sem a tela "Vamos começar".
-9. Desinstale em Configurações → Aplicativos. O programa e os atalhos saem; `%USERPROFILE%\.compasso` e a pasta do
-   projeto ficam.
-
-Fechar a Área Restrita apaga tudo, inclusive o login.
+Sem um PC limpo, o Sandbox serve: Windows limpo e descartável (Windows Pro; ligue em Ativar ou desativar recursos do
+Windows → Área Restrita do Windows). Copie o `Compasso Setup.exe` para dentro dele e siga a tabela acima a partir do passo 2.
+Fechar a Área Restrita apaga tudo, inclusive o login e os logs: copie-os para fora antes.

@@ -47,7 +47,11 @@ janela e sai, e o nucleo abre o `Compasso.exe` de novo com o projeto. Com o comp
 Para abrir outro projeto: `Compasso.exe -projeto "<pasta>"` (também aceita `-missao` e `-porta`).
 
 A prova do instalador (instala, abre com um Claude de mentira, desinstala; no GitHub Actions, só a pedido), como rodar
-a parte que não instala e o roteiro do Windows Sandbox estão em `docs\instalador.md`; o roteiro fica em `instalador-prova\`.
+a parte que não instala e os testes num PC formatado e no Windows Sandbox estão em `docs\instalador.md`; o roteiro da prova
+fica em `instalador-prova\`.
+
+**Publicar uma versão:** a rotina `publicar versão` (manual, só da `main`) roda a prova e deixa o `.exe` e o sha256 num
+rascunho de Release, com o texto de `docs\versoes\<versão>.md`. Os comandos estão em `docs\instalador.md`.
 
 Ainda falta: a assinatura e a atualização.
 
