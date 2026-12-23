@@ -1,0 +1,64 @@
+// As configurações do dono: os campos e a validação do que a tela manda mudar. Quem guarda é o servidor (nucleo/config.go).
+
+/** Configurações do dono, guardadas pelo servidor (config.json na pasta do usuário do canal). */
+export interface Config {
+  /** Abrir o orquestrador em bypass permissions; vale na próxima abertura. */
+  bypass_orquestrador: boolean;
+  /** Pergunta sem resposta segue com a recomendada depois do prazo. Opcional: o servidor antigo não manda. */
+  pergunta_prazo_ligado?: boolean;
+  /** O prazo em segundos, de 10 a 86400. Opcional como o de cima. */
+  pergunta_prazo_s?: number;
+  /** Como a missão aparece na primeira vez; ultima: como o dono a deixou. Opcional como os de cima. */
+  abrir_missao_em?: 'terminais' | 'conversa' | 'ultima';
+  /** Quem parou pelo limite de uso continua sozinho quando ele volta; vale na próxima abertura. Opcional como os de cima. */
+  limite_continuar?: boolean;
+  /** Avisar no sino quando o limite acaba e quando volta. Opcional como os de cima. */
+  limite_avisar?: boolean;
+  /** Com o computador apertado, o ajudante novo espera numa fila. Opcional como os de cima, e os três seguintes. */
+  fila_ligada?: boolean;
+  /** Quanto da memória deve sobrar livre, em %, de 5 a 50. */
+  fila_memoria_pct?: number;
+  /** Uso do processador a partir do qual se espera, em %, de 50 a 100; 100: não olhar o processador. */
+  fila_processador_pct?: number;
+  /** Espera, em segundos, a partir da qual o orquestrador é avisado; de 60 a 86400. */
+  fila_aviso_s?: number;
+  /** Memória entre conversas; vale para os agentes abertos depois. Opcional como os de cima. */
+  memoria_ligada?: boolean;
+  /** Imagem colada no terminal: guardar e escrever o caminho, ou o programa lê a área de transferência. Opcional como os de cima. */
+  colar_imagem?: 'arquivo' | 'area';
+}
+
+const entre = (min: number, max: number) => (v: unknown) =>
+  Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+// um validador por campo: configuração nova entra aqui
+const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
+  bypass_orquestrador: v => typeof v === 'boolean',
+  pergunta_prazo_ligado: v => typeof v === 'boolean',
+  pergunta_prazo_s: entre(10, 86400),
+  abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
+  limite_continuar: v => typeof v === 'boolean',
+  limite_avisar: v => typeof v === 'boolean',
+  fila_ligada: v => typeof v === 'boolean',
+  fila_memoria_pct: entre(5, 50),
+  fila_processador_pct: entre(50, 100),
+  fila_aviso_s: entre(60, 86400),
+  memoria_ligada: v => typeof v === 'boolean',
+  colar_imagem: v => v === 'arquivo' || v === 'area',
+};
+// o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
+const erroConfig: { [C in keyof Config]?: string } = {
+  pergunta_prazo_s: 'o prazo da pergunta vai de 10 segundos a 24 horas, em segundos inteiros',
+  fila_memoria_pct: 'a memória que deve sobrar livre vai de 5% a 50%, em número inteiro',
+  fila_processador_pct: 'o uso do processador vai de 50% a 100% (de 0% a 50% livre), em número inteiro',
+  fila_aviso_s: 'o aviso de espera vai de 1 minuto a 24 horas, em segundos inteiros',
+};
+/** Só os campos que mudaram; lança Error com a causa. */
+export function mudancas(v: unknown): Partial<Config> {
+  if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error('configuracao invalida (esperado um objeto)');
+  for (const [nome, valor] of Object.entries(v))
+    if (!Object.hasOwn(camposConfig, nome) || !camposConfig[nome as keyof Config](valor))
+      throw new Error(
+        `configuracao invalida: ${(Object.hasOwn(erroConfig, nome) && erroConfig[nome as keyof Config]) || `${nome} = ${String(valor)}`}`,
+      );
+  return v as Partial<Config>;
+}

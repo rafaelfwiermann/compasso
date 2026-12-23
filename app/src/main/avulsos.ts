@@ -193,6 +193,11 @@ export class Avulsos {
     return /^v\d+$/.test(id);
   }
 
+  /** undefined: não é de avulso, ou já foi fechado. */
+  de(id: string): AvulsoTela | undefined {
+    return this.lista.find(a => a.id === id);
+  }
+
   /** velha: a chave do item da caixinha, ao tentar de novo. */
   async abrir(p: PedidoAvulso, velha?: string): Promise<void> {
     const env = this.o.env ?? process.env;

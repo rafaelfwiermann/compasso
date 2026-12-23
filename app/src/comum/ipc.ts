@@ -1,10 +1,16 @@
 // Contrato do IPC entre main e renderer. O preload (sandbox) so importa tipos daqui; o main valida tudo que chega.
+import { mudancas, type Config } from './config';
+import { imagensColadas, type ImagemColada } from './imagens';
+
+export type { Config } from './config';
 
 /** Mensagens renderer -> main (ipcRenderer.send). */
 export interface ParaMain {
   'pty-abrir': [id: string, cols: number, rows: number];
   'pty-escrever': [id: string, dados: string];
   'pty-redimensionar': [id: string, cols: number, rows: number];
+  /** Imagens coladas ou arrastadas no terminal; a resposta vem em 'imagens-guardadas'. */
+  'imagens-guardar': [id: string, imagens: ImagemColada[]];
   /** Abre ou reabre o orquestrador da missão (código: M2). */
   'missao-abrir': [missao: string];
   /** Nome novo cria a missão; nome que já existe abre a missão. */
@@ -171,32 +177,6 @@ export interface IaTela {
   caminho: string;
 }
 
-/** Configurações do dono, guardadas pelo servidor (config.json na pasta do usuário do canal). */
-export interface Config {
-  /** Abrir o orquestrador em bypass permissions; vale na próxima abertura. */
-  bypass_orquestrador: boolean;
-  /** Pergunta sem resposta segue com a recomendada depois do prazo. Opcional: o servidor antigo não manda. */
-  pergunta_prazo_ligado?: boolean;
-  /** O prazo em segundos, de 10 a 86400. Opcional como o de cima. */
-  pergunta_prazo_s?: number;
-  /** Como a missão aparece na primeira vez; ultima: como o dono a deixou. Opcional como os de cima. */
-  abrir_missao_em?: 'terminais' | 'conversa' | 'ultima';
-  /** Quem parou pelo limite de uso continua sozinho quando ele volta; vale na próxima abertura. Opcional como os de cima. */
-  limite_continuar?: boolean;
-  /** Avisar no sino quando o limite acaba e quando volta. Opcional como os de cima. */
-  limite_avisar?: boolean;
-  /** Com o computador apertado, o ajudante novo espera numa fila. Opcional como os de cima, e os três seguintes. */
-  fila_ligada?: boolean;
-  /** Quanto da memória deve sobrar livre, em %, de 5 a 50. */
-  fila_memoria_pct?: number;
-  /** Uso do processador a partir do qual se espera, em %, de 50 a 100; 100: não olhar o processador. */
-  fila_processador_pct?: number;
-  /** Espera, em segundos, a partir da qual o orquestrador é avisado; de 60 a 86400. */
-  fila_aviso_s?: number;
-  /** Memória entre conversas; vale para os agentes abertos depois. Opcional como os de cima. */
-  memoria_ligada?: boolean;
-}
-
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado';
 export interface AgenteTela {
   id: string; // o mesmo id de 'aba-abrir' e 'pty-*'
@@ -304,6 +284,8 @@ export interface ParaRenderer {
   'aba-abrir': [id: string, titulo: string, missao: number];
   'pty-dados': [id: string, dados: string];
   'pty-saiu': [id: string, codigo: number];
+  /** textos: o que colar no terminal, cada um numa colagem. erro: o que não entrou e por quê; '' se entrou tudo. */
+  'imagens-guardadas': [id: string, textos: string[], erro: string];
   estado: [estado: EstadoTela];
   /** Recusa ou falha de um pedido da tela, para mostrar ao dono. */
   erro: [mensagem: string];
@@ -353,6 +335,8 @@ export interface Ponte {
   aoEnvio?(f: (...a: ParaRenderer['conversa-envio']) => void): void;
   memoria?(...a: ParaMain['memoria']): void;
   aoMemoria?(f: (...a: ParaRenderer['memoria']) => void): void;
+  guardarImagens?(...a: ParaMain['imagens-guardar']): void;
+  aoImagens?(f: (...a: ParaRenderer['imagens-guardadas']) => void): void;
   /** Um ouvinte por chamada: a tela assina uma vez. */
   aoConfig(f: (...a: ParaRenderer['config']) => void): void;
   aoAbrirAba(f: (...a: ParaRenderer['aba-abrir']) => void): void;
@@ -396,39 +380,6 @@ function nomeMissao(v: unknown): string {
 function objetivo(v: unknown): string {
   if (typeof v !== 'string' || v.length > 20000) throw new Error('objetivo invalido (texto de ate 20000 caracteres)');
   return v;
-}
-
-const entre = (min: number, max: number) => (v: unknown) =>
-  Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
-// um validador por campo: configuração nova entra aqui
-const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
-  bypass_orquestrador: v => typeof v === 'boolean',
-  pergunta_prazo_ligado: v => typeof v === 'boolean',
-  pergunta_prazo_s: entre(10, 86400),
-  abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
-  limite_continuar: v => typeof v === 'boolean',
-  limite_avisar: v => typeof v === 'boolean',
-  fila_ligada: v => typeof v === 'boolean',
-  fila_memoria_pct: entre(5, 50),
-  fila_processador_pct: entre(50, 100),
-  fila_aviso_s: entre(60, 86400),
-  memoria_ligada: v => typeof v === 'boolean',
-};
-// o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
-const erroConfig: { [C in keyof Config]?: string } = {
-  pergunta_prazo_s: 'o prazo da pergunta vai de 10 segundos a 24 horas, em segundos inteiros',
-  fila_memoria_pct: 'a memória que deve sobrar livre vai de 5% a 50%, em número inteiro',
-  fila_processador_pct: 'o uso do processador vai de 50% a 100% (de 0% a 50% livre), em número inteiro',
-  fila_aviso_s: 'o aviso de espera vai de 1 minuto a 24 horas, em segundos inteiros',
-};
-function mudancas(v: unknown): Partial<Config> {
-  if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error('configuracao invalida (esperado um objeto)');
-  for (const [nome, valor] of Object.entries(v))
-    if (!Object.hasOwn(camposConfig, nome) || !camposConfig[nome as keyof Config](valor))
-      throw new Error(
-        `configuracao invalida: ${(Object.hasOwn(erroConfig, nome) && erroConfig[nome as keyof Config]) || `${nome} = ${String(valor)}`}`,
-      );
-  return v as Partial<Config>;
 }
 
 function cor(v: unknown): string {
@@ -496,6 +447,10 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'pty-redimensionar': a => {
     const [i, c, r] = qtd(a, 3, 'pty-redimensionar');
     return [id(i), inteiro(c, 'cols', 0, 1000), inteiro(r, 'rows', 0, 1000)]; // 0x0 = painel oculto; o Ptys ignora
+  },
+  'imagens-guardar': a => {
+    const [i, l] = qtd(a, 2, 'imagens-guardar');
+    return [id(i), imagensColadas(l)];
   },
   'missao-abrir': a => {
     const [m] = qtd(a, 1, 'missao-abrir');

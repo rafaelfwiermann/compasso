@@ -137,6 +137,7 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		}
 		responder(w, v, err)
 	})
+	api.HandleFunc("GET /api/prints", n.printsHTTP)
 	api.HandleFunc("GET /api/eventos", n.eventos)
 	api.HandleFunc("GET /api/conversa", n.conversaHTTP)
 	api.HandleFunc("GET /api/config", n.lerConfigHTTP)
