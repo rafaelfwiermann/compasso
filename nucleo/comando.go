@@ -28,6 +28,10 @@ var (
 	esforcos = []string{"low", "medium", "high", "xhigh", "max"} // o --effort do claude só avisa e ignora os outros
 )
 
+// semTelaCheia: em tela cheia o Claude Code não deixa histórico no terminal, e o app depende dele. Vai no ambiente, e não
+// como "tui" no settings.json, porque vence também o CLAUDE_CODE_NO_FLICKER da pessoa.
+const semTelaCheia = "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1"
+
 // rotaAguardar também diz, no settings.json de um agente já aberto, que ele tem como ser acordado.
 const rotaAguardar = "/interno/aguardar"
 
@@ -134,7 +138,7 @@ func (n *Nucleo) aberturaDe(e *espaco, m RegMissao, a RegAgente, dir string) Abe
 
 func (n *Nucleo) comando(e *espaco, a RegAgente, exe string, args []string) Comando {
 	return Comando{Exe: exe, Args: args, Cwd: e.Caminho,
-		Env: []string{"COMPASSO_URL=" + n.url(), "COMPASSO_WS=" + e.ID, "COMPASSO_AGENTE=" + strconv.FormatInt(a.ID, 10)}}
+		Env: []string{"COMPASSO_URL=" + n.url(), "COMPASSO_WS=" + e.ID, "COMPASSO_AGENTE=" + strconv.FormatInt(a.ID, 10), semTelaCheia}}
 }
 
 // sessaoClaude grava o settings.json (hooks) e a linha da sessão, e devolve as opções do claude. retomar = session_id a continuar.

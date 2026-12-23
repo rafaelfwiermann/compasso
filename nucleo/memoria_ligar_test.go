@@ -102,7 +102,7 @@ func TestMemoriaLigadaNosAgentes(t *testing.T) {
 		if !slices.Equal(x.cmd.Args[:5], []string{"--mcp-config", mcp, "--plugin-dir", plugin, "--session-id"}) {
 			t.Fatalf("%s: %q", x.papel, x.cmd.Args)
 		}
-		if n := len(x.cmd.Env); n != 4 || x.cmd.Env[3] != "AI_MEMORY_HOME="+filepath.Join(m.dados, "projetos", projeto) {
+		if n := len(x.cmd.Env); n != 5 || x.cmd.Env[4] != "AI_MEMORY_HOME="+filepath.Join(m.dados, "projetos", projeto) {
 			t.Fatalf("%s: %q", x.papel, x.cmd.Env)
 		}
 		var cfg struct{ McpServers map[string]servidorMCP }
@@ -219,7 +219,7 @@ func TestMemoriaForaDoComando(t *testing.T) {
 			aj := b.ate(r.WS, id, "vivo")
 			dirAj := filepath.Join(b.projeto, ".compasso", "dev", "missoes", "M1", "tasks", id, "A1")
 			quem := func(a int64) []string {
-				return []string{"COMPASSO_URL=" + b.n.url(), "COMPASSO_WS=" + r.WS, fmt.Sprintf("COMPASSO_AGENTE=%d", a)}
+				return []string{"COMPASSO_URL=" + b.n.url(), "COMPASSO_WS=" + r.WS, fmt.Sprintf("COMPASSO_AGENTE=%d", a), semTelaCheia}
 			}
 			co, ca := Comando(r.Comando), b.comandoDo(aj.ID)
 			querO := []string{"--session-id", co.Args[1], "--settings", filepath.Join(r.Dir, "settings.json"), "--dangerously-skip-permissions",
