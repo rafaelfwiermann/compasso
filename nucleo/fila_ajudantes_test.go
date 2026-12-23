@@ -795,7 +795,7 @@ func TestFilaCaiuAntesDoTaskMD(t *testing.T) {
 	tk := regOk(e.reg.TaskPorCodigo(id))(t)
 	o := regOk(e.reg.Agente(c.r.Agente))(t)
 	var a RegAgente
-	_, err := c.n.delegarNaFila(chamador{e: e, a: o, m: regOk(e.reg.Missao(o.MissaoID))(t)}, tk, RegNovoAgente{Slug: e.Slug, Terminal: "wt", CLI: "claude"}, func() error {
+	_, err := c.n.delegarNaFila(chamador{e: e, a: o, m: regOk(e.reg.Missao(o.MissaoID))(t)}, tk, RegNovoAgente{Slug: e.Slug, Terminal: "wt", CLI: "claude"}, func(RegAgente) error {
 		a = regOk(e.reg.AjudanteDaTask(tk.ID))(t)
 		return errors.New("caiu")
 	})
