@@ -287,7 +287,7 @@ function verAvulso(id: string, missao = avulsoDe(id)?.missao) {
   if (abas.has(id)) return mostrarTerminal(id);
   avisar(`${avulsoDe(id)?.titulo ?? id} já saiu e não tem mais o que mostrar. O × tira ele da lista.`);
 }
-const botaoNova = Abrir.botaoNova(irAoInicio, pedirAvulso, missaoAVista);
+const botaoNova = Abrir.botaoNova(irAoInicio, pedirAvulso, missaoAVista, document.getElementById('mais')!);
 botaoNova.dataset.menuComeco = ''; // o menu da seta alinha com o botão inteiro
 document.getElementById('lateral')!.prepend(botaoNova);
 mostrar(salvo.frente);

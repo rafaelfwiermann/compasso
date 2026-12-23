@@ -70,6 +70,56 @@ test('cada caminho do menu gera o pedido dele', () => {
   ]);
 });
 
+test('o uso da conta só vai ao lado das IAs, no nível de cima', () => {
+  const { itens } = montar(TRES);
+  const comNota = (l: Item[]) => textos(l.filter(i => typeof i !== 'string' && 'nota' in i && !!i.nota));
+  assert.deepEqual(comNota(itens), ['Claude', 'Codex', 'Antigravity', 'Terminal de comandos']);
+  assert.equal(typeof achar(itens, 'Claude').nota, 'function');
+  assert.equal(achar(itens, 'Terminal de comandos').nota, 'PowerShell');
+  assert.deepEqual(comNota(filhos(achar(itens, 'Claude'))), []);
+});
+
+test('o + da barra abre o mesmo menu da seta, preso a ele, e cada item faz o mesmo', () => {
+  const abertos: { ancora: unknown; itens: Item[] }[] = [];
+  const pedidos: unknown[] = [];
+  let novas = 0;
+  let seta: { onclick: () => void } | undefined; // o segundo botão que o abrir.js cria
+  Object.assign(globalThis, {
+    Pecas: {
+      h: () => ({}),
+      icone: () => 'icone',
+      botao: (_: unknown, onclick: () => void) => (seta = { onclick }),
+      menu: (ancora: unknown, itens: Item[]) => abertos.push({ ancora, itens }),
+    },
+    ponte: {},
+    document: { addEventListener: () => {}, removeEventListener: () => {} },
+  });
+  const guardado: Record<string, string> = {};
+  const janela = { localStorage: { setItem: (k: string, v: string) => (guardado[k] = v), getItem: () => null } };
+  const Com = runInThisContext(
+    `(function (window) {${readFileSync(join(__dirname, '../renderer/abrir.js'), 'utf8')}\nreturn Abrir; })`,
+  )(janela) as typeof Abrir;
+  const mais = { append: () => {}, onclick: null as null | (() => void) };
+  Com.botaoNova(
+    () => novas++,
+    p => pedidos.push(p),
+    () => 'M1',
+    mais as unknown as HTMLElement,
+  );
+  mais.onclick!();
+  seta!.onclick();
+  assert.equal(abertos.length, 2);
+  assert.deepEqual([abertos[0].ancora === mais, abertos[1].ancora === seta], [true, true]);
+  assert.deepEqual(textos(abertos[0].itens), textos(abertos[1].itens));
+  for (const { itens } of abertos) {
+    achar(itens, 'Nova missão').fazer!();
+    achar(itens, 'Terminal de comandos').fazer!();
+  }
+  assert.equal(novas, 2);
+  assert.deepEqual(pedidos[0], pedidos[1]);
+  assert.deepEqual(pedidos[0], { ...pedido('terminal'), missao: 'M1' });
+});
+
 test('última escolha: a guardada volta; estragada ou impossível não quebra', () => {
   const ler = (v: unknown, ias: Ia[] | undefined = TRES) =>
     Abr.ultima(typeof v === 'string' ? v : JSON.stringify(v), ias);
