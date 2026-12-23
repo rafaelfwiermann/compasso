@@ -57,7 +57,13 @@ test('a ordem: variável, PATH, instalador oficial, winget', t => {
 test('PATH com aspas é lido, e pasta relativa é ignorada', t => {
   const p = pasta(t, 'bin/claude.exe');
   assert.equal(acharClaude({ PATH: `"${p.em('bin')}"` }).caminho, p.em('bin/claude.exe'));
-  assert.equal(acharClaude({ PATH: path.relative(process.cwd(), p.em('bin')) }).caminho, '');
+  const antes = process.cwd();
+  process.chdir(p.em('.')); // de dentro dela: entre discos (D: e C:, no GitHub) não há caminho relativo
+  try {
+    assert.equal(acharClaude({ PATH: 'bin' }).caminho, '');
+  } finally {
+    process.chdir(antes); // antes do t.after, que apaga a pasta
+  }
 });
 
 test('nenhum: diz onde procurou e como instalar', t => {
