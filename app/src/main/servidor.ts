@@ -21,7 +21,7 @@ import {
   SERVIDOR,
   soArquivadas,
 } from './falhas';
-import { ErroHttp, escutar, pedir, semResposta } from './pedido';
+import { comChave, Destino, ErroHttp, escutar, pedir, semResposta } from './pedido';
 import { envLimpo, Ptys } from './ptys';
 
 /** O que abrir: env são só os acréscimos ("NOME=valor"). */
@@ -59,8 +59,7 @@ interface Abertura {
 
 const PARTIDA = 'missao:'; // o orquestrador da missão que abre com o app: qual é, só o servidor sabe
 
-interface Opcoes {
-  porta: number;
+interface Opcoes extends Destino {
   /** Sobe o servidor se ninguém escuta na porta ("nucleo subir"). */
   subir(): Promise<void>;
   ptys: Ptys;
@@ -530,21 +529,23 @@ export class Servidor {
   }
 
   private assinar(): Promise<void> {
-    return new Promise((ok, erro) => {
-      this.eventos = escutar(this.o.porta, {
-        abriu: () => {
-          this.assinado = true;
-          this.o.uso?.(); // o que mudou sem a assinatura
-          ok();
-        },
-        erro,
-        evento: json => this.evento(json),
-        fechou: () => {
-          this.assinado = false;
-          void this.reassinar();
-        },
+    const assinar = (chave: string) =>
+      new Promise<void>((ok, erro) => {
+        this.eventos = escutar(this.o.porta, chave, {
+          abriu: () => {
+            this.assinado = true;
+            this.o.uso?.(); // o que mudou sem a assinatura
+            ok();
+          },
+          erro,
+          evento: json => this.evento(json),
+          fechou: () => {
+            this.assinado = false;
+            void this.reassinar();
+          },
+        });
       });
-    });
+    return comChave(this.o, assinar);
   }
 
   private async reassinar(): Promise<void> {
@@ -595,6 +596,6 @@ export class Servidor {
   }
 
   pedir<T>(rota: string, corpo?: object, prazoMs?: number, sinal?: AbortSignal): Promise<T> {
-    return pedir<T>(this.o.porta, rota, corpo, prazoMs, sinal);
+    return pedir<T>(this.o, rota, corpo, prazoMs, sinal);
   }
 }

@@ -105,9 +105,6 @@ func TestPassoFrenteInteira(t *testing.T) {
 	plTem(t, plLer(t, missaoMD), "- [x] F2.1 Índice: feita (o dono fez à mão)", "- [ ] F1.2 Tela: cancelada (o dono desistiu)")
 	deve(t, orq, "c-rename", map[string]any{"alvo": "003", "nome": "Leitura"}, "Leitura")
 	plTem(t, plLer(t, missaoMD), "- 003 Leitura: feita, tasks\\"+avulsa+"\\entrega-1.md")
-
-	// sessão sem agente não tem missão: o c-status segue mostrando todas
-	deve(t, conectar(t, b.srv.URL, b.projeto, ""), "c-status", map[string]any{"frente": "F1"}, "sessão sem agente")
 }
 
 func TestPassoErros(t *testing.T) {

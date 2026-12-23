@@ -256,6 +256,7 @@ próximo `aguardar` ou na próxima `c-*`. Nome legível: `compasso-dev · M1 Lim
           A3\
             run.ps1          comando do ajudante (wt) ou comando.json (app)
             settings.json    hooks
+            acesso.json      o resumo da chave deste agente (6.1); a chave não fica em disco
             escolha.json     linha da tabela, skills, quem escolheu e o motivo da troca; só se houve linha ou skills (6.2)
             sessoes\<session_id>.jsonl, <session_id>\
           A5\ …              re-delegação da mesma task
@@ -281,6 +282,7 @@ usa o `tasks\` da raiz. O que fazer com esses arquivos está na decisão D5.
   compasso.db               novo: workspace, servidor, config (seção 2.1)
   eventos-2026-12.jsonl     novo: início, fim e recarga do servidor, reconciliação (resolve P9)
   serve.log                 novo lugar do stdout do serve (hoje ~\.nucleo\serve.log)
+  servidor-<porta>.chave    a chave do servidor (6.3); só o usuário do Windows abre, e muda a cada partida
   nucleo\nucleo.exe         stable (já existe; continua aqui)
   dev\                      novo: compasso.db, eventos e serve.log do canal dev
   — restos do harness antigo, intocados: orquestra\ (orq.ps1), bin\compasso.exe, compasso\, config\, skills\,
@@ -568,18 +570,24 @@ O `c-ask` grava a pergunta e volta na hora. A cada leitura da medida (5 s), o se
 ## 6. Ferramentas `c-*` e identidade
 
 ### 6.1 Como cada agente sabe quem é e a que missão pertence
-- O `.mcp.json` do projeto passa a ser `{"type":"http","url":"http://127.0.0.1:7777/mcp","headers":{"X-Nucleo-Projeto":"<proj>","X-Compasso-Agente":"${COMPASSO_AGENTE:-}"}}`. O Claude Code expande `${VAR:-padrão}` em `url` e `headers` (S4 confere no Windows).
+- O `.mcp.json` do projeto passa a ser `{"type":"http","url":"http://127.0.0.1:7777/mcp","headers":{"X-Nucleo-Projeto":"<proj>","X-Compasso-Agente":"${COMPASSO_AGENTE:-}","X-Compasso-WS":"${COMPASSO_WS:-}","X-Compasso-Chave":"${COMPASSO_CHAVE:-}"}}`. O Claude Code expande `${VAR:-padrão}` em `url` e `headers` (S4 confere no Windows).
 - Quem abre o agente põe `COMPASSO_AGENTE=<id>` (e `COMPASSO_URL`, `COMPASSO_WS`) no ambiente: o `run.ps1`/`abrir.ps1` ou o app. O `envLimpo` do app tira `COMPASSO*` herdado e põe de volta só o do agente.
 - O handler lê `req.Extra.Header`, que o go-sdk v1.9.0 entrega em `shared.go:729-731`. Com isso sabe o agente, a missão e o papel. O modelo não passa id nenhum.
 - O texto também diz: o `prompt.md` e o `promptWorker` trazem "Você é O2 · M1 Limpeza · compasso-dev", e toda resposta de `c-status`/`c-my-task` começa com esse cabeçalho.
-- **Sessão sem agente** (o dono abriu o `claude` à mão no projeto): só o `c-status`, só leitura. As outras ferramentas respondem "esta sessão não foi aberta pelo compasso: abra pelo `nucleo orquestrador` ou pelo app" (D2).
+- Os três primeiros headers dizem quem é, e não são segredo. A prova é a **chave do agente** (`nucleo\chave.go`): 32 bytes sorteados a cada abertura, que valem só para aquele agente e aquele projeto e acabam quando ele encerra. O servidor guarda só o resumo (SHA-256): em memória e no `acesso.json` da pasta do agente, com a marca da abertura, para reconhecê-lo depois de reiniciar.
+- **Por onde a chave chega ao processo:** no app, junto do comando, na resposta do `POST /api/orquestrador` ou no evento `abrir`, e daí para o ambiente (`COMPASSO_CHAVE`); o `comando.json` não a tem. No Windows Terminal, o `run.ps1` e o `abrir.ps1` ficam em disco, então ela vem na resposta do olá, que eles mandam com a chave do servidor. No `.mcp.json` e no `settings.json` só vai o nome da variável.
+- **Sem a chave certa** (o `claude` aberto à mão no projeto, números copiados, agente encerrado, outro projeto): o `/mcp` liga sem erro, porque um 401 faria o Claude Code pedir login a cada abertura. A lista vem sem ferramenta nenhuma, e qualquer chamada responde "Estas ferramentas são só dos agentes que este compasso abriu." É a mesma frase das instruções do MCP, e não manda fazer nada: quem a lê pode ser o agente de outro canal do compasso, que funciona.
+- **Agente aberto por uma versão sem chave** ("antigo"), vivo quando o servidor novo sobe: os hooks do `settings.json` dele não mandam a chave. Segue sem ela até encerrar, só para o registro dele. Quem foi aberto com chave nunca vira antigo: se o `acesso.json` ou o `settings.json` dele sumir ou for trocado, ninguém passa por ele, e o log diz para recomeçar a sessão.
+- **Olá repetido no terminal:** cada tentativa do script vai numerada (`vez`). Só recebe chave a que não ficou para trás, para a resposta atrasada de uma tentativa que o script já largou não trocar a que ele tem.
+- **`.mcp.json` só leitura** (lock do SVN): o compasso não tira o atributo; recusa dizendo o arquivo e o que fazer. Já certo, não é regravado.
+- **O que isto não segura:** um programa com o mesmo usuário do Windows pode ler o arquivo da chave do servidor ou a memória de outro processo, e os comandos que o agente roda veem o ambiente dele.
 - Um só `mcp.Server` em modo **stateless** (`StreamableHTTPOptions{Stateless: true}`, `streamable.go:148-163`). Sai o `servidores` por projeto e o `n.mu` que o protegia.
 
 ### 6.2 Ferramentas
 
 | ferramenta | quem | entrada | saída | grava |
 |---|---|---|---|---|
-| `c-status` | orquestrador (e sessão sem agente, só leitura) | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; perguntas abertas, com o tempo que falta, e as decididas pelo prazo que o dono ainda não viu; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
+| `c-status` | orquestrador e ajudante | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
 | `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) e, com linhas na tabela "Quem faz cada tarefa", o título, o que é e o que não é de cada uma | task `preparada` na missão do chamador |
 | `c-delegate` | orquestrador | `id, task`, `linha?` ou `cli, modelo, effort` (**sai** `orquestrador`), `skills?`, `porque?` (obrigatório para trocar o que a linha usa), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila. Na linha seguinte, o recibo: linha, skills, troca com o motivo e avisos; sem tabela nem skills, nada | passo 2; `A<n>\escolha.json` e o evento `escolha` |
 | `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo (com as skills a carregar, do `escolha.json`) + task.md | — |
@@ -598,9 +606,17 @@ O `c-ask` grava a pergunta e volta na hora. A cada leitura da medida (5 s), o se
 
 ### 6.3 API interna (127.0.0.1; recusa pedido com `Origin` e `Host` diferente de 127.0.0.1:<porta>)
 
+Todo pedido traz uma chave no `X-Compasso-Chave`. O dono de cada rota está em `donoDaRota` (`nucleo\chave.go`), e o servidor não
+sobe com rota fora dela. Chave que não é a do dono: 401.
+
+- **app:** a chave do servidor, para o app e a linha de comando. Fica em `~\.compasso\[dev\]servidor-<porta>.chave`, que só o usuário do Windows abre, e é trocada a cada partida. Quem chama a lê a cada pedido e, no 401, lê de novo e repete uma vez: o servidor que está subindo aceita a ligação antes de trocá-la.
+- **agente:** a chave do agente que está na URL, e só sobre ele mesmo.
+
+São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /interno/aguardar`. Todas as outras de `/api/` e `/interno/` são do **app**.
+
 | rota | quem chama | o quê |
 |---|---|---|
-| `POST /mcp` | Claude Code | MCP stateless |
+| `POST /mcp` | Claude Code, com a chave do agente | MCP stateless |
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}` |
 | `POST /api/orquestrador/escrevendo` | app (ainda não chama) | `{ws, agente}`: o dono está digitando para o orquestrador, e a contagem das perguntas da missão recomeça (5.5). Para mandar a cada poucos segundos enquanto há texto por enviar. 409 se o agente é ajudante |
 | `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou}`; motivo é `memoria`, `processador`, `medindo` ou `app`. Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
@@ -621,8 +637,8 @@ O `c-ask` grava a pergunta e volta na hora. A cada leitura da medida (5 s), o se
 | `POST /api/tabela/desfazer?ws=` | app | `{versao, id}`: volta à cópia do histórico, e a atual vai para ele; responde e recusa como o `POST /api/tabela` |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /api/missao/arquivar` | app, CLI | `{ws, missao: "M2" ou o nome, arquivar: true ou false}` → `{missao, estado}`; recusa com 409 e a frase do porquê. Publica o evento `missao`. A árvore continua trazendo todas as missões, e a arquivada tem `estado: "arquivada"` e o campo opcional `arquivada_em` |
-| `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |
-| `POST /interno/sessao?ws=&agente=` | hook http | SessionStart/SessionEnd |
+| `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}`; de agente do Windows Terminal, a resposta traz a chave dele (6.1) |
+| `POST /interno/sessao?ws=&agente=` | `nucleo hook` (SessionStart) e hook http (SessionEnd) | SessionStart/SessionEnd |
 | `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado. Responde 204, menos ao barrar a volta do limite (5.2) e ao recusar a permissão de um ajudante (6.4) |
 | `GET /interno/aguardar?ws=&agente=&ab=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso ou, no ajudante, pelo `c-continue` (5.3) |
 | `POST /interno/encerrar` | app ao fechar | passo 7 |

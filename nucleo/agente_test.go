@@ -74,7 +74,7 @@ func TestMorteSemEntrega(t *testing.T) {
 	if x := b.aviso(r.WS, r.Agente); !strings.Contains(x, "[orq:001] sem_entrega — A1 saiu (código 1) sem c-deliver") {
 		t.Fatal(x)
 	}
-	recusa(t, conectar(t, b.srv.URL, b.projeto, fmt.Sprint(a.ID)), "c-deliver", map[string]any{"estado": "done", "resumo": "x"}, "c-deliver recusado")
+	recusa(t, conectar(t, b.srv.URL, b.projeto, fmt.Sprint(a.ID)), "c-deliver", map[string]any{"estado": "done", "resumo": "x"}, errForaDoCompasso.Error())
 	recusa(t, orq, "c-result", map[string]any{"id": id}, "sem_entrega")
 
 	b.mu.Lock()
@@ -95,10 +95,8 @@ func TestMorteSemEntrega(t *testing.T) {
 	b.sessao(r.WS, r.Agente, "orq-1", "startup")
 	b.encerrar(r.WS, r.Agente)
 	deve(t, conectar(t, b.srv.URL, b.projeto, fmt.Sprint(a.ID)), "c-deliver", map[string]any{"estado": "done", "resumo": "Sozinho."}, "Entregue")
-	recusa(t, orq, "c-prepare-task", map[string]any{"pedido": "x"}, "O1 está encerrado")
-	if txt := deve(t, orq, "c-status", map[string]any{"concluidas": true}, id+" | done"); strings.Contains(txt, "Avisos do compasso") {
-		t.Fatal("o orquestrador encerrado gastou o aviso do próximo:", txt)
-	}
+	recusa(t, orq, "c-prepare-task", map[string]any{"pedido": "x"}, errForaDoCompasso.Error())
+	recusa(t, orq, "c-status", nil, errForaDoCompasso.Error()) // nem gasta o aviso do próximo
 	r2, _ := b.orq(pedidoOrq{})
 	if r2.Comando.Args[0] != "--resume" || r2.Comando.Args[1] != "orq-1" || !strings.HasPrefix(r2.Comando.Args[len(r2.Comando.Args)-1], "Voce e o O1") {
 		t.Fatalf("retomar com aviso pendente: %q", r2.Comando.Args)

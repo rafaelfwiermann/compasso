@@ -3,7 +3,7 @@
 // Instalado e sem --nucleo, e o atalho do dono: so chama o nucleo (atalho.ts).
 // Com --nucleo, se falta o Claude Code, a conta ou a pasta, a mesma janela mostra antes a tela "Vamos começar" (primeira.ts).
 // Uso: electron . [--pasta <dir>] [--autoteste]
-//      | --nucleo <exe> --porta <n> [--pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
+//      | --nucleo <exe> --porta <n> [--chave <arquivo>] [--pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
 import { execFile } from 'child_process';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, IpcMainEvent, Menu, shell } from 'electron';
 import * as fs from 'fs';
@@ -299,6 +299,7 @@ async function iniciar(): Promise<void> {
   if (nucleo) {
     servidor = new Servidor({
       porta,
+      chave: opcao('--chave'), // o caminho do arquivo, nunca a chave
       ptys,
       falhas,
       subir: () => chamar(nucleo, 'subir'),
