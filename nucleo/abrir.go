@@ -75,19 +75,27 @@ func ultimoProjeto() string {
 }
 
 // textoOrq: o prompt do orquestrador. A skill planejar não vai aqui: ele a carrega do plugin (gravarPlugin). fila = a fila
-// de ajudantes está ligada: das linhas marcadas, ficam as do caso.
-func textoOrq(exe string, fila bool) string {
-	fica, sai := "{{SEM_FILA}}", "{{COM_FILA}}"
-	if fila {
-		fica, sai = sai, fica
-	}
+// de ajudantes está ligada; memoria = o Modo dela para este agente, e projeto, o nome dele lá. Das linhas marcadas, ficam as
+// do caso.
+func textoOrq(exe string, fila bool, memoria, projeto string) string {
+	com := memoria == "nossa" || memoria == "do_dono"
+	marcas := map[string]bool{"{{COM_FILA}}": fila, "{{SEM_FILA}}": !fila,
+		"{{COM_MEMORIA}}": com, "{{SEM_MEMORIA}}": !com, "{{MEMORIA_NOSSA}}": memoria == "nossa"}
 	var md strings.Builder
+linhas:
 	for linha := range strings.Lines(orqMD) {
-		if !strings.HasPrefix(linha, sai) {
-			md.WriteString(strings.TrimPrefix(linha, fica))
+		for marca, fica := range marcas {
+			if resto, tem := strings.CutPrefix(linha, marca); tem {
+				if !fica {
+					continue linhas
+				}
+				linha = resto
+				break
+			}
 		}
+		md.WriteString(linha)
 	}
-	return strings.NewReplacer("{{NUCLEO}}", q(exe), "{{MCP}}", nomeServidor()).Replace(md.String())
+	return strings.NewReplacer("{{NUCLEO}}", q(exe), "{{MCP}}", nomeServidor(), "{{PROJETO_MEMORIA}}", projeto).Replace(md.String())
 }
 
 // ---- servidor ----

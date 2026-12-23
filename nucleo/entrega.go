@@ -43,12 +43,12 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 - Cuidado: não apague nem reescreva o que a task não pede; nada de git commit/push nem SVN de escrita; não mexa em .compasso\.
 - Mexeu em código: rode o build e os testes que existirem.
 - Só pare (estado blocked) se faltar dado ou decisão que só o dono tem; diga o que precisa.
-- No fim: c-deliver(estado done|blocked|failed, resumo do que foi feito, detalhes). O compasso avisa o orquestrador; não mande SendMessage.
+%s- No fim: c-deliver(estado done|blocked|failed, resumo do que foi feito, detalhes). O compasso avisa o orquestrador; não mande SendMessage.
 - Mudou arquivo? No c-deliver, preencha também arquivos, provas (cada coisa que rodou ou olhou, o que deu e se passou; a que falhou também entra) e nao_conferi (o que ficou sem conferir e por quê).
 - Reaberto depois de entregar: converse com o dono e só chame c-deliver de novo se o resultado mudar.
 - Não feche a janela: o orquestrador fecha.
 
-`, t.Codigo) + string(b), nil
+`, t.Codigo, c.e.linhaMemoria(c.a)) + string(b), nil
 }
 
 func (n *Nucleo) entregar(c chamador, a argsEntregar) (string, error) {

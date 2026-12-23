@@ -49,8 +49,11 @@ type Nucleo struct {
 	Ociosa      time.Duration // sem agente vivo por este tempo, o servidor sai
 	Tolerancia  time.Duration // ajudante parado sem entregar por este tempo: o orquestrador é avisado
 	Leitura     time.Duration // de quanto em quanto tempo mede o computador e confere a fila de ajudantes
+	// quanto a abertura de um agente espera a memória abrir (a primeira de todas levou até 4 s); depois disso ele abre sem ela
+	EsperaMemoria time.Duration
 
 	global   *RegistroGlobal
+	mem      *memoria // o ai-memory do compasso; o Iniciar o cria
 	servID   int64
 	vida     *Vida
 	ctx      context.Context // acaba no Soltar
@@ -89,7 +92,8 @@ func NovoNucleo() *Nucleo {
 	ctx, cancelar := context.WithCancel(context.Background())
 	return &Nucleo{Canal: "dev", Casa: casa, Porta: 7778, Exe: exe, Modo: "wt",
 		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute, Leitura: leituraCada,
-		ctx: ctx, cancelar: cancelar, Medir: lerWindows,
+		EsperaMemoria: 8 * time.Second,
+		ctx:           ctx, cancelar: cancelar, Medir: lerWindows,
 		Depois: func(d time.Duration, f func()) func() {
 			t := time.AfterFunc(d, f)
 			return func() { t.Stop() }
@@ -145,6 +149,9 @@ func (n *Nucleo) Iniciar(sair func()) error {
 	if err != nil {
 		return err
 	}
+	if n.mem == nil {
+		n.mem = n.novaMemoria()
+	}
 	n.global, n.vida = g, NovaVida(n.Ociosa, sair)
 	velhos, err := g.ServidoresAbertos()
 	if err != nil {
@@ -178,6 +185,7 @@ func (n *Nucleo) Iniciar(sair func()) error {
 		}
 	}
 	n.vida.Sair("") // ninguém readotado: o prazo já conta
+	n.acertarMemoria()
 	n.recarregou()
 	n.comecarMedida()
 	return nil
@@ -210,6 +218,9 @@ func (n *Nucleo) Parar(motivo string) {
 	select {
 	case <-pronto:
 	case <-time.After(5 * time.Second): // um terminal que não abre não segura a saída
+	}
+	if n.mem != nil {
+		n.mem.Parar(motivo == "recarga") // depois dos avisos de fim de sessão, que são trabalho de fundo
 	}
 	for _, e := range es {
 		_ = e.reg.Fechar()

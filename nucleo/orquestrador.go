@@ -123,16 +123,17 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err != nil {
 		return r, err
 	}
-	briefing, err := n.briefing(e, m, a, antes, retomar)
+	args, err := n.sessaoClaude(e, ab, retomar, pergunta == "")
+	if err != nil {
+		return r, err
+	}
+	liga, memoria := n.ligarMemoria(e, ab) // antes do briefing, que só fala da memória se ela estiver ligada
+	briefing, err := n.briefing(e, m, a, antes, retomar, memoria.Modo)
 	if err != nil {
 		return r, err
 	}
 	md := filepath.Join(ab.Dir, "prompt.md")
 	if err := os.WriteFile(md, []byte(briefing), 0o644); err != nil {
-		return r, err
-	}
-	args, err := n.sessaoClaude(e, ab, retomar, pergunta == "")
-	if err != nil {
 		return r, err
 	}
 	if retomar != "" { // sem isto o Claude Code reusa o prompt de sistema gravado e ignora o briefing novo
@@ -156,7 +157,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 		return r, err
 	}
 	return respostaOrq{WS: e.ID, Slug: e.Slug, Agente: a.ID, Codigo: a.Codigo(), Missao: m.Num, SessaoNome: a.SessaoNome, Nome: nome,
-		Dir: ab.Dir, Comando: comandoJSON(n.comando(e, a, exe, args))}, nil
+		Dir: ab.Dir, Comando: comandoJSON(liga.no(n.comando(e, a, exe, args)))}, nil
 }
 
 // perguntaInicial: numa conversa nova, sempre (a 1ª resposta arma o hook Stop, que recebe os avisos). Na retomada, só se
@@ -264,8 +265,9 @@ func (n *Nucleo) missaoPara(e *espaco, p pedidoOrq) (RegMissao, error) {
 	return m, os.MkdirAll(e.dirMissao(m), 0o755)
 }
 
-// briefing: o orquestrador.md mais onde a missão está agora. retomada: a sessão que continua ("" = conversa nova).
-func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente, retomada string) (string, error) {
+// briefing: o orquestrador.md mais onde a missão está agora. retomada: a sessão que continua ("" = conversa nova). memoria:
+// o Modo dela para este agente.
+func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente, retomada, memoria string) (string, error) {
 	ts, err := e.reg.Tasks(m.ID)
 	if err != nil {
 		return "", err
@@ -275,7 +277,7 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 		return "", err
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n# Onde você está\nVocê é %s da missão M%d (%s), projeto %s. MCP: `%s`.\n", textoOrq(n.Exe, n.config().FilaLigada), a.Codigo(), m.Num, m.Nome, e.Caminho, n.nomeMCP())
+	fmt.Fprintf(&b, "%s\n\n# Onde você está\nVocê é %s da missão M%d (%s), projeto %s. MCP: `%s`.\n", textoOrq(n.Exe, n.config().FilaLigada, memoria, e.Slug), a.Codigo(), m.Num, m.Nome, e.Caminho, n.nomeMCP())
 	b.WriteString("O servidor sabe quem você é e avisa sozinho quando um ajudante entrega ou morre: você não informa o seu nome, e ninguém manda SendMessage.\n" +
 		"O aviso pode aparecer como \"Stop hook blocking error\": não é erro.\n")
 	if retomada != "" {

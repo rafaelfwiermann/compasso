@@ -112,7 +112,8 @@ Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não 
 - **Fila de ajudantes:** desligada por padrão. Ligada, em Configurações, "Ajudantes", o ajudante novo espera quando o computador está apertado e abre sozinho quando há espaço (sem ninguém trabalhando, um sempre abre). Lá se ajusta quanto deixar livre na memória (10%) e no processador (40%) e depois de quanto tempo de espera avisar o orquestrador (15 min).
 - **Limite da conta:** quem o compasso abriu e parou pelo limite de 5 horas continua sozinho quando ele volta, com a janela aberta. Quem já entregou não volta. Se a espera for cancelada ou o Claude Code desistir dela, o orquestrador é avisado e o manda continuar depois da volta; o `c-status` mostra quem está parado e a hora da volta, quando conhecida. Desliga em Configurações, "Limite de uso"; vale na próxima abertura de cada agente. O seu `~\.claude` não muda.
 - **Mandar continuar:** peça ao orquestrador, e ele acorda o ajudante parado de onde ele estava (`c-continue`), no app ou no Windows Terminal, sem mexer no que você deixou escrito no terminal. Quem está trabalhando, esperando uma resposta sua, conversando com você ou parado por um Esc seu não é acordado. Vale para ajudante aberto a partir desta versão.
-- **Ainda não existe:** concluir missão (recusando se houver ajudante trabalhando) e aviso quando duas missões mexem no mesmo arquivo.
+- **Memória entre conversas:** ligada por padrão. O compasso guarda, só neste computador (`~\.compasso\memoria`), os seus pedidos ao orquestrador e as decisões de cada projeto, e os agentes consultam antes de perguntar de novo. Só o orquestrador grava. Um filtro tira senhas escritas nos formatos mais comuns, não todos. Quem já usa o ai-memory por conta própria continua só com o seu. Fora do ar, os agentes abrem sem ela. Por enquanto se desliga com `"memoria_ligada": false` no `config.json` da pasta `~\.compasso` (dev: `~\.compasso\dev`), antes de abrir o compasso; os agentes já abertos só mudam quando reabertos.
+- **Ainda não existe:** a tela da memória nas Configurações, concluir missão (recusando se houver ajudante trabalhando) e aviso quando duas missões mexem no mesmo arquivo.
 
 Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778] [-Fonte <pasta do go.mod>] [-Uma]`): ele vigia os `.go`, `.md` e `.sql`, recompila e troca o servidor dev sem derrubar as sessões.
 
@@ -120,7 +121,7 @@ Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778]
 
 - `nucleo\` (servidor e comandos; um arquivo por assunto, dito no alto de cada um), `app\` (janela), `docs\` (desenho e testes reais).
 - `<projeto>\.compasso\` — registro do projeto (`compasso.db`), eventos por mês, `clis.json` e `missoes\M<n>\`. O dev usa a subpasta `dev\`.
-- `~\.compasso\` — banco global, logs, o `nucleo.exe` stable em `nucleo\` e o canal dev em `dev\`.
+- `~\.compasso\` — banco global, logs, a memória entre conversas em `memoria\`, o `nucleo.exe` stable em `nucleo\` e o canal dev em `dev\`.
 - `skills-opcionais\` — skills para copiar em `~\.claude\skills`, com `orquestra\lib\harness-env.ps1` ao lado dos scripts (e trocando `{{SKILLS_DIR}}` no `SKILL.md`, onde houver). `jev` e `browser-jev` usam `HARNESS_HOME`, apontando para uma pasta que tenha `orquestra\lib\typesafe.ps1`.
 - `config\statusline.ps1` — statusline do Claude Code (PowerShell).
 - `orquestra\lib\` — apoio das skills.

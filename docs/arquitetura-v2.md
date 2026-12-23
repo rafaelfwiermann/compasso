@@ -437,6 +437,37 @@ opção. Medido no Claude Code 2.1.357.
 
 ---
 
+### 5.4 Memória entre conversas (`nucleo\memoria.go`, `nucleo\memoria_ligar.go` e `nucleo\memoria_dono.go`)
+
+O servidor abre um ai-memory só do compasso (`memoria\ai-memory.exe`, ao lado do `nucleo.exe`), com os dados em
+`~\.compasso\memoria` (dev: `~\.compasso\dev\memoria`), e o liga nos agentes que abre. Provado no Claude Code 2.1.357 com o
+ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
+
+- **Modo**, por projeto: `nossa`; `do_dono` (a pessoa já usa o ai-memory, e o compasso não acrescenta nada); `desligada`
+  (`memoria_ligada`, nas Configurações; o padrão é ligada); `parada`, com o motivo. `do_dono` vale mesmo com a opção desligada.
+- **Ligar um agente** é somar ao comando já pronto, e só no modo `nossa`. Nos outros ele sai igual, sem uma letra a mais.
+
+  | | orquestrador | ajudante |
+  |---|---|---|
+  | na frente dos argumentos | `--mcp-config <pasta do agente>\memoria-mcp.json --plugin-dir <dados>\plugins\<versão>\<papel>` | o mesmo |
+  | ambiente | `AI_MEMORY_HOME=<dados>\projetos\<slug>` | o mesmo |
+  | hooks no `settings.json` | `SessionStart`; `UserPromptSubmit` e `Stop` com `async` | nenhum |
+  | permissões | consulta e escrita liberadas | consulta liberada, escrita negada |
+  | skills | consulta e páginas duráveis | consulta |
+
+- **Prazo:** a abertura espera a memória por até 8 s (`EsperaMemoria`), o que só acontece enquanto ela ainda abre. Vencido, ou
+  em qualquer erro, o agente abre sem ela e o log leva `agente_sem_memoria`. Medido: aberta, soma uns 0,1 s no servidor e 0,1 s
+  no Claude; a primeira abertura de todas levou de 1,8 a 4 s; travada, 1 s; caída, nada.
+- **O nome do projeto é dito ao agente** (no `prompt.md` e no `c-my-task`): a ferramenta manda deduzi-lo pela pasta, e com outro
+  nome nasce um projeto paralelo, sem erro. A skill `planejar` não cita a memória: é um arquivo só para todos os projetos.
+- **Fim da conversa:** sem o aviso `session-end`, ela não vira página. Quem o manda é o servidor, no fim do processo do
+  orquestrador (`fim`, em `agente.go`) e no hook `SessionEnd`, que cobre o `/clear`. Repetido, não muda nada. Sai em segundo
+  plano; só ao fechar o app espera, até 2 s, junto com a cópia das transcrições.
+- **Vida:** abre com o servidor, para o projeto mais recente, ou com o primeiro agente. A recarga a solta e o servidor novo a
+  readota; no fim de verdade, ou ao desligar nas Configurações, é fechada. A que sobrou de um servidor que caiu é readotada.
+- **Limite:** o agente aberto antes de desligar, ou de ela cair, continua com os hooks. O pedido digitado fica em texto puro em
+  `<dados>\hook-spool` até ela voltar, e o `/clear` demora uns 4 s. Fechar e reabrir o agente resolve.
+
 ## 6. Ferramentas `c-*` e identidade
 
 ### 6.1 Como cada agente sabe quem é e a que missão pertence
@@ -477,6 +508,8 @@ opção. Medido no Claude Code 2.1.357.
 | `POST /api/ajudante/abrir-agora` | app | `{ws, agente}`: abre já quem está na fila, fora da ordem e sem medir. 409 se ele não está na fila ou se o app, onde ele abriria, não está conectado. Tirar da fila é o `POST /api/ajudante/fechar` |
 | `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela. `na_fila`: mudou a posição, o motivo ou a demora de quem espera, ou ele saiu para abrir. `limite`: mudou a parada pelo limite de uso (5.2) |
 | `GET /api/conversa?ws=&agente=` | app | a conversa do agente em itens, lida da transcrição (`nucleo\conversa.go`). Sem posição, os últimos; `&depois=<posição>` espera até 25 s por novidade; `&antes=<posição>` traz os antigos. A posição é a que veio na resposta, e a tela não a interpreta; a de sessão de outro agente é recusada (400). Saída de ferramenta nunca sai |
+| `GET /api/memoria?ws=` | app | `{modo, motivo, pasta}` da memória (5.4). Sem `ws`, só o que vale para todos os projetos. `pasta` é a dos dados, vazia em `do_dono`. Enquanto ela abre, o modo é `parada` e o motivo diz que está abrindo |
+| `POST /api/memoria/tentar?ws=` | app | abre de novo a que parou, ou troca a que não responde, espera até 8 s e responde como o `GET`. Funcionando, `do_dono` ou `desligada`: não faz nada |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |
 | `POST /interno/sessao?ws=&agente=` | hook http | SessionStart/SessionEnd |

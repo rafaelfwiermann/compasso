@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -49,6 +50,14 @@ func init() {
 		} else if !tem(pagina) {
 			os.Exit(1)
 		}
+	case "install-skills":
+		for _, s := range []string{"ai-memory-retrieval", "ai-memory-durable-pages", "ai-memory-handoff"} {
+			_ = os.MkdirAll(filepath.Join(args[2], s), 0o755)
+			_ = os.WriteFile(filepath.Join(args[2], s, "SKILL.md"), []byte(s), 0o644)
+		}
+	case "hook":
+		b, _ := io.ReadAll(os.Stdin)
+		anotar("avisos.txt", args[2]+" "+filepath.Base(os.Getenv("AI_MEMORY_HOME"))+" "+string(b))
 	case "serve":
 		for _, v := range os.Environ() {
 			if strings.HasPrefix(strings.ToUpper(v), "AI_MEMORY_") {

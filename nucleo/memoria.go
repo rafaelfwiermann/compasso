@@ -65,8 +65,11 @@ type memoria struct {
 	depois            func(time.Duration, func()) (parar func())
 	agora             func() time.Time
 	evento            func(map[string]any)
+	ctx               context.Context // acaba quando o servidor começa a sair
+	permitida         func() bool     // a configuração deixa, e o servidor não está saindo
 
-	vista atomic.Pointer[vistaMemoria]
+	vista   atomic.Pointer[vistaMemoria]
+	plugins sync.Mutex // dois agentes podem abrir ao mesmo tempo, e as pastas das skills são as mesmas (memoria_ligar.go)
 
 	trava    sync.Mutex // abrir, vigiar e parar, um por vez; pode demorar segundos. Protege os campos abaixo
 	ligada   bool
@@ -87,6 +90,7 @@ func (n *Nucleo) novaMemoria() *memoria {
 		casa:  n.Casa, pastaClaude: os.Getenv("CLAUDE_CONFIG_DIR"),
 		porta: 7780, depois: n.Depois, agora: time.Now, desarmar: func() {},
 		evento: func(ev map[string]any) { ev["ev"] = "memoria"; n.evento(n.Casa, ev) },
+		ctx:    n.ctx, permitida: func() bool { return n.ctx.Err() == nil && n.config().MemoriaLigada },
 	}
 	if n.Canal == "stable" {
 		m.porta = 7779
@@ -108,19 +112,48 @@ func (m *memoria) mostrar(modo, motivo string, abrindo bool) {
 
 // ---------- o que as outras peças chamam ----------
 
-// Ligar abre a memória se ainda não está ligada. Não abre nada quando a pessoa já usa o ai-memory neste projeto. Demora até
-// uns segundos (confere o exe, prepara a pasta): chame no trabalho de fundo.
+// Ligar abre a memória se ainda não está ligada. Não abre nada quando a pessoa já usa o ai-memory neste projeto ou a
+// desligou nas Configurações. Demora até uns segundos (confere o exe, prepara a pasta): chame no trabalho de fundo.
 func (m *memoria) Ligar(projeto string) situacaoMemoria {
 	if e, fora := m.doDono(projeto); fora {
 		return e
 	}
 	m.trava.Lock()
-	if !m.ligada {
+	if !m.ligada && m.permitida() { // com a trava: depois do Desligar ninguém a reabre
 		m.ligada, m.quedas = true, 0
 		m.abrir()
 	}
 	m.trava.Unlock()
 	return m.vista.Load().situacaoMemoria
+}
+
+// Retomar, ao subir o servidor: volta a cuidar da memória que o anterior deixou aberta, na recarga ou por ter caído.
+func (m *memoria) Retomar() {
+	m.trava.Lock()
+	defer m.trava.Unlock()
+	if _, viva := m.deixadaAberta(); viva && !m.ligada {
+		m.ligada, m.quedas = true, 0
+		m.abrir()
+	}
+}
+
+// Desligar fecha a memória se a configuração ainda manda: o dono pode ter ligado de novo antes de isto rodar.
+func (m *memoria) Desligar() {
+	m.trava.Lock()
+	defer m.trava.Unlock()
+	if m.ctx.Err() == nil && !m.permitida() { // saindo, quem decide é o Parar: a recarga não fecha
+		m.parar(false)
+	}
+}
+
+// esperar a abertura em curso terminar, bem ou mal, até o ctx acabar.
+func (m *memoria) esperar(ctx context.Context) {
+	if v := m.vista.Load(); v.assentou != nil {
+		select {
+		case <-v.assentou:
+		case <-ctx.Done():
+		}
+	}
 }
 
 // Estado para a tela e para decidir se liga um agente. "nossa" só sai com a memória respondendo agora: com ela muda, o
@@ -143,12 +176,7 @@ func (m *memoria) Preparar(ctx context.Context, projeto, slug string) (pasta str
 	if e = m.Ligar(projeto); e.Modo == "do_dono" {
 		return "", e
 	}
-	if v := m.vista.Load(); v.assentou != nil {
-		select {
-		case <-v.assentou:
-		case <-ctx.Done():
-		}
-	}
+	m.esperar(ctx)
 	if e = m.Estado(projeto); e.Modo != "nossa" {
 		return "", e
 	}
@@ -164,16 +192,22 @@ func (m *memoria) Preparar(ctx context.Context, projeto, slug string) (pasta str
 // impede a mistura de projetos: com ele vale a pasta de onde a ponte abriu. Sem ele, a sessão que não teve o início
 // capturado lê e escreve no último projeto usado por qualquer agente, mesmo com o projeto dela já criado.
 func (m *memoria) Ponte() []string {
-	return []string{m.exe, "--data-dir", m.dados, "mcp-bridge", "--no-session-id"}
+	return []string{m.exe, "--data-dir", m.dados, "mcp-bridge", "--no-session-id", "--profile", "core", "--server-url", m.url()}
 }
 
-// TentarDeNovo: o botão da tela. Só age com a memória ligada e fechada.
+// url vai em tudo o que o agente roda do programa: sem ela, uma AI_MEMORY_SERVER_URL herdada do computador levaria os
+// pedidos e o token a outro endereço.
+func (m *memoria) url() string { return fmt.Sprintf("http://127.0.0.1:%d", m.vista.Load().porta) }
+
+// TentarDeNovo: o botão da tela. Só age com a memória ligada e fechada, ou aberta sem responder.
 func (m *memoria) TentarDeNovo() {
 	m.trava.Lock()
 	defer m.trava.Unlock()
-	if !m.ligada || m.proc != nil {
+	if !m.ligada || m.proc != nil && (m.prontaEm.IsZero() || memoriaResponde(m.porta)) {
 		return
 	}
+	m.passo() // este fim não é queda
+	m.matar()
 	m.quedas = 0
 	m.abrir()
 }
@@ -182,6 +216,10 @@ func (m *memoria) TentarDeNovo() {
 func (m *memoria) Parar(recarga bool) {
 	m.trava.Lock()
 	defer m.trava.Unlock()
+	m.parar(recarga)
+}
+
+func (m *memoria) parar(recarga bool) {
 	m.passo()
 	if recarga && m.proc != nil {
 		m.proc.Fechar()
@@ -236,7 +274,7 @@ func (m *memoria) abrir() {
 		}
 	}
 	m.evento(map[string]any{"acao": acao, "pid": m.proc.PID(), "porta": m.porta, "versao": m.versao.Versao})
-	m.abriuEm = m.agora()
+	m.abriuEm, m.prontaEm = m.agora(), time.Time{}
 	m.naVez(0, m.olhar)
 }
 
@@ -317,11 +355,17 @@ type memoriaAberta struct {
 
 func (m *memoria) arqAberta() string { return filepath.Join(m.dados, "servidor.json") }
 
+// deixadaAberta: a memória do servidor.json, se o processo ainda é ele.
+func (m *memoria) deixadaAberta() (a memoriaAberta, viva bool) {
+	// inicioProc é 0 para o que já terminou: com alguém segurando o handle, o procAdotar ainda aceitaria o morto
+	viva = lerJSON(m.arqAberta(), &a) == nil && a.Inicio != 0 && inicioProc(a.PID) == a.Inicio
+	return a, viva
+}
+
 // readotar: true se a memória já estava aberta. Uma de outra versão é fechada, para abrir a certa.
 func (m *memoria) readotar() bool {
-	var a memoriaAberta
-	// inicioProc é 0 para o que já terminou: com alguém segurando o handle, o procAdotar ainda aceitaria o morto
-	if lerJSON(m.arqAberta(), &a) != nil || a.Inicio == 0 || inicioProc(a.PID) != a.Inicio || m.adotar(a.PID, a.Inicio) != nil {
+	a, viva := m.deixadaAberta()
+	if !viva || m.adotar(a.PID, a.Inicio) != nil {
 		return false
 	}
 	if a.Versao != m.versao.Versao {
@@ -447,7 +491,7 @@ func (m *memoria) gravarConfig() error {
 	arq := filepath.Join(m.dados, "config.toml")
 	auth, err := lerAuth(arq)
 	if err == nil && auth == "" { // primeira vez, ou um init que não terminou
-		ctx, cancelar := context.WithTimeout(context.Background(), memoriaSobeEm)
+		ctx, cancelar := context.WithTimeout(m.ctx, memoriaSobeEm)
 		defer cancelar()
 		if err := os.MkdirAll(m.dados, 0o755); err != nil {
 			return fmt.Errorf("não consegui criar a pasta da memória: %w", err)
