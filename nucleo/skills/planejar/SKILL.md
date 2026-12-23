@@ -18,7 +18,7 @@ Assuntos que não dependem um do outro são frentes separadas, cada uma no seu r
 ## 2. Entenda antes de perguntar
 - Junte tudo o que o dono já disse sobre o assunto, inclusive em mensagens anteriores. A mais nova corrige a mais velha.
 - Procure decisões já tomadas: `c-status(frente: "F3")`, o `missao.md` e onde mais o seu prompt manda consultar. Decisão tomada não volta como pergunta.
-- Olhe só o código que o pedido toca. A confirmação de "Chegou pedido", no seu prompt, vale para cada parte: a que já existe sai do plano, e você conta ao dono.
+- Olhe só o código que o pedido toca. A conferência da "Triagem", no seu prompt, vale para cada parte: a que já existe sai do plano, e você conta ao dono.
 - Precisa de estudo? Delegue uma pesquisa só de leitura. Ela pode sair antes da aprovação.
 
 Escreva para si, em duas linhas: o que o dono vai conseguir fazer no fim e por que ele quer isso. Se não consegue escrever, essa é a primeira pergunta.
