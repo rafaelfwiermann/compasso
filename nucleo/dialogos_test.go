@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -225,8 +226,9 @@ func (c *cenaDialogo) interromper(ks ...chamada) {
 	c.sinal("Interrupt", map[string]any{"source": "user", "reason": "permission_denied"})
 }
 
-// Cada caso roda duas vezes: com o servidor de pé, e com ele reiniciando depois do passo "abrir". Reiniciado, ele começa
-// sem saber ("incerto") e, em dia com a transcrição, tem de chegar a uma situação que não deixe escrever num diálogo.
+// Cada caso roda três vezes: com o servidor de pé; com ele reiniciando depois do passo "abrir", e aí nada muda; e reiniciando
+// sem o arquivo dos diálogos (guardados.go), quando ele só tem a transcrição e precisa chegar a uma situação que não deixe
+// escrever num diálogo. Mal sobe, ele está sempre "incerto".
 func TestDialogosAbertos(t *testing.T) {
 	nomeP, umaP := perguntar("Qual cor?")
 	_, duasP := perguntar("Qual cor?", "Qual fundo?")
@@ -239,12 +241,13 @@ func TestDialogosAbertos(t *testing.T) {
 
 	type passo struct {
 		fazer         func(c *cenaDialogo, ks []chamada)
-		quero, depois string // depois = com o servidor reiniciado, se for diferente
+		quero, depois string // depois = reiniciado sem o arquivo, se for diferente
 	}
 	for nome, caso := range map[string]struct {
 		abrir  func(c *cenaDialogo) []chamada
 		aberto string
-		volta  string // a situação depois de reiniciar, em dia com a transcrição
+		volta  string // a situação depois de reiniciar sem o arquivo, em dia com a transcrição
+		com    string // e com ele, se não for a mesma de antes
 		passos []passo
 	}{
 		"1a pergunta": {
@@ -298,7 +301,7 @@ func TestDialogosAbertos(t *testing.T) {
 		},
 		"ferramenta de outro bloco acaba": {
 			abrir:  func(c *cenaDialogo) []chamada { ks := c.pedir("", ler("livre"), perg); c.abrir(ks[1]); return ks },
-			aberto: "Qual cor?|", volta: "|incerto",
+			aberto: "Qual cor?|", volta: "|incerto", com: "Qual cor?|incerto",
 			passos: []passo{{func(c *cenaDialogo, ks []chamada) { c.acabar(ks[0]); c.olhar(1) }, "Qual cor?|", ""}},
 		},
 		"plano": {
@@ -359,26 +362,36 @@ func TestDialogosAbertos(t *testing.T) {
 			passos: []passo{{func(c *cenaDialogo, _ []chamada) { c.sinal("Stop", map[string]any{"background_tasks": []any{}}) }, "|", ""}},
 		},
 	} {
-		for _, reinicia := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/reinicia=%t", nome, reinicia), func(t *testing.T) {
+		for _, modo := range []string{"de pé", "reinicia", "reinicia sem o arquivo"} {
+			t.Run(nome+"/"+modo, func(t *testing.T) {
 				t.Parallel()
 				c := novaCenaDialogo(t)
 				ks := caso.abrir(c)
 				c.estado(caso.aberto)
 				c.olhar(3) // e ficar olhando a transcrição não o esquece
 				c.estado(caso.aberto)
-				if reinicia {
+				if modo != "de pé" {
+					if modo == "reinicia sem o arquivo" {
+						c.parar()
+						if err := os.Remove(filepath.Join(c.r.Dir, "dialogos.json")); err != nil {
+							t.Fatal(err)
+						}
+					}
 					c.reiniciar()
 					if s := c.situacao(c.r.Agente); !strings.HasSuffix(s, "|incerto") {
 						t.Fatalf("mal subiu e já acha que sabe: %q", s)
 					}
 					c.olhar(6)
-					c.estado(caso.volta)
+					if modo == "reinicia" {
+						c.estado(cmp.Or(caso.com, caso.aberto))
+					} else {
+						c.estado(caso.volta)
+					}
 				}
 				for i, p := range caso.passos {
 					p.fazer(c, ks)
 					quero := p.quero
-					if reinicia && p.depois != "" {
+					if modo == "reinicia sem o arquivo" && p.depois != "" {
 						quero = p.depois
 					}
 					if deu := c.situacao(c.r.Agente); deu != quero {
@@ -404,6 +417,107 @@ func TestDialogoRespondidoComOServidorFora(t *testing.T) {
 	c.estado("|incerto")
 	c.olhar(5)
 	c.estado("|")
+}
+
+// A permissão guardada não ressuscita: aprovada, recusada ou interrompida com o servidor fora, a transcrição a fecha.
+func TestPermissaoRespondidaComOServidorFora(t *testing.T) {
+	for nome, responder := range map[string]func(c *cenaDialogo, k chamada){
+		"aprovada, e o comando roda": func(c *cenaDialogo, k chamada) {
+			c.gravar(c.arq, "call-started", map[string]any{"toolUseId": k.id, "name": k.nome, "input": k.in})
+		},
+		"recusada": func(c *cenaDialogo, k chamada) { c.resultado(k, true) },
+		"o turno acabou": func(c *cenaDialogo, k chamada) {
+			c.resultado(k, false)
+			c.gravar(c.arq, "assistant", map[string]any{"message": map[string]any{"id": "msg_f", "content": []any{map[string]any{"type": "text", "text": "fim"}}}})
+		},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			c := novaCenaDialogo(t)
+			ks := c.pedir("", chamada{nome: "Bash", in: map[string]any{"command": "dir"}})
+			c.abrir(ks...)
+			c.parar()
+			responder(c, ks[0])
+			c.reiniciar()
+			c.estado("|incerto")
+			c.olhar(6)
+			c.estado("|")
+			if _, err := os.Stat(filepath.Join(c.r.Dir, "dialogos.json")); !os.IsNotExist(err) {
+				t.Fatalf("o arquivo sobrou: %v", err)
+			}
+			c.reiniciar()
+			c.olhar(6)
+			c.estado("|")
+		})
+	}
+}
+
+// Arquivo dos diálogos estragado: vale a transcrição, na dúvida "incerto", e o log diz.
+func TestDialogosGuardadosEstragados(t *testing.T) {
+	c := novaCenaDialogo(t)
+	c.abrir(c.pedir("", chamada{nome: "Bash", in: map[string]any{"command": "dir"}})...)
+	c.parar()
+	if err := os.WriteFile(filepath.Join(c.r.Dir, "dialogos.json"), []byte(`{"marca`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c.reiniciar()
+	c.olhar(6)
+	c.estado("|incerto")
+	logs, _ := filepath.Glob(filepath.Join(c.projeto, ".compasso", "eventos*.jsonl"))
+	if len(logs) != 1 || strings.Count(conteudo(t, logs[0]), `"acao":"dialogos"`) != 1 {
+		t.Fatalf("log: %q", logs)
+	}
+}
+
+// Desde quando o orquestrador está parado: vazio enquanto abre ou trabalha, e igual depois de o servidor reiniciar.
+func TestParadoDesde(t *testing.T) {
+	c := &cenaDialogo{}
+	c.ligar(t, t.TempDir(), t.TempDir())
+	c.r, _ = c.orq(pedidoOrq{Terminal: "wt"})
+	c.arq = filepath.Join(c.bancada.n.Casa, "s-1.jsonl")
+	c.lerHooks()
+	parado := func(quero bool) string {
+		t.Helper()
+		e, err := c.bancada.n.espaco(c.projeto)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := c.bancada.n.arvore(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := v.Missoes[0].Agentes[0].ParadoDesde
+		if (s != "") != quero {
+			t.Fatalf("parado_desde %q, quero parado=%t", s, quero)
+		}
+		return s
+	}
+	parado(false)
+	evento := c.app()
+	c.sinal("SessionStart", map[string]any{"source": "startup"})
+	evento("espera")
+	parado(true)
+	c.reiniciar()
+	c.olhar(6)
+	parado(true) // nenhuma mensagem ainda: não há transcrição
+
+	evento = c.app()
+	c.dizer("faça")
+	evento("espera") // a tela fica sabendo
+	parado(false)
+	c.reiniciar()
+	parado(false)
+	c.olhar(6)
+	parado(false)
+	evento = c.app()
+	c.sinal("Stop", nil)
+	evento("espera")
+	parado(true)
+	c.gravar(c.arq, "assistant", map[string]any{"message": map[string]any{"id": "msg_f", "content": []any{map[string]any{"type": "text", "text": "fim"}}}})
+	c.reiniciar()
+	parado(true)
+	c.dizer("mais")
+	c.sinal("Interrupt", nil)
+	parado(true)
 }
 
 // O que abriu com o servidor fora aparece, mesmo que a transcrição só o mostre depois de ele subir.
@@ -468,11 +582,12 @@ func TestPermissaoAprovada(t *testing.T) {
 			if reinicia {
 				c.reiniciar()
 				c.olhar(6)
-				aberto, livre = "|incerto", "|incerto" // o segundo ainda não rodou, e não se sabe se está na tela
+				aberto, livre = aberto+"incerto", "|incerto" // o segundo ainda não rodou, e não se sabe se está na tela
 			}
 			c.olhar(1)
 			c.estado(aberto)
 			comecou(ks[1], ks[1].in)
+			aberto = strings.TrimSuffix(aberto, "incerto") // só sobra o primeiro
 			c.olhar(1)
 			c.estado(aberto)
 			comecou(ks[0], map[string]any{"description": "d", "command": "ping"})

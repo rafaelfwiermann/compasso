@@ -128,6 +128,17 @@ test('travou só pede atenção com precisa: reaberto conversando é trabalho, d
   assert.equal(t.visual(agente('O1', { precisa: true })), 'precisa'); // diálogo na tela, ainda 'trabalhando'
 });
 
+test('orquestrador parado: só sem nada mais importante a dizer', () => {
+  const parado = { parado: true };
+  assert.equal(t.visual(agente('O1', parado)), 'parado');
+  assert.equal(t.visual(agente('O1', { ...parado, precisa: true })), 'precisa');
+  assert.equal(
+    t.visual(agente('O1', { ...parado, limite: { situacao: 'esperando', volta: '', sozinho: true } })),
+    'limite',
+  );
+  assert.equal(t.visual(agente('O1')), 'trabalhando'); // o servidor antigo não manda
+});
+
 test('próximo que precisa do dono: o seguinte ao ativo, em outra missão, e de volta ao começo', () => {
   const missoes = [
     missao('M1', agente('O1'), agente('A1', pergunta()), agente('A2', pergunta())),

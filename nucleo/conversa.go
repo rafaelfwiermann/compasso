@@ -609,11 +609,15 @@ type turnoConversa struct {
 	recebida recebidaConversa
 	desde    time.Time // o começo do turno; zero = de antes de o servidor subir
 	acabou   time.Time // Stop com texto que ainda não se achou na transcrição; zero = nada a conferir
+	parou    time.Time // o fim do último turno ou, sem nenhum, a abertura; zero = não se sabe
 }
 
 func (t *turnoConversa) sinal(h sinalHook, em time.Time) {
 	if h.Subagente != "" {
 		return
+	}
+	if t.ocupado || t.parou.IsZero() {
+		t.parou = em // só vale com ocupado falso
 	}
 	switch h.Evento {
 	case "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse":

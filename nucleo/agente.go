@@ -99,6 +99,7 @@ type aberturaAgente struct {
 	conf     conferencia
 	par      parada
 	conversa turnoConversa
+	guarda   sync.Mutex // um por vez grava os diálogos (guardados.go); antes da trava
 	lim      limiteAgente
 	chamada  *pedidoContinuar // o c-continue que ele ainda não atendeu
 }

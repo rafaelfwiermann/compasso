@@ -102,7 +102,7 @@ function escrito(t: string): string | undefined {
 
 export interface Momento {
   agora: number;
-  /** O servidor diz que há pergunta aberta. O estado demora a dizer que ela fechou. */
+  /** Há pergunta aberta, pelo servidor, ou um aviso de abertura na tela. O estado demora a dizer que ela fechou. */
   perguntando: boolean;
   /** No modo vim, letra é comando e apagar só anda: o que se digitou não diz o que há na caixa. */
   vim: boolean;
