@@ -1,7 +1,7 @@
 package main
 
 // Agente esperando o dono: os diálogos abertos na tela dele, vistos pelos hooks (POST /interno/espera). O que os hooks não
-// contam vem da transcrição (conferir.go).
+// contam vem da transcrição (conferir.go); o que contaram sobrevive ao reinício do servidor (guardados.go).
 
 import (
 	"cmp"
@@ -185,7 +185,8 @@ func (ds dialogosAbertos) doPrincipal() bool {
 
 // pendencia: o que a árvore diz de um agente. desde "" = nenhum diálogo aberto. trava diz por que não se deve escrever no
 // terminal dele mesmo assim: "abrindo" (o Claude ainda não está pronto) ou "incerto" (não há como saber se há diálogo).
-type pendencia struct{ pergunta, desde, trava string }
+// parado: desde quando não há turno em curso; "" = trabalhando, ou não se sabe.
+type pendencia struct{ pergunta, desde, trava, parado string }
 
 // pendencia: com a trava do Nucleo na mão.
 func (v *aberturaAgente) pendencia() (p pendencia) {
@@ -202,6 +203,9 @@ func (v *aberturaAgente) pendencia() (p pendencia) {
 		p.trava = "abrindo"
 	case !v.pronto || incerto: // sem marca não há hooks (outra CLI)
 		p.trava = "incerto"
+	}
+	if v.pronto && !v.conversa.ocupado && !v.conversa.parou.IsZero() {
+		p.parado = v.conversa.parou.Format(time.RFC3339)
 	}
 	return p
 }
@@ -232,9 +236,9 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) {
 		n.trava.Unlock()
 		return
 	}
+	antes, aberto, limite, tinha := v.pendencia(), v.dialogos.doPrincipal(), v.lim, slices.Clone(v.dialogos)
 	v.conversa.sinal(h, d.desde)
 	v.comecou(h)
-	antes, aberto, limite := v.pendencia(), v.dialogos.doPrincipal(), v.lim
 	v.pronto = true // nenhum hook sai antes de o dono passar pelos avisos de abertura
 	v.dialogos = v.dialogos.sinal(h, d)
 	if a.Papel == "ajudante" {
@@ -242,8 +246,11 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) {
 	}
 	n.sinalLimite(e, a.ID, v, h, continua, d.desde)
 	n.vigiar(e, a.ID, v)
-	mudou, limiteNovo := v.pendencia() != antes, v.lim
+	mudou, limiteNovo, guardar := v.pendencia() != antes, v.lim, !slices.Equal(tinha, v.dialogos)
 	n.trava.Unlock()
+	if guardar {
+		n.guardarDialogos(e, a, v)
+	}
 	n.mudouLimite(e, a, v, limite, limiteNovo)
 	if mudou {
 		n.publicar(Evento{Tipo: "espera", WS: e.ID, Agente: a.ID})

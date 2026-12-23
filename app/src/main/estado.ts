@@ -30,6 +30,8 @@ export interface Arvore {
       aberto_em?: string;
       /** abrindo: o Claude ainda não está pronto; incerto: o servidor não sabe se há pergunta aberta. */
       trava?: 'abrindo' | 'incerto';
+      /** Só no orquestrador vivo sem turno em curso. */
+      parado_desde?: string;
       /** Só em quem espera para abrir (nucleo/arvore.go). */
       fila?: { posicao: number; motivo: string; desde: string; demorou?: boolean };
       /** Só em quem saiu da fila sem abrir (nucleo/arvore.go). */
@@ -101,7 +103,8 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
           if (t === 'blocked') return 'travou';
           if (t === 'failed' || t === 'sem_entrega') return 'falhou';
         }
-        return DO_AGENTE[x.estado];
+        // o processo está de pé, mas o Claude ainda carrega ou mostra um aviso de abertura
+        return x.estado === 'vivo' && x.trava === 'abrindo' ? 'abrindo' : DO_AGENTE[x.estado];
       };
       const doDono = (x: Arvore['missoes'][number]['agentes'][number]) => {
         const s = situacao(x);
@@ -118,7 +121,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
         const travado = s === 'travou' && !respondida && !dispensado;
         let desde: string | undefined;
         if (x.esperando) desde = x.esperando_desde;
-        else if (s === 'trabalhando') desde = x.aberto_em || x.criado_em;
+        else if (s === 'trabalhando') desde = x.parado_desde || x.aberto_em || x.criado_em;
         else if (s === 'encerrado') desde = x.fim_em;
         else if (s !== 'abrindo') desde = e?.entregue_em || x.fim_em; // sem_entrega ou processo que falhou: o fim
         const fila = x.estado === 'abrindo' ? x.fila : undefined;
@@ -135,6 +138,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
             limite: { situacao: limite.situacao, volta: limite.volta ?? '', sozinho: !!limite.sozinho },
           }),
           situacao: s,
+          ...(s === 'trabalhando' && x.parado_desde && { parado: true }),
           precisa: !!x.esperando || travado || preso,
           pergunta: cortar((x.esperando ? x.pergunta : travado ? e?.resumo : doLimite) ?? '', MAX_PERGUNTA),
           desde: desde ?? '',

@@ -153,15 +153,15 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 - Erro diz o que houve e o que fazer. Vazio diz o que vai aparecer ali. Espera usa gerúndio: "Procurando…".
 - Valor interno não chega à tela: "Sonnet, esforço alto", não "sonnet high"; "orquestrador novo", não "085-orquestrador-novo".
 
-| O que é                    | Nome na tela                                                                                                                               | Não use                               |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
-| situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, trabalhando, abrindo, na fila, esperando o limite, entregou, não abriu, encerrado | travou, esperando você, saiu, fechado |
-| missão                     | aberta, fechada                                                                                                                            | encerrada                             |
-| o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                                                                | painel (só no código)                 |
-| avulso sem IA              | Terminal de comandos                                                                                                                       | PowerShell como nome                  |
-| trabalho de um ajudante    | task                                                                                                                                       | tarefa                                |
-| IA neste computador        | instalada, não instalada                                                                                                                   | ligada                                |
-| opção que já vem escolhida | Padrão                                                                                                                                     | padrão, automático                    |
+| O que é                    | Nome na tela                                                                                                                                       | Não use                               |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, trabalhando, abrindo, na fila, esperando o limite, parado, entregou, não abriu, encerrado | travou, esperando você, saiu, fechado |
+| missão                     | aberta, fechada                                                                                                                                    | encerrada                             |
+| o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                                                                        | painel (só no código)                 |
+| avulso sem IA              | Terminal de comandos                                                                                                                               | PowerShell como nome                  |
+| trabalho de um ajudante    | task                                                                                                                                               | tarefa                                |
+| IA neste computador        | instalada, não instalada                                                                                                                           | ligada                                |
+| opção que já vem escolhida | Padrão                                                                                                                                             | padrão, automático                    |
 
 **Ainda não:** quase todas as palavras da última coluna aparecem em algum lugar do app.
 
