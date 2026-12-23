@@ -211,6 +211,11 @@ export interface AgenteTela {
   fila?: FilaTela;
   /** Só em quem está parado pelo limite da conta. O servidor antigo não manda. */
   limite?: LimiteTela;
+  /**
+   * Só em quem saiu da fila sem abrir (situacao 'encerrado'): dono, orquestrador, app ou parou. O servidor antigo não
+   * manda, e ele aparece como 'falhou'.
+   */
+  naoAbriu?: string;
 }
 export interface LimiteTela {
   situacao: string; // esperando, falta-enter, parou ou cancelada

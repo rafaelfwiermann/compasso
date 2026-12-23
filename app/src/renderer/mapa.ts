@@ -415,6 +415,7 @@ const Mapa = {
           ['Tarefa', a.task ?? 'sem task'],
           ['Situação', PALAVRA[v]],
           ...(v === 'fila' ? [['Espera', lugarFila(a)] as [string, string]] : []),
+          ...(v === 'nao-abriu' ? [['Motivo', motivoSaida(a)] as [string, string]] : []),
           ...(a.limite
             ? [['Limite', textoVolta(a.limite.volta) || 'não se sabe quando volta'] as [string, string]]
             : [['Desde', a.desde ? tempoDe(a.desde, true) : 'não se sabe'] as [string, string | HTMLElement]]),
@@ -429,7 +430,10 @@ const Mapa = {
         ...(anteriores.length
           ? [h('h3', null, 'Orquestradores anteriores'), rotulo(anteriores.map(x => x.codigo).join(', '))]
           : []),
-        acao(v === 'fila' ? 'Ver a espera' : acoes.vivo(a.id) ? 'Ir para o painel' : 'Reabrir a conversa'),
+        // quem nunca abriu não tem painel nem conversa
+        ...(v === 'nao-abriu'
+          ? []
+          : [acao(v === 'fila' ? 'Ver a espera' : acoes.vivo(a.id) ? 'Ir para o painel' : 'Reabrir a conversa')]),
       ];
     }
 

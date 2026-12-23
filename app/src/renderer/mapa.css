@@ -156,17 +156,17 @@
   background-color: var(--aviso-borda);
 }
 
-.mapa-encerrado {
+:is(.mapa-encerrado, .mapa-nao-abriu) {
   border-style: dashed;
 }
 
 /* não está de pé: chapado, sem a base de tecla */
-.mapa-encerrado:not(:hover, :active, [aria-current]) {
+:is(.mapa-encerrado, .mapa-nao-abriu):not(:hover, :active, [aria-current]) {
   background: var(--fundo);
   box-shadow: none;
 }
 
-.mapa-encerrado .nome {
+:is(.mapa-encerrado, .mapa-nao-abriu) .nome {
   color: var(--texto-suave);
 }
 
