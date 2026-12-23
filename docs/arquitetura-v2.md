@@ -167,6 +167,16 @@ CREATE TABLE mensagem (                       -- os avisos que o servidor manda;
 CREATE INDEX msg_pendente ON mensagem(missao_id) WHERE entregue_em IS NULL;
 ```
 
+Esse é o `esquema.sql`, a versão 1. O banco de hoje está na versão 3; cada mudança é um arquivo novo, e o publicado não se edita:
+
+| versão | arquivo | o que traz |
+|---|---|---|
+| 2 | `esquema-2.sql` | frentes, etapas, perguntas e a prova das entregas |
+| 3 | `esquema-3.sql` | `agente.fila_em`: a hora em que o ajudante entrou na fila. **Na fila** = `estado = 'abrindo'` com `fila_em` preenchido |
+
+Antes de migrar, o servidor guarda `compasso-v<versão>-<data>.db` ao lado do banco (ficam as 3 últimas). Um servidor
+anterior recusa o banco migrado: para voltar a ele, é preciso voltar também essa cópia.
+
 **Nome legível.** É montado na hora, nunca guardado: `workspace.nome · M<num> missao.nome · O<num> · A<num>`, por
 exemplo `compasso-dev · M1 Limpeza · O1 · A3`. Renomear muda só a coluna `nome`. `num`, `codigo`, `sessao_nome` e as
 pastas usam só códigos fixos, e por isso nenhum vínculo quebra. O `sessao_nome` de cada agente é único na máquina
@@ -180,6 +190,9 @@ pastas usam só códigos fixos, e por isso nenhum vínculo quebra. O `sessao_nom
 | missão | `ativa` → `concluida` → `arquivada` | **reservado**, sem implementação |
 | agente | (novo) → `abrindo` | `POST /api/orquestrador` (lançador/app; desde 2026-12-22, só se a missão não tem orquestrador) ou `c-delegate` |
 | agente | `encerrado`/`falhou` → `abrindo` | **2026-12-22:** reabrir, na mesma linha (mesmo id, código e pasta). No registro já existe (`Reabrir`, `AbrirOrquestrador`); as rotas do servidor são **planejadas** |
+| agente | (novo) → na fila | **2026-12-22, ainda não ligado:** `DelegarNaFila`; a task já fica `delegada`, sem processo e sem prazo do olá |
+| agente | na fila → `abrindo` | **ainda não ligado:** `AbrirDaFila`; `fila_em` some e `criado_em` vira a hora da abertura |
+| agente | na fila → `falhou` | **ainda não ligado:** `TirarDaFila` (`c-close`, `app` ou `sumiu`); a task vai para `sem_entrega`, com aviso |
 | agente | `abrindo` → `vivo` | olá com o PID; o servidor abre o handle e confere a hora de criação |
 | agente | `abrindo` → `falhou` | prazo de 60 s sem olá (`prazo`); wt ou pty que falhou ao iniciar; c-close antes do olá |
 | agente | `falhou` → `vivo` | olá atrasado, se a task não tem outro ajudante vivo (gera mensagem `abriu_atrasado`) |

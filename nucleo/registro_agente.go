@@ -13,12 +13,12 @@ import (
 
 const regColAgente = "SELECT id, missao_id, papel, num, nome, COALESCE(pai_id,0), COALESCE(task_id,0), sessao_nome, terminal, " +
 	"COALESCE(cli,''), COALESCE(modelo,''), COALESCE(effort,''), estado, COALESCE(pid,0), COALESCE(inicio_proc,0), codigo_saida, " +
-	"COALESCE(motivo_fim,''), COALESCE(fechar_em,''), COALESCE(inbox,''), criado_em, COALESCE(vivo_em,''), COALESCE(fim_em,'') FROM agente "
+	"COALESCE(motivo_fim,''), COALESCE(fechar_em,''), COALESCE(inbox,''), criado_em, COALESCE(vivo_em,''), COALESCE(fim_em,''), COALESCE(fila_em,'') FROM agente "
 
 func regCamposAgente(a *RegAgente) []any {
 	return []any{&a.ID, &a.MissaoID, &a.Papel, &a.Num, &a.Nome, &a.PaiID, &a.TaskID, &a.SessaoNome, &a.Terminal,
 		&a.CLI, &a.Modelo, &a.Effort, &a.Estado, &a.PID, &a.InicioProc, &a.CodigoSaida,
-		&a.MotivoFim, &a.FecharEm, &a.Inbox, &a.CriadoEm, &a.VivoEm, &a.FimEm}
+		&a.MotivoFim, &a.FecharEm, &a.Inbox, &a.CriadoEm, &a.VivoEm, &a.FimEm, &a.FilaEm}
 }
 
 func regAgente(q regQ, id int64) (RegAgente, error) {
@@ -92,7 +92,11 @@ func (r *Registro) CriarOrquestrador(missaoID int64, n RegNovoAgente) (a RegAgen
 }
 
 // Delegar cria um ajudante novo "abrindo" para a task e a põe em "delegada". Sem limite de ajudantes.
-func (r *Registro) Delegar(taskID, paiID int64, n RegNovoAgente) (a RegAgente, err error) {
+func (r *Registro) Delegar(taskID, paiID int64, n RegNovoAgente) (RegAgente, error) {
+	return r.delegar(taskID, paiID, n, false)
+}
+
+func (r *Registro) delegar(taskID, paiID int64, n RegNovoAgente, naFila bool) (a RegAgente, err error) {
 	err = regTx(r.db, func(tx *sql.Tx) error {
 		t, err := regUma(tx, regCamposTask, regColTask+"WHERE id = ?", taskID)
 		if err != nil {
@@ -111,7 +115,14 @@ func (r *Registro) Delegar(taskID, paiID int64, n RegNovoAgente) (a RegAgente, e
 		if t.Estado == "delegada" {
 			return fmt.Errorf("%s já está delegada: %w", t.Codigo, ErrRegTransicao)
 		}
-		return regEstadoTask(tx, taskID, "delegada", "")
+		if err := regEstadoTask(tx, taskID, "delegada", ""); err != nil || !naFila {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE agente SET fila_em = criado_em WHERE id = ?", a.ID); err != nil {
+			return err
+		}
+		a, err = regAgente(tx, a.ID)
+		return err
 	})
 	if err != nil {
 		a = RegAgente{}
@@ -146,7 +157,7 @@ func regReabrir(tx *sql.Tx, id int64, terminal string) (RegAgente, error) {
 	case !errors.Is(err, sql.ErrNoRows):
 		return a, err
 	}
-	if _, err := tx.Exec("UPDATE agente SET estado = 'abrindo', terminal = ?, pid = NULL, inicio_proc = NULL, codigo_saida = NULL, motivo_fim = NULL, fechar_em = NULL, vivo_em = NULL, fim_em = NULL WHERE id = ?",
+	if _, err := tx.Exec("UPDATE agente SET estado = 'abrindo', terminal = ?, pid = NULL, inicio_proc = NULL, codigo_saida = NULL, motivo_fim = NULL, fechar_em = NULL, vivo_em = NULL, fim_em = NULL, fila_em = NULL WHERE id = ?",
 		terminal, id); err != nil {
 		return a, err
 	}
