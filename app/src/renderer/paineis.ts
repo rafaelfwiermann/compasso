@@ -1,6 +1,6 @@
 // Painéis em grade de até 4 colunas, o orquestrador no alto à esquerda, do mesmo tamanho dos outros; ou um só,
 // ampliado. Quantos ficam à vista sai do tamanho da área e da letra. Cada missão tem o próprio arranjo; só a que está à
-// vista aparece. Script comum (sem import), depois de agentes.js.
+// vista aparece. Script comum (sem import), depois de agentes.js e pecas.js.
 
 interface Arranjo {
   ids: string[]; // por ordem de chegada
@@ -415,7 +415,7 @@ const Paineis = {
           e.stopPropagation();
           ampliar(id);
         });
-        q.fechar.innerHTML = svg('falhou', 12);
+        q.fechar.innerHTML = svg('fechar', 12);
         q.fechar.setAttribute('type', 'button');
         q.fechar.addEventListener('click', e => {
           e.stopPropagation(); // não torna ativo
@@ -429,6 +429,8 @@ const Paineis = {
         if (/^v\d+$/.test(id)) {
           // avulso: a árvore não o conhece, o cabeçalho fica pronto aqui
           el.dataset.papel = 'avulso';
+          const ia = iaDoTitulo(titulo);
+          if (ia) q.nome.before(Pecas.icone(ia, 14)); // o nome dela já está no título
           q.fechar.title = `Fechar ${titulo}`;
           q.fechar.setAttribute('aria-label', q.fechar.title);
           situar(q, 'trabalhando', '');
@@ -461,8 +463,9 @@ const Paineis = {
         q.fechar.title = `Fechar ${a.codigo}`;
         q.fechar.setAttribute('aria-label', q.fechar.title);
         q.nome.textContent = a.task ? nomeAgente(a) : nomeMissao || a.papel;
-        q.cabeca.title = [a.task ?? a.papel, a.modelo, a.effort].filter(Boolean).join(', ');
-        q.modelo.textContent = a.modelo;
+        q.cabeca.title = [a.task ?? a.papel, MARCAS[IA_DO_AGENTE].nome, a.modelo, a.effort].filter(Boolean).join(', ');
+        // o nome da IA está no title do cabeçalho, que o leitor de tela lê
+        q.modelo.replaceChildren(...(a.modelo ? [Pecas.icone(IA_DO_AGENTE, 14), a.modelo] : []));
         porTempo(q.tempo, a.desde);
         // "trabalhando" não se escreve: é o normal, e o ponto já diz
         situar(q, v, v === 'trabalhando' ? '' : PALAVRA[v]);

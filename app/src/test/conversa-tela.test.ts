@@ -158,7 +158,7 @@ const documento = {
   },
 };
 const copiados: string[] = [];
-const scripts = ['agentes', 'pecas', 'marcacao', 'conversa-caixa', 'conversa-linhas', 'conversa'];
+const scripts = ['agentes', 'marcas', 'pecas', 'marcacao', 'conversa-caixa', 'conversa-linhas', 'conversa'];
 const fonte = scripts.map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
 const app = runInThisContext(
   `(function (window, document, navigator, ResizeObserver) {${fonte}\nreturn { Conversa, CaixaDaConversa, LinhasDaConversa }; })`,

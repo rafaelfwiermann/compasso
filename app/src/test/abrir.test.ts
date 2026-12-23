@@ -40,6 +40,12 @@ test('menu com 0, 1 e 3 IAs: só as instaladas', () => {
   assert.deepEqual(textos(montar(TRES).itens), [...INICIO, 'Claude', 'Codex', 'Antigravity', ...FIM]);
 });
 
+test('cada IA do menu leva a marca dela', () => {
+  const { itens } = montar(TRES);
+  const icones = ['Claude', 'Codex', 'Antigravity', 'Terminal de comandos'].map(t => achar(itens, t).icone);
+  assert.deepEqual(icones, ['claude', 'codex', 'antigravity', 'terminal']);
+});
+
 test('cada caminho do menu gera o pedido dele', () => {
   const { itens, feito } = montar(TRES);
   const modelos = filhos(achar(itens, 'Claude'));

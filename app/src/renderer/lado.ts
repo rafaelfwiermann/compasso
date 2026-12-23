@@ -25,7 +25,7 @@ interface AcoesLado {
   terminal(id: string): void;
   mapa(missao: string): void;
   abrirTerminal(): void;
-  avisar(mensagem: string, ms?: number): void;
+  avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
@@ -177,7 +177,7 @@ const Lado = (() => {
     const copiar = (texto: string) =>
       navigator.clipboard.writeText(texto).then(
         () => acoes.avisar(`${texto} copiado`, 1500),
-        () => acoes.avisar(`Não consegui copiar. O código da missão é ${texto}.`),
+        () => acoes.avisar(`Não consegui copiar. O código da missão é ${texto}.`, 8000, 'erro'),
       );
 
     function informar(m: MissaoTela) {
@@ -216,12 +216,12 @@ const Lado = (() => {
         if (!novo) campo.focus();
         if (!novo) return false;
         if (novo === m.nome) return;
-        if (!ponte.renomearMissao) return acoes.avisar(REABRIR);
+        if (!ponte.renomearMissao) return acoes.avisar(REABRIR, 8000, 'erro');
         clearTimeout(renomeando?.prazo);
         // lado principal antigo não conhece a mensagem: nada responde
         const prazo = setTimeout(() => {
           renomeando = undefined;
-          acoes.avisar(REABRIR);
+          acoes.avisar(REABRIR, 8000, 'erro');
         }, RENOMEAR_MS);
         renomeando = { missao: m.codigo, nome: novo, prazo };
         ponte.renomearMissao(m.codigo, novo);

@@ -1,17 +1,7 @@
-// Liga lateral, paineis e tema aos terminais: um xterm.js por sessao ConPTY. Script comum (sem import): xterm e addons
-// vem por <script> UMD; Lateral, Paineis, Avisos, Configuracoes e a aparência, dos scripts carregados antes deste.
-declare const Terminal: typeof import('@xterm/xterm').Terminal;
-declare const FitAddon: typeof import('@xterm/addon-fit');
-declare const Unicode11Addon: typeof import('@xterm/addon-unicode11');
+// Liga lateral, paineis e tema aos terminais (terminal.js, um por sessao ConPTY). Script comum (sem import): Lateral,
+// Paineis, Avisos, Configuracoes e a aparência vem dos scripts carregados antes deste.
 declare const ponte: import('../comum/ipc').Ponte;
 
-interface Aba {
-  term: import('@xterm/xterm').Terminal;
-  emenda: ReturnType<typeof criarEmenda>;
-  saiu: number | null;
-  tamanho: ResizeObserver;
-  ajustar: () => void;
-}
 const abas = new Map<string, Aba>();
 let ativa: Aba | undefined;
 let ativoId = '';
@@ -36,6 +26,7 @@ const telaInicio = document.getElementById('inicio')!;
 const telaMapa = document.getElementById('mapa')!;
 const botaoMapa = document.getElementById('ver-mapa')!;
 let inicioSozinho = false; // o Início abriu por falta do que mostrar: o primeiro terminal toma o lugar dele
+const pedirFechar = (id: string) => fechar.pedir(id); // o × do painel e o da lateral
 const paineis = Paineis.criar(
   document.getElementById('paineis')!,
   (id, pedido) => {
@@ -54,6 +45,19 @@ const paineis = Paineis.criar(
   document.getElementById('fora')!,
   pedirFechar,
 );
+const fechar = Fechar.criar({
+  ponte,
+  abas,
+  paineis,
+  estado: () => ultimo,
+  ehAvulso,
+  avulsoDe,
+  vivo,
+  avisar,
+  largar: aba => {
+    if (ativa === aba) ativa = undefined;
+  },
+});
 const lateral = Lateral.criar(
   document.getElementById('lateral')!,
   vivo,
@@ -128,9 +132,8 @@ const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => 
 
 // Os botões da janela e o fundo dela são do main: recebem as cores da paleta.
 function pintarJanela() {
-  const css = window.getComputedStyle(document.documentElement);
-  const cor = (nome: string) => css.getPropertyValue(nome).trim();
-  ponte.coresJanela(cor('--fundo'), cor('--texto-suave'));
+  const cor = (nome: string) => window.getComputedStyle(document.documentElement).getPropertyValue(nome).trim();
+  ponte.coresJanela(cor('--moldura'), cor('--texto-suave')); // --moldura: a barra segue num tom só por trás deles
 }
 pintarJanela();
 function aplicarAparencia() {
@@ -263,7 +266,7 @@ let avulsoPedido = false; // o próximo que chegar é o que o dono pediu: vai at
 function pedirAvulso(p: import('../comum/ipc').PedidoAvulso) {
   config.ocultar();
   // lado principal antigo: ou o preload não tem o método, ou tem e ninguém ouve (o estado vem sem versão)
-  if (!ponte.abrirAvulso || (ultimo && !ultimo.versao)) return avisar(REABRIR);
+  if (!ponte.abrirAvulso || (ultimo && !ultimo.versao)) return avisar(REABRIR, 8000, 'erro');
   avulsoPedido = true;
   ponte.abrirAvulso(p);
 }
@@ -295,8 +298,9 @@ function ver(codigo: string) {
 }
 
 let apagarAviso: ReturnType<typeof setTimeout>;
-function avisar(mensagem: string, ms = 8000) {
+function avisar(mensagem: string, ms = 8000, tom: 'erro' | '' = '') {
   const el = document.getElementById('aviso')!;
+  el.dataset.tom = tom; // 'erro': o que o dono pediu não aconteceu
   el.textContent = mensagem;
   clearTimeout(apagarAviso);
   apagarAviso = setTimeout(() => (el.textContent = ''), ms);
@@ -325,80 +329,21 @@ function escolher(codigo: string, id: string | null) {
   else if (acao === 'reabrir') pedidos.pedir(id!, () => ponte.reabrir(id!));
 }
 
-// O × de um ajudante. Um pedido por vez para cada um: solta com o erro, com o painel saindo ou pelo prazo.
-const fechando = new Map<string, ReturnType<typeof setTimeout>>();
-const confirmacao = document.getElementById('fechar-ajudante') as HTMLDialogElement;
-let aConfirmar = '';
-function soltarFechamento(id: string) {
-  clearTimeout(fechando.get(id));
-  fechando.delete(id);
-}
-function mandarFechar(id: string) {
-  if (fechando.has(id)) return;
-  // lado principal antigo não conhece a mensagem: nada responde
-  fechando.set(
-    id,
-    setTimeout(() => {
-      fechando.delete(id);
-      avisar(REABRIR);
-    }, 8000),
-  );
-  ponte.fechar(id);
-}
-function confirmarFechar(id: string, nome: string, depois: string) {
-  aConfirmar = id;
-  confirmacao.querySelector('h2')!.textContent = `Fechar ${nome}?`;
-  document.getElementById('fechar-texto')!.textContent = `Ele para onde está. ${depois}`;
-  confirmacao.returnValue = ''; // Esc mantém o da vez anterior
-  confirmacao.showModal();
-}
-const fecharAvulso = (id: string) => ponte.fecharAvulso?.(id);
-/** O × do painel e o da lateral. */
-function pedirFechar(id: string) {
-  if (ehAvulso(id)) {
-    const v = avulsoDe(id);
-    if (v?.vivo) return confirmarFechar(id, v.titulo, 'Um terminal avulso não dá para reabrir.');
-    return v && fecharAvulso(id);
-  }
-  const a = ultimo?.missoes.flatMap(m => m.agentes).find(x => x.id === id);
-  if (!a || fechando.has(id)) return;
-  if (fechaSemPerguntar(a, vivo(id))) return mandarFechar(id);
-  confirmarFechar(id, a.codigo, 'A conversa pode ser reaberta pela lateral.');
-}
-confirmacao.onclose = () => {
-  if (confirmacao.returnValue !== 'fechar') return;
-  if (ehAvulso(aConfirmar)) fecharAvulso(aConfirmar);
-  else if (abas.has(aConfirmar)) mandarFechar(aConfirmar);
-};
-
 ponte.aoErro(mensagem => {
-  [...fechando.keys()].forEach(soltarFechamento);
+  fechar.soltarTodos();
   pedidos.soltarTudo(); // o erro não diz de qual pedido é
   querVer = '';
   avulsoPedido = false;
   inicio.soltar();
-  avisar(mensagem);
+  avisar(mensagem, 8000, 'erro');
 });
 
-// Ajudante fechado por c-close: painel e terminal somem de vez. Repetir, ou chegar antes da aba, não faz nada.
-function remover(id: string) {
-  const aba = abas.get(id);
-  if (!aba) return;
-  abas.delete(id);
-  soltarFechamento(id);
-  if (confirmacao.open && aConfirmar === id) confirmacao.close();
-  if (ativa === aba) ativa = undefined;
-  ponte.soltar(id);
-  aba.tamanho.disconnect();
-  aba.term.dispose();
-  paineis.remover(id);
-}
 function aplicarEstado() {
   // avulso fechado sai do estado: o painel sai junto
-  if (ultimo) for (const id of [...abas.keys()]) if (ehAvulso(id) && !avulsoDe(id)) remover(id);
+  if (ultimo) for (const id of [...abas.keys()]) if (ehAvulso(id) && !avulsoDe(id)) fechar.remover(id);
   for (const m of ultimo?.missoes ?? [])
     for (const a of m.agentes) {
-      if (a.fechado) remover(a.id);
+      if (a.fechado) fechar.remover(a.id);
       else paineis.agente(comPergunta(m, a), m.codigo, m.nome);
     }
 }
@@ -434,83 +379,9 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   const conhecida = ultimo?.missoes.find(m => m.agentes.some(a => a.id === ID));
   const missao = conhecida?.codigo ?? `M${numero}`;
   const pedida = [pedidos.aba(ID), pedidos.aba(missao)].includes(true);
-  remover(ID); // reaberto: o terminal antigo sai antes do novo entrar
+  fechar.remover(ID); // reaberto: o terminal antigo sai antes do novo entrar
   const el = paineis.adicionar(ID, titulo, missao);
-  const term = new Terminal({
-    ...TERMINAL_BASE,
-    fontSize: aparencia.letra,
-    theme: TEMAS[aparencia.paleta],
-    allowProposedApi: true,
-    scrollback: 5000,
-    cursorBlink: false,
-  });
-  const fit = new FitAddon.FitAddon();
-  term.loadAddon(fit);
-  term.loadAddon(new Unicode11Addon.Unicode11Addon());
-  term.unicode.activeVersion = '11';
-  term.open(el);
-  ligarCopia(term, el, () => avisar('copiado', 1500));
-  const emenda = criarEmenda(term);
-  const tamanho = new ResizeObserver(() => ajustar());
-  const aba: Aba = { term, emenda, saiu: null, tamanho, ajustar: () => responder() };
-  abas.set(ID, aba);
-
-  // Ctrl+V: o xterm.js mandaria ^V cru ao PTY; devolvendo false o navegador faz o colar nativo (evento paste, com
-  // bracketed paste). Clipboard so com imagem: manda Alt+V, a tecla do Claude Code no Windows para ler a imagem.
-  // Ctrl+Tab (com Shift volta) troca de painel, como no Windows Terminal.
-  term.attachCustomKeyEventHandler(e => {
-    if (e.ctrlKey && e.key === 'Tab') {
-      e.preventDefault();
-      if (e.type === 'keydown') paineis.proximo(e.shiftKey ? -1 : 1);
-      return false;
-    }
-    return !(e.ctrlKey && !e.altKey && !e.shiftKey && (e.code === 'KeyV' || e.key === 'v'));
-  });
-  el.addEventListener(
-    'paste',
-    e => {
-      const dt = e.clipboardData;
-      if (dt && !dt.getData('text/plain') && [...dt.items].some(i => i.type.startsWith('image/'))) {
-        e.preventDefault();
-        e.stopPropagation();
-        ponte.escrever(ID, '\x1bv');
-      }
-    },
-    true,
-  );
-  term.onData(d => ponte.escrever(ID, d));
-  term.onBinary(d => ponte.escrever(ID, d));
-  ponte.aoDados(ID, d => {
-    if (!respondeu) responder();
-    void emenda.escrever(d);
-  });
-  ponte.aoSair(ID, c => {
-    aba.saiu = c;
-    void emenda.escrever(`\r\n[processo saiu: ${c}]\r\n`);
-    paineis.saiu(ID);
-    sincronizar(); // na lateral, quem já entregou passa para os encerrados
-  });
-
-  // Painel sem layout mede 0x0: so ajusta quando visivel, senao o PTY encolheria para 1 coluna.
-  let respondeu = false; // antes disso, na recarga, os painéis ainda estão chegando e a largura é outra a cada um
-  let mandado = ''; // o último tamanho pedido ao processo: a reposição muda o terminal sem passar por aqui
-  const ajustar = () => {
-    if (!el.offsetParent || emenda.repondo()) return; // a reposição ajusta no fim
-    const cabe = fit.proposeDimensions();
-    if (!cabe || isNaN(cabe.cols) || isNaN(cabe.rows)) return;
-    const { cols, rows } = emenda.tamanho();
-    const mudou = cabe.cols !== cols || cabe.rows !== rows;
-    if (mudou) emenda.redimensionar(cabe.cols, cabe.rows);
-    const quer = `${cabe.cols}x${cabe.rows}`;
-    if (!respondeu || (!mudou && quer === mandado)) return;
-    mandado = quer;
-    ponte.redimensionar(ID, cabe.cols, cabe.rows);
-  };
-  const responder = () => {
-    respondeu = true;
-    ajustar();
-  };
-  tamanho.observe(el);
+  const abrir = Terminais.criar(ID, el, { ponte, abas, paineis, avisar, sincronizar });
   aplicarEstado();
   // o que o dono pediu para reabrir ganha o foco, se ele ainda está naquela missão; fora da vista nada muda
   if (voltar.delete(ID)) {
@@ -525,14 +396,10 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   }
   conferirPedidos();
   sincronizar();
-  // fora da tela abre em 80x24 (o padrao do xterm) e o ResizeObserver ajusta quando aparecer
-  requestAnimationFrame(() => {
-    if (abas.get(ID) !== aba) return; // removido ou trocado antes do primeiro quadro
+  abrir(ajustar => {
     // atrás da conversa, abre no tamanho que terá na grade: mudar a largura depois repetiria linhas no Claude Code
     if (missao === paineis.aVista() && !vista.comTerminais() && !salvo.frente) vista.medirSemConversa(ajustar);
     else ajustar();
-    mandado = `${term.cols}x${term.rows}`;
-    ponte.abrir(ID, term.cols, term.rows);
   });
 });
 
@@ -570,31 +437,4 @@ document.addEventListener(
 
 setInterval(pintarTempos, 10000);
 
-// Ganchos do autoteste (lidos pelo main via executeJavaScript), sempre sobre o painel ativo.
-Object.assign(window, {
-  __app: {
-    dump(n = 200) {
-      const b = ativa?.term.buffer.active,
-        out: string[] = [];
-      if (b) for (let i = Math.max(0, b.length - n); i < b.length; i++) out.push(b.getLine(i)!.translateToString(true));
-      return out.join('\n');
-    },
-    info: () => ({ cols: ativa?.term.cols ?? 0, rows: ativa?.term.rows ?? 0, saiu: ativa?.saiu ?? null }),
-    cores() {
-      // celulas com cor de frente RGB (truecolor) e de paleta no buffer
-      const b = ativa!.term.buffer.active,
-        k = { rgb: 0, paleta: 0 };
-      for (let i = 0; i < b.length; i++) {
-        const l = b.getLine(i)!;
-        for (let j = 0; j < l.length; j++) {
-          const x = l.getCell(j)!;
-          if (x.isFgRGB()) k.rgb++;
-          else if (x.isFgPalette()) k.paleta++;
-        }
-      }
-      return k;
-    },
-    focar: () => ativa?.term.focus(),
-    colar: (s: string) => ativa?.term.paste(s),
-  },
-});
+Terminais.ganchos(() => ativa);

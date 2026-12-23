@@ -86,6 +86,19 @@ func TestParadoAvisa(t *testing.T) {
 			c.disparar("UserPromptSubmit", map[string]any{"prompt": "ver o build"})
 			c.disparar("Stop", fundo())
 		}},
+		"recusado, trabalhou mais e parou": {"terminou o turno e ficou parado", func(c cenaParado) {
+			c.disparar("PermissionRequest", perguntaDe("Posso?"))
+			c.disparar("PostToolBatch", nil)
+			c.disparar("PostToolUse", map[string]any{"tool_name": "Bash"})
+			c.disparar("PostToolBatch", nil)
+			c.disparar("Stop", fundo())
+		}},
+		"aprovado, e depois parou": {"terminou o turno e ficou parado", func(c cenaParado) {
+			c.disparar("PermissionRequest", perguntaDe("Posso?"))
+			c.disparar("PostToolUse", perguntaDe("Posso?"))
+			c.disparar("PostToolBatch", nil)
+			c.disparar("Stop", fundo())
+		}},
 		"subagente interno depois do stop": {"terminou o turno e ficou parado", func(c cenaParado) {
 			c.disparar("Stop", fundo())
 			c.disparar("SubagentStop", map[string]any{"agent_id": "interno"})
@@ -147,8 +160,13 @@ func TestParadoNaoAvisa(t *testing.T) {
 		},
 		"abriu dialogo depois de parar": func(c cenaParado) { stop(c); c.disparar("PermissionRequest", perguntaDe("Posso?")) },
 		"recusou o dialogo com texto":   func(c cenaParado) { c.disparar("PermissionRequest", perguntaDe("Posso?")); stop(c) },
-		"o dono interrompeu":            func(c cenaParado) { c.disparar("Interrupt", nil); stop(c) },
-		"o dono interrompeu no prazo":   func(c cenaParado) { stop(c); c.disparar("Interrupt", nil) },
+		"recusou, na ordem de verdade": func(c cenaParado) {
+			c.disparar("PermissionRequest", perguntaDe("Posso?"))
+			c.disparar("PostToolBatch", nil)
+			stop(c)
+		},
+		"o dono interrompeu":          func(c cenaParado) { c.disparar("Interrupt", nil); stop(c) },
+		"o dono interrompeu no prazo": func(c cenaParado) { stop(c); c.disparar("Interrupt", nil) },
 		"o dono conversa": func(c cenaParado) {
 			c.disparar("UserPromptSubmit", map[string]any{"prompt": "espere, mude isso"})
 			stop(c)

@@ -1,7 +1,7 @@
 package main
 
 // A conversa de um agente em itens prontos para a tela (GET /api/conversa), lida da transcrição da sessão. Só este
-// arquivo conhece o formato dos registros: ele é interno do Claude Code e muda entre versões.
+// arquivo e o conferir.go conhecem o formato dos registros: ele é interno do Claude Code e muda entre versões.
 
 import (
 	"bufio"
@@ -68,9 +68,14 @@ type registroConversa struct {
 	IsMeta, IsSidechain, IsCompactSummary             bool
 	IsAPIErrorMessage                                 bool `json:"isApiErrorMessage"`
 	Origin                                            struct{ Kind string }
-	Message                                           struct{ Content json.RawMessage }
-	Content                                           json.RawMessage // queue-operation e system
-	Attachment                                        struct {
+	Message                                           struct {
+		ID      string
+		Content json.RawMessage
+	}
+	ToolUseID  string          // call-started
+	Input      json.RawMessage // call-started
+	Content    json.RawMessage // queue-operation e system
+	Attachment struct {
 		Type, CommandMode string
 		IsMeta            bool
 		Origin            struct{ Kind string }
@@ -600,8 +605,9 @@ func (l *leitorConversa) adiante(k int, em int64) (itens []itemConversa, _ int, 
 // turnoConversa fica na abertura do agente, com a trava na mão. Só em memória.
 type turnoConversa struct {
 	ocupado  bool
+	ouvido   bool // um hook já disse; antes disso, depois de o servidor subir, vale a transcrição
 	recebida recebidaConversa
-	desde    time.Time // o começo do turno
+	desde    time.Time // o começo do turno; zero = de antes de o servidor subir
 	acabou   time.Time // Stop com texto que ainda não se achou na transcrição; zero = nada a conferir
 }
 
@@ -614,6 +620,7 @@ func (t *turnoConversa) sinal(h sinalHook, em time.Time) {
 		if !t.ocupado {
 			t.ocupado, t.desde, t.acabou = true, em, time.Time{}
 		}
+		t.ouvido = true
 		if h.Evento == "UserPromptSubmit" && !automatico(h.Prompt) { // o aviso automático apagaria a confirmação do dono
 			t.recebida.N++
 			t.recebida.Inicio = h.Prompt
@@ -623,12 +630,12 @@ func (t *turnoConversa) sinal(h sinalHook, em time.Time) {
 		}
 	case "Stop":
 		// sem o começo do turno (o servidor reiniciou) não dá para saber qual resposta procurar
-		if s := string(h.Final); t.ocupado && s != "" && s != "null" && s != `""` {
+		if s := string(h.Final); t.ocupado && !t.desde.IsZero() && s != "" && s != "null" && s != `""` {
 			t.acabou = em
 		}
-		t.ocupado = false
+		t.ocupado, t.ouvido = false, true
 	case "StopFailure", "Interrupt", "SessionEnd": // o SessionStart não: o /compact automático o manda no meio do turno
-		t.ocupado = false
+		t.ocupado, t.ouvido = false, true
 	}
 }
 

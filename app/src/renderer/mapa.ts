@@ -3,7 +3,7 @@
 
 interface AvulsoMapa {
   id: string;
-  tipo: string;
+  tipo: AvulsoTela['tipo'];
   titulo: string;
   missao: string; // '' = sem missão
   vivo: boolean;
@@ -192,7 +192,7 @@ const Mapa = {
       Pecas.botaoIcone('menosZoom', 'Diminuir o zoom', () => aproximar(1 / 1.25, ...meio())),
       porcento,
       Pecas.botaoIcone('maisZoom', 'Aumentar o zoom', () => aproximar(1.25, ...meio())),
-      Pecas.botaoIcone('ampliar', 'Ajustar à tela', () => ajustar(ZOOM_MIN)),
+      Pecas.botaoIcone('ajustar', 'Ajustar à tela', () => ajustar(ZOOM_MIN)),
     );
     const detalhe = h('aside', { class: 'mapa-detalhe', 'aria-label': 'Detalhes' });
     raiz.classList.add('mapa', 'p-tela');
@@ -309,8 +309,8 @@ const Mapa = {
         return {
           classe: `mapa-avulso mapa-${avulso.vivo ? 'normal' : 'encerrado'}`,
           linhas: [
-            [texto(avulso.titulo, 'nome')],
-            [texto('avulso'), texto(avulso.tipo), texto(avulso.vivo ? 'aberto' : PALAVRA.encerrado)],
+            [Pecas.icone(avulso.tipo, 14), texto(avulso.titulo, 'nome')],
+            [texto('avulso'), texto(avulso.vivo ? 'aberto' : PALAVRA.encerrado)],
           ],
         };
       const a = g.orquestrador?.id === id ? g.orquestrador : g.ajudantes.find(x => x.id === id)!;
@@ -360,11 +360,7 @@ const Mapa = {
       if (avulso)
         return [
           ...cabeca('Terminal avulso', avulso.titulo),
-          tabela(
-            ['Tipo', avulso.tipo],
-            ['Situação', avulso.vivo ? 'aberto' : PALAVRA.encerrado],
-            ['Missão', nomeGrupo(g)],
-          ),
+          tabela(['Situação', avulso.vivo ? 'aberto' : PALAVRA.encerrado], ['Missão', nomeGrupo(g)]),
           ...(avulso.vivo ? [acao('Ir para o painel')] : []),
         ];
 
@@ -415,6 +411,7 @@ const Mapa = {
           ['Tarefa', a.task ?? 'sem task'],
           ['Situação', PALAVRA[v]],
           ['Desde', a.desde ? tempoDe(a.desde, true) : 'não se sabe'],
+          ['IA', h('span', { class: 'marca-nome' }, marcaComNome(IA_DO_AGENTE))],
           ['Modelo', [a.modelo, a.effort].filter(Boolean).join(' ') || 'não informado'],
           ['Missão', nomeGrupo(g)],
         ),
@@ -465,10 +462,12 @@ const Mapa = {
         );
         b.style.left = `${p.x}px`;
         b.style.top = `${p.y}px`;
-        b.title = linhas[0]
-          .map(x => x.textContent)
-          .join(' ')
-          .trim();
+        // o nome do avulso nunca é cortado, e repetido o leitor de tela diria a IA duas vezes
+        if (!classe.startsWith('mapa-avulso'))
+          b.title = linhas[0]
+            .map(x => x.textContent)
+            .join(' ')
+            .trim();
         b.onclick = () => {
           b.focus({ preventScroll: true });
           selecionar(p.id);
