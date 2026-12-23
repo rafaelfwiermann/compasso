@@ -451,6 +451,37 @@ test('avisos: decidido pelo prazo, uma vez só, também depois da recarga', () =
   assert.deepEqual(dono.lista, []);
 });
 
+test('pergunta que não está contando: diz quem decide, e nada com o servidor antigo', () => {
+  const espera = (...p: MissaoTela['perguntas']) =>
+    t.montarLateral([comPerguntas(missao('M1', agente('O1')), ...p)], 'M1', todosVivos).perguntas[0].espera;
+  const minha = { ...duvida('P1'), soDono: true };
+  const parada = { ...duvida('P2'), soDono: false };
+  assert.equal(espera(minha), 'só você decide');
+  assert.equal(espera(parada), 'esperando você');
+  assert.equal(espera(minha, parada), 'esperando você');
+  assert.equal(espera(duvida('P3')), '');
+});
+
+test('avisos: o decidido diz o que valeu e sai quando o dono fala com o orquestrador', () => {
+  const o1 = agente('O1');
+  const com = (p: Partial<MissaoTela['perguntas'][number]>) =>
+    comPerguntas(missao('M1', o1), { ...duvida('P7', 'prazo'), soDono: false, resposta: 'azul', ...p });
+  // ainda não visto, avisa mesmo que já fosse assim ao abrir o app
+  let r = t.atualizarAvisos(null, [com({ naoVista: true })]);
+  assert.deepEqual(
+    r.lista.map(v => [v.pergunta, v.valeu, v.texto, v.lido]),
+    [['P7', 'azul', 'texto P7', false]],
+  );
+  r = t.atualizarAvisos(r, [com({ naoVista: true })]);
+  assert.equal(r.lista.length, 1);
+  assert.deepEqual(t.atualizarAvisos(r, [com({ naoVista: false })]).lista, []); // falou com ele
+  assert.deepEqual(t.atualizarAvisos(r, [missao('M1', o1)]).lista, []); // respondeu outra coisa
+  assert.deepEqual(t.atualizarAvisos(null, [com({ naoVista: false })]).lista, []);
+  // reaberta e vencida de novo, avisa outra vez
+  const reaberta = t.atualizarAvisos(r, [comPerguntas(missao('M1', o1), { ...duvida('P7'), soDono: false })]);
+  assert.equal(t.atualizarAvisos(reaberta, [com({ naoVista: true })]).lista.length, 1);
+});
+
 test('avisos: a prova da entrega, com destaque só no que não passou', () => {
   const prova = (passaram: number, falharam = 0, ressalva = false) => t.textoProva({ passaram, falharam, ressalva });
   assert.deepEqual(prova(4), { texto: '4 conferências', classe: '' });

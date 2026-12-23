@@ -164,6 +164,10 @@ function falta(vence: string, agora = Date.now()): string {
 
 const orquestradorAtual = (a: AgenteTela) => a.papel === 'orquestrador' && !a.anterior;
 
+/** O que se diz da pergunta aberta que não está contando; '' com o servidor antigo, que não diz quem decide. */
+const semPrazo = (soDono: boolean | undefined) =>
+  soDono === undefined ? '' : soDono ? 'só você decide' : 'esperando você';
+
 /** As perguntas abertas de uma missão, que viram uma linha só do orquestrador; null: não há. */
 function perguntasAbertas(m: MissaoTela) {
   const abertas = (m.perguntas ?? []).filter(p => !p.por);
@@ -177,6 +181,8 @@ function perguntasAbertas(m: MissaoTela) {
     texto: n > 1 ? `${n} perguntas` : abertas[0].texto,
     // a que vence primeiro
     vence: abertas.flatMap(p => p.vence || []).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? '',
+    // sem nenhuma contando: "só você decide" só se for assim com todas
+    espera: semPrazo(abertas.some(p => p.soDono === undefined) ? undefined : abertas.every(p => p.soDono)),
   };
 }
 
@@ -483,6 +489,12 @@ function porVolta(el: HTMLElement, volta: string): void {
   el.dataset.volta = volta;
   el.textContent = textoVolta(volta);
 }
+/** Quanto falta para a pergunta aberta vencer, ou por que não está contando. */
+function porSituacao(el: HTMLElement, p: { vence: string; soDono?: boolean }): void {
+  if (p.vence) porPrazo(el, p.vence);
+  else el.textContent = semPrazo(p.soDono);
+}
+
 /** O mesmo para o que vence. */
 function porPrazo(el: HTMLElement, vence: string): void {
   el.dataset.vence = vence;

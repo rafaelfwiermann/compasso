@@ -35,12 +35,13 @@ const Configuracoes = {
       id: 'orquestrador',
       grupo: 'Missões',
       nome: 'Orquestrador',
-      curta: 'permissões e como a missão abre',
+      curta: 'permissões, perguntas e como a missão abre',
       icone: 'orquestrador',
       frase: 'Como o orquestrador de cada missão trabalha.',
       ajustes: [
         ['Trabalhar sem pedir permissão', 'bypass permissions'],
         ['Abrir a missão em', 'conversa terminais vista tela'],
+        ...PrazoPergunta.ajustes,
       ],
     },
     ConfigAjudantes.categoria,
@@ -110,11 +111,7 @@ const Configuracoes = {
         'sempre em bypass. Se o seu Claude Code já usa bypass como padrão, desligar aqui não muda nada.',
       v => gravar({ bypass_orquestrador: v }),
     );
-    const linhaPrazo = interruptor('Pergunta com prazo', 'O orquestrador não fica parado esperando você.', v =>
-      gravar({ pergunta_prazo_ligado: v }),
-    );
     const bypass = linhaBypass.querySelector('input')!;
-    const comPrazo = linhaPrazo.querySelector('input')!;
     const abrirEm = Pecas.escolha<NonNullable<ConfigServidor['abrir_missao_em']>>(
       [
         { valor: 'terminais', titulo: 'Terminais (Padrão)', frase: 'O orquestrador e os ajudantes, em grade.' },
@@ -130,10 +127,7 @@ const Configuracoes = {
       { frase: 'Vale na primeira vez que a missão aparece depois de abrir o compasso. Depois, Ctrl+Shift+T troca.' },
       ajuste('Abrir a missão em', abrirEm),
     );
-    const minutos = h('input', { type: 'number', min: 1, max: 1440, step: 1, disabled: true });
     const semConfig = h('p', { class: 'config-estado', role: 'status' }, INDISPONIVEL);
-    const depois = h('p', { class: 'p-ajuda', role: 'status' });
-    const erroMinutos = h('p', { class: 'p-erro', role: 'alert' });
     let real: ConfigServidor | null = null; // o último valor que o servidor disse; null: não disse
     let pedido = false; // mudança ainda sem resposta
 
@@ -141,31 +135,24 @@ const Configuracoes = {
     const limite = ConfigLimite.criar(gravar, INDISPONIVEL);
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
+    const perguntas = PrazoPergunta.criar(gravar);
     const tabela = ConfigTabela.criar(some => (some && naTabela() ? ir('') : redesenhar(lista, desenharMenu)));
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
-      const p = PrazoPergunta.prazo(real);
       bypass.disabled = !real;
       bypass.checked = !!real?.bypass_orquestrador;
-      comPrazo.disabled = !p.disponivel;
-      comPrazo.checked = p.ligado;
       // servidor antigo: a opção não faria nada, então não aparece
       cartaoAbrir.hidden = !real?.abrir_missao_em;
       for (const r of abrirEm.querySelectorAll('input')) {
         r.disabled = cartaoAbrir.hidden;
         r.checked = r.value === real?.abrir_missao_em;
       }
-      minutos.disabled = !p.ligado;
-      minutos.value = p.minutos;
-      minutos.removeAttribute('aria-invalid');
-      erroMinutos.textContent = '';
-      // servidor antigo: o bypass funciona, o aviso fica só no cartão das perguntas
-      depois.textContent = p.frase || (real ? INDISPONIVEL : '');
       semConfig.textContent = aviso || (real ? '' : INDISPONIVEL);
       ajudantes.pintar(real, aviso);
       limite.pintar(real, aviso);
       memoria.pintar(real, aviso);
       imagem.pintar(real, aviso);
+      perguntas.pintar(real);
     }
     let semResposta: ReturnType<typeof setTimeout>;
     function gravar(m: Partial<ConfigServidor>) {
@@ -179,14 +166,6 @@ const Configuracoes = {
         pintarConfig(INDISPONIVEL);
       }, 16000); // o pedido ao servidor desiste em 15 s (main/servidor.ts)
     }
-    minutos.onchange = () => {
-      const s = PrazoPergunta.segundos(minutos.value);
-      erroMinutos.textContent = s === null ? 'Use um número inteiro de minutos, de 1 a 1440 (24 horas).' : '';
-      if (s === null) return minutos.setAttribute('aria-invalid', 'true');
-      minutos.removeAttribute('aria-invalid');
-      gravar({ pergunta_prazo_s: s });
-    };
-
     // ---------- Terminal
     const letra = seletor(
       Array.from({ length: LETRA_MAX - LETRA_MIN + 1 }, (_, i) => String(LETRA_MIN + i)),
@@ -346,12 +325,7 @@ const Configuracoes = {
     // ---------- páginas
     const paginas: Record<string, () => Node[]> = {
       ias: () => [areaIas],
-      orquestrador: () => [
-        semConfig,
-        cartao('Permissões', {}, linhaBypass),
-        cartaoAbrir,
-        // o prazo da pergunta (linhaPrazo e minutos) fica fora da página: o servidor ainda não usa esse valor
-      ],
+      orquestrador: () => [semConfig, cartao('Permissões', {}, linhaBypass), perguntas.opcao, cartaoAbrir],
       ajudantes: () => ajudantes.pagina,
       tabela: () => tabela.pagina,
       limite: () => limite.pagina,

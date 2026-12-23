@@ -338,6 +338,12 @@ const Mapa = {
       };
     }
 
+    function falaPergunta(p: MissaoTela['perguntas'][number]) {
+      const quando = h('span', { class: 'mapa-fraco' });
+      porSituacao(quando, p);
+      return h('p', { class: 'mapa-fala' }, `${p.texto} `, quando);
+    }
+
     function desenharDetalhe() {
       redesenhar(detalhe, () => detalhe.replaceChildren(...conteudoDetalhe()));
     }
@@ -426,9 +432,7 @@ const Mapa = {
           ['Missão', nomeGrupo(g)],
         ),
         ...(fala ? [h('h3', null, fala[0]), h('p', { class: 'mapa-fala' }, fala[1])] : []),
-        ...(perguntas.length
-          ? [h('h3', null, 'Perguntas abertas'), ...perguntas.map(p => h('p', { class: 'mapa-fala' }, p.texto))]
-          : []),
+        ...(perguntas.length ? [h('h3', null, 'Perguntas abertas'), ...perguntas.map(falaPergunta)] : []),
         ...(anteriores.length
           ? [h('h3', null, 'Orquestradores anteriores'), rotulo(anteriores.map(x => x.codigo).join(', '))]
           : []),

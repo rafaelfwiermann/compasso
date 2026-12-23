@@ -16,6 +16,7 @@ import { Avulsos, lerIas } from './avulsos';
 import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
 import { copiador } from './copia';
+import { Escrevendo } from './escrevendo';
 import { Falhas } from './falhas';
 import { aplicarIcone } from './icone';
 import { imagens } from './imagens';
@@ -34,6 +35,7 @@ let win: BrowserWindow | null = null;
 let servidor: Servidor | null = null;
 let avulsos: Avulsos | null = null;
 let conversa: Conversa | null = null;
+let escrevendo: Escrevendo | null = null;
 let recomeco: Recomeco | null = null;
 let primeira: Primeira | null = null;
 
@@ -252,6 +254,7 @@ function receberTerminais(): void {
   receber('pty-escrever', (id, d) => {
     conversa?.digitou(id, d);
     ptys.escrever(id, d);
+    escrevendo?.digitou(id, d);
   });
   receber('pty-redimensionar', (id, cols, rows) => ptys.redimensionar(id, cols, rows));
   receber('tela-reorganizar', () => void recarregar());
@@ -307,19 +310,24 @@ async function iniciar(): Promise<void> {
       aviso: (id, texto) => enviar('pty-dados', id, `\r\n[${texto}]\r\n`),
       estado: e => {
         conversa?.estado(e);
+        escrevendo?.estado(e);
         recomeco?.estado(e);
         meus.estado(e);
       },
       config: c => {
         f5Reorganiza = f5Ligado(c, f5Reorganiza);
-        enviar('config', c);
+        void escrevendo!.config(c, x => enviar('config', x));
       },
       uso: () => void dosLimites.ler(),
     });
     const dosLimites = limites(servidor, { uso: u => enviar('uso', u), erro: mensagem => enviar('erro', mensagem) });
     receber('uso-ler', () => void dosLimites.atualizar());
-    const ponte = new Conversa({ ptys, servidor, enviar });
+    const ponte = new Conversa({ ptys, servidor, enviar, ficouNoTerminal: id => escrevendo?.tocou(id) });
     conversa = ponte;
+    const aviso = new Escrevendo({ terminal: id => ponte.porEnviar(id), servidor });
+    escrevendo = aviso;
+    setInterval(() => aviso.passo(), 1000);
+    receber('conversa-rascunho', (missao, tem) => aviso.caixa(missao, tem));
     receber('conversa-ver', id => ponte.ver(id));
     receber('conversa-antes', (id, posicao) => void ponte.antigos(id, posicao));
     receber('conversa-fechar', () => ponte.fechar());

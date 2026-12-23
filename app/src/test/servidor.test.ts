@@ -498,6 +498,8 @@ test('frentes, etapas, perguntas e prova vêm da árvore; etapa estranha e agent
           perguntas: [
             { codigo: 'P7', texto: 'qual?', vence_em: h(30), por: '' },
             { codigo: 'P8', texto: 'x'.repeat(5000), por: 'dono' },
+            { codigo: 'P9', texto: 'cor?', por: 'prazo', so_dono: false, resposta: 'azul', nao_vista: true },
+            { codigo: 'P10', texto: 'pago?', por: '', so_dono: true },
           ],
         },
       ],
@@ -520,6 +522,9 @@ test('frentes, etapas, perguntas e prova vêm da árvore; etapa estranha e agent
   assert.deepEqual(e.perguntas, [
     { codigo: 'P7', texto: 'qual?', vence: h(30), por: '' },
     { codigo: 'P8', texto: `${'x'.repeat(3999)}…`, vence: '', por: 'dono' },
+    // só o servidor novo manda os três; sem eles (P7 e P8), a tela fica como antes
+    { codigo: 'P9', texto: 'cor?', vence: '', por: 'prazo', soDono: false, naoVista: true, resposta: 'azul' },
+    { codigo: 'P10', texto: 'pago?', vence: '', por: '', soDono: true, naoVista: false, resposta: '' },
   ]);
   assert.deepEqual(
     e.agentes.map(a => a.prova),

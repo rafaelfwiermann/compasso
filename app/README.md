@@ -187,6 +187,12 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
 
 Com o servidor ou o lado principal antigos, a missão abre em terminais, e a conversa diz para fechar e abrir o compasso.
 
+**Enquanto você escreve**, a pergunta com prazo não vence: com texto na caixa da conversa, ou no terminal do orquestrador,
+o app avisa o servidor a cada 3 s, sem mandar o texto. No terminal vale a sua tecla, não o que o programa escreve; quando
+não dá para saber se sobrou texto (depois de um Esc, um Ctrl+C ou um Enter com "@"), o aviso dura 1 min depois da última.
+A pergunta aberta diz quanto falta ("vence em 12 min"), "só você decide" ou "esperando você", na lateral, no painel Missão
+e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você falar com o orquestrador.
+
 ## Início, Mapa e terminais avulsos
 
 - **Início** ("Nova missão"): a caixa do pedido cria a missão, e o orquestrador começa por ele. Abaixo,
@@ -248,6 +254,11 @@ Aparência; os terminais seguem rodando atrás.
   terminal, e o item do menu "⋯" continua. Vale na hora. Com servidor antigo, a opção não aparece e o `F5` fica ligado.
 - **Trabalhar sem pedir permissão** (bypass permissions, só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
   o Claude Code já usa bypass como modo padrão, desligar não muda nada. Precisa do app aberto pelo `nucleo app`.
+
+- **Se eu não responder, seguir com a recomendação** (página "Orquestrador"): ligada por padrão, com o tempo para
+  responder (30 min; de 1 a 1440). Dinheiro, publicar ou enviar para fora, apagar dado, banco em uso, regra de negócio,
+  senha ou acesso nunca são decididos sozinhos. Desligada, toda pergunta espera. Vale na hora. Com servidor antigo, o
+  cartão não aparece.
 
 - **Abrir a missão em**: Terminais (padrão), Conversa ou Como eu deixei. Vale na primeira vez que a missão aparece depois de
   abrir o app. Com servidor antigo, a opção não aparece.
@@ -330,6 +341,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
 | `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
+| `src/main/escrevendo.ts`   | avisa o servidor de que há texto por enviar ao orquestrador, para a pergunta não vencer      |
 | `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima         |
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                  |
 | `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                           |
@@ -383,7 +395,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                               |
 | `…/tabela-regras.ts`       | as contas dela: o que mudou, juntar com outra janela, onde está o erro, os exemplos          |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
-| `…/config-prazo.ts`        | o prazo da pergunta: o que se digita e o que a tela mostra                                   |
+| `…/config-prazo.ts`        | o cartão "Perguntas" da página Orquestrador: o prazo                                         |
 | `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto) |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
 | `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                          |

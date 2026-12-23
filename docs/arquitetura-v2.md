@@ -554,6 +554,9 @@ O `c-ask` grava a pergunta e volta na hora. A cada leitura da medida (5 s), o se
 - **Não corre:** opção desligada, orquestrador fora de `vivo` ou parado pelo limite, e o turno em que ele responde ao dono (só
   para as perguntas de antes dessa fala). **Recomeça:** servidor que subiu, opção ou tempo mudado, mais de 1 min entre duas
   conferências (o computador dormiu ou acertaram o relógio), fala do dono e `POST /api/orquestrador/escrevendo`.
+- **Escrevendo:** o app chama a rota a cada 3 s enquanto há texto na caixa da conversa ou no terminal do orquestrador
+  (`app\src\main\escrevendo.ts`). Sem a rota (servidor de antes do prazo), ele não insiste e não mostra a opção.
+- **Na árvore** vão as abertas e as decididas pelo prazo, com `so_dono`, a `resposta` que valeu e `nao_vista`.
 - **Fala do dono** é o `UserPromptSubmit` do orquestrador que não é aviso, `<task-notification>` nem a pergunta inicial. A hora
   fica em `dono_falou_em`; na decidida pelo prazo, é o que diz que ele já a viu.
 - **Venceu:** a resposta (`por = prazo`) e a mensagem ao orquestrador entram na mesma transação, e ele acorda pelo `aguardar`.

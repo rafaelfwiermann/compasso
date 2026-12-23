@@ -148,7 +148,8 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
     ['ajudantes', ''],
   ]);
   assert.deepEqual(achados('refazer'), [['ajudantes', 'Quando um ajudante pede permissão para um comando']]);
-  assert.deepEqual(achados('minutos'), []); // o prazo da pergunta está fora da tela
+  assert.deepEqual(achados('minutos'), [['orquestrador', 'Tempo para responder']]);
+  assert.deepEqual(achados('recomendação'), [['orquestrador', 'Se eu não responder, seguir com a recomendação']]);
   assert.deepEqual(achados('conversa'), [
     ['orquestrador', 'Abrir a missão em'],
     ['memoria', ''],

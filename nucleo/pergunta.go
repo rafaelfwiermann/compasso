@@ -342,6 +342,7 @@ func (n *Nucleo) donoFalou(e *espaco, a RegAgente) {
 		n.eventoAgente(e, a, "dono_falou", err)
 	}
 	n.conferirPerguntasDe(e, a.MissaoID)
+	n.publicar(Evento{Tipo: "pergunta", WS: e.ID}) // a decidida pelo prazo passa a vista: o aviso dela sai do sino
 }
 
 // escrevendo: POST /api/orquestrador/escrevendo. O app avisa, de poucos em poucos segundos, que o dono está digitando no

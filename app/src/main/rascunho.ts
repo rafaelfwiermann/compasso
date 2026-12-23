@@ -22,6 +22,8 @@ export interface Rascunho {
   guardado: boolean;
   /** Seta para baixo: a seleção pode estar no rodapé, onde o Enter abre outra tela. */
   desceu: boolean;
+  /** Esc ou Ctrl+C com texto: o Claude pode ter limpado a caixa. */
+  limpou: boolean;
   ultima: string;
 }
 
@@ -35,10 +37,20 @@ export const vazio = (): Rascunho => ({
   devolvida: false,
   guardado: false,
   desceu: false,
+  limpou: false,
   ultima: '',
 });
 
 export const sujo = (r: Rascunho): boolean => r.texto !== '' || r.naPergunta || !!r.enter || !!r.tela || r.devolvida;
+
+export type PorEnviar = 'sim' | 'talvez' | 'nao';
+
+/** Há texto do dono por enviar? "talvez": pelas teclas não dá para saber (escrevendo.ts). */
+export function porEnviar(r: Rascunho): PorEnviar {
+  if (r.naPergunta) return 'sim';
+  if (r.texto === '') return r.devolvida && !r.enter ? 'talvez' : 'nao'; // o Esc pode devolver a última mensagem
+  return r.texto === null || r.tela || r.limpou ? 'talvez' : 'sim';
+}
 
 const ESC = '\x1b';
 const APAGAR = '\x7f';
@@ -110,6 +122,8 @@ export interface Momento {
 
 /** Uma tecla do dono. Muda r. */
 export function apertou(r: Rascunho, t: string, m: Momento): void {
+  if (!r.texto) r.limpou = false;
+  if ((t === ESC || t === CTRL_C) && r.texto) r.limpou = true;
   if (t === CTRL_O && r.tela !== 'voltar') r.tela = r.tela ? '' : 'transcricao';
   else if (t === CTRL_C) r.devolvida = true;
   else if (m.perguntando) naPergunta(r, t, m);

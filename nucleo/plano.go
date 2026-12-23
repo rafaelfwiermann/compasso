@@ -199,10 +199,13 @@ type arvoreFrente struct {
 }
 
 type arvorePergunta struct {
-	Codigo  string `json:"codigo"`
-	Texto   string `json:"texto"`
-	VenceEm string `json:"vence_em,omitempty"`
-	Por     string `json:"por"`
+	Codigo   string `json:"codigo"`
+	Texto    string `json:"texto"`
+	VenceEm  string `json:"vence_em,omitempty"`
+	Por      string `json:"por"`
+	SoDono   bool   `json:"so_dono"`             // vai sempre: é por ele que a tela sabe que os dois de baixo existem
+	Resposta string `json:"resposta,omitempty"`  // o que valeu, na decidida pelo prazo
+	NaoVista bool   `json:"nao_vista,omitempty"` // o prazo decidiu, e o dono ainda não falou com o orquestrador
 }
 
 // arvoreFrentes: as frentes e, das perguntas, as abertas e as decididas pelo prazo (o app avisa estas).
@@ -227,9 +230,11 @@ func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
 	}
 	for _, p := range q.Perguntas {
 		if p.Aberta() || p.Por == "prazo" {
-			ap := arvorePergunta{Codigo: p.Codigo(), Texto: p.Texto, Por: p.Por}
+			ap := arvorePergunta{Codigo: p.Codigo(), Texto: p.Texto, Por: p.Por, SoDono: p.SoDono, NaoVista: p.NaoVista()}
 			if p.Aberta() {
 				ap.VenceEm = p.VenceEm
+			} else {
+				ap.Resposta = p.Resposta
 			}
 			ps = append(ps, ap)
 		}

@@ -50,6 +50,8 @@ export interface ParaMain {
   /** Os itens anteriores à posição ('antes' da página mais antiga). */
   'conversa-antes': [id: string, posicao: string];
   'conversa-fechar': [];
+  /** A caixa da conversa da missão tem texto, ou deixou de ter. O texto não vai. */
+  'conversa-rascunho': [missao: string, tem: boolean];
   /** n identifica o envio na resposta, que vem em 'conversa-envio'; não se repete, nem depois da recarga da tela. */
   'conversa-enviar': [n: number, id: string, partes: ParteEnvio[]];
   'conversa-interromper': [id: string];
@@ -216,6 +218,10 @@ export interface PerguntaTela {
   texto: string;
   vence: string; // ISO; '': não vence (ou já decidida)
   por: '' | 'dono' | 'prazo'; // quem decidiu; '': aberta
+  // os três de baixo, o servidor ou o lado principal antigo não mandam
+  soDono?: boolean; // nunca vence
+  resposta?: string; // o que valeu, na decidida pelo prazo
+  naoVista?: boolean; // decidida pelo prazo, e o dono ainda não falou com o orquestrador
 }
 export interface MissaoTela {
   codigo: string;
@@ -316,6 +322,7 @@ export interface Ponte {
   fecharConversa?(): void;
   enviarConversa?(...a: ParaMain['conversa-enviar']): void;
   interromper?(...a: ParaMain['conversa-interromper']): void;
+  rascunho?(...a: ParaMain['conversa-rascunho']): void;
   renomearMissao?(...a: ParaMain['missao-renomear']): void;
   arquivarMissao?(...a: ParaMain['missao-arquivar']): void;
   lerPrimeira?(): void;
@@ -516,6 +523,11 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'conversa-antes': a => {
     const [i, p] = qtd(a, 2, 'conversa-antes');
     return [id(i), posicao(p)];
+  },
+  'conversa-rascunho': a => {
+    const [m, t] = qtd(a, 2, 'conversa-rascunho');
+    if (typeof t !== 'boolean') throw new Error('conversa-rascunho: esperava verdadeiro ou falso');
+    return [missao(m), t];
   },
   'conversa-fechar': a => {
     qtd(a, 0, 'conversa-fechar');

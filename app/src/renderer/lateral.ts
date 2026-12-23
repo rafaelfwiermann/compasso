@@ -272,9 +272,9 @@ const Lateral = {
 
     function juntarPerguntas(b: HTMLElement, p: NonNullable<ReturnType<typeof perguntasAbertas>>) {
       b.append(novo('span', 'nome', p.quantas));
-      if (!p.vence) return;
-      const quando = novo('span', 'nome');
-      porPrazo(quando, p.vence);
+      if (!p.vence && !p.espera) return;
+      const quando = novo('span', 'nome', p.espera);
+      if (p.vence) porPrazo(quando, p.vence);
       b.append(quando);
     }
 

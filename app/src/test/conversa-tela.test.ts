@@ -204,6 +204,10 @@ function abrir(semVer = false) {
     conversaAntes: anotar('antes'),
     fecharConversa: anotar('fechar'),
     interromper: anotar('interromper'),
+    rascunho: (m: string, tem: boolean) => {
+      validar('conversa-rascunho', [m, tem]);
+      pedidos.push(['rascunho', m, tem]);
+    },
     enviarConversa: (n: number, id: string, partes: ParteEnvio[]) => {
       validar('conversa-enviar', [n, id, partes]); // o lado principal descartaria em silêncio
       pedidos.push(['enviar', n, id, partes]);
@@ -722,6 +726,28 @@ test('o que não mudou não é refeito: a seleção de texto fica', () => {
     t.lista.children.slice(0, 3).map((e, i) => e === antes[i]),
     [true, true, true],
   );
+});
+
+// ---------- o aviso de que há texto por enviar ----------
+
+test('conta ao lado principal se a caixa tem o que enviar, sem o texto, e de novo depois de recarregar', () => {
+  const rascunhos = (t: ReturnType<typeof abrir>) => t.pedidos.filter(p => p[0] === 'rascunho').map(p => p.slice(1));
+  const t = conectada();
+  t.escrever('o');
+  t.escrever('  ');
+  t.escrever('oi');
+  t.tecla('Enter');
+  assert.deepEqual(rascunhos(t), [
+    ['M1', true],
+    ['M1', false],
+    ['M1', true],
+    ['M1', false],
+  ]);
+  // recusada, a mensagem volta para a caixa
+  t.envio(t.enviados()[0][1] as number, 'recusada', 'servidor');
+  assert.deepEqual(rascunhos(t).at(-1), ['M1', true]);
+  const outra = conectada();
+  assert.deepEqual(rascunhos(outra), [['M1', true]]); // a tela nova lê o rascunho guardado
 });
 
 // ---------- trabalhando, pergunta e estados ----------

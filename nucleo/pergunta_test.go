@@ -127,10 +127,17 @@ func TestPerguntaVenceEAcordaUmaVez(t *testing.T) {
 
 	// até o dono falar, ele não sabe
 	deve(t, c.s, "c-status", nil, "decidida pelo prazo, conte ao dono: P1 Qual cor? → azul")
+	arvore := func() arvorePergunta { return c.arvore(c.r.WS).Missoes[0].Perguntas[0] }
+	if p := arvore(); p.Por != "prazo" || p.Resposta != "azul" || !p.NaoVista || p.SoDono || p.VenceEm != "" {
+		t.Fatalf("árvore, decidida pelo prazo: %+v", p)
+	}
 	c.passar(5 * time.Second)
 	c.dono("vi")
 	if txt, _ := chamar(t, c.s, "c-status", nil); strings.Contains(txt, "decidida pelo prazo") {
 		t.Fatal(txt)
+	}
+	if p := arvore(); p.Por != "prazo" || p.NaoVista {
+		t.Fatalf("árvore, depois de o dono falar: %+v", p)
 	}
 }
 

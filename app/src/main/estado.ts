@@ -49,7 +49,14 @@ export interface Arvore {
           etapas?: (Omit<EtapaTela, 'situacao' | 'agente'> & { situacao: string; agente?: number })[] | null;
         })[]
       | null;
-    perguntas?: (Omit<PerguntaTela, 'vence'> & { vence_em?: string })[] | null;
+    perguntas?:
+      | (Pick<PerguntaTela, 'codigo' | 'texto' | 'por' | 'resposta'> & {
+          vence_em?: string;
+          // o servidor antigo não manda
+          so_dono?: boolean;
+          nao_vista?: boolean;
+        })[]
+      | null;
   }[];
 }
 
@@ -219,6 +226,11 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
           texto: cortar(p.texto, MAX_PERGUNTA),
           vence: p.vence_em ?? '',
           por: p.por,
+          ...(p.so_dono !== undefined && {
+            soDono: p.so_dono,
+            naoVista: !!p.nao_vista,
+            resposta: cortar(p.resposta ?? '', MAX_PERGUNTA),
+          }),
         })),
       };
     }),

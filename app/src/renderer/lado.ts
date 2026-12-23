@@ -261,7 +261,7 @@ const Lado = (() => {
     }
     function linhaPergunta(p: import('../comum/ipc').PerguntaTela) {
       const vence = h('span', { class: 'tempo' });
-      if (p.vence) porPrazo(vence, p.vence);
+      porSituacao(vence, p);
       return h('p', { class: 'lado-pergunta' }, h('b', null, p.codigo), ` ${p.texto} `, vence);
     }
 

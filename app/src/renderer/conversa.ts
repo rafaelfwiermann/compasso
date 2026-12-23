@@ -4,7 +4,14 @@
 type PaginaConversa = import('../comum/ipc').PaginaConversa;
 type PonteConversa = Pick<
   import('../comum/ipc').Ponte,
-  'verConversa' | 'conversaAntes' | 'fecharConversa' | 'enviarConversa' | 'interromper' | 'aoConversa' | 'aoEnvio'
+  | 'verConversa'
+  | 'conversaAntes'
+  | 'fecharConversa'
+  | 'enviarConversa'
+  | 'interromper'
+  | 'rascunho'
+  | 'aoConversa'
+  | 'aoEnvio'
 >;
 
 /** O que só o renderer sabe fazer. */
@@ -152,7 +159,11 @@ const Conversa = (() => {
     function dizer(t: string) {
       if (anuncio.textContent !== t) anuncio.textContent = t;
     }
-    const guardar = () => guardarCaixa(missao, caixa);
+    /** Guarda a caixa e conta ao lado principal se há o que enviar, para a pergunta com prazo não vencer. */
+    function guardar(onde = missao, c = caixa) {
+      guardarCaixa(onde, c);
+      if (onde) ponte.rascunho?.(onde, !!c.texto.trim());
+    }
 
     const copiar = (t: string) =>
       navigator.clipboard.writeText(t).then(
@@ -390,7 +401,7 @@ const Conversa = (() => {
           tirar();
         else if (!confirmada && c === caixa) dizer(frase(situacao, motivo));
       }
-      guardarCaixa(onde, c);
+      guardar(onde, c);
       if (c !== caixa) return;
       pintarPe();
       desenhar();
@@ -533,6 +544,8 @@ const Conversa = (() => {
           missao = m?.codigo ?? '';
           caixa = caixas.get(missao) ?? (missao ? lerCaixa(missao) : vazia());
           caixas.set(missao, caixa);
+          // o rascunho que sobreviveu à recarga da tela ainda está por enviar
+          if (missao && caixa.texto.trim()) ponte.rascunho?.(missao, true);
         }
         const mudouOrq = (orq?.id ?? '') !== vendo;
         if (mudouOrq) {
