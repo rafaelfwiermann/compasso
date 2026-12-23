@@ -94,6 +94,10 @@ catch {
     exit 1
 }
 
+Write-Host '== Memoria entre conversas (ai-memory)' -ForegroundColor Cyan
+& "$raiz\memoria.ps1"
+if ($LASTEXITCODE -ne 0) { Write-Item AVISO 'sem o ai-memory o compasso funciona, so nao guarda memoria. Para tentar de novo: .\memoria.ps1' }
+
 Write-Host ''
 Write-Host 'Compilado. Para abrir o compasso nesta pasta:' -ForegroundColor Green
 Write-Host "  & `"$raiz\nucleo\bin\nucleo.exe`" app -projeto `"$raiz`" -app `"$raiz\app`""

@@ -7,7 +7,7 @@ Quem registra tudo é o servidor local, em SQLite; o desenho está em `docs\arqu
 ## Compilar
 
 PC novo, do zero: siga `docs\outro-pc.md`. `preparar.ps1` confere os pré-requisitos e compila; `levar.ps1` junta num
-`.zip` os planos e prints das missões, que o git não leva.
+`.zip` os planos e prints das missões, que o git não leva. `memoria.ps1` baixa e confere o ai-memory na versão de `nucleo\memoria-versao.json` e deixa em `nucleo\bin\memoria` (o `preparar.ps1` já o chama).
 
 ```powershell
 cd nucleo
