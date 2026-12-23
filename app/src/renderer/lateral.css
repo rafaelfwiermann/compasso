@@ -167,6 +167,65 @@
   color: var(--fundo);
 }
 
+/* a fixada no topo leva o alfinete ao lado do número */
+.missao .fixada {
+  display: inline-block; /* em bloco, empurrava o número para a linha de baixo */
+  margin-right: var(--esp-4);
+  vertical-align: middle;
+}
+
+/* as arquivadas, no fim: uma linha recolhida que diz quantas são */
+.arquivadas {
+  margin-top: var(--esp-8);
+  padding: 0 var(--esp-4);
+  color: var(--texto-fraco);
+}
+
+.arquivadas-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+  width: 100%;
+  min-height: 24px;
+  padding: 0 var(--esp-4);
+  border-radius: var(--p-raio);
+}
+
+.arquivadas-titulo[aria-expanded='true'] .icone {
+  transform: rotate(90deg);
+}
+
+.arquivadas ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* estreita, o botão desce para baixo do nome */
+.arquivadas li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--esp-4);
+  padding: var(--esp-2) 0 var(--esp-2) var(--esp-12);
+}
+
+/* menor que o botão de janela: cabe na mesma linha do nome */
+.arquivadas .p-botao {
+  min-height: 24px;
+  padding: var(--esp-2) var(--esp-6);
+}
+
+.arquivadas .nome {
+  flex: 1 1 64px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--texto-suave);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* a linha fina liga quem está dentro a quem está em cima */
 .ramo {
   margin: 0 0 var(--esp-4) var(--esp-12); /* desce da setinha */
@@ -357,6 +416,7 @@
     .missao-seta,
     .missao-menu,
     .avulso-fechar,
+    .arquivadas,
     .lateral-borda
   ) {
   display: none;

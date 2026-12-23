@@ -3,7 +3,7 @@
 // (sem import), depois de abrir.js e antes de lado.js; os estilos da frente estão em lado.css.
 
 type FrenteContada = ReturnType<typeof montarFrentes>['abertas'][number];
-type PonteMenu = Pick<import('../comum/ipc').Ponte, 'aoConfig' | 'aoErro' | 'renomearMissao'> &
+type PonteMenu = Pick<import('../comum/ipc').Ponte, 'aoConfig' | 'aoErro' | 'renomearMissao' | 'arquivarMissao'> &
   Partial<Pick<import('../comum/ipc').Ponte, 'reorganizarTela' | 'aoF5'>>; // o lado principal antigo não os tem
 
 /** O que só o renderer sabe fazer. */
@@ -15,6 +15,8 @@ interface AcoesMenu {
   mapa(missao: string): void;
   abrirTerminal(missao: string): void;
   avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
+  /** A ordem das missões mudou (fixar). */
+  redesenhar(): void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa são os outros scripts
@@ -79,6 +81,7 @@ const MenuMissao = (() => {
     const { h } = Pecas;
     let f5Reorganiza = true;
     let renomeando: { missao: string; nome: string; prazo: ReturnType<typeof setTimeout> } | undefined;
+    let estado: EstadoSeparado | undefined;
 
     /** O F5 e o item do menu. A recarga guarda o que se vê, menos o digitado numa janela aberta. */
     function reorganizar() {
@@ -173,6 +176,22 @@ const MenuMissao = (() => {
     }
     ponte.aoErro(soltarRenomeio); // o renderer já mostra a mensagem
 
+    /** Fixar no topo (aparência, vale com qualquer servidor) e arquivar (só com servidor que sabe). */
+    function itensLugar(m: MissaoTela): ItemMenu[] {
+      const caminho = estado?.caminho ?? '';
+      const fixar = () => {
+        MissoesLista.fixar(caminho, m.codigo);
+        acoes.redesenhar();
+      };
+      const arquivar = () => MissoesLista.arquivar(ponte, m, estado!.avulsos, acoes.avisar);
+      const itens: ItemMenu[] = [
+        { texto: MissoesLista.fixada(caminho, m.codigo) ? 'Soltar' : 'Fixar no topo', icone: 'fixar', fazer: fixar },
+      ];
+      if (estado?.arquiva && ponte.arquivarMissao)
+        itens.push({ texto: 'Arquivar', icone: 'arquivar', fazer: arquivar });
+      return itens;
+    }
+
     return {
       itens: (m: MissaoTela): ItemMenu[] => [
         { texto: 'Informações', icone: 'info', fazer: () => informar(m) },
@@ -180,6 +199,7 @@ const MenuMissao = (() => {
         { texto: 'Abrir terminal nesta missão', icone: 'terminal', fazer: () => acoes.abrirTerminal(m.codigo) },
         { texto: 'Renomear', icone: 'editar', fazer: () => renomear(m) },
         { texto: 'Copiar código', icone: 'duplicar', nota: m.codigo, fazer: () => copiar(m.codigo) },
+        ...itensLugar(m),
         {
           texto: 'Reorganizar a tela',
           icone: 'atualizar',
@@ -187,7 +207,8 @@ const MenuMissao = (() => {
           fazer: reorganizar,
         },
       ],
-      estado(e: import('../comum/ipc').EstadoTela) {
+      estado(e: EstadoSeparado) {
+        estado = e;
         if (renomeando && e.missoes.some(m => m.codigo === renomeando!.missao && m.nome === renomeando!.nome))
           soltarRenomeio();
       },

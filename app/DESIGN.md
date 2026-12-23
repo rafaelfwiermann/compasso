@@ -233,6 +233,9 @@ Peça ou tela nova só está pronta com os oito:
   - O escolhido é a linha mais funda à vista: o agente ou, com a missão fechada, ela. A missão à vista fica em `--peso-forte`.
   - A linha que liga os níveis é um fio de `--borda-media`. O nome da missão ocupa até duas linhas; o do agente, uma.
   - A largura muda pela borda (`role="separator"`), por cima dos terminais: eles recebem um tamanho só, ao soltar.
+  - A missão fixada no topo leva o alfinete de 12, em `--texto-fraco`, ao lado do número; sem cor e sem rótulo à vista.
+  - **Arquivadas** é uma linha recolhida no fim da lista, com a conta, em `--texto-fraco`; sem nenhuma, não existe. Aberta,
+    cada uma tem o nome e "Trazer de volta". Arquivar não apaga: confirma com uma frase, em janela, sem botão de perigo.
 - **Histórico:** um `popover` preso ao botão do pé da lateral, ao lado dela. Lista longa mostra um tanto por vez, com "Mostrar
   mais", e fechada não deixa nada na página.
 - **O que não abriu** fica no pé da lateral, nunca sobre um terminal: ali não cobre a linha onde se digita nem tira coluna. Só

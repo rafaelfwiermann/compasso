@@ -780,6 +780,7 @@ test('pelo HTTP: renomeia a missão, reconhece o servidor antigo e cancela o ped
         const longa = JSON.parse(txt).nome.length > 80;
         return void res.writeHead(longa ? 400 : 200).end(longa ? '{"erro":"nome longo"}' : '{"nome":"x"}');
       }
+      if (u.pathname === '/api/missao/arquivar') return void res.writeHead(405).end();
       if (antigo) return void res.writeHead(404).end('404 page not found\n');
       assert.equal(u.searchParams.get('ws') + u.searchParams.get('agente')!, 'ab1');
       if (u.searchParams.get('depois') === 'sé:1:x y') {

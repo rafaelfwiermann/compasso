@@ -37,7 +37,9 @@ function avisosDoEstado(
 ): RegistroAvisos {
   const r = atualizarAvisos(antes, missoes, agora);
   const l = juntarLimite(antes?.limite, r.lista, missoes, { primeiro: !antes, avisar: avisarLimite, agora });
-  return { vistos: r.vistos, lista: arrumarLista(l.lista), limite: l.limite };
+  // a arquivada conta como vista (trazida de volta, não repete tudo), mas não fica no sino
+  const fora = new Set(missoes.filter(m => m.arquivada).map(m => m.codigo));
+  return { vistos: r.vistos, lista: arrumarLista(l.lista.filter(v => !fora.has(v.missao))), limite: l.limite };
 }
 
 /**
@@ -184,7 +186,8 @@ const Avisos = {
       estado(missoes: MissaoTela[]) {
         ultimas = missoes;
         registro = avisosDoEstado(registro, missoes, avisarLimite);
-        nomes = new Map(missoes.length > 1 ? missoes.map(m => [m.codigo, m.nome]) : []);
+        const ativas = missoes.filter(m => !m.arquivada);
+        nomes = new Map(ativas.length > 1 ? ativas.map(m => [m.codigo, m.nome]) : []);
         desenhar();
         verTetos();
       },

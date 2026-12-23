@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
+import { arquivador } from './arquivar';
 import { argsNucleo, chamarNucleo } from './atalho';
 import { Avulsos, lerIas } from './avulsos';
 import { exigirClaude } from './claude';
@@ -348,6 +349,8 @@ async function iniciar(): Promise<void> {
     abrirPty = (id, cols, rows) => void servidor!.abrirPty(id, cols, rows);
     receber('missao-abrir', missao => void servidor!.abrirMissao(missao));
     receber('missao-criar', (nome, objetivo) => void servidor!.criarMissao(nome, objetivo));
+    const arquivar = arquivador(servidor, mensagem => enviar('erro', mensagem));
+    receber('missao-arquivar', (missao, sim) => void arquivar(missao, sim));
     receber('agente-reabrir', (id, naVez) => {
       if (!naVez) return void servidor!.reabrir(id);
       void reabrirNaVez(servidor!, id).then(motivo => enviar('reabertura', id, motivo));

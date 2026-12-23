@@ -9,11 +9,11 @@ import { runInThisContext } from 'node:vm';
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const t = runInThisContext(
   `(function (window, Abrir) {${['agentes', 'lateral', 'historico'].map(ler).join('\n')}
-     return { Historico, limitarLargura, lerFechadas }; })`,
+     return { Historico, limitarLargura, lerChaves }; })`,
 )({}, { ESFORCO: { high: 'alto' } }) as {
   Historico: typeof Historico;
   limitarLargura: typeof limitarLargura;
-  lerFechadas: typeof lerFechadas;
+  lerChaves: typeof lerChaves;
 };
 
 const agente = (codigo: string, extra: Partial<AgenteTela> = {}): AgenteTela => ({
@@ -120,6 +120,6 @@ test('largura da lateral: entre o mínimo e o máximo, sem tomar mais que 40% da
 });
 
 test('missões fechadas: o guardado volta; nada, ou estragado, é tudo aberto', () => {
-  assert.deepEqual([...t.lerFechadas('["C:\\\\p|M1"]')], ['C:\\p|M1']);
-  for (const ruim of [null, '', '{', '{}', 'null', '3']) assert.equal(t.lerFechadas(ruim).size, 0, String(ruim));
+  assert.deepEqual([...t.lerChaves('["C:\\\\p|M1"]')], ['C:\\p|M1']);
+  for (const ruim of [null, '', '{', '{}', 'null', '3']) assert.equal(t.lerChaves(ruim).size, 0, String(ruim));
 });

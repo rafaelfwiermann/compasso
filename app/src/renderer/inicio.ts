@@ -75,11 +75,17 @@ function situacaoMissao(m: MissaoTela, vivo: (id: string) => boolean): { visual:
 }
 
 /** "2 missões, 1 painel aberto." Painel: todo terminal de pé, de agente ou avulso. */
-function contagemInicio(missoes: MissaoTela[], avulsos: { vivo: boolean }[], vivo: (id: string) => boolean): string {
+function contagemInicio(
+  missoes: MissaoTela[],
+  avulsos: { vivo: boolean }[],
+  vivo: (id: string) => boolean,
+  arquivadas = 0,
+): string {
   const paineis =
     missoes.flatMap(m => m.agentes).filter(a => !a.fechado && vivo(a.id)).length + avulsos.filter(a => a.vivo).length;
   const m = missoes.length;
-  return `${m ? `${m} ${m === 1 ? 'missão' : 'missões'}` : 'Nenhuma missão ainda'}, ${
+  const nenhuma = arquivadas ? 'Nenhuma missão na lista' : 'Nenhuma missão ainda';
+  return `${m ? `${m} ${m === 1 ? 'missão' : 'missões'}` : nenhuma}, ${
     paineis ? `${paineis} ${paineis === 1 ? 'painel aberto' : 'painéis abertos'}` : 'nenhum painel aberto'
   }.`;
 }
@@ -95,7 +101,7 @@ const Inicio = {
       ...JSON.parse(window.sessionStorage.getItem(CHAVE) ?? '{}'),
     };
     const guardar = () => window.sessionStorage.setItem(CHAVE, JSON.stringify(rascunho));
-    let estado: import('../comum/ipc').EstadoTela | undefined;
+    let estado: EstadoSeparado | undefined;
     let prazo: ReturnType<typeof setTimeout> | undefined; // de pé: esperando a missão nascer
 
     const { h, botao, cabecalho } = Pecas;
@@ -170,7 +176,9 @@ const Inicio = {
     raiz.classList.add('inicio', 'p-tela');
     raiz.replaceChildren(h('div', { class: 'inicio-coluna' }, topo, caixa, aviso, jeitos, missoes));
 
-    const nomeFinal = () => limparNome(rascunho.nome) || nomeDoPedido(texto.value, estado?.missoes ?? []);
+    // o nome sugerido também não repete o de uma arquivada, que o servidor recusaria
+    const nomesEmUso = () => [...(estado?.missoes ?? []), ...(estado?.arquivadas ?? [])];
+    const nomeFinal = () => limparNome(rascunho.nome) || nomeDoPedido(texto.value, nomesEmUso());
 
     /** O nome sugerido, o botão e o aviso. Não toca no que o dono está digitando. */
     function atualizar() {
@@ -256,7 +264,7 @@ const Inicio = {
 
     atualizar();
     return {
-      desenhar(e: import('../comum/ipc').EstadoTela) {
+      desenhar(e: EstadoSeparado) {
         estado = e;
         if (rascunho.enviado && missaoComNome(e.missoes, rascunho.enviado)) {
           Object.assign(rascunho, { pedido: '', nome: '', enviado: '' });
@@ -266,7 +274,7 @@ const Inicio = {
         }
         titulo.textContent = e.projeto;
         titulo.title = e.caminho;
-        contagem.textContent = contagemInicio(e.missoes, e.avulsos ?? [], id => acoes.vivo(id));
+        contagem.textContent = contagemInicio(e.missoes, e.avulsos ?? [], id => acoes.vivo(id), e.arquivadas?.length);
         missoes.hidden = !e.missoes.length;
         redesenhar(lista, () => lista.replaceChildren(...ordemMissoes(e.missoes).map(linhaMissao)));
         atualizar();

@@ -65,11 +65,11 @@ const LARGURA = { min: 168, max: 420, passo: 16 };
 const limitarLargura = (px: number, janela = Infinity) =>
   Math.round(Math.max(LARGURA.min, Math.min(px, LARGURA.max, janela * 0.4)));
 
-/** As missões que o dono fechou ("<pasta do projeto>|M1"); nova, ou guardado estragado, é aberta. Pura. */
-function lerFechadas(guardado: string | null): Set<string> {
+/** Lista guardada de "<pasta do projeto>|M1" (missões fechadas, fixadas); guardado estragado: nenhuma. Pura. */
+function lerChaves(guardado: string | null): Set<string> {
   try {
     const lista: unknown = JSON.parse(guardado ?? '[]');
-    return new Set(Array.isArray(lista) ? lista : []);
+    return new Set(Array.isArray(lista) ? lista.filter(x => typeof x === 'string') : []);
   } catch {
     return new Set();
   }
@@ -162,13 +162,13 @@ function bordaDaLateral(raiz: HTMLElement): HTMLElement {
 }
 
 type MissaoNaLateral = ReturnType<typeof montarLateral>['missoes'][number];
-type EstadoLateral = Pick<import('../comum/ipc').EstadoTela, 'missoes' | 'avulsos' | 'caminho'>;
+type EstadoLateral = Pick<EstadoSeparado, 'missoes' | 'avulsos' | 'caminho' | 'arquivadas'>;
 
 const Lateral = {
   /**
    * aoEscolher recebe o código da missão e o id do agente clicado (null: a própria missão; 'M0': sem missão);
    * aoAmpliar, o do duplo clique; aoFechar, o × de um avulso. vivo: a tela tem o processo do agente de pé. itensMenu: o
-   * "⋯" da missão (menu-missao.ts).
+   * "⋯" da missão (menu-missao.ts); aoTrazer, o "Trazer de volta" de uma arquivada.
    */
   criar(
     raiz: HTMLElement,
@@ -177,11 +177,13 @@ const Lateral = {
     aoAmpliar: (id: string) => void,
     aoFechar: (id: string) => void,
     itensMenu: (m: MissaoTela) => ItemMenu[],
+    aoTrazer: (codigo: string) => void,
   ) {
     const CHAVE = 'compasso.lateral.recolhida';
     const CHAVE_FECHADAS = 'compasso.lateral.fechadas';
     let recolhida = window.localStorage.getItem(CHAVE) === '1';
-    let fechadas = lerFechadas(window.localStorage.getItem(CHAVE_FECHADAS));
+    let fechadas = lerChaves(window.localStorage.getItem(CHAVE_FECHADAS));
+    let verArquivadas = false;
     let selecionado = '';
     let desenhado = '';
     let ultima: [EstadoLateral, string] = [{ missoes: [], caminho: '' }, ''];
@@ -198,7 +200,7 @@ const Lateral = {
     // só com os ícones não há setinha: aparece quem está na missão à vista
     const aberta = (codigo: string) => (recolhida ? codigo === ultima[1] : !fechadas.has(chave(codigo)));
     function abrir(codigos: string[], abre: boolean) {
-      fechadas = lerFechadas(window.localStorage.getItem(CHAVE_FECHADAS)); // outra janela pode ter mudado as dela
+      fechadas = lerChaves(window.localStorage.getItem(CHAVE_FECHADAS)); // outra janela pode ter mudado as dela
       for (const c of codigos)
         if (abre) fechadas.delete(chave(c));
         else fechadas.add(chave(c));
@@ -376,17 +378,20 @@ const Lateral = {
     function linhaMissao(m: MissaoNaLateral, naVista: boolean) {
       const ia = Pecas.icone(IA_DO_AGENTE, 16, 'missao-ia');
       if (m.selo) ia.append(novo('span', `selo ${m.selo}`, m.selo === 'precisa' ? '?' : '×'));
+      const fixa = MissoesLista.fixada(ultima[0].caminho, m.codigo);
+      const quantos = mudo('quantos', String(m.abertos));
+      if (fixa) quantos.prepend(icone('fixar', 12, 'fixada'));
       const b = botao(
         'missao',
         `m${m.codigo}`,
         ia,
         novo('span', 'nome', m.nome),
-        novo('span', 'oculto', ` ${m.abertos} ${m.abertos === 1 ? 'aberto' : 'abertos'}, `),
-        mudo('quantos', String(m.abertos)),
+        novo('span', 'oculto', `${fixa ? ' fixada,' : ''} ${m.abertos} ${m.abertos === 1 ? 'aberto' : 'abertos'}, `),
+        quantos,
         novo('span', 'situacao', m.situacao),
       );
       b.dataset.missao = m.codigo;
-      b.title = `${m.codigo} ${m.nome}\n${m.frase}`;
+      b.title = `${m.codigo} ${m.nome}${fixa ? ' (fixada no topo)' : ''}\n${m.frase}`;
       if (naVista) b.setAttribute('aria-current', 'true');
       const caixa = novo('div', 'missao-linha');
       caixa.append(setinha(m.codigo, m.nome, !!m.dentro), b, botaoMenu(m));
@@ -454,11 +459,16 @@ const Lateral = {
     /** Redesenha se algo mudou: igual não redesenha, para não engolir um clique em andamento. */
     function desenhar(estado: EstadoLateral, vista: string) {
       ultima = [estado, vista];
-      const v = montarLateral(estado.missoes, vista, vivo, estado.avulsos, aberta);
-      const json = JSON.stringify([v, vista, recolhida]);
+      const missoes = MissoesLista.ordenar(estado.missoes, estado.caminho);
+      const v = montarLateral(missoes, vista, vivo, estado.avulsos, aberta);
+      const arquivadas = estado.arquivadas ?? [];
+      verArquivadas &&= arquivadas.length > 0; // sem nenhuma, a seção some e volta recolhida
+      const nomes = arquivadas.map(m => [m.codigo, m.nome]);
+      const json = JSON.stringify([v, vista, recolhida, [...MissoesLista.fixadas()], nomes, verArquivadas]);
       if (json === desenhado) return;
       desenhado = json;
       const rolagem = rolo.scrollTop;
+      const comFoco = rolo.contains(document.activeElement);
       redesenhar(rolo, () => {
         rolo.replaceChildren();
         if (v.precisam.length || v.perguntas.length) {
@@ -473,9 +483,16 @@ const Lateral = {
           rolo.append(linhaSemMissao(abertos, !!dentro, vista === 'M0'));
           if (dentro) rolo.append(ramo('Sem missão', ...dentro.map(a => linhaAvulso(a, 'M0'))));
         }
+        const alternar = () => {
+          verArquivadas = !verArquivadas;
+          desenhar(...ultima);
+        };
+        if (arquivadas.length) rolo.append(MissoesLista.secao(arquivadas, verArquivadas, alternar, aoTrazer));
         marcar();
       });
       rolo.scrollTop = rolagem;
+      // a linha que tinha o teclado saiu (arquivada): ele fica na lista
+      if (comFoco && !rolo.contains(document.activeElement)) focar();
     }
 
     rolo.addEventListener('mouseover', e => {
@@ -501,7 +518,8 @@ const Lateral = {
     /** Para cima e para baixo, de linha em linha; para os lados, abre e fecha a missão, como numa árvore. */
     rolo.addEventListener('keydown', e => {
       if (!/^Arrow/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey) return;
-      const linhas = [...rolo.querySelectorAll<HTMLElement>('.agente, .missao')].filter(b => b.offsetParent);
+      const todas = '.agente, .missao, .arquivadas button';
+      const linhas = [...rolo.querySelectorAll<HTMLElement>(todas)].filter(b => b.offsetParent);
       const foco = document.activeElement;
       // a setinha, o "⋯" e o × são da linha em que estão
       const i = linhas.findIndex(b => b === foco || b.closest('.missao-linha, .avulso-linha')?.contains(foco));
@@ -519,6 +537,12 @@ const Lateral = {
         else if (aberta(missao)) abrir([missao], false);
     });
 
+    /** Leva o teclado para a lista: a quem está em foco ou, com a missão fechada, a ela. */
+    function focar() {
+      const atual = (de: string) => rolo.querySelector<HTMLElement>(`${de}[aria-current]`);
+      (atual('.agente') ?? atual('.missao') ?? rolo.querySelector('button'))?.focus();
+    }
+
     return {
       desenhar,
       /** Destaca o agente cujo painel esta em foco. */
@@ -526,11 +550,7 @@ const Lateral = {
         selecionado = id;
         marcar();
       },
-      /** Leva o teclado para a lista: a quem está em foco ou, com a missão fechada, a ela. */
-      focar() {
-        const atual = (de: string) => rolo.querySelector<HTMLElement>(`${de}[aria-current]`);
-        (atual('.agente') ?? atual('.missao') ?? rolo.querySelector('button'))?.focus();
-      },
+      focar,
       recolhida: () => recolhida,
       /** Recolhe ou abre a lateral. */
       alternar() {

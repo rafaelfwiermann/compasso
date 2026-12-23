@@ -8,6 +8,7 @@ test('aceita mensagens bem formadas', () => {
   assert.deepEqual(validar('pty-escrever', ['p1', '\x1bv']), ['p1', '\x1bv']);
   assert.deepEqual(validar('pty-redimensionar', ['p1', 0, 0]), ['p1', 0, 0]);
   assert.deepEqual(validar('missao-abrir', ['M2']), ['M2']);
+  assert.deepEqual(validar('missao-arquivar', ['M2', false]), ['M2', false]);
   assert.deepEqual(validar('missao-criar', [' Tela nova ', 'linha 1\nlinha 2']), ['Tela nova', 'linha 1\nlinha 2']);
   assert.deepEqual(validar('agente-reabrir', ['abcd-3']), ['abcd-3']);
   assert.deepEqual(validar('agente-fechar', ['abcd-3']), ['abcd-3']);
@@ -61,6 +62,9 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['missao-criar', ['a\nb', ''], /nome de missao invalido/],
     ['missao-criar', ['x'.repeat(201), ''], /nome de missao invalido/],
     ['missao-criar', ['ok', 7], /objetivo invalido/],
+    ['missao-arquivar', ['minha missao', true], /missao invalida/],
+    ['missao-arquivar', ['M1', 'sim'], /arquivar invalido/],
+    ['missao-arquivar', ['M1'], /esperava 2 argumentos/],
     ['agente-reabrir', ['../x'], /id de sessao invalido/],
     ['agente-fechar', ['../x'], /id de sessao invalido/],
     ['agente-fechar', [], /esperava 1 argumentos/],

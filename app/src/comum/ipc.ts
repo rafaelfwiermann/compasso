@@ -1,9 +1,11 @@
 // Contrato do IPC entre main e renderer. O preload (sandbox) so importa tipos daqui; o main valida tudo que chega.
 import { mudancas, type Config } from './config';
 import { imagensColadas, type ImagemColada } from './imagens';
+import { ACOES_PRIMEIRA, type AcaoPrimeira, type EstadoPrimeira } from './primeira';
 import type { UsoTela } from './uso';
 
 export type { Config } from './config';
+export type { AcaoPrimeira, CuidadoPasta, EstadoPrimeira } from './primeira';
 
 /** Mensagens renderer -> main (ipcRenderer.send). */
 export interface ParaMain {
@@ -16,6 +18,8 @@ export interface ParaMain {
   'missao-abrir': [missao: string];
   /** Nome novo cria a missão; nome que já existe abre a missão. */
   'missao-criar': [nome: string, objetivo: string];
+  /** false traz de volta. A recusa vem em 'erro'; o que mudou, no estado. */
+  'missao-arquivar': [missao: string, arquivar: boolean];
   /** Reabre o ajudante encerrado; o id é o do painel. naVez: só se a fila deixar, e a resposta vem em 'reabertura'. */
   'agente-reabrir': [id: string, naVez?: boolean];
   /** Fecha o ajudante; o id é o do painel, que some quando a árvore o marcar fechado. */
@@ -60,51 +64,6 @@ export interface ParaMain {
   memoria: [pedido: 'ler' | 'tentar' | 'pasta'];
   /** Ler já os limites das contas; a resposta vem em 'uso'. */
   'uso-ler': [];
-}
-
-const ACOES_PRIMEIRA = [
-  'procurar', // o Claude Code, de novo
-  'instalar',
-  'atualizar',
-  'pagina', // a página oficial, no navegador
-  'entrar',
-  'conferir', // a conta, de novo
-  'cancelar', // o que está rodando no terminal
-  'escolher',
-  'sugerida',
-  'abrir',
-  'pular', // abrir sem a conta conferida
-] as const;
-/** Os botões da tela "Vamos começar". O caminho da pasta nunca vem da tela. */
-export type AcaoPrimeira = (typeof ACOES_PRIMEIRA)[number];
-
-/** Por que a pasta pede cuidado: não impede, avisa. */
-export type CuidadoPasta = 'onedrive' | 'raiz' | 'usuario' | 'windows';
-/** A tela "Vamos começar" (main/primeira.ts): o que falta para abrir o primeiro projeto. */
-export interface EstadoPrimeira {
-  /** false: já há projeto, e só o Claude Code ou a conta trouxeram a pessoa de volta. */
-  novo: boolean;
-  /** A versão do Claude Code a partir da qual o compasso funciona. */
-  minimo: string;
-  claude: {
-    /** variavel: COMPASSO_APP_CLAUDE aponta para o nada; mudo: está lá e não diz a versão. */
-    situacao:
-      'procurando' | 'falta' | 'variavel' | 'mudo' | 'antiga' | 'instalando' | 'atualizando' | 'falhou' | 'pronto';
-    versao: string; // '' se não se sabe
-    /** denovo: a pessoa mandou procurar e nada mudou; rede: o site não respondeu; saida: o motivo está no terminal. */
-    motivo: '' | 'denovo' | 'rede' | 'saida';
-  };
-  /** espera: só se confere com o Claude Code pronto; duvida: ele não respondeu. */
-  conta: 'espera' | 'conferindo' | 'fora' | 'entrando' | 'falhou' | 'duvida' | 'pronto';
-  pasta: { caminho: string; cuidados: CuidadoPasta[]; erro: string };
-  sugerida: { caminho: string; existe: boolean };
-  /** A pasta do último projeto, se ela não existe mais. */
-  sumida: string;
-  /** De quem é o terminal à vista. */
-  terminal: '' | 'claude' | 'conta';
-  abrir: 'falta' | 'pronto' | 'abrindo';
-  /** Por que a pasta escolhida não abriu. */
-  erro: string;
 }
 
 /** Pedaço da mensagem. colado: texto que o dono colou; o Claude o recebe marcado como colado. */
@@ -263,6 +222,7 @@ export interface MissaoTela {
   agentes: AgenteTela[];
   frentes: FrenteTela[]; // vazias com o servidor antigo
   perguntas: PerguntaTela[];
+  arquivada?: boolean; // fora da lista até o dono trazer de volta
 }
 export interface EstadoTela {
   projeto: string;
@@ -271,6 +231,7 @@ export interface EstadoTela {
   avulsos?: AvulsoTela[];
   /** Versão do app. Campo novo do estado é sempre opcional: a tela recarrega antes do lado principal. */
   versao?: string;
+  arquiva?: boolean; // o servidor sabe arquivar; o antigo, não
 }
 
 /** Algo que não abriu (main/falhas.ts); fica até abrir ou o dono fechar. */
@@ -352,6 +313,7 @@ export interface Ponte {
   enviarConversa?(...a: ParaMain['conversa-enviar']): void;
   interromper?(...a: ParaMain['conversa-interromper']): void;
   renomearMissao?(...a: ParaMain['missao-renomear']): void;
+  arquivarMissao?(...a: ParaMain['missao-arquivar']): void;
   lerPrimeira?(): void;
   fazerPrimeira?(...a: ParaMain['primeira-fazer']): void;
   aoPrimeira?(f: (...a: ParaRenderer['primeira']) => void): void;
@@ -488,6 +450,11 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'missao-criar': a => {
     const [n, o] = qtd(a, 2, 'missao-criar');
     return [nomeMissao(n), objetivo(o)];
+  },
+  'missao-arquivar': a => {
+    const [m, v] = qtd(a, 2, 'missao-arquivar');
+    if (typeof v !== 'boolean') throw new Error(`arquivar invalido: ${String(v)}`);
+    return [missao(m), v];
   },
   'agente-reabrir': a => {
     const [i, v = false] = a.length === 1 ? a : qtd(a, 2, 'agente-reabrir');

@@ -5,7 +5,7 @@ declare const ponte: import('../comum/ipc').Ponte;
 const abas = new Map<string, Aba>();
 let ativa: Aba | undefined;
 let ativoId = '';
-let ultimo: import('../comum/ipc').EstadoTela | undefined; // pode chegar antes da aba de um agente
+let ultimo: EstadoSeparado | undefined; // pode chegar antes da aba de um agente
 
 // O que está na frente e a missão à vista voltam depois que a página recarrega; os painéis, em paineis.ts.
 const CHAVE_TELA = 'compasso.tela';
@@ -69,7 +69,11 @@ const lateral = Lateral.criar(
   id => (vista.conversando() && id === orquestradorAVista()?.id ? irAoTerminal(id) : paineis.ampliar(id)),
   pedirFechar,
   m => menuMissao.itens(m),
+  trazerMissao,
 );
+function trazerMissao(codigo: string) {
+  MissoesLista.trazer(ponte, codigo, avisar);
+}
 
 const alternarLateral = document.getElementById('alternar-lateral')!;
 alternarLateral.append(icone('painel', 16));
@@ -187,6 +191,7 @@ const menuMissao = MenuMissao.criar(ponte, {
   },
   abrirTerminal: missao => Abrir.janela(pedirAvulso, missao),
   avisar,
+  redesenhar: () => sincronizar(),
 });
 const vista = Lado.criar(ponte, conversa, paineis, {
   vivo,
@@ -370,7 +375,7 @@ ponte.aoErro(mensagem => {
   fechar.soltarTodos();
   opcoes.soltarTodos();
   soltarPedidos();
-  avisar(mensagem, 8000, 'erro');
+  if (!MissoesLista.oferecer(mensagem, ultimo?.arquivadas ?? [], trazerMissao)) avisar(mensagem, 8000, 'erro');
 });
 
 const falhas = Falhas.criar(document.getElementById('lateral')!, {
@@ -405,14 +410,17 @@ ponte.aoFalhas?.(f => {
 function aplicarEstado() {
   // avulso fechado sai do estado: o painel sai junto
   if (ultimo) for (const id of [...abas.keys()]) if (ehAvulso(id) && !avulsoDe(id)) fechar.remover(id);
+  for (const m of ultimo?.arquivadas ?? []) for (const a of m.agentes) fechar.remover(a.id);
   for (const m of ultimo?.missoes ?? [])
     for (const a of m.agentes) {
       if (a.fechado) fechar.remover(a.id);
       else paineis.agente(comPergunta(m, a), m.codigo, m.nome);
     }
 }
-ponte.aoEstado(e => {
+ponte.aoEstado(cru => {
   const primeiro = !ultimo;
+  const e = MissoesLista.separar(cru); // daqui para baixo, as arquivadas não existem para a tela
+  const arquivouAVista = !!e.arquivadas?.some(m => m.codigo === paineis.aVista());
   ultimo = e;
   vista.estado(e);
   menuMissao.estado(e);
@@ -421,7 +429,7 @@ ponte.aoEstado(e => {
   projeto.setAttribute('aria-label', `${e.projeto}: voltar à missão`);
   document.getElementById('versao')!.textContent = e.versao ? `v${e.versao}` : '';
   if (!projeto.isConnected) document.getElementById('projetos')!.prepend(projeto);
-  avisos.estado(e.missoes);
+  avisos.estado(cru.missoes);
   aplicarEstado();
   conferirPedidos();
   const criada = querVer ? missaoChamada(querVer) : undefined;
@@ -430,6 +438,11 @@ ponte.aoEstado(e => {
     pedidos.soltar(querVer);
     querVer = '';
     mostrar('', criada.codigo);
+  } else if (arquivouAVista) {
+    // a próxima aberta; sem nenhuma, o Início
+    const proxima = destinoDaAba(e.missoes, e.avulsos ?? [], '', id => abas.has(id));
+    if (proxima) arrumar(proxima);
+    else mostrar('inicio', '');
   } else if (!semMissao && !missaoDe(paineis.aVista()) && e.missoes.length)
     arrumar((e.missoes.find(m => m.atual) ?? e.missoes[0]).codigo);
   // sem missão nem terminal, os painéis não têm o que mostrar

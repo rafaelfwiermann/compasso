@@ -9,8 +9,8 @@ import type { Config, MissaoTela } from '../comum/ipc';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const carregar = runInThisContext(
-  `(function (document, Lado) {${['agentes', 'marcas', 'pecas', 'menu-missao'].map(ler).join('\n')}\nreturn MenuMissao; })`,
-) as (documento: object, lado: object) => typeof MenuMissao;
+  `(function (document, Lado, window) {${['agentes', 'marcas', 'pecas', 'lateral', 'missoes-lista', 'menu-missao'].map(ler).join('\n')}\nreturn MenuMissao; })`,
+) as (documento: object, lado: object, janela: object) => typeof MenuMissao;
 
 const missao = (codigo: string) => ({ codigo, nome: `Missão ${codigo}` }) as MissaoTela;
 
@@ -19,15 +19,25 @@ function montar(antigo = false) {
   let janelaAberta = false;
   let f5: (() => void) | undefined;
   let aoConfig: (c: Config | null) => void = () => {};
+  const guardado = new Map<string, string>();
+  const localStorage = {
+    getItem: (k: string) => guardado.get(k) ?? null,
+    setItem: (k: string, v: string) => void guardado.set(k, v),
+  };
   const anotar =
     (nome: string) =>
     (...a: unknown[]) =>
       void passos.push([nome, ...a].join(' '));
-  const menu = carregar({ querySelector: () => (janelaAberta ? {} : null) }, { REABRIR: 'reabra' }).criar(
+  const menu = carregar(
+    { querySelector: () => (janelaAberta ? {} : null) },
+    { REABRIR: 'reabra' },
+    { localStorage },
+  ).criar(
     {
       aoConfig: f => (aoConfig = f),
       aoErro: () => {},
       renomearMissao: () => {},
+      ...(!antigo && { arquivarMissao: anotar('arquivar') }),
       ...(!antigo && { reorganizarTela: anotar('reorganizar'), aoF5: f => (f5 = f) }),
     },
     {
@@ -35,6 +45,7 @@ function montar(antigo = false) {
       escolher: anotar('escolher'),
       mapa: anotar('mapa'),
       abrirTerminal: anotar('terminal'),
+      redesenhar: anotar('redesenhar'),
       avisar: (m, _ms, tom) => void passos.push(`${tom}: ${m.slice(0, 16)}`),
     },
   );
@@ -42,6 +53,7 @@ function montar(antigo = false) {
   return {
     passos,
     itens,
+    estado: (e: object) => menu.estado({ projeto: 'p', caminho: 'C:\\p', missoes: [], ...e }),
     fazer: (texto: string) => itens().find(i => i.texto === texto)!.fazer!(),
     config: (c: Partial<Config> | null) => aoConfig(c as Config | null),
     f5: (comJanela = false) => {
@@ -53,10 +65,11 @@ function montar(antigo = false) {
 
 test('os itens valem para a missão do menu, não para a que está à vista', () => {
   const m = montar();
-  assert.deepEqual(
-    m.itens().map(i => i.texto),
-    ['Informações', 'Ver no Mapa', 'Abrir terminal nesta missão', 'Renomear', 'Copiar código', 'Reorganizar a tela'],
-  );
+  const nomes = () => m.itens().map(i => i.texto);
+  const antes = ['Informações', 'Ver no Mapa', 'Abrir terminal nesta missão', 'Renomear', 'Copiar código'];
+  assert.deepEqual(nomes(), [...antes, 'Fixar no topo', 'Reorganizar a tela']);
+  m.estado({ arquiva: true });
+  assert.deepEqual(nomes(), [...antes, 'Fixar no topo', 'Arquivar', 'Reorganizar a tela']);
   m.fazer('Ver no Mapa');
   m.fazer('Abrir terminal nesta missão');
   assert.deepEqual(m.passos, ['mapa M2', 'terminal M2']);
@@ -81,4 +94,18 @@ test('F5 pede a recarga; com uma janela aberta avisa e não recarrega, para não
   const antigo = montar(true);
   antigo.fazer('Reorganizar a tela');
   assert.deepEqual(antigo.passos, ['erro: reabra']);
+});
+
+test('fixar vira soltar e redesenha; servidor ou lado principal antigo não mostram arquivar', () => {
+  const m = montar();
+  m.estado({});
+  m.fazer('Fixar no topo');
+  assert.ok(m.itens().some(i => i.texto === 'Soltar'));
+  m.fazer('Soltar');
+  assert.ok(m.itens().some(i => i.texto === 'Fixar no topo'));
+  assert.deepEqual(m.passos, ['redesenhar', 'redesenhar']);
+  assert.ok(!m.itens().some(i => i.texto === 'Arquivar'));
+  const antigo = montar(true);
+  antigo.estado({ arquiva: true });
+  assert.ok(!antigo.itens().some(i => i.texto === 'Arquivar'));
 });

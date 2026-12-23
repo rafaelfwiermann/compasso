@@ -67,6 +67,13 @@ A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com
   lugar do modelo quando a linha tem o foco do teclado. Terminal avulso fora de missão fica em "Sem missão", no fim.
 - **"⋯" da missão**: o mesmo menu da barra (abaixo, em "Conversa e terminais"). "Informações" traz as frentes em andamento com
   as etapas; clicar numa etapa vai a quem está nela.
+- **Fixar no topo** e **Soltar**, no "⋯": as fixadas vêm primeiro, na ordem em que foram fixadas, com um alfinete ao lado
+  do número. É aparência: vale só na lateral e fica guardado neste computador, por projeto.
+- **Arquivar**, no "⋯", tira da frente uma missão que acabou, depois de confirmar: ela sai da lateral, do Início, do Mapa e
+  dos avisos, e os painéis dela somem. Nada é apagado. O servidor recusa com agente trabalhando, abrindo ou na fila, e a
+  frase dele aparece; terminal avulso na missão a tela recusa, dizendo qual fechar. Com servidor antigo, o item não aparece.
+- **Arquivadas**: no fim da lista, recolhidas, com quantas são e **Trazer de volta** em cada uma. Criar uma missão com o nome
+  de uma delas mostra a recusa do servidor e oferece trazê-la. Recolhida a lateral, a seção não aparece.
 - **Histórico**: frentes paradas e concluídas e agentes encerrados, por missão, com busca por código, nome, situação, modelo
   ou etapa, sem ligar para acento. Clicar num encerrado reabre a conversa. Mostra 30 encerrados por missão, e mais 30 a pedido.
 - **Largura**: arraste a borda, ou use as setas do teclado com o foco nela (`Home` e `End` vão ao mínimo e ao máximo). Dois
@@ -175,7 +182,8 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
   Configurações; a aba do painel é sempre a última.
 - **Tamanhos**: atrás da conversa o orquestrador não muda de tamanho, nem abre em outro. Os ajudantes mudam de largura ao
   entrar na aba Agentes e ao sair dela.
-- **Menu "⋯"**, o mesmo na lateral: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear, Copiar código e Reorganizar a tela.
+- **Menu "⋯"**, o mesmo na lateral: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear, Copiar código,
+  Fixar no topo (ou Soltar), Arquivar e Reorganizar a tela.
 
 Com o servidor ou o lado principal antigos, a missão abre em terminais, e a conversa diz para fechar e abrir o compasso.
 
@@ -306,6 +314,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar    |
 | `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar  |
+| `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                    |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
 | `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
@@ -318,6 +327,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                  |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
+| `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                  |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
@@ -335,6 +345,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
 | `src/renderer/lateral.*`   | quem precisa do dono, as missões que abrem e fecham com quem está nelas, e a largura         |
+| `…/missoes-lista.ts`       | a ordem das fixadas, a seção Arquivadas e arquivar ou trazer de volta                        |
 | `src/renderer/historico.*` | o Histórico, no pé da lateral: frentes paradas e concluídas e os encerrados, com busca       |
 | `…/menu-missao.ts`         | o menu "⋯" da missão (barra e lateral), Informações, renomear e o desenho de frente e etapa  |
 | `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela       |

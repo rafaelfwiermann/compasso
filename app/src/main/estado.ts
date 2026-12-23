@@ -9,6 +9,7 @@ export interface Arvore {
   missoes: {
     codigo: string;
     nome: string;
+    arquivada_em?: string; // só na arquivada; o servidor antigo não tem
     agentes: {
       id: number;
       codigo: string;
@@ -182,6 +183,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
       return {
         codigo: m.codigo,
         nome: m.nome,
+        ...(m.arquivada_em && { arquivada: true }),
         atual: m.codigo === `M${missaoAtual}`,
         aberta: m.agentes.some(x => x.papel === 'orquestrador' && (x.estado === 'abrindo' || x.estado === 'vivo')),
         agentes: m.agentes.map(x => ({

@@ -9,6 +9,7 @@ import * as path from 'path';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
 import type { Config, EstadoTela, FalhasTela } from '../comum/ipc';
+import { arquivador } from '../main/arquivar';
 import { Arvore, estadoTela } from '../main/estado';
 import { Falhas } from '../main/falhas';
 import { Comando, Servidor } from '../main/servidor';
@@ -62,6 +63,8 @@ async function montar(
   // semConfig: servidor antigo, sem /api/config
   {
     semConfig = false,
+    semArquivar = false, // servidor antigo, sem a rota de arquivar
+    recusaOrquestrador = '', // a frase de um 409
     // o que a tela faz ao receber a aba; o padrão é responder na hora
     tela = undefined as ((id: string) => void) | undefined,
     reservaMs = undefined as number | undefined,
@@ -91,6 +94,11 @@ async function montar(
       buscas++;
       return void res.end(JSON.stringify(arvore));
     }
+    // a rota é só de POST: ao GET, o Go responde 405; o servidor antigo, 404
+    if (req.url === '/api/missao/arquivar' && req.method === 'GET')
+      return void res
+        .writeHead(semArquivar ? 404 : 405)
+        .end(semArquivar ? '404 page not found\n' : 'Method Not Allowed\n');
     if (req.url === '/api/config' && semConfig) return void res.writeHead(404).end('404 page not found\n');
     if (req.url === '/api/config' && req.method === 'GET') return void res.end(JSON.stringify(config));
     let txt = '';
@@ -113,7 +121,10 @@ async function montar(
         r = { ws: 'ab-cd', agente, missao, sessao_nome: missao === 1 ? 'orq' : 'orq2', comando: comando(agente) };
       }
       if (req.url!.startsWith('/api/ajudante/')) status = corpo.agente === 9 ? 409 : 200;
-      res.writeHead(status).end(JSON.stringify(status === 200 ? r : { erro: 'recusado' }));
+      let erro = 'recusado';
+      if (req.url === '/api/orquestrador' && recusaOrquestrador) [status, erro] = [409, recusaOrquestrador];
+      if (req.url === '/api/missao/arquivar' && corpo.missao === 'M9') [status, erro] = [409, 'não dá: O1 trabalhando'];
+      res.writeHead(status).end(JSON.stringify(status === 200 ? r : { erro }));
     });
   });
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
@@ -546,7 +557,7 @@ test('evento do SSE manda o estado novo; estado igual não é reenviado; reconec
     await m.s.partir(m.pasta, '', false);
     await buscar();
     await esperar(() => m.estados.length === 1);
-    assert.deepEqual(m.estados[0], { projeto: 'proj', caminho: m.pasta, missoes: [] });
+    assert.deepEqual(m.estados[0], { projeto: 'proj', caminho: m.pasta, missoes: [], arquiva: true });
 
     m.arvore.missoes.push({ codigo: 'M1', nome: 'um', agentes: [ag(1, 'O1', 'vivo')], tasks: [] });
     for (let i = 0; i < 5; i++) m.evento({ tipo: 'vivo', ws: 'ab-cd', agente: 1 });
@@ -1018,6 +1029,64 @@ test('os limites das contas são lidos ao assinar, a cada evento "uso" e de novo
     assert.equal(m.usos.length, 2);
     m.cairSse();
     await esperar(() => m.usos.length === 3);
+  } finally {
+    await m.fim();
+  }
+});
+
+const missaoNaArvore = (codigo: string, extra: object = {}) => ({
+  codigo,
+  nome: codigo,
+  agentes: [],
+  tasks: [],
+  ...extra,
+});
+
+test('arquivar: a árvore marca a arquivada, o pedido leva o projeto e a recusa vem com a frase do servidor', async () => {
+  const m = await montar(() => 200);
+  try {
+    m.arvore.missoes.push(missaoNaArvore('M1'), missaoNaArvore('M2', { arquivada_em: '2026-12-22T12:00:00-03:00' }));
+    await m.s.conectar();
+    await m.s.mostrarProjeto();
+    const estado = m.estados.at(-1)!;
+    assert.equal(estado.arquiva, true);
+    assert.deepEqual(
+      estado.missoes.map(x => x.arquivada),
+      [undefined, true],
+    );
+    const arquivar = arquivador(m.s, mensagem => m.erros.push(mensagem));
+    await arquivar('M2', false);
+    assert.deepEqual(m.pedidos.at(-1), {
+      rota: '/api/missao/arquivar',
+      corpo: { ws: 'ab-cd', missao: 'M2', arquivar: false },
+    });
+    await arquivar('M9', true);
+    assert.deepEqual(m.erros, ['não dá: O1 trabalhando']);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('servidor antigo, sem a rota de arquivar: o estado não oferece', async () => {
+  const m = await montar(() => 200, { semArquivar: true });
+  try {
+    await m.s.conectar();
+    await m.s.mostrarProjeto();
+    assert.equal('arquiva' in m.estados.at(-1)!, false);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('partida com todas as missões arquivadas: o estado chega e a caixinha fica vazia', async () => {
+  const frase = 'todas as missões deste projeto estão arquivadas: comece uma nova ou desarquive uma';
+  const m = await montar(() => 200, { recusaOrquestrador: frase });
+  try {
+    m.arvore.missoes.push(missaoNaArvore('M1', { arquivada_em: '2026-12-22T12:00:00-03:00' }));
+    await m.s.partir(m.pasta, '', false);
+    assert.deepEqual(m.falhas.at(-1), { itens: [], andamento: null });
+    assert.deepEqual(m.erros, []);
+    assert.equal(m.estados.at(-1)!.missoes[0].arquivada, true);
   } finally {
     await m.fim();
   }
