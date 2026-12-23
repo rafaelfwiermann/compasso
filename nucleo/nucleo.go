@@ -262,7 +262,11 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 			continue
 		}
 		n.vida.Entrar(v.chave)
-		n.guardar(e.chave(a.ID), &processo{h: h})
+		p := &processo{h: h}
+		n.guardar(e.chave(a.ID), p)
+		if err := p.porNoJob(); err != nil {
+			n.eventoAgente(e, a, "job", err)
+		}
 		n.recuperar(e, a, v)
 	}
 	if err := n.reconciliarFila(e); err != nil {
