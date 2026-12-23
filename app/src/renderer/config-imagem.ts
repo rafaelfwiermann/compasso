@@ -1,12 +1,13 @@
-// O cartão "Ao colar imagem" da página "Terminal" das Configurações (config.ts). Script comum (sem import), depois de
-// pecas.js e antes de config.js.
+// Os cartões da página "Terminal" das Configurações (config.ts) que mudam o servidor: "Ao colar imagem" e "F5
+// reorganiza a tela". Script comum (sem import), depois de pecas.js e antes de config.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
 const ConfigImagem = (() => {
   const AJUSTE = 'Ao colar imagem';
+  const F5 = 'F5 reorganiza a tela';
 
   function criar(gravar: (m: Partial<ConfigServidor>) => unknown) {
-    const { h, cartao, escolha } = Pecas;
+    const { h, cartao, escolha, chave } = Pecas;
     const opcoes = escolha<NonNullable<ConfigServidor['colar_imagem']>>(
       [
         {
@@ -37,6 +38,17 @@ const ConfigImagem = (() => {
       opcoes,
     );
 
+    const f5 = chave(
+      F5,
+      false,
+      v => gravar({ f5_reorganiza: v }),
+      'Vem ligado (Padrão): F5 redesenha a tela e acerta o tamanho dos terminais, sem parar ninguém. Desligado, o F5 vai ' +
+        'para o programa de dentro do terminal, e “Reorganizar a tela” continua no menu “…” da missão. Vale na hora.',
+      { disabled: true },
+    );
+    f5.dataset.ajuste = F5;
+    const teclado = cartao('Teclado', {}, f5);
+
     /** aviso: por que a última mudança não valeu. */
     function pintar(c: ConfigServidor | null, aviso: string) {
       // servidor antigo: a opção não faria nada, então não aparece
@@ -46,10 +58,18 @@ const ConfigImagem = (() => {
         r.checked = r.value === c?.colar_imagem;
       }
       recado.textContent = aviso;
+      teclado.hidden = c?.f5_reorganiza === undefined;
+      const liga = f5.querySelector('input')!;
+      liga.disabled = teclado.hidden;
+      liga.checked = !!c?.f5_reorganiza;
     }
     pintar(null, '');
-    return { recado, opcao, pintar };
+    return { recado, opcao, teclado, pintar };
   }
 
-  return { ajuste: [AJUSTE, 'print foto arrastar alt+v área de transferência'] as [string, string], criar };
+  const ajustes: [string, string][] = [
+    [AJUSTE, 'print foto arrastar alt+v área de transferência'],
+    [F5, 'recarregar atualizar layout teclado terminais'],
+  ];
+  return { ajustes, criar };
 })();

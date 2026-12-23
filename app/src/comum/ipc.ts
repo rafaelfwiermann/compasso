@@ -22,10 +22,16 @@ export interface ParaMain {
   'agente-fechar': [id: string];
   /** Abre quem está na fila, sem esperar a vez. Tirar da fila é o 'agente-fechar'. */
   'agente-abrir-agora': [id: string];
+  /** Fecha o processo e reabre a mesma conversa no painel, que volta por 'aba-abrir'; a recusa vem em 'erro'. */
+  'sessao-recomecar': [id: string];
+  /** Põe a conversa na área de transferência; a resposta vem em 'conversa-copiada'. */
+  'conversa-copiar': [id: string, ferramentas: boolean];
   /** A resposta vem em 'config'. */
   'config-ler': [];
   /** Só os campos que mudaram; a resposta vem em 'config'. */
   'config-mudar': [mudancas: Partial<Config>];
+  /** Recarregar a página sem parar os processos (F5 e o menu da missão). */
+  'tela-reorganizar': [];
   /** Cores da paleta para o fundo da janela e os botões dela (#rrggbb). */
   'janela-cores': [fundo: string, simbolos: string];
   /** Painel avulso, sem orquestrador; o terminal chega por 'aba-abrir'. */
@@ -171,6 +177,9 @@ export interface AvulsoTela {
   titulo: string;
   missao: string;
   vivo: boolean;
+  modelo?: string; // '' = o padrão da CLI
+  effort?: string;
+  desde?: string; // ISO: quando o processo abriu
 }
 export interface IaTela {
   chave: 'claude' | 'codex' | 'antigravity';
@@ -197,6 +206,7 @@ export interface AgenteTela {
   reaberto: boolean;
   precisa: boolean; // espera o dono: diálogo na tela, ou task blocked dele sem resposta
   pergunta: string; // a do diálogo ou, blocked, o resumo da entrega; cortada
+  aberto?: string; // ISO: quando o processo abriu. O lado principal antigo não manda
   desde: string; // ISO: desde quando está na situação atual (ou esperando); '' se não se sabe
   resumo: string; // o da última entrega, só no último ajudante da task; cortado
   prova: ProvaTela | null; // da última entrega; null: não há prova
@@ -294,9 +304,13 @@ export interface ParaRenderer {
   erro: [mensagem: string];
   /** null: não há servidor com configurações (antigo, ou app sem núcleo). */
   config: [config: Config | null];
+  /** O dono apertou F5: a tela decide se pede a recarga. */
+  f5: [];
   ias: [ias: IaTela[]];
   conversa: [id: string, pagina: PaginaConversa];
   'conversa-envio': [n: number, situacao: SituacaoEnvio, motivo: MotivoEnvio];
+  /** erro: por que não copiou; '' se copiou. */
+  'conversa-copiada': [id: string, erro: string];
   primeira: [estado: EstadoPrimeira];
   /** A lista inteira, a cada mudança. */
   falhas: [falhas: FalhasTela];
@@ -316,8 +330,13 @@ export interface Ponte {
   reabrir(...a: ParaMain['agente-reabrir']): void;
   fechar(...a: ParaMain['agente-fechar']): void;
   abrirAgora?(...a: ParaMain['agente-abrir-agora']): void;
+  recomecar?(...a: ParaMain['sessao-recomecar']): void;
+  copiarConversa?(...a: ParaMain['conversa-copiar']): void;
+  aoCopiada?(f: (...a: ParaRenderer['conversa-copiada']) => void): void;
   lerConfig(): void;
   mudarConfig(...a: ParaMain['config-mudar']): void;
+  reorganizarTela(): void;
+  aoF5(f: () => void): void;
   coresJanela(...a: ParaMain['janela-cores']): void;
   // método novo é opcional: a tela pode recarregar com o preload antigo, e o compilador obriga o `?.`
   abrirAvulso?(...a: ParaMain['avulso-abrir']): void;
@@ -479,6 +498,12 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     const [i] = qtd(a, 1, 'agente-abrir-agora');
     return [id(i)];
   },
+  'sessao-recomecar': a => [id(qtd(a, 1, 'sessao-recomecar')[0])],
+  'conversa-copiar': a => {
+    const [i, f] = qtd(a, 2, 'conversa-copiar');
+    if (typeof f !== 'boolean') throw new Error(`ferramentas invalido: ${String(f)}`);
+    return [id(i), f];
+  },
   'config-ler': a => {
     qtd(a, 0, 'config-ler');
     return [];
@@ -486,6 +511,10 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'config-mudar': a => {
     const [m] = qtd(a, 1, 'config-mudar');
     return [mudancas(m)];
+  },
+  'tela-reorganizar': a => {
+    qtd(a, 0, 'tela-reorganizar');
+    return [];
   },
   'janela-cores': a => {
     const [f, s] = qtd(a, 2, 'janela-cores');

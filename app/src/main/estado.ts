@@ -183,6 +183,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
           effort: x.effort ?? '',
           anterior: !!x.anterior,
           reaberto: !!x.reaberto,
+          ...(x.aberto_em && { aberto: x.aberto_em }),
         })),
         frentes: (m.frentes ?? []).map(f => ({
           codigo: f.codigo,

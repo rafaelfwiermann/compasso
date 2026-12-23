@@ -153,6 +153,8 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   ]);
   assert.deepEqual(achados('codex'), [['ias', 'Codex']]);
   assert.deepEqual(achados('fonte'), [['terminal', 'Tamanho da letra']]);
+  assert.deepEqual(achados('f5'), [['terminal', '']]); // já está no menu dela
+  assert.deepEqual(achados('recarregar'), [['terminal', 'F5 reorganiza a tela']]);
   for (const palavra of ['print', 'imagem', 'arrastar', 'alt+v'])
     assert.equal(achados(palavra)[0][0], 'terminal', palavra);
   assert.deepEqual(achados('print'), [['terminal', 'Ao colar imagem']]);
@@ -211,6 +213,8 @@ test('continuar quando o limite voltar: ligado, desligado e servidor antigo', ()
   const com = (ligado: boolean) => limite.estado({ bypass_orquestrador: true, limite_continuar: ligado });
   assert.deepEqual([com(true).disponivel, com(true).ligado], [true, true]);
   assert.match(com(true).frase, /limite de 5 horas continua sozinho\. Se faltar mais de 24 horas/);
+  const comUso = { bypass_orquestrador: true, limite_continuar: true, uso_ligado: true };
+  assert.match(limite.estado(comUso).frase, /5 horas ou da semana continua sozinho/); // só com a leitura ligada
   assert.deepEqual([com(false).disponivel, com(false).ligado], [true, false]);
   assert.match(com(false).frase, /espera você ou o orquestrador mandar continuar/);
   for (const config of [null, { bypass_orquestrador: true }]) assert.equal(limite.estado(config).disponivel, false);

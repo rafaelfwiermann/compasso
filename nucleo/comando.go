@@ -103,27 +103,39 @@ const negadasClaude = "Bash(git commit),Bash(git commit *),Bash(git push),Bash(g
 // comBloqueio: no fim, depois do prompt (a opção aceita vários valores e engoliria o prompt se viesse antes).
 func comBloqueio(args []string) []string { return append(args, "--disallowedTools", negadasClaude) }
 
-// comandoAjudante grava o settings.json e monta o comando pelo molde do clis.json. retomar = session_id a continuar; aí
-// o molde vai sem a pergunta inicial.
-func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []string, retomar string) (Comando, error) {
+// retomada: a conversa que a abertura continua; vazia = conversa nova.
+type retomada struct {
+	sessao string // session_id
+	origem string // a que fica na linha da sessão: "resume" é o que diz que o agente foi reaberto (status.go)
+	segue  bool   // ajudante recomeçado com trabalho a fazer: a pergunta inicial o manda continuar
+}
+
+// comandoAjudante grava o settings.json e monta o comando pelo molde do clis.json. Na retomada, o molde vai sem a pergunta
+// inicial, a não ser que ele deva seguir.
+func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []string, volta retomada) (Comando, error) {
 	aj := ab.Agente
 	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
 		return Comando{}, err
 	}
 	// sem aspas duplas: o PowerShell 5 as perde ao passar o argumento a um programa
-	prompt := fmt.Sprintf("Voce e o %s, ajudante da missao M%d no compasso (task %s). "+chamadaInicial+" do MCP %s e siga o que ela devolver. "+
-		"Ao terminar, chame c-deliver.", aj.Codigo(), ab.Missao, t.Codigo, n.nomeMCP())
+	antes, siga := "", "siga o que ela devolver"
+	if volta.segue {
+		antes = "O dono recomecou a sua sessao no meio do trabalho. "
+		siga = "continue de onde parou, conferindo antes o que ja esta pronto e se algum comando seu ainda roda"
+	}
+	prompt := fmt.Sprintf("Voce e o %s, ajudante da missao M%d no compasso (task %s). %s"+chamadaInicial+" do MCP %s e %s. "+
+		"Ao terminar, chame c-deliver.", aj.Codigo(), ab.Missao, t.Codigo, antes, n.nomeMCP(), siga)
 	troca := strings.NewReplacer("worker-{id}", aj.SessaoNome, "{sessao}", aj.SessaoNome, "{modelo}", aj.Modelo, "{effort}", aj.Effort,
 		"{id}", t.Codigo, "{prompt}", prompt)
 	var args []string
 	for _, p := range partes {
-		if retomar == "" || !strings.Contains(p, "{prompt}") {
+		if volta.sessao == "" || volta.segue || !strings.Contains(p, "{prompt}") {
 			args = append(args, troca.Replace(p))
 		}
 	}
 	exe, args := args[0], args[1:]
 	if ehClaude(exe) {
-		opcoes, err := n.sessaoClaude(e, ab, retomar, false)
+		opcoes, err := n.sessaoClaude(e, ab, volta, false)
 		if err != nil {
 			return Comando{}, err
 		}
@@ -141,12 +153,12 @@ func (n *Nucleo) comando(e *espaco, a RegAgente, exe string, args []string) Coma
 		Env: []string{"COMPASSO_URL=" + n.url(), "COMPASSO_WS=" + e.ID, "COMPASSO_AGENTE=" + strconv.FormatInt(a.ID, 10), semTelaCheia}}
 }
 
-// sessaoClaude grava o settings.json (hooks) e a linha da sessão, e devolve as opções do claude. retomar = session_id a continuar.
-func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, retomar string, calado bool) ([]string, error) {
+// sessaoClaude grava o settings.json (hooks) e a linha da sessão, e devolve as opções do claude.
+func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, volta retomada, calado bool) ([]string, error) {
 	arq := filepath.Join(ab.Dir, "settings.json")
-	s := RegSessao{AgenteID: ab.Agente.ID, SessionID: retomar, Origem: "resume"}
+	s := RegSessao{AgenteID: ab.Agente.ID, SessionID: volta.sessao, Origem: volta.origem}
 	opcao := "--resume"
-	if retomar == "" {
+	if volta.sessao == "" {
 		s.SessionID, s.Origem, opcao = uuid.NewString(), "startup", "--session-id"
 	}
 	// Transcricao vazia = o SessionStart ainda não chegou

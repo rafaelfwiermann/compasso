@@ -2,6 +2,7 @@ package main
 
 // Quando o servidor lê sozinho quanto já se usou do limite em cada IA, e como o app fica sabendo: a hora de cada leitura,
 // uma por vez, o /api/uso e o evento "uso". Quem lê é o leitor (limites.go). O teto daqui só vai para a tela.
+// A leitura do Claude também diz se o limite voltou para quem parou (limite_volta.go).
 
 import (
 	"net/http"
@@ -16,10 +17,11 @@ const (
 )
 
 type usoLigado struct {
-	leitor   *LeitorLimites
-	acordar  chan struct{} // vê já se há o que ler
-	lendo    atomic.Bool
-	appDesde time.Time // com a n.trava: quando chegou o primeiro app dos que estão ligados
+	leitor    *LeitorLimites
+	acordar   chan struct{} // vê já se há o que ler
+	lendo     atomic.Bool
+	appDesde  time.Time // com a n.trava: quando chegou o primeiro app dos que estão ligados
+	acordando bool      // com a n.trava: a rodada da volta do limite está andando (limite_volta.go)
 }
 
 func (n *Nucleo) novoUso() usoLigado {
@@ -65,6 +67,9 @@ func (n *Nucleo) rodadaUso() {
 			return
 		}
 		n.uso.leitor.Ler(fila[0])
+		if fila[0] == usoClaude {
+			n.conferirVolta()
+		}
 	}
 }
 

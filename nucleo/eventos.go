@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Assinar recebe os eventos dos agentes: abrir, vivo, falhou, encerrado, entrega, sessao, espera, limite, na_fila, renomeado; e
+// Assinar recebe os eventos dos agentes: abrir, vivo, falhou, encerrado, entrega, sessao, espera, limite, fechar_menu, na_fila, renomeado; e
 // uso, sem agente (limites_ligar.go). Canal fechado = ficou para trás (ou o servidor parou): releia o registro e assine de novo.
 func (n *Nucleo) Assinar() (<-chan Evento, func()) {
 	c := make(chan Evento, 256)

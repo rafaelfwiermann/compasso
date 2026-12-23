@@ -11,7 +11,8 @@ interface JeitoMissao {
   aba?: AbaLado;
 }
 type ConfigTela = import('../comum/ipc').Config;
-type PonteLado = Pick<import('../comum/ipc').Ponte, 'lerConfig' | 'aoConfig' | 'aoErro' | 'renomearMissao'>;
+type PonteLado = Pick<import('../comum/ipc').Ponte, 'lerConfig' | 'aoConfig' | 'aoErro' | 'renomearMissao'> &
+  Partial<Pick<import('../comum/ipc').Ponte, 'reorganizarTela' | 'aoF5'>>; // o lado principal antigo não os tem
 
 /** O que só o renderer sabe fazer. */
 interface AcoesLado {
@@ -172,8 +173,26 @@ const Lado = (() => {
         { texto: 'Abrir terminal nesta missão', icone: 'terminal', fazer: acoes.abrirTerminal },
         { texto: 'Renomear', icone: 'editar', fazer: () => renomear(m) },
         { texto: 'Copiar código', icone: 'duplicar', nota: m.codigo, fazer: () => copiar(m.codigo) },
+        {
+          texto: 'Reorganizar a tela',
+          icone: 'atualizar',
+          nota: config?.f5_reorganiza === false ? undefined : 'F5',
+          fazer: reorganizar,
+        },
       ];
     }
+    /** O F5 e o item do menu. A recarga guarda o que se vê, menos o digitado numa janela aberta. */
+    function reorganizar() {
+      if (!ponte.reorganizarTela) return acoes.avisar(REABRIR, 8000, 'erro');
+      if (document.querySelector('dialog[open]'))
+        return acoes.avisar(
+          'Não reorganizei, para não perder o que está na janela aberta. Feche-a e aperte de novo.',
+          8000,
+          'erro',
+        );
+      ponte.reorganizarTela();
+    }
+    ponte.aoF5?.(reorganizar);
     const copiar = (texto: string) =>
       navigator.clipboard.writeText(texto).then(
         () => acoes.avisar(`${texto} copiado`, 1500),

@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	motivoLimite = "limite de uso atingido" // o rate_limit do StopFailure
+	motivoLimite = "limite de uso atingido"     // o rate_limit do StopFailure
+	parouLimite  = "parou pelo limite da conta" // em todo aviso da parada: o da volta os acha por aqui (AvisarVolta)
 
 	esperaMaxima = 24 * time.Hour // faltando mais que isto, o Claude Code não espera
 	// depois de um /compact a nota pode ficar sem a "release" que a desfaz: mais velha que a janela do limite, não vale
@@ -148,8 +149,12 @@ func lerLimite(r io.ReaderAt, tam int64, agora time.Time) (leituraLimite, error)
 		case x.IsCompactSummary: // só se compacta com o limite livre
 			return false
 		case len(x.Nota) > 0: // a mais recente decide, mesmo que não se entenda
-			if q.situacao == "" && string(x.Nota) == `"wrap_up"` && (tela.situacao != "" || agora.Sub(em) < validadeNota) {
-				q = leituraLimite{situacao: limiteEsperando, em: em}
+			if q.situacao == "" && string(x.Nota) == `"wrap_up"` {
+				if tela.situacao != "" || agora.Sub(em) < validadeNota {
+					q = leituraLimite{situacao: limiteEsperando, em: em}
+				} else if resposta.Sub(em) < validadeNota { // a resposta pode ser só a do fim daquele turno: não prova a volta
+					resposta = time.Time{}
+				}
 			}
 			return false
 		case x.Type == "assistant" && resposta.IsZero():
@@ -193,7 +198,7 @@ func lerLimite(r io.ReaderAt, tam int64, agora time.Time) (leituraLimite, error)
 	return q, err
 }
 
-func lerLimiteDe(caminho string) (leituraLimite, error) {
+func lerLimiteDe(caminho string, agora time.Time) (leituraLimite, error) {
 	f, err := os.Open(caminho)
 	if errors.Is(err, os.ErrNotExist) { // nenhuma mensagem ainda
 		return leituraLimite{}, nil
@@ -206,15 +211,17 @@ func lerLimiteDe(caminho string) (leituraLimite, error) {
 	if err != nil {
 		return leituraLimite{}, err
 	}
-	return lerLimite(f, st.Size(), time.Now())
+	return lerLimite(f, st.Size(), agora)
 }
 
 // ---------- a situação de cada agente ----------
 
-// limiteAgente fica na abertura do agente, com a trava na mão. Só em memória: o servidor que sobe a refaz pela conversa.
+// limiteAgente fica na abertura do agente, com a trava na mão. O servidor que sobe a refaz pelo que ficou guardado
+// (limite_volta.go) e pela conversa.
 type limiteAgente struct {
 	situacao string // "" = não está parado pelo limite
-	sozinho  bool   // continua sem ninguém fazer nada; só em quem espera
+	sozinho  bool   // o Claude Code o faz continuar; só em quem espera
+	compasso bool   // o compasso o faz continuar na volta: só na cópia que vai ser mostrada (comVolta)
 	motivo   string // de ter desistido
 	volta    time.Time
 	desde    time.Time
@@ -237,7 +244,7 @@ func (l *limiteAgente) por(situacao, motivo string, sozinho bool, em time.Time) 
 
 // ler aplica o que a conversa diz. opcao = o agente foi aberto para continuar sozinho; inicio = a abertura dele, porque a
 // espera não sobrevive ao --resume.
-func (l *limiteAgente) ler(q leituraLimite, opcao bool, inicio, agora time.Time) {
+func (l *limiteAgente) ler(q leituraLimite, opcao bool, inicio time.Time) {
 	switch {
 	case q.situacao == "" || q.em.Before(inicio) || q.em.Before(l.hook):
 	case q.situacao == limiteVoltou:
@@ -245,9 +252,10 @@ func (l *limiteAgente) ler(q leituraLimite, opcao bool, inicio, agora time.Time)
 			l.limpar()
 		}
 	default:
-		sozinho := q.situacao == limiteEsperando && (q.armada || opcao && q.volta.Sub(agora) <= esperaMaxima) // a hora zero é passado
+		// conta da parada, e não de agora: quem não começou a esperar não começa depois. A hora zero é passado
+		sozinho := q.situacao == limiteEsperando && (q.armada || opcao && q.volta.Sub(q.em) <= esperaMaxima)
 		l.por(q.situacao, q.motivo, sozinho, q.em)
-		if !q.volta.IsZero() {
+		if q.volta.After(l.volta) { // a leitura do uso pode já ter dito que a semana, que volta mais tarde, está cheia
 			l.volta = q.volta
 		}
 	}
@@ -255,11 +263,16 @@ func (l *limiteAgente) ler(q leituraLimite, opcao bool, inicio, agora time.Time)
 
 // recuperada: a situação foi achada por um servidor que acabou de subir.
 func (l *limiteAgente) recuperada(agora time.Time) {
+	l.perdeuAVolta(agora)
+	l.contado = true
+}
+
+// perdeuAVolta: o limite voltou há muito e o Claude Code não o fez continuar.
+func (l *limiteAgente) perdeuAVolta(agora time.Time) {
 	if l.sozinho && !l.volta.IsZero() && agora.Sub(l.volta) > demoraVolta {
 		l.por(limiteEnter, "", false, l.desde)
 		l.hook = agora
 	}
-	l.contado = true
 }
 
 // segura: acordá-lo agora só gastaria um pedido recusado: o Claude Code retoma sozinho, a hora da volta não chegou, ou
@@ -338,7 +351,7 @@ func (n *Nucleo) olharLimite(e *espaco, id int64, v *aberturaAgente) bool {
 	var q leituraLimite
 	opcao := false
 	if err == nil {
-		q, opcao, err = e.lerParadaLimite(a)
+		q, opcao, err = e.lerParadaLimite(a, n.horaLimite())
 	}
 	inicio, _ := time.Parse(time.RFC3339, a.VivoEm)
 
@@ -348,7 +361,7 @@ func (n *Nucleo) olharLimite(e *espaco, id int64, v *aberturaAgente) bool {
 	if l.vez == vez && !v.conversa.ocupado {
 		if err == nil {
 			l.erro = ""
-			l.ler(q, opcao, inicio, time.Now())
+			l.ler(q, opcao, inicio)
 		} else {
 			avisar, l.erro = err.Error() != l.erro, err.Error()
 		}
@@ -358,12 +371,12 @@ func (n *Nucleo) olharLimite(e *espaco, id int64, v *aberturaAgente) bool {
 	if avisar {
 		n.eventoAgente(e, a, "limite", err)
 	}
-	n.mudouLimite(e, a, v, antes, depois)
+	n.mudouLimite(e, a, v, antes, depois, true)
 	return true
 }
 
 // lerParadaLimite: o que a conversa diz e se o agente foi aberto para continuar sozinho (a opção vale desde a abertura).
-func (e *espaco) lerParadaLimite(a RegAgente) (q leituraLimite, opcao bool, err error) {
+func (e *espaco) lerParadaLimite(a RegAgente, agora time.Time) (q leituraLimite, opcao bool, err error) {
 	opcao, err = e.abertoSozinho(a)
 	if err != nil {
 		return q, false, err
@@ -373,7 +386,7 @@ func (e *espaco) lerParadaLimite(a RegAgente) (q leituraLimite, opcao bool, err 
 		return q, opcao, nil
 	}
 	if err == nil {
-		q, err = lerLimiteDe(s.Transcricao)
+		q, err = lerLimiteDe(s.Transcricao, agora)
 	}
 	return q, opcao, err
 }
@@ -391,15 +404,10 @@ func (e *espaco) abertoSozinho(a RegAgente) (bool, error) {
 }
 
 // mudouLimite conta a mudança: à tela, ao log e, se o ajudante ia voltar sozinho e não vai mais, ao orquestrador. Antes de
-// o aviso de parado sair não é preciso: ele já sai com a situação nova. Fora das travas.
-func (n *Nucleo) mudouLimite(e *espaco, a RegAgente, v *aberturaAgente, antes, depois limiteAgente) {
-	if depois.igual(antes) {
-		return
-	}
-	n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "limite", "agente": a.SessaoNome, "situacao": depois.situacao,
-		"sozinho": depois.sozinho, "motivo": depois.motivo})
-	n.publicar(Evento{Tipo: "limite", WS: e.ID, Agente: a.ID})
-	if a.Papel != "ajudante" || !antes.sozinho || depois.situacao == "" || depois.sozinho {
+// o aviso de parado sair não é preciso: ele já sai com a situação nova. continuou = se ele saiu da parada, foi o Claude Code.
+// Fora das travas.
+func (n *Nucleo) mudouLimite(e *espaco, a RegAgente, v *aberturaAgente, antes, depois limiteAgente, continuou bool) {
+	if !n.contarLimite(e, a, v, antes, depois, continuou) || a.Papel != "ajudante" || !antes.sozinho || depois.situacao == "" || depois.sozinho {
 		return
 	}
 	n.trava.Lock()
@@ -408,7 +416,24 @@ func (n *Nucleo) mudouLimite(e *espaco, a RegAgente, v *aberturaAgente, antes, d
 	if !sabia || e.reaberto(a) { // reaberto é conversa com o dono
 		return
 	}
-	_, texto := depois.descrever(time.Now())
+	_, texto := n.comVolta(e, a, depois).descrever(n.horaLimite())
+	n.avisarDoParado(e, a, v, texto)
+}
+
+// contarLimite guarda a mudança e a conta à tela e ao log. false = nada mudou.
+func (n *Nucleo) contarLimite(e *espaco, a RegAgente, v *aberturaAgente, antes, depois limiteAgente, continuou bool) bool {
+	if depois.igual(antes) {
+		return false
+	}
+	n.anotarLimite(e, a, v, continuou)
+	n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "limite", "agente": a.SessaoNome, "situacao": depois.situacao,
+		"sozinho": depois.sozinho, "motivo": depois.motivo})
+	n.publicar(Evento{Tipo: "limite", WS: e.ID, Agente: a.ID})
+	return true
+}
+
+// avisarDoParado manda ao orquestrador um aviso sobre o ajudante que ainda deve a entrega; texto vem depois do código dele.
+func (n *Nucleo) avisarDoParado(e *espaco, a RegAgente, v *aberturaAgente, texto string) {
 	_, err := n.mudar(e, a.ID, v, func() (RegAgente, error) {
 		avisou, err := e.reg.AvisarParado(a.ID, texto)
 		if avisou {
@@ -423,13 +448,17 @@ func (n *Nucleo) mudouLimite(e *espaco, a RegAgente, v *aberturaAgente, antes, d
 
 // recuperarLimite: o servidor subiu com o agente vivo. O que já tinha acontecido não é avisado de novo.
 func (n *Nucleo) recuperarLimite(e *espaco, a RegAgente, v *aberturaAgente) {
+	n.restaurarLimite(e, a, v)
 	if !n.olharLimite(e, a.ID, v) {
 		return
 	}
 	n.trava.Lock()
-	defer n.trava.Unlock()
-	v.lim.recuperada(time.Now())
+	antes := v.lim
+	v.lim.recuperada(n.horaLimite())
+	depois := v.lim
 	n.vigiarLimite(e, a.ID, v) // a conversa pode ainda não ter o que houve logo antes
+	n.trava.Unlock()
+	n.contarLimite(e, a, v, antes, depois, false)
 }
 
 // seguraAviso: o orquestrador espera o limite da conta, e o aviso espera com ele.
@@ -437,7 +466,7 @@ func (n *Nucleo) seguraAviso(e *espaco, id int64) bool {
 	v := n.abertura(e, id)
 	n.trava.Lock()
 	defer n.trava.Unlock()
-	return v.lim.segura(time.Now())
+	return v.lim.segura(n.horaLimite())
 }
 
 // limiteAgora: a situação de quem está parado pelo limite e ainda tem o que fazer. false = não está.
@@ -453,14 +482,14 @@ func (n *Nucleo) limiteAgora(e *espaco, a RegAgente) (limiteAgente, bool) {
 		return l, false
 	}
 	tem, err := e.temTrabalho(a)
-	return l, tem || err != nil
+	return n.comVolta(e, a, l), tem || err != nil
 }
 
 // ---------- o que se diz ----------
 
 // descrever: a situação em poucas palavras (c-status) e o texto do aviso, que vem depois do código do ajudante.
 func (l limiteAgente) descrever(agora time.Time) (curto, texto string) {
-	const parou, mandar = "parou pelo limite da conta", "espera você mandar continuar (c-continue)"
+	const parou, mandar = parouLimite, "espera você mandar continuar (c-continue)"
 	volta := ""
 	if !l.volta.IsZero() {
 		verbo := "volta "
@@ -485,6 +514,13 @@ func (l limiteAgente) descrever(agora time.Time) (curto, texto string) {
 			curto, texto = curto+" em instantes; o limite "+volta, parou+", que "+volta+", e continua sozinho em instantes"
 		}
 		return curto, texto + ". Não feche nem delegue de novo."
+	case l.compasso && l.volta.After(agora):
+		quando := horaVolta(l.volta, agora)
+		return "o compasso o faz continuar quando o limite voltar, " + quando,
+			parou + ", que só volta " + quando + ". O compasso o faz continuar depois disso. Não feche nem delegue de novo."
+	case l.compasso:
+		return "o compasso o faz continuar em instantes; o limite " + volta,
+			parou + ", que " + volta + ", e o compasso o faz continuar em instantes. Não feche nem delegue de novo."
 	case l.situacao == limiteEnter:
 		return "o limite voltou; " + mandar, parou + " e não continuou sozinho: o limite voltou com o computador dormindo. " +
 			"Chame c-continue para ele seguir. Não feche nem delegue de novo."

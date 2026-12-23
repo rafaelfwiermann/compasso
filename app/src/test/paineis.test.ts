@@ -4,13 +4,20 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 
-// paineis.js é script comum, depois de agentes.js, marcas.js e pecas.js: avaliados dentro de uma função, com um window
+// paineis.js é script comum, depois de agentes.js, marcas.js, pecas.js e grade.js: avaliados dentro de uma função, com um window
 // de mentira.
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas', 'paineis'].map(ler).join('\n');
-const [arranjar, grade, fora, caber, montarGrade] = runInThisContext(
-  `(function (window) {${fonte}\nreturn [arranjarPaineis, gradePaineis, foraDaTela, caberPaineis, montarPaineis]; })`,
-)({}) as [typeof arranjarPaineis, typeof gradePaineis, typeof foraDaTela, typeof caberPaineis, typeof montarPaineis];
+const fonte = ['agentes', 'marcas', 'pecas', 'grade', 'paineis'].map(ler).join('\n');
+const [arranjar, grade, fora, caber, montarGrade, repor] = runInThisContext(
+  `(function (window) {${fonte}\nreturn [arranjarPaineis, gradePaineis, foraDaTela, caberPaineis, montarPaineis, reporArranjo]; })`,
+)({}) as [
+  typeof arranjarPaineis,
+  typeof gradePaineis,
+  typeof foraDaTela,
+  typeof caberPaineis,
+  typeof montarPaineis,
+  typeof reporArranjo,
+];
 
 type Passo = [Parameters<typeof arranjarPaineis>[1], string | 1 | -1];
 const vazio: Arranjo = { ids: [], mortos: [], orq: null, vista: [], ativo: null, foco: [] };
@@ -115,6 +122,70 @@ test('montar: quem saiu e é chamado de volta não toma o lugar de ninguém se a
   const a = montarGrade(livre(1), AREAS['1920x1030']).arranjo;
   const b = depois(a, ['saiu', 'a1'], ['mostrar', 'a1']);
   assert.deepEqual([b.vista, b.ampliado], [['a1'], undefined]);
+});
+
+/** Onde cada painel fica, em px, a partir dos valores de estilo da grade (vãos de 1 px). */
+function caixas(g: Grade, { largura, altura }: { largura: number; altura: number }) {
+  const [, tirar, por, trilhas] = /^(?:calc\(\(100% - (\d+)px\) \/ (\d+)\) )?repeat\((\d+),/.exec(g.colunas)!;
+  const fixa = por ? [(largura - Number(tirar)) / Number(por)] : [];
+  const sobra = largura - (fixa.length ? fixa[0] + 1 : 0);
+  const colunas = [...fixa, ...Array<number>(Number(trilhas)).fill((sobra - Number(trilhas) + 1) / Number(trilhas))];
+  const filas = Number(/^repeat\((\d+),/.exec(g.linhas)![1]);
+  const util = altura - (g.linhas.endsWith(' auto') ? 28 : 0); // a linha "Fora da tela" e o vão dela
+  const linhas = Array<number>(filas).fill((util - filas + 1) / filas);
+  if (util < altura) linhas.push(27);
+  const trecho = (medidas: number[], valor: string) => {
+    const [de, ate] = valor.split(' / ');
+    const inicio = Number(de) - 1;
+    const fim = !ate ? inicio + 1 : ate === '-1' ? medidas.length : inicio + Number(ate.replace('span ', ''));
+    const soma = (l: number[]) => l.reduce((s, x) => s + x + 1, 0);
+    return { de: soma(medidas.slice(0, inicio)), ate: soma(medidas.slice(0, fim)) - 1 };
+  };
+  return g.celulas.map(c => ({ x: trecho(colunas, c.coluna), y: trecho(linhas, c.linha) }));
+}
+
+test('fixado: o orquestrador de cima a baixo, ninguém apertado, sobreposto nem fora da área', () => {
+  const telas = [AREAS['1920x1030'], AREAS['1280x720'], { largura: 808, altura: 660, letra: 13 }];
+  // colunas da grade com todos, que dão a largura do orquestrador, e quantos ajudantes ficam à vista
+  const esperado = [
+    { 0: [1, 0], 1: [2, 1], 2: [3, 2], 3: [3, 3], 5: [3, 5], 8: [3, 8], 11: [4, 11] },
+    { 0: [1, 0], 1: [2, 1], 2: [2, 2], 3: [2, 3], 5: [2, 3], 8: [2, 3], 11: [2, 3] },
+    { 0: [1, 0], 1: [2, 1], 2: [2, 2], 3: [2, 3], 5: [2, 3], 8: [2, 3], 11: [2, 3] },
+  ];
+  telas.forEach((area, t) => {
+    for (const [n, [divisoes, aVista]] of Object.entries(esperado[t])) {
+      const m = montarGrade(livre(Number(n)), area, true);
+      const onde = `${n} ajudantes em ${area.largura}x${area.altura}`;
+      assert.deepEqual([m.fixado, m.ids[0], m.ids.length - 1], [true, 'o', aVista], onde);
+      assert.equal(m.ids.length + m.fora.length, Number(n) + 1, onde);
+      const c = caixas(m.grade, area);
+      assert.deepEqual([c[0].x.de, c[0].y.de, Math.round(c[0].y.ate)], [0, 0, area.altura], onde);
+      assert.ok(Math.abs(c[0].x.ate - (area.largura - divisoes + 1) / divisoes) < 0.01, onde);
+      c.forEach(({ x, y }, i) => {
+        assert.ok(x.de >= 0 && y.de >= 0 && x.ate < area.largura + 0.01 && y.ate < area.altura + 0.01, onde);
+        const [letras, linhas] = [(x.ate - x.de - 20) / 7.6154, (y.ate - y.de - 30) / 15];
+        assert.ok(letras >= 50 && linhas >= 12, `${onde}: ${m.ids[i]} com ${letras}x${linhas}`);
+        for (const o of c.slice(i + 1))
+          assert.ok(x.ate <= o.x.de || o.x.ate <= x.de || y.ate <= o.y.de || o.y.ate <= y.de, `${onde}: sobreposto`);
+      });
+    }
+  });
+});
+
+test('fixado sem espaço volta à grade comum, sem perder o ativo nem quem precisa do dono', () => {
+  for (const area of [AREAS['800x500'], { ...AREAS['1280x720'], letra: 18 }]) {
+    const m = montarGrade(livre(3), area, true);
+    assert.deepEqual(m, montarGrade(livre(3), area));
+    assert.equal(m.fixado, false);
+  }
+  // nenhum pode sair, e na lateral alguém ficaria apertado
+  const todos = depois(livre(5), ...ate(5).map((id): Passo => ['precisa', id]));
+  assert.equal(montarGrade(todos, AREAS['1280x720'], true).fixado, false);
+  const a = montarGrade(depois(livre(8), ['mostrar', 'a8'], ['precisa', 'a7']), AREAS['1280x720'], true);
+  assert.deepEqual([a.ids, a.arranjo.ativo], [['o', 'a1', 'a7', 'a8'], 'a8']);
+  // sem orquestrador na grade não há quem fixar
+  assert.equal(montarGrade(depois(livre(2), ['semOrq', '']), AREAS['1920x1030'], true).fixado, false);
+  assert.equal(montarGrade(depois(vazio, ['adicionar', 'v1']), AREAS['1920x1030'], true).fixado, false);
 });
 
 test('montar sem orquestrador: só os ajudantes, e a vaga dele é de um deles', () => {
@@ -247,6 +318,25 @@ test('remover tira de tudo, traz quem esperava e corrige o ativo', () => {
   assert.equal(depois(a, ['remover', 'a2'], ['remover', 'x']), a);
 });
 
+test('depois da recarga o arranjo de antes vale: lugares, ativo, ampliado, quem saiu e a fila de fora', () => {
+  const antes = depois(com(8), ['mostrar', 'a8'], ['saiu', 'a3'], ['mostrar', 'a3'], ['ampliar', 'a3']);
+  // na página nova os painéis chegam na ordem em que abriram, sem saber quem saiu nem quem estava onde
+  const r = repor(com(8), antes);
+  assert.deepEqual([r.ids, r.vista, r.mortos, r.ativo, r.ampliado], [antes.ids, antes.vista, ['a3'], 'a3', true]);
+  // o aviso de saída chega de novo, depois da saída reposta: nada muda de lugar, e o ampliado fica
+  assert.deepEqual(depois(r, ['saiu', 'a3']), r);
+  assert.equal(depois(antes, ['saiu', 'a3']).ampliado, true);
+  // quem sumiu na recarga não deixa buraco; quem é novo entra no fim
+  const outro = repor(depois(com(2), ['adicionar', 'n']), depois(com(3), ['ampliar', 'a3']));
+  assert.deepEqual([outro.ids, outro.vista, outro.ampliado], [['o', 'a1', 'a2', 'n'], ['a1', 'a2'], false]);
+});
+
+test('ao lado da conversa, a grade inteira guardada também volta', () => {
+  const antes = depois(com(3), ['ampliar', 'a2'], ['semOrq', '']);
+  const r = depois(repor(com(3), antes), ['comOrq', '']);
+  assert.deepEqual([r.vista, r.ativo, r.ampliado], [['a1', 'a2', 'a3'], 'a2', true]);
+});
+
 // A tela com várias missões, sobre um DOM de mentira: só o que paineis.js toca.
 class Falso {
   filhos: Falso[] = [];
@@ -279,15 +369,16 @@ class Falso {
     this.pai!.filhos.splice(this.pai!.filhos.indexOf(this), 1);
   }
 }
-const Tela = runInThisContext(`(function (window, document) {${fonte}\nreturn Paineis; })`)(
-  {},
-  { createElement: () => new Falso() },
-) as typeof Paineis;
+const telaCom = (window: object) =>
+  runInThisContext(`(function (window, document) {${fonte}\nreturn Paineis; })`)(window, {
+    createElement: () => new Falso(),
+  }) as typeof Paineis;
+const Tela = telaCom({});
 
-function montar() {
+function montar(tela = Tela) {
   const raiz = new Falso();
   const focos: (string | null)[] = [];
-  const p = Tela.criar(raiz as unknown as HTMLElement, id => focos.push(id));
+  const p = tela.criar(raiz as unknown as HTMLElement, id => focos.push(id));
   const corpos = new Map<string, unknown>();
   const abrir = (missao: string, ...ids: string[]) => ids.forEach(id => corpos.set(id, p.adicionar(id, id, missao)));
   // ids na ordem dos quadros no DOM
@@ -322,10 +413,50 @@ test('agente aberto em missão fora da vista não muda a tela nem o foco', async
   t.p.saiu('b1');
   await Promise.resolve();
   assert.deepEqual([t.p.aVista(), t.aVista(), t.ativos(), t.focos], ['M1', ['o'], ['o'], focos]);
-  t.p.ativar('b1'); // o ativo da outra missão muda sem trocar a tela
+  t.p.ampliar('b1'); // o ativo da outra missão muda sem trocar a tela
   assert.deepEqual([t.p.aVista(), t.aVista(), t.focos], ['M1', ['o'], focos]);
   t.p.ver('M2');
   assert.deepEqual(t.ativos(), ['b1']);
+});
+
+test('recarga: os painéis guardam o arranjo e voltam aos lugares, com o foco no mesmo', () => {
+  const guardado = new Map<string, string>();
+  const sessionStorage = {
+    getItem: (k: string) => guardado.get(k) ?? null,
+    setItem: (k: string, v: string) => void guardado.set(k, v),
+  };
+  const abrirPagina = () => montar(telaCom({ sessionStorage }));
+  const antes = abrirPagina();
+  antes.p.repor(); // primeira abertura: nada guardado, passa a guardar
+  antes.abrir('M1', 'o', 'a1', 'a2');
+  antes.abrir('M2', 'o2', 'b1');
+  antes.p.ampliar('a2');
+  antes.p.ampliar('b1'); // na outra missão, sem trocar a tela
+  const depoisDela = abrirPagina();
+  depoisDela.abrir('M1', 'o', 'a1', 'a2');
+  depoisDela.abrir('M2', 'o2', 'b1');
+  depoisDela.p.repor();
+  assert.deepEqual([depoisDela.aVista(), depoisDela.ativos(), depoisDela.focos.at(-1)], [['a2'], ['a2'], 'a2']);
+  depoisDela.p.ver('M2');
+  assert.deepEqual([depoisDela.aVista(), depoisDela.ativos()], [['b1'], ['b1']]);
+});
+
+test('a escolha de fixar volta ao abrir o app, vale para todas as missões, e solto é o padrão', () => {
+  const abrirApp = (guardado: string | null) => {
+    const t = montar(telaCom({ localStorage: { getItem: () => guardado } }));
+    Object.assign(t.raiz, { clientWidth: 1728, clientHeight: 990 });
+    t.abrir('M1', 'o', 'a1', 'a2', 'a3');
+    t.abrir('M2', 'o2', 'b1');
+    return t;
+  };
+  const linhaDoOrq = (t: ReturnType<typeof montar>, i: number) => t.raiz.filhos[i].style.gridRow;
+  const t = abrirApp('1');
+  assert.deepEqual([linhaDoOrq(t, 0), t.raiz.classes.has('fixado')], ['1 / -1', true]);
+  t.p.ver('M2');
+  assert.equal(linhaDoOrq(t, 4), '1 / -1');
+  t.p.ver('M1', true); // ao lado da conversa só há ajudantes
+  assert.equal(t.raiz.classes.has('fixado'), false);
+  for (const nada of [null, '']) assert.equal(linhaDoOrq(abrirApp(nada), 0), '1');
 });
 
 test('a árvore corrige a missão do painel que veio sem ela', () => {
@@ -349,6 +480,41 @@ test('reabrir um id remove o painel antigo', () => {
   t.abrir('M1', 'a1');
   assert.deepEqual(t.ids(), ['o', 'a1']);
   assert.ok(!t.raiz.filhos.includes(velho));
+});
+
+test('recomeçar troca o terminal sem mudar lugar, ativo nem ampliado; quem só reabre vai para o fim', () => {
+  const trocar = (t: ReturnType<typeof montar>, id: string) => {
+    const repor = t.p.guardarLugar(id);
+    t.abrir('M1', id);
+    // como na tela: a árvore diz o papel antes de repor
+    const papel = id === 'o' ? 'orquestrador' : 'ajudante';
+    t.p.agente({ id, papel, codigo: id, situacao: 'trabalhando' } as Parameters<typeof t.p.agente>[0], 'M1');
+    repor();
+  };
+  const montado = () => {
+    const t = montar();
+    t.abrir('M1', 'o', 'a1', 'a2', 'a3');
+    t.p.mostrar('a1');
+    return t;
+  };
+  // na grade, o lugar é o estilo: o elemento novo é sempre o último do DOM
+  const lugares = (t: ReturnType<typeof montar>) =>
+    Object.fromEntries(t.ids().map((id, i) => [id, [t.raiz.filhos[i].hidden, t.raiz.filhos[i].style.gridColumn]]));
+  for (const id of ['a1', 'a2', 'o']) {
+    const t = montado();
+    const antes = lugares(t);
+    trocar(t, id);
+    assert.deepEqual([lugares(t), t.ativos()], [antes, ['a1']], id);
+  }
+  const t = montado();
+  t.p.ampliar('a1');
+  trocar(t, 'a1');
+  assert.deepEqual([t.aVista(), t.ativos(), t.focos.at(-1)], [['a1'], ['a1'], 'a1']);
+  t.p.ampliar('a1');
+  t.p.saiu('o'); // o processo velho do orquestrador já saiu quando o novo chega
+  trocar(t, 'o');
+  t.p.saiu('a3');
+  assert.deepEqual([t.aVista().sort(), t.ativos()], [['a1', 'a2', 'o'], ['a1']]);
 });
 
 test('ampliado, só o ativo aparece; voltar repõe a grade; cada missão tem o seu', () => {

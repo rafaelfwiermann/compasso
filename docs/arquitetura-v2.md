@@ -390,7 +390,8 @@ computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila 
 ### 5.2 Limite de uso da conta (`nucleo\limite.go`)
 
 Quem espera o limite voltar e continua é o próprio Claude Code. O compasso liga a espera, reconhece a parada e barra quem já
-acabou; nada é escrito no terminal, e o texto pela metade do dono fica onde está. Medido no Claude Code 2.1.357.
+acabou; o texto pela metade do dono fica onde está. Quem o Claude Code não espera é acordado pelo compasso (5.2.1). Medido no
+Claude Code 2.1.357.
 
 - **Ligar:** o `settings.json` de cada agente, nos dois papéis, leva `autoContinueAtUsageLimit` com o valor de
   `limite_continuar` (Configurações; o padrão é ligado). Vence a configuração da pessoa, que não é tocada, e vale desde a
@@ -399,29 +400,56 @@ acabou; nada é escrito no terminal, e o texto pela metade do dono fica onde est
   conversa sem uma `"release"` depois (o Claude Code manda encerrar o turno, e ele acaba sem erro). A hora da volta é o
   `quotaLimits.resetsAt` do erro; a nota não a traz. São campos sem documentação: formato que não se entende dá o aviso comum
   de parado.
-- **A situação** de cada orquestrador e ajudante fica em memória, no campo opcional `limite` do agente na árvore:
-  `{situacao, volta?, sozinho}`. `sozinho` = continua sem ninguém fazer nada. O campo some quando ele volta a trabalhar,
+- **A situação** de cada orquestrador e ajudante aparece no campo opcional `limite` do agente na árvore:
+  `{situacao, volta?, sozinho}`. `sozinho` = continua sem ninguém fazer nada, pelo Claude Code ou pelo compasso. O campo some quando ele volta a trabalhar,
   entrega ou encerra; a cada mudança sai o evento `limite`. O `c-status` diz o mesmo.
 
   | `situacao` | como se sabe |
   |---|---|
-  | `esperando` | a parada acima. `sozinho` é falso com a opção desligada ou faltando mais de 24 horas, a não ser que o dono tenha escolhido esperar no menu do limite (a conversa diz) |
+  | `esperando` | a parada acima. O Claude Code não o espera com a opção desligada ou se faltavam mais de 24 horas quando parou, a não ser que o dono tenha escolhido esperar no menu do limite (a conversa diz) |
   | `falta-enter` | `Notification` `quota_auto_resume_stale`: o computador dormiu e o limite voltou nesse tempo |
   | `parou` | `quota_auto_resume_disabled`, ou "Automatic continue stopped" na conversa: o Claude Code desistiu. Os dois chegam antes do erro de limite daquela volta |
   | `cancelada` | "Automatic continue cancelled" na conversa. O Esc do dono não dá hook. Se ele escrever ainda no limite, continua cancelada: o Claude Code não volta a esperar |
 
 - **A conversa é relida** 5 s depois de cada `Stop` e, enquanto ele estiver parado pelo limite, a cada 5 s. O servidor que sobe
-  refaz a situação por ela. O Enter que falta não fica escrito lá: com a hora da volta vencida há mais de 30 min e a espera
+  refaz a situação pelo `limite.json` (5.2.1) e por ela. O Enter que falta não fica escrito lá: com a hora da volta vencida há mais de 30 min e a espera
   ainda de pé, o servidor que sobe conclui que é ele.
 - **Aviso ao orquestrador:** o de parado (2 min) diz que foi o limite e se o ajudante continua sozinho ou espera um `c-continue` (5.3).
-  Se ele ia continuar sozinho e não vai mais, sai outro, com o motivo e o que fazer. A volta não gera aviso. O que o servidor
-  acha ao subir também não.
+  Se ele ia continuar sozinho e não vai mais, sai outro, com o motivo e o que fazer. O que o servidor acha ao subir não
+  gera aviso. O da volta está em 5.2.1.
 - **Orquestrador no limite:** o `aguardar` dele deixa o aviso pendente enquanto o Claude Code for continuar sozinho, a hora da
   volta não chegar ou ainda não tiver sido lida na conversa (10 s), e olha de novo a cada 5 s. Acordá-lo antes só gastaria
   um pedido recusado. Os demais erros não seguram: cada aviso novo o acorda uma vez. O aviso de um turno que falhou fica na
   conversa do Claude Code, e vai no pedido seguinte: não é mandado de novo.
 - **A volta** chega como `Notification` `quota_auto_resume_fired` e `UserPromptSubmit` com um texto fixo do Claude Code. Não conta como fala do dono. Se a task já não
   espera a entrega daquele ajudante e ele não foi reaberto, a resposta é `{"decision":"block"}`: nenhum pedido vai à API.
+
+#### 5.2.1 A volta do limite (`nucleo\limite_volta.go`)
+
+O Claude Code continua sozinho quem ele ficou esperando. O compasso cuida dos outros: a semana (faltavam mais de 24 horas),
+quem ele desistiu de esperar e quem perdeu a hora com o computador dormindo.
+
+- **Guardado:** `limite.json`, na pasta do compasso no projeto, tem quem está parado, a hora da volta e se já entrou no aviso.
+  Não é o arquivo de cada agente porque a janela fechada também conta. A marca da abertura (`ab`) invalida a parada de quem foi reaberto.
+- **Voltou** é o que uma leitura do uso prova: feita depois da parada e da hora da volta, com as 5 horas e a semana da conta
+  abaixo de 100%, e a janela do modelo dele também. Sem a hora (a nota não a traz), a janela de 5 horas tem de ter começado
+  depois da parada. Janela cheia corrige a hora de quem está parado: é assim que "volta às 23h30" vira a hora da semana. Leitura
+  desligada, velha, com erro ou sem uma das duas janelas não prova nada. O teto do dono não entra na conta.
+- **A rodada** começa depois de cada leitura do Claude e faz uma coisa a cada 30 s, refazendo a conta do zero: primeiro os avisos aos
+  orquestradores, depois os ajudantes, na ordem em que pararam, pelo `acordar` do `c-continue` (5.3). Se alguém parou depois da
+  leitura, ela já não vale, e a fila para até a próxima. Se o orquestrador também parou, os ajudantes dele esperam até 3 min que ele comece.
+- **Uma vez por volta:** o ajudante sai do arquivo quando volta a trabalhar; o que entrou no aviso não entra em outro. Se não deu
+  para acordá-lo, o orquestrador é avisado e não se tenta de novo.
+- **O aviso** é um só por missão e tira da fila os avisos de parada que o orquestrador ainda não leu. Com o orquestrador parado e sem
+  poder continuar (espera cancelada pelo dono, opção desligada), ele fica para quando o dono voltar a falar com ele.
+- **Não são acordados:** quem entregou, foi reaberto, trabalha, tem pergunta aberta, teve a espera cancelada, abriu com
+  `limite_continuar` desligado (ou ele está desligado agora). A janela fechada só entra no aviso.
+- **O menu do limite:** quando não vai esperar, o Claude Code abre um menu, uma vez por janela, e nenhum hook, opção ou recado na fila
+  o evita. Ele segura o recado. Passados 5 s do recado sem o agente começar, o evento `fechar_menu` pede ao app um Esc naquele
+  terminal: fecha o menu sem escolher opção. É a única tecla que o servidor pede. Não vai para quem o Claude Code vai
+  continuar (cancelaria a espera) nem com pergunta aberta. No Windows Terminal não há quem o mande: o orquestrador pede ao dono.
+- **App fechado:** a leitura só roda com ele aberto. Os agentes no Windows Terminal seguem vivos: os que o Claude Code espera
+  continuam; os outros são acordados na primeira leitura depois que o app abrir.
 
 ### 5.3 Mandar um ajudante continuar (`nucleo\continuar.go`)
 
@@ -440,7 +468,7 @@ opção. Medido no Claude Code 2.1.357.
   com Esc; esperando o limite que volta sozinho, ou que ainda não voltou; aberto sem o hook, por versão anterior.
 - **O limite vence a conversa:** se a última parada foi o limite, ele é acordado mesmo que o dono tenha falado com ele antes.
 - **Menu do limite aberto** (a espera desligada e o erro de limite): nenhum hook o mostra. O recado fica na fila do Claude Code
-  e chega quando o menu fecha; a ferramenta diz isso.
+  e chega quando o menu fecha: no app, com o Esc de 5.2.1; no Windows Terminal, a ferramenta diz para pedir ao dono.
 - **Servidor reiniciado:** o `aguardar` se liga de novo sozinho. Enquanto a `trava` é `incerto` (6.4), o pedido é recusado por
   uns segundos. O Esc e a conversa do dono são achados na transcrição.
 - A URL do `aguardar` leva a marca da abertura (`ab`): o processo que sobrou de outra recebe 410 e sai.
@@ -545,8 +573,10 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}` |
 | `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou}`; motivo é `memoria`, `processador`, `medindo` ou `app`. Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
 | `POST /api/ajudante/abrir-agora` | app | `{ws, agente}`: abre já quem está na fila, fora da ordem e sem medir. 409 se ele não está na fila ou se o app, onde ele abriria, não está conectado. Tirar da fila é o `POST /api/ajudante/fechar` |
-| `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela. `na_fila`: mudou a posição, o motivo ou a demora de quem espera, ou ele saiu para abrir. `limite`: mudou a parada pelo limite de uso (5.2) |
+| `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela. `na_fila`: mudou a posição, o motivo ou a demora de quem espera, ou ele saiu para abrir. `limite`: mudou a parada pelo limite de uso (5.2). `fechar_menu`: mandar um Esc ao terminal daquele agente (5.2.1) |
 | `GET /api/conversa?ws=&agente=` | app | a conversa do agente em itens, lida da transcrição (`nucleo\conversa.go`). Sem posição, os últimos; `&depois=<posição>` espera até 25 s por novidade; `&antes=<posição>` traz os antigos. A posição é a que veio na resposta, e a tela não a interpreta; a de sessão de outro agente é recusada (400). Saída de ferramenta nunca sai |
+| `GET /api/conversa/texto?ws=&agente=` | app | a conversa inteira em texto, para copiar (`nucleo\conversa_texto.go`); `&ferramentas=1` leva o que cada ferramenta recebeu e mostrou; `&sessao=<id>` no lugar do agente é a de um Claude avulso do projeto |
+| `POST /api/agente/recomecar` | app | `{ws, agente}`: fecha o processo e retoma a mesma conversa (`nucleo\recomecar.go`). O ajudante vai de `vivo` a `abrindo` sem passar por `encerrado`: segue dono da task, sem aviso, e o comando novo vem no evento `abrir`. O orquestrador fica `encerrado`, e o app o abre pelo `POST /api/orquestrador`. Sem conversa para retomar, 409 e nada é fechado |
 | `GET /api/memoria?ws=` | app | `{modo, motivo, pasta}` da memória (5.4), e `aviso` se a última cópia de segurança falhou. Sem `ws`, só o que vale para todos os projetos. `pasta` é a dos dados, vazia em `do_dono`. Enquanto ela abre, o modo é `parada` e o motivo diz que está abrindo |
 | `GET /api/memoria/dados` | app | `{modo, motivo, projetos, tamanho, copias, aviso, pendente}`. `projetos` (`{nome, pasta, paginas, atividade}`) é `null` se a memória não está funcionando; `copias` (`{nome, quando, versao, tamanho}`) vem da mais nova para a mais velha. Em `do_dono`, tudo vazio |
 | `POST /api/memoria/copiar`, `restaurar`, `apagar` | app | corpo `{}`, `{copia, confirma}` e `{projeto, confirma}` ou `{tudo: true, confirma: "apagar tudo"}`; `confirma` repete o nome. Respondem como o `GET` acima, já com o resultado. 409: `do_dono`, agente aberto com a memória ou memória ocupada; 400: o resto |

@@ -14,6 +14,7 @@ import type {
 import type { Ptys } from './ptys';
 import type { Arvore } from './estado';
 import { apertou, confirmou, ficou, respondida, sujo, teclas, vazio, type Rascunho } from './rascunho';
+import { servidorAntigo } from './pedido';
 import type { Servidor } from './servidor';
 
 export interface Relogio {
@@ -114,8 +115,6 @@ export function mesmoComeco(partes: ParteEnvio[], inicio: string): boolean {
 
 // a recusa por HTTP traz status; a queda, não
 const status = (e: unknown) => (e as { status?: number }).status ?? 0;
-/** O 404 do próprio Go: a rota não existe. O de agente desconhecido traz outra mensagem. */
-const servidorAntigo = (e: unknown) => status(e) === 404 && /page not found/.test((e as Error).message);
 
 export class Conversa {
   private vista?: { id: string; fim: AbortController; antes?: string };

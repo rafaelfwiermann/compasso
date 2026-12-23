@@ -836,9 +836,11 @@ func TestFilaComandoNaoMonta(t *testing.T) {
 			t.Fatalf("%+v", a)
 		}
 	}
-	if b, _ := os.ReadFile(arqLog(c.projeto, time.Now())); !strings.Contains(string(b), `cli \"outra\" não está no clis.json`) {
-		t.Fatal("o motivo não foi para o log")
-	}
+	// quem abre no fundo marca "falhou" antes de escrever o motivo: ver o estado não garante a linha no log
+	ate(t, "o motivo ir para o log", func() bool {
+		b, _ := os.ReadFile(arqLog(c.projeto, time.Now()))
+		return strings.Contains(string(b), `cli \"outra\" não está no clis.json`)
+	})
 	c.conferirFila()
 	c.espera(c.r.WS, a3.ID, "vivo")
 }

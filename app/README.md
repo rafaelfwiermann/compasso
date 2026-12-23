@@ -79,6 +79,31 @@ incompleta divide a largura toda. Ficam à vista os que couberem com pelo menos 
 máximo 12), e entre as grades possíveis vale a mais perto de 72x24. A conta usa o tamanho da área e da letra, e se refaz
 quando um dos dois muda. Quem não cabe segue rodando na linha "Fora da tela"; nunca sai o ativo nem quem precisa de você.
 
+### O menu "⋯" de cada terminal
+
+Todo terminal tem, no cabeçalho, o "⋯" e, ao lado dele, a setinha ↵, que põe o cursor no terminal e desce a rolagem até o
+fim. O que não se aplica a um terminal não aparece no menu dele.
+
+- **Buscar neste terminal** (`Ctrl+Shift+F`): uma caixa no canto do painel, por cima do texto, com quantas vezes achou. Começa
+  da mais recente; `Enter` ou seta para cima vai à anterior, `Shift+Enter` ou seta para baixo à próxima, `Esc` fecha. Procura
+  no que o terminal guarda (5000 linhas). O `Ctrl+F` fica com o programa de dentro: no Claude Code ele anda o cursor.
+- **Copiar a conversa** (pedidos e respostas) e **Copiar com ferramentas** (também o que cada uma recebeu e mostrou): a
+  conversa inteira, da transcrição, não só o que está na tela. Nos agentes, mesmo encerrados, e no Claude avulso aberto. Nos
+  outros, **Copiar tudo**, que leva o texto do terminal.
+- **Detalhes**: IA, modelo e esforço da abertura, task, pasta e desde quando está aberto.
+- **Recomeçar a sessão**: fecha a IA e abre de novo na mesma conversa, no mesmo lugar, depois de perguntar. O ajudante segue
+  dono da task, o orquestrador não recebe aviso, e quem estava no meio do trabalho continua sozinho. O orquestrador e o
+  avulso esperam você. Sem conversa gravada para retomar, nada é fechado. Codex e Antigravity não têm o item: o app não sabe
+  qual conversa está aberta neles.
+
+Com o servidor ou o lado principal antigos, copiar a conversa e recomeçar somem ou pedem para fechar e abrir o compasso.
+
+O "⋯" do orquestrador tem também **Fixar na lateral**: ele ocupa a coluna da esquerda, de cima a baixo, e os
+ajudantes dividem o resto pela mesma conta, com a "Fora da tela" embaixo deles. A coluna tem a largura de uma coluna da
+grade com todos; com um ajudante, metade; sem nenhum, tudo. Vale para todas as missões e continua ao reabrir o app; vem solto. Se
+alguém ficasse com menos de 50 colunas por 12 linhas, a grade comum volta sozinha até haver espaço, e o menu diz "falta
+espaço". No mesmo menu, "Ampliar".
+
 ## Quando algo não abre
 
 Uma caixinha no pé da lateral diz o que não abriu, por quê e o que fazer, e fica até abrir ou você fechar. Vale para o
@@ -115,14 +140,15 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
   Configurações; a aba do painel é sempre a última.
 - **Tamanhos**: atrás da conversa o orquestrador não muda de tamanho, nem abre em outro. Os ajudantes mudam de largura ao
   entrar na aba Agentes e ao sair dela.
-- **Menu "⋯"**: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear e Copiar código.
+- **Menu "⋯"**: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear, Copiar código e Reorganizar a tela.
 
 Com o servidor ou o lado principal antigos, a missão abre em terminais, e a conversa diz para fechar e abrir o compasso.
 
 ## Início, Mapa e terminais avulsos
 
-- **Início** ("Nova missão" ou a aba do projeto): a caixa do pedido cria a missão, e o orquestrador começa por ele. Abaixo,
-  as missões do projeto. Abre sozinho quando não há missão nem terminal.
+- **Início** ("Nova missão"): a caixa do pedido cria a missão, e o orquestrador começa por ele. Abaixo,
+  as missões do projeto. Abre sozinho quando não há missão nem terminal. A aba do projeto, na barra, volta para a
+  missão que estava à vista, com os terminais ou a conversa; só abre o Início se não há missão aberta nem terminal.
 - **Terminais avulsos** (o **+** da barra, a seta ao lado de "Nova missão", ou "Eu abro os terminais" no Início): Claude, Codex, Antigravity
   (só as instaladas) ou PowerShell, sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
   estiver vivo. Sobrevivem à recarga da tela, não a fechar o app.
@@ -135,10 +161,12 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | Ação                       | O que faz                                                                        |
 | -------------------------- | -------------------------------------------------------------------------------- |
 | `Ctrl+Shift+Enter`         | amplia o painel ativo e volta (também duplo clique no cabeçalho)                 |
+| `Ctrl+Shift+F`             | busca no terminal ativo                                                          |
 | `Ctrl+Shift+N`             | abre um terminal avulso com a última escolha                                     |
 | `Ctrl+Shift+T`             | troca entre a conversa e os terminais                                            |
 | `F6`                       | leva o teclado do terminal à lateral e volta; nas Configurações, menu e conteúdo |
 | `F6` na conversa           | da caixa ao painel ao lado, à lateral e de volta                                 |
+| `F5`                       | reorganiza a tela sem parar os terminais (desliga nas Configurações)             |
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
 | `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
@@ -170,6 +198,8 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
 - **Tamanho da letra dos terminais**: de 12 a 18 (padrão 13).
 - **Ao colar imagem** (página Terminal): guardar na missão e escrever o caminho (padrão), ou deixar o programa ler a área de
   transferência (`Alt+V`, como era). Vale na hora; arrastar guarda sempre. Com servidor antigo, a opção não aparece e vale o `Alt+V`.
+- **F5 reorganiza a tela** (página Terminal): ligado por padrão. Desligado, o `F5` vai para o programa de dentro do
+  terminal, e o item do menu "⋯" continua. Vale na hora. Com servidor antigo, a opção não aparece e o `F5` fica ligado.
 - **Trabalhar sem pedir permissão** (bypass permissions, só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
   o Claude Code já usa bypass como modo padrão, desligar não muda nada. Precisa do app aberto pelo `nucleo app`.
 
@@ -184,15 +214,29 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
   hora. Ajusta de quanto em quanto tempo ler (5 min) e os tetos das 5 horas e da semana (90%), que só avisam. Com servidor
   antigo, o cartão não aparece.
 
-Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Quem não continua
-(falta um Enter, desistiu, espera cancelada ou opção desligada) precisa de você, com o motivo na lateral. No sino, um
+Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Vale também para
+quem o compasso vai acordar na volta. Quem ninguém faz continuar (espera cancelada, opção desligada, sem a hora da volta, ou meia
+hora depois dela sem a leitura provar que voltou) precisa de você, com o motivo na lateral. No sino, um
 aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para juntar quem volta um a um.
 
 - **Fila de ajudantes** (página "Ajudantes"): ligada por padrão. O ajudante novo espera com o computador apertado.
   Ajusta quanto deixar livre na memória (10%) e no processador (40%; 0% não olha) e o aviso de quem espera (15 min). Vale em
   até 5 segundos. Com servidor antigo, a opção não aparece.
 
-Paleta e letra ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
+Paleta, letra e o orquestrador fixado ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
+
+## Reorganizar a tela (F5)
+
+`F5` (ou o item do menu "⋯") recarrega só a página. Os processos ficam no lado principal, que repõe cada terminal
+(`recarga.ts`); o resto a própria tela guarda no `sessionStorage`.
+
+- **Volta**: missão à vista, Conversa ou Terminais, ampliado, ordem dos painéis, ativo e foco, texto digitado no terminal e
+  na caixa da conversa, avisos, limites e o painel de quem já saiu. A rolagem vai para o fim.
+- **Não volta**: menu ou quadro aberto, número digitado nas Configurações e ainda não confirmado, e o histórico além do
+  limite de cada terminal (abaixo).
+- **Não recarrega** com uma janela do app aberta, para não perder o digitado; um recado diz por quê.
+- Quem não mudou de tamanho não recebe aviso de tamanho: o ConPTY repintaria a tela, e o Claude Code repetiria linhas.
+- Na tela "Vamos começar", o `F5` é do programa.
 
 ## Atualizar ao vivo
 
@@ -204,8 +248,8 @@ a tela sem reiniciar as sessões dos terminais:
   compilação a tela fica como está e o erro sai no console do main.
 
 Exigem reabrir o app: `src/main`, o servidor núcleo e o que o main usa de `src/comum` (ex.: canal novo de IPC ou a
-validação). Na recarga, os painéis à vista voltam à ordem de chegada, sessões já encerradas somem e cada terminal
-repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só reaparece quando ela volta.
+validação). Na recarga (desta ou do `F5`), cada terminal repõe no máximo os últimos 2 Mi de caracteres, nos mesmos
+tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só reaparece quando ela volta.
 
 ## Estrutura
 
@@ -229,7 +273,10 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
 | `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima         |
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                  |
-| `src/main/recarga.ts`      | hot-reload da interface: vigia o fonte e repõe abas e saída após a recarga                   |
+| `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                           |
+| `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador           |
+| `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página             |
+| `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                  |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
@@ -242,13 +289,16 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/imagens.ts`  | imagem colada ou arrastada: manda guardar e cola o caminho; na opção antiga, vira Alt+V      |
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                      |
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                        |
-| `…/config-imagem.ts`       | o cartão "Ao colar imagem", da página Terminal                                               |
+| `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                            |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
 | `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |
-| `src/renderer/paineis.*`   | painéis em grade: quantos cabem, onde cada um fica e quem sai da tela                        |
+| `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela       |
+| `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar           |
+| `src/renderer/busca.*`     | a caixa de buscar no terminal                                                                |
+| `src/renderer/grade.ts`    | a conta da grade: quantos cabem e onde cada um fica, com o orquestrador fixado ou não        |
 | `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                   |
 | `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                 |
 | `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                               |
@@ -267,7 +317,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto) |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
 | `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                          |
-| `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |
+| `src/renderer/copiar.ts`   | copiar nos terminais: ao selecionar, pelo teclado e o "Copiar tudo"                          |
 | `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria      |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |
 

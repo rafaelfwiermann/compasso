@@ -4,7 +4,8 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { aplicar, Tela, Trecho, vigiar } from '../main/recarga';
+import type { EstadoTela } from '../comum/ipc';
+import { aplicar, ehF5, f5Ligado, Tela, Trecho, vigiar } from '../main/recarga';
 
 const pausa = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -45,16 +46,33 @@ function projeto(): string {
   return d;
 }
 
-test('rajada de mudancas vira uma entrega so; temporario de editor e ignorado', async () => {
+test('rajada de mudancas vira uma entrega so; temporario de editor e ignorado', async t => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vigia-'));
   const lotes: string[][] = [];
+  // o vigia de verdade, que avisa o teste quando o evento de cada gravação chegou; o relógio do agrupamento é falso
+  let chegou: (nome: string) => void = () => {};
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- o modulo que o recarga.ts le, nao a copia do import
+  const disco: typeof fs = require('fs');
+  const vigiaReal = disco.watch;
+  t.mock.method(disco, 'watch', (dir: string, o: fs.WatchOptions, ouvir: (e: string, nome: string) => void) =>
+    vigiaReal(dir, o, (e, nome) => {
+      ouvir(e, String(nome));
+      chegou(String(nome));
+    }),
+  );
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const parar = vigiar([d], a => lotes.push(a.map(f => path.basename(f)).sort()), 300);
   try {
     for (const n of ['a.css', 'b.ts', 'a.css', 'c.tmp', 'b.ts']) {
+      const evento = new Promise<void>(ok => (chegou = nome => void (nome === n && ok())));
       fs.writeFileSync(path.join(d, n), n);
-      await pausa(20);
+      await evento;
+      t.mock.timers.tick(299); // cada mudança recomeça a espera: nada sai no meio da rajada
     }
-    await pausa(800);
+    await new Promise(setImmediate);
+    assert.deepEqual(lotes, []);
+    t.mock.timers.tick(300);
+    await new Promise(setImmediate);
     assert.deepEqual(lotes, [['a.css', 'b.ts']]);
   } finally {
     parar();
@@ -228,25 +246,62 @@ test('reabrir um id vivo repoe a saida na ordem, sem abrir processo nem duplicar
   assert.equal(t.abrir('a1', false), false); // aba ainda sem processo: segue o caminho normal
 });
 
-test('sessao encerrada nao e reposta; a que sai antes de a pagina pedir entrega a saida e nao reabre', async () => {
+test('sessao que saiu volta com a saida e o aviso, sem abrir processo; a de agente fechado nao volta', async () => {
   const { t, msgs, recarregar } = tela();
   t.enviar('aba-abrir', 'a', 'A', 1);
+  t.enviar('pty-dados', 'a', 'fim de a');
   t.enviar('pty-saiu', 'a', 0);
   t.enviar('aba-abrir', 'b', 'B', 1);
   t.enviar('pty-dados', 'b', 'tchau');
   recarregar();
-  assert.deepEqual(msgs, [['aba-abrir', 'b', 'B', 1]]);
+  assert.deepEqual(msgs, [
+    ['aba-abrir', 'a', 'A', 1],
+    ['aba-abrir', 'b', 'B', 1],
+  ]);
 
   msgs.length = 0;
-  t.enviar('pty-saiu', 'b', 3);
+  t.enviar('pty-saiu', 'b', 3); // saiu antes de a pagina pedir
   await pausa(0);
-  assert.deepEqual(msgs, [
-    ['pty-dados', 'b', 'tchau'],
-    ['pty-saiu', 'b', 3],
-  ]);
+  assert.equal(t.abrir('a', false), true);
   assert.equal(t.abrir('b', false), true);
+  await pausa(0);
+  assert.deepEqual(
+    msgs.filter(m => m[1] === 'a'),
+    [
+      ['pty-dados', 'a', 'fim de a'],
+      ['pty-saiu', 'a', 0],
+    ],
+  );
+  assert.deepEqual(
+    msgs.filter(m => m[1] === 'b'),
+    [
+      ['pty-dados', 'b', 'tchau'],
+      ['pty-saiu', 'b', 3],
+    ],
+  );
+
+  const fechado = { id: 'a', fechado: true };
+  t.enviar('estado', { projeto: 'p', caminho: 'c', missoes: [{ agentes: [fechado] }] } as unknown as EstadoTela);
   recarregar();
-  assert.deepEqual(msgs, []);
+  assert.deepEqual(
+    msgs.map(m => m.slice(0, 2)).filter(m => m[0] === 'aba-abrir'),
+    [['aba-abrir', 'b']],
+  );
+});
+
+test('so o F5 puro reorganiza: com Ctrl, Shift ou Alt a tecla vai ao programa de dentro', () => {
+  const tecla = { type: 'keyDown', key: 'F5', control: false, shift: false, alt: false, meta: false };
+  assert.equal(ehF5(tecla), true);
+  for (const m of ['control', 'shift', 'alt', 'meta']) assert.equal(ehF5({ ...tecla, [m]: true }), false);
+  assert.equal(ehF5({ ...tecla, type: 'keyUp' }), false);
+  assert.equal(ehF5({ ...tecla, key: 'F6' }), false);
+});
+
+test('F5 vale ligado sem o campo (servidor antigo) e guarda o que valia quando o servidor não responde', () => {
+  const base = { bypass_orquestrador: true };
+  assert.equal(f5Ligado(base, false), true);
+  assert.equal(f5Ligado({ ...base, f5_reorganiza: false }, true), false);
+  assert.equal(f5Ligado(null, false), false);
 });
 
 test('id reaberto troca a aba: sem a saida velha, com a missao, e reposto depois da recarga', () => {

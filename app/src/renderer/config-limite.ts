@@ -69,8 +69,11 @@ const ConfigLimite = (() => {
       disponivel: ligado !== undefined,
       ligado: !!ligado,
       avisar: c?.limite_avisar, // undefined: o servidor não tem a opção
+      // faltando mais de 24 horas, só o compasso acorda, e ele precisa da leitura para saber que o limite voltou
       frase: ligado
-        ? 'Quem parou pelo limite de 5 horas continua sozinho. Se faltar mais de 24 horas, você é avisado.'
+        ? c?.uso_ligado
+          ? 'Quem parou pelo limite de 5 horas ou da semana continua sozinho quando ele volta.'
+          : 'Quem parou pelo limite de 5 horas continua sozinho. Se faltar mais de 24 horas, você é avisado.'
         : 'Quem parar pelo limite espera você ou o orquestrador mandar continuar.',
       uso: c?.uso_ligado, // undefined: o servidor não tem a leitura
       fraseUso: c?.uso_ligado

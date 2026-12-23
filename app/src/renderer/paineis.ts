@@ -1,6 +1,6 @@
-// Painéis em grade de até 4 colunas, o orquestrador no alto à esquerda, do mesmo tamanho dos outros; ou um só,
-// ampliado. Quantos ficam à vista sai do tamanho da área e da letra. Cada missão tem o próprio arranjo; só a que está à
-// vista aparece. Script comum (sem import), depois de agentes.js e pecas.js.
+// Painéis em grade, o orquestrador no alto à esquerda, do mesmo tamanho dos outros, ou fixado na lateral; ou um só,
+// ampliado. Quantos cabem e onde fica cada um é conta de grade.ts. Cada missão tem o próprio arranjo; só a que está à
+// vista aparece. Script comum (sem import), depois de agentes.js, pecas.js e grade.js.
 
 interface Arranjo {
   ids: string[]; // por ordem de chegada
@@ -15,9 +15,6 @@ interface Arranjo {
   semOrq?: boolean; // ao lado da conversa: só os ajudantes
   grade?: Pick<Arranjo, 'vista' | 'ativo' | 'ampliado' | 'vagas'>; // com semOrq: a grade inteira, para voltar igual
 }
-
-const MAX_COLUNAS = 4;
-const MAX_A_VISTA = 12; // painéis, contando o orquestrador
 
 /** Decide quem fica à vista e quem é o ativo. Pura: não toca no DOM nem no arranjo recebido. */
 function arranjarPaineis(
@@ -128,106 +125,41 @@ function arranjarPaineis(
   }
 
   for (const x of r.ids) if (r.vista.length < vagas() && espera(x)) r.vista.push(x);
-  // o ampliado que acabou ou sumiu devolve a grade
-  if (id === a.ativo && (acao === 'remover' || (acao === 'saiu' && id !== r.orq))) r.ampliado = false;
+  // o ampliado que acabou ou sumiu devolve a grade (quem já se sabia que saiu, depois de recarregar, não acabou agora)
+  const acabou = acao === 'saiu' && id !== r.orq && !a.mortos.includes(id);
+  if (id === a.ativo && (acao === 'remover' || acabou)) r.ampliado = false;
   if (r.ativo === null || !(aVista().includes(r.ativo) || (r.ampliado && r.ids.includes(r.ativo))))
     ativar(aVista()[0] ?? null);
   return r;
 }
 
-/** Quem roda e não coube na grade, por ordem de chegada. Pura. */
-const foraDaTela = (a: Arranjo) => a.ids.filter(id => id !== a.orq && !a.vista.includes(id) && !a.mortos.includes(id));
-
-interface Area {
-  largura: number; // px
-  altura: number; // px
-  letra: number; // a dos terminais
-}
-
-// px de um painel que não viram texto: barra de rolagem e recuo do xterm; cabeçalho e recuo. Fora: a linha e o fio dela.
-// shortcut: a célula vem do tamanho da letra (conferida com escala de 100%); noutra escala do Windows pode variar, e aí
-// medir a do xterm.
-const SOBRA_LARGURA = 20;
-const SOBRA_ALTURA = 30;
-const ALTURA_FORA = 27;
-
-/** Colunas para n painéis: entre as que deixam 50x12 de texto, a mais perto de 72x24; no empate, menos filas. Pura. */
-function colunasPara(n: number, { largura, altura, letra }: Area, maxColunas: number) {
-  const larguraLetra = letra * 0.5858; // Cascadia Mono; com 13, 7.615 x 15
-  const alturaLetra = Math.round(letra * 1.163);
-  let melhor = { colunas: 1, cabe: false, nota: -1 };
-  for (let c = 1; c <= Math.min(maxColunas, n); c++) {
-    const texto = Math.max(0, Math.floor(((largura - c + 1) / c - SOBRA_LARGURA) / larguraLetra));
-    const linhas = Math.max(0, Math.floor(((altura + 1) / Math.ceil(n / c) - 1 - SOBRA_ALTURA) / alturaLetra));
-    const cabe = texto >= 50 && linhas >= 12;
-    const nota = Math.min(texto / 72, 1) * Math.min(linhas / 24, 1);
-    if (+cabe > +melhor.cabe || (cabe === melhor.cabe && nota >= melhor.nota)) melhor = { colunas: c, cabe, nota };
-  }
-  return melhor;
-}
-
 /**
- * A grade de n painéis na área: colunas, filas, quantos ficam à vista e quantos caberiam (cabem). Se nem um cabe
- * legível, um fica assim mesmo. Pura.
+ * Depois da recarga: o arranjo de antes vale para os painéis que voltaram, para ninguém trocar de lugar nem de tamanho.
+ * Quem já tinha saído segue fora da grade antes mesmo de o aviso da saída chegar de novo. Pura.
  */
-function caberPaineis(n: number, area: Area, maxColunas = MAX_COLUNAS, maxAVista = MAX_A_VISTA) {
-  const semFora = { ...area, altura: area.altura - ALTURA_FORA };
-  const limite = (onde: Area) => {
-    let k = maxAVista;
-    while (k > 1 && !colunasPara(k, onde, maxColunas).cabe) k--;
-    return k;
-  };
-  let cabem = limite(area);
-  if (n > cabem) cabem = limite(semFora); // a linha "Fora da tela" come altura
-  const aVista = Math.min(n, cabem);
-  const { colunas } = colunasPara(aVista, n > aVista ? semFora : area, maxColunas);
-  return { colunas, filas: Math.ceil(aVista / colunas) || 1, aVista, cabem };
-}
-
-/**
- * Valores de grid-template e grid-column/row para n painéis em até `colunas`, por linha. A última fila incompleta divide
- * a largura toda. fora: há a linha "Fora da tela" embaixo. Pura.
- */
-function gradePaineis(n: number, colunas: number, fora = false) {
-  const porFila = Math.min(colunas, n) || 1;
-  const filas = Math.ceil(n / porFila) || 1;
-  const naUltima = n % porFila || porFila;
-  const trilhas = naUltima === porFila ? porFila : porFila * naUltima; // divide pelas duas
+function reporArranjo(agora: Arranjo, antes: Arranjo): Arranjo {
+  const voltou = (ids: string[] = []) => ids.filter(id => agora.ids.includes(id));
+  const ajudantes = (ids: string[]) => voltou(ids).filter(id => id !== agora.orq);
+  const ativo = antes.ativo !== null && agora.ids.includes(antes.ativo);
   return {
-    colunas: `repeat(${trilhas}, minmax(0, 1fr))`,
-    linhas: `repeat(${filas}, minmax(0, 1fr))${fora ? ' auto' : ''}`,
-    celulas: Array.from({ length: n }, (_, i) => {
-      const ultima = i >= n - naUltima;
-      const vao = trilhas / (ultima ? naUltima : porFila);
-      const posicao = ultima ? i - (n - naUltima) : i % porFila;
-      return { coluna: `${1 + posicao * vao} / span ${vao}`, linha: String(Math.floor(i / porFila) + 1) };
-    }),
+    ...antes,
+    orq: agora.orq,
+    marcas: agora.marcas,
+    ids: [...voltou(antes.ids), ...agora.ids.filter(id => !antes.ids.includes(id))],
+    mortos: voltou(antes.mortos),
+    vista: ajudantes(antes.vista),
+    foco: voltou(antes.foco),
+    ativo: ativo ? antes.ativo : agora.ativo,
+    ampliado: ativo && antes.ampliado,
+    grade: antes.grade && { ...antes.grade, vista: ajudantes(antes.grade.vista) },
   };
-}
-
-/**
- * Do arranjo e da área: quem fica à vista (ids, na ordem da grade, o orquestrador primeiro), o arranjo ajustado ao que
- * cabe e a grade. Pura.
- */
-function montarPaineis(a: Arranjo, area: Area, maxColunas = MAX_COLUNAS, maxAVista = MAX_A_VISTA) {
-  const orq = a.semOrq ? null : a.orq;
-  const doOrq = orq === null ? 0 : 1;
-  const n = doOrq + a.vista.length + foraDaTela(a).length;
-  const { cabem } = caberPaineis(n, area, maxColunas, maxAVista);
-  const arranjo = arranjarPaineis(a, 'vagas', cabem - doOrq);
-  const ids = orq === null ? arranjo.vista : [orq, ...arranjo.vista];
-  const fora = foraDaTela(arranjo);
-  const altura = area.altura - (fora.length ? ALTURA_FORA : 0);
-  // conta de novo com quem ficou: quem não pode sair passa do que cabe
-  const { colunas } = colunasPara(ids.length, { ...area, altura }, maxColunas);
-  return { arranjo, ids, fora, grade: gradePaineis(ids.length, colunas, fora.length > 0) };
 }
 
 const Paineis = {
   /**
    * aoFocar avisa o ativo da missão à vista (null: não há), para focar o terminal e marcar a lateral; pedido: o dono foi
    * até ele, ou o teclado estava num painel que sumiu. fora: onde vai a linha "Fora da tela", já dentro da raiz.
-   * aoFechar: o × de um ajudante foi clicado.
+   * aoFechar: o × de um ajudante foi clicado. opcoes: monta o menu "⋯" em volta dos itens da janela, e a setinha ao lado.
    */
   criar(
     raiz: HTMLElement,
@@ -235,6 +167,7 @@ const Paineis = {
     missaoInicial = '',
     fora?: HTMLElement,
     aoFechar?: (id: string) => void,
+    opcoes?: { itens(id: string, janela: ItemMenu[]): ItemMenu[]; voltar(id: string): void },
   ) {
     interface Quadro {
       missao: string;
@@ -248,11 +181,19 @@ const Paineis = {
       situacao: HTMLElement;
       modelo: HTMLElement;
       tempo: HTMLElement;
+      voltar: HTMLElement;
+      opcoes: HTMLElement;
       ampliar: HTMLElement;
       fechar: HTMLElement;
     }
     const quadros = new Map<string, Quadro>();
     const arranjos = new Map<string, Arranjo>();
+    // o arranjo de cada missão, para a recarga; até repor() os painéis ainda estão chegando, e o guardado não se regrava
+    const CHAVE = 'compasso.paineis';
+    let porRepor: [string, Arranjo][] | null = JSON.parse(window.sessionStorage?.getItem(CHAVE) ?? '[]');
+    // a escolha do dono, para todas as missões, também depois de fechar o app; sem espaço, a grade comum aparece no lugar
+    const CHAVE_FIXAR = 'compasso.fixar-orquestrador';
+    let fixar = window.localStorage?.getItem(CHAVE_FIXAR) === '1';
     const vazio: Arranjo = { ids: [], mortos: [], orq: null, vista: [], ativo: null, foco: [] };
     const arranjo = (missao: string) => arranjos.get(missao) ?? vazio;
     let aVista = missaoInicial; // '': nenhuma ainda
@@ -260,16 +201,17 @@ const Paineis = {
     let tamanho = { largura: Infinity, altura: Infinity }; // até medir, cabe tudo
     raiz.classList.add('paineis');
 
+    const area = () => ({ ...tamanho, letra: typeof aparencia === 'undefined' ? 13 : aparencia.letra });
     function desenhar() {
       // escondida (Mapa, Início) a área mede 0: vale a última medida
       if (raiz.clientWidth) tamanho = { largura: raiz.clientWidth, altura: raiz.clientHeight };
-      const letra = typeof aparencia === 'undefined' ? 13 : aparencia.letra;
-      const m = montarPaineis(arranjo(aVista), { ...tamanho, letra });
+      const m = montarPaineis(arranjo(aVista), area(), fixar);
       const a = m.arranjo;
       if (arranjos.has(aVista)) arranjos.set(aVista, a);
       const ids = a.ampliado ? [a.ativo] : m.ids;
       const g = a.ampliado ? gradePaineis(1, 1) : m.grade;
       raiz.classList.toggle('ampliado', !!a.ampliado);
+      raiz.classList.toggle('fixado', m.fixado);
       raiz.style.gridTemplateColumns = g.colunas;
       raiz.style.gridTemplateRows = g.linhas;
       // só estilo: mover o elemento no DOM apagaria o estado do xterm
@@ -284,6 +226,7 @@ const Paineis = {
         q.ampliar.setAttribute('aria-label', `${a.ampliado ? 'Voltar à grade' : 'Ampliar'} ${q.codigo.textContent}`);
       }
       if (fora) desenharFora(fora, a.ampliado ? [] : m.fora);
+      if (!porRepor) window.sessionStorage?.setItem(CHAVE, JSON.stringify([...arranjos]));
     }
     /** A área ou a letra mudaram: outra conta de quantos cabem. */
     function remedir() {
@@ -328,6 +271,43 @@ const Paineis = {
       if (!q) return;
       aplicar(q.missao, 'ampliar', id!);
       if (q.missao === aVista) avisar(true);
+    }
+    function itensJanela(id: string): ItemMenu[] {
+      const a = arranjo(quadros.get(id)!.missao);
+      const ampliado = !!a.ampliado && a.ativo === id;
+      const cabe = montarPaineis(a, area(), true).fixado;
+      const itens: ItemMenu[] = [
+        {
+          texto: fixar ? 'Soltar da lateral' : 'Fixar na lateral',
+          icone: 'fixar',
+          marcado: fixar,
+          nota: cabe ? undefined : 'falta espaço',
+          dica: cabe ? undefined : 'Fixado, ele vai para a lateral quando a janela tiver espaço para todos.',
+          fazer: () => {
+            fixar = !fixar;
+            window.localStorage?.setItem(CHAVE_FIXAR, fixar ? '1' : '');
+            desenhar();
+            avisar(true);
+          },
+        },
+        {
+          texto: ampliado ? 'Voltar à grade' : 'Ampliar',
+          icone: ampliado ? 'voltar' : 'ampliar',
+          nota: 'Ctrl+Shift+Enter',
+          fazer: () => ampliar(id),
+        },
+      ];
+      return id === a.orq ? itens : itens.slice(1); // só o orquestrador vai para a lateral
+    }
+    function nomearBotoes(q: Quadro, quem: string) {
+      for (const [b, nome] of [
+        [q.voltar, `Voltar ao terminal ${quem}`],
+        [q.opcoes, `Opções do terminal ${quem}`],
+        [q.fechar, `Fechar ${quem}`],
+      ] as const) {
+        b.title = nome;
+        b.setAttribute('aria-label', nome);
+      }
     }
     function situar(q: Quadro, v: Visual, palavra: string) {
       if (q.el.dataset.situacao !== v) {
@@ -377,6 +357,15 @@ const Paineis = {
     }
 
     return {
+      /** Todos os painéis de antes da recarga já chegaram: cada um volta ao seu lugar. Fora disso, não muda nada. */
+      repor(): void {
+        const antes = porRepor ?? [];
+        porRepor = null;
+        for (const [missao, a] of antes)
+          if (arranjos.has(missao)) arranjos.set(missao, reporArranjo(arranjo(missao), a));
+        desenhar();
+        if (antes.length) avisar();
+      },
       /** devolve o corpo onde o xterm é montado; id que já tinha painel ganha um novo */
       adicionar(id: string, titulo: string, missao: string): HTMLElement {
         remover(id);
@@ -402,13 +391,30 @@ const Paineis = {
           situacao: criarEm(linha, 'span', 'etiqueta palavra'),
           modelo: criarEm(linha, 'span', 'etiqueta modelo'),
           tempo: criarEm(linha, 'span', 'tempo'),
-          ampliar: criarEm(linha, 'button', 'botao-icone'),
+          voltar: criarEm(linha, 'button', 'botao-icone voltar'),
+          opcoes: criarEm(linha, 'button', 'botao-icone opcoes'),
+          ampliar: criarEm(linha, 'button', 'botao-icone ampliar'),
           fechar: criarEm(linha, 'button', 'botao-icone fechar'),
           corpo: criarEm(el, 'div', 'quadro-corpo'),
         };
         q.nome.textContent = cabeca.title = titulo;
         q.papel.innerHTML = svg('orquestrador', 16);
         q.papel.hidden = true;
+        q.voltar.innerHTML = svg('aoTerminal', 12);
+        q.voltar.setAttribute('type', 'button');
+        q.voltar.addEventListener('click', e => {
+          e.stopPropagation();
+          opcoes?.voltar(id);
+        });
+        q.opcoes.textContent = '⋯';
+        q.opcoes.setAttribute('type', 'button');
+        q.opcoes.setAttribute('aria-haspopup', 'menu');
+        nomearBotoes(q, titulo);
+        q.opcoes.addEventListener('click', e => {
+          e.stopPropagation(); // não torna ativo
+          const janela = itensJanela(id);
+          Pecas.menu(q.opcoes, opcoes?.itens(id, janela) ?? janela);
+        });
         q.ampliar.innerHTML = svg('ampliar', 12) + svg('voltar', 12); // o CSS mostra um dos dois
         q.ampliar.setAttribute('type', 'button');
         q.ampliar.addEventListener('click', e => {
@@ -423,7 +429,7 @@ const Paineis = {
         });
         // só no cabeçalho: no terminal, duplo clique seleciona a palavra
         cabeca.addEventListener('dblclick', e => {
-          if (![q.ampliar, q.fechar].some(b => b.contains(e.target as Node))) ampliar(id);
+          if (![q.voltar, q.opcoes, q.ampliar, q.fechar].some(b => b.contains(e.target as Node))) ampliar(id);
         });
         quadros.set(id, q);
         if (/^v\d+$/.test(id)) {
@@ -431,8 +437,6 @@ const Paineis = {
           el.dataset.papel = 'avulso';
           const ia = iaDoTitulo(titulo);
           if (ia) q.nome.before(Pecas.icone(ia, 14)); // o nome dela já está no título
-          q.fechar.title = `Fechar ${titulo}`;
-          q.fechar.setAttribute('aria-label', q.fechar.title);
           situar(q, 'trabalhando', '');
         }
         aVista ||= missao;
@@ -460,8 +464,7 @@ const Paineis = {
         q.papel.hidden = !orquestradorAtual(a);
         q.el.dataset.papel = a.papel;
         q.codigo.textContent = a.codigo;
-        q.fechar.title = `Fechar ${a.codigo}`;
-        q.fechar.setAttribute('aria-label', q.fechar.title);
+        nomearBotoes(q, a.codigo);
         q.nome.textContent = a.task ? nomeAgente(a) : nomeMissao || a.papel;
         q.cabeca.title = [a.task ?? a.papel, MARCAS[IA_DO_AGENTE].nome, a.modelo, a.effort].filter(Boolean).join(', ');
         if (a.limite) q.cabeca.title += `\n${situacaoAgente(a)}`; // apertado, o cabeçalho esconde a hora
@@ -489,12 +492,18 @@ const Paineis = {
       remedir,
       ver,
       mostrar,
-      /** torna ativo dentro da missão dele, sem trocar a missão da tela */
-      ativar(id: string): void {
-        const q = quadros.get(id);
-        if (q && aplicar(q.missao, 'mostrar', id)) avisar();
-      },
       ampliar,
+      /** Quem recomeça sai e entra de novo: a função devolvida o põe onde estava, ativo e ampliado como antes. */
+      guardarLugar(id: string): () => void {
+        const missao = quadros.get(id)?.missao ?? aVista;
+        const a = arranjo(missao);
+        const antes = { ...a, mortos: a.mortos.filter(x => x !== id) };
+        return () => {
+          arranjos.set(missao, reporArranjo(arranjo(missao), antes));
+          desenhar();
+          avisar();
+        };
+      },
       /** ids dos ampliados na grade inteira, um por missão no máximo */
       ampliados: () =>
         [...arranjos.values()].map(a => a.grade ?? a).flatMap(a => (a.ampliado && a.ativo !== null ? [a.ativo] : [])),

@@ -7,15 +7,13 @@ let ativa: Aba | undefined;
 let ativoId = '';
 let ultimo: import('../comum/ipc').EstadoTela | undefined; // pode chegar antes da aba de um agente
 
-// O que está na frente, a missão à vista, o ativo de cada uma e o ampliado voltam depois que a página recarrega.
+// O que está na frente e a missão à vista voltam depois que a página recarrega; os painéis, em paineis.ts.
 const CHAVE_TELA = 'compasso.tela';
 type Frente = '' | 'inicio' | 'mapa'; // '': a missão, como conversa ou terminais (lado.ts)
-const salvo: { frente: Frente; missao: string; ativos: Record<string, string>; ampliados: string[] } = {
-  ...{ frente: '' as const, missao: '', ativos: {}, ampliados: [] }, // o guardado pela tela anterior pode não ter todos
+const salvo: { frente: Frente; missao: string } = {
+  ...{ frente: '' as const, missao: '' }, // o guardado pela tela anterior pode não ter todos
   ...JSON.parse(window.sessionStorage.getItem(CHAVE_TELA) ?? '{}'),
 };
-const voltar = new Set(Object.values(salvo.ativos)); // ids que voltam a ser o ativo quando a aba deles chegar
-const voltarAmpliado = new Set(salvo.ampliados);
 const salvar = () => window.sessionStorage.setItem(CHAVE_TELA, JSON.stringify(salvo));
 
 const vivo = (id: string) => abas.get(id)?.saiu === null;
@@ -34,9 +32,6 @@ const paineis = Paineis.criar(
     ativoId = id ?? '';
     lerAvisos();
     desenharChamada();
-    if (id !== null && !vista.conversando()) salvo.ativos[paineis.aVista()] = id;
-    salvo.ampliados = paineis.ampliados();
-    salvar();
     // na conversa, um ajudante que chega ou sai não tira o teclado de quem escreve
     if (!vista.conversando() || (pedido && ativa)) ativa?.term.focus();
     else if (pedido) conversa.focar();
@@ -44,7 +39,9 @@ const paineis = Paineis.criar(
   salvo.missao,
   document.getElementById('fora')!,
   pedirFechar,
+  { itens: (id, janela) => opcoes.itens(id, janela), voltar: id => opcoes.voltar(id) },
 );
+const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar });
 const fechar = Fechar.criar({
   ponte,
   abas,
@@ -85,7 +82,12 @@ alternarLateral.onclick = () => {
 const projeto = novo('button', 'projeto');
 projeto.type = 'button';
 projeto.setAttribute('aria-current', 'page');
-projeto.onclick = irAoInicio;
+projeto.onclick = () => {
+  const destino = destinoDaAba(ultimo?.missoes ?? [], ultimo?.avulsos ?? [], paineis.aVista(), id => abas.has(id));
+  if (destino === null) return irAoInicio();
+  config.ocultar();
+  ver(destino);
+};
 botaoMapa.onclick = () => {
   const abrir = config.avista() || salvo.frente !== 'mapa';
   config.ocultar();
@@ -352,6 +354,7 @@ function soltarPedidos() {
 }
 ponte.aoErro(mensagem => {
   fechar.soltarTodos();
+  opcoes.soltarTodos();
   soltarPedidos();
   avisar(mensagem, 8000, 'erro');
 });
@@ -397,7 +400,8 @@ ponte.aoEstado(e => {
   ultimo = e;
   vista.estado(e);
   projeto.textContent = e.projeto;
-  projeto.title = e.caminho;
+  projeto.title = `Voltar à missão\n${e.caminho}`;
+  projeto.setAttribute('aria-label', `${e.projeto}: voltar à missão`);
   document.getElementById('versao')!.textContent = e.versao ? `v${e.versao}` : '';
   if (!projeto.isConnected) document.getElementById('projetos')!.prepend(projeto);
   avisos.estado(e.missoes);
@@ -417,6 +421,7 @@ ponte.aoEstado(e => {
     inicioSozinho = true;
   }
   sincronizar();
+  if (primeiro) paineis.repor(); // depois de uma recarga, todos os painéis chegam antes do primeiro estado
   fila.atualizar();
   falhas.desenhar();
   if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada
@@ -426,15 +431,13 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   const conhecida = ultimo?.missoes.find(m => m.agentes.some(a => a.id === ID));
   const missao = conhecida?.codigo ?? `M${numero}`;
   const pedida = [pedidos.aba(ID), pedidos.aba(missao)].includes(true);
+  const repor = opcoes.trocando(ID);
   fechar.remover(ID); // reaberto: o terminal antigo sai antes do novo entrar
   const el = paineis.adicionar(ID, titulo, missao);
   const abrir = Terminais.criar(ID, el, { ponte, abas, paineis, avisar, sincronizar, imagens });
   aplicarEstado();
+  repor?.();
   // o que o dono pediu para reabrir ganha o foco, se ele ainda está naquela missão; fora da vista nada muda
-  if (voltar.delete(ID)) {
-    paineis.ativar(ID);
-    if (voltarAmpliado.has(ID)) paineis.ampliar(ID);
-  }
   if (pedida && paineis.aVista() === missao) mostrarTerminal(ID);
   if (inicioSozinho) mostrar('');
   if (avulsoPedido && ehAvulso(ID)) {
@@ -450,20 +453,23 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   });
 });
 
-// Ctrl+Shift+Enter amplia o painel ativo e volta; Ctrl+Shift+T troca entre a conversa e os terminais; F6 leva o teclado do
+// Ctrl+Shift+Enter amplia o painel ativo e volta; Ctrl+Shift+F busca nele; Ctrl+Shift+T troca entre a conversa e os terminais; F6 leva o teclado do
 // terminal (ou do Início e do Mapa) à lateral e de volta (nas Configurações, do menu ao conteúdo; na conversa, da caixa ao
-// painel e à lateral). O Claude Code não usa nenhum dos três. Na captura, para o xterm não os mandar ao processo.
+// painel e à lateral). O Claude Code não usa nenhum deles (o Ctrl+F anda o
+// cursor). Na captura, para o xterm não os mandar ao processo.
 document.addEventListener(
   'keydown',
   e => {
     const ampliar = e.ctrlKey && e.shiftKey && !e.altKey && e.key === 'Enter';
     const trocar = e.key === 'F6' && !e.ctrlKey && !e.altKey && !e.shiftKey;
     const alternar = e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyT';
-    if ((!ampliar && !trocar && !alternar) || document.querySelector('dialog[open]')) return;
+    const buscar = e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyF';
+    if ((!ampliar && !trocar && !alternar && !buscar) || document.querySelector('dialog[open]')) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat) return;
     if (alternar) vista.alternar();
+    else if (buscar) opcoes.buscar(terminalAVista());
     else if (config.avista()) {
       if (!ampliar) config.alternarFoco();
     } else if (salvo.frente) {

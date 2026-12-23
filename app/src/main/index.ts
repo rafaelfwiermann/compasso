@@ -5,7 +5,7 @@
 // Uso: electron . [--pasta <dir>] [--autoteste]
 //      | --nucleo <exe> --porta <n> [--pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
 import { execFile } from 'child_process';
-import { app, BrowserWindow, dialog, ipcMain, IpcMainEvent, Menu, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, IpcMainEvent, Menu, shell } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -14,13 +14,15 @@ import { argsNucleo, chamarNucleo } from './atalho';
 import { Avulsos, lerIas } from './avulsos';
 import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
+import { copiador } from './copia';
 import { Falhas } from './falhas';
 import { aplicarIcone } from './icone';
 import { imagens } from './imagens';
 import { memoria } from './memoria';
 import { Primeira } from './primeira';
 import { envLimpo, Ptys } from './ptys';
-import { aplicar, scriptTrocarCss, Tela, vigiar } from './recarga';
+import { aplicar, ehF5, f5Ligado, scriptTrocarCss, Tela, vigiar } from './recarga';
+import { Recomeco } from './recomeco';
 import { Servidor } from './servidor';
 import { limites } from './uso';
 
@@ -29,6 +31,7 @@ let win: BrowserWindow | null = null;
 let servidor: Servidor | null = null;
 let avulsos: Avulsos | null = null;
 let conversa: Conversa | null = null;
+let recomeco: Recomeco | null = null;
 let primeira: Primeira | null = null;
 
 const opcao = (nome: string): string | undefined => {
@@ -61,6 +64,18 @@ const tela = new Tela(
 );
 const enviar = <C extends keyof ParaRenderer>(canal: C, ...a: ParaRenderer[C]) => tela.enviar(canal, ...a);
 let pararRecarga = () => {};
+let f5Reorganiza = true; // o padrão, até o servidor dizer (configuração f5_reorganiza)
+
+// Uma recarga por vez: quem pede no meio dela espera a mesma.
+let recarregando: Promise<void> | undefined;
+function recarregar(): Promise<void> {
+  return (recarregando ??= new Promise<void>(ok => {
+    if (!win || win.isDestroyed()) return ok();
+    tela.prender();
+    win.webContents.once('did-stop-loading', () => ok());
+    win.webContents.reload();
+  }).finally(() => (recarregando = undefined)));
+}
 const ALTURA_TITULO = 39; // --barra (tema.css) menos a linha de baixo, que passa por baixo dos botões
 // Cores do fundo e dos botões da janela: quem manda é a paleta da tela. Guardadas para a próxima abertura já vir certa.
 const arquivoCores = () => path.join(app.getPath('userData'), 'janela-cores.json');
@@ -86,21 +101,20 @@ function ligarRecarga(janela: BrowserWindow): void {
   const dirs = ['renderer', 'preload', 'comum'].map(d => path.join(appDir, 'src', d));
   if (!dirs.every(d => fs.existsSync(d))) return;
   const wc = janela.webContents;
-  wc.on('did-finish-load', () => tela.repor());
   pararRecarga = vigiar(dirs, arquivos =>
     aplicar(appDir, arquivos, {
       trocarCss: async nomes => {
         if (!janela.isDestroyed()) await wc.executeJavaScript(scriptTrocarCss(nomes));
       },
-      recarregar: () =>
-        new Promise<void>(ok => {
-          if (janela.isDestroyed()) return ok();
-          tela.prender();
-          wc.once('did-stop-loading', () => ok());
-          wc.reload();
-        }),
+      recarregar,
     }),
   );
+}
+function caiu(id: string, c: number): void {
+  enviar('pty-saiu', id, c);
+  avulsos?.saiu(id, c);
+  servidor?.saiu(id, c);
+  void primeira?.saiu(id);
 }
 const ptys = new Ptys({
   dados: (id, d) => {
@@ -108,10 +122,7 @@ const ptys = new Ptys({
     enviar('pty-dados', id, d);
   },
   saiu: (id, c) => {
-    enviar('pty-saiu', id, c);
-    avulsos?.saiu(id, c);
-    servidor?.saiu(id, c);
-    void primeira?.saiu(id);
+    if (!recomeco?.saiu(id, c)) caiu(id, c);
   },
   tamanho: (id, cols, rows) => tela.tamanho(id, cols, rows),
 });
@@ -176,6 +187,7 @@ function abrirJanela(): BrowserWindow {
   janela.on('page-title-updated', e => e.preventDefault());
   janela.webContents.on('will-navigate', e => e.preventDefault()); // a pagina e local e fixa
   janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  janela.webContents.on('did-finish-load', () => tela.repor()); // só depois de recarregar() há o que repor
   janela.webContents.on('console-message', e => {
     if (e.level === 'error' || e.level === 'warning')
       console.error(`[renderer] ${e.message} (${e.sourceId}:${e.lineNumber})`);
@@ -239,6 +251,7 @@ function receberTerminais(): void {
     ptys.escrever(id, d);
   });
   receber('pty-redimensionar', (id, cols, rows) => ptys.redimensionar(id, cols, rows));
+  receber('tela-reorganizar', () => void recarregar());
   receber('janela-cores', (fundo, simbolos) => {
     win!.setBackgroundColor(fundo);
     win!.setTitleBarOverlay({ color: fundo, symbolColor: simbolos, height: ALTURA_TITULO });
@@ -247,7 +260,7 @@ function receberTerminais(): void {
 }
 
 async function iniciar(): Promise<void> {
-  Menu.setApplicationMenu(null); // sem menu: Ctrl+R/Ctrl+W/F5 vao ao Claude Code, nao viram atalhos do navegador
+  Menu.setApplicationMenu(null); // sem menu: Ctrl+R/Ctrl+W/F5 não viram atalhos do navegador (o F5 puro, veja abaixo)
   let pasta = nucleo && !opcao('--pasta') ? '' : await escolherPasta();
   if (pasta === undefined) return app.quit();
   receberTerminais();
@@ -291,9 +304,13 @@ async function iniciar(): Promise<void> {
       aviso: (id, texto) => enviar('pty-dados', id, `\r\n[${texto}]\r\n`),
       estado: e => {
         conversa?.estado(e);
+        recomeco?.estado(e);
         meus.estado(e);
       },
-      config: c => enviar('config', c),
+      config: c => {
+        f5Reorganiza = f5Ligado(c, f5Reorganiza);
+        enviar('config', c);
+      },
       uso: () => void dosLimites.ler(),
     });
     const dosLimites = limites(servidor, { uso: u => enviar('uso', u), erro: mensagem => enviar('erro', mensagem) });
@@ -306,6 +323,27 @@ async function iniciar(): Promise<void> {
     receber('conversa-enviar', (n, id, partes) => void ponte.enviar(n, id, partes));
     receber('conversa-interromper', id => void ponte.interromper(id));
     receber('missao-renomear', (missao, nome) => void ponte.renomear(missao, nome));
+    const daSessao = new Recomeco({
+      servidor,
+      avulsos: meus,
+      ptys,
+      caiu,
+      mostrarSaida: (id, c) => enviar('pty-saiu', id, c),
+      erro: mensagem => enviar('erro', mensagem),
+    });
+    recomeco = daSessao;
+    receber('sessao-recomecar', id => void daSessao.pedir(id));
+    const copiar = copiador({
+      servidor,
+      avulso: id => meus.conversa(id),
+      escrever: async texto => {
+        await clipboard.writeText(texto);
+        const lido = await clipboard.readText(); // com a área ocupada, o Windows pode não reclamar
+        return lido.replace(/\r/g, '') === texto.replace(/\r/g, '');
+      },
+      responder: (...a) => enviar('conversa-copiada', ...a),
+    });
+    receber('conversa-copiar', (id, ferramentas) => void copiar(id, ferramentas));
     abrirPty = (id, cols, rows) => void servidor!.abrirPty(id, cols, rows);
     receber('missao-abrir', missao => void servidor!.abrirMissao(missao));
     receber('missao-criar', (nome, objetivo) => void servidor!.criarMissao(nome, objetivo));
@@ -335,6 +373,9 @@ async function iniciar(): Promise<void> {
     }
     receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
     receber('memoria', () => enviar('memoria', null));
+    const SO_COM_NUCLEO = 'Isto só funciona com o compasso aberto pelo "nucleo app".';
+    receber('sessao-recomecar', () => enviar('erro', SO_COM_NUCLEO));
+    receber('conversa-copiar', id => enviar('conversa-copiada', id, SO_COM_NUCLEO));
     abrirPty = (id, cols, rows) => {
       if (Avulsos.dono(id)) return;
       try {
@@ -349,6 +390,12 @@ async function iniciar(): Promise<void> {
   win.setTitle(`compasso — ${pasta}`);
   // sem await aqui: o autoteste espera o did-finish-load, que ja teria passado
   const carregou = pagina('index.html');
+  // Só nesta página: em "Vamos começar" o F5 é do programa. A tela decide (janela aberta) e pede a recarga.
+  win.webContents.on('before-input-event', (e, tecla) => {
+    if (!f5Reorganiza || !ehF5(tecla)) return;
+    e.preventDefault();
+    if (!tecla.isAutoRepeat) enviar('f5');
+  });
   if (servidor) {
     await carregou;
     const [retomar, doZero] = ['--retomar', '--do-zero'].map(f => process.argv.includes(f));

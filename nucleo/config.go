@@ -44,12 +44,15 @@ type Config struct {
 	UsoTetoSemanaPct int `json:"uso_teto_semana_pct"`
 	// ajudante que pede permissão para um comando (permissao.go); esperar: a pergunta fica na tela até o dono responder
 	AjudantePermissao string `json:"ajudante_permissao"`
+	// F5 no app redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro
+	F5Reorganiza bool `json:"f5_reorganiza"`
 }
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
 	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo",
-	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar"}
+	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
+	F5Reorganiza: true}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
@@ -88,6 +91,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.LimiteAvisar, nome, valor)
 	case "memoria_ligada":
 		return ligaDesliga(&c.MemoriaLigada, nome, valor)
+	case "f5_reorganiza":
+		return ligaDesliga(&c.F5Reorganiza, nome, valor)
 	case "uso_ligado":
 		return ligaDesliga(&c.UsoLigado, nome, valor)
 	case "uso_a_cada_min":

@@ -21,6 +21,8 @@ export function envLimpo(base: NodeJS.ProcessEnv = process.env): Record<string, 
 
 export class Ptys {
   private m = new Map<string, pty.IPty>();
+  /** Último tamanho pedido a cada uma; o `cols` do node-pty só muda depois, quando o ConPTY está pronto. */
+  private tamanhos = new WeakMap<pty.IPty, string>();
   /** Uma por sessao que ainda nao saiu (viva ou fechando); fim resolve no onExit. */
   private pendentes = new Set<{ id: string; fim: Promise<void> }>();
   constructor(
@@ -33,6 +35,7 @@ export class Ptys {
     const c = linhaDeComando(cmd, args, env);
     const p = pty.spawn(c.exe, c.args, { name: 'xterm-256color', cols, rows, cwd, env });
     this.m.set(id, p);
+    this.tamanhos.set(p, `${cols}x${rows}`);
     this.ev.tamanho?.(id, cols, rows);
     let terminou = () => {};
     const fim = new Promise<void>(r => (terminou = r));
@@ -71,9 +74,11 @@ export class Ptys {
   redimensionar(id: string, cols: number, rows: number): void {
     if (cols < 2 || rows < 1) return; // painel oculto mede 0x0: nunca encolher o PTY
     const p = this.m.get(id);
-    if (!p) return;
+    // no mesmo tamanho o ConPTY repintaria a tela inteira, e a repintura entraria na saída do terminal
+    if (!p || this.tamanhos.get(p) === `${cols}x${rows}`) return;
     try {
       p.resize(cols, rows);
+      this.tamanhos.set(p, `${cols}x${rows}`);
       this.ev.tamanho?.(id, cols, rows);
     } catch {
       /* sessao saindo */
