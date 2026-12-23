@@ -1,11 +1,11 @@
 // Lado do app no servidor nucleo (docs/arquitetura-v2.md, 5 e 6.3): assina o /api/eventos, abre cada agente num pty e manda
 // o olá. Sem Electron aqui: testado em node puro (test/servidor.test.ts).
-import { execFileSync } from 'child_process';
 import * as http from 'http';
 import * as path from 'path';
 import type { Config, EstadoTela } from '../comum/ipc';
 import { exigirClaude } from './claude';
 import { Arvore, estadoTela, idPainel } from './estado';
+import { noPath } from './noPath';
 import { envLimpo, Ptys } from './ptys';
 
 /** O que abrir: env são só os acréscimos ("NOME=valor"). */
@@ -59,14 +59,11 @@ class ErroHttp extends Error {
 }
 
 // claude pelo nome vira o que o claude.ts achar (o pty não resolve extensão, e o "claude" sem ela no npm é um script de sh).
-export function acharExe(exe: string): string {
+export function acharExe(exe: string, env: NodeJS.ProcessEnv = process.env): string {
   if (path.isAbsolute(exe)) return exe;
-  if (/^claude(\.exe|\.cmd)?$/i.test(exe)) return exigirClaude();
+  if (/^claude(\.exe|\.cmd)?$/i.test(exe)) return exigirClaude(env);
   // shortcut: outra CLI só se houver um .exe no PATH; abrir o .cmd dela pede testar os argumentos dela
-  const achado = execFileSync('where.exe', [exe], { encoding: 'utf8' })
-    .split(/\r?\n/)
-    .map(l => l.trim())
-    .find(l => /\.exe$/i.test(l));
+  const [achado] = noPath(env, [/\.exe$/i.test(exe) ? exe : `${exe}.exe`]);
   if (!achado) throw new Error(`${exe}: não há .exe no PATH`);
   return achado;
 }
