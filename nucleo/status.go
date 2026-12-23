@@ -26,6 +26,7 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 		if missoes, err = c.e.reg.Missoes(); err != nil {
 			return "", err
 		}
+		missoes = slices.DeleteFunc(missoes, func(m RegMissao) bool { return m.Estado == estadoArquivada })
 	}
 	var b strings.Builder
 	b.WriteString(c.cabecalho() + "\n")

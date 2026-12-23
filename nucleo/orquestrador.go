@@ -245,10 +245,16 @@ func (n *Nucleo) missaoPara(e *espaco, p pedidoOrq) (RegMissao, error) {
 		if m, err := e.ultimaUsada(ms); err != nil || m.ID != 0 {
 			return m, err
 		}
+		if len(ms) > 0 { // não cria outra por cima das arquivadas: o app abre no Início
+			return RegMissao{}, recusado("todas as missões deste projeto estão arquivadas: comece uma nova ou desarquive uma")
+		}
 	}
 	for i := len(ms) - 1; i >= 0; i-- {
 		m := ms[i]
 		if missaoAtende(m, nome) {
+			if m.Estado == estadoArquivada {
+				return m, missaoArquivada(m.Num)
+			}
 			return m, nil
 		}
 	}

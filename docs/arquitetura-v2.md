@@ -74,10 +74,10 @@ CREATE TABLE missao (
   nome         TEXT NOT NULL,                -- renomeável
   objetivo     TEXT NOT NULL DEFAULT '',
   estado       TEXT NOT NULL DEFAULT 'ativa'
-               CHECK (estado IN ('ativa','concluida','arquivada')),  -- só 'ativa' é usado agora
+               CHECK (estado IN ('ativa','concluida','arquivada')),  -- 'ativa' ou 'arquivada'; 'concluida' não é usado
   criada_em    TEXT NOT NULL,
-  concluida_em TEXT,                         -- reservado (concluir: depois)
-  arquivada_em TEXT                          -- reservado (arquivar: depois)
+  concluida_em TEXT,                         -- sem uso: arquivar é o único passo
+  arquivada_em TEXT                          -- quando foi arquivada; vazio se ativa
 );
 
 CREATE TABLE task (
@@ -187,7 +187,7 @@ pastas usam só códigos fixos, e por isso nenhum vínculo quebra. O `sessao_nom
 | entidade | de → para | quem dispara |
 |---|---|---|
 | missão | (nova) → `ativa` | lançador/app ao abrir um orquestrador com uma missão nova |
-| missão | `ativa` → `concluida` → `arquivada` | **reservado**, sem implementação |
+| missão | `ativa` ⇄ `arquivada` | só o dono, pelo app ou pela linha de comando. Arquivar é recusado com ajudante aberto, abrindo, na fila ou no limite, ou com o orquestrador ocupado; o parado é fechado antes. Nada é apagado, e arquivada não abre agente (o registro recusa). `concluida` não é usado |
 | agente | (novo) → `abrindo` | `POST /api/orquestrador` (lançador/app; desde 2026-12-22, só se a missão não tem orquestrador) ou `c-delegate` |
 | agente | `encerrado`/`falhou` → `abrindo` | **2026-12-22:** reabrir, na mesma linha (mesmo id, código e pasta). No registro já existe (`Reabrir`, `AbrirOrquestrador`); as rotas do servidor são **planejadas** |
 | agente | (novo) → na fila | `c-delegate` com a fila ligada e sem espaço (5.1): a task já fica `delegada`, sem processo e sem prazo do olá. Entra só com o `task.md` gravado: se o servidor cair antes, o seguinte o trata como `abrindo` e o prazo do olá avisa |
@@ -590,6 +590,7 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 | `POST /api/memoria/copiar`, `restaurar`, `apagar` | app | corpo `{}`, `{copia, confirma}` e `{projeto, confirma}` ou `{tudo: true, confirma: "apagar tudo"}`; `confirma` repete o nome. Respondem como o `GET` acima, já com o resultado. 409: `do_dono`, agente aberto com a memória ou memória ocupada; 400: o resto |
 | `POST /api/memoria/tentar?ws=` | app | abre de novo a que parou, ou troca a que não responde, espera até 8 s e responde como o `GET`. Funcionando, `do_dono` ou `desligada`: não faz nada |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
+| `POST /api/missao/arquivar` | app, CLI | `{ws, missao: "M2" ou o nome, arquivar: true ou false}` → `{missao, estado}`; recusa com 409 e a frase do porquê. Publica o evento `missao`. A árvore continua trazendo todas as missões, e a arquivada tem `estado: "arquivada"` e o campo opcional `arquivada_em` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |
 | `POST /interno/sessao?ws=&agente=` | hook http | SessionStart/SessionEnd |
 | `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado. Responde 204, menos ao barrar a volta do limite (5.2) e ao recusar a permissão de um ajudante (6.4) |
@@ -809,7 +810,7 @@ Onde a decisão do dono diverge da recomendação:
 - **D5:** a migração F7 também move os arquivos do harness antigo para `legado\harness\`, em vez de deixá-los onde estão.
 - **D10:** sai qualquer limite de ajudantes; o limite de 8 deixa de existir.
 
-**Missões, decisões de 2026-12-22:** um projeto tem quantas missões quiser, cada uma com um orquestrador e quantos ajudantes precisar; separar em missões é opcional. Planejado, ainda não implementado: recusar concluir missão com ajudante trabalhando; duas missões no mesmo arquivo só geram aviso, sem impedir.
+**Missões, decisões de 2026-12-22:** um projeto tem quantas missões quiser, cada uma com um orquestrador e quantos ajudantes precisar; separar em missões é opcional. Missão que acabou é arquivada (tabela de estados). Duas missões no mesmo arquivo só geram aviso, na resposta do `c-delegate`, sem impedir (`arquivos_em_uso.go`): valem os caminhos do "Onde mexer" das tasks delegadas e ainda não entregues, e cada pasta de `.compasso\…\trabalho\<nome>` é uma cópia à parte.
 
 ---
 
@@ -878,7 +879,7 @@ A tabela guarda o plano original. Depois dele (issue #7), os arquivos grandes fo
 | **F9** onda 4 | Hot-reload do dev | `nucleo\recarga.go` (novo), `nucleo\dev.ps1` (novo), uma linha em `nucleo\main.go` (a F8 já terminou) | F5, F8 | Salvar um `.go` → build → troca → recarga em < 1 s (medido no evento `recarga`); um ajudante vivo continua `vivo` e com handle depois da recarga; a sessão do Claude Code chama `c-status` de novo sem `/mcp` (se S5 passar) | sonnet / medium |
 | **F10** onda 4 | O app hospeda o servidor e os agentes | `app\src\main\servidor.ts` (novo), `app\src\main\index.ts`, `app\src\comum\ipc.ts`, `app\src\test\servidor.test.ts` (novo) | F4, F5, F8 | `nucleo app` abre o Electron no job; o app sobe o servidor, recebe `abrir` pelo SSE, abre o pty com o `Comando` e manda o olá; fechar o app → `/interno/encerrar` e, 2 s depois, nenhum pid dos agentes vivo (teste); `npm run build` e `npm test` passam | sonnet / high |
 
-Fora deste plano: a tela de missões do app (lista, renomear, abrir orquestrador) e concluir/arquivar missão
+Fora deste plano: a tela de missões do app (lista, renomear, abrir orquestrador, arquivar)
 (o esquema já tem espaço).
 
 Ordem curta:

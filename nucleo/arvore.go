@@ -71,13 +71,15 @@ type arvoreTask struct {
 }
 
 type arvoreMissao struct {
-	Codigo    string           `json:"codigo"`
-	Nome      string           `json:"nome"`
-	Estado    string           `json:"estado"`
-	Agentes   []arvoreAgente   `json:"agentes"`
-	Tasks     []arvoreTask     `json:"tasks"`
-	Frentes   []arvoreFrente   `json:"frentes"`
-	Perguntas []arvorePergunta `json:"perguntas"`
+	Codigo string `json:"codigo"`
+	Nome   string `json:"nome"`
+	Estado string `json:"estado"`
+	// só na missão arquivada: desde quando. A árvore traz todas; quem não quer as arquivadas as tira por aqui
+	ArquivadaEm string           `json:"arquivada_em,omitempty"`
+	Agentes     []arvoreAgente   `json:"agentes"`
+	Tasks       []arvoreTask     `json:"tasks"`
+	Frentes     []arvoreFrente   `json:"frentes"`
+	Perguntas   []arvorePergunta `json:"perguntas"`
 }
 
 type arvore struct {
@@ -94,7 +96,8 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 		return v, err
 	}
 	for _, m := range ms {
-		am := arvoreMissao{Codigo: fmt.Sprintf("M%d", m.Num), Nome: m.Nome, Estado: m.Estado, Agentes: []arvoreAgente{}, Tasks: []arvoreTask{}}
+		am := arvoreMissao{Codigo: fmt.Sprintf("M%d", m.Num), Nome: m.Nome, Estado: m.Estado, ArquivadaEm: m.ArquivadaEm,
+			Agentes: []arvoreAgente{}, Tasks: []arvoreTask{}}
 		ts, err := e.reg.Tasks(m.ID)
 		if err != nil {
 			return v, err

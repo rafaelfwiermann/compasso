@@ -179,6 +179,7 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		}
 		responder(w, map[string]any{"nome": nome}, err)
 	})
+	api.HandleFunc("POST /api/missao/arquivar", n.segurando(n.arquivarHTTP))
 	local := func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.Host)
 		if err != nil {
