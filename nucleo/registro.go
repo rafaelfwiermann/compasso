@@ -39,6 +39,7 @@ type RegMissao struct {
 	ID                               int64
 	Num                              int
 	Nome, Objetivo, Estado, CriadaEm string
+	ArquivadaEm                      string // "" = não está arquivada
 }
 
 type RegTask struct {
