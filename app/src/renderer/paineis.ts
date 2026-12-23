@@ -1,6 +1,6 @@
-// Painéis em grade, o orquestrador no alto à esquerda, do mesmo tamanho dos outros, ou fixado na lateral; ou um só,
-// ampliado. Quantos cabem e onde fica cada um é conta de grade.ts. Cada missão tem o próprio arranjo; só a que está à
-// vista aparece. Script comum (sem import), depois de agentes.js, pecas.js e grade.js.
+// Painéis em grade, na ordem do dono (arrastar.ts) ou com o orquestrador no alto à esquerda, todos do mesmo tamanho; ou ele
+// fixado na lateral; ou um só, ampliado. Quantos cabem e onde fica cada um é conta de grade.ts. Cada missão tem o próprio
+// arranjo; só a que está à vista aparece. Script comum (sem import), depois de agentes.js, pecas.js, grade.js e arrastar.js.
 
 interface Arranjo {
   ids: string[]; // por ordem de chegada
@@ -12,6 +12,7 @@ interface Arranjo {
   marcas?: Record<string, 'precisa' | 'pronto' | 'livre'>; // quem não sai da tela e quem sai primeiro
   ampliado?: boolean; // só o ativo na tela
   vagas?: number; // ajudantes que cabem à vista (montarPaineis)
+  ordem?: string[]; // a escolhida pelo dono (arrastar.ts), com quem já fechou; sem ela, a de chegada
   semOrq?: boolean; // ao lado da conversa: só os ajudantes
   grade?: Pick<Arranjo, 'vista' | 'ativo' | 'ampliado' | 'vagas'>; // com semOrq: a grade inteira, para voltar igual
 }
@@ -60,11 +61,16 @@ function arranjarPaineis(
       .filter(v => v !== r.ativo && r.marcas?.[v] !== 'precisa')
       .map(v => ({ v, peso: r.marcas?.[v] === 'pronto' ? 0 : 1, uso: r.foco.indexOf(v) }))
       .sort((x, y) => x.peso - y.peso || x.uso - y.uso)[0]?.v;
+  /** Quem entra fica onde estava quem sai; ao lado da conversa, não: a troca de lá não muda a grade. */
+  const trocar = (sai: string, entra: string) => {
+    r.vista[r.vista.indexOf(sai)] = entra;
+    if (r.ordem && !r.semOrq) r.ordem = moverNaOrdem(r, entra, sai).ordem;
+  };
   const mostrar = () => {
     if (!aVista().includes(id)) {
       const sai = quemSai(r.vista);
       if (r.vista.length < vagas()) r.vista.push(id);
-      else if (sai !== undefined) r.vista[r.vista.indexOf(sai)] = id;
+      else if (sai !== undefined) trocar(sai, id);
       else r.ampliado = true; // ninguém pode sair: aparece sozinho, e a grade fica como estava
     }
     ativar(id);
@@ -76,15 +82,16 @@ function arranjarPaineis(
   } else if (acao === 'orquestrador' && r.orq !== id) {
     const antigo = r.orq;
     r.orq = id;
+    r.ordem &&= r.ordem.filter(x => x !== id); // passa a valer o lugar do orquestrador
     const i = r.vista.indexOf(id);
     if (i >= 0) r.vista.splice(i, 1, ...(antigo !== null && !r.mortos.includes(antigo) ? [antigo] : []));
   } else if (acao === 'ajudante' && r.orq === id) {
     r.orq = null;
   } else if (acao === 'saiu' && !r.mortos.includes(id)) {
     r.mortos.push(id);
-    const i = r.vista.indexOf(id);
     const proximo = r.ids.find(espera);
-    if (i >= 0) r.vista.splice(i, 1, ...(proximo === undefined ? [] : [proximo]));
+    if (r.vista.includes(id) && proximo !== undefined) trocar(id, proximo);
+    r.vista = r.vista.filter(x => x !== id);
   } else if (acao === 'remover') {
     const sem = (l: string[]) => l.filter(x => x !== id);
     r.ids = sem(r.ids);
@@ -103,7 +110,7 @@ function arranjarPaineis(
   } else if (acao === 'precisa' || acao === 'pronto' || acao === 'livre') {
     r.marcas = { ...r.marcas, [id]: acao };
   } else if (acao === 'proximo') {
-    const v = aVista();
+    const v = naOrdem(r);
     if (v.length) ativar(v[(v.indexOf(r.ativo!) + Number(alvo) + v.length) % v.length]);
   } else if (acao === 'vagas') {
     r.vagas = Number(alvo);
@@ -125,6 +132,10 @@ function arranjarPaineis(
   }
 
   for (const x of r.ids) if (r.vista.length < vagas() && espera(x)) r.vista.push(x);
+  if (r.ordem) {
+    r.ordem = completarOrdem(r.ordem, r);
+    r.vista = naOrdem({ ...r, semOrq: true });
+  }
   // o ampliado que acabou ou sumiu devolve a grade (quem já se sabia que saiu, depois de recarregar, não acabou agora)
   const acabou = acao === 'saiu' && id !== r.orq && !a.mortos.includes(id);
   if (id === a.ativo && (acao === 'remover' || acabou)) r.ampliado = false;
@@ -195,7 +206,10 @@ const Paineis = {
     const CHAVE_FIXAR = 'compasso.fixar-orquestrador';
     let fixar = window.localStorage?.getItem(CHAVE_FIXAR) === '1';
     const vazio: Arranjo = { ids: [], mortos: [], orq: null, vista: [], ativo: null, foco: [] };
-    const arranjo = (missao: string) => arranjos.get(missao) ?? vazio;
+    const ordens = ordensGuardadas(window.localStorage);
+    const comOrdem = (missao: string, a: Arranjo) => (a.ordem ? a : { ...a, ordem: ordens.da(missao) });
+    const arranjo = (missao: string) => arranjos.get(missao) ?? comOrdem(missao, vazio);
+    let moveis: string[] = []; // quem pode trocar de lugar agora, na ordem da tela
     let aVista = missaoInicial; // '': nenhuma ainda
     let foraDesenhado = '';
     let tamanho = { largura: Infinity, altura: Infinity }; // até medir, cabe tudo
@@ -210,6 +224,8 @@ const Paineis = {
       if (arranjos.has(aVista)) arranjos.set(aVista, a);
       const ids = a.ampliado ? [a.ativo] : m.ids;
       const g = a.ampliado ? gradePaineis(1, 1) : m.grade;
+      moveis = a.ampliado ? [] : m.fixado ? m.ids.slice(1) : m.ids;
+      if (moveis.length < 2) moveis = [];
       raiz.classList.toggle('ampliado', !!a.ampliado);
       raiz.classList.toggle('fixado', m.fixado);
       raiz.style.gridTemplateColumns = g.colunas;
@@ -227,6 +243,8 @@ const Paineis = {
       }
       if (fora) desenharFora(fora, a.ampliado ? [] : m.fora);
       if (!porRepor) window.sessionStorage?.setItem(CHAVE, JSON.stringify([...arranjos]));
+      for (const [missao, { ordem }] of arranjos) if (ordem) ordens.gravar(missao, ordem);
+      arraste.medir();
     }
     /** A área ou a letra mudaram: outra conta de quantos cabem. */
     function remedir() {
@@ -265,6 +283,48 @@ const Paineis = {
         ),
       );
     }
+    /** para: o lugar na tela, contado sem ele. */
+    function mover(id: string, para: number) {
+      const antesDe = moveis.filter(x => x !== id)[para] ?? null;
+      arranjos.set(aVista, moverNaOrdem(arranjo(aVista), id, antesDe));
+      desenhar();
+      const { codigo, nome } = quadros.get(id)!;
+      fala.textContent = `${codigo.textContent || nome.textContent} agora é o ${para + 1}º de ${moveis.length}`;
+    }
+    const arraste = criarArraste(
+      raiz,
+      () => moveis.map(id => ({ id, el: quadros.get(id)!.el })),
+      mover,
+      () => avisar(true),
+    );
+    const fala = novo('span', 'oculto'); // para o leitor de tela
+    fala.setAttribute('role', 'status');
+    raiz.append(fala);
+    /** Os itens do menu que mudam o lugar; o teclado fica no "⋯", para mover de novo. */
+    function itensLugar(id: string): ItemMenu[] {
+      const i = moveis.indexOf(id);
+      const item = (texto: string, fazer: () => void): ItemMenu => ({
+        texto,
+        fazer: () => {
+          fazer();
+          avisar(); // a agulha da marca aponta para o lugar novo
+          quadros.get(id)!.opcoes.focus();
+        },
+      });
+      const a = arranjo(aVista);
+      const padrao = a.ordem && montarPaineis(semOrdem(a), area(), fixar).ids.filter(x => moveis.includes(x));
+      return [
+        ...(i > 0 ? [item('Mover para antes', () => mover(id, i - 1))] : []),
+        ...(i >= 0 && i < moveis.length - 1 ? [item('Mover para depois', () => mover(id, i + 1))] : []),
+        ...(padrao?.some((x, n) => x !== moveis[n]) ? [item('Voltar à ordem padrão', ordemPadrao)] : []),
+      ];
+    }
+    function ordemPadrao() {
+      arranjos.set(aVista, semOrdem(arranjo(aVista)));
+      ordens.gravar(aVista);
+      desenhar();
+      fala.textContent = 'Terminais na ordem padrão';
+    }
     /** Amplia; o que já está ampliado volta à grade. */
     function ampliar(id: string | null) {
       const q = quadros.get(id ?? '');
@@ -296,6 +356,7 @@ const Paineis = {
           nota: 'Ctrl+Shift+Enter',
           fazer: () => ampliar(id),
         },
+        ...itensLugar(id),
       ];
       return id === a.orq ? itens : itens.slice(1); // só o orquestrador vai para a lateral
     }
@@ -357,12 +418,14 @@ const Paineis = {
     }
 
     return {
-      /** Todos os painéis de antes da recarga já chegaram: cada um volta ao seu lugar. Fora disso, não muda nada. */
-      repor(): void {
+      /** Todos os painéis de antes da recarga já chegaram: cada um volta ao seu lugar. projeto: de quem é a ordem guardada. */
+      repor(projeto?: string): void {
         const antes = porRepor ?? [];
         porRepor = null;
         for (const [missao, a] of antes)
           if (arranjos.has(missao)) arranjos.set(missao, reporArranjo(arranjo(missao), a));
+        if (projeto !== undefined) ordens.abrir(projeto);
+        for (const [missao, a] of arranjos) arranjos.set(missao, comOrdem(missao, a));
         desenhar();
         if (antes.length) avisar();
       },
@@ -427,6 +490,7 @@ const Paineis = {
           e.stopPropagation(); // não torna ativo
           if (e.detail < 2) aoFechar?.(id); // o 2º de um duplo clique pode já cair no × de outro painel
         });
+        cabeca.addEventListener('pointerdown', e => arraste.segurar(id, el, cabeca, e));
         // só no cabeçalho: no terminal, duplo clique seleciona a palavra
         cabeca.addEventListener('dblclick', e => {
           if (![q.voltar, q.opcoes, q.ampliar, q.fechar].some(b => b.contains(e.target as Node))) ampliar(id);

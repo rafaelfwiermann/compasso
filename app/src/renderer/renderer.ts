@@ -421,7 +421,7 @@ ponte.aoEstado(e => {
     inicioSozinho = true;
   }
   sincronizar();
-  if (primeiro) paineis.repor(); // depois de uma recarga, todos os painéis chegam antes do primeiro estado
+  if (primeiro) paineis.repor(e.caminho); // depois de uma recarga, todos os painéis chegam antes do primeiro estado
   fila.atualizar();
   falhas.desenhar();
   if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada

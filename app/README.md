@@ -79,6 +79,18 @@ incompleta divide a largura toda. Ficam à vista os que couberem com pelo menos 
 máximo 12), e entre as grades possíveis vale a mais perto de 72x24. A conta usa o tamanho da área e da letra, e se refaz
 quando um dos dois muda. Quem não cabe segue rodando na linha "Fora da tela"; nunca sai o ativo nem quem precisa de você.
 
+### Mudar um terminal de lugar
+
+Segure o cabeçalho de um terminal, arraste e solte: uma linha mostra onde ele vai cair, e os outros andam. Soltar na metade
+esquerda de um terminal põe antes dele; na direita, depois (numa coluna só, em cima e embaixo). `Esc` ou soltar fora da
+grade cancela. Vale para orquestrador, ajudante e avulso; ampliado ou sozinho, não se arrasta, e fixado na lateral o
+orquestrador fica onde está. Pelo teclado, "Mover para antes", "Mover para depois" e "Voltar à ordem padrão", no menu "⋯".
+
+A ordem é de cada missão e continua ao reabrir o app. Terminal novo entra no fim; ajudante reaberto volta ao lugar dele; quem
+vem da "Fora da tela" continua tomando o lugar de quem sai. Terminal avulso não sobrevive ao fechar, nem o lugar dele. São
+lembrados até 40 terminais por missão e 50 missões. Nenhum terminal muda de tamanho durante o arraste; ao soltar, só quem
+entra ou sai de uma última fila esticada.
+
 ### O menu "⋯" de cada terminal
 
 Todo terminal tem, no cabeçalho, o "⋯" e, ao lado dele, a setinha ↵, que põe o cursor no terminal e desce a rolagem até o
@@ -169,6 +181,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `F5`                       | reorganiza a tela sem parar os terminais (desliga nas Configurações)             |
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
+| arrastar o cabeçalho       | muda o terminal de lugar (`Esc` cancela)                                         |
 | `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
 | `Ctrl+V`                   | cola texto; imagem é guardada, e o caminho dela entra na linha                   |
 | arrastar imagem            | o mesmo, com um ou vários arquivos                                               |
@@ -223,7 +236,7 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
   Ajusta quanto deixar livre na memória (10%) e no processador (40%; 0% não olha) e o aviso de quem espera (15 min). Vale em
   até 5 segundos. Com servidor antigo, a opção não aparece.
 
-Paleta, letra e o orquestrador fixado ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
+Paleta, letra, o orquestrador fixado e a ordem dos terminais ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
 
 ## Reorganizar a tela (F5)
 
@@ -299,6 +312,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar           |
 | `src/renderer/busca.*`     | a caixa de buscar no terminal                                                                |
 | `src/renderer/grade.ts`    | a conta da grade: quantos cabem e onde cada um fica, com o orquestrador fixado ou não        |
+| `src/renderer/arrastar.ts` | mudar um terminal de lugar: a ordem, onde ela fica guardada, onde ele cai e o movimento      |
 | `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                   |
 | `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                 |
 | `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                               |
