@@ -1,6 +1,7 @@
 package main
 
-// Roteiro com o ai-memory de verdade (nucleo\bin\memoria, trazido pelo memoria.ps1). Fora do go test comum:
+// Roteiro com o ai-memory de verdade (nucleo\bin\memoria, trazido pelo memoria.ps1). Fora do go test comum; roda também os
+// de cópia, restaurar e apagar (memoria_dados_test.go), uns 80 s ao todo:
 //
 //	$env:COMPASSO_MEMORIA_REAL='1'; go test -count=1 -v -run TestMemoriaReal .
 //

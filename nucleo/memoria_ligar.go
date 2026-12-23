@@ -49,7 +49,15 @@ func (n *Nucleo) ligarMemoria(e *espaco, ab Abertura) (l ligacao, s situacaoMemo
 		s            situacaoMemoria
 	}
 	r := make(chan pronta, 1) // quem passa do prazo termina sozinho, sem tocar no agente
+	if !n.mem.uso.TryRLock() {
+		return ligacao{}, n.semMemoria(e, ab, situacaoMemoria{"parada", "a memória está sendo restaurada ou apagada"})
+	}
+	defer n.mem.uso.RUnlock() // até o settings.json dizer que este agente a usa
 	n.noPrazo(ctx, func() {
+		if !n.mem.uso.TryRLock() { // de novo: isto pode durar mais que a abertura
+			return
+		}
+		defer n.mem.uso.RUnlock()
 		var p pronta
 		if p.casa, p.s = n.mem.Preparar(ctx, e.Caminho, e.Slug); p.s.Modo == "nossa" {
 			var err error
@@ -68,6 +76,7 @@ func (n *Nucleo) ligarMemoria(e *espaco, ab Abertura) (l ligacao, s situacaoMemo
 				err = n.mem.somarAoSettings(filepath.Join(ab.Dir, "settings.json"), ab.Agente.Papel)
 			}
 			if err == nil {
+				n.copiaDoDia()
 				return ligacao{[]string{"--mcp-config", arq, "--plugin-dir", p.plugin}, []string{"AI_MEMORY_HOME=" + p.casa}}, s
 			}
 			s = situacaoMemoria{"parada", err.Error()}
@@ -75,10 +84,14 @@ func (n *Nucleo) ligarMemoria(e *espaco, ab Abertura) (l ligacao, s situacaoMemo
 	default:
 		s = situacaoMemoria{"parada", fmt.Sprintf("a memória não ficou pronta em %s", n.EsperaMemoria)}
 	}
+	return ligacao{}, n.semMemoria(e, ab, s)
+}
+
+func (n *Nucleo) semMemoria(e *espaco, ab Abertura, s situacaoMemoria) situacaoMemoria {
 	if s.Modo == "parada" {
 		n.evento(e.Caminho, map[string]any{"ev": "memoria", "acao": "agente_sem_memoria", "agente": ab.Agente.SessaoNome, "erro": s.Motivo})
 	}
-	return ligacao{}, s
+	return s
 }
 
 // noPrazo roda f no trabalho de fundo e espera por ele até o ctx acabar.
@@ -225,6 +238,10 @@ func (n *Nucleo) fimNaMemoria(e *espaco, id int64, sessao string) (avisar func(p
 
 // FimDeSessao: com a memória fora do ar, o programa guarda o aviso na fila dele e o entrega quando ela voltar.
 func (m *memoria) FimDeSessao(ctx context.Context, projeto, slug, sessao string) error {
+	if !m.uso.TryRLock() {
+		return errMemoriaOcupada
+	}
+	defer m.uso.RUnlock()
 	if s := m.Ligar(projeto); s.Modo == "desligada" || s.Modo == "do_dono" {
 		return nil
 	}
@@ -249,12 +266,14 @@ func (n *Nucleo) acertarMemoria() {
 		n.mem.Desligar()
 		if ws, err := n.global.Workspaces(time.Now().AddDate(0, 0, -30)); err == nil && len(ws) > 0 {
 			n.mem.Ligar(ws[0].Caminho)
+			n.copiaDoDia()
 		}
 	})
 }
 
 // memoriaHTTP: GET /api/memoria e POST /api/memoria/tentar, os dois com ?ws= opcional (sem ele, só o que vale para todos os
-// projetos). A resposta é {modo, motivo, pasta}; pasta é a dos dados, vazia quando quem vale é o ai-memory da pessoa.
+// projetos). A resposta é {modo, motivo, pasta, aviso}; pasta é a dos dados, vazia quando quem vale é o ai-memory da
+// pessoa; aviso só vem se a última cópia de segurança falhou.
 func (n *Nucleo) memoriaHTTP(w http.ResponseWriter, r *http.Request) {
 	projeto := n.Casa
 	if ws := r.URL.Query().Get("ws"); ws != "" {
@@ -277,12 +296,19 @@ func (n *Nucleo) memoriaHTTP(w http.ResponseWriter, r *http.Request) {
 	v := struct {
 		situacaoMemoria
 		Pasta string `json:"pasta"`
-	}{n.mem.Estado(projeto), n.mem.dados}
-	switch {
-	case v.Modo == "do_dono":
-		v.Pasta = ""
-	case v.Modo == "desligada" && n.config().MemoriaLigada:
-		v.situacaoMemoria = situacaoMemoria{"parada", "a memória ainda não foi aberta: ela abre junto com o próximo agente"}
+		Aviso string `json:"aviso,omitempty"`
+	}{n.estadoMemoria(projeto), n.mem.dados, n.mem.aviso()}
+	if v.Modo == "do_dono" {
+		v.Pasta, v.Aviso = "", ""
 	}
 	responder(w, v, nil)
+}
+
+// estadoMemoria: o Estado, com a diferença entre a que o dono desligou e a que só não abriu ainda.
+func (n *Nucleo) estadoMemoria(projeto string) situacaoMemoria {
+	s := n.mem.Estado(projeto)
+	if s.Modo == "desligada" && n.config().MemoriaLigada {
+		return situacaoMemoria{"parada", "a memória ainda não foi aberta: ela abre junto com o próximo agente"}
+	}
+	return s
 }
