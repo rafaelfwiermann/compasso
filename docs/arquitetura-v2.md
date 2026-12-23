@@ -453,6 +453,8 @@ O servidor abre um ai-memory só do compasso (`memoria\ai-memory.exe`, ao lado d
 `~\.compasso\memoria` (dev: `~\.compasso\dev\memoria`), e o liga nos agentes que abre. Provado no Claude Code 2.1.357 com o
 ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 
+- **Programa e porta:** o instalador leva o `ai-memory.exe` com a `vcruntime140.dll` da Microsoft ao lado (`docs\instalador.md`).
+  A porta preferida é a do servidor mais 2 (stable 7779, dev 7780); ocupada, ele escolhe outra.
 - **Modo**, por projeto: `nossa`; `do_dono` (a pessoa já usa o ai-memory, e o compasso não acrescenta nada); `desligada`
   (`memoria_ligada`, nas Configurações; o padrão é ligada); `parada`, com o motivo. `do_dono` vale mesmo com a opção desligada.
 - **Ligar um agente** é somar ao comando já pronto, e só no modo `nossa`. Nos outros ele sai igual, sem uma letra a mais.
@@ -532,7 +534,7 @@ O comando de cada agente é montado num lugar só, `comando{exe,args,env,cwd}`. 
 `run.ps1`; o app o recebe pelo SSE e abre o pty com ele. O `comBloqueio` (`--disallowedTools`) entra aqui. De
 passagem, conserta o P16 (caminho entre aspas).
 
-### 6.4 Diálogos abertos (`nucleo\espera.go` e `nucleo\conferir.go`)
+### 6.4 Diálogos abertos (`nucleo\espera.go`, `nucleo\conferir.go` e `nucleo\guardados.go`)
 
 O servidor guarda **todos** os diálogos abertos de cada agente (pergunta, plano, permissão), cada um com quem o abriu: o
 principal ou um subagente. Um sinal só fecha o que ele prova que fechou. Medido no Claude Code 2.1.356:
@@ -554,6 +556,11 @@ principal ou um subagente. Um sinal só fecha o que ele prova que fechou. Medido
 
 A transcrição só é olhada, a cada 1 s, enquanto há diálogo aberto ou logo depois de o servidor subir.
 
+**Servidor reiniciado:** os diálogos que os hooks contaram ficam em `dialogos.json`, na pasta do agente, com a marca da
+abertura; sem nenhum aberto, o arquivo não existe. O servidor novo começa por eles, então "precisa de você" não some, e a
+transcrição fecha os que foram respondidos enquanto ele esteve fora. Só o que **abriu** com ele fora depende da transcrição
+sozinha: a permissão fica `incerto`.
+
 Na árvore, `esperando`, `pergunta` e `esperando_desde` são do diálogo que está na tela. O campo opcional `trava` diz por que
 **não escrever** no terminal mesmo sem pergunta; ausente, e com `esperando` falso, pode:
 
@@ -564,6 +571,17 @@ Na árvore, `esperando`, `pergunta` e `esperando_desde` são do diálogo que est
 
 `incerto` também fica enquanto a transcrição não puder ser lida (vai uma linha para o log) e para agente de outra CLI, que
 não tem hooks.
+
+`parado_desde`, também opcional, só vem no orquestrador vivo e sem turno em curso: é o que a tela mostra como "parado".
+
+**A caixa do terminal** (`app\src\main\rascunho.ts`): o servidor não vê o que o dono digita lá, e o app calcula se pode ter
+sobrado texto ou menu aberto. Na dúvida, a conversa recusa. Medido no Claude Code 2.1.357:
+
+- **Aviso de abertura** (pasta, bypass, MCP): a seta e o Enter que o respondem não contam. Só vale com o aviso visto na saída
+  do terminal e a trava em `abrindo`, e um Enter por aviso: o que se tecla logo depois já cai na caixa, até 0,3 s antes do
+  `SessionStart`.
+- **Menus** (`/permissions`, `/resume`, `/mcp`, `/model`, `/status`, `/help`): um Esc fecha, a transcrição registra, e a caixa
+  solta. No `/config` o primeiro Esc só sai da lista; até o segundo ele continua aberto, e a recusa está certa.
 
 ---
 

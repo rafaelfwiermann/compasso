@@ -305,3 +305,15 @@ test('painel Missão: etapas de quem está aberto, uma linha para a guardada, e 
   assert.match(texto, /P1 Qual banco\?/);
   assert.doesNotMatch(texto, /Guardar/);
 });
+
+test('painel Missão: o orquestrador sem turno em curso está parado', () => {
+  const j = pronta({ abrir_missao_em: 'conversa' });
+  const m = missao('M1', {});
+  const com = (parado?: boolean) => {
+    j.estado([{ ...m, agentes: m.agentes.map(a => (a.papel === 'orquestrador' ? { ...a, parado } : a)) }]);
+    j.ver('M1');
+    return j.nos['lado-missao'].textContent;
+  };
+  assert.match(com(true), /Orquestradorparado/);
+  assert.match(com(), /Orquestradortrabalhando/);
+});

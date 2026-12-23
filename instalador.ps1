@@ -74,6 +74,17 @@ function Test-Pacote([string]$Pasta) {
         "O patch do node-pty nao esta aplicado no pacote ($(($semPatch | Select-Object -Unique) -join ', ')). Rode npm ci em app e veja se o patch-package avisou erro."
     }
 
+    # a memoria entre conversas: o programa, a DLL que ele pede e a licenca, nas versoes de memoria-versao.json
+    $fixa = Get-Content -LiteralPath "$raiz\nucleo\memoria-versao.json" -Raw | ConvertFrom-Json
+    $memoria = @{ 'ai-memory.exe' = $fixa.sha256_exe; 'vcruntime140.dll' = $fixa.sha256_dll; 'LICENSE' = '' }
+    foreach ($nome in $memoria.Keys) {
+        $arquivo = "$Pasta\resources\nucleo\memoria\$nome"
+        if (-not (Test-Path -LiteralPath $arquivo)) { "Falta o $nome em resources\nucleo\memoria. Rode .\memoria.ps1 e confira o electron-builder.json." }
+        elseif ($memoria[$nome] -and (Get-FileHash -LiteralPath $arquivo -Algorithm SHA256).Hash -ne $memoria[$nome]) {
+            "O $nome do pacote nao e o fixado em nucleo\memoria-versao.json (sha256 diferente)."
+        }
+    }
+
     # DLL aceita: do Windows, ou do pacote na pasta do proprio arquivo (.dll e .node tambem acham na pasta do Compasso.exe)
     $programas = @(Get-ChildItem -LiteralPath $Pasta -Recurse -File | Where-Object { '.exe', '.dll', '.node' -contains $_.Extension })
     $lidos = @{}
@@ -88,7 +99,7 @@ function Test-Pacote([string]$Pasta) {
         }
     }
     # prova de que o leitor funciona: sem isto, uma falha dele aprovaria qualquer pacote
-    foreach ($principal in 'Compasso.exe', 'resources\nucleo\nucleo.exe') {
+    foreach ($principal in 'Compasso.exe', 'resources\nucleo\nucleo.exe', 'resources\nucleo\memoria\ai-memory.exe') {
         if ($lidos.ContainsKey($principal) -and $lidos[$principal] -notcontains 'kernel32.dll') {
             "Nao consegui ler as DLLs de $principal (o kernel32.dll nao apareceu): a conferencia de DLLs nao vale."
         }
@@ -119,7 +130,7 @@ function Assert-Pacote([string]$Pasta) {
     Write-Host '== Conferindo o pacote' -ForegroundColor Cyan
     $erros = @(Test-Pacote $Pasta)
     if ($erros) { throw "O pacote esta incompleto:`n  - $($erros -join "`n  - ")" }
-    Write-Host 'Pacote conferido: node-pty-nativo, patch do node-pty, nucleo.exe e DLLs.' -ForegroundColor Green
+    Write-Host 'Pacote conferido: node-pty-nativo, patch do node-pty, nucleo.exe, memoria e DLLs.' -ForegroundColor Green
 }
 
 $saida = Join-Path $raiz '.compasso\instalador'
@@ -138,6 +149,8 @@ try {
     # o npm ci apaga o node_modules: com o compasso desta pasta aberto, ele quebraria no meio do trabalho
     $abertos = @(Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$raiz\app\", 'OrdinalIgnoreCase') })
     if ($abertos) { throw "O compasso desta pasta esta aberto (PID $($abertos.Id -join ', ')). Feche o app e rode de novo." }
+
+    Invoke-Passo 'Memoria entre conversas (memoria.ps1)' $raiz { & "$raiz\memoria.ps1" }
 
     # nada de uma montagem anterior pode entrar nesta, nem sobrar como se fosse o resultado dela
     foreach ($velho in $saida, "$raiz\app\dist") {

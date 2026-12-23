@@ -7,7 +7,7 @@ Quem registra tudo é o servidor local, em SQLite; o desenho está em `docs\arqu
 ## Compilar
 
 PC novo, do zero: siga `docs\outro-pc.md`. `preparar.ps1` confere os pré-requisitos e compila; `levar.ps1` junta num
-`.zip` os planos e prints das missões, que o git não leva. `memoria.ps1` baixa e confere o ai-memory na versão de `nucleo\memoria-versao.json` e deixa em `nucleo\bin\memoria` (o `preparar.ps1` já o chama).
+`.zip` os planos e prints das missões, que o git não leva. `memoria.ps1` baixa e confere o ai-memory e a DLL do Visual C++ que ele pede, nas versões de `nucleo\memoria-versao.json`, e deixa em `nucleo\bin\memoria` (o `preparar.ps1` e o `instalador.ps1` já o chamam).
 
 ```powershell
 cd nucleo
@@ -32,8 +32,12 @@ Gera `.compasso\instalador\Compasso Setup.exe` (Windows x64, por usuário, sem a
 e diz o caminho, o tamanho e o sha256. Pede Go, Node e npm; a primeira vez baixa o NSIS da internet. Roda `npm ci`, então
 feche o compasso aberto a partir desta pasta. Não executa o instalador nem instala nada.
 
+A memória entre conversas vai dentro: o `ai-memory.exe` e, ao lado dele, a `vcruntime140.dll` da Microsoft, para funcionar em
+Windows sem o Visual C++. Quem distribui o instalador precisa ter licença do Visual Studio (`docs\instalador.md`).
+
 O próprio script confere o pacote e sai com código 1, sem deixar o instalador, se faltar o `node-pty-nativo`, o patch do
-node-pty ou o `nucleo.exe`, ou se algum `.exe`, `.dll` ou `.node` pedir uma DLL que não vem no Windows nem no pacote.
+node-pty, o `nucleo.exe` ou um arquivo da memória (ou se o sha256 dele não for o fixado), ou se algum `.exe`, `.dll` ou `.node`
+pedir uma DLL que não vem no Windows nem no pacote.
 `-ConferirPacote <pasta win-unpacked>` repete só a conferência. O que entra no pacote está em `app\electron-builder.json`.
 
 O programa vai para `%LOCALAPPDATA%\Programs\Compasso`, e os dados da janela, para `%APPDATA%\Compasso` (no código-fonte

@@ -61,6 +61,9 @@ missão à vista, "Mapa", o "N precisam de você", a
 versão, os avisos e, por último, Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px de largura
 somem o nome da marca, a palavra "Mapa" e a versão.
 
+O orquestrador sem nada rodando diz "parado", com o tempo desde o fim do último turno, no painel Missão, na lateral, no Mapa e
+no cabeçalho do terminal. Enquanto o Claude Code carrega ou mostra um aviso de abertura, ele diz "abrindo".
+
 O × no cabeçalho de um ajudante o fecha: direto se já entregou ou o processo saiu; senão (ou se foi reaberto) pergunta.
 
 Os terminais formam uma grade de até 4 colunas, todos do mesmo tamanho, o orquestrador no alto à esquerda; a última fila

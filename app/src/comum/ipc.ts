@@ -184,6 +184,8 @@ export interface AgenteTela {
   codigo: string; // O1, A3
   papel: 'orquestrador' | 'ajudante';
   situacao: Situacao;
+  /** O orquestrador de pé sem turno em curso (situacao 'trabalhando'; desde: quando parou). O servidor antigo não manda. */
+  parado?: boolean;
   fechado: boolean; // c-close pedido e processo acabado: o painel sai do app
   task: string | null; // código da task, ex.: 001-tema
   modelo: string; // '' se não informado

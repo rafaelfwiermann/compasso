@@ -272,6 +272,25 @@ const ag = (id: number, codigo: string, estado: Ag['estado'], task?: string): Ag
   ...(task ? { papel: 'ajudante', pai: 1, task } : { papel: 'orquestrador' }),
 });
 
+test('orquestrador: abrindo até o Claude ficar pronto, e parado desde quando o turno acabou', () => {
+  const de = (extra: Partial<Ag>) => {
+    const missao = { codigo: 'M1', nome: 'm', agentes: [{ ...ag(1, 'O1', 'vivo'), ...extra }], tasks: [] };
+    const { situacao, parado, desde } = estadoTela({ ws: 'ab', nome: 'p', caminho: 'c', missoes: [missao] }, 1)
+      .missoes[0].agentes[0];
+    return [situacao, parado, desde];
+  };
+  const hora = { aberto_em: '2026-01-01T10:00:00Z' };
+  assert.deepEqual(de(hora), ['trabalhando', undefined, hora.aberto_em], 'trabalhando, ou o servidor antigo');
+  assert.deepEqual(de({ ...hora, parado_desde: '2026-01-01T11:00:00Z' }), [
+    'trabalhando',
+    true,
+    '2026-01-01T11:00:00Z',
+  ]);
+  assert.deepEqual(de({ ...hora, trava: 'abrindo' }), ['abrindo', undefined, '']);
+  assert.deepEqual(de({ ...hora, trava: 'incerto' }), ['trabalhando', undefined, hora.aberto_em]);
+  assert.deepEqual(de({ estado: 'encerrado', trava: 'abrindo', fim_em: 'f' }), ['encerrado', undefined, 'f']);
+});
+
 test('converte a árvore em EstadoTela', () => {
   const e = estadoTela(
     {
