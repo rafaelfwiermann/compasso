@@ -171,18 +171,15 @@ export class Tela {
 
 /**
  * Roda na pagina: repoe a saida redimensionando o xterm como a tela viva fez (repassada num tamanho so, o que o ConPTY
- * posicionou em outro cai no lugar errado). O callback do write roda entre o que ja esta na fila e o trecho seguinte.
- * No fim, ajustar() leva o terminal ao tamanho do painel e avisa o pty; painel oculto fica no tamanho do pty.
- * Usa o `abas` de renderer/renderer.ts.
+ * posicionou em outro cai no lugar errado), com a mesma emenda do historico (renderer/emenda.ts). No fim, ajustar() leva
+ * o terminal ao tamanho do painel e avisa o pty; painel oculto fica no tamanho do pty.
+ * Usa o `abas` de renderer/renderer.ts. A promessa devolvida diz ao main quando mandar o resto.
  */
-export const scriptRepor = (id: string, trechos: Trecho[]) => `{
+export const scriptRepor = (id: string, trechos: Trecho[]) => `(async () => {
 const aba = abas.get(${JSON.stringify(id)});
-for (const t of ${JSON.stringify(trechos)}) {
-  if (t.cols) aba.term.write('', () => aba.term.resize(t.cols, t.rows));
-  aba.term.write(t.dados);
-}
-aba.term.write('', () => aba.ajustar());
-}`;
+await aba.emenda.repor(${JSON.stringify(trechos)});
+aba.ajustar();
+})()`;
 
 /** Vigia as pastas e entrega os arquivos de tela mudados, uma rajada por vez. Devolve como parar. */
 export function vigiar(dirs: string[], aoMudar: (arquivos: string[]) => unknown, juntarMs = 200): () => void {
