@@ -66,6 +66,9 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
 - **Pergunta e permissão** se respondem no terminal: "Responder no terminal", "Ver no terminal" e o "precisa de você" da barra
   levam ao orquestrador ampliado, e "Voltar à conversa" toma o lugar de "Conversa" na barra. Ajudante que chama aparece na aba
   Agentes.
+- **Quando a caixa não envia**: com texto, menu ou pergunta aberta no terminal, ou quando não dá para saber. Tecla que não
+  deixa texto lá, e texto digitado e apagado até o fim, não seguram. A mensagem recusada continua na caixa, e "Ver no
+  terminal" leva até lá.
 - **O que fica guardado**: vista e aba, por missão. Na recarga, tudo volta. Ao abrir o app, vale "Abrir a missão em", nas
   Configurações; a aba do painel é sempre a última.
 - **Tamanhos**: atrás da conversa o orquestrador não muda de tamanho, nem abre em outro. Os ajudantes mudam de largura ao
@@ -140,6 +143,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
 | `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
+| `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima         |
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                  |
 | `src/main/recarga.ts`      | hot-reload da interface: vigia o fonte e repõe abas e saída após a recarga                   |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |

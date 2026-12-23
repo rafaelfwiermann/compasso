@@ -92,7 +92,10 @@ function ligarRecarga(janela: BrowserWindow): void {
   );
 }
 const ptys = new Ptys({
-  dados: (id, d) => enviar('pty-dados', id, d),
+  dados: (id, d) => {
+    conversa?.mostrou(id, d);
+    enviar('pty-dados', id, d);
+  },
   saiu: (id, c) => {
     enviar('pty-saiu', id, c);
     avulsos?.saiu(id);
