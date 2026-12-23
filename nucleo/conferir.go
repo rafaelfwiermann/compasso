@@ -316,7 +316,7 @@ func (e *espaco) sinaisDe(a RegAgente) (marca string, pronto bool) {
 	return string(m[1]), errors.Join(err, erroSessao, erroHora) == nil && aberta.After(st.ModTime())
 }
 
-// recuperar refaz o que o servidor anterior sabia dos diálogos do agente.
+// recuperar refaz o que o servidor anterior sabia dos diálogos do agente e da parada pelo limite.
 func (n *Nucleo) recuperar(e *espaco, a RegAgente, v *aberturaAgente) {
 	marca, pronto := e.sinaisDe(a)
 	n.trava.Lock()
@@ -326,4 +326,5 @@ func (n *Nucleo) recuperar(e *espaco, a RegAgente, v *aberturaAgente) {
 	}
 	n.trava.Unlock()
 	n.conferir(e, a.ID, v)
+	n.recuperarLimite(e, a, v) // depois do conferir, que diz se o turno acabou
 }

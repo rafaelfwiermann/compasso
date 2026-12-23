@@ -188,7 +188,7 @@ func TestParadoNaoAvisa(t *testing.T) {
 			c.disparar("UserPromptSubmit", map[string]any{"prompt": "espere, mude isso"})
 			stop(c)
 			c.disparar("UserPromptSubmit", map[string]any{"prompt": fimDaTarefa})
-			c.disparar("StopFailure", map[string]any{"error": "rate_limit"})
+			c.disparar("StopFailure", map[string]any{"error": "server_error"})
 		},
 		"comando em segundo plano": func(c cenaParado) { c.disparar("Stop", fundo("b1")) },
 		"subagente em segundo plano": func(c cenaParado) {

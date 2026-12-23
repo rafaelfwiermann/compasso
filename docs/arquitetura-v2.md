@@ -388,12 +388,28 @@ acabou; nada é escrito no terminal, e o texto pela metade do dono fica onde est
 - **Ligar:** o `settings.json` de cada agente, nos dois papéis, leva `autoContinueAtUsageLimit` com o valor de
   `limite_continuar` (Configurações; o padrão é ligado). Vence a configuração da pessoa, que não é tocada, e vale desde a
   abertura do agente. Terminal avulso segue a da pessoa. Faltando mais de 24 horas, o Claude Code não espera.
-- **Reconhecer a parada do ajudante:** o `StopFailure` com `rate_limit`, ou o `Stop` com a nota `usageLimitNote: "wrap_up"` na
+- **Reconhecer a parada:** o `StopFailure` com `rate_limit`, ou o `Stop` com a nota `usageLimitNote: "wrap_up"` na
   conversa sem uma `"release"` depois (o Claude Code manda encerrar o turno, e ele acaba sem erro). A hora da volta é o
   `quotaLimits.resetsAt` do erro; a nota não a traz. São campos sem documentação: formato que não se entende dá o aviso comum
-  de parado. A conversa é lida quando a tolerância do aviso (2 min) vence, já gravada.
-- **Aviso ao orquestrador:** diz que foi o limite e se o ajudante continua sozinho ou espera alguém mandar.
-- **A volta** chega como `UserPromptSubmit` com um texto fixo do Claude Code. Não conta como fala do dono. Se a task já não
+  de parado.
+- **A situação** de cada orquestrador e ajudante fica em memória, no campo opcional `limite` do agente na árvore:
+  `{situacao, volta?, sozinho}`. `sozinho` = continua sem ninguém fazer nada. O campo some quando ele volta a trabalhar,
+  entrega ou encerra; a cada mudança sai o evento `limite`. O `c-status` diz o mesmo.
+
+  | `situacao` | como se sabe |
+  |---|---|
+  | `esperando` | a parada acima. `sozinho` é falso com a opção desligada ou faltando mais de 24 horas, a não ser que o dono tenha escolhido esperar no menu do limite (a conversa diz) |
+  | `falta-enter` | `Notification` `quota_auto_resume_stale`: o computador dormiu e o limite voltou nesse tempo |
+  | `parou` | `quota_auto_resume_disabled`, ou "Automatic continue stopped" na conversa: o Claude Code desistiu. Os dois chegam antes do erro de limite daquela volta |
+  | `cancelada` | "Automatic continue cancelled" na conversa. O Esc do dono não dá hook. Se ele escrever ainda no limite, continua cancelada: o Claude Code não volta a esperar |
+
+- **A conversa é relida** 5 s depois de cada `Stop` e, enquanto ele estiver parado pelo limite, a cada 5 s. O servidor que sobe
+  refaz a situação por ela. O Enter que falta não fica escrito lá: com a hora da volta vencida há mais de 30 min e a espera
+  ainda de pé, o servidor que sobe conclui que é ele.
+- **Aviso ao orquestrador:** o de parado (2 min) diz que foi o limite e se o ajudante continua sozinho ou espera alguém mandar.
+  Se ele ia continuar sozinho e não vai mais, sai outro, com o motivo e o que fazer. A volta não gera aviso. O que o servidor
+  acha ao subir também não.
+- **A volta** chega como `Notification` `quota_auto_resume_fired` e `UserPromptSubmit` com um texto fixo do Claude Code. Não conta como fala do dono. Se a task já não
   espera a entrega daquele ajudante e ele não foi reaberto, a resposta é `{"decision":"block"}`: nenhum pedido vai à API.
 
 ---
@@ -433,9 +449,9 @@ acabou; nada é escrito no terminal, e o texto pela metade do dono fica onde est
 |---|---|---|
 | `POST /mcp` | Claude Code | MCP stateless |
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}` |
-| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou}`; motivo é `memoria`, `processador`, `medindo` ou `app` |
+| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou}`; motivo é `memoria`, `processador`, `medindo` ou `app`. Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
 | `POST /api/ajudante/abrir-agora` | app | `{ws, agente}`: abre já quem está na fila, fora da ordem e sem medir. 409 se ele não está na fila ou se o app, onde ele abriria, não está conectado. Tirar da fila é o `POST /api/ajudante/fechar` |
-| `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela. `na_fila`: mudou a posição, o motivo ou a demora de quem espera, ou ele saiu para abrir |
+| `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela. `na_fila`: mudou a posição, o motivo ou a demora de quem espera, ou ele saiu para abrir. `limite`: mudou a parada pelo limite de uso (5.2) |
 | `GET /api/conversa?ws=&agente=` | app | a conversa do agente em itens, lida da transcrição (`nucleo\conversa.go`). Sem posição, os últimos; `&depois=<posição>` espera até 25 s por novidade; `&antes=<posição>` traz os antigos. A posição é a que veio na resposta, e a tela não a interpreta; a de sessão de outro agente é recusada (400). Saída de ferramenta nunca sai |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |

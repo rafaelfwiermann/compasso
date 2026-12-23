@@ -87,7 +87,7 @@ func TestEspera(t *testing.T) {
 	r, orq := b.orq(pedidoOrq{Terminal: "wt"})
 	evento := b.app()
 	urls := hooksDe(b, filepath.Join(r.Dir, "settings.json"))
-	if urls["Notification"] != "" || urls["Stop"] == "" || urls["SessionEnd"] == "" {
+	if urls["Notification"] == "" || urls["Stop"] == "" || urls["SessionEnd"] == "" {
 		t.Fatal(urls)
 	}
 	// SessionStart é command (o Claude Code pula http nele): aqui vai pela rota dele, com a mesma marca
