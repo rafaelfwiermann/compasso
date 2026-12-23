@@ -10,7 +10,7 @@ interface TelaFechar {
   ehAvulso(id: string): boolean;
   avulsoDe(id: string): NonNullable<import('../comum/ipc').EstadoTela['avulsos']>[number] | undefined;
   vivo(id: string): boolean;
-  avisar(mensagem: string): void;
+  avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
   /** O terminal vai ser descartado: a tela solta o que ainda aponta para ele. */
   largar(aba: Aba): void;
 }
@@ -33,7 +33,7 @@ const Fechar = {
         id,
         setTimeout(() => {
           fechando.delete(id);
-          avisar(Lado.REABRIR);
+          avisar(Lado.REABRIR, 8000, 'erro');
         }, 8000),
       );
       ponte.fechar(id);

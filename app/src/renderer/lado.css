@@ -27,8 +27,10 @@
   gap: var(--esp-2);
   height: 28px;
   padding: var(--esp-2);
-  border: 1px solid var(--borda-media);
+  border: 1px solid var(--borda-botao);
   border-radius: var(--p-raio);
+  background: var(--fundo);
+  box-shadow: var(--sulco);
 }
 
 .lado-vistas button {
@@ -46,16 +48,22 @@
 }
 
 :is(.lado-vistas [aria-pressed='true'], .lado-abas [aria-selected='true']) {
-  background: var(--superficie-alta);
+  background: var(--tecla-sobre);
+  box-shadow: var(--tecla-alta);
   color: var(--texto);
 }
 
+.lado-abas [aria-selected='true'] .quantos {
+  color: var(--texto-suave);
+}
+
 :is(.lado-vistas [aria-pressed='true'], .lado-abas [aria-selected='true']):hover {
-  background: var(--escolhido-sobre);
+  background: var(--escolhido-apertado);
 }
 
 :is(.lado-vistas [aria-pressed='true'], .lado-abas [aria-selected='true']):active {
-  background: var(--escolhido-apertado);
+  background: var(--tecla-apertada);
+  box-shadow: var(--tecla-funda);
 }
 
 /* só nos terminais, quando o dono veio da conversa */
@@ -94,6 +102,7 @@
 #lado.ao-lado {
   flex: 0 0 clamp(300px, 34%, 720px);
   border-left: 1px solid var(--borda);
+  background: var(--moldura);
 }
 
 #lado.fechado {
@@ -150,7 +159,8 @@
 #lado-missao > section + section {
   margin-top: var(--esp-16);
   padding-top: var(--esp-16);
-  border-top: 1px solid var(--borda-suave);
+  border-top: 1px solid;
+  border-image: var(--fio) 1;
 }
 
 #lado-missao h2 {

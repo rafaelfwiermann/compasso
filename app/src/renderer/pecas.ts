@@ -1,36 +1,7 @@
-// Peças comuns das telas novas. Script comum (sem import), carregado depois de agentes.js: tudo sai no global Pecas,
-// para não colidir com os globais dos outros scripts (icone, novo, svg).
+// Peças comuns das telas novas. Script comum (sem import), carregado depois de agentes.js e marcas.js: tudo sai no global
+// Pecas, para não colidir com os globais dos outros scripts (icone, novo, svg).
 
-type NomeIcone =
-  | Traco
-  | 'casa'
-  | 'mapa'
-  | 'pasta'
-  | 'arquivo'
-  | 'terminal'
-  | 'busca'
-  | 'volta'
-  | 'chave'
-  | 'ia'
-  | 'microfone'
-  | 'clipe'
-  | 'maisZoom'
-  | 'menosZoom'
-  | 'abaixo'
-  | 'cima'
-  | 'baixo'
-  | 'usar'
-  | 'pausa'
-  | 'espera'
-  | 'apagar'
-  | 'duplicar'
-  | 'editar'
-  | 'workflows'
-  | 'navegador'
-  | 'voz'
-  | 'cofre'
-  | 'limite'
-  | 'aparencia';
+type NomeIcone = Traco | Marca;
 
 /** O que pode ir dentro de um elemento: nós e textos; vazio (false, null, '') some. */
 type FilhoPeca = Node | string | number | boolean | null | undefined | FilhoPeca[];
@@ -95,49 +66,10 @@ const Pecas = (() => {
     return el;
   }
 
-  // Os do app (agentes.ts) e mais estes, também do Lucide (THIRD_PARTY_LICENSES); os últimos são do protótipo 060.
-  const DESENHOS: Record<Exclude<NomeIcone, Traco>, string> = {
-    casa: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-    mapa: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
-    pasta:
-      '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
-    arquivo:
-      '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
-    terminal: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
-    busca: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
-    volta: '<path d="m15 18-6-6 6-6"/>',
-    chave:
-      '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
-    ia: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
-    microfone:
-      '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
-    clipe:
-      '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
-    maisZoom: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/>',
-    menosZoom: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/>',
-    abaixo: '<path d="m6 9 6 6 6-6"/>',
-    cima: '<path d="M12 20V4M5 11l7-7 7 7"/>',
-    baixo: '<path d="M12 4v16M5 13l7 7 7-7"/>',
-    usar: '<path d="M7 4v16l13-8z"/>',
-    pausa: '<path d="M8 5v14M16 5v14"/>',
-    espera: '<circle cx="12" cy="12" r="5"/>',
-    apagar: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
-    duplicar: '<path d="M8 8h13v13H8z"/><path d="M16 4V3H3v13h1"/>',
-    editar: '<path d="M4 20l1-5L16 4l4 4L9 19z"/>',
-    workflows:
-      '<circle cx="5" cy="5" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.5 5H12v4.5M14.5 12H19v4.5"/>',
-    navegador: '<path d="M2 4h20v16H2zM2 9h20M5.5 6.5h.01M9 6.5h.01"/>',
-    voz: '<path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/>',
-    cofre: '<path d="M3 3h18v16H3zM6 19v2M18 19v2"/><circle cx="12" cy="11" r="3.5"/><path d="M12 7.5V6M15.5 11H17"/>',
-    limite: '<path d="M3 18a9.5 9.5 0 1 1 18 0"/><path d="m12 15 4-6"/>',
-    aparencia: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
-  };
-
   function icone(nome: NomeIcone, lado = 16, classe = ''): HTMLSpanElement {
-    const el = h('span', { class: `icone ${classe}`, 'aria-hidden': 'true' });
-    const traco = (DESENHOS as Record<string, string>)[nome] ?? TRACOS[nome as Traco];
-    // innerHTML só com os traços fixos
-    el.innerHTML = desenho(nome, traco, lado);
+    const el = h('span', { class: `icone ${ehMarca(nome) ? 'marca ' : ''}${classe}`, 'aria-hidden': 'true' });
+    // innerHTML só com os traços fixos. IA que esta tela ainda não conhece: o desenho comum
+    el.innerHTML = ehMarca(nome) ? svgMarca(nome, lado) : desenho(nome, TRACOS[nome] ?? TRACOS.ia, lado);
     return el;
   }
 
@@ -351,7 +283,7 @@ const Pecas = (() => {
           'div',
           { class: 'p-janela-topo' },
           h('h2', { id }, titulo),
-          botaoIcone('falhou', 'Fechar', () => d.close()),
+          botaoIcone('fechar', 'Fechar', () => d.close()),
         ),
         miolo,
         h(

@@ -132,16 +132,24 @@ const Inicio = {
       h('div', { class: 'inicio-pe' }, linhaNome, comecar),
     );
 
-    const jeito = (nomeDoJeito: string, frase: string, onclick: () => void, atual = false) =>
+    const daIa = (ia: Marca) => h('span', { class: 'marca-nome' }, marcaComNome(ia));
+    const doOrquestrador = h('span', { class: 'marcas' }, daIa(IA_DO_AGENTE));
+    const dosTerminais = h('span', { class: 'marcas' });
+    const jeito = (nomeDoJeito: string, frase: string, ias: HTMLElement, onclick: () => void, atual = false) =>
       h(
         'button',
         { type: 'button', class: 'inicio-jeito', onclick, 'aria-current': atual ? 'true' : null },
         h('b', {}, nomeDoJeito),
         h('span', {}, frase),
+        ias,
       );
     const jeitos = h(
       'details',
-      { class: 'inicio-jeitos' },
+      {
+        class: 'inicio-jeitos',
+        // só ao abrir: a lista das instaladas chega depois da tela
+        ontoggle: () => dosTerminais.replaceChildren(...Abrir.instaladas().map(daIa)),
+      },
       h('summary', {}, 'Outros jeitos de começar'),
       h(
         'div',
@@ -149,10 +157,11 @@ const Inicio = {
         jeito(
           'Com o orquestrador',
           'Você escreve o pedido, ele divide o trabalho. É o padrão.',
+          doOrquestrador,
           () => texto.focus(),
           true,
         ),
-        jeito('Eu abro os terminais', 'Você abre e dirige cada um.', () => acoes.abrirTerminais()),
+        jeito('Eu abro os terminais', 'Você abre e dirige cada um.', dosTerminais, () => acoes.abrirTerminais()),
       ),
     );
     const lista = h('div', { class: 'inicio-lista' });
@@ -173,7 +182,10 @@ const Inicio = {
       texto.readOnly = nome.readOnly = prazo !== undefined;
       const rotulo = prazo !== undefined ? 'Começando…' : existe ? `Abrir a ${existe.codigo}` : 'Começar';
       if (comecar.textContent !== rotulo) comecar.textContent = rotulo;
-      comecar.disabled = prazo !== undefined || !estado || codigo || (!existe && !(texto.value.trim() && final));
+      // esperando, continua aceso e com o foco: quem barra o segundo clique é o onsubmit
+      if (prazo === undefined) comecar.removeAttribute('aria-disabled');
+      else comecar.setAttribute('aria-disabled', 'true');
+      comecar.disabled = prazo === undefined && (!estado || codigo || (!existe && !(texto.value.trim() && final)));
       const recado = existe
         ? `Já existe a missão ${existe.codigo} com esse nome. O pedido não vai para ela e continua guardado aqui: para começar outra, troque o nome.`
         : codigo
@@ -211,7 +223,7 @@ const Inicio = {
     };
     caixa.onsubmit = e => {
       e.preventDefault();
-      if (comecar.disabled || !estado) return;
+      if (prazo !== undefined || comecar.disabled || !estado) return;
       const final = nomeFinal();
       const existe = missaoComNome(estado.missoes, final);
       // criar com um nome que já existe abriria a antiga sem o pedido: só vai até ela

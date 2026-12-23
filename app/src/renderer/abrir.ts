@@ -92,18 +92,17 @@ const Abrir = (() => {
     ];
     const ia = (tipo: Tipo): Entrada => {
       const c = CATALOGO[tipo];
-      const icone = 'ia' as const;
       // modelo com `fazer` e `filhos`: onde o menu separa os dois, o nome abre no esforço padrão e a seta leva aos
       // esforços; onde não separa, abre os esforços com "padrão" já focado
       if (c.modelos.length > 1)
         return {
           texto: c.nome,
-          icone,
+          icone: tipo,
           filhos: c.modelos.map(([m, nome]) => ({ ...item(tipo, nome, m), filhos: esforcos(tipo, m) })),
         };
       return c.efforts.length > 1
-        ? { texto: c.nome, icone, filhos: esforcos(tipo, '') }
-        : { ...item(tipo, c.nome), icone };
+        ? { texto: c.nome, icone: tipo, filhos: esforcos(tipo, '') }
+        : { ...item(tipo, c.nome), icone: tipo };
     };
     return [
       { texto: 'Nova missão', icone: 'mais', fazer: novaMissao },
@@ -111,7 +110,7 @@ const Abrir = (() => {
       { titulo: 'Abrir um terminal' },
       ...instaladas(lista).map(ia),
       { ...item('terminal', CATALOGO.terminal.nome), icone: 'terminal', nota: 'PowerShell' },
-      { texto: 'Mais opções…', icone: 'engrenagem', dica: 'IA, modelo, esforço e onde abrir', fazer: maisOpcoes },
+      { texto: 'Mais opções…', icone: 'ajustes', dica: 'IA, modelo, esforço e onde abrir', fazer: maisOpcoes },
     ];
   }
 
@@ -155,7 +154,7 @@ const Abrir = (() => {
       tipos.map(t => ({
         valor: t,
         titulo: CATALOGO[t].nome,
-        icone: t === 'terminal' ? ('terminal' as const) : ('ia' as const),
+        icone: t,
         frase: t === 'terminal' ? 'PowerShell, sem IA' : 'instalada',
       })),
       tipo,
@@ -245,6 +244,6 @@ const Abrir = (() => {
     return Pecas.h('div', { class: 'abrir-nova' }, principal, seta);
   }
 
-  return { botaoNova, janela, itens, ultima, ESFORCO };
+  return { botaoNova, janela, itens, ultima, ESFORCO, instaladas: () => instaladas(ias ?? []) };
 })();
 Object.assign(window, { Abrir });

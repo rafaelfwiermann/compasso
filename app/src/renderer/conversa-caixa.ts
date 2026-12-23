@@ -181,7 +181,7 @@ const CaixaDaConversa = (() => {
         'li',
         { title: colado.slice(0, 300) },
         h('span', null, `${nome} (${numeroLinhas(colado)})`),
-        botaoIcone('falhou', `Tirar ${nome.toLowerCase()}`, tirar, { 'data-k': nome }),
+        botaoIcone('fechar', `Tirar ${nome.toLowerCase()}`, tirar, { 'data-k': nome }),
       );
     }
 

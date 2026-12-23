@@ -136,15 +136,16 @@ const Lateral = {
       const b = botao(
         'agente avulso',
         v.id,
-        Pecas.icone(v.tipo === 'terminal' ? 'terminal' : 'ia', 14),
+        Pecas.icone(v.tipo, 14),
         novo('span', 'codigo', v.id.toUpperCase()),
         novo('span', 'tempo', v.vivo ? '' : 'saiu'),
         novo('span', 'nome', v.titulo),
       );
-      b.title = `${v.titulo}${v.vivo ? '' : ', saiu'}`;
+      // igual ao texto do botão: diferente, o leitor de tela diria a IA duas vezes
+      b.title = [v.id.toUpperCase(), !v.vivo && 'saiu', v.titulo].filter(Boolean).join(' ');
       b.dataset.id = v.id;
       b.dataset.missao = missao;
-      const x = botao('botao-icone avulso-fechar', `x ${v.id}`, icone('falhou', 12));
+      const x = botao('botao-icone avulso-fechar', `x ${v.id}`, icone('fechar', 12));
       x.title = `Fechar ${v.titulo}`;
       x.setAttribute('aria-label', x.title);
       x.dataset.fechar = v.id;
@@ -178,7 +179,7 @@ const Lateral = {
     }
 
     function dobra(classe: string, chave: string, nome: string, quantos: string, selo: '' | 'precisa' | 'falhou' = '') {
-      const b = botao(classe, chave, icone('seta', 11, 'seta'), novo('span', 'nome', nome));
+      const b = botao(classe, chave, icone('seta', 12, 'seta'), novo('span', 'nome', nome));
       if (selo) b.append(icone(selo, 12, `sit-${selo}`));
       const n = novo('span', 'quantos', quantos);
       n.setAttribute('aria-hidden', 'true');
@@ -246,7 +247,7 @@ const Lateral = {
     }
 
     function linhaMissao(m: ReturnType<typeof resumoMissao>, naVista: boolean) {
-      const bandeira = icone('bandeira', 13, 'bandeira');
+      const bandeira = icone('bandeira', 14, 'bandeira');
       if (m.selo) bandeira.append(novo('span', `selo ${m.selo}`, m.selo === 'precisa' ? '?' : '×'));
       const quantos = novo('span', 'quantos', String(m.abertos));
       const b = botao('missao', `m${m.codigo}`, bandeira, novo('span', 'nome', m.nome), quantos);
@@ -263,7 +264,7 @@ const Lateral = {
       const b = botao(
         'encerrados',
         'encerrados',
-        icone('seta', 11),
+        icone('seta', 12),
         novo('span', 'nome', 'Encerrados'),
         novo('span', 'quantos', String(lista.length)),
       );
@@ -324,7 +325,7 @@ const Lateral = {
           const linha = botao(
             'missao sem-missao',
             'mM0',
-            Pecas.icone('terminal', 13),
+            Pecas.icone('terminal', 14),
             novo('span', 'nome', 'Sem missão'),
             novo('span', 'quantos', String(soltos.length)),
           );
