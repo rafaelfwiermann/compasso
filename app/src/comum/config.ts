@@ -26,6 +26,13 @@ export interface Config {
   memoria_ligada?: boolean;
   /** Imagem colada no terminal: guardar e escrever o caminho, ou o programa lê a área de transferência. Opcional como os de cima. */
   colar_imagem?: 'arquivo' | 'area';
+  /** Ler e mostrar quanto já se usou do limite em cada IA. Opcional como os de cima, e os três seguintes. */
+  uso_ligado?: boolean;
+  /** De quantos em quantos minutos ler, com agente aberto; de 5 a 60. */
+  uso_a_cada_min?: number;
+  /** % usado a partir do qual a tela avisa, de 50 a 100; não impede abrir ajudante. */
+  uso_teto_5h_pct?: number;
+  uso_teto_semana_pct?: number;
 }
 
 const entre = (min: number, max: number) => (v: unknown) =>
@@ -44,6 +51,10 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   fila_aviso_s: entre(60, 86400),
   memoria_ligada: v => typeof v === 'boolean',
   colar_imagem: v => v === 'arquivo' || v === 'area',
+  uso_ligado: v => typeof v === 'boolean',
+  uso_a_cada_min: entre(5, 60),
+  uso_teto_5h_pct: entre(50, 100),
+  uso_teto_semana_pct: entre(50, 100),
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {
@@ -51,6 +62,9 @@ const erroConfig: { [C in keyof Config]?: string } = {
   fila_memoria_pct: 'a memória que deve sobrar livre vai de 5% a 50%, em número inteiro',
   fila_processador_pct: 'o uso do processador vai de 50% a 100% (de 0% a 50% livre), em número inteiro',
   fila_aviso_s: 'o aviso de espera vai de 1 minuto a 24 horas, em segundos inteiros',
+  uso_a_cada_min: 'a leitura dos limites vai de 5 a 60 minutos, em número inteiro',
+  uso_teto_5h_pct: 'o teto das 5 horas vai de 50% a 100%, em número inteiro',
+  uso_teto_semana_pct: 'o teto da semana vai de 50% a 100%, em número inteiro',
 };
 /** Só os campos que mudaram; lança Error com a causa. */
 export function mudancas(v: unknown): Partial<Config> {

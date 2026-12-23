@@ -1,0 +1,329 @@
+/* Os limites das contas: o botão da barra e o quadro que ele abre (uso.ts). Cores só pelas variáveis do tema. */
+
+/* ---------- na barra */
+#uso {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  height: 28px;
+  margin-left: auto;
+  padding: 0 var(--esp-8);
+  border-radius: var(--p-raio);
+  color: var(--texto-fraco);
+  font-weight: var(--peso-medio);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  anchor-name: --uso;
+}
+
+#uso:hover {
+  box-shadow: var(--brilho);
+}
+
+#uso:active {
+  box-shadow: var(--tecla-funda);
+}
+
+#barra:has(~ #uso-quadro:popover-open) #uso {
+  background: var(--relevo) var(--superficie-alta);
+  box-shadow: var(--tecla-alta);
+}
+
+/* com ele na barra, quem empurra o resto para a direita é ele */
+#uso:not([hidden]) ~ :is(#vista-missao, #ver-mapa) {
+  margin-left: 0;
+}
+
+/* o seletor da missão some no Início e no Mapa: o lugar dele fica, para o botão não andar */
+#uso:not([hidden]) + #vista-missao[hidden] {
+  display: flex !important;
+  visibility: hidden;
+}
+
+.uso-ia {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+}
+
+.uso-barras {
+  display: grid;
+  gap: var(--esp-4);
+  width: 20px;
+}
+
+.uso-barras > span {
+  height: 3px;
+  overflow: hidden;
+  border-radius: var(--raio);
+  background: var(--borda);
+}
+
+.uso-barras i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--borda-forte);
+}
+
+/* 1% também se vê */
+:is(.uso-barras, .uso-lista) i.tem {
+  min-width: 2px;
+}
+
+.uso-ia.perto {
+  color: var(--texto);
+  font-weight: var(--peso-forte);
+}
+
+.uso-ia.perto i {
+  background: var(--texto);
+}
+
+.uso-ia.teto {
+  color: var(--erro);
+  font-weight: var(--peso-forte);
+}
+
+.uso-ia.teto i {
+  background: var(--erro);
+}
+
+.uso-ia.apagada {
+  opacity: 0.45;
+}
+
+/* ---------- o quadro */
+#uso-quadro {
+  position-anchor: --uso;
+  inset: auto;
+  top: calc(var(--barra) + var(--esp-4));
+  /* do botão para a direita, sem passar da janela (que tem 800px ou mais) */
+  left: min(anchor(left), calc(100vw - 420px - var(--esp-8)));
+  width: 420px;
+  max-height: calc(100vh - var(--barra) - var(--esp-12));
+  margin: 0;
+  padding: var(--esp-12) var(--esp-16);
+  overflow: hidden auto;
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie);
+  box-shadow: var(--sombra), var(--brilho);
+  color: var(--texto);
+  font-size: var(--letra-13);
+  line-height: 18px;
+}
+
+#uso-quadro:popover-open {
+  animation: descer var(--tempo-entrada);
+  transform-origin: top;
+}
+
+:where(#uso-quadro) :is(h2, h3, p, ul) {
+  margin: 0;
+  padding: 0;
+}
+
+#uso-quadro :is(header, footer) {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  color: var(--texto-suave);
+}
+
+#uso-quadro h2 {
+  flex: 1;
+  color: var(--texto);
+  font: var(--peso-forte) var(--letra-14)/20px var(--fonte-tela);
+}
+
+#uso-quadro header .tempo {
+  color: inherit;
+}
+
+#uso-quadro header button {
+  margin-right: calc(-1 * var(--esp-8));
+}
+
+/* só gira enquanto lê, e acaba com a leitura */
+#uso-quadro header button[aria-disabled='true'] {
+  cursor: progress;
+}
+
+#uso-quadro header button[aria-disabled='true'] svg {
+  animation: girar var(--tempo-espera);
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.uso-lista section {
+  margin-top: var(--esp-12);
+}
+
+#uso-quadro h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  font: var(--peso-forte) var(--letra-14)/20px var(--fonte-tela);
+}
+
+.uso-situacao {
+  margin-left: auto;
+  color: var(--texto-suave);
+  font: var(--peso-medio) var(--letra-12)/16px var(--fonte-tela);
+}
+
+.perto > h3 > .uso-situacao {
+  color: var(--texto);
+  font-weight: var(--peso-forte);
+}
+
+.teto > h3 > .uso-situacao {
+  color: var(--erro);
+  font-weight: var(--peso-forte);
+}
+
+.uso-lista p {
+  margin-top: var(--esp-4);
+  color: var(--texto-suave);
+}
+
+.uso-lista ul {
+  display: grid;
+  gap: var(--esp-4);
+  margin-top: var(--esp-6);
+  list-style: none;
+}
+
+.uso-lista li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  height: 26px;
+  padding: 0 var(--esp-8);
+  overflow: hidden;
+  border-radius: var(--p-raio);
+  background: var(--fundo);
+  box-shadow: var(--sulco);
+}
+
+/* o que se lê fica por cima do enchimento */
+.uso-lista li > * {
+  position: relative;
+}
+
+.uso-lista li > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--medidor);
+}
+
+.uso-lista li.teto > i {
+  background: var(--medidor-teto);
+}
+
+.uso-lista li > .uso-teto {
+  width: 2px;
+  /* só em cima e embaixo: no meio cortaria o que se lê */
+  background: linear-gradient(var(--borda-ativo) 5px, transparent 5px calc(100% - 5px), var(--borda-ativo) 0);
+}
+
+.uso-volta {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-4);
+  white-space: nowrap;
+}
+
+.uso-lista .uso-volta {
+  font-size: var(--letra-12);
+}
+
+.uso-palavra {
+  margin-left: auto;
+  font-size: var(--letra-12);
+  white-space: nowrap;
+}
+
+.uso-lista b {
+  font-weight: var(--peso-forte);
+  font-variant-numeric: tabular-nums;
+}
+
+.uso-lista .apagada :is(h3 > .icone, ul) {
+  opacity: 0.5;
+}
+
+#uso-quadro footer {
+  gap: var(--esp-16);
+  margin: var(--esp-10) calc(-1 * var(--esp-8)) 0 0;
+  font-size: var(--letra-12);
+}
+
+#uso-quadro footer > span {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-4);
+}
+
+#uso-quadro footer button {
+  margin-left: auto;
+}
+
+/* ---------- janela estreita: encolhe antes de empurrar o resto. Primeiro some o tempo, depois as barras; com "precisa de
+   você" à vista, mais cedo. Medido de 800 a 1920 px com três IAs */
+@media (max-width: 1200px) {
+  .uso-tempo {
+    display: none;
+  }
+}
+
+@media (max-width: 1400px) {
+  #barra:has(#chamada:not([hidden])) .uso-tempo {
+    display: none;
+  }
+}
+
+@media (max-width: 1200px) {
+  #barra:has(#chamada:not([hidden])) .uso-barras {
+    display: none;
+  }
+
+  #barra:has(#chamada:not([hidden])) #uso {
+    gap: var(--esp-4);
+    padding: 0 var(--esp-4);
+  }
+
+  /* sem as barras, um fio embaixo do ícone diz qual está perto ou no teto */
+  #barra:has(#chamada:not([hidden])) .uso-ia:is(.perto, .teto) {
+    border-bottom: 2px solid currentcolor;
+  }
+}
+
+/* o último aperto: a janela ainda se arrasta pela marca e pelos vãos */
+@media (max-width: 1100px) {
+  #barra:has(#uso:not([hidden])):has(#chamada:not([hidden])) #projetos {
+    margin-right: 0;
+  }
+
+  #uso:not([hidden]) ~ #chamada {
+    min-width: 140px;
+  }
+
+  #uso:not([hidden]) ~ #chamada:not([hidden]) ~ #versao {
+    display: none;
+  }
+}
+
+/* sobra uma letra da pergunta: fica só "1 precisa de você", com ela inteira no título */
+@media (max-width: 840px) {
+  #uso:not([hidden]) ~ #chamada > span {
+    display: none;
+  }
+}

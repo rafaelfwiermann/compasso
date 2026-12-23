@@ -276,3 +276,18 @@ test('aba criada durante a recarga (aberta pela reserva) repõe a saída quando 
     ['pty-dados', 'p1', 'oi'],
   ]);
 });
+
+test('os limites das contas voltam na recarga, e o que mudou durante ela também', () => {
+  const { t, msgs, recarregar } = tela();
+  const uso = (lendo: boolean) => ({ ligado: true, lendo, teto5h: 90, tetoSemana: 90, ias: [] });
+  recarregar();
+  assert.deepEqual(msgs, []); // servidor antigo: nada a repor
+  t.enviar('uso', uso(true));
+  recarregar();
+  assert.deepEqual(msgs, [['uso', uso(true)]]);
+  t.prender();
+  t.enviar('uso', uso(false));
+  msgs.length = 0;
+  t.repor();
+  assert.deepEqual(msgs, [['uso', uso(false)]]);
+});

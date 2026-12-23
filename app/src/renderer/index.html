@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="mapa.css" />
     <link rel="stylesheet" href="marcas.css" />
     <link rel="stylesheet" href="falhas.css" />
+    <link rel="stylesheet" href="uso.css" />
     <!-- no head: a paleta guardada vale no primeiro quadro -->
     <script src="tema.js"></script>
     <style>
@@ -63,6 +64,7 @@
           ></button>
         </span>
       </nav>
+      <button id="uso" type="button" popovertarget="uso-quadro" hidden></button>
       <div id="vista-missao" hidden></div>
       <button id="ver-mapa" class="barra-botao" type="button" title="Mapa" aria-label="Mapa" aria-pressed="false">
         <span class="texto">Mapa</span>
@@ -95,6 +97,7 @@
       <section id="config" class="p-tela" aria-label="Configurações" hidden></section>
     </main>
     <section id="avisos" popover aria-label="Avisos"></section>
+    <section id="uso-quadro" popover aria-label="Limites das contas"></section>
     <dialog id="fechar-ajudante" class="p-janela" aria-labelledby="fechar-titulo" aria-describedby="fechar-texto">
       <form method="dialog">
         <div class="p-janela-topo"><h2 id="fechar-titulo"></h2></div>
@@ -115,6 +118,7 @@
     <script src="marcas.js"></script>
     <script src="pecas.js"></script>
     <script src="lateral.js"></script>
+    <script src="uso.js"></script>
     <script src="avisos-limite.js"></script>
     <script src="avisos.js"></script>
     <script src="paineis.js"></script>

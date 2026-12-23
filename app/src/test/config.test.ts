@@ -45,12 +45,31 @@ const variaveis = (nome: string) => {
   return Object.fromEntries([...bloco.matchAll(/--([\w-]+): ([^;]+);/g)].map(m => [m[1], m[2]]));
 };
 
+const canais = (cor: string) => [1, 3, 5].map(i => parseInt(cor.slice(i, i + 2), 16));
+const luzDe = (rgb: number[]) =>
+  rgb
+    .map(c => c / 255)
+    .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .reduce((soma, c, i) => soma + c * [0.2126, 0.7152, 0.0722][i], 0);
+const luz = (cor: string) => luzDe(canais(cor));
+
+test('no quadro dos limites, o texto passa de 4,5:1 sobre a parte cheia, em toda paleta', () => {
+  const css = ler('tema.css');
+  for (const nome of ['medidor', 'medidor-teto']) {
+    const [, cor, parte, base] = new RegExp(
+      `--${nome}: color-mix\\(in srgb, var\\(--([\\w-]+)\\) (\\d+)%, var\\(--([\\w-]+)\\)\\)`,
+    ).exec(css)!;
+    for (const paleta of Object.keys(temas)) {
+      const v = variaveis(paleta);
+      const [de, para, peso] = [canais(v[cor]), canais(v[base]), Number(parte) / 100];
+      const cheio = luzDe(de.map((c, i) => c * peso + para[i] * (1 - peso)));
+      const [a, b] = [luz(v.texto), cheio].sort((x, y) => y - x);
+      assert.ok((a + 0.05) / (b + 0.05) >= 4.5, `${paleta}: ${nome} dá ${((a + 0.05) / (b + 0.05)).toFixed(2)}`);
+    }
+  }
+});
+
 test('contraste em toda paleta: 4,5:1 no que se lê, 3:1 no contorno de controle e no foco', () => {
-  const luz = (cor: string) =>
-    [1, 3, 5]
-      .map(i => parseInt(cor.slice(i, i + 2), 16) / 255)
-      .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-      .reduce((soma, c, i) => soma + c * [0.2126, 0.7152, 0.0722][i], 0);
   const FUNDOS = ['fundo', 'superficie', 'superficie-alta', 'moldura', 'placa-cor'];
   const pares: [minimo: number, frente: string[], fundos: string[]][] = [
     [4.5, ['texto', 'texto-suave', 'texto-fraco', 'ok', 'erro', 'aviso'], FUNDOS],
@@ -84,6 +103,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
     'mapa',
     'conversa',
     'lado',
+    'uso',
   ];
   const usadas = folhas.flatMap(f => [...ler(`${f}.css`).matchAll(/var\(--([\w-]+)/g)]);
   // não mudam com a paleta, ou saem das cores dela: as dos blocos ":root {" de tema.css
@@ -127,6 +147,8 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   assert.deepEqual(achados('print'), [['terminal', 'Ao colar imagem']]);
   assert.deepEqual(achados('limite'), [['limite', '']]);
   assert.deepEqual(achados('semana'), [['limite', 'Continuar quando o limite voltar']]);
+  assert.deepEqual(achados('teto'), [['limite', '']]);
+  assert.deepEqual(achados('barra de cima'), [['limite', 'Mostrar os limites na barra de cima']]);
   assert.deepEqual(achados('fila'), [['ajudantes', '']]);
   assert.deepEqual(achados('memória'), [
     ['ajudantes', 'Deixar livre na memória'],

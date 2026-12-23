@@ -1,0 +1,255 @@
+// Os limites das contas: a resposta do servidor (e a falta dela), as contas da barra e do quadro, as configurações e o aviso
+// do teto, um por janela. O relógio é o dos testes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runInThisContext } from 'node:vm';
+import { validar } from '../comum/ipc';
+import { usoTela, type UsoTela } from '../comum/uso';
+import { ErroHttp } from '../main/pedido';
+import { limites } from '../main/uso';
+
+const fonte = ['agentes', 'marcas', 'uso', 'avisos-limite', 'avisos', 'config-limite']
+  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
+  .join('\n');
+const t = runInThisContext(
+  `(function (window) {${fonte}\nreturn { tempoAteRenovar, usoNaBarra, fraseUso, juntarTeto, ConfigLimite }; })`,
+)({}) as {
+  tempoAteRenovar: typeof tempoAteRenovar;
+  usoNaBarra: typeof usoNaBarra;
+  fraseUso: typeof fraseUso;
+  juntarTeto: typeof juntarTeto;
+  ConfigLimite: typeof ConfigLimite;
+};
+
+const MIN = 60000;
+const HORA = 60 * MIN;
+const DIA = 24 * HORA;
+const AGORA = new Date(2026, 11, 23, 8, 0).getTime();
+const daqui = (ms: number) => new Date(AGORA + ms).toISOString();
+
+type Janela = { nome: string; usado: number; volta?: string; grupo?: string };
+const cinco = (usado: number, volta = daqui(3 * HORA)): Janela => ({ nome: '5 horas', usado, volta });
+const semana = (usado: number, volta = daqui(4 * DIA + 11 * HORA)): Janela => ({ nome: 'semana', usado, volta });
+const claude = (...janelas: Janela[]) => ({ ia: 'claude', janelas, quando: daqui(-MIN) });
+/** O que a tela recebe quando o servidor diz isto. */
+const recebe = (ias: object[], mais = {}): UsoTela =>
+  usoTela({ ligado: true, lendo: false, teto5h: 90, tetoSemana: 90, ias, ...mais });
+const barra = (ia: object, mais = {}, agora = AGORA) => t.usoNaBarra(recebe([ia], mais), agora)![0];
+
+test('o tempo até renovar: curto na barra, inteiro no quadro', () => {
+  const casos: [number, string, string][] = [
+    [4 * DIA + 11 * HORA, '4d', '4d 11h'],
+    [2 * DIA, '2d', '2d'],
+    [36 * HORA + 20 * MIN, '36h', '1d 12h'],
+    [HORA + 21 * MIN, '1h', '1h 21min'],
+    [HORA, '1h', '1h'],
+    [50 * MIN, '50min', '50min'],
+    [1000, '1min', '1min'],
+    [0, '', ''],
+    [-HORA, '', ''],
+  ];
+  for (const [falta, curto, inteiro] of casos) {
+    assert.equal(t.tempoAteRenovar(daqui(falta), AGORA), curto);
+    assert.equal(t.tempoAteRenovar(daqui(falta), AGORA, true), inteiro);
+  }
+  assert.equal(t.tempoAteRenovar('', AGORA), '');
+});
+
+test('a barra segue a janela mais perto do teto dela, e não a mais usada', () => {
+  assert.equal(barra(claude(cinco(17), semana(50))).apertada!.nome, 'semana');
+  assert.equal(barra(claude(cinco(60), semana(50))).apertada!.nome, '5 horas');
+  const tetos = { teto5h: 100, tetoSemana: 60 };
+  assert.equal(barra(claude(cinco(70), semana(55)), tetos).apertada!.nome, 'semana');
+  // a de 5 horas vem em cima, em qualquer ordem que o servidor mande
+  assert.deepEqual(
+    barra(claude(semana(50), cinco(17))).conta.map(j => j.nome),
+    ['5 horas', 'semana'],
+  );
+});
+
+test('o limite de um modelo só fica no quadro, menos na IA que não tem outro', () => {
+  const r = barra(claude(cinco(17), semana(50), { ...semana(99), grupo: 'Fable' }));
+  assert.deepEqual([r.nivel, r.conta.length, r.janelas.length], ['livre', 2, 3]);
+  const so = barra({
+    ...claude({ ...semana(14.1), grupo: 'Gemini' }, { ...semana(85), grupo: 'Outros' }),
+    ia: 'antigravity',
+  });
+  assert.deepEqual([so.nivel, so.conta.map(j => j.grupo), so.janelas.length], ['perto', ['Outros'], 2]);
+});
+
+test('livre, perto (10 pontos) e no teto, pelo teto de cada janela', () => {
+  const casos: [number, string][] = [
+    [0, 'livre'],
+    [79.9, 'livre'],
+    [80, 'perto'],
+    [89.9, 'perto'],
+    [90, 'teto'],
+    [100, 'teto'],
+  ];
+  for (const [usado, nivel] of casos) assert.equal(barra(claude(cinco(usado))).nivel, nivel, String(usado));
+  assert.equal(barra(claude(semana(85)), { tetoSemana: 80 }).nivel, 'teto');
+  // a cor nunca vai sozinha
+  assert.equal(
+    t.fraseUso(barra(claude(cinco(89.9), semana(50))), AGORA),
+    'Claude Code: perto do teto, usou 89% das 5 horas e 50% da semana, renova em 3h',
+  );
+});
+
+test('número velho, sem leitura e janela que já renovou: apagado, com o motivo e sem alerta', () => {
+  const velha = barra({ ...claude(cinco(99)), velha: true, semLeitura: 'Claude Code não está conectado' });
+  assert.deepEqual([velha.vale, velha.nivel, velha.palavra], [false, 'livre', 'sem leitura']);
+  assert.match(t.fraseUso(velha, AGORA), /sem leitura, Claude Code não está conectado$/);
+  const nunca = barra({ ia: 'codex', semLeitura: 'ainda não li' });
+  assert.deepEqual([nunca.vale, nunca.conta, nunca.apertada], [false, [], null]); // nenhum 0% inventado
+  const renovou = barra(claude(cinco(99, daqui(HORA)), semana(50)), {}, AGORA + HORA);
+  assert.deepEqual([renovou.vale, renovou.nivel, renovou.janelas.length], [false, 'livre', 1]);
+});
+
+test('sem IA instalada, desligado ou servidor antigo: nada na barra', () => {
+  const fora = { ia: 'codex', ausente: true, semLeitura: 'Codex não está instalado' };
+  assert.equal(t.usoNaBarra(recebe([fora]), AGORA), null);
+  assert.equal(t.usoNaBarra(recebe([claude(cinco(10))], { ligado: false }), AGORA), null);
+  assert.equal(t.usoNaBarra(null, AGORA), null);
+  assert.deepEqual(
+    t.usoNaBarra(recebe([fora, claude(cinco(10))]), AGORA)!.map(r => r.ia),
+    ['claude'],
+  );
+});
+
+test('a resposta do servidor é conferida: o que falta vira padrão e o que não se entende sai', () => {
+  const u = usoTela({
+    ligado: true,
+    teto5h: 'alto',
+    ias: [
+      { ia: 'nova', janelas: [cinco(5)] },
+      { ia: 'claude', janelas: [{ nome: 'semana', usado: 130, volta: 'amanhã' }, { nome: 'x' }, null], novo: 1 },
+    ],
+  });
+  assert.deepEqual([u.lendo, u.teto5h, u.tetoSemana, u.ias.length], [false, 90, 90, 1]);
+  assert.deepEqual(u.ias[0].janelas, [{ nome: 'semana', grupo: '', usado: 100, volta: '' }]);
+  assert.deepEqual([u.ias[0].velha, u.ias[0].usoPago, u.ias[0].semLeitura], [false, false, '']);
+  for (const ruim of [null, 'x', {}, { ligado: true }]) assert.throws(() => usoTela(ruim));
+});
+
+/** O lado principal com um servidor de mentira. */
+function bancada(responder: (rota: string) => unknown) {
+  const rotas: string[] = [];
+  const usos: (UsoTela | null)[] = [];
+  const erros: string[] = [];
+  const pedir = async <R>(rota: string, corpo?: object) => {
+    rotas.push(`${corpo ? 'POST' : 'GET'} ${rota}`);
+    return (await responder(rota)) as R;
+  };
+  return { ...limites({ pedir }, { uso: u => usos.push(u), erro: m => erros.push(m) }), rotas, usos, erros };
+}
+
+test('ler e atualizar usam as rotas do servidor; o antigo vira null', async () => {
+  const b = bancada(() => ({ ligado: true, lendo: true, ias: [] }));
+  await b.ler();
+  await b.atualizar();
+  assert.deepEqual(b.rotas, ['GET /api/uso', 'POST /api/uso/ler']);
+  assert.deepEqual([b.usos.length, b.usos[1]!.lendo], [2, true]);
+  const antigo = bancada(() => Promise.reject(new ErroHttp(404, '404 page not found')));
+  await antigo.ler();
+  assert.deepEqual([antigo.usos, antigo.erros], [[null], []]);
+});
+
+test('servidor fora do ar: a leitura cala, o clique diz o que houve e a tela recebe o último número', async () => {
+  let cair = false;
+  const b = bancada(() => (cair ? Promise.reject(new ErroHttp(503, 'saindo')) : { ligado: true, ias: [] }));
+  await b.ler();
+  cair = true;
+  await b.ler();
+  assert.deepEqual([b.usos.length, b.erros], [1, []]);
+  await b.atualizar();
+  assert.deepEqual(b.erros, ['O servidor do compasso não respondeu. Tente de novo.']);
+  assert.deepEqual([b.usos.length, b.usos[1]], [2, b.usos[0]]);
+});
+
+test('a tela pede a leitura sem argumento, e os ajustes só passam dentro da faixa', () => {
+  assert.deepEqual(validar('uso-ler', []), []);
+  assert.throws(() => validar('uso-ler', ['claude']));
+  const bom = { uso_ligado: false, uso_a_cada_min: 60, uso_teto_5h_pct: 50, uso_teto_semana_pct: 100 };
+  assert.deepEqual(validar('config-mudar', [bom]), [bom]);
+  for (const ruim of [{ uso_ligado: 1 }, { uso_a_cada_min: 4 }, { uso_teto_5h_pct: 49 }, { uso_teto_semana_pct: 101 }])
+    assert.throws(() => validar('config-mudar', [ruim]), JSON.stringify(ruim));
+});
+
+test('configurações: ligado, desligado e servidor antigo', () => {
+  const base = { bypass_orquestrador: true };
+  const cheia = { ...base, uso_ligado: true, uso_a_cada_min: 7, uso_teto_5h_pct: 80, uso_teto_semana_pct: 95 };
+  assert.deepEqual([t.ConfigLimite.estado(cheia).uso, t.ConfigLimite.estado(cheia).numeros], [true, [7, 80, 95]]);
+  assert.match(t.ConfigLimite.estado({ ...cheia, uso_ligado: false }).fraseUso, /nenhuma IA é lida/);
+  for (const c of [null, base]) assert.equal(t.ConfigLimite.estado(c).uso, undefined);
+  // a busca das Configurações acha cada ajuste pelo nome que a linha tem na tela
+  assert.ok(t.ConfigLimite.categoria.ajustes.some(([nome]) => nome === t.ConfigLimite.TETO));
+});
+
+/** O sino, com o que fica guardado entre uma leitura e outra. */
+function sino(avisar = true) {
+  let tetos: ReturnType<typeof juntarTeto>['tetos'] = {};
+  let lista: Aviso[] = [];
+  return {
+    ver(ia: object, agora = AGORA, mais = {}) {
+      const r = t.juntarTeto(JSON.parse(JSON.stringify(tetos)), lista, recebe([ia], mais), { avisar, agora });
+      ({ tetos, lista } = r);
+      return lista.map(v => v.titulo);
+    },
+    reabrir: () => void (lista = []), // a lista é da sessão; os tetos avisados, do computador
+    lista: () => lista,
+  };
+}
+const SEMANA = 'Claude Code no teto da semana';
+const CINCO = 'Claude Code no teto das 5 horas';
+
+test('passar do teto avisa uma vez por janela, também depois de reabrir o app', () => {
+  const s = sino();
+  assert.deepEqual(s.ver(claude(cinco(10), semana(89.9))), []);
+  assert.deepEqual(s.ver(claude(cinco(10), semana(90))), [SEMANA]);
+  assert.match(s.lista()[0].texto, /^90% usado, com o teto em 90%\. O limite volta em 27\/12 às 19h\. É só um aviso/);
+  assert.deepEqual(s.ver(claude(cinco(10), semana(97))), [SEMANA]);
+  // a hora da volta varia alguns segundos entre leituras
+  assert.deepEqual(s.ver(claude(cinco(10), semana(98, daqui(4 * DIA + 11 * HORA + 12000)))), [SEMANA]);
+  assert.deepEqual(s.ver(claude(cinco(95), semana(98))), [SEMANA, CINCO]);
+  s.reabrir();
+  assert.deepEqual(s.ver(claude(cinco(95), semana(98))), []);
+});
+
+test('a janela seguinte avisa de novo; o número de antes dela, não', () => {
+  const s = sino();
+  s.ver(claude(cinco(95)));
+  s.reabrir();
+  const passou = AGORA + 3 * HORA + 5 * MIN;
+  assert.deepEqual(s.ver(claude(cinco(95)), passou), []); // ainda a leitura velha
+  assert.deepEqual(s.ver({ ...claude(cinco(95, daqui(8 * HORA))), velha: true }, passou), []);
+  assert.deepEqual(s.ver(claude(cinco(3, daqui(8 * HORA))), passou), []);
+  assert.deepEqual(s.ver(claude(cinco(92, daqui(8 * HORA))), passou + HORA), [CINCO]);
+});
+
+test('renovar antes da hora libera o aviso; subir e baixar o teto, não', () => {
+  const s = sino();
+  s.ver(claude(semana(92)));
+  s.reabrir();
+  s.ver(claude(semana(92)), AGORA, { tetoSemana: 95 });
+  assert.deepEqual(s.ver(claude(semana(92))), []);
+  s.ver(claude(semana(2, daqui(7 * DIA))));
+  assert.deepEqual(s.ver(claude(semana(91, daqui(7 * DIA)))), [SEMANA]);
+});
+
+test('sem a hora da volta, avisa uma vez até o uso baixar', () => {
+  const semHora = (usado: number) => claude({ nome: 'semana', usado });
+  const s = sino();
+  s.ver(semHora(95));
+  assert.deepEqual(s.ver(semHora(96)), [SEMANA]);
+  s.reabrir();
+  s.ver(semHora(5));
+  assert.deepEqual(s.ver(semHora(95)), [SEMANA]);
+});
+
+test('com o aviso desligado nada vai ao sino, nem ao religar na mesma janela; o de um modelo só não avisa', () => {
+  assert.deepEqual(sino(false).ver(claude(semana(95))), []);
+  assert.deepEqual(sino().ver(claude(semana(50), { ...semana(99), grupo: 'Fable' })), []);
+  assert.deepEqual(sino().ver(claude(semana(95)), AGORA, { ligado: false }), []);
+});

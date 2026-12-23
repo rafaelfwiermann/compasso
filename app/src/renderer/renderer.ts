@@ -122,6 +122,7 @@ chamada.onclick = () => {
 const caixaAvisos = document.getElementById('avisos')!;
 const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => {
   caixaAvisos.hidePopover();
+  if (v.tipo === 'limite' && !v.id) return uso.abrir(); // o do teto é da conta, sem agente
   if (vivo(v.id) || v.pendente) return escolher(v.missao, v.id);
   // ler um aviso não abre processo: reabrir a conversa é o clique na lateral
   if (!missaoDe(v.missao)) return;
@@ -131,6 +132,14 @@ const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => 
   if (v.codigo) avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele na lateral.`);
 });
 ponte.aoConfig(c => avisos.config(c));
+const uso = Uso.criar(document.getElementById('uso')!, document.getElementById('uso-quadro')!, {
+  atualizar: () => ponte.atualizarUso?.(),
+  ajustar: () => config.abrir('limite', ConfigLimite.TETO),
+});
+ponte.aoUso?.(u => {
+  uso.mostrar(u);
+  avisos.uso(u);
+});
 
 // Os botões da janela e o fundo dela são do main: recebem as cores da paleta.
 function pintarJanela() {
@@ -476,6 +485,7 @@ document.addEventListener(
 setInterval(() => {
   pintarTempos();
   avisos.passarTempo();
+  uso.passarTempo();
 }, 10000);
 
 Terminais.ganchos(() => ativa);

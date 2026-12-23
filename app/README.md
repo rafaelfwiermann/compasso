@@ -56,10 +56,16 @@ desse terminal fica todo amarelo. Se ele não está à vista (outra missão, out
 Configurações na frente), a agulha aponta para o "N precisam de você" da barra, que acende e leva até ele. O orquestrador
 tem uma agulha pequena ao lado do código. Com "reduzir movimento" no Windows, a agulha muda sem girar.
 
-A barra de cima é uma só: a marca, o botão que recolhe a lateral, a aba do projeto, "Conversa | Terminais" e o menu "⋯" da
-missão à vista, "Mapa", o "N precisam de você", a
-versão, os avisos e, por último, Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px de largura
-somem o nome da marca, a palavra "Mapa" e a versão.
+A barra de cima é uma só: a marca, o botão que recolhe a lateral, a aba do projeto, os limites das contas, "Conversa |
+Terminais" e o menu "⋯" da missão à vista, "Mapa", o "N precisam de você", a versão, os avisos e, por último,
+Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px de largura somem o nome da marca, a palavra
+"Mapa" e a versão; os limites encolhem antes (some o tempo, depois ficam só os ícones).
+
+**Limites das contas:** um botão com o ícone de cada IA instalada, duas barrinhas (5 horas em cima, semana embaixo) e quanto
+falta para renovar a janela mais perto do teto. A 10 pontos do teto a IA fica em destaque; no teto, em vermelho. Número velho
+ou sem leitura fica apagado, com o motivo ao passar o mouse. O clique abre o quadro: cada janela com o % usado e a marca do
+teto, o botão de atualizar e "Ajustar tetos". Limite de um modelo só aparece no quadro e não conta na barra nem no aviso, a não
+ser na IA que não tem outro (o Antigravity). Sem IA instalada, com a opção desligada ou com servidor antigo, o botão não existe.
 
 O orquestrador sem nada rodando diz "parado", com o tempo desde o fim do último turno, no painel Missão, na lateral, no Mapa e
 no cabeçalho do terminal. Enquanto o Claude Code carrega ou mostra um aviso de abertura, ele diz "abrindo".
@@ -170,7 +176,11 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
 
 - **Continuar quando o limite voltar** (orquestrador e ajudantes): ligado por padrão. Quem parou pelo limite de 5 horas da
   conta continua sozinho. Vale na próxima abertura de cada agente. Com servidor antigo, a opção não aparece.
-- **Avisar quando o limite acabar e voltar**: ligado por padrão, na mesma página. Desligado, só o aviso do sino some.
+- **Avisar quando o limite acabar e voltar**: ligado por padrão, na mesma página. Desligado, só o aviso do sino some. Vale
+  também para o aviso de conta que passou do teto: um por janela até ela renovar, sem repetir ao reabrir o app.
+- **Mostrar os limites na barra de cima** (mesma página): ligado por padrão. Desligado, nenhuma IA é lida e o botão some na
+  hora. Ajusta de quanto em quanto tempo ler (5 min) e os tetos das 5 horas e da semana (90%), que só avisam. Com servidor
+  antigo, o cartão não aparece.
 
 Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Quem não continua
 (falta um Enter, desistiu, espera cancelada ou opção desligada) precisa de você, com o motivo na lateral. No sino, um
@@ -208,9 +218,10 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
-| `src/main/pedido.ts`       | um pedido HTTP ao servidor, e a recusa dele como erro                                        |
+| `src/main/pedido.ts`       | um pedido HTTP ao servidor, a recusa dele como erro, e a escuta dos eventos                  |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar    |
+| `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar  |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
 | `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
@@ -221,6 +232,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
+| `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
 | `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
@@ -250,8 +262,9 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `…/config-ajudantes.ts`    | a página "Ajudantes": a fila e os ajustes dela                                               |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
 | `…/config-prazo.ts`        | o prazo da pergunta: o que se digita e o que a tela mostra                                   |
+| `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto) |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
-| `…/avisos-limite.ts`       | os avisos do limite da conta: quando nascem e o que dizem                                    |
+| `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                          |
 | `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |
 | `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria      |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |
