@@ -182,8 +182,11 @@ Aplicado pelo `patch-package` no `postinstall`. São quatro trechos independente
 
 1. **Saída natural**: quando o processo da sessão sai sozinho, o código nativo (1.1.0 e 1.2.0-beta.19) descarta o
    pseudoconsole sem `ClosePseudoConsole`, e a limpeza em JS não fecha o pipe de entrada nem o worker do conout. O
-   `conhost.exe --headless` ficaria vivo e o Electron não terminaria; o patch fecha os dois. Coberto pelo teste "saida
-   sozinha nao deixa conhost do ConPTY vivo".
+   `conhost.exe --headless` ficaria vivo e o Electron não terminaria; o patch fecha os dois. O conhost ainda escreve ao
+   encerrar, então o patch também deixa de fechar a leitura antes dele: o worker repassava essa escrita a um socket já
+   fechado, e o `EPIPE` sem tratamento abria a janela de erro do Electron. A leitura agora termina junto com o conhost
+   ou, se ele demorar, com o worker, 1 s depois. Coberto pelos testes "trecho 1 do patch" e "saida sozinha nao deixa
+   conhost do ConPTY vivo".
 2. **Binário com trava**: o `conpty.node` da 1.1.0 derruba o app inteiro quando dois terminais terminam juntos
    ([#921](https://github.com/microsoft/node-pty/issues/921)). O patch carrega o da 1.2.0-beta.19, já compilado pela
    Microsoft, do pacote `node-pty-nativo` (apelido no `package.json`). O resto do node-pty segue na 1.1.0: na beta, o `pid`
