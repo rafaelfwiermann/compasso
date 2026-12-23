@@ -99,18 +99,35 @@ const Conversa = (() => {
       notaFila,
       parar,
     );
+    // parado no limite e continua sozinho: no lugar do "Trabalhando", sem amarelo
+    const textoNoLimite = h('span');
+    const noLimite = h(
+      'div',
+      { class: 'conversa-trabalho', hidden: true },
+      Pecas.icone('limite', 12, 'sit-limite'),
+      textoNoLimite,
+    );
     const textoPergunta = h('p');
+    const responder = botao('Responder no terminal', () => acoes.terminal(vendo));
     const pergunta = h(
       'div',
       { class: 'conversa-pergunta', role: 'group', 'aria-label': 'O orquestrador precisa de você', hidden: true },
       Pecas.icone('precisa', 16),
       h('div', null, h('b', null, 'O orquestrador precisa de você'), textoPergunta),
-      botao('Responder no terminal', () => acoes.terminal(vendo)),
+      responder,
     );
     const linhaAviso = h('p', { class: 'p-erro', hidden: true });
     const escrever = CaixaDaConversa.criar({
       mudou: () => guardar(),
-      impede: () => (temPergunta() ? { texto: frase('recusada', 'pergunta'), terminal: true } : null),
+      impede: () =>
+        temPergunta()
+          ? {
+              texto: orq!.limite
+                ? 'O limite parou o orquestrador. Resolva no terminal.'
+                : frase('recusada', 'pergunta'),
+              terminal: true,
+            }
+          : null,
       enviar,
       terminal: () => terminal('Ver no terminal'),
     });
@@ -124,7 +141,7 @@ const Conversa = (() => {
         h(
           'div',
           { class: 'conversa-pe-dentro' },
-          h('div', { class: 'conversa-coluna' }, trabalho, pergunta, linhaAviso, escrever.nos),
+          h('div', { class: 'conversa-coluna' }, trabalho, noLimite, pergunta, linhaAviso, escrever.nos),
         ),
       ),
       anuncio,
@@ -306,10 +323,18 @@ const Conversa = (() => {
     // ---------- a parte de baixo ----------
 
     const temPergunta = () => !!orq?.precisa;
+    const voltaDoLimite = (volta: string) => (textoVolta(volta) ? ` · ${textoVolta(volta)}` : '');
 
     function pintarPe() {
       const foco = document.activeElement;
-      const trabalhando = ocupado && !temPergunta();
+      const esperaLimite = !!orq?.limite?.sozinho && !temPergunta();
+      const trabalhando = ocupado && !temPergunta() && !esperaLimite;
+      noLimite.hidden = !esperaLimite;
+      const situacao = esperaLimite ? `Esperando o limite${voltaDoLimite(orq!.limite!.volta)}` : '';
+      if (textoNoLimite.textContent !== situacao) {
+        textoNoLimite.textContent = situacao;
+        if (situacao) dizer(`O orquestrador está ${situacao.toLowerCase()}`);
+      }
       trabalho.hidden = !trabalhando;
       notaFila.hidden = !itens.some(i => i.tipo === 'fila') && !caixa.envios.some(e => e.situacao === 'na-fila');
       const rotulo = interrompendo ? 'Interrompendo…' : 'Interromper';
@@ -323,6 +348,8 @@ const Conversa = (() => {
       pintarSegundos();
       const p = temPergunta() ? orq!.pergunta || 'Veja a pergunta no terminal.' : '';
       pergunta.hidden = !p;
+      const rotuloResponder = orq?.limite ? 'Ver no terminal' : 'Responder no terminal';
+      if (responder.textContent !== rotuloResponder) responder.textContent = rotuloResponder;
       if (textoPergunta.textContent !== p) {
         textoPergunta.textContent = p;
         if (p) dizer(`O orquestrador precisa de você: ${p}`);

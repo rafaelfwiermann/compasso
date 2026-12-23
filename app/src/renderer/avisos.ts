@@ -1,5 +1,5 @@
-// Caixa de avisos: perguntas, falhas e entregas desta sessão do app, com "não lido". Script comum (sem import), depois
-// de agentes.js; os estilos estão em avisos.css.
+// Caixa de avisos: perguntas, falhas, entregas e o limite da conta nesta sessão do app, com "não lido". Script comum
+// (sem import), depois de agentes.js e avisos-limite.js; os estilos estão em avisos.css.
 
 interface Aviso {
   chave: string;
@@ -7,7 +7,8 @@ interface Aviso {
   missao: string;
   codigo: string;
   nome: string;
-  tipo: 'precisa' | 'falhou' | 'entregou' | 'decidido'; // decidido: a pergunta venceu sem o dono
+  tipo: 'precisa' | 'falhou' | 'entregou' | 'decidido' | 'limite'; // decidido: a pergunta venceu sem o dono
+  titulo?: string; // no 'limite', que não é de um agente só
   pergunta?: string; // o código dela (P7), no 'decidido'
   prova?: ReturnType<typeof textoProva>; // no 'entregou'
   texto: string;
@@ -18,6 +19,25 @@ interface Aviso {
 interface RegistroAvisos {
   vistos: string[]; // tudo o que já aconteceu, inclusive o que não virou aviso
   lista: Aviso[];
+  limite?: AcontecimentoLimite;
+}
+
+/** Sem resposta primeiro, depois o mais novo. */
+function arrumarLista(lista: Aviso[]): Aviso[] {
+  const quando = (v: Aviso) => Date.parse(v.desde) || 0;
+  return lista.sort((a, b) => Number(b.pendente) - Number(a.pendente) || quando(b) - quando(a)).slice(0, 50);
+}
+
+/** Os avisos de cada agente e os do limite da conta, juntos. avisarLimite: a opção das Configurações. Pura. */
+function avisosDoEstado(
+  antes: RegistroAvisos | null,
+  missoes: MissaoTela[],
+  avisarLimite: boolean,
+  agora = Date.now(),
+): RegistroAvisos {
+  const r = atualizarAvisos(antes, missoes, agora);
+  const l = juntarLimite(antes?.limite, r.lista, missoes, { primeiro: !antes, avisar: avisarLimite, agora });
+  return { vistos: r.vistos, lista: arrumarLista(l.lista), limite: l.limite };
 }
 
 /**
@@ -31,6 +51,7 @@ function atualizarAvisos(antes: RegistroAvisos | null, missoes: MissaoTela[], ag
     for (const a of m.agentes) {
       const tipo = visual(a);
       if (tipo !== 'precisa' && tipo !== 'falhou' && tipo !== 'entregou') continue;
+      if (tipo === 'precisa' && a.limite) continue; // entra no aviso do limite, que é um só
       const chave = `${a.id} ${tipo} ${a.desde}`; // reaberto que entrega de novo tem outro horário
       const texto = tipo === 'precisa' ? a.pergunta : a.resumo;
       const prova = tipo === 'entregou' ? textoProva(a.prova) : null;
@@ -61,9 +82,7 @@ function atualizarAvisos(antes: RegistroAvisos | null, missoes: MissaoTela[], ag
     }
   }
   for (const v of lista) if (v.tipo === 'precisa' && !v.pendente) v.lido = true; // respondida
-  const quando = (v: Aviso) => Date.parse(v.desde) || 0;
-  lista.sort((a, b) => Number(b.pendente) - Number(a.pendente) || quando(b) - quando(a));
-  return { vistos: [...vistos], lista: lista.slice(0, 50) };
+  return { vistos: [...vistos], lista: arrumarLista(lista) };
 }
 
 const Avisos = {
@@ -73,6 +92,8 @@ const Avisos = {
     let registro: RegistroAvisos | null = JSON.parse(window.sessionStorage.getItem(CHAVE) ?? 'null');
     let nomes = new Map<string, string>(); // das missões; vazio com uma só
     let desenhado = '';
+    let avisarLimite = true; // até a configuração chegar
+    let ultimas: MissaoTela[] | undefined;
 
     function linha(v: Aviso) {
       const b = novo('button', v.lido ? 'aviso' : 'aviso novo');
@@ -91,16 +112,17 @@ const Avisos = {
       porTempo(quando, v.desde);
       const missao = nomes.get(v.missao);
       const decidido = v.tipo === 'decidido';
-      const titulo = decidido ? `Decidido sem você: ${v.pergunta}` : `${v.codigo} ${frase}`;
+      const titulo = v.titulo ?? (decidido ? `Decidido sem você: ${v.pergunta}` : `${v.codigo} ${frase}`);
       const cabeca = novo('span', 'titulo', `${titulo}${v.lido ? ' (lido)' : ''}`);
       if (v.prova) cabeca.append(' · ', novo('span', `prova ${v.prova.classe}`, v.prova.texto));
+      const sit = v.tipo === 'limite' && v.pendente ? 'precisa' : v.tipo; // amarelo só com alguém parado no dono
       b.append(
-        v.tipo === 'decidido' ? icone('orquestrador', 14) : icone(v.tipo, 14, `sit-${v.tipo}`),
+        sit === 'decidido' ? icone('orquestrador', 14) : icone(sit, 14, `sit-${sit}`),
         cabeca,
         quando,
         novo('span', 'resumo', v.texto || (v.tipo === 'falhou' ? 'Terminou sem entregar.' : 'Sem texto.')),
-        novo('span', 'onde', missao ? `${v.nome}, em ${missao}` : v.nome),
       );
+      if (v.nome) b.append(novo('span', 'onde', missao ? `${v.nome}, em ${missao}` : v.nome));
       b.title = v.texto; // o resumo é cortado em 6 linhas
       b.onclick = () => {
         ler(x => x === v);
@@ -110,11 +132,12 @@ const Avisos = {
     }
 
     function desenhar() {
+      // o acontecimento do limite muda sem a lista mudar: guarda sempre
+      window.sessionStorage.setItem(CHAVE, JSON.stringify(registro));
       const lista = registro?.lista ?? [];
       const json = JSON.stringify([lista, [...nomes]]);
       if (json === desenhado) return;
       desenhado = json;
-      window.sessionStorage.setItem(CHAVE, JSON.stringify(registro));
       const n = lista.filter(v => !v.lido).length;
       sino.replaceChildren(icone('sino'), novo('span', '', 'avisos'), ...(n ? [novo('b', '', String(n))] : []));
       sino.setAttribute('aria-label', n ? `Avisos, ${n} não ${n > 1 ? 'lidos' : 'lido'}` : 'Avisos');
@@ -146,12 +169,21 @@ const Avisos = {
 
     return {
       estado(missoes: MissaoTela[]) {
-        registro = atualizarAvisos(registro, missoes);
+        ultimas = missoes;
+        registro = avisosDoEstado(registro, missoes, avisarLimite);
         nomes = new Map(missoes.length > 1 ? missoes.map(m => [m.codigo, m.nome]) : []);
         desenhar();
       },
-      /** O dono foi até o agente: os avisos dele estão lidos. */
-      lerAgente: (id: string) => ler(v => v.id === id),
+      /** O aviso da volta do limite sai um tempo depois dela, sem o estado mudar. */
+      passarTempo() {
+        if (ultimas) this.estado(ultimas);
+      },
+      /** Desligada a opção, o sino para de receber o limite; a situação continua nos agentes. */
+      config(c: import('../comum/ipc').Config | null) {
+        avisarLimite = c?.limite_avisar !== false;
+      },
+      /** O dono foi até o agente: os avisos dele estão lidos. O do limite é da conta, não de um agente. */
+      lerAgente: (id: string) => ler(v => v.id === id && v.tipo !== 'limite'),
     };
   },
 };
