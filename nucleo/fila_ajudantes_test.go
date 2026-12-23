@@ -466,6 +466,15 @@ func TestFilaTirarEFechar(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 
+	// a tela sabe que nenhum dos dois abriu e quem tirou; o c-status não diz que falharam
+	if o, d := c.bancada.agente(c.r.WS, a3.ID).NaoAbriu, c.bancada.agente(c.r.WS, a2.ID).NaoAbriu; o != "orquestrador" || d != "dono" {
+		t.Fatalf("%q %q", o, d)
+	}
+	estado := deve(t, c.orq, "c-status", map[string]any{}, "| A2 claude/")
+	if strings.Contains(estado, "falhou") || strings.Count(estado, " não abriu | ") != 2 {
+		t.Fatal(estado)
+	}
+
 	// quem saiu não volta, e a task aceita outro
 	c.medida(120, 10)
 	c.conferirFila()
@@ -503,6 +512,9 @@ func TestFilaFecharOApp(t *testing.T) {
 	c.confereTask(c.r.WS, id2, "sem_entrega", aviso)
 	if a, _ := c.reg(c.r.WS).reg.Agente(a2.ID); a.Estado != "falhou" || a.MotivoFim != "app" {
 		t.Fatalf("%+v", a)
+	}
+	if x := c.bancada.agente(c.r.WS, a2.ID).NaoAbriu; x != "app" {
+		t.Fatalf("%q", x)
 	}
 	if got := c.pendentes(c.r.WS, c.r.Agente); !slices.Equal(got, []string{"[orq:002] sem_entrega — " + aviso}) {
 		t.Fatalf("%q", got)
@@ -554,6 +566,9 @@ func TestFilaReiniciarSemOrquestrador(t *testing.T) {
 	c.confereTask(c.r.WS, id2, "sem_entrega", aviso)
 	if a, _ := c.reg(c.r.WS).reg.Agente(a2.ID); a.Estado != "falhou" || a.MotivoFim != "sumiu" {
 		t.Fatalf("%+v", a)
+	}
+	if x := c.bancada.agente(c.r.WS, a2.ID).NaoAbriu; x != "parou" {
+		t.Fatalf("%q", x)
 	}
 	c.conferirFila()
 	if c.abriu(a2) {
@@ -814,6 +829,12 @@ func TestFilaComandoNaoMonta(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	c.confereTask(c.r.WS, id2, "sem_entrega", "A2 não abriu (nao_abriu)")
+	// quem saiu da fila para abrir e não conseguiu falhou de verdade
+	for _, a := range c.arvore(c.r.WS).Missoes[0].Agentes {
+		if a.NaoAbriu != "" {
+			t.Fatalf("%+v", a)
+		}
+	}
 	if b, _ := os.ReadFile(arqLog(c.projeto, time.Now())); !strings.Contains(string(b), `cli \"outra\" não está no clis.json`) {
 		t.Fatal("o motivo não foi para o log")
 	}

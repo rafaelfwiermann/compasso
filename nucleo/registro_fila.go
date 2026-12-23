@@ -18,6 +18,15 @@ const regOndeFila = "estado = 'abrindo' AND fila_em IS NOT NULL"
 // NaFila: criado, mas ainda sem processo nem prazo do olá.
 func (a RegAgente) NaFila() bool { return a.Estado == "abrindo" && a.FilaEm != "" }
 
+// SaiuSemAbrir: saiu da fila sem nunca ter tido processo. Só TirarDaFila deixa "falhou" com fila_em: abrir e reabrir o apagam.
+func (a RegAgente) SaiuSemAbrir() bool { return a.Estado == "falhou" && a.FilaEm != "" }
+
+// TemAviso: a task já recebeu um aviso com este texto. É o que diz quem tirou da fila: o motivo_fim é "c-close" para os dois.
+func (r *Registro) TemAviso(taskID int64, texto string) (tem bool, err error) {
+	err = r.db.QueryRow("SELECT EXISTS (SELECT 1 FROM mensagem WHERE task_id = ? AND instr(texto, ?) > 0)", taskID, texto).Scan(&tem)
+	return tem, err
+}
+
 // EntrarNaFila põe para esperar quem acabou de ser delegado. Só com o task.md já gravado: se o servidor cair antes, fica um
 // "abrindo" comum, que o prazo do olá encerra com aviso, em vez de alguém na fila com o texto errado.
 func (r *Registro) EntrarNaFila(id int64) (RegAgente, error) {

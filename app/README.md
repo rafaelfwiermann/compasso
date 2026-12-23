@@ -44,6 +44,8 @@ o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou
 Com a fila de ajudantes ligada (Configurações, Ajudantes), quem espera para abrir aparece na missão dele com o lugar e o
 motivo, e a missão conta "2 na fila". O clique não abre painel: mostra a espera, com "Abrir agora" e "Tirar da fila"
 (que pergunta antes). No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera.
+Quem sai da fila sem abrir (você ou o orquestrador tirou, o app foi fechado) vai para "Encerrados" como "não abriu",
+sem aviso de falha; o título e o Mapa dizem o motivo.
 
 A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta), as missões e os agentes da
 missão à vista, os encerrados num grupo recolhido. Clicar numa missão ou agente mostra os terminais; num encerrado,

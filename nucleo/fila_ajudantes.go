@@ -349,6 +349,23 @@ const (
 	saiuParou   = "%s estava na fila e não abriu: o compasso parou. Delegue de novo se ainda precisar"
 )
 
+// naoAbriu é o que a árvore conta de quem saiu sem abrir: "dono", "orquestrador", "app" ou "parou". "" = não é o caso.
+func (e *espaco) naoAbriu(a RegAgente) (string, error) {
+	switch {
+	case !a.SaiuSemAbrir():
+		return "", nil
+	case a.MotivoFim == "app":
+		return "app", nil
+	case a.MotivoFim == "sumiu":
+		return "parou", nil
+	}
+	dono, err := e.reg.TemAviso(a.TaskID, fmt.Sprintf(saiuDono, a.Codigo()))
+	if dono {
+		return "dono", err
+	}
+	return "orquestrador", err
+}
+
 // fecharNaFila tira da fila quem ainda está nela. saiu = false: não está, ou acabou de sair para abrir.
 func (n *Nucleo) fecharNaFila(e *espaco, id int64, aviso string) (antes, depois RegAgente, saiu bool, err error) {
 	if antes, err = e.reg.Agente(id); err != nil || !antes.NaFila() {

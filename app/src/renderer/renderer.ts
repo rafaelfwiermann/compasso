@@ -320,6 +320,8 @@ function escolher(codigo: string, id: string | null) {
   if (acao === 'historico')
     return avisar(`${agente!.codigo} é um orquestrador anterior: fica na lista só como histórico.`);
   if (acao === 'fila') return fila.mostrar(id!); // não há terminal: nada muda na tela
+  if (acao === 'nao-abriu')
+    return avisar(`${agente!.codigo} não chegou a abrir: ${motivoSaida(agente!)}. Não há conversa para reabrir.`);
   ver(codigo);
   // quem chama se responde no terminal
   if (agente && vista.conversando() && orquestradorAtual(agente) && comPergunta(missaoDe(codigo)!, agente).precisa)
