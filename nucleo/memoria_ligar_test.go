@@ -3,6 +3,7 @@ package main
 // A memória ligada aos agentes, com o ai-memory de mentira do memoria_test.go.
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -93,21 +94,24 @@ func TestMemoriaLigadaNosAgentes(t *testing.T) {
 		papel, dir string
 		cmd        Comando
 		skills     string
+		ponte      string
+		env        []string
 	}{
-		{"orquestrador", r.Dir, Comando(r.Comando), "ai-memory-durable-pages ai-memory-retrieval"},
-		{"ajudante", dirAj, do, "ai-memory-retrieval"},
+		{"orquestrador", r.Dir, Comando(r.Comando), "ai-memory-durable-pages ai-memory-handoff ai-memory-learning-maintenance ai-memory-messaging ai-memory-retrieval",
+			"", []string{"AI_MEMORY_LINEAGE=M1"}},
+		{"ajudante", dirAj, do, "ai-memory-retrieval", " --profile core", nil},
 	} {
 		mcp, plugin := filepath.Join(x.dir, "memoria-mcp.json"), filepath.Join(m.dados, "plugins", m.versao.Versao, x.papel)
 		// a memória vem na frente; dali em diante é o comando de sempre
 		if !slices.Equal(x.cmd.Args[:5], []string{"--mcp-config", mcp, "--plugin-dir", plugin, "--session-id"}) {
 			t.Fatalf("%s: %q", x.papel, x.cmd.Args)
 		}
-		if n := len(x.cmd.Env); n != 5 || x.cmd.Env[4] != "AI_MEMORY_HOME="+filepath.Join(m.dados, "projetos", projeto) {
+		if !slices.Equal(x.cmd.Env[4:], append([]string{"AI_MEMORY_HOME=" + filepath.Join(m.dados, "projetos", projeto)}, x.env...)) {
 			t.Fatalf("%s: %q", x.papel, x.cmd.Env)
 		}
 		var cfg struct{ McpServers map[string]servidorMCP }
 		if err := lerJSON(mcp, &cfg); err != nil || cfg.McpServers["ai-memory"].Command != m.exe || strings.Join(cfg.McpServers["ai-memory"].Args, " ") !=
-			"--data-dir "+m.dados+" mcp-bridge --no-session-id --profile core --server-url "+url {
+			"--data-dir "+m.dados+" mcp-bridge --no-session-id --server-url "+url+x.ponte {
 			t.Fatal(x.papel, err, cfg)
 		}
 		es, err := os.ReadDir(filepath.Join(plugin, "skills"))
@@ -127,22 +131,35 @@ func TestMemoriaLigadaNosAgentes(t *testing.T) {
 			slices.Contains(s.Permissions.Deny, escreve) != (x.papel == "ajudante") || slices.Contains(s.Permissions.Deny, "ListAgents") != (x.papel == "ajudante") {
 			t.Fatalf("%s: %+v", x.papel, s.Permissions)
 		}
-		for ev, evento := range map[string]string{"SessionStart": "session-start", "UserPromptSubmit": "user-prompt-submit", "Stop": "stop"} {
-			gs := s.Hooks[ev]
-			if x.papel == "ajudante" {
-				if len(gs) != 1 {
-					t.Fatalf("o ajudante ganhou hook em %s: %+v", ev, gs)
+		for _, f := range []string{"handoff_accept", "message_pop"} { // o recado se gasta: o ajudante não pode pegá-lo
+			if slices.Contains(s.Permissions.Deny, memoriaMCP+f) != (x.papel == "ajudante") || slices.Contains(s.Permissions.Allow, memoriaMCP+f) != (x.papel == "orquestrador") {
+				t.Fatalf("%s: %s: %+v", x.papel, f, s.Permissions)
+			}
+		}
+		// os hooks da memória: só no orquestrador, e nenhum de ferramenta
+		tem = nil
+		for ev, gs := range s.Hooks {
+			for _, g := range gs {
+				for _, h := range g.Hooks {
+					if h["command"] != m.exe {
+						continue
+					}
+					args := strings.Fields(strings.TrimPrefix(fmt.Sprint(h["args"]), "[--data-dir "+m.dados+" hook --event "))
+					tem = append(tem, fmt.Sprint(ev, "=", args[0], " async=", h["async"] == true))
+					if strings.Join(args[1:], " ") != "--agent claude-code --server-url "+url+"]" {
+						t.Fatalf("%s: %+v", ev, h)
+					}
 				}
-				continue
 			}
-			if len(gs) != 2 {
-				t.Fatalf("%s: %+v", ev, gs)
-			}
-			h := gs[1].Hooks[0]
-			if h["command"] != m.exe || (h["async"] == true) == (ev == "SessionStart") ||
-				fmt.Sprint(h["args"]) != "[--data-dir "+m.dados+" hook --event "+evento+" --agent claude-code --server-url "+url+"]" {
-				t.Fatalf("%s: %+v", ev, h)
-			}
+		}
+		slices.Sort(tem)
+		var quer []string
+		if x.papel == "orquestrador" {
+			quer = []string{"Interrupt=stop async=true", "PreCompact=pre-compact async=true", "SessionStart=session-start async=false", "Stop=stop async=true",
+				"StopFailure=stop async=true", "SubagentStart=subagent-start async=true", "SubagentStop=subagent-stop async=true", "UserPromptSubmit=user-prompt-submit async=false"}
+		}
+		if !slices.Equal(tem, quer) {
+			t.Fatalf("%s: %q", x.papel, tem)
 		}
 		for _, arq := range []string{"settings.json", "memoria-mcp.json"} {
 			if strings.Contains(conteudo(t, filepath.Join(x.dir, arq)), tokenFalso) {
@@ -253,13 +270,31 @@ func TestMemoriaForaDoComando(t *testing.T) {
 	}
 }
 
+// Quem já tinha a pasta das skills de um compasso anterior, com menos skills, ganha as que faltam.
+func TestMemoriaCompletaAsSkills(t *testing.T) {
+	c := novaCenaMemoria(t)
+	dir, err := c.m.plugin(context.Background(), "orquestrador")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nova := filepath.Join(dir, "skills", "ai-memory-handoff")
+	if err := os.RemoveAll(nova); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.m.plugin(context.Background(), "orquestrador"); err != nil {
+		t.Fatal(err)
+	}
+	conteudo(t, filepath.Join(nova, "SKILL.md"))
+}
+
 func TestMemoriaTextos(t *testing.T) {
-	for modo, quer := range map[string][3]bool{ // cita a memória, cita o projeto, manda para o plano
-		"nossa": {true, true, false}, "do_dono": {true, false, false}, "desligada": {false, false, true}, "parada": {false, false, true},
+	for modo, quer := range map[string][5]bool{ // cita a memória, cita o projeto, manda para o plano, ensina o recado, proíbe mexer nele
+		"nossa": {true, true, false, true, false}, "do_dono": {true, false, false, false, true}, "desligada": {2: true}, "parada": {2: true},
 	} {
 		p := textoOrq(`C:\x\nucleo.exe`, false, modo, "loja-dev")
-		tem := [3]bool{strings.Contains(p, "ai-memory") && strings.Contains(p, "`memory_query`") && strings.Contains(p, "Nunca grave senha"),
-			strings.Contains(p, `project="loja-dev"`), strings.Contains(p, "escreva no plano da frente e diga ao dono")}
+		tem := [5]bool{strings.Contains(p, "ai-memory") && strings.Contains(p, "`memory_query`") && strings.Contains(p, "Nunca grave senha"),
+			strings.Contains(p, `project="loja-dev"`), strings.Contains(p, "escreva no plano da frente e diga ao dono"),
+			strings.Contains(p, "`memory_handoff_accept`"), strings.Contains(p, "Não aceite nem cancele o handoff")}
 		if tem != quer || strings.Contains(p, "{{") || strings.Contains(p, "\n\n\n") || strings.Contains(p, "memory") != quer[0] {
 			t.Errorf("%s: %v\n%s", modo, tem, p)
 		}
