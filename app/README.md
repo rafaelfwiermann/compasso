@@ -187,7 +187,8 @@ Aplicado pelo `patch-package` no `postinstall`. São quatro trechos independente
    terminado; o Windows pode ter dado o número a outro programa. Agora só mata se ainda não terminou.
 4. **Saída só depois do fim**: o node-pty avisava a saída quando o pipe fechava, às vezes antes de o processo terminar. O
    app encerrava nesse intervalo, o aviso do código nativo chegava com o Node já sendo desmontado e o Electron abortava
-   (`0xC0000409`). Agora o `onExit` espera o processo terminar.
+   (`0xC0000409`). Agora o `onExit` espera o processo terminar. No winpty (Windows abaixo da
+   build 18309) o fim do processo não é avisado à parte, e o `onExit` sai quando o pipe fecha, como no node-pty original.
 
 Quando sair a 1.2.0 estável: tire o `node-pty-nativo`, atualize o `node-pty`, trate o `pid` atrasado, confira se cada
 trecho ainda é preciso e regenere com `npx patch-package node-pty`.
