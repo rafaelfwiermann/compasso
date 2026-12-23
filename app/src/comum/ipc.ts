@@ -127,6 +127,14 @@ export interface Config {
   abrir_missao_em?: 'terminais' | 'conversa' | 'ultima';
   /** Quem parou pelo limite de uso continua sozinho quando ele volta; vale na próxima abertura. Opcional como os de cima. */
   limite_continuar?: boolean;
+  /** Com o computador apertado, o ajudante novo espera numa fila. Opcional como os de cima, e os três seguintes. */
+  fila_ligada?: boolean;
+  /** Quanto da memória deve sobrar livre, em %, de 5 a 50. */
+  fila_memoria_pct?: number;
+  /** Uso do processador a partir do qual se espera, em %, de 50 a 100; 100: não olhar o processador. */
+  fila_processador_pct?: number;
+  /** Espera, em segundos, a partir da qual o orquestrador é avisado; de 60 a 86400. */
+  fila_aviso_s?: number;
 }
 
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado';
@@ -276,17 +284,26 @@ function objetivo(v: unknown): string {
   return v;
 }
 
+const entre = (min: number, max: number) => (v: unknown) =>
+  Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 // um validador por campo: configuração nova entra aqui
 const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   bypass_orquestrador: v => typeof v === 'boolean',
   pergunta_prazo_ligado: v => typeof v === 'boolean',
-  pergunta_prazo_s: v => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 86400,
+  pergunta_prazo_s: entre(10, 86400),
   abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
   limite_continuar: v => typeof v === 'boolean',
+  fila_ligada: v => typeof v === 'boolean',
+  fila_memoria_pct: entre(5, 50),
+  fila_processador_pct: entre(50, 100),
+  fila_aviso_s: entre(60, 86400),
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {
   pergunta_prazo_s: 'o prazo da pergunta vai de 10 segundos a 24 horas, em segundos inteiros',
+  fila_memoria_pct: 'a memória que deve sobrar livre vai de 5% a 50%, em número inteiro',
+  fila_processador_pct: 'o uso do processador vai de 50% a 100% (de 0% a 50% livre), em número inteiro',
+  fila_aviso_s: 'o aviso de espera vai de 1 minuto a 24 horas, em segundos inteiros',
 };
 function mudancas(v: unknown): Partial<Config> {
   if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error('configuracao invalida (esperado um objeto)');

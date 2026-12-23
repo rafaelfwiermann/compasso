@@ -87,16 +87,16 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
   }
 });
 
-const [c, p, limite] = runInThisContext(
-  `(function (window) {${['config-prazo.js', 'config-limite.js', 'config.js'].map(ler).join('\n')}
-return [Configuracoes, PrazoPergunta, ConfigLimite]; })`,
-)({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite];
+const [c, p, limite, ajudantes] = runInThisContext(
+  `(function (window) {${['config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config.js'].map(ler).join('\n')}
+return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes]; })`,
+)({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite, typeof ConfigAjudantes];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
 
 test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem maiúscula', () => {
   assert.deepEqual(
     achados(''),
-    ['ias', 'orquestrador', 'limite', 'terminal', 'aparencia'].map(id => [id, '']),
+    ['ias', 'orquestrador', 'ajudantes', 'limite', 'terminal', 'aparencia'].map(id => [id, '']),
   );
   assert.deepEqual(achados(' APARENCIA '), [['aparencia', '']]);
   assert.deepEqual(achados('bypass'), [['orquestrador', 'Trabalhar sem pedir permissão']]);
@@ -107,6 +107,13 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   assert.deepEqual(achados('fonte'), [['terminal', 'Tamanho da letra']]);
   assert.deepEqual(achados('limite'), [['limite', '']]);
   assert.deepEqual(achados('semana'), [['limite', 'Continuar quando o limite voltar']]);
+  assert.deepEqual(achados('fila'), [['ajudantes', '']]);
+  assert.deepEqual(achados('memória'), [['ajudantes', 'Deixar livre na memória']]);
+  assert.deepEqual(achados('RAM'), [['ajudantes', 'Deixar livre na memória']]);
+  assert.deepEqual(achados('processador'), [['ajudantes', 'Deixar livre no processador']]);
+  assert.deepEqual(achados('cpu'), [['ajudantes', 'Deixar livre no processador']]);
+  for (const palavra of ['lento', 'travando'])
+    assert.deepEqual(achados(palavra), [['ajudantes', 'Fila de ajudantes']], palavra);
   assert.deepEqual(achados('cofre'), []);
 });
 
@@ -147,4 +154,62 @@ test('continuar quando o limite voltar: ligado, desligado e servidor antigo', ()
   assert.deepEqual([com(false).disponivel, com(false).ligado], [true, false]);
   assert.match(com(false).frase, /espera você ou o orquestrador mandar continuar/);
   for (const config of [null, { bypass_orquestrador: true }]) assert.equal(limite.estado(config).disponivel, false);
+});
+
+const fila = {
+  bypass_orquestrador: true,
+  fila_ligada: true,
+  fila_memoria_pct: 10,
+  fila_processador_pct: 60,
+  fila_aviso_s: 900,
+};
+const MEMORIA = 'Deixar livre na memória';
+const PROCESSADOR = 'Deixar livre no processador';
+const AVISO = 'Avisar se esperar mais de';
+
+test('o processador livre é gravado ao contrário, e 0% livre é não olhar', () => {
+  for (const [livre, uso] of [
+    [0, 100],
+    [40, 60],
+    [50, 50],
+  ]) {
+    assert.deepEqual(ajudantes.digitado(PROCESSADOR, String(livre)), { fila_processador_pct: uso });
+    assert.equal(ajudantes.estado({ ...fila, fila_processador_pct: uso }).valores[1], String(livre));
+  }
+  assert.match(ajudantes.estado({ ...fila, fila_processador_pct: 100 }).semProcessador, /só a memória/);
+  assert.equal(ajudantes.estado(fila).semProcessador, '');
+});
+
+test('a espera é digitada em minutos e gravada em segundos', () => {
+  assert.deepEqual(ajudantes.digitado(AVISO, '1'), { fila_aviso_s: 60 });
+  assert.deepEqual(ajudantes.digitado(AVISO, ' 1440 '), { fila_aviso_s: 86400 });
+  assert.equal(ajudantes.estado(fila).valores[2], '15');
+  assert.equal(ajudantes.estado({ ...fila, fila_aviso_s: 90 }).valores[2], '1.5'); // gravado por fora
+  assert.equal(ajudantes.estado({ ...fila, fila_aviso_s: 100 }).valores[2], '1.67');
+});
+
+test('ajuste da fila fora dos limites ou que não é inteiro não vai ao servidor', () => {
+  assert.deepEqual(ajudantes.digitado(MEMORIA, '5'), { fila_memoria_pct: 5 });
+  assert.deepEqual(ajudantes.digitado(MEMORIA, '50'), { fila_memoria_pct: 50 });
+  for (const [campo, ruins] of [
+    [MEMORIA, ['4', '51', '10.5', '', 'abc']],
+    [PROCESSADOR, ['-1', '51', '1e1', ' ']],
+    [AVISO, ['0', '1441', '1,5']],
+  ] as const)
+    for (const ruim of ruins) assert.equal(ajudantes.digitado(campo, ruim), null, `${campo}: ${ruim}`);
+});
+
+test('fila ligada, desligada e servidor antigo', () => {
+  assert.match(ajudantes.estado(fila).frase, /^Ligada: .* espera na fila/);
+  const desligada = ajudantes.estado({ ...fila, fila_ligada: false });
+  assert.deepEqual([desligada.disponivel, desligada.ligado, desligada.valores], [true, false, ['10', '40', '15']]);
+  assert.match(desligada.frase, /^Desligada: todo ajudante abre na hora/);
+  for (const config of [null, { bypass_orquestrador: true }])
+    assert.deepEqual(ajudantes.estado(config), {
+      disponivel: false,
+      ligado: false,
+      valores: ['', '', ''],
+      semProcessador: '',
+      frase: '',
+    });
 });

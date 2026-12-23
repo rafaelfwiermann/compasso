@@ -20,6 +20,13 @@ test('aceita mensagens bem formadas', () => {
   for (const v of ['terminais', 'conversa', 'ultima'])
     assert.deepEqual(validar('config-mudar', [{ abrir_missao_em: v }]), [{ abrir_missao_em: v }]);
   assert.deepEqual(validar('config-mudar', [{ limite_continuar: false }]), [{ limite_continuar: false }]);
+  for (const [memoria, processador, aviso] of [
+    [5, 50, 60],
+    [50, 100, 86400],
+  ]) {
+    const m = { fila_ligada: true, fila_memoria_pct: memoria, fila_processador_pct: processador, fila_aviso_s: aviso };
+    assert.deepEqual(validar('config-mudar', [m]), [m]);
+  }
   assert.deepEqual(validar('janela-cores', ['#000000', '#A3a3a3']), ['#000000', '#A3a3a3']);
 });
 
@@ -62,6 +69,16 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
       [{ pergunta_prazo_s: v }],
       /de 10 segundos a 24 horas/,
     ]),
+    ['config-mudar', [{ fila_ligada: 'sim' }], /configuracao invalida: fila_ligada/],
+    ...(
+      [
+        ['fila_memoria_pct', [4, 51, 10.5, '10'], /vai de 5% a 50%/],
+        ['fila_processador_pct', [49, 101, null], /vai de 50% a 100%/],
+        ['fila_aviso_s', [59, 86401, 60.5], /de 1 minuto a 24 horas/],
+      ] as const
+    ).flatMap(([nome, ruins, erro]) =>
+      ruins.map((v): [Parameters<typeof validar>[0], unknown[], RegExp] => ['config-mudar', [{ [nome]: v }], erro]),
+    ),
     ['janela-cores', ['#000000'], /esperava 2 argumentos/],
     ['janela-cores', ['#000', '#000000'], /cor invalida/],
     ['janela-cores', ['#000000', 'red'], /cor invalida/],

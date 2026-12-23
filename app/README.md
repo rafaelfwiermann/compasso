@@ -120,6 +120,10 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
 - **Continuar quando o limite voltar** (orquestrador e ajudantes): ligado por padrão. Quem parou pelo limite de 5 horas da
   conta continua sozinho. Vale na próxima abertura de cada agente. Com servidor antigo, a opção não aparece.
 
+- **Fila de ajudantes** (página "Ajudantes"): desligada por padrão. Ligada, o ajudante novo espera com o computador apertado.
+  Ajusta quanto deixar livre na memória (10%) e no processador (40%; 0% não olha) e o aviso de quem espera (15 min). Vale em
+  até 5 segundos. Com servidor antigo, a opção não aparece.
+
 Paleta e letra ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
 
 ## Atualizar ao vivo
@@ -172,6 +176,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado, o menu da missão e a memória de como cada uma ficou |
 | `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
+| `…/config-ajudantes.ts`    | a página "Ajudantes": a fila e os ajustes dela                                               |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
 | `…/config-prazo.ts`        | o prazo da pergunta: o que se digita e o que a tela mostra                                   |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
