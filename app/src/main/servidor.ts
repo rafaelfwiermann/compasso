@@ -132,6 +132,7 @@ const DA_ETAPA: readonly string[] = [
   'cancelada',
 ] satisfies EtapaTela['situacao'][];
 
+const MAX_PERGUNTA = 4000; // a pergunta vai inteira à tela (issue #55): o mesmo maxPergunta do servidor
 // por ponto de código: não parte um emoji ao meio
 const cortar = (s: string, max: number) => {
   const r = Array.from(s);
@@ -181,7 +182,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
         return {
           situacao: s,
           precisa: !!x.esperando || travado,
-          pergunta: cortar((x.esperando ? x.pergunta : travado ? e?.resumo : '') ?? '', 500),
+          pergunta: cortar((x.esperando ? x.pergunta : travado ? e?.resumo : '') ?? '', MAX_PERGUNTA),
           desde: desde ?? '',
           resumo: cortar(e?.resumo ?? '', 2000),
           prova: e?.prova ?? null,
@@ -225,7 +226,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
         })),
         perguntas: (m.perguntas ?? []).map(p => ({
           codigo: p.codigo,
-          texto: cortar(p.texto, 500),
+          texto: cortar(p.texto, MAX_PERGUNTA),
           vence: p.vence_em ?? '',
           por: p.por,
         })),

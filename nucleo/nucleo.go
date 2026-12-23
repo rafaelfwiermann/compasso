@@ -897,7 +897,7 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 		for _, x := range as {
 			if p := n.pendente(c.e, x); p.desde != "" {
 				esperando++
-				fmt.Fprintf(&det, "esperando o dono: %s%s há %s, na tela dele: %s\n", x.Codigo(), tasks[x.TaskID], idade(p.desde), p.pergunta)
+				fmt.Fprintf(&det, "esperando o dono: %s%s há %s, na tela dele: %s\n", x.Codigo(), tasks[x.TaskID], idade(p.desde), umaLinha(p.pergunta, 200))
 			}
 			if motivo, desde := n.paradoAgora(c.e, x); motivo != "" && porID[x.TaskID].Estado == "delegada" {
 				parados++
