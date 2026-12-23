@@ -22,6 +22,11 @@ const Fechar = {
     const fechando = new Map<string, ReturnType<typeof setTimeout>>();
     const confirmacao = document.getElementById('fechar-ajudante') as HTMLDialogElement;
     let aConfirmar = '';
+    let daFila = ''; // código de quem a confirmação tira da fila; '': é um fechar comum
+    const agente = (id: string) =>
+      estado()
+        ?.missoes.flatMap(m => m.agentes)
+        .find(x => x.id === id);
     function soltarFechamento(id: string) {
       clearTimeout(fechando.get(id));
       fechando.delete(id);
@@ -38,10 +43,12 @@ const Fechar = {
       );
       ponte.fechar(id);
     }
-    function confirmarFechar(id: string, nome: string, depois: string) {
+    function confirmarFechar(id: string, titulo: string, texto: string, botao = 'Fechar') {
       aConfirmar = id;
-      confirmacao.querySelector('h2')!.textContent = `Fechar ${nome}?`;
-      document.getElementById('fechar-texto')!.textContent = `Ele para onde está. ${depois}`;
+      daFila = '';
+      confirmacao.querySelector('h2')!.textContent = titulo;
+      document.getElementById('fechar-texto')!.textContent = texto;
+      confirmacao.querySelector('[value="fechar"]')!.textContent = botao;
       confirmacao.returnValue = ''; // Esc mantém o da vez anterior
       confirmacao.showModal();
     }
@@ -50,29 +57,44 @@ const Fechar = {
     function pedir(id: string) {
       if (ehAvulso(id)) {
         const v = avulsoDe(id);
-        if (v?.vivo) return confirmarFechar(id, v.titulo, 'Um terminal avulso não dá para reabrir.');
+        if (v?.vivo)
+          return confirmarFechar(
+            id,
+            `Fechar ${v.titulo}?`,
+            'Ele para onde está. Um terminal avulso não dá para reabrir.',
+          );
         return v && fecharAvulso(id);
       }
-      const a = estado()
-        ?.missoes.flatMap(m => m.agentes)
-        .find(x => x.id === id);
+      const a = agente(id);
       if (!a || fechando.has(id)) return;
       if (fechaSemPerguntar(a, vivo(id))) return mandarFechar(id);
-      confirmarFechar(id, a.codigo, 'A conversa pode ser reaberta pela lateral.');
+      if (visual(a) !== 'fila')
+        return confirmarFechar(
+          id,
+          `Fechar ${a.codigo}?`,
+          'Ele para onde está. A conversa pode ser reaberta pela lateral.',
+        );
+      confirmarFechar(id, `Tirar ${a.codigo} da fila?`, 'Ele ainda não começou.', 'Tirar da fila');
+      daFila = a.codigo;
     }
     confirmacao.onclose = () => {
       if (confirmacao.returnValue !== 'fechar') return;
-      if (ehAvulso(aConfirmar)) fecharAvulso(aConfirmar);
-      else if (abas.has(aConfirmar)) mandarFechar(aConfirmar);
+      if (ehAvulso(aConfirmar)) return void fecharAvulso(aConfirmar);
+      if (!daFila) return void (abas.has(aConfirmar) && mandarFechar(aConfirmar));
+      const a = agente(aConfirmar);
+      // abriu enquanto a pergunta estava na tela: "ainda não começou" já não vale
+      if (a && visual(a) === 'fila') mandarFechar(aConfirmar);
+      else avisar(`${daFila} já saiu da fila: nada foi feito.`);
     };
 
     // Ajudante fechado por c-close: painel e terminal somem de vez. Repetir, ou chegar antes da aba, não faz nada.
     function remover(id: string) {
+      // antes de olhar o terminal: quem saiu da fila sem abrir não tem um
+      soltarFechamento(id);
+      if (confirmacao.open && aConfirmar === id) confirmacao.close();
       const aba = abas.get(id);
       if (!aba) return;
       abas.delete(id);
-      soltarFechamento(id);
-      if (confirmacao.open && aConfirmar === id) confirmacao.close();
       largar(aba);
       ponte.soltar(id);
       aba.tamanho.disconnect();

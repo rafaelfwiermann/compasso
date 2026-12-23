@@ -42,6 +42,7 @@ const Configuracoes = {
         ['Abrir a missão em', 'conversa terminais vista tela'],
       ],
     },
+    ConfigAjudantes.categoria,
     ConfigLimite.categoria,
     {
       id: 'terminal',
@@ -132,6 +133,7 @@ const Configuracoes = {
     let real: ConfigServidor | null = null; // o último valor que o servidor disse; null: não disse
     let pedido = false; // mudança ainda sem resposta
 
+    const ajudantes = ConfigAjudantes.criar(gravar, INDISPONIVEL);
     const limite = ConfigLimite.criar(gravar, INDISPONIVEL);
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
@@ -153,6 +155,7 @@ const Configuracoes = {
       // servidor antigo: o bypass funciona, o aviso fica só no cartão das perguntas
       depois.textContent = p.frase || (real ? INDISPONIVEL : '');
       semConfig.textContent = aviso || (real ? '' : INDISPONIVEL);
+      ajudantes.pintar(real, aviso);
       limite.pintar(real, aviso);
     }
     let semResposta: ReturnType<typeof setTimeout>;
@@ -338,6 +341,7 @@ const Configuracoes = {
         cartaoAbrir,
         // o prazo da pergunta (linhaPrazo e minutos) fica fora da página: o servidor ainda não usa esse valor
       ],
+      ajudantes: () => ajudantes.pagina,
       limite: () => limite.pagina,
       terminal: () => [
         cartao(

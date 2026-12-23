@@ -329,6 +329,7 @@ button:disabled {
 }
 
 .sit-abrindo,
+.sit-fila,
 .sit-encerrado {
   color: var(--texto-suave);
 }

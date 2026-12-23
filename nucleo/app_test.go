@@ -92,35 +92,49 @@ func TestComandoAppInstalado(t *testing.T) {
 	}
 }
 
-// Sem projeto e com o último apagado: o dono é avisado, sem erro, e nada é gravado.
+// Sem projeto e com o último apagado: abre na tela de boas-vindas, sem --pasta, e nada é gravado.
 func TestAppSemProjeto(t *testing.T) {
 	perfilFalso(t)
-	_, exe := pacoteFalso(t)
-	var textos []string
-	antes := caixa
-	t.Cleanup(func() { caixa = antes })
-	caixa = func(texto string, icone uintptr) {
-		if icone != iconeAviso {
-			t.Error("não é erro:", icone)
-		}
-		textos = append(textos, texto)
-	}
-	if c, err := prepararApp(exe, 17977, pedidoApp{}); c != nil || err != nil {
+	dir, exe := pacoteFalso(t)
+	porta := portaLivre(t)
+	base := []string{filepath.Join(dir, "Compasso.exe"), "--nucleo", exe, "--porta", strconv.Itoa(porta)}
+	if c, err := prepararApp(exe, porta, pedidoApp{}); err != nil || !slices.Equal(c.Args, base) {
 		t.Fatal(c, err)
 	}
 	if _, err := os.Stat(arqUltimo()); err == nil {
 		t.Error("gravou um último projeto que não existe")
 	}
-	sumido := filepath.Join(t.TempDir(), "apagada")
-	if err := gravarJSON(arqUltimo(), config{Ultimo: sumido}); err != nil {
+	sumida := filepath.Join(t.TempDir(), "João", "a apagada")
+	if err := gravarJSON(arqUltimo(), config{Ultimo: sumida}); err != nil {
 		t.Fatal(err)
 	}
-	if c, err := prepararApp(exe, 17977, pedidoApp{}); c != nil || err != nil {
+	if c, err := prepararApp(exe, porta, pedidoApp{}); err != nil || !slices.Equal(c.Args, append(base, "--sumida", sumida)) {
 		t.Fatal(c, err)
 	}
-	if len(textos) != 2 || !strings.Contains(textos[0], "ainda não abriu nenhum projeto") ||
-		!strings.Contains(textos[1], "não existe mais:\n"+sumido) || !strings.Contains(textos[1], `"`+exe+`" app -projeto`) {
-		t.Fatalf("avisos: %q", textos)
+	ocupada, _ := outroPrograma(t)
+	if _, err := prepararApp(exe, ocupada, pedidoApp{}); err == nil || !strings.Contains(err.Error(), "ocupada por outro programa") {
+		t.Fatal("porta ocupada:", err)
+	}
+}
+
+// A pasta que não aceita gravar dá erro e não vira o último projeto; escolhida outra, com acento e espaço, vira.
+func TestPrepararProjeto(t *testing.T) {
+	_, projeto, _ := perfilFalso(t)
+	porta := portaLivre(t)
+	if err := prepararProjeto(`C:\n.exe`, porta, filepath.Join(projeto, "não há")); err == nil || !strings.Contains(err.Error(), "não existe") {
+		t.Fatal("pasta que não existe:", err)
+	}
+	ruim := filepath.Join(projeto, "ruim")
+	escreverArq(t, filepath.Join(ruim, ".mcp.json"), "{")
+	if err := prepararProjeto(`C:\n.exe`, porta, ruim); err == nil || !strings.Contains(err.Error(), "escolha outra") || ultimoProjeto() != "" {
+		t.Fatal("registro que falhou:", err, ultimoProjeto())
+	}
+	boa := filepath.Join(projeto, "Ação nova")
+	if err := os.MkdirAll(boa, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepararProjeto(`C:\n.exe`, porta, boa); err != nil || ultimoProjeto() != boa || !instalado(boa, porta) {
+		t.Fatal(err, ultimoProjeto())
 	}
 }
 

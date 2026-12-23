@@ -4,8 +4,9 @@ import { execFileSync } from 'child_process';
 import * as http from 'http';
 import * as path from 'path';
 import type { Config, EstadoTela } from '../comum/ipc';
+import { exigirClaude } from './claude';
 import { Arvore, estadoTela, idPainel } from './estado';
-import { acharClaude, envLimpo, Ptys } from './ptys';
+import { envLimpo, Ptys } from './ptys';
 
 /** O que abrir: env são só os acréscimos ("NOME=valor"). */
 export interface Comando {
@@ -57,11 +58,11 @@ class ErroHttp extends Error {
   }
 }
 
-// claude pelo nome vira o claude.exe nativo (o pty não resolve extensão, e o "claude" sem ela no npm é um script de sh).
+// claude pelo nome vira o que o claude.ts achar (o pty não resolve extensão, e o "claude" sem ela no npm é um script de sh).
 export function acharExe(exe: string): string {
   if (path.isAbsolute(exe)) return exe;
-  if (/^claude(\.exe|\.cmd)?$/i.test(exe)) return acharClaude();
-  // shortcut: outra CLI só se houver um .exe no PATH; um .cmd pediria cmd.exe e citação própria
+  if (/^claude(\.exe|\.cmd)?$/i.test(exe)) return exigirClaude();
+  // shortcut: outra CLI só se houver um .exe no PATH; abrir o .cmd dela pede testar os argumentos dela
   const achado = execFileSync('where.exe', [exe], { encoding: 'utf8' })
     .split(/\r?\n/)
     .map(l => l.trim())
@@ -130,6 +131,11 @@ export class Servidor {
   /** O painel some quando a árvore o marcar fechado. */
   fechar(id: string): Promise<void> {
     return this.sobreAjudante('/api/ajudante/fechar', id);
+  }
+
+  /** Quem está na fila abre já, fora da ordem. */
+  abrirAgora(id: string): Promise<void> {
+    return this.sobreAjudante('/api/ajudante/abrir-agora', id);
   }
 
   private sobreAjudante(rota: string, id: string): Promise<void> {
