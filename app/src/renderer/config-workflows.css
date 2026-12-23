@@ -1,0 +1,258 @@
+/* A página "Workflows" das Configurações (config-workflows.ts) e o desenho dos passos (workflow-passos.ts). */
+.wf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-16);
+  overflow-wrap: anywhere; /* o texto pode ser de fora, e sem espaço nenhum */
+}
+
+.wf > .p-cartao + .p-cartao,
+.wf > .p-cabecalho,
+.wf > .config-caminho {
+  margin: 0;
+}
+
+/* texto que pode vir de fora: quebra em qualquer lugar e mantém as linhas dele */
+.wf-texto {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* ---------- a lista */
+.wf :is(ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.p-caixa > .wf-lista {
+  margin-block: 0;
+}
+
+.wf-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8) var(--esp-24);
+  padding-block: var(--esp-12);
+}
+
+.wf-linha + .wf-linha {
+  border-top: 1px solid;
+  border-image: var(--vinco) 1;
+  background: var(--vinco-luz);
+}
+
+.wf-linha > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.wf h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-8);
+  font-size: var(--letra-14);
+  font-weight: var(--peso-forte);
+}
+
+.wf h3 > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wf-vazia h2 {
+  font-size: var(--letra-16);
+  font-weight: var(--peso-forte);
+}
+
+.wf-vazia .p-ajuda {
+  margin-top: calc(-1 * var(--esp-8)); /* a frase é do título, não outro bloco */
+}
+
+.wf-recado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8) var(--esp-12);
+}
+
+/* ---------- o que o dono decide aqui */
+.wf-decidir {
+  display: grid;
+  gap: var(--esp-8);
+  padding: var(--esp-12) var(--esp-16);
+  border: 1px solid var(--aviso-borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--aviso-fundo);
+}
+
+.wf-decidir > b {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  font-weight: var(--peso-forte);
+}
+
+.wf-decidir > b > .icone {
+  color: var(--aviso);
+}
+
+.wf-decidir > p {
+  color: var(--aviso-texto);
+}
+
+.wf-barra {
+  position: sticky;
+  bottom: var(--esp-12);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8) var(--esp-16);
+  padding: var(--esp-10) var(--esp-16);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie-alta);
+  box-shadow: var(--sombra);
+  font-size: var(--letra-13);
+}
+
+.wf-barra > p {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.wf-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-8);
+}
+
+.wf-arquivo {
+  max-height: 60vh;
+  margin: 0;
+  padding: var(--esp-10) var(--esp-12);
+  overflow: auto;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio);
+  background: var(--fundo);
+  box-shadow: var(--sulco);
+  color: var(--texto);
+  font: var(--letra-13) / 1.5 var(--fonte-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* ---------- os passos: uma placa por passo, e a pausa como uma linha entre elas */
+.wf-passos,
+.wf-juntos > ol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-8);
+}
+
+.wf-juntos > ol {
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+}
+
+.wf-marca {
+  margin-bottom: var(--esp-4);
+  color: var(--texto-suave);
+  font-size: var(--letra-13);
+}
+
+.wf-juntos {
+  padding-left: var(--esp-12);
+  border-left: 1px solid var(--borda-ativo);
+}
+
+.wf-passo,
+.wf-ponta {
+  padding: var(--esp-12) var(--esp-16);
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--placa);
+  box-shadow: var(--brilho);
+}
+
+.wf-ponta {
+  background: none;
+  box-shadow: none;
+}
+
+.wf-ponta > :not(h3) {
+  margin-top: var(--esp-4);
+}
+
+.wf-passo {
+  display: flex;
+  gap: var(--esp-12);
+}
+
+.wf-passo > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.wf-numero {
+  flex: none;
+  min-width: var(--esp-20);
+  color: var(--texto-suave);
+  font-weight: var(--peso-forte);
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-passo .wf-texto {
+  margin-top: var(--esp-4);
+}
+
+.wf dl {
+  display: grid;
+  gap: var(--esp-4);
+  margin: var(--esp-8) 0 0;
+  font-size: var(--letra-13);
+}
+
+.wf dl > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: var(--esp-8);
+}
+
+.wf dt {
+  color: var(--texto-suave);
+}
+
+.wf dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.wf-pausa {
+  display: flex;
+  gap: var(--esp-12);
+  padding: var(--esp-10) var(--esp-16);
+  border: 1px solid var(--borda-ativo);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie-alta);
+}
+
+.wf-pausa b {
+  font-weight: var(--peso-forte);
+}
+
+.p-caixa > .wf-mudancas {
+  margin-block: var(--esp-12);
+}
+
+.wf-mudancas > li + li {
+  margin-top: var(--esp-12);
+}
+
+.wf-mudancas b {
+  font-weight: var(--peso-forte);
+}

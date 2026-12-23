@@ -175,6 +175,9 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
 - **Pergunta e permissão** se respondem no terminal: "Responder no terminal", "Ver no terminal" e o "precisa de você" da barra
   levam ao orquestrador ampliado, e "Voltar à conversa" toma o lugar de "Conversa" na barra. Ajudante que chama aparece na aba
   Agentes.
+- **A pausa de um workflow, a proposta e o primeiro uso** têm botões onde a pergunta já aparece (lateral, painel Missão e Mapa):
+  "Pode seguir" e "Ainda não", com espaço para dizer o que falta; nos dois últimos, também "Ver os passos". Respondida em outro
+  lugar, a tela diz, e o que você escreveu continua na janela. Também dá para responder na conversa.
 - **Quando a caixa não envia**: com texto, menu ou pergunta aberta no terminal, ou quando não dá para saber. Tecla que não
   deixa texto lá, e texto digitado e apagado até o fim, não seguram. A mensagem recusada continua na caixa, e "Ver no
   terminal" leva até lá.
@@ -240,8 +243,8 @@ sem missão, para `<projeto>\.compasso\prints` (dev: `.compasso\dev\prints`). O 
 ## Configurações
 
 A engrenagem no fim da barra de cima abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
-menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória, Terminal e
-Aparência; os terminais seguem rodando atrás.
+menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Workflows, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória,
+Terminal e Aparência; os terminais seguem rodando atrás.
 
 - **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
 
@@ -290,6 +293,17 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
   - "Desfazer a última mudança" e o Histórico (até 20) também se desfazem. Com algo por salvar, ficam parados.
   - Conta, agente e outra CLI, escritos no arquivo, não aparecem e são mantidos. Com servidor antigo, a categoria não aparece.
 
+- **Workflows**: as propostas que esperam o seu ok, os Seus, os do projeto e os do compasso; os com erro ficam no fim, com a
+  frase e sem "Usar". Criar e editar ainda é pela conversa ou no arquivo. Com servidor antigo, a categoria não aparece.
+  - Aberto, mostra as perguntas, os passos em ordem (os que andam juntos, lado a lado), as pausas e o que você recebe no fim. O
+    texto fica em "Ver o arquivo".
+  - "Usar" pergunta o que você quer e manda ao orquestrador da missão à vista, pelo mesmo caminho da caixa da Conversa. Do
+    workflow vai só o nome: o resto pode ser texto de fora. Com ele fechado, abre a missão, e o pedido espera até 3 minutos
+    (também na recarga da tela). O que não for enviado fica na caixa da Conversa.
+  - A proposta mostra o que muda, e a pausa que sai vem primeiro. Se algo mudou depois da leitura, nada é gravado, e a tela lê
+    de novo.
+  - Seus e os do projeto têm Histórico e Apagar, que se desfaz logo em seguida.
+
 Paleta, letra, o orquestrador fixado, a ordem dos terminais, a largura da lateral e as missões fechadas ficam no `localStorage` da
 tela; o resto, no `config.json` do servidor.
 
@@ -337,6 +351,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar    |
 | `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar  |
 | `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico          |
+| `src/main/workflows.ts`    | os workflows: lê, apaga, desfaz e responde às propostas e às pausas no servidor              |
 | `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                    |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
@@ -356,6 +371,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |
+| `src/comum/workflows.ts`   | os workflows: tipos, conferência e limite do texto, que pode ser de fora                     |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
 | `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
@@ -394,6 +410,12 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                   |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                               |
 | `…/tabela-regras.ts`       | as contas dela: o que mudou, juntar com outra janela, onde está o erro, os exemplos          |
+| `…/config-workflows.*`     | a página "Workflows": a lista, um aberto, a proposta, o histórico e apagar                   |
+| `…/workflow-passos.ts`     | o desenho dos passos e do que muda, o mesmo para ver e para aprovar                          |
+| `…/workflow-regras.ts`     | as contas dela: os grupos, o que muda numa proposta e o texto do pedido                      |
+| `…/workflows-pedidos.ts`   | os pedidos ao lado principal, cada um com a resposta dele                                    |
+| `…/usar-workflow.ts`       | o "Usar": a janela e a entrega ao orquestrador, aberto ou fechado                            |
+| `…/pergunta-ok.*`          | "Pode seguir" e "Ainda não": a pausa, a proposta e o primeiro uso                            |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
 | `…/config-prazo.ts`        | o cartão "Perguntas" da página Orquestrador: o prazo                                         |
 | `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto) |

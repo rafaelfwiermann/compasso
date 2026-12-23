@@ -568,7 +568,8 @@ O `c-ask` grava a pergunta e volta na hora. A cada leitura da medida (5 s), o se
 ### 5.6 Workflows (`nucleo\workflow*.go`)
 
 Um workflow é a receita de um trabalho que se repete: perguntas, passos, o que prova cada um e onde parar para o ok do dono.
-O orquestrador já usa (`c-workflow`, `c-plan`); as rotas da tela existem, e a tela ainda não (issue #26).
+O orquestrador usa (`c-workflow`, `c-plan`), e o dono vê, manda usar e aprova na tela (`app\README.md`); criar e editar por
+formulário ainda não existe (issue #26).
 
 ```yaml
 formato: 2                     # o 1 é do motor antigo, e é recusado com essa explicação

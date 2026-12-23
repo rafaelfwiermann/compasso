@@ -44,6 +44,7 @@ const Configuracoes = {
         ...PrazoPergunta.ajustes,
       ],
     },
+    ConfigWorkflows.categoria,
     ConfigAjudantes.categoria,
     ConfigTabela.categoria,
     ConfigLimite.categoria,
@@ -85,7 +86,7 @@ const Configuracoes = {
   },
 
   /** aoMostrar: a aba passou à frente (true) ou os terminais voltaram; o coberto já está ou deixou de estar inerte. aoAparencia: a paleta ou a letra mudaram. */
-  criar(aoMostrar: (avista: boolean) => void, aoAparencia: () => void) {
+  criar(aoMostrar: (avista: boolean) => void, aoAparencia: () => void, dosWorkflows: AcoesWorkflows) {
     const { h, icone, botao, botaoIcone, cabecalho, cartao, chave, etiqueta, linha, seletor } = Pecas;
     const CHAVE = 'compasso.config'; // 'avista', 'aberta' (atrás dos terminais) ou '': volta depois da recarga
     const CHAVE_CATEGORIA = 'compasso.config.categoria'; // 'orquestrador' ou 'ias/codex'
@@ -137,6 +138,9 @@ const Configuracoes = {
     const imagem = ConfigImagem.criar(gravar);
     const perguntas = PrazoPergunta.criar(gravar);
     const tabela = ConfigTabela.criar(some => (some && naTabela() ? ir('') : redesenhar(lista, desenharMenu)));
+    const workflows = ConfigWorkflows.criar(dosWorkflows, some =>
+      some && atual() === ConfigWorkflows.categoria.id ? ir('') : redesenhar(lista, desenharMenu),
+    );
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
       bypass.disabled = !real;
@@ -327,6 +331,7 @@ const Configuracoes = {
       ias: () => [areaIas],
       orquestrador: () => [semConfig, cartao('Permissões', {}, linhaBypass), perguntas.opcao, cartaoAbrir],
       ajudantes: () => ajudantes.pagina,
+      workflows: () => workflows.pagina,
       tabela: () => tabela.pagina,
       limite: () => limite.pagina,
       memoria: () => memoria.pagina,
@@ -401,7 +406,7 @@ const Configuracoes = {
       h(
         'section',
         { class: 'config-pagina', 'aria-label': c.nome },
-        c.id !== 'ias' && cabecalho(c.nome, c.frase),
+        c.id !== 'ias' && c.id !== 'workflows' && cabecalho(c.nome, c.frase), // os dois têm páginas dentro
         ...paginas[c.id](),
       ),
     );
@@ -450,6 +455,7 @@ const Configuracoes = {
     function ir(para: string, ajuste = '') {
       if (naTabela() && para !== rota && tabela.segurar(() => ir(para, ajuste))) return;
       const teveFoco = conteudo.contains(document.activeElement);
+      if (para === ConfigWorkflows.categoria.id) workflows.inicio();
       rota = Configuracoes.buscar('').some(a => a.c.id === para.split('/')[0]) ? para : Configuracoes.categorias[0].id;
       window.sessionStorage.setItem(CHAVE_CATEGORIA, rota);
       areas.forEach((a, i) => (a.hidden = Configuracoes.categorias[i].id !== atual()));
@@ -484,6 +490,7 @@ const Configuracoes = {
     function ler() {
       ponte.lerConfig();
       tabela.ler();
+      workflows.ler();
       procurar();
     }
     // o controle marcado ou o primeiro da página; sem nenhum ligado, o item dela no menu
@@ -557,6 +564,12 @@ const Configuracoes = {
 
     return {
       abrir,
+      /** Os passos do workflow de que a pergunta fala, com o que falta decidir. */
+      verPergunta(missao: string, p: PerguntaTela) {
+        ConfigWorkflows.categoria.oculta = false; // só um servidor que os tem faz esta pergunta
+        abrir(ConfigWorkflows.categoria.id);
+        workflows.verPergunta(missao, p);
+      },
       /** F6: do menu para o conteúdo e de volta. */
       alternarFoco() {
         if (menu.contains(document.activeElement)) focar();
