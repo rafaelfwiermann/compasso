@@ -16,6 +16,7 @@ const URGENCIA = [
   'abrindo',
   'fila',
   'limite',
+  'parado',
   'entregou',
   'nao-abriu',
   'encerrado',
@@ -28,6 +29,7 @@ const PALAVRA: Record<Visual, string> = {
   abrindo: 'abrindo',
   fila: 'na fila',
   limite: 'esperando o limite',
+  parado: 'parado',
   entregou: 'entregou',
   'nao-abriu': 'não abriu',
   encerrado: 'encerrado',
@@ -40,6 +42,7 @@ function visual(a: AgenteTela): Visual {
   if (a.fila && a.situacao === 'abrindo') return 'fila';
   if (a.limite?.sozinho) return 'limite';
   if (a.situacao === 'travou') return a.fechado ? 'encerrado' : 'trabalhando';
+  if (a.situacao === 'trabalhando' && a.parado) return 'parado';
   return a.situacao;
 }
 
@@ -294,7 +297,6 @@ const TRACOS = {
   baixo: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
   usar: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
   pausa: '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
-  espera: '<circle cx="12" cy="12" r="5"/>',
   apagar:
     '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   duplicar:
@@ -319,6 +321,7 @@ const TRACOS = {
   abrindo: '<circle cx="12" cy="12" r="8" stroke-dasharray="4 4.4"/>',
   fila: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
   trabalhando: '<circle cx="12" cy="12" r="5" fill="currentColor"/>',
+  parado: '<circle cx="12" cy="12" r="5"/>',
   precisa: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   falhou: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   entregou: '<path d="M20 6 9 17l-5-5"/>',
