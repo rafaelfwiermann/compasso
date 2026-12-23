@@ -92,9 +92,11 @@ type aberturaAgente struct {
 	// com e.transicao na mão: o dono pediu pela tela o fim desta abertura. Só em memória: se o servidor reiniciar antes
 	// do fim do processo, o aviso sai sem dizer que foi ele.
 	dono bool
-	// com a trava na mão: marca vai na URL dos hooks desta abertura ("" = de antes deste servidor); pend é o diálogo aberto
+	// com a trava na mão: marca vai na URL dos hooks desta abertura ("" = não tem hooks); pronto = algum deles já chegou
 	marca    string
-	pend     pendencia
+	pronto   bool
+	dialogos dialogosAbertos
+	conf     conferencia
 	par      parada
 	conversa turnoConversa
 }

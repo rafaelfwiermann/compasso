@@ -30,6 +30,7 @@ type arvoreAgente struct {
 	Esperando      bool   `json:"esperando"`
 	Pergunta       string `json:"pergunta,omitempty"`
 	EsperandoDesde string `json:"esperando_desde,omitempty"`
+	Trava          string `json:"trava,omitempty"`     // por que não escrever no terminal: "abrindo" ou "incerto" (docs/arquitetura-v2.md, 6.4)
 	AbertoEm       string `json:"aberto_em,omitempty"` // quando a abertura atual (ou a última) ficou viva; criado_em é o da 1ª
 }
 
@@ -97,7 +98,7 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 			p := n.pendente(e, a)
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
 				a.SessaoNome, a.PID, a.PaiID, codigo[a.TaskID], a.CriadoEm, a.FimEm, a.FecharEm != "",
-				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, a.VivoEm})
+				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm})
 		}
 		if am.Frentes, am.Perguntas, err = e.arvoreFrentes(m); err != nil {
 			return v, err

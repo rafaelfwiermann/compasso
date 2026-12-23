@@ -3,11 +3,27 @@ import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import cp, { execFileSync } from 'child_process';
 import * as fs from 'fs';
+import { once } from 'events';
+import * as net from 'net';
 import type { Socket } from 'net';
 import * as pty from 'node-pty';
 import * as os from 'os';
 import * as path from 'path';
+import type { Worker } from 'worker_threads';
 import { envLimpo, Ptys } from '../main/ptys';
+
+// internos do node-pty, sem tipos publicados
+interface Conout {
+  _worker: Worker;
+  onReady(f: () => void): void;
+  connectSocket(s: Socket): void;
+}
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { ConoutConnection } = require('node-pty/lib/windowsConoutConnection') as {
+  ConoutConnection: new (pipe: string, useConptyDll: boolean) => Conout;
+};
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { WindowsPtyAgent } = require('node-pty/lib/windowsPtyAgent') as { WindowsPtyAgent: { prototype: object } };
 
 // Processo falso: imprime "pronto", devolve o que chega entre <>, imprime o tamanho a cada resize e,
 // ao receber "q", escreve "tchau" e sai com codigo 3.
@@ -41,7 +57,7 @@ function sessao() {
   return { ptys, saida, codigo, saidaAoSair, tamanhos, esperar, abrir, pronto };
 }
 
-// Trechos 2 a 4 do patch do node-pty. Nenhum teste derruba processo: confere o que o trecho muda, com um terminal so.
+// Trechos 1 a 4 do patch do node-pty. Nenhum teste derruba processo: confere o que o trecho muda, com um terminal so.
 const semTrecho = (n: number) =>
   `o trecho ${n} do patch do node-pty nao esta valendo: veja app/README.md, "Patch do node-pty"`;
 
@@ -62,6 +78,59 @@ const existe = (pid: number) => {
     return false;
   }
 };
+
+// O conhost aqui e um pipe do teste. No uso real a despedida dele so as vezes cai no socket recem-fechado; para nao
+// depender disso, a leitura fica parada (app ocupado) ate o worker ter uma escrita presa, e ai vem a limpeza.
+test('trecho 1 do patch: a despedida do conhost chega inteira, sem EPIPE', async () => {
+  const nome = `\\\\.\\pipe\\compasso-teste-${process.pid}-${Date.now()}`;
+  let conhost!: Socket;
+  const servidor = net.createServer(c => (conhost = c)).listen(nome);
+  await once(servidor, 'listening');
+  const conout = new ConoutConnection(nome, false);
+  const erros: Error[] = [];
+  conout._worker.on('error', e => erros.push(e));
+  const workerSaiu = new Promise(r => conout._worker.on('exit', r));
+  await new Promise<void>(r => conout.onReady(r));
+  const saida = new net.Socket().setEncoding('utf8');
+  const fechou = new Promise(r => saida.on('close', r));
+  let recebido = '';
+  saida.on('data', d => (recebido += d));
+  conout.connectSocket(saida);
+  await once(saida, 'connect');
+  saida.pause();
+  conhost.on('error', () => {}); // sem o trecho, o worker morre com a despedida no meio
+  const pedacos = Array.from({ length: 256 }, (_, i) => `${i};`.padEnd(4096, 'x'));
+  // 144 KB aceitos do conhost e o que cabe nos dois pipes (64 KB cada) mais os 16 KB que fazem o worker parar de ler:
+  // esperar mais que isso poderia nao terminar nunca
+  await new Promise<void>(presa => {
+    const escrever = (i: number) => {
+      if (i === 36) presa();
+      if (i === pedacos.length) return void conhost.end();
+      conhost.write(pedacos[i], () => escrever(i + 1));
+    };
+    escrever(0);
+  });
+  const agente = Object.create(WindowsPtyAgent.prototype);
+  Object.assign(agente, { _outSocket: saida, _inSocket: { destroy() {} }, _conoutSocketWorker: conout });
+  agente._cleanUpProcess();
+  saida.resume();
+  await Promise.all([fechou, workerSaiu]);
+  servidor.close();
+  assert.deepEqual(erros, [], semTrecho(1));
+  assert.equal(recebido === pedacos.join(''), true, semTrecho(1));
+});
+
+test('processo que imprime muito e termina na hora entrega tudo antes do saiu', async () => {
+  const s = sessao();
+  const imprimir = "let b='';for(let i=1;i<=5000;i++)b+='linha '+i+';\\n';require('fs').writeSync(1,b)";
+  s.ptys.abrir('g', process.execPath, ['-e', imprimir], os.tmpdir(), 80, 24);
+  await s.esperar(() => 'g' in s.codigo);
+  const linhas = [...s.saidaAoSair.g.matchAll(/linha (\d+);/g)].map(l => Number(l[1]));
+  assert.deepEqual(
+    linhas,
+    Array.from({ length: 5000 }, (_, i) => i + 1),
+  );
+});
 
 test('trecho 2 do patch: o conpty.node carregado e o do node-pty-nativo 1.2.0-beta.19', async () => {
   const s = sessao();

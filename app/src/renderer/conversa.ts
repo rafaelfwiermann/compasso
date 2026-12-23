@@ -112,7 +112,7 @@ const Conversa = (() => {
       mudou: () => guardar(),
       impede: () => (temPergunta() ? { texto: frase('recusada', 'pergunta'), terminal: true } : null),
       enviar,
-      terminal: () => terminal(),
+      terminal: () => terminal('Ver no terminal'),
     });
     raiz.classList.add('conversa', 'p-tela');
     raiz.replaceChildren(

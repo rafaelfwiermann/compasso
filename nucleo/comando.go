@@ -137,9 +137,6 @@ func (n *Nucleo) comando(e *espaco, a RegAgente, exe string, args []string) Coma
 // sessaoClaude grava o settings.json (hooks) e a linha da sessão, e devolve as opções do claude. retomar = session_id a continuar.
 func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, retomar string, calado bool) ([]string, error) {
 	arq := filepath.Join(ab.Dir, "settings.json")
-	if err := gravarJSON(arq, n.settings(e, ab.Agente, calado)); err != nil {
-		return nil, err
-	}
 	s := RegSessao{AgenteID: ab.Agente.ID, SessionID: retomar, Origem: "resume"}
 	opcao := "--resume"
 	if retomar == "" {
@@ -147,6 +144,9 @@ func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, retomar string, calado boo
 	}
 	// Transcricao vazia = o SessionStart ainda não chegou
 	if err := e.reg.AbrirSessao(s); err != nil {
+		return nil, err
+	}
+	if err := gravarJSON(arq, n.settings(e, ab.Agente, calado)); err != nil { // depois da sessão: o sinaisDe compara as horas
 		return nil, err
 	}
 	return []string{opcao, s.SessionID, "--settings", arq}, nil
@@ -166,13 +166,13 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 		"SessionEnd":   um(map[string]any{"type": "http", "url": n.url() + "/interno/sessao" + quem, "timeout": 5}),
 	}
 	// diálogo aberto na tela (testado na 2.1.355, em bypass): PermissionRequest vem antes da pergunta, do plano e do pedido
-	// de permissão; o PreToolUse cobre a pergunta e o plano se isso mudar. Os demais dizem que não há mais o que esperar:
-	// o Esc só dá Interrupt, e a recusa com texto só dá Stop. O Notification fica de fora (o idle_prompt não é espera).
+	// de permissão; o PreToolUse dá o id da pergunta e do plano. O que cada um dos demais fecha está em dialogos.sinal: o
+	// Esc só dá Interrupt, e a recusa com texto só dá PostToolBatch. O Notification fica de fora (o idle_prompt não é espera).
 	// http não muda a decisão do Claude Code. O timeout (em segundos) descarta o aviso de quem demora: com a máquina
 	// cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado, recusa na hora.
 	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 5}
 	hooks["PreToolUse"] = []any{map[string]any{"matcher": "AskUserQuestion|ExitPlanMode", "hooks": []any{aviso}}}
-	for _, ev := range []string{"PermissionRequest", "PostToolUse", "PostToolUseFailure", "Elicitation", "ElicitationResult",
+	for _, ev := range []string{"PermissionRequest", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "Elicitation", "ElicitationResult",
 		"UserPromptSubmit", "Stop", "StopFailure", "SubagentStop", "Interrupt"} {
 		hooks[ev] = um(aviso)
 	}

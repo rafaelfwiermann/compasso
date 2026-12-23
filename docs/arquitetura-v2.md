@@ -389,12 +389,13 @@ Os processos e as conexões:
 |---|---|---|
 | `POST /mcp` | Claude Code | MCP stateless |
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}` |
-| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON |
+| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4) |
 | `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela |
 | `GET /api/conversa?ws=&agente=` | app | a conversa do agente em itens, lida da transcrição (`nucleo\conversa.go`). Sem posição, os últimos; `&depois=<posição>` espera até 25 s por novidade; `&antes=<posição>` traz os antigos. A posição é a que veio na resposta, e a tela não a interpreta; a de sessão de outro agente é recusada (400). Saída de ferramenta nunca sai |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |
 | `POST /interno/sessao?ws=&agente=` | hook http | SessionStart/SessionEnd |
+| `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado |
 | `GET /interno/aguardar?ws=&agente=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso |
 | `POST /interno/encerrar` | app ao fechar | passo 7 |
 | `POST /interno/recarregar` | `dev.ps1` (só canal dev) | seção 7 |
@@ -402,6 +403,39 @@ Os processos e as conexões:
 O comando de cada agente é montado num lugar só, `comando{exe,args,env,cwd}`. O adaptador WT o escreve como
 `run.ps1`; o app o recebe pelo SSE e abre o pty com ele. O `comBloqueio` (`--disallowedTools`) entra aqui. De
 passagem, conserta o P16 (caminho entre aspas).
+
+### 6.4 Diálogos abertos (`nucleo\espera.go` e `nucleo\conferir.go`)
+
+O servidor guarda **todos** os diálogos abertos de cada agente (pergunta, plano, permissão), cada um com quem o abriu: o
+principal ou um subagente. Um sinal só fecha o que ele prova que fechou. Medido no Claude Code 2.1.356:
+
+| sinal | abre | fecha |
+|---|---|---|
+| `PreToolUse` (só pergunta e plano) | o diálogo, com o id da ferramenta | — |
+| `PermissionRequest` | o diálogo, e a vez dele: o terminal mostra um por vez, nesta ordem. Não traz o id | — |
+| `Elicitation` / `ElicitationResult` | o de um servidor MCP | o mais antigo desses, de quem mandou |
+| `PostToolUse`, `PostToolUseFailure` | — | só o da ferramenta que acabou (pelo id, ou por quem, ferramenta e entrada iguais) |
+| `PostToolBatch` | — | os de quem mandou. É o único sinal da recusa com texto |
+| `Interrupt` (Esc, ou "não" sem texto), `StopFailure` | — | os do principal; o de um subagente continua na tela |
+| `Stop` | — | os do principal, e os de subagente fora do `background_tasks` |
+| `SubagentStop` | — | os daquele subagente |
+| `UserPromptSubmit` | — | nada: chega quando a mensagem **entra na fila**. Só o `<task-notification>` fecha os do subagente que ele diz que acabou (o morto pelo dono não dá `SubagentStop`) |
+| `SessionStart`, `SessionEnd` | — | os do principal |
+| transcrição: `call-started` | — | a permissão aprovada, antes de o comando acabar (nenhum hook avisa). Não existe para ferramenta que só lê nem para subagente: aí a faixa fica até ela acabar |
+| transcrição: resultado da ferramenta | — | o daquela ferramenta; com o lote inteiro respondido, todos os de quem pediu |
+
+A transcrição só é olhada, a cada 1 s, enquanto há diálogo aberto ou logo depois de o servidor subir.
+
+Na árvore, `esperando`, `pergunta` e `esperando_desde` são do diálogo que está na tela. O campo opcional `trava` diz por que
+**não escrever** no terminal mesmo sem pergunta; ausente, e com `esperando` falso, pode:
+
+| `trava` | aparece | some |
+|---|---|---|
+| `abrindo` | nenhum hook desta abertura chegou. Com aviso de confiança, de bypass ou de MCP novo na tela, o Claude Code não manda nenhum | no `SessionStart`, ou em qualquer outro hook desta abertura |
+| `incerto` | o servidor subiu com o agente já vivo | 5 s depois, em dia com a transcrição. Se ela mostra uma ferramenta pedida, sem resultado e sem `call-started` (rodando ou esperando permissão, não há como distinguir), quando essa ferramenta acabar ou o turno terminar. Pergunta e plano não ficam incertos: viram `esperando` |
+
+`incerto` também fica enquanto a transcrição não puder ser lida (vai uma linha para o log) e para agente de outra CLI, que
+não tem hooks.
 
 ---
 
