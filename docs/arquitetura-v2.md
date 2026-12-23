@@ -453,6 +453,8 @@ O servidor abre um ai-memory só do compasso (`memoria\ai-memory.exe`, ao lado d
 `~\.compasso\memoria` (dev: `~\.compasso\dev\memoria`), e o liga nos agentes que abre. Provado no Claude Code 2.1.357 com o
 ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 
+- **Programa e porta:** o instalador leva o `ai-memory.exe` com a `vcruntime140.dll` da Microsoft ao lado (`docs\instalador.md`).
+  A porta preferida é a do servidor mais 2 (stable 7779, dev 7780); ocupada, ele escolhe outra.
 - **Modo**, por projeto: `nossa`; `do_dono` (a pessoa já usa o ai-memory, e o compasso não acrescenta nada); `desligada`
   (`memoria_ligada`, nas Configurações; o padrão é ligada); `parada`, com o motivo. `do_dono` vale mesmo com a opção desligada.
 - **Ligar um agente** é somar ao comando já pronto, e só no modo `nossa`. Nos outros ele sai igual, sem uma letra a mais.

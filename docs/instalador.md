@@ -9,6 +9,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\instalador.ps1
 Sai em `.compasso\instalador\Compasso Setup.exe`. O que ele confere e onde instala está no `README.md`, seção Instalador.
 **Não distribua o exe:** falta a assinatura, as licenças não estão completas e os ícones das IAs são os coloridos.
 
+## A memória dentro do instalador
+
+`memoria.ps1` (chamado pelo `instalador.ps1`) traz para `nucleo\bin\memoria`, e o pacote leva para `resources\nucleo\memoria\`:
+
+| Arquivo | De onde vem |
+|---|---|
+| `ai-memory.exe`, `LICENSE` | zip oficial do projeto no GitHub (MIT) |
+| `vcruntime140.dll` | pacote `Microsoft.VC.14.52.CRT.Redist.X64.base` do catálogo do Visual Studio 2026 (`https://aka.ms/vs/stable/channel`) |
+
+O `ai-memory.exe` pede a `vcruntime140.dll`, que não vem no Windows. Ao lado do programa, o Windows usa essa cópia e dispensa o
+Visual C++ instalado e o administrador. Endereços, versões e sha256 estão em `nucleo\memoria-versao.json`, e a assinatura da
+Microsoft é conferida ao baixar.
+
+**Para distribuir**, a licença da Microsoft pede:
+- licença válida do Visual Studio de quem distribui. A Community é gratuita para pessoa física e, em empresa, até 5 usuários;
+  não vale para empresa com mais de 250 PCs ou usuários, ou mais de US$ 1 milhão de receita anual
+  ([lista do que se redistribui](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution),
+  [termos](https://visualstudio.microsoft.com/license-terms/));
+- que quem instala aceite termos que protejam a DLL. **O instalador ainda não mostra termos.**
+
+O Windows Update não atualiza essa cópia. Ao subir a versão do ai-memory, ou quando a Microsoft corrigir o runtime, troque os
+quatro campos `vc_*` e `sha256_dll` pelos do catálogo, numa versão igual ou mais nova que a das ferramentas que compilaram o
+programa e fora de prévia.
+
 ## Provar no GitHub Actions
 
 A rotina `prova do instalador` (`.github\workflows\instalador.yml`) roda só quando alguém pede. Na página do repositório:
@@ -26,20 +50,23 @@ O resultado de cada conferência, com o motivo da falha, fica no resumo da execu
 
 Ela monta o instalador, instala em silêncio, abre pelo `Compasso.exe` sem Go, Node, npm e Git no PATH, passa pela tela de
 boas-vindas, cria uma missão com um orquestrador de mentira, faz um ajudante entregar e o orquestrador ser acordado, dá o
-segundo clique, fecha e desinstala. O Claude de mentira (`instalador-prova\claude-falso.mjs`) roda os hooks e chama as
-ferramentas `c-*`; nada vai para a Anthropic.
+segundo clique, fecha e desinstala. O Claude de mentira (`instalador-prova\claude-falso.mjs`) roda os hooks, chama as
+ferramentas `c-*` e consulta a memória; nada vai para a Anthropic. A prova confere que a memória é a do compasso, que o
+`ai-memory.exe` carregou a `vcruntime140.dll` do pacote (e não a do System32), que fechar não o deixa de pé e que desinstalar
+deixa os dados dela.
 
 ### Rodar aqui, sem instalar
 
 A parte que abre e confere roda em qualquer computador, sobre o pacote desempacotado, com usuário, pasta e porta
-temporários e com as janelas numa área de trabalho separada do Windows. Pede Node 22 ou mais novo.
+temporários (a memória fica na porta do servidor mais 2) e com as janelas numa área de trabalho separada do Windows. Pede
+Node 22 ou mais novo.
 
 ```powershell
 node instalador-prova\prova.mjs abrir .compasso\instalador\win-unpacked
 ```
 
 O usuário e as pastas temporários têm acento, porque é aí que um caminho costuma se estragar. `--saida <pasta>` diz onde
-ficam as capturas, os logs e o `resumo.md`. A parte que instala e desinstala recusa rodar fora do GitHub Actions.
+ficam as capturas, os logs (com os eventos do servidor) e o `resumo.md`. A parte que instala e desinstala recusa rodar fora do GitHub Actions.
 
 ## O que ela não prova
 
@@ -61,8 +88,9 @@ Ativar ou desativar recursos do Windows → Área Restrita do Windows (pede admi
 4. Na tela "Vamos começar": Instalar o Claude Code, Entrar na conta (plano pago) e Usar a sugerida.
 5. Abrir o compasso e responder às duas perguntas do Claude.
 6. Peça: "delegue a um ajudante criar o arquivo oi.txt". O ajudante tem de abrir e entregar, e o orquestrador tem de
-   avisar sozinho que ele entregou.
-7. Feche o compasso. No Gerenciador de Tarefas não pode sobrar `Compasso.exe`, `nucleo.exe` nem `claude.exe`.
+   avisar sozinho que ele entregou. Em Configurações → Memória, o estado tem de ser "funcionando": o Sandbox não tem o
+   Visual C++.
+7. Feche o compasso. No Gerenciador de Tarefas não pode sobrar `Compasso.exe`, `nucleo.exe`, `ai-memory.exe` nem `claude.exe`.
 8. Abra de novo pelo atalho: volta a mesma missão, sem a tela "Vamos começar".
 9. Desinstale em Configurações → Aplicativos. O programa e os atalhos saem; `%USERPROFILE%\.compasso` e a pasta do
    projeto ficam.

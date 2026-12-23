@@ -1,6 +1,6 @@
 // Claude Code de mentira da prova do instalador (prova.mjs): responde --version e auth status e, aberto como orquestrador
-// ou ajudante, faz o que o de verdade faria com o compasso: os hooks do --settings e as ferramentas c-* do .mcp.json.
-// Nada vai para a Anthropic. O que ele fez fica em claude.log, ao lado dele, que o prova.mjs confere.
+// ou ajudante, faz o que o de verdade faria com o compasso: os hooks do --settings, as ferramentas c-* do .mcp.json e uma
+// consulta à memória pelo servidor do --mcp-config. Nada vai para a Anthropic. O que ele fez fica em claude.log, ao lado dele, que o prova.mjs confere.
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -72,6 +72,44 @@ async function ferramenta(nome, argumentos) {
   return texto;
 }
 
+/** A memória como o Claude a usa: o servidor MCP do --mcp-config, por stdio. Devolve o projeto que ela mostrou. */
+async function memoria() {
+  if (!args.includes('--mcp-config')) throw new Error('aberto sem a memória (não veio o --mcp-config)');
+  const { command, args: a } = JSON.parse(fs.readFileSync(opcao('--mcp-config'), 'utf8')).mcpServers['ai-memory'];
+  const marca = fs.readFileSync(path.join(process.env.AI_MEMORY_HOME, '.ai-memory.toml'), 'utf8');
+  const project = /project = "([^"]+)"/.exec(marca)[1];
+  const ponte = spawn(command, a, { cwd: process.env.AI_MEMORY_HOME, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+  const manda = m => ponte.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
+  let prazo;
+  try {
+    return await new Promise((ok, erro) => {
+      prazo = setTimeout(() => erro(new Error('a memória não respondeu à consulta em 20 s')), 20000);
+      ponte.on('error', erro);
+      ponte.on('exit', codigo => erro(new Error(`a ponte da memória saiu com ${codigo}`)));
+      let texto = '';
+      ponte.stdout.setEncoding('utf8').on('data', d => {
+        const linhas = (texto += d).split('\n');
+        texto = linhas.pop();
+        for (const r of linhas.filter(l => l.trim()).map(l => JSON.parse(l))) {
+          if (r.id === 1) {
+            manda({ method: 'notifications/initialized' });
+            const params = { name: 'memory_recent', arguments: { workspace: 'default', project } };
+            manda({ id: 2, method: 'tools/call', params });
+          }
+          if (r.id !== 2) continue;
+          if (JSON.stringify(r).includes('_slots/projeto.md')) ok(project);
+          else erro(new Error(`a memória não mostrou o projeto ${project}: ${JSON.stringify(r).slice(0, 300)}`));
+        }
+      });
+      const cliente = { name: 'prova', version: '1' };
+      manda({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: cliente } });
+    });
+  } finally {
+    clearTimeout(prazo);
+    ponte.kill();
+  }
+}
+
 try {
   diz(`CLAUDE FALSO VIVO em ${process.cwd()}`);
   ajustes = JSON.parse(fs.readFileSync(opcao('--settings'), 'utf8'));
@@ -80,6 +118,7 @@ try {
   fs.writeFileSync(transcricao, '{}\n');
   await hooks('SessionStart');
   await hooks('UserPromptSubmit');
+  diz(`MEMÓRIA OK: ${await memoria()}`);
   if (ajudante) {
     diz((await ferramenta('c-my-task', {})).split('\n')[0]);
     diz(await ferramenta('c-deliver', { estado: 'done', resumo: 'Entrega do ajudante de mentira da prova do instalador.' }));
