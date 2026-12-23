@@ -57,10 +57,14 @@ func (e *espaco) dirAgente(a RegAgente) (string, error) {
 	return filepath.Join(e.dirTask(m, t), a.Codigo()), nil
 }
 
-// espaco abre o projeto da pasta (uma vez por processo) e readota os agentes vivos dele.
+// espaco abre o projeto da pasta (uma vez por processo) e readota os agentes vivos dele. A pasta pode vir como o header a traz.
 func (n *Nucleo) espaco(pasta string) (*espaco, error) {
 	if pasta == "" {
 		return nil, errors.New("sem projeto: o .mcp.json tem de mandar o header " + HeaderProjeto)
+	}
+	pasta, err := caminhoDoHeader(pasta)
+	if err != nil {
+		return nil, fmt.Errorf("header %s inválido: %w", HeaderProjeto, err)
 	}
 	p, err := filepath.Abs(pasta)
 	if err != nil {
