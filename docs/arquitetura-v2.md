@@ -357,10 +357,12 @@ Os processos e as conexões:
 Com `fila_ligada` nas Configurações (o padrão é desligada), o ajudante que não cabe no computador espera e abre sozinho.
 Desligada, todo ajudante abre na hora. A fila é uma só para todas as missões e projetos do servidor.
 
-- **Regra** (`fila.go`, funções puras): abre se sobrar o mínimo de memória depois de reservar 0,8 GB para ele e para cada
-  agente aberto há menos de 3 min, e se a média de 1 min do processador, com 15 pontos por recente, couber no limite. Com
+- **Regra** (`fila.go`, funções puras): abre se sobrar o mínimo de memória (`fila_memoria_pct`, % do total; padrão 10, de 5
+  a 50) depois de reservar 0,8 GB para ele e para cada agente aberto há menos de 3 min, e se a média de 1 min do processador,
+  com 15 pontos por recente, couber no limite (`fila_processador_pct`; padrão 60, de 50 a 100; 100 não olha). Com
   nenhum ajudante trabalhando, o primeiro abre mesmo apertado; por isso a fila não trava sozinha. Trabalhando é o ajudante
-  aberto, com a task por entregar, sem aviso de parado e sem pergunta aberta. Medição que falha: abre.
+  aberto, com a task por entregar, sem aviso de parado e sem pergunta aberta. Medição que falha (ou sem o total de memória):
+  abre.
 - **Conferência** (`fila_ajudantes.go`): a cada 5 s, depois da leitura da medida, e sempre que alguém mexe na fila. Delegar
   é entrar no fim dela e conferir na hora: com espaço, a resposta do `c-delegate` é a mesma de sempre. Só é pulado quem
   abre no app com o app desconectado.

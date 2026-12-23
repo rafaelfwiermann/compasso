@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -39,14 +38,14 @@ func (b *bancada) mudar(corpo string) (int, string) {
 	return r.StatusCode, strings.TrimSpace(string(x))
 }
 
-// computador de mentira, de 16 GB e folgado: o padrão de memória da fila não depende da máquina do teste
+// computador de mentira, de 16 GB e folgado: nenhum teste depende da máquina
 func folgada() (Amostra, error) { return Amostra{Livre: 12 * gb, Total: 16 * gb}, nil }
 
 func TestConfig(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
 	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
 	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
-		`"fila_ligada":false,"fila_memoria_gb":4,"fila_processador_pct":80,"fila_aviso_s":900}`
+		`"fila_ligada":false,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900}`
 	const ligado, desligado = `{"bypass_orquestrador":true` + prazo, `{"bypass_orquestrador":false` + prazo
 	quer := func(cod int, corpo string, c int, texto string) {
 		t.Helper()
@@ -74,7 +73,7 @@ func TestConfig(t *testing.T) {
 	quer(cod, corpo, 200, ligado)
 	var m map[string]any
 	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais bypass_orquestrador:true fila_aviso_s:900 fila_ligada:false "+
-		"fila_memoria_gb:4 fila_processador_pct:80 pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1]]" {
+		"fila_memoria_pct:10 fila_processador_pct:60 pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1]]" {
 		t.Fatal(err, m)
 	}
 
@@ -97,9 +96,9 @@ func TestConfig(t *testing.T) {
 		`{"abrir_missao_em":null}`:                "abrir_missao_em: esperava",
 		`{"abrir_missao_em":1}`:                   "abrir_missao_em: esperava",
 		`{"fila_ligada":1}`:                       "fila_ligada: esperava true ou false",
-		`{"fila_memoria_gb":0}`:                   "fila_memoria_gb: esperava um número inteiro de GB, de 1 a 64",
-		`{"fila_memoria_gb":65}`:                  "fila_memoria_gb: esperava",
-		`{"fila_memoria_gb":2.5}`:                 "fila_memoria_gb: esperava",
+		`{"fila_memoria_pct":4}`:                  "fila_memoria_pct: esperava um número inteiro de %, de 5 a 50",
+		`{"fila_memoria_pct":51}`:                 "fila_memoria_pct: esperava",
+		`{"fila_memoria_pct":10.5}`:               "fila_memoria_pct: esperava",
 		`{"fila_processador_pct":49}`:             "fila_processador_pct: esperava um número inteiro de %, de 50 a 100",
 		`{"fila_processador_pct":101}`:            "fila_processador_pct: esperava",
 		`{"fila_aviso_s":59}`:                     "fila_aviso_s: esperava um número inteiro de segundos, de 60 a 86400",
@@ -188,31 +187,16 @@ func TestConfigConcorrente(t *testing.T) {
 func TestConfigFila(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
 	for _, q := range []Config{
-		{FilaLigada: true, FilaMemoriaGB: 1, FilaProcessadorPct: 50, FilaAvisoS: 60},
-		{FilaMemoriaGB: 64, FilaProcessadorPct: 100, FilaAvisoS: 86400},
+		{FilaLigada: true, FilaMemoriaPct: 5, FilaProcessadorPct: 50, FilaAvisoS: 60},
+		{FilaMemoriaPct: 50, FilaProcessadorPct: 100, FilaAvisoS: 86400},
 	} {
-		cod, corpo := b.mudar(fmt.Sprintf(`{"fila_ligada":%t,"fila_memoria_gb":%d,"fila_processador_pct":%d,"fila_aviso_s":%d}`,
-			q.FilaLigada, q.FilaMemoriaGB, q.FilaProcessadorPct, q.FilaAvisoS))
+		cod, corpo := b.mudar(fmt.Sprintf(`{"fila_ligada":%t,"fila_memoria_pct":%d,"fila_processador_pct":%d,"fila_aviso_s":%d}`,
+			q.FilaLigada, q.FilaMemoriaPct, q.FilaProcessadorPct, q.FilaAvisoS))
 		c := b.n.config()
-		if cod != 200 || c.FilaLigada != q.FilaLigada || c.FilaMemoriaGB != q.FilaMemoriaGB ||
+		if cod != 200 || c.FilaLigada != q.FilaLigada || c.FilaMemoriaPct != q.FilaMemoriaPct ||
 			c.FilaProcessadorPct != q.FilaProcessadorPct || c.FilaAvisoS != q.FilaAvisoS {
 			t.Fatal(cod, corpo, c)
 		}
-	}
-}
-
-// O padrão de memória é o menor entre 4 GB e 1/4 do computador; sem medida, 4.
-func TestConfigPadraoMemoria(t *testing.T) {
-	n := NovoNucleo()
-	for total, quer := range map[uint64]int{2 * gb: 1, 8*gb - gb/5: 2, 12 * gb: 3, 16*gb - gb/4: 4, 64 * gb: 4, 0: 4} {
-		n.Medir = func() (Amostra, error) { return Amostra{Total: total}, nil }
-		if c := n.padraoConfig(); c.FilaMemoriaGB != quer {
-			t.Errorf("total %d: %d, quero %d", total, c.FilaMemoriaGB, quer)
-		}
-	}
-	n.Medir = func() (Amostra, error) { return Amostra{}, errors.New("sem medida") }
-	if c := n.padraoConfig(); c.FilaMemoriaGB != 4 {
-		t.Error(c.FilaMemoriaGB)
 	}
 }
 
@@ -225,7 +209,7 @@ func TestConfigEstragadoNaoEncheOLog(t *testing.T) {
 		b, _ := os.ReadFile(arqLog(n.Casa, time.Now()))
 		return strings.Count(string(b), `"ev":"config"`)
 	}
-	for i, texto := range []string{`{`, `{"fila_aviso_s":1,"fila_memoria_gb":0}`} {
+	for i, texto := range []string{`{`, `{"fila_aviso_s":1,"fila_memoria_pct":0}`} {
 		escrever(t, arq, texto)
 		for range 5 {
 			n.config()

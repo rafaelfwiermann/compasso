@@ -210,12 +210,12 @@ func TestMotivosFila(t *testing.T) {
 		app                   bool
 		quer                  string
 	}{
-		{"cabem quatro", medidaDe(76, 15), ligada, 0, 0, make([]bool, 6), false, ",,,,memoria,memoria"},
+		{"cabem quatro", medidaDe(76, 15), ligada, 0, 0, make([]bool, 6), false, ",,,,processador,processador"},
 		{"apertado sem ninguém: um por vez", medidaDe(5, 100), ligada, 0, 0, make([]bool, 3), false, ",memoria,memoria"},
 		{"os recentes pesam", medidaDe(120, 60), ligada, 2, 2, make([]bool, 2), false, "processador,processador"},
 		{"sem o app, quem é do terminal passa à frente", medidaDe(120, 10), ligada, 0, 1, []bool{true, false, true}, false, "app,,app"},
 		{"com o app", medidaDe(120, 10), ligada, 0, 1, []bool{true, false}, true, ","},
-		{"sem o app e apertado", medidaDe(41, 10), ligada, 0, 1, []bool{true, false, false}, false, "app,memoria,memoria"},
+		{"sem o app e apertado", medidaDe(23, 10), ligada, 0, 1, []bool{true, false, false}, false, "app,memoria,memoria"},
 		{"medição falhou", Medida{Erro: errors.New("x")}, ligada, 0, 9, make([]bool, 2), false, ","},
 		{"desligada", medidaDe(5, 100), configPadrao, 9, 9, make([]bool, 2), false, ","},
 	} {
@@ -253,10 +253,10 @@ func TestPorqueEspera(t *testing.T) {
 	const reserva = "; a conta reserva espaço para ele e para os que acabaram de abrir"
 	for _, x := range []struct{ got, quer string }{
 		{porqueEspera(motivoApp, medidaDe(52, 91), c), "o app do compasso não está conectado"},
-		{porqueEspera(motivoProcessador, medidaDe(52, 91), c), "processador em 91%, limite 80% (média de 1 min); memória livre 5,2 GB, mínimo 4"},
-		{porqueEspera(motivoMemoria, medidaDe(39, 10), c), "processador em 10%, limite 80% (média de 1 min); memória livre 3,9 GB, mínimo 4"},
-		{porqueEspera(motivoMemoria, medidaDe(45, 10), c), "processador em 10%, limite 80% (média de 1 min); memória livre 4,5 GB, mínimo 4" + reserva},
-		{porqueEspera(motivoProcessador, medidaDe(90, 70), c), "processador em 70%, limite 80% (média de 1 min); memória livre 9,0 GB, mínimo 4" + reserva},
+		{porqueEspera(motivoProcessador, medidaDe(52, 91), c), "processador em 91%, limite 60% (média de 1 min); memória livre 5,2 GB, mínimo 1,6 (10% de 16,0)"},
+		{porqueEspera(motivoMemoria, medidaDe(15, 10), c), "processador em 10%, limite 60% (média de 1 min); memória livre 1,5 GB, mínimo 1,6 (10% de 16,0)"},
+		{porqueEspera(motivoMemoria, medidaDe(23, 10), c), "processador em 10%, limite 60% (média de 1 min); memória livre 2,3 GB, mínimo 1,6 (10% de 16,0)" + reserva},
+		{porqueEspera(motivoProcessador, medidaDe(90, 50), c), "processador em 50%, limite 60% (média de 1 min); memória livre 9,0 GB, mínimo 1,6 (10% de 16,0)" + reserva},
 	} {
 		if x.got != x.quer {
 			t.Errorf("%q, quero %q", x.got, x.quer)
@@ -313,7 +313,7 @@ func TestFilaEsperaEAbreSozinha(t *testing.T) {
 	c.medida(52, 91)
 
 	id2, resposta := c.pedir("Segunda")
-	const porque = "processador em 91%, limite 80% (média de 1 min); memória livre 5,2 GB, mínimo 4"
+	const porque = "processador em 91%, limite 60% (média de 1 min); memória livre 5,2 GB, mínimo 1,6 (10% de 16,0)"
 	if quer := "A2 na fila para " + id2 + " (claude/haiku/low), 1º de 1: " + porque + ". Ele abre sozinho: não delegue de novo nem fique consultando."; resposta != quer {
 		t.Fatalf("%q, quero %q", resposta, quer)
 	}
@@ -577,7 +577,7 @@ func TestFilaDesligarComGenteEsperando(t *testing.T) {
 // Com o computador apertado para sempre, ou com um limite impossível, anda um por vez. Quem entregou e segue aberto não
 // segura a fila.
 func TestFilaApertoPermanente(t *testing.T) {
-	for _, limite := range []string{`{"fila_memoria_gb":4}`, `{"fila_memoria_gb":64}`} {
+	for _, limite := range []string{`{"fila_memoria_pct":5}`, `{"fila_memoria_pct":50}`} {
 		c := novaCenaFila(t, "wt")
 		c.config(limite)
 		c.medida(5, 100)
@@ -634,7 +634,7 @@ func TestFilaDemora(t *testing.T) {
 	c.conferirFila()
 	c.quer("A2 1 processador demorou")
 	evento("na_fila")
-	const aviso = "[orq:002] na_fila — A2 espera há 15 min para abrir: processador em 96%, limite 80% (média de 1 min); memória livre 5,2 GB, mínimo 4. Ele continua na fila."
+	const aviso = "[orq:002] na_fila — A2 espera há 15 min para abrir: processador em 96%, limite 60% (média de 1 min); memória livre 5,2 GB, mínimo 1,6 (10% de 16,0). Ele continua na fila."
 	if got := c.aviso(c.r.WS, c.r.Agente); !strings.Contains(got, aviso+"\n") {
 		t.Fatal(got)
 	}
@@ -820,13 +820,13 @@ func TestFilaDezDeUmaVez(t *testing.T) {
 		todas.Go(func() { deve(t, c.orq, "c-delegate", delegacaoDe(id), "para "+id) })
 	}
 	todas.Wait()
-	c.quer("A5 1 memoria, A6 2 memoria, A7 3 memoria, A8 4 memoria, A9 5 memoria, A10 6 memoria")
+	c.quer("A5 1 processador, A6 2 processador, A7 3 processador, A8 4 processador, A9 5 processador, A10 6 processador")
 	for i := range 4 {
 		c.espera(c.r.WS, c.agente(fmt.Sprint("A", i+1)).ID, "vivo")
 	}
 	for i := range 6 { // com todos já pesando na medida, abre um de cada vez, na ordem
 		c.passar(tempoRecente)
-		c.medida(50, 15)
+		c.medida(25, 15) // cabe um só
 		c.conferirFila()
 		c.espera(c.r.WS, c.agente(fmt.Sprint("A", i+5)).ID, "vivo")
 		if resto := strings.Count(c.naFila(), "memoria"); resto != 5-i {
@@ -843,7 +843,7 @@ func TestFilaFecharNoInstanteDeAbrir(t *testing.T) {
 	saiu, abriu := 0, 0
 	for i := range 12 {
 		c.passar(tempoRecente)
-		c.medida(30, 10)
+		c.medida(20, 10)
 		id, a := c.entrar(fmt.Sprint("Corrida ", i))
 		c.medida(120, 10)
 		var dois sync.WaitGroup

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -26,30 +25,20 @@ type Config struct {
 	AbrirMissaoEm string `json:"abrir_missao_em"`
 	// fila de ajudantes (fila.go): com o computador apertado, o ajudante novo espera
 	FilaLigada         bool `json:"fila_ligada"`
-	FilaMemoriaGB      int  `json:"fila_memoria_gb"`      // livre que deve sobrar; o padrão depende do computador
+	FilaMemoriaPct     int  `json:"fila_memoria_pct"`     // do total do computador, o que deve sobrar livre
 	FilaProcessadorPct int  `json:"fila_processador_pct"` // 100: não olhar o processador
 	FilaAvisoS         int  `json:"fila_aviso_s"`         // espera a partir da qual o orquestrador é avisado
 }
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
-	FilaMemoriaGB: 4, FilaProcessadorPct: 80, FilaAvisoS: 15 * 60}
+	FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
-	filaMemoriaMinGB, filaMemoriaMaxGB           = 1, 64
+	filaMemoriaMinPct, filaMemoriaMaxPct         = 5, 50
 	filaProcessadorMinPct, filaProcessadorMaxPct = 50, 100
 	filaAvisoMinS, filaAvisoMaxS                 = 60, 24 * 60 * 60
 )
-
-// padraoConfig: o configPadrao neste computador, onde o mínimo livre não passa de 1/4 da memória.
-func (n *Nucleo) padraoConfig() Config {
-	c := configPadrao
-	if a, err := n.Medir(); err == nil && a.Total > 0 {
-		// arredonda: um computador de 8 GB mostra um pouco menos que isso ao Windows
-		c.FilaMemoriaGB = max(filaMemoriaMinGB, min(c.FilaMemoriaGB, int(math.Round(float64(a.Total)/4/gb))))
-	}
-	return c
-}
 
 var (
 	errConfigEstragado = errors.New("não é um objeto JSON")
@@ -67,8 +56,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return inteiro(&c.PerguntaPrazoS, nome, " de segundos", prazoMinS, prazoMaxS, valor)
 	case "fila_ligada":
 		return ligaDesliga(&c.FilaLigada, nome, valor)
-	case "fila_memoria_gb":
-		return inteiro(&c.FilaMemoriaGB, nome, " de GB", filaMemoriaMinGB, filaMemoriaMaxGB, valor)
+	case "fila_memoria_pct":
+		return inteiro(&c.FilaMemoriaPct, nome, " de %", filaMemoriaMinPct, filaMemoriaMaxPct, valor)
 	case "fila_processador_pct":
 		return inteiro(&c.FilaProcessadorPct, nome, " de %", filaProcessadorMinPct, filaProcessadorMaxPct, valor)
 	case "fila_aviso_s":
@@ -132,7 +121,7 @@ func (n *Nucleo) avisarConfig(problema string) {
 
 // montarConfig: os padrões com o que o arquivo traz de válido, e o que ele traz de inválido.
 func (n *Nucleo) montarConfig(campos map[string]json.RawMessage) (Config, string) {
-	c := n.padraoConfig()
+	c := configPadrao
 	var ruins []string
 	for _, nome := range slices.Sorted(maps.Keys(campos)) { // em ordem: o mesmo arquivo dá o mesmo texto
 		// o campo desconhecido é de outra versão: fica no arquivo, sem aviso

@@ -4,6 +4,7 @@ package main
 // Só funções puras: sem banco, relógio nem Windows. Quem lê, grava e abre é o fila_ajudantes.go.
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -66,9 +67,9 @@ func motivosFila(m Medida, c Config, recentes, trabalhando int, doApp []bool, ap
 func aperto(m Medida, c Config, recentes int) string {
 	olharProcessador := c.FilaProcessadorPct < 100
 	switch {
-	case m.Erro != nil:
+	case falhaDaMedida(m) != nil:
 		return ""
-	case m.Livre < uint64(c.FilaMemoriaGB)*gb+reservaAjudante*uint64(recentes+1):
+	case m.Livre < minimoLivre(m, c)+reservaAjudante*uint64(recentes+1):
 		return motivoMemoria
 	case olharProcessador && !m.TemMedia:
 		return motivoMedindo
@@ -78,10 +79,25 @@ func aperto(m Medida, c Config, recentes int) string {
 	return ""
 }
 
+// falhaDaMedida: sem o total não há porcentagem, então vale como medida que falhou.
+func falhaDaMedida(m Medida) error {
+	if m.Erro == nil && m.Total == 0 {
+		return errors.New("o Windows não informou o total de memória")
+	}
+	return m.Erro
+}
+
+// minimoLivre: a memória, em bytes, que deve sobrar neste computador.
+func minimoLivre(m Medida, c Config) uint64 { return m.Total * uint64(c.FilaMemoriaPct) / 100 }
+
+func emGB(bytes uint64) string {
+	return strings.Replace(fmt.Sprintf("%.1f", float64(bytes)/gb), ".", ",", 1)
+}
+
 // fraseMedida: os números por trás da decisão, para o orquestrador e o dono.
 func fraseMedida(m Medida, c Config) string {
-	if m.Erro != nil {
-		return "não consegui medir o computador: " + m.Erro.Error()
+	if err := falhaDaMedida(m); err != nil {
+		return "não consegui medir o computador: " + err.Error()
 	}
 	var partes []string
 	if c.FilaProcessadorPct < 100 {
@@ -91,8 +107,8 @@ func fraseMedida(m Medida, c Config) string {
 		}
 		partes = append(partes, fmt.Sprintf("processador %s, limite %d%% (média de 1 min)", uso, c.FilaProcessadorPct))
 	}
-	livre := strings.Replace(fmt.Sprintf("%.1f", float64(m.Livre)/gb), ".", ",", 1)
-	partes = append(partes, fmt.Sprintf("memória livre %s GB, mínimo %d", livre, c.FilaMemoriaGB))
+	partes = append(partes, fmt.Sprintf("memória livre %s GB, mínimo %s (%d%% de %s)",
+		emGB(m.Livre), emGB(minimoLivre(m, c)), c.FilaMemoriaPct, emGB(m.Total)))
 	return strings.Join(partes, "; ")
 }
 
@@ -102,7 +118,7 @@ func porqueEspera(motivo string, m Medida, c Config) string {
 		return "o app do compasso não está conectado"
 	}
 	s := fraseMedida(m, c)
-	if motivo == motivoMemoria && m.Livre >= uint64(c.FilaMemoriaGB)*gb || motivo == motivoProcessador && m.Processador <= c.FilaProcessadorPct {
+	if motivo == motivoMemoria && m.Livre >= minimoLivre(m, c) || motivo == motivoProcessador && m.Processador <= c.FilaProcessadorPct {
 		s += "; a conta reserva espaço para ele e para os que acabaram de abrir"
 	}
 	return s
