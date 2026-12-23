@@ -1,0 +1,453 @@
+package main
+
+// Registro: os agentes, com as mudanças de estado (delegar, reabrir, olá, falha, fechar, fim), e as sessões deles.
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// ---------- agente ----------
+
+const regColAgente = "SELECT id, missao_id, papel, num, nome, COALESCE(pai_id,0), COALESCE(task_id,0), sessao_nome, terminal, " +
+	"COALESCE(cli,''), COALESCE(modelo,''), COALESCE(effort,''), estado, COALESCE(pid,0), COALESCE(inicio_proc,0), codigo_saida, " +
+	"COALESCE(motivo_fim,''), COALESCE(fechar_em,''), COALESCE(inbox,''), criado_em, COALESCE(vivo_em,''), COALESCE(fim_em,'') FROM agente "
+
+func regCamposAgente(a *RegAgente) []any {
+	return []any{&a.ID, &a.MissaoID, &a.Papel, &a.Num, &a.Nome, &a.PaiID, &a.TaskID, &a.SessaoNome, &a.Terminal,
+		&a.CLI, &a.Modelo, &a.Effort, &a.Estado, &a.PID, &a.InicioProc, &a.CodigoSaida,
+		&a.MotivoFim, &a.FecharEm, &a.Inbox, &a.CriadoEm, &a.VivoEm, &a.FimEm}
+}
+
+func regAgente(q regQ, id int64) (RegAgente, error) {
+	a, err := regUma(q, regCamposAgente, regColAgente+"WHERE id = ?", id)
+	if err != nil {
+		return a, fmt.Errorf("agente %d: %w", id, err)
+	}
+	return a, nil
+}
+
+func (r *Registro) Agente(id int64) (RegAgente, error) { return regAgente(r.db, id) }
+
+// Agentes de uma missão (0 = todas), na ordem em que nasceram.
+func (r *Registro) Agentes(missaoID int64) ([]RegAgente, error) {
+	return regLinhas(r.db, regCamposAgente, regColAgente+"WHERE ?1 = 0 OR missao_id = ?1 ORDER BY id", missaoID)
+}
+
+// AgentesVivos inclui os que ainda estão abrindo.
+func (r *Registro) AgentesVivos() ([]RegAgente, error) {
+	return regLinhas(r.db, regCamposAgente, regColAgente+"WHERE estado IN ('abrindo','vivo') ORDER BY id")
+}
+
+// AjudanteDaTask é o último ajudante criado para a task (sql.ErrNoRows se nunca foi delegada).
+func (r *Registro) AjudanteDaTask(taskID int64) (RegAgente, error) {
+	return regUma(r.db, regCamposAgente, regColAgente+"WHERE task_id = ? ORDER BY id DESC LIMIT 1", taskID)
+}
+
+// regVivo é quem ocupa o lugar: a task, ou (taskID 0) o orquestrador da missão.
+func regVivo(q regQ, missaoID, taskID int64) (RegAgente, error) {
+	return regUma(q, regCamposAgente, regColAgente+"WHERE estado IN ('abrindo','vivo') AND CASE WHEN ?1 = 0 THEN missao_id = ?2 AND papel = 'orquestrador' ELSE task_id = ?1 END", taskID, missaoID)
+}
+
+func regNovo(tx *sql.Tx, missaoID, paiID, taskID int64, papel string, n RegNovoAgente) (RegAgente, error) {
+	var a RegAgente
+	var missao, num int
+	if err := tx.QueryRow("SELECT num FROM missao WHERE id = ?", missaoID).Scan(&missao); err != nil {
+		return a, fmt.Errorf("missão %d: %w", missaoID, err)
+	}
+	if err := tx.QueryRow("SELECT COALESCE(MAX(num),0)+1 FROM agente WHERE missao_id = ? AND papel = ?", missaoID, papel).Scan(&num); err != nil {
+		return a, err
+	}
+	prefixo, letra := "orq", "O"
+	if papel == "ajudante" {
+		prefixo, letra = "aj", "A"
+	}
+	res, err := tx.Exec("INSERT INTO agente (missao_id, papel, num, pai_id, task_id, sessao_nome, terminal, cli, modelo, effort, estado, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?,'abrindo',?)",
+		missaoID, papel, num, regNulo(paiID), regNulo(taskID), fmt.Sprintf("%s-%s-M%d-%s%d", prefixo, n.Slug, missao, letra, num),
+		n.Terminal, regNulo(n.CLI), regNulo(n.Modelo), regNulo(n.Effort), agora())
+	if err != nil {
+		// os índices um_orq_vivo / um_aj_vivo recusam; aqui só se diz quem está no lugar
+		vivo, e := regVivo(tx, missaoID, taskID)
+		if e == nil {
+			return a, fmt.Errorf("M%d já tem %s vivo (%s): feche antes de abrir outro", missao, vivo.Codigo(), vivo.SessaoNome)
+		}
+		return a, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return a, err
+	}
+	return regAgente(tx, id)
+}
+
+// CriarOrquestrador nasce "abrindo"; só há um vivo por missão, e os anteriores ficam no histórico.
+func (r *Registro) CriarOrquestrador(missaoID int64, n RegNovoAgente) (a RegAgente, err error) {
+	err = regTx(r.db, func(tx *sql.Tx) error {
+		a, err = regNovo(tx, missaoID, 0, 0, "orquestrador", n)
+		return err
+	})
+	return a, err
+}
+
+// Delegar cria um ajudante novo "abrindo" para a task e a põe em "delegada". Sem limite de ajudantes.
+func (r *Registro) Delegar(taskID, paiID int64, n RegNovoAgente) (a RegAgente, err error) {
+	err = regTx(r.db, func(tx *sql.Tx) error {
+		t, err := regUma(tx, regCamposTask, regColTask+"WHERE id = ?", taskID)
+		if err != nil {
+			return fmt.Errorf("task %d: %w", taskID, err)
+		}
+		pai, err := regAgente(tx, paiID)
+		if err != nil {
+			return err
+		}
+		if pai.Papel != "orquestrador" || pai.MissaoID != t.MissaoID {
+			return fmt.Errorf("%s não é da missão do orquestrador que pediu", t.Codigo)
+		}
+		if a, err = regNovo(tx, t.MissaoID, paiID, taskID, "ajudante", n); err != nil {
+			return err
+		}
+		if t.Estado == "delegada" {
+			return fmt.Errorf("%s já está delegada: %w", t.Codigo, ErrRegTransicao)
+		}
+		return regEstadoTask(tx, taskID, "delegada", "")
+	})
+	if err != nil {
+		a = RegAgente{}
+	}
+	return a, err
+}
+
+// regReabrir devolve um agente "encerrado" ou "falhou" a "abrindo", na mesma linha. Ajudante que ainda é
+// o último de uma task "sem_entrega" a põe de volta em "delegada".
+func regReabrir(tx *sql.Tx, id int64, terminal string) (RegAgente, error) {
+	a, err := regAgente(tx, id)
+	if err != nil {
+		return a, err
+	}
+	if a.Estado != "encerrado" && a.Estado != "falhou" {
+		return a, regRecusa(a, "abrindo")
+	}
+	var missao, atual int
+	if err := tx.QueryRow("SELECT m.num, (SELECT COALESCE(MAX(num),0) FROM agente WHERE missao_id = m.id AND papel = 'orquestrador') FROM missao m WHERE m.id = ?",
+		a.MissaoID).Scan(&missao, &atual); err != nil {
+		return a, err
+	}
+	if a.Papel == "orquestrador" && a.Num < atual {
+		return a, fmt.Errorf("%s é um orquestrador anterior da M%d e não reabre; o atual é o O%d: %w", a.Codigo(), missao, atual, ErrRegTransicao)
+	}
+	vivo, err := regVivo(tx, a.MissaoID, a.TaskID)
+	switch {
+	case err == nil && a.Papel == "ajudante":
+		return a, fmt.Errorf("a task está com o %s: %w", vivo.Codigo(), ErrRegTransicao)
+	case err == nil:
+		return a, fmt.Errorf("M%d já tem %s vivo (%s): %w", missao, vivo.Codigo(), vivo.SessaoNome, ErrRegTransicao)
+	case !errors.Is(err, sql.ErrNoRows):
+		return a, err
+	}
+	if _, err := tx.Exec("UPDATE agente SET estado = 'abrindo', terminal = ?, pid = NULL, inicio_proc = NULL, codigo_saida = NULL, motivo_fim = NULL, fechar_em = NULL, vivo_em = NULL, fim_em = NULL WHERE id = ?",
+		terminal, id); err != nil {
+		return a, err
+	}
+	if a.Papel == "ajudante" {
+		superado, err := regSuperado(tx, a)
+		if err != nil {
+			return a, err
+		}
+		if !superado {
+			if _, err := tx.Exec("UPDATE task SET estado = 'delegada', motivo = NULL, atualizada_em = ? WHERE id = ? AND estado = 'sem_entrega'", agora(), a.TaskID); err != nil {
+				return a, err
+			}
+		}
+	}
+	return regAgente(tx, id)
+}
+
+// Reabrir continua o mesmo agente (mesmo id e código) no terminal dado; depois vem o Ola, como num novo.
+func (r *Registro) Reabrir(id int64, terminal string) (a RegAgente, err error) {
+	err = regTx(r.db, func(tx *sql.Tx) error {
+		a, err = regReabrir(tx, id, terminal)
+		return err
+	})
+	if err != nil {
+		a = RegAgente{}
+	}
+	return a, err
+}
+
+// AbrirOrquestrador reabre o orquestrador da missão (o de maior num) ou, se não há nenhum, cria o O1.
+// Reaberto, mantém cli, modelo e effort da linha: de n só vale o Terminal.
+func (r *Registro) AbrirOrquestrador(missaoID int64, n RegNovoAgente) (a RegAgente, err error) {
+	err = regTx(r.db, func(tx *sql.Tx) error {
+		var id int64
+		switch err := tx.QueryRow("SELECT id FROM agente WHERE missao_id = ? AND papel = 'orquestrador' ORDER BY num DESC LIMIT 1", missaoID).Scan(&id); {
+		case errors.Is(err, sql.ErrNoRows):
+			a, err = regNovo(tx, missaoID, 0, 0, "orquestrador", n)
+			return err
+		case err != nil:
+			return err
+		}
+		a, err = regReabrir(tx, id, n.Terminal)
+		return err
+	})
+	if err != nil {
+		a = RegAgente{}
+	}
+	return a, err
+}
+
+// regSuperado: já nasceu outro agente para o mesmo lugar (mesma task, ou orquestrador da mesma missão).
+func regSuperado(q regQ, a RegAgente) (bool, error) {
+	var n int
+	err := q.QueryRow("SELECT count(*) FROM agente WHERE id > ? AND missao_id = ? AND papel = ? AND COALESCE(task_id,0) = ?",
+		a.ID, a.MissaoID, a.Papel, a.TaskID).Scan(&n)
+	return n > 0, err
+}
+
+// regSemEntrega: o ajudante acabou e a task ainda está delegada a ele.
+func regSemEntrega(tx *sql.Tx, a RegAgente, tipo, motivo string) error {
+	if a.Papel != "ajudante" {
+		return nil
+	}
+	var estado string
+	if err := tx.QueryRow("SELECT estado FROM task WHERE id = ?", a.TaskID).Scan(&estado); err != nil {
+		return err
+	}
+	superado, err := regSuperado(tx, a)
+	if err != nil || superado || estado != "delegada" {
+		return err
+	}
+	if err := regEstadoTask(tx, a.TaskID, "sem_entrega", motivo); err != nil {
+		return err
+	}
+	return regAviso(tx, a, 0, tipo, "sem_entrega", motivo)
+}
+
+// AvisarParado manda ao orquestrador o aviso do ajudante que parou sem entregar. false = a task já não espera por ele
+// (entregue, outro ajudante no lugar, ou ele não está mais vivo).
+func (r *Registro) AvisarParado(id int64, motivo string) (avisou bool, err error) {
+	_, err = r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
+		var estado string
+		if a.Papel != "ajudante" || a.Estado != "vivo" {
+			return nil
+		}
+		if err := tx.QueryRow("SELECT estado FROM task WHERE id = ?", a.TaskID).Scan(&estado); err != nil {
+			return err
+		}
+		superado, err := regSuperado(tx, a)
+		if err != nil || superado || estado != "delegada" {
+			return err
+		}
+		avisou = true
+		return regAviso(tx, a, 0, "texto", "parado", a.Codigo()+" parou sem entregar ("+motivo+")")
+	})
+	return avisou && err == nil, err
+}
+
+// regMudarAgente roda f com o agente lido na mesma transação e devolve como ele ficou.
+func (r *Registro) regMudarAgente(id int64, f func(*sql.Tx, RegAgente) error) (a RegAgente, err error) {
+	err = regTx(r.db, func(tx *sql.Tx) error {
+		if a, err = regAgente(tx, id); err != nil {
+			return err
+		}
+		if err = f(tx, a); err != nil {
+			return err
+		}
+		a, err = regAgente(tx, id)
+		return err
+	})
+	if err != nil {
+		a = RegAgente{}
+	}
+	return a, err
+}
+
+func regRecusa(a RegAgente, para string) error {
+	return fmt.Errorf("%s está %s, não pode ir para %s: %w", a.Codigo(), a.Estado, para, ErrRegTransicao)
+}
+
+// Ola leva o agente a "vivo". Repetido com o mesmo processo não muda nada. Olá atrasado (agente "falhou")
+// revive e devolve a task para "delegada"; se o lugar já foi ocupado ou houve c-close, volta
+// "encerrado"/"duplicado" e quem chamou deve matar o processo.
+func (r *Registro) Ola(id int64, pid int, inicioProc int64) (RegAgente, error) {
+	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
+		if pid <= 0 {
+			return fmt.Errorf("olá com pid inválido: %d", pid)
+		}
+		switch a.Estado {
+		case "vivo":
+			if a.PID == pid && a.InicioProc == inicioProc {
+				return nil
+			}
+			return regRecusa(a, "vivo de novo com outro processo")
+		case "abrindo", "falhou":
+		default:
+			return regRecusa(a, "vivo")
+		}
+		atrasado := a.Estado == "falhou"
+		if atrasado {
+			superado, err := regSuperado(tx, a)
+			if err != nil {
+				return err
+			}
+			if superado || a.FecharEm != "" {
+				_, err := tx.Exec("UPDATE agente SET estado = 'encerrado', motivo_fim = 'duplicado', pid = ?, inicio_proc = ?, fim_em = ? WHERE id = ?",
+					pid, inicioProc, agora(), id)
+				return err
+			}
+		}
+		if _, err := tx.Exec("UPDATE agente SET estado = 'vivo', pid = ?, inicio_proc = ?, vivo_em = ?, fim_em = NULL, motivo_fim = NULL WHERE id = ?",
+			pid, inicioProc, agora(), id); err != nil {
+			return err
+		}
+		if !atrasado || a.Papel != "ajudante" {
+			return nil
+		}
+		// reaberto de task já entregue: ela fica como está
+		res, err := tx.Exec("UPDATE task SET estado = 'delegada', motivo = NULL, atualizada_em = ? WHERE id = ? AND estado = 'sem_entrega'", agora(), a.TaskID)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		return regAviso(tx, a, 0, "abriu_atrasado", "delegada", a.Codigo()+" abriu depois do prazo e segue trabalhando")
+	})
+}
+
+// Falhou: "abrindo" → "falhou". motivo é "prazo" (sem olá) ou "nao_abriu" (wt/pty falhou).
+// Depois do olá devolve ErrRegTransicao: o timer do prazo pode ignorar.
+func (r *Registro) Falhou(id int64, motivo string) (RegAgente, error) {
+	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
+		if a.Estado != "abrindo" {
+			return regRecusa(a, "falhou")
+		}
+		if motivo != "prazo" && motivo != "nao_abriu" {
+			return fmt.Errorf("motivo de falha inválido: %q", motivo)
+		}
+		return regFalhar(tx, a, motivo, fmt.Sprintf("%s não abriu (%s)", a.Codigo(), motivo))
+	})
+}
+
+// regFechadoPeloDono é o aviso (e o motivo da task) de quando o dono fecha pela tela quem não entregou.
+func regFechadoPeloDono(a RegAgente) string {
+	return a.Codigo() + " foi fechado pelo dono antes de entregar: não refaça sem falar com ele"
+}
+
+func regFalhar(tx *sql.Tx, a RegAgente, motivo, aviso string) error {
+	if _, err := tx.Exec("UPDATE agente SET estado = 'falhou', motivo_fim = ?, fim_em = ? WHERE id = ?", motivo, agora(), a.ID); err != nil {
+		return err
+	}
+	return regSemEntrega(tx, a, "falhou_abrir", aviso)
+}
+
+// PedirFechar marca o c-close. Se voltar "vivo", quem chamou mata o processo e o fim chega por Encerrar;
+// "abrindo" vira "falhou" na hora e um olá atrasado é recusado como duplicado. Em quem já acabou só grava
+// fechar_em, para o app tirar o painel.
+func (r *Registro) PedirFechar(id int64) (RegAgente, error) { return r.pedirFechar(id, false) }
+
+func (r *Registro) pedirFechar(id int64, dono bool) (RegAgente, error) {
+	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
+		if _, err := tx.Exec("UPDATE agente SET fechar_em = COALESCE(fechar_em, ?) WHERE id = ?", agora(), id); err != nil {
+			return err
+		}
+		if a.Estado == "abrindo" {
+			aviso := a.Codigo() + " não abriu (c-close)"
+			if dono {
+				aviso = regFechadoPeloDono(a)
+			}
+			return regFalhar(tx, a, "c-close", aviso)
+		}
+		return nil
+	})
+}
+
+// Encerrar grava o fim do processo: fecha as sessões abertas e, sem entrega, a task vai para "sem_entrega".
+// motivo: "saiu" (vira "c-close" se foi pedido), "app" ou "sumiu"; os dois últimos valem também para "abrindo".
+// "dono" é o fim pedido pela tela: grava "c-close" e só o aviso muda.
+func (r *Registro) Encerrar(id int64, motivo string, codigoSaida *int) (RegAgente, error) {
+	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
+		if motivo != "saiu" && motivo != "app" && motivo != "sumiu" && motivo != "dono" {
+			return fmt.Errorf("motivo de fim inválido: %q", motivo)
+		}
+		if a.Estado != "vivo" && !(a.Estado == "abrindo" && motivo != "saiu") {
+			return regRecusa(a, "encerrado")
+		}
+		dono := motivo == "dono"
+		if dono || motivo == "saiu" && a.FecharEm != "" {
+			motivo = "c-close"
+		}
+		if _, err := tx.Exec("UPDATE agente SET estado = 'encerrado', motivo_fim = ?, codigo_saida = ?, fim_em = ? WHERE id = ?", motivo, codigoSaida, agora(), id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE sessao SET fechada_em = ?, motivo_fim = 'processo saiu' WHERE agente_id = ? AND fechada_em IS NULL", agora(), id); err != nil {
+			return err
+		}
+		como := map[string]string{"saiu": "saiu", "c-close": "foi fechado (c-close)", "app": "parou com o app fechado", "sumiu": "sumiu"}[motivo]
+		if codigoSaida != nil {
+			como += fmt.Sprintf(" (código %d)", *codigoSaida)
+		}
+		aviso := a.Codigo() + " " + como + " sem c-deliver"
+		if dono {
+			aviso = regFechadoPeloDono(a)
+		}
+		return regSemEntrega(tx, a, "sem_entrega", aviso)
+	})
+}
+
+// GravarInbox guarda o CLAUDE_CODE_MESSAGING_SOCKET da sessão.
+func (r *Registro) GravarInbox(agenteID int64, inbox string) error {
+	return regMudou(r.db.Exec("UPDATE agente SET inbox = ? WHERE id = ?", inbox, agenteID))
+}
+
+func (r *Registro) RenomearAgente(id int64, nome string) error {
+	return regMudou(r.db.Exec("UPDATE agente SET nome = ? WHERE id = ?", nome, id))
+}
+
+// ---------- sessão ----------
+
+const regColSessao = "SELECT id, agente_id, session_id, origem, transcricao, COALESCE(copia,''), COALESCE(modelo,''), aberta_em, " +
+	"COALESCE(fechada_em,''), COALESCE(motivo_fim,''), COALESCE(copiada_em,''), COALESCE(bytes,0) FROM sessao "
+
+func regCamposSessao(s *RegSessao) []any {
+	return []any{&s.ID, &s.AgenteID, &s.SessionID, &s.Origem, &s.Transcricao, &s.Copia, &s.Modelo, &s.AbertaEm,
+		&s.FechadaEm, &s.MotivoFim, &s.CopiadaEm, &s.Bytes}
+}
+
+// AbrirSessao grava o olá ou o SessionStart (AgenteID, SessionID, Origem, Transcricao, Modelo).
+// A mesma sessão de novo reabre a linha e renova aberta_em; campo vazio não apaga o que já havia.
+func (r *Registro) AbrirSessao(s RegSessao) error {
+	_, err := r.db.Exec(`INSERT INTO sessao (agente_id, session_id, origem, transcricao, modelo, aberta_em) VALUES (?,?,?,?,?,?)
+		ON CONFLICT(agente_id, session_id) DO UPDATE SET origem = excluded.origem,
+		transcricao = CASE excluded.transcricao WHEN '' THEN transcricao ELSE excluded.transcricao END,
+		modelo = COALESCE(excluded.modelo, modelo), aberta_em = excluded.aberta_em, fechada_em = NULL, motivo_fim = NULL`,
+		s.AgenteID, s.SessionID, s.Origem, s.Transcricao, regNulo(s.Modelo), time.Now().Format("2006-01-02T15:04:05.000Z07:00")) // ms: desempata a UltimaSessao
+	return err
+}
+
+// FecharSessao não muda sessão já fechada (o SessionEnd e o fim do processo correm juntos).
+func (r *Registro) FecharSessao(agenteID int64, sessionID, motivo string) error {
+	return regMudou(r.db.Exec("UPDATE sessao SET motivo_fim = CASE WHEN fechada_em IS NULL THEN ? ELSE motivo_fim END, fechada_em = COALESCE(fechada_em, ?) WHERE agente_id = ? AND session_id = ?",
+		motivo, agora(), agenteID, sessionID))
+}
+
+func (r *Registro) SessaoCopiada(agenteID int64, sessionID, copia string, bytes int64) error {
+	return regMudou(r.db.Exec("UPDATE sessao SET copia = ?, bytes = ?, copiada_em = ? WHERE agente_id = ? AND session_id = ?",
+		copia, bytes, agora(), agenteID, sessionID))
+}
+
+func (r *Registro) Sessoes(agenteID int64) ([]RegSessao, error) {
+	return regLinhas(r.db, regCamposSessao, regColSessao+"WHERE agente_id = ? ORDER BY id", agenteID)
+}
+
+// UltimaSessao é a que o agente abriu por último e que de fato começou (com transcrição), para o --resume;
+// sql.ErrNoRows se nenhuma começou.
+func (r *Registro) UltimaSessao(agenteID int64) (RegSessao, error) {
+	return regUma(r.db, regCamposSessao, regColSessao+"WHERE agente_id = ? AND transcricao <> '' ORDER BY julianday(aberta_em) DESC, id DESC LIMIT 1", agenteID)
+}
+
+// SessoesSemCopia são as que a reconciliação precisa copiar.
+func (r *Registro) SessoesSemCopia() ([]RegSessao, error) {
+	return regLinhas(r.db, regCamposSessao, regColSessao+"WHERE copiada_em IS NULL ORDER BY id")
+}

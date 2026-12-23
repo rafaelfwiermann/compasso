@@ -1,0 +1,180 @@
+package main
+
+// Ajudante parado sem entregar: o turno visto pelos hooks, a tolerância e o aviso ao orquestrador.
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// parada: o turno do ajudante nesta abertura (com a trava na mão). Só em memória: se o servidor reiniciar, quem já
+// estava parado não é avisado.
+type parada struct {
+	motivo    string // "" = não está parado
+	desde     string
+	prazo     time.Duration   // a tolerância deste motivo
+	parar     func()          // desarma o timer
+	vez       int             // o prazo armado antes de uma mudança não vale
+	avisada   bool            // o aviso desta parada já saiu
+	conversa  bool            // o dono mandou mensagem ou interrompeu: não se avisa mais nesta abertura
+	fundo     map[string]bool // ids do que roda em segundo plano
+	agendados map[string]bool // mensagens que o Claude Code vai mandar sozinho
+}
+
+func (p *parada) desarmar() {
+	p.vez++
+	if p.parar != nil {
+		p.parar()
+	}
+}
+
+var reTarefa = regexp.MustCompile(`<task-id>([^<]*)</task-id>`)
+
+// errosFixos: os do StopFailure que não se resolvem sozinhos (avisa na hora).
+var errosFixos = map[string]string{
+	"rate_limit":             "limite de uso atingido",
+	"authentication_failed":  "falha de login",
+	"oauth_org_not_allowed":  "organização sem acesso",
+	"account_on_hold":        "conta suspensa",
+	"billing_error":          "problema de cobrança",
+	"invalid_request":        "pedido recusado pela API",
+	"model_not_found":        "modelo indisponível",
+	"cloud_credential_error": "credencial da nuvem inválida",
+}
+
+// erroTurno: o motivo e quanto esperar antes de avisar (0 = na hora).
+func (n *Nucleo) erroTurno(tipo string) (string, time.Duration) {
+	switch tipo {
+	case "server_error":
+		return "erro no servidor da API", n.Tolerancia
+	case "max_output_tokens":
+		return "resposta passou do tamanho máximo", n.Tolerancia
+	case "unknown", "":
+		return "erro da API", n.Tolerancia
+	}
+	return cmp.Or(errosFixos[tipo], "erro da API: "+tipo), 0
+}
+
+// turno acompanha o ajudante por um hook, com a trava na mão: arma o aviso quando o turno acaba sem nada que o vá
+// retomar, e desarma quando ele volta a trabalhar, abre um diálogo ou o dono entra. recusou = o turno acabou com o
+// diálogo aberto.
+func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, recusou bool) {
+	p := &v.par
+	if h.Subagente != "" { // segue depois do Stop do principal: ainda há trabalho, e o prazo recomeça
+		if p.motivo != "" && !p.avisada {
+			n.armar(e, id, v, p.motivo, p.prazo)
+		}
+		return
+	}
+	motivo, prazo := "", time.Duration(0)
+	switch h.Evento {
+	case "Stop":
+		p.fundo, p.agendados = map[string]bool{}, map[string]bool{}
+		for _, t := range h.Fundo {
+			p.fundo[t.ID] = true
+		}
+		for _, c := range h.Agendados {
+			p.agendados[c.Prompt] = true
+		}
+		if !recusou && len(p.fundo)+len(p.agendados) == 0 {
+			motivo, prazo = "terminou o turno e ficou parado", n.Tolerancia
+		}
+	case "StopFailure":
+		motivo, prazo = n.erroTurno(h.Erro)
+		// o StopFailure não traz o segundo plano: vale o que se viu. Erro que passa sozinho espera a tarefa acordar o agente
+		if prazo > 0 && len(p.fundo) > 0 {
+			motivo = ""
+		}
+	case "Interrupt":
+		p.conversa = true
+	case "UserPromptSubmit":
+		switch texto := strings.TrimSpace(h.Prompt); {
+		case strings.HasPrefix(texto, "<task-notification>"): // uma tarefa de fundo acordou o agente
+			if m := reTarefa.FindStringSubmatch(texto); m != nil {
+				delete(p.fundo, m[1])
+			}
+		// shortcut: o prompt agendado é comparado inteiro e o hook o corta em 1000 letras; um longo conta como do dono
+		case !p.agendados[h.Prompt] && !strings.Contains(texto, chamadaInicial):
+			p.conversa = true
+		}
+	case "PostToolUse":
+		var r struct {
+			ID string `json:"backgroundTaskId"`
+		}
+		if json.Unmarshal(h.Resposta, &r) == nil && r.ID != "" {
+			if p.fundo == nil {
+				p.fundo = map[string]bool{}
+			}
+			p.fundo[r.ID] = true
+		}
+	}
+	switch {
+	case motivo == "":
+		p.desarmar()
+		p.motivo, p.avisada = "", false
+	case !p.avisada: // um aviso só por parada
+		n.armar(e, id, v, motivo, prazo)
+	}
+}
+
+// armar: com a trava na mão.
+func (n *Nucleo) armar(e *espaco, id int64, v *aberturaAgente, motivo string, prazo time.Duration) {
+	p := &v.par
+	p.desarmar()
+	if p.motivo != motivo {
+		p.desde = agora()
+	}
+	p.motivo, p.prazo = motivo, prazo
+	vez := p.vez
+	p.parar = n.Depois(prazo, func() { n.fundo(func() { n.avisarParado(e, id, v, vez) }) })
+}
+
+// avisarParado: o prazo venceu. Confere de novo o que pode ter mudado e avisa o orquestrador.
+func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
+	_, err := n.mudar(e, id, v, func() (RegAgente, error) {
+		a, err := e.reg.Agente(id)
+		if err != nil || a.Estado != "vivo" || a.FecharEm != "" || e.reaberto(a) { // reaberto é conversa com o dono
+			return a, err
+		}
+		n.trava.Lock()
+		vale := v.par.vez == vez && !v.par.conversa && v.pend.desde == ""
+		motivo := v.par.motivo
+		n.trava.Unlock()
+		if !vale {
+			return a, nil
+		}
+		avisou, err := e.reg.AvisarParado(id, motivo)
+		if err != nil || !avisou {
+			return a, err
+		}
+		n.trava.Lock()
+		if v.par.vez == vez {
+			v.par.avisada = true
+		}
+		n.trava.Unlock()
+		n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "parado", "agente": a.SessaoNome, "motivo": motivo})
+		n.avisar(e, a.MissaoID)
+		return a, nil
+	})
+	if err != nil && !errors.Is(err, ErrRegTransicao) {
+		n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "parado", "id": id, "erro": err.Error()})
+	}
+}
+
+// paradoAgora: o motivo e desde quando, do ajudante vivo cujo aviso já saiu e que continua parado.
+func (n *Nucleo) paradoAgora(e *espaco, a RegAgente) (motivo, desde string) {
+	if a.Estado != "vivo" {
+		return "", ""
+	}
+	v := n.abertura(e, a.ID)
+	n.trava.Lock()
+	defer n.trava.Unlock()
+	if !v.par.avisada {
+		return "", ""
+	}
+	return v.par.motivo, v.par.desde
+}

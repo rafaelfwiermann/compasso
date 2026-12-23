@@ -1,0 +1,335 @@
+package main
+
+// Abrir o orquestrador (POST /api/orquestrador): a missão nova ou a que continua, a retomada da conversa e o briefing.
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+type pedidoOrq struct {
+	Projeto  string `json:"projeto"`
+	Missao   string `json:"missao"`   // M1, o nome de uma missão, ou um nome novo; vazio = a última usada (ou a M1)
+	Objetivo string `json:"objetivo"` // só para missão nova
+	Terminal string `json:"terminal"` // wt (padrão) ou app
+	Modelo   string `json:"modelo"`   // vazio, ao reabrir = o de antes
+	Effort   string `json:"effort"`
+	DoZero   bool   `json:"do_zero"` // reabre com a memória limpa, em vez de continuar a conversa
+}
+
+type respostaOrq struct {
+	WS         string      `json:"ws"`
+	Slug       string      `json:"slug"`
+	Agente     int64       `json:"agente"`
+	Codigo     string      `json:"codigo"`
+	Missao     int         `json:"missao"`
+	SessaoNome string      `json:"sessao_nome"`
+	Nome       string      `json:"nome"`
+	Dir        string      `json:"dir"`
+	Comando    comandoJSON `json:"comando"`
+}
+
+// orqAtual: o orquestrador da missão é o de maior número; os outros são histórico. ID 0 = a missão não tem.
+func orqAtual(as []RegAgente) (o RegAgente) {
+	for _, a := range as {
+		if a.Papel == "orquestrador" && a.Num > o.Num {
+			o = a
+		}
+	}
+	return o
+}
+
+// orquestrador abre (ou reabre) o orquestrador da missão e devolve o comando; quem pediu (lançador ou app) abre o terminal.
+func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
+	if p.Terminal == "" {
+		p.Terminal = "wt"
+	}
+	for _, v := range []string{p.Modelo, p.Effort} {
+		if v != "" && !reToken.MatchString(v) {
+			return r, fmt.Errorf("modelo %q ou effort %q inválido", p.Modelo, p.Effort)
+		}
+	}
+	if p.Terminal != "wt" && p.Terminal != "app" {
+		return r, fmt.Errorf("terminal %q: use wt ou app", p.Terminal)
+	}
+	e, err := n.espaco(p.Projeto)
+	if err != nil {
+		return r, err
+	}
+	if _, err := n.global.AbrirWorkspace(e.Caminho, e.reg); err != nil { // renova o usado_em
+		return r, err
+	}
+	m, err := n.missaoPara(e, p)
+	if err != nil {
+		return r, err
+	}
+	n.atualizarMissao(e, m.ID)
+	moldes, err := lerCLIs(e.dir)
+	if err != nil {
+		return r, err
+	}
+	plugin, err := n.gravarPlugin(e.Caminho)
+	if err != nil {
+		return r, fmt.Errorf("skill do orquestrador: %w", err)
+	}
+	exe := "claude"
+	if partes, err := partir(moldes["claude"]); err == nil {
+		exe = partes[0]
+	}
+	antes, err := e.reg.Agentes(m.ID)
+	if err != nil {
+		return r, err
+	}
+	// a sessão é conferida antes de o registro mudar: recusado, o orquestrador continua como estava
+	velho, retomar := orqAtual(antes), ""
+	switch {
+	case velho.Estado == "vivo" || velho.Estado == "abrindo":
+		return r, recusado("a M%d já tem %s vivo", m.Num, velho.Codigo())
+	case velho.ID != 0 && !p.DoZero:
+		if retomar, err = e.sessaoParaRetomar(velho); errors.Is(err, ErrRegTransicao) {
+			return r, fmt.Errorf("%w; para começar outra com o mesmo %s, abra com -do-zero", err, velho.Codigo())
+		} else if err != nil && !errors.Is(err, sql.ErrNoRows) { // sem sessão nenhuma, abre do zero
+			return r, err
+		}
+	}
+	a, v, err := n.abrirAgente(e, func() (RegAgente, error) {
+		return e.reg.AbrirOrquestrador(m.ID, RegNovoAgente{Slug: e.Slug, Terminal: p.Terminal, CLI: "claude", Modelo: p.Modelo, Effort: p.Effort})
+	})
+	if err != nil {
+		return r, err
+	}
+	defer func() {
+		if err != nil {
+			n.falhou(e, a.ID, v, "nao_abriu")
+		}
+	}()
+	if p.Modelo == "" {
+		p.Modelo = a.Modelo
+	}
+	if p.Effort == "" {
+		p.Effort = a.Effort
+	}
+	ab := n.aberturaDe(e, m, a, filepath.Join(e.dirMissao(m), a.Codigo()))
+	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
+		return r, err
+	}
+	pergunta, err := e.perguntaInicial(m, a, retomar != "")
+	if err != nil {
+		return r, err
+	}
+	briefing, err := n.briefing(e, m, a, antes, retomar)
+	if err != nil {
+		return r, err
+	}
+	md := filepath.Join(ab.Dir, "prompt.md")
+	if err := os.WriteFile(md, []byte(briefing), 0o644); err != nil {
+		return r, err
+	}
+	args, err := n.sessaoClaude(e, ab, retomar, pergunta == "")
+	if err != nil {
+		return r, err
+	}
+	if retomar != "" { // sem isto o Claude Code reusa o prompt de sistema gravado e ignora o briefing novo
+		args = append(args, "--system-prompt-snapshot", "off")
+	}
+	if n.config().BypassOrquestrador { // os ajudantes são sempre em bypass (molde do clis.json)
+		args = append(args, "--dangerously-skip-permissions")
+	}
+	args = append(args, "--plugin-dir", plugin, "-n", a.SessaoNome, "--append-system-prompt-file", md)
+	if p.Modelo != "" {
+		args = append(args, "--model", p.Modelo)
+	}
+	if p.Effort != "" {
+		args = append(args, "--effort", p.Effort)
+	}
+	if pergunta != "" {
+		args = append(args, pergunta)
+	}
+	nome, err := e.reg.NomeLegivel(e.Nome, a.ID)
+	if err != nil {
+		return r, err
+	}
+	return respostaOrq{WS: e.ID, Slug: e.Slug, Agente: a.ID, Codigo: a.Codigo(), Missao: m.Num, SessaoNome: a.SessaoNome, Nome: nome,
+		Dir: ab.Dir, Comando: comandoJSON(n.comando(e, a, exe, args))}, nil
+}
+
+// perguntaInicial: numa conversa nova, sempre (a 1ª resposta arma o hook Stop, que recebe os avisos). Na retomada, só se
+// há o que tratar: aviso pendente, entrega não lida ou ajudante vivo. "" = a sessão volta calada, sem gastar.
+func (e *espaco) perguntaInicial(m RegMissao, a RegAgente, retomada bool) (string, error) {
+	quem := fmt.Sprintf("Voce e o %s da missao M%d. ", a.Codigo(), m.Num)
+	if !retomada {
+		// missao com objetivo e nada delegado ainda: o pedido do dono esta por fazer
+		if m.Objetivo != "" {
+			ts, err := e.reg.Tasks(m.ID)
+			if err != nil {
+				return "", err
+			}
+			if len(ts) == 0 {
+				return quem + "Chame c-status e comece a atender o Objetivo da missao, que esta nas suas instrucoes. Pergunte ao dono so o que faltar.", nil
+			}
+		}
+		return quem + "Chame c-status e diga ao dono, em poucas linhas, onde a missao esta. Depois espere.", nil
+	}
+	avisos, err := e.reg.Pendentes(a.ID)
+	if err != nil {
+		return "", err
+	}
+	nao, err := e.reg.EntregasNaoLidas(m.ID)
+	if err != nil {
+		return "", err
+	}
+	as, err := e.reg.Agentes(m.ID)
+	if err != nil {
+		return "", err
+	}
+	vivo := slices.ContainsFunc(as, func(x RegAgente) bool {
+		return x.Papel == "ajudante" && (x.Estado == "vivo" || x.Estado == "abrindo")
+	})
+	if len(avisos) == 0 && len(nao) == 0 && !vivo {
+		return "", nil
+	}
+	return quem + "Esta conversa foi reaberta. Chame c-status e diga ao dono, em poucas linhas, o que mudou desde a ultima resposta. Depois espere.", nil
+}
+
+// ultimaUsada: a missão ativa cujo orquestrador foi aberto por último. Conta desde o pedido de abrir (a sessão é gravada
+// ali), não desde o olá: reabrir limpa o vivo_em. ID 0 = não há missão ativa.
+func (e *espaco) ultimaUsada(ms []RegMissao) (ultima RegMissao, err error) {
+	var quando time.Time
+	for _, m := range ms {
+		if m.Estado != "ativa" {
+			continue
+		}
+		as, err := e.reg.Agentes(m.ID)
+		if err != nil {
+			return ultima, err
+		}
+		horas := []string{m.CriadaEm}
+		for _, a := range as {
+			if a.Papel != "orquestrador" {
+				continue
+			}
+			ss, err := e.reg.Sessoes(a.ID)
+			if err != nil {
+				return ultima, err
+			}
+			horas = append(horas, a.CriadoEm, a.VivoEm)
+			for _, s := range ss {
+				horas = append(horas, s.AbertaEm)
+			}
+		}
+		for _, h := range horas {
+			if t, err := time.Parse(time.RFC3339, h); err == nil && !t.Before(quando) { // empate: a de maior número
+				ultima, quando = m, t
+			}
+		}
+	}
+	return ultima, nil
+}
+
+func (n *Nucleo) missaoPara(e *espaco, p pedidoOrq) (RegMissao, error) {
+	nome := strings.Join(strings.Fields(p.Missao), " ")
+	e.nomes.Lock()
+	defer e.nomes.Unlock()
+	ms, err := e.reg.Missoes()
+	if err != nil {
+		return RegMissao{}, err
+	}
+	if nome == "" {
+		if m, err := e.ultimaUsada(ms); err != nil || m.ID != 0 {
+			return m, err
+		}
+	}
+	for i := len(ms) - 1; i >= 0; i-- {
+		m := ms[i]
+		if missaoAtende(m, nome) {
+			return m, nil
+		}
+	}
+	if alvo := reAlvo.FindStringSubmatch(strings.ToUpper(nome)); alvo != nil && alvo[1] == "M" {
+		return RegMissao{}, fmt.Errorf("a missão %s não existe", nome)
+	}
+	if nome == "" {
+		nome = "Primeira missão"
+	}
+	m, err := e.reg.CriarMissao(nome, p.Objetivo)
+	if err != nil {
+		return m, err
+	}
+	return m, os.MkdirAll(e.dirMissao(m), 0o755)
+}
+
+// briefing: o orquestrador.md mais onde a missão está agora. retomada: a sessão que continua ("" = conversa nova).
+func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente, retomada string) (string, error) {
+	ts, err := e.reg.Tasks(m.ID)
+	if err != nil {
+		return "", err
+	}
+	nao, err := e.reg.EntregasNaoLidas(m.ID)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\n\n# Onde você está\nVocê é %s da missão M%d (%s), projeto %s. MCP: `%s`.\n", textoOrq(n.Exe), a.Codigo(), m.Num, m.Nome, e.Caminho, n.nomeMCP())
+	b.WriteString("O servidor sabe quem você é e avisa sozinho quando um ajudante entrega ou morre: você não informa o seu nome, e ninguém manda SendMessage.\n" +
+		"O aviso pode aparecer como \"Stop hook blocking error\": não é erro.\n")
+	if retomada != "" {
+		b.WriteString("Esta conversa foi reaberta: o que está abaixo é a situação de agora e vale mais que o que ela dizia antes.\n")
+	}
+	if m.Objetivo != "" {
+		b.WriteString("\n## Objetivo da missão\n" + m.Objetivo + "\n")
+	}
+	frentes, err := e.resumoFrentes(m)
+	if err != nil {
+		return "", err
+	}
+	if frentes != "" {
+		b.WriteString("\n## Frentes\n" + frentes)
+	}
+	b.WriteString("\n## Tasks\n")
+	if len(ts) == 0 {
+		b.WriteString("Nenhuma ainda.\n")
+	}
+	linhas, feitas, abertos := e.tarefas(ts, false)
+	for _, l := range linhas {
+		b.WriteString("- " + l + "\n")
+	}
+	if feitas > 0 {
+		fmt.Fprintf(&b, "%d concluída(s) fora desta lista (c-status com concluidas: true).\n", feitas)
+	}
+	if len(abertos) > 0 {
+		b.WriteString("Concluídas com ajudante aberto: " + strings.Join(abertos, ", ") + ".\n")
+	}
+	if len(nao) > 0 {
+		b.WriteString("\n## Entregas que ninguém leu (c-result)\n")
+		for _, ent := range nao {
+			for _, t := range ts {
+				if t.ID == ent.TaskID {
+					fmt.Fprintf(&b, "- %s: entrega %d, %s\n", t.Codigo, ent.N, ent.Estado)
+				}
+			}
+		}
+	}
+	titulo := "\n## Conversas anteriores desta missão (transcrições, só se precisar do histórico)\n"
+	for _, x := range antes {
+		if x.Papel != "orquestrador" {
+			continue
+		}
+		ss, err := e.reg.Sessoes(x.ID)
+		if err != nil {
+			return "", err
+		}
+		for _, s := range ss {
+			if s.Copia != "" && s.SessionID != retomada {
+				b.WriteString(titulo + "- " + x.Codigo() + ": " + filepath.Join(e.dir, s.Copia) + "\n")
+				titulo = ""
+			}
+		}
+	}
+	return b.String(), nil
+}

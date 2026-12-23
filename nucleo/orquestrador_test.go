@@ -1,0 +1,196 @@
+package main
+
+// Abrir e reabrir o orquestrador.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// O orquestrador encerrado volta como ele mesmo: --resume com todas as opções, calado se não há o que tratar.
+func TestReabrirOrquestrador(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	r, _ := b.orq(pedidoOrq{Modelo: "opus", Effort: "high"})
+	trans := b.sessao(r.WS, r.Agente, "s-1", "startup")
+	b.encerrar(r.WS, r.Agente)
+
+	r2, orq := b.orq(pedidoOrq{})
+	quer := []string{"--resume", "s-1", "--settings", filepath.Join(r.Dir, "settings.json"), "--system-prompt-snapshot", "off", "--dangerously-skip-permissions",
+		"--plugin-dir", filepath.Join(b.n.Casa, ".compasso", "dev", "plugin"), "-n", r.SessaoNome, "--append-system-prompt-file", filepath.Join(r.Dir, "prompt.md"), "--model", "opus", "--effort", "high"}
+	if r2.Agente != r.Agente || r2.Codigo != "O1" || r2.Dir != r.Dir || !slices.Equal(r2.Comando.Args, quer) {
+		t.Fatalf("reaberto: %+v", r2)
+	}
+	// sem pergunta não há Stop: quem espera os avisos é o SessionStart, e o aviso chega
+	var st struct {
+		Hooks map[string][]struct{ Hooks []struct{ Command string } }
+	}
+	if err := lerJSON(quer[3], &st); err != nil || len(st.Hooks["Stop"]) != 1 || len(st.Hooks["SessionStart"]) != 2 ||
+		!strings.Contains(st.Hooks["SessionStart"][1].Hooks[0].Command, "/interno/aguardar") {
+		t.Fatalf("settings.json calado: %v %+v", err, st)
+	}
+	if md := conteudo(t, filepath.Join(r.Dir, "prompt.md")); !strings.Contains(md, "Esta conversa foi reaberta") || strings.Contains(md, "Conversas anteriores") {
+		t.Fatal(md)
+	}
+	if a := b.arvore(r.WS).Missoes[0].Agentes[0]; !a.Reaberto || a.Anterior {
+		t.Fatalf("árvore: %+v", a)
+	}
+	b.sessao(r.WS, r.Agente, "s-1", "compact")
+	if a := b.arvore(r.WS).Missoes[0].Agentes[0]; !a.Reaberto {
+		t.Fatal("o /compact não desfaz o reaberto")
+	}
+
+	// com ajudante vivo, volta com pergunta e com o Stop de sempre
+	aj := b.delegar(orq, "Seguir")
+	b.ate(r.WS, aj, "vivo")
+	b.encerrar(r.WS, r.Agente)
+	r3, _ := b.orq(pedidoOrq{})
+	if x := r3.Comando.Args[len(r3.Comando.Args)-1]; !strings.Contains(x, "foi reaberta") {
+		t.Fatalf("com ajudante vivo: %q", r3.Comando.Args)
+	}
+	st.Hooks = nil
+	if err := lerJSON(quer[3], &st); err != nil || len(st.Hooks["SessionStart"]) != 1 {
+		t.Fatalf("settings.json com pergunta: %v %+v", err, st)
+	}
+
+	// do_zero: o mesmo agente, conversa nova, e a antiga fica só como histórico
+	b.encerrar(r.WS, r.Agente)
+	r4, _ := b.orq(pedidoOrq{DoZero: true})
+	linha := strings.Join(r4.Comando.Args, " ")
+	if r4.Agente != r.Agente || r4.Comando.Args[0] != "--session-id" || r4.Comando.Args[1] == "s-1" || strings.Contains(linha, "snapshot") ||
+		!strings.Contains(linha, "Voce e o O1") || !strings.Contains(linha, "--model opus --effort high") {
+		t.Fatalf("do zero: %+v", r4)
+	}
+	if md := conteudo(t, filepath.Join(r.Dir, "prompt.md")); !strings.Contains(md, "Conversas anteriores") || !strings.Contains(md, "s-1.jsonl") {
+		t.Fatal(md)
+	}
+	b.sessao(r.WS, r.Agente, "s-2", "startup")
+	b.encerrar(r.WS, r.Agente)
+
+	// transcrição apagada: a cópia volta ao lugar; sem cópia, recusa e o orquestrador fica como estava
+	trans = strings.Replace(trans, "s-1", "s-2", 1)
+	copia := filepath.Join(r.Dir, "sessoes", "s-2.jsonl")
+	if err := os.Remove(trans); err != nil {
+		t.Fatal(err)
+	}
+	if r5, _ := b.orq(pedidoOrq{}); r5.Comando.Args[1] != "s-2" || conteudo(t, trans) != "conversa s-2\n" {
+		t.Fatalf("cópia devolvida: %+v", r5)
+	}
+	b.encerrar(r.WS, r.Agente)
+	if err := errors.Join(os.Remove(trans), os.Remove(copia)); err != nil {
+		t.Fatal(err)
+	}
+	if cod, corpo := b.post("/api/orquestrador", pedidoOrq{Projeto: b.projeto}); cod != 409 || !strings.Contains(corpo, "a conversa do O1 não existe mais") ||
+		!strings.Contains(corpo, "-do-zero") || strings.Contains(corpo, "transição") {
+		t.Fatal(cod, corpo)
+	}
+	b.espera(r.WS, r.Agente, "encerrado")
+	// o app de hoje ainda manda "retomar"
+	if cod, corpo := b.post("/api/orquestrador", map[string]any{"projeto": b.projeto, "retomar": true, "do_zero": true}); cod != 200 {
+		t.Fatal(cod, corpo)
+	}
+}
+
+// Duas missões vivas: cada aviso no seu orquestrador; sem nome, abre a última usada, mesmo que ainda esteja abrindo.
+func TestDuasMissoes(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	r1, o1 := b.orq(pedidoOrq{Missao: "Uma"})
+	b.sessao(r1.WS, r1.Agente, "m1", "startup")
+	r2, o2 := b.orq(pedidoOrq{Missao: "Duas"})
+	b.sessao(r2.WS, r2.Agente, "m2", "startup")
+	if r1.Missao != 1 || r2.Missao != 2 || r2.Codigo != "O1" {
+		t.Fatalf("%+v %+v", r1, r2)
+	}
+	t1, t2 := b.delegar(o1, "Da uma"), b.delegar(o2, "Da duas")
+	a1, a2 := b.ate(r1.WS, t1, "vivo"), b.ate(r1.WS, t2, "vivo")
+	deve(t, conectar(t, b.srv.URL, b.projeto, fmt.Sprint(a2.ID)), "c-deliver", map[string]any{"estado": "done", "resumo": "fim da duas"}, "Entregue")
+	deve(t, conectar(t, b.srv.URL, b.projeto, fmt.Sprint(a1.ID)), "c-deliver", map[string]any{"estado": "done", "resumo": "fim da uma"}, "Entregue")
+	if x, y := b.aviso(r1.WS, r1.Agente), b.aviso(r2.WS, r2.Agente); !strings.Contains(x, "fim da uma") || strings.Contains(x, "duas") ||
+		!strings.Contains(y, "fim da duas") || strings.Contains(y, "uma") {
+		t.Fatalf("avisos trocados:\n%s\n%s", x, y)
+	}
+	b.encerrar(r1.WS, r1.Agente)
+	b.encerrar(r2.WS, r2.Agente)
+
+	sem := func() (r respostaOrq, cod int, corpo string) {
+		cod, corpo = b.post("/api/orquestrador", pedidoOrq{Projeto: b.projeto})
+		_ = json.Unmarshal([]byte(corpo), &r)
+		return r, cod, corpo
+	}
+	time.Sleep(5 * time.Millisecond) // a hora da sessão é gravada em milissegundos
+	if cod, corpo := b.post("/api/orquestrador", pedidoOrq{Projeto: b.projeto, Missao: "M1"}); cod != 200 {
+		t.Fatal(cod, corpo)
+	}
+	if _, cod, corpo := sem(); cod != 409 || !strings.Contains(corpo, "a M1 já tem O1 vivo") { // abrindo, sem olá
+		t.Fatal("a última usada é a M1, ainda abrindo:", cod, corpo)
+	}
+	if cod, corpo := b.ola(r1.WS, r1.Agente, b.processo(r1.Agente)); cod != 200 {
+		t.Fatal(cod, corpo)
+	}
+	b.encerrar(r1.WS, r1.Agente)
+	if r, cod, corpo := sem(); cod != 200 || r.Missao != 1 {
+		t.Fatal("a última usada é a M1:", cod, corpo)
+	}
+}
+
+// Banco de antes da reabertura, com dois orquestradores na M1 e horas em segundos: o O1 é histórico, o O2 reabre.
+func TestBancoAnteriorDoisOrquestradores(t *testing.T) {
+	casa, projeto := t.TempDir(), t.TempDir()
+	trans := filepath.Join(casa, ".claude", "projects", "p", "s-2.jsonl")
+	escrever(t, trans, "conversa\n")
+	reg, err := abrirRegistro(filepath.Join(projeto, ".compasso", "dev", "compasso.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reg.db.Exec(`INSERT INTO missao (id, num, nome, criada_em) VALUES (1, 1, 'Primeira missão', '2026-12-20T09:00:00-03:00');
+		INSERT INTO agente (id, missao_id, papel, num, sessao_nome, terminal, cli, estado, motivo_fim, criado_em, vivo_em, fim_em) VALUES
+			(1, 1, 'orquestrador', 1, 'orq-p-dev-M1-O1', 'app', 'claude', 'encerrado', 'app', '2026-12-20T09:00:00-03:00', '2026-12-20T09:00:02-03:00', '2026-12-20T18:00:00-03:00'),
+			(2, 1, 'orquestrador', 2, 'orq-p-dev-M1-O2', 'app', 'claude', 'encerrado', 'app', '2026-12-21T09:00:00-03:00', '2026-12-21T09:00:02-03:00', '2026-12-21T18:00:00-03:00');
+		INSERT INTO sessao (agente_id, session_id, origem, transcricao, aberta_em) VALUES
+			(1, 's-1', 'startup', 'C:\nao\existe\s-1.jsonl', '2026-12-20T09:00:00-03:00'), (2, 's-2', 'startup', ?, '2026-12-21T09:00:00-03:00');`, trans); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Fechar(); err != nil {
+		t.Fatal(err)
+	}
+
+	b := novaBancada(t, casa, projeto, nil)
+	e, err := b.n.espaco(projeto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if as := b.arvore(e.ID).Missoes[0].Agentes; len(as) != 2 || !as[0].Anterior || as[1].Anterior || as[0].Reaberto || as[1].Reaberto {
+		t.Fatalf("%+v", as)
+	}
+	if cod, corpo := b.post("/api/ajudante/reabrir", map[string]any{"ws": e.ID, "agente": 1}); cod != 409 ||
+		!strings.Contains(corpo, "O1 é um orquestrador anterior da M1 e não reabre; o atual é o O2") {
+		t.Fatal(cod, corpo)
+	}
+	if r, _ := b.orq(pedidoOrq{Terminal: "app"}); r.Codigo != "O2" || r.Comando.Args[1] != "s-2" {
+		t.Fatalf("%+v", r)
+	}
+	if as := b.arvore(e.ID).Missoes[0].Agentes; len(as) != 2 || !as[1].Reaberto {
+		t.Fatalf("%+v", as)
+	}
+}
+
+// Missão nova com objetivo: o orquestrador começa sozinho; sem objetivo, só diz onde está.
+func TestOrquestradorComecaPeloObjetivo(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	ultimo := func(p pedidoOrq) string {
+		r, _ := b.orq(p)
+		return r.Comando.Args[len(r.Comando.Args)-1]
+	}
+	if x := ultimo(pedidoOrq{Missao: "Login", Objetivo: "Arrumar o login"}); !strings.Contains(x, "comece a atender o Objetivo") {
+		t.Fatalf("com objetivo: %q", x)
+	}
+	if x := ultimo(pedidoOrq{Missao: "Vazia"}); !strings.Contains(x, "Depois espere") {
+		t.Fatalf("sem objetivo: %q", x)
+	}
+}
