@@ -209,7 +209,8 @@ Peça ou tela nova só está pronta com os oito:
 
 - **Barra:** uma só, para o que vale no app inteiro. Ação de uma tela fica na tela. A exceção é a missão à vista: "Conversa | Terminais" e o menu dela ficam na barra, porque uma segunda barra tiraria linha dos terminais.
 - **Conversa:** texto em até 820 px de largura. O dono num balão à direita; o orquestrador sem balão, para tabela e código terem a largura toda. O painel ao lado tem de 300 a 720 px, e a conversa continua legível com 300.
-- **Lateral:** quem precisa do dono, depois missões e agentes. Uma linha por item, duas para agente aberto.
+- **Lateral:** quem precisa do dono, depois missões e agentes. Uma linha por item, duas para agente aberto; quem está na
+  fila ganha uma terceira, com o motivo, e leva o lugar onde os outros levam o tempo. Sem amarelo: ninguém precisa do dono.
 - **Painel:** cabeçalho de uma linha. Quando aperta, some o modelo, depois o tempo; situação, código e nome ficam.
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.
 - **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.

@@ -3,15 +3,16 @@
 
 /**
  * O que o clique na lateral faz. a: null na linha da missao. painel: o processo do painel que a tela tem para o agente
- * (null: nao ha painel). Pura.
+ * (null: nao ha painel). 'fila': ainda não abriu, mostrar o que ele espera. Pura.
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem chama é o renderer.js
 function decidirClique(
   a: AgenteTela | null,
   painel: 'vivo' | 'saiu' | null,
-): 'missao' | 'focar' | 'abrirMissao' | 'reabrir' | 'historico' {
+): 'missao' | 'focar' | 'abrirMissao' | 'reabrir' | 'historico' | 'fila' {
   if (!a) return 'missao';
   if (a.anterior) return 'historico';
+  if (a.fila && a.situacao === 'abrindo') return 'fila';
   if (painel === 'vivo' && a.situacao !== 'encerrado') return 'focar';
   // sem painel e rodando: ainda vai abrir, ou roda fora do app
   if (painel === null && (a.situacao === 'abrindo' || a.situacao === 'trabalhando')) return 'missao';
@@ -111,8 +112,9 @@ const Lateral = {
 
     function linhaAgente(a: AgenteTela, missao: string, em = '', extra = '') {
       const v = visual(a);
-      const quando = novo('span', 'tempo');
-      porTempo(quando, a.desde);
+      // na fila, o lugar fica onde fica o tempo: a linha a menos conta na lateral estreita
+      const quando = novo('span', 'tempo', v === 'fila' ? posicaoFila(a) : '');
+      if (v !== 'fila') porTempo(quando, a.desde);
       const b = botao(
         `agente ${extra}`,
         a.id,
@@ -123,12 +125,25 @@ const Lateral = {
         novo('span', 'nome', nomeAgente(a)),
       );
       if (em) b.append(novo('span', 'nome em', `em ${em}`));
+      if (v === 'fila') b.append(linhaEspera(a));
       if (a.precisa && a.pergunta) b.append(novo('span', 'pergunta', a.pergunta));
       b.dataset.id = a.id;
       b.dataset.missao = missao;
       b.title = [a.task ?? a.papel, a.modelo, a.anterior && 'histórico'].filter(Boolean).join(', ');
       if (a.precisa && a.pergunta) b.title += `\n${a.pergunta}`; // o cartão corta em 5 linhas
+      if (v === 'fila') b.title += `\n${lugarFila(a)}`;
       return b;
+    }
+
+    /** O motivo; quem passou do tempo do aviso diz também há quanto, ainda sem amarelo. */
+    function linhaEspera(a: AgenteTela) {
+      const el = novo('span', 'espera', motivoFila(a));
+      if (!a.fila!.demorou) return el;
+      const ha = novo('span', '');
+      ha.dataset.ha = '1';
+      porTempo(ha, a.desde);
+      el.append(' ', ha);
+      return el;
     }
 
     /** Terminal avulso: clicar mostra o painel; o × fecha. */
@@ -249,7 +264,7 @@ const Lateral = {
     function linhaMissao(m: ReturnType<typeof resumoMissao>, naVista: boolean) {
       const bandeira = icone('bandeira', 14, 'bandeira');
       if (m.selo) bandeira.append(novo('span', `selo ${m.selo}`, m.selo === 'precisa' ? '?' : '×'));
-      const quantos = novo('span', 'quantos', String(m.abertos));
+      const quantos = novo('span', 'quantos', m.naFila ? `${m.abertos} · ${m.naFila} na fila` : String(m.abertos));
       const b = botao('missao', `m${m.codigo}`, bandeira, novo('span', 'nome', m.nome), quantos);
       bandeira.setAttribute('aria-hidden', 'true');
       quantos.setAttribute('aria-hidden', 'true');

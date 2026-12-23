@@ -30,6 +30,8 @@ export interface Arvore {
       aberto_em?: string;
       /** abrindo: o Claude ainda não está pronto; incerto: o servidor não sabe se há pergunta aberta. */
       trava?: 'abrindo' | 'incerto';
+      /** Só em quem espera para abrir (nucleo/arvore.go). */
+      fila?: { posicao: number; motivo: string; desde: string; demorou?: boolean };
     }[];
     tasks: { codigo: string; estado: string; resumo?: string; entregue_em?: string; prova?: ProvaTela }[];
     // o servidor antigo não manda; em Go, lista vazia pode vir null
@@ -104,7 +106,10 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
         else if (s === 'trabalhando') desde = x.aberto_em || x.criado_em;
         else if (s === 'encerrado') desde = x.fim_em;
         else if (s !== 'abrindo') desde = e?.entregue_em || x.fim_em; // sem_entrega ou processo que falhou: o fim
+        const fila = x.estado === 'abrindo' ? x.fila : undefined;
+        if (fila) desde = fila.desde;
         return {
+          ...(fila && { fila: { posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou } }),
           situacao: s,
           precisa: !!x.esperando || travado,
           pergunta: cortar((x.esperando ? x.pergunta : travado ? e?.resumo : '') ?? '', MAX_PERGUNTA),

@@ -133,6 +133,11 @@ export class Servidor {
     return this.sobreAjudante('/api/ajudante/fechar', id);
   }
 
+  /** Quem está na fila abre já, fora da ordem. */
+  abrirAgora(id: string): Promise<void> {
+    return this.sobreAjudante('/api/ajudante/abrir-agora', id);
+  }
+
   private sobreAjudante(rota: string, id: string): Promise<void> {
     return this.ouErro(async () => void (await this.pedir(rota, this.alvo(id))));
   }

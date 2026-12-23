@@ -13,6 +13,8 @@ export interface ParaMain {
   'agente-reabrir': [id: string];
   /** Fecha o ajudante; o id é o do painel, que some quando a árvore o marcar fechado. */
   'agente-fechar': [id: string];
+  /** Abre quem está na fila, sem esperar a vez. Tirar da fila é o 'agente-fechar'. */
+  'agente-abrir-agora': [id: string];
   /** A resposta vem em 'config'. */
   'config-ler': [];
   /** Só os campos que mudaram; a resposta vem em 'config'. */
@@ -127,6 +129,14 @@ export interface Config {
   abrir_missao_em?: 'terminais' | 'conversa' | 'ultima';
   /** Quem parou pelo limite de uso continua sozinho quando ele volta; vale na próxima abertura. Opcional como os de cima. */
   limite_continuar?: boolean;
+  /** Com o computador apertado, o ajudante novo espera numa fila. Opcional como os de cima, e os três seguintes. */
+  fila_ligada?: boolean;
+  /** Quanto da memória deve sobrar livre, em %, de 5 a 50. */
+  fila_memoria_pct?: number;
+  /** Uso do processador a partir do qual se espera, em %, de 50 a 100; 100: não olhar o processador. */
+  fila_processador_pct?: number;
+  /** Espera, em segundos, a partir da qual o orquestrador é avisado; de 60 a 86400. */
+  fila_aviso_s?: number;
 }
 
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado';
@@ -147,6 +157,13 @@ export interface AgenteTela {
   desde: string; // ISO: desde quando está na situação atual (ou esperando); '' se não se sabe
   resumo: string; // o da última entrega, só no último ajudante da task; cortado
   prova: ProvaTela | null; // da última entrega; null: não há prova
+  /** Só em quem espera para abrir (situacao 'abrindo'; desde: quando entrou). O servidor antigo não manda. */
+  fila?: FilaTela;
+}
+export interface FilaTela {
+  posicao: number; // conta todas as missões e projetos do servidor
+  motivo: string; // memoria, processador, medindo ou app; um novo aparece como "esperando a vez"
+  demorou: boolean; // passou do tempo do aviso
 }
 /** A prova da entrega, resumida. */
 export interface ProvaTela {
@@ -215,6 +232,7 @@ export interface Ponte {
   criarMissao(...a: ParaMain['missao-criar']): void;
   reabrir(...a: ParaMain['agente-reabrir']): void;
   fechar(...a: ParaMain['agente-fechar']): void;
+  abrirAgora?(...a: ParaMain['agente-abrir-agora']): void;
   lerConfig(): void;
   mudarConfig(...a: ParaMain['config-mudar']): void;
   coresJanela(...a: ParaMain['janela-cores']): void;
@@ -276,17 +294,26 @@ function objetivo(v: unknown): string {
   return v;
 }
 
+const entre = (min: number, max: number) => (v: unknown) =>
+  Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 // um validador por campo: configuração nova entra aqui
 const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   bypass_orquestrador: v => typeof v === 'boolean',
   pergunta_prazo_ligado: v => typeof v === 'boolean',
-  pergunta_prazo_s: v => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 86400,
+  pergunta_prazo_s: entre(10, 86400),
   abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
   limite_continuar: v => typeof v === 'boolean',
+  fila_ligada: v => typeof v === 'boolean',
+  fila_memoria_pct: entre(5, 50),
+  fila_processador_pct: entre(50, 100),
+  fila_aviso_s: entre(60, 86400),
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {
   pergunta_prazo_s: 'o prazo da pergunta vai de 10 segundos a 24 horas, em segundos inteiros',
+  fila_memoria_pct: 'a memória que deve sobrar livre vai de 5% a 50%, em número inteiro',
+  fila_processador_pct: 'o uso do processador vai de 50% a 100% (de 0% a 50% livre), em número inteiro',
+  fila_aviso_s: 'o aviso de espera vai de 1 minuto a 24 horas, em segundos inteiros',
 };
 function mudancas(v: unknown): Partial<Config> {
   if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error('configuracao invalida (esperado um objeto)');
@@ -372,6 +399,10 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   },
   'agente-fechar': a => {
     const [i] = qtd(a, 1, 'agente-fechar');
+    return [id(i)];
+  },
+  'agente-abrir-agora': a => {
+    const [i] = qtd(a, 1, 'agente-abrir-agora');
     return [id(i)];
   },
   'config-ler': a => {
