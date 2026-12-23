@@ -21,6 +21,7 @@ type parada struct {
 	vez       int             // o prazo armado antes de uma mudança não vale
 	avisada   bool            // o aviso desta parada já saiu
 	conversa  bool            // o dono mandou mensagem ou interrompeu: não se avisa mais nesta abertura
+	recusou   bool            // o dono recusou com texto o último pedido: se o turno acabar nisso, ele está ali
 	fundo     map[string]bool // ids do que roda em segundo plano
 	agendados map[string]bool // mensagens que o Claude Code vai mandar sozinho
 }
@@ -33,6 +34,14 @@ func (p *parada) desarmar() {
 }
 
 var reTarefa = regexp.MustCompile(`<task-id>([^<]*)</task-id>`)
+
+// tarefaAcabou: o id da tarefa de fundo (comando ou subagente) cujo fim acordou o agente; "" = o prompt não é esse aviso.
+func tarefaAcabou(prompt string) string {
+	if m := reTarefa.FindStringSubmatch(prompt); m != nil && strings.HasPrefix(strings.TrimSpace(prompt), "<task-notification>") {
+		return m[1]
+	}
+	return ""
+}
 
 // errosFixos: os do StopFailure que não se resolvem sozinhos (avisa na hora).
 var errosFixos = map[string]string{
@@ -60,9 +69,9 @@ func (n *Nucleo) erroTurno(tipo string) (string, time.Duration) {
 }
 
 // turno acompanha o ajudante por um hook, com a trava na mão: arma o aviso quando o turno acaba sem nada que o vá
-// retomar, e desarma quando ele volta a trabalhar, abre um diálogo ou o dono entra. recusou = o turno acabou com o
-// diálogo aberto.
-func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, recusou bool) {
+// retomar, e desarma quando ele volta a trabalhar, abre um diálogo ou o dono entra. aberto = o hook chegou com um diálogo
+// do principal aberto.
+func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, aberto bool) {
 	p := &v.par
 	if h.Subagente != "" { // segue depois do Stop do principal: ainda há trabalho, e o prazo recomeça
 		if p.motivo != "" && !p.avisada {
@@ -71,6 +80,8 @@ func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, recu
 		return
 	}
 	motivo, prazo := "", time.Duration(0)
+	recusou := aberto || p.recusou // aberto até o fim das ferramentas ou do turno: não foi aprovado
+	p.recusou = recusou && h.Evento == "PostToolBatch"
 	switch h.Evento {
 	case "Stop":
 		p.fundo, p.agendados = map[string]bool{}, map[string]bool{}
@@ -94,9 +105,7 @@ func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, recu
 	case "UserPromptSubmit":
 		switch texto := strings.TrimSpace(h.Prompt); {
 		case strings.HasPrefix(texto, "<task-notification>"): // uma tarefa de fundo acordou o agente
-			if m := reTarefa.FindStringSubmatch(texto); m != nil {
-				delete(p.fundo, m[1])
-			}
+			delete(p.fundo, tarefaAcabou(texto))
 		// shortcut: o prompt agendado é comparado inteiro e o hook o corta em 1000 letras; um longo conta como do dono
 		case !p.agendados[h.Prompt] && !strings.Contains(texto, chamadaInicial):
 			p.conversa = true
@@ -141,7 +150,7 @@ func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
 			return a, err
 		}
 		n.trava.Lock()
-		vale := v.par.vez == vez && !v.par.conversa && v.pend.desde == ""
+		vale := v.par.vez == vez && !v.par.conversa && v.pendencia().desde == ""
 		motivo := v.par.motivo
 		n.trava.Unlock()
 		if !vale {

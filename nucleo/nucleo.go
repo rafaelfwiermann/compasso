@@ -219,7 +219,7 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 	}
 	for _, a := range vivos {
 		if a.Estado == "abrindo" { // o pedido de abrir pode ainda chegar ao olá: o prazo recomeça
-			n.nasceu(e, a, time.Time{})
+			n.recuperar(e, a, n.nasceu(e, a, time.Time{}))
 			continue
 		}
 		v := n.abertura(e, a.ID)
@@ -232,6 +232,7 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 		}
 		n.vida.Entrar(v.chave)
 		n.guardar(e.chave(a.ID), &processo{h: h})
+		n.recuperar(e, a, v)
 	}
 	semCopia, err := e.reg.SessoesSemCopia()
 	if err != nil {

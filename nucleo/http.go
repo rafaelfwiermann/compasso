@@ -52,7 +52,7 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 			responder(w, nil, err)
 			return
 		}
-		n.sinal(e, a, r.URL.Query().Get("ab"), sinalHook{Evento: h.Evento}) // /clear, --resume e fim fecham o diálogo
+		n.sinal(e, a, r.URL.Query().Get("ab"), sinalHook{Evento: h.Evento}) // /clear, --resume e fim fecham o diálogo do principal
 		w.WriteHeader(http.StatusNoContent)
 	})
 	api.HandleFunc("POST /interno/espera", func(w http.ResponseWriter, r *http.Request) {

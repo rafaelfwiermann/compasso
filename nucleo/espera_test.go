@@ -116,16 +116,26 @@ func TestEspera(t *testing.T) {
 	}
 	deve(t, orq, "c-status", nil, "esperando o dono: O1 há ")
 
+	disparar(b, urls, "Interrupt", nil)
 	// cada jeito de deixar de esperar
-	for _, fim := range []string{"PostToolUse", "PostToolUseFailure", "ElicitationResult", "Stop", "StopFailure", "Interrupt",
-		"UserPromptSubmit", "SessionEnd", "SessionStart"} {
+	for _, fim := range []string{"PostToolUse", "PostToolUseFailure", "PostToolBatch", "Stop", "StopFailure", "Interrupt",
+		"SessionEnd", "SessionStart"} {
 		disparar(b, urls, "PermissionRequest", perguntaDe("Qual cor?"))
 		marcado("Qual cor?")
-		disparar(b, urls, fim, map[string]any{"source": "clear"})
+		corpo := perguntaDe("Qual cor?")
+		corpo["source"] = "clear"
+		disparar(b, urls, fim, corpo)
 		if a := b.agente(r.WS, r.Agente); a.Esperando {
 			t.Fatalf("%s não limpou: %+v", fim, a)
 		}
 	}
+	// e o que não prova que fechou
+	disparar(b, urls, "PermissionRequest", perguntaDe("Qual cor?"))
+	for _, ev := range []string{"UserPromptSubmit", "PostToolUse", "ElicitationResult", "SubagentStop"} {
+		disparar(b, urls, ev, map[string]any{"prompt": "mensagem que entrou na fila", "tool_name": "Bash"})
+		marcado("Qual cor?")
+	}
+	disparar(b, urls, "Interrupt", nil)
 
 	// o que o dono lê em cada tipo de diálogo
 	for quero, h := range map[string]struct {
@@ -166,12 +176,15 @@ func TestEspera(t *testing.T) {
 	deve(t, orq, "c-status", nil, "ç🎨ç…") // no c-status vai curta
 
 	// texto desmedido: cortado por letra, sem partir caractere
+	disparar(b, urls, "Interrupt", nil)
 	disparar(b, urls, "PermissionRequest", perguntaDe(strings.Repeat("ç🎨", maxPergunta)))
 	if p := b.agente(r.WS, r.Agente).Pergunta; utf8.RuneCountInString(p) != maxPergunta || !utf8.ValidString(p) || strings.ContainsRune(p, utf8.RuneError) || !strings.HasSuffix(p, "…") {
 		t.Fatalf("corte: %d %q", utf8.RuneCountInString(p), p)
 	}
 	// a saída de ferramenta vem inteira no PostToolUse, maior que o limite das outras rotas
-	disparar(b, urls, "PostToolUse", map[string]any{"tool_name": "Read", "tool_response": strings.Repeat("x", 3<<20)})
+	fim := perguntaDe(strings.Repeat("ç🎨", maxPergunta))
+	fim["tool_response"] = strings.Repeat("x", 3<<20)
+	disparar(b, urls, "PostToolUse", fim)
 	marcado("")
 }
 
