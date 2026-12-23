@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const bypass = "--dangerously-skip-permissions"
@@ -36,10 +38,14 @@ func (b *bancada) mudar(corpo string) (int, string) {
 	return r.StatusCode, strings.TrimSpace(string(x))
 }
 
+// computador de mentira, de 16 GB e folgado: nenhum teste depende da máquina
+func folgada() (Amostra, error) { return Amostra{Livre: 12 * gb, Total: 16 * gb}, nil }
+
 func TestConfig(t *testing.T) {
-	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
 	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
-	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais"}`
+	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
+		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"memoria_ligada":true,"colar_imagem":"arquivo"}`
 	const ligado, desligado = `{"bypass_orquestrador":true` + prazo, `{"bypass_orquestrador":false` + prazo
 	quer := func(cod int, corpo string, c int, texto string) {
 		t.Helper()
@@ -66,7 +72,8 @@ func TestConfig(t *testing.T) {
 	cod, corpo = b.mudar(ligado)
 	quer(cod, corpo, 200, ligado)
 	var m map[string]any
-	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais bypass_orquestrador:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1]]" {
+	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais bypass_orquestrador:true colar_imagem:arquivo fila_aviso_s:900 fila_ligada:true "+
+		"fila_memoria_pct:10 fila_processador_pct:60 limite_avisar:true limite_continuar:true memoria_ligada:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1]]" {
 		t.Fatal(err, m)
 	}
 
@@ -88,6 +95,22 @@ func TestConfig(t *testing.T) {
 		`{"abrir_missao_em":""}`:                  "abrir_missao_em: esperava",
 		`{"abrir_missao_em":null}`:                "abrir_missao_em: esperava",
 		`{"abrir_missao_em":1}`:                   "abrir_missao_em: esperava",
+		`{"fila_ligada":1}`:                       "fila_ligada: esperava true ou false",
+		`{"fila_memoria_pct":4}`:                  "fila_memoria_pct: esperava um número inteiro de %, de 5 a 50",
+		`{"fila_memoria_pct":51}`:                 "fila_memoria_pct: esperava",
+		`{"fila_memoria_pct":10.5}`:               "fila_memoria_pct: esperava",
+		`{"fila_processador_pct":49}`:             "fila_processador_pct: esperava um número inteiro de %, de 50 a 100",
+		`{"fila_processador_pct":101}`:            "fila_processador_pct: esperava",
+		`{"fila_aviso_s":59}`:                     "fila_aviso_s: esperava um número inteiro de segundos, de 60 a 86400",
+		`{"fila_aviso_s":86401}`:                  "fila_aviso_s: esperava",
+		`{"fila_aviso_s":null}`:                   "fila_aviso_s: esperava",
+		`{"limite_continuar":"sim"}`:              "limite_continuar: esperava true ou false",
+		`{"limite_continuar":null}`:               "limite_continuar: esperava",
+		`{"limite_avisar":0}`:                     "limite_avisar: esperava true ou false",
+		`{"memoria_ligada":"sim"}`:                "memoria_ligada: esperava true ou false",
+		`{"memoria_ligada":null}`:                 "memoria_ligada: esperava",
+		`{"colar_imagem":"sim"}`:                  "colar_imagem: esperava arquivo ou area",
+		`{"colar_imagem":null}`:                   "colar_imagem: esperava",
 		`null`:                                    "esperava um objeto JSON",
 		`[1]`:                                     "JSON inválido",
 		`{`:                                       "JSON inválido",
@@ -121,8 +144,13 @@ func TestConfig(t *testing.T) {
 			t.Fatal(cod, corpo, c)
 		}
 	}
-	escrever(t, arq, `{"abrir_missao_em":"mapa"}`)
+	escrever(t, arq, `{"abrir_missao_em":"mapa","colar_imagem":"nada"}`)
 	lido(ligado)
+	for _, v := range []string{"area", "arquivo"} {
+		if cod, corpo = b.mudar(fmt.Sprintf(`{"colar_imagem":%q}`, v)); cod != 200 || b.n.config().ColarImagem != v {
+			t.Fatal(cod, corpo)
+		}
+	}
 
 	// estragado: padrões, o arquivo fica como estava; ao gravar, é guardado ao lado
 	for _, ruim := range []string{`{"bypass_orquestrador":false,`, `null`, ``} {
@@ -164,6 +192,66 @@ func TestConfigConcorrente(t *testing.T) {
 	m, err := b.n.camposConfig()
 	if err != nil || len(m) != 21 || b.n.config().BypassOrquestrador {
 		t.Fatal(err, len(m), m)
+	}
+}
+
+// A fila vem ligada: sem arquivo ou sem o campo, liga; quem gravou desligada continua com a escolha dele.
+func TestConfigFilaPadraoEEscolhaGravada(t *testing.T) {
+	n := NovoNucleo()
+	n.Casa = t.TempDir()
+	if !n.config().FilaLigada {
+		t.Fatal("sem arquivo")
+	}
+	for arquivo, ligada := range map[string]bool{`{"fila_memoria_pct":20}`: true, `{"fila_ligada":false}`: false} {
+		escreverArq(t, n.arqConfig(), arquivo)
+		if n.config().FilaLigada != ligada {
+			t.Fatalf("%s: quero %t", arquivo, ligada)
+		}
+	}
+}
+
+// Os campos da fila: os limites valem, gravam e voltam.
+func TestConfigFila(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
+	for _, q := range []Config{
+		{FilaLigada: true, FilaMemoriaPct: 5, FilaProcessadorPct: 50, FilaAvisoS: 60},
+		{FilaMemoriaPct: 50, FilaProcessadorPct: 100, FilaAvisoS: 86400},
+	} {
+		cod, corpo := b.mudar(fmt.Sprintf(`{"fila_ligada":%t,"fila_memoria_pct":%d,"fila_processador_pct":%d,"fila_aviso_s":%d}`,
+			q.FilaLigada, q.FilaMemoriaPct, q.FilaProcessadorPct, q.FilaAvisoS))
+		c := b.n.config()
+		if cod != 200 || c.FilaLigada != q.FilaLigada || c.FilaMemoriaPct != q.FilaMemoriaPct ||
+			c.FilaProcessadorPct != q.FilaProcessadorPct || c.FilaAvisoS != q.FilaAvisoS {
+			t.Fatal(cod, corpo, c)
+		}
+	}
+}
+
+// Lido a cada 5 s, o arquivo estragado vai para o log uma vez; consertado e estragado de novo, outra.
+func TestConfigEstragadoNaoEncheOLog(t *testing.T) {
+	n := NovoNucleo()
+	n.Casa, n.Medir = t.TempDir(), folgada
+	arq := n.arqConfig()
+	linhas := func() int {
+		b, _ := os.ReadFile(arqLog(n.Casa, time.Now()))
+		return strings.Count(string(b), `"ev":"config"`)
+	}
+	for i, texto := range []string{`{`, `{"fila_aviso_s":1,"fila_memoria_pct":0}`} {
+		escrever(t, arq, texto)
+		for range 5 {
+			n.config()
+		}
+		if l := linhas(); l != i+1 {
+			t.Fatal(texto, l)
+		}
+	}
+	escrever(t, arq, `{}`)
+	n.config()
+	escrever(t, arq, `{`)
+	n.config()
+	n.config()
+	if l := linhas(); l != 3 {
+		t.Fatal(l)
 	}
 }
 

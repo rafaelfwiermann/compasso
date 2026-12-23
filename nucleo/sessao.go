@@ -143,6 +143,8 @@ func (n *Nucleo) sessao(e *espaco, a RegAgente, h sessaoHook, inbox string) erro
 			return err
 		}
 		n.fundo(func() { n.copiar(e, a) })
+		avisarMemoria := n.fimNaMemoria(e, a.ID, h.SessionID) // no /clear o agente segue, com outra conversa
+		n.fundo(func() { avisarMemoria(prazoFimMemoria) })
 	default:
 		return fmt.Errorf("evento de hook desconhecido: %q", h.Evento)
 	}

@@ -150,6 +150,13 @@ func (ds dialogosAbertos) conferidos(quem string, f fimConversa, inicio time.Tim
 			continue
 		}
 		i := slices.IndexFunc(ds, func(d dialogoAberto) bool { return d.id == u.id })
+		if i < 0 && achar { // guardado de antes do reinício: veio do PermissionRequest, que não traz o id
+			if i = slices.IndexFunc(ds, func(d dialogoAberto) bool {
+				return d.id == "" && d.mesmaChamada(dialogoAberto{quem: quem, ferramenta: u.nome, entrada: mesmaEntrada(u.entrada)})
+			}); i >= 0 {
+				ds[i].id = u.id
+			}
+		}
 		if i < 0 && achar && u.comecou.IsZero() {
 			h := sinalHook{Subagente: quem, ID: u.id, Ferramenta: u.nome, Entrada: u.entrada}
 			d := h.dialogo(u.em)
@@ -268,12 +275,16 @@ func (n *Nucleo) conferir(e *espaco, id int64, v *aberturaAgente) {
 	}
 
 	n.trava.Lock()
-	antes := v.pendencia()
+	antes, tinha := v.pendencia(), slices.Clone(v.dialogos)
 	for quem, f := range fins {
 		v.dialogos = v.dialogos.conferidos(quem, f, inicio, c.faltam > 0)
 	}
-	if f, ok := fins[""]; ok && c.faltam > 0 && !v.conversa.ouvido {
-		v.conversa.ocupado = f.ocupado && !f.turno.Before(inicio)
+	if err == nil && c.faltam > 0 && !v.conversa.ouvido { // sem transcrição, nenhuma mensagem ainda: parado desde a abertura
+		f, desta := fins[""], !fins[""].turno.Before(inicio)
+		v.conversa.ocupado, v.conversa.parou = f.ocupado && desta, inicio
+		if desta {
+			v.conversa.parou = f.turno
+		}
 	}
 	avisar := false
 	if err == nil {
@@ -283,8 +294,11 @@ func (n *Nucleo) conferir(e *espaco, id int64, v *aberturaAgente) {
 		v.conf.erro = err.Error()
 	}
 	n.vigiar(e, id, v)
-	mudou := v.pendencia() != antes
+	mudou, guardar := v.pendencia() != antes, !slices.Equal(tinha, v.dialogos)
 	n.trava.Unlock()
+	if guardar {
+		n.guardarDialogos(e, a, v)
+	}
 	if avisar {
 		n.eventoAgente(e, a, "conferir", err)
 	}
@@ -316,14 +330,19 @@ func (e *espaco) sinaisDe(a RegAgente) (marca string, pronto bool) {
 	return string(m[1]), errors.Join(err, erroSessao, erroHora) == nil && aberta.After(st.ModTime())
 }
 
-// recuperar refaz o que o servidor anterior sabia dos diálogos do agente.
+// recuperar refaz o que o servidor anterior sabia dos diálogos do agente e da parada pelo limite.
 func (n *Nucleo) recuperar(e *espaco, a RegAgente, v *aberturaAgente) {
 	marca, pronto := e.sinaisDe(a)
+	guardados, err := e.dialogosGuardados(a, marca)
+	if err != nil { // sem eles, vale o que a transcrição disser
+		n.eventoAgente(e, a, "dialogos", err)
+	}
 	n.trava.Lock()
 	v.marca, v.pronto = marca, pronto
 	if a.Estado == "vivo" { // quem ainda abre não chamou o Claude: os sinais dele virão todos para cá
-		v.conf.faltam = olhadasAoSubir
+		v.conf.faltam, v.dialogos = olhadasAoSubir, guardados
 	}
 	n.trava.Unlock()
 	n.conferir(e, a.ID, v)
+	n.recuperarLimite(e, a, v) // depois do conferir, que diz se o turno acabou
 }

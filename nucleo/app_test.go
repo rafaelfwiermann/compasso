@@ -70,6 +70,97 @@ func TestDirApp(t *testing.T) {
 	}
 }
 
+// pacoteFalso: a pasta do programa instalado, sem package.json nem node_modules. Devolve ela e o nucleo.exe de dentro.
+func pacoteFalso(t *testing.T) (dir, exe string) {
+	t.Helper()
+	dir = filepath.Join(t.TempDir(), "João da Silva", "Meus Programas", "Compasso")
+	exe = filepath.Join(dir, "resources", "nucleo", "nucleo.exe")
+	escreverArq(t, filepath.Join(dir, "Compasso.exe"), "")
+	escreverArq(t, exe, "")
+	return dir, exe
+}
+
+func TestComandoAppInstalado(t *testing.T) {
+	dir, exe := pacoteFalso(t)
+	projeto := t.TempDir()
+	quer := []string{filepath.Join(dir, "Compasso.exe"), "--nucleo", exe, "--porta", "17977", "--pasta", projeto, "--missao", "M1"}
+	for nome, app := range map[string]string{"achado pelo nucleo.exe": "", "por -app": dir} {
+		c, err := comandoApp(exe, 17977, pedidoApp{Projeto: projeto, App: app, Missao: "M1"})
+		if err != nil || !slices.Equal(c.Args, quer) || c.Path != quer[0] || !slices.Contains(c.Env, "NUCLEO_MODO=app") {
+			t.Errorf("%s: %v %+v", nome, err, c)
+		}
+	}
+}
+
+// Sem projeto e com o último apagado: abre na tela de boas-vindas, sem --pasta, e nada é gravado.
+func TestAppSemProjeto(t *testing.T) {
+	perfilFalso(t)
+	dir, exe := pacoteFalso(t)
+	porta := portaLivre(t)
+	base := []string{filepath.Join(dir, "Compasso.exe"), "--nucleo", exe, "--porta", strconv.Itoa(porta)}
+	if c, err := prepararApp(exe, porta, pedidoApp{}); err != nil || !slices.Equal(c.Args, base) {
+		t.Fatal(c, err)
+	}
+	if _, err := os.Stat(arqUltimo()); err == nil {
+		t.Error("gravou um último projeto que não existe")
+	}
+	sumida := filepath.Join(t.TempDir(), "João", "a apagada")
+	if err := gravarJSON(arqUltimo(), config{Ultimo: sumida}); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := prepararApp(exe, porta, pedidoApp{}); err != nil || !slices.Equal(c.Args, append(base, "--sumida", sumida)) {
+		t.Fatal(c, err)
+	}
+	ocupada, _ := outroPrograma(t)
+	if _, err := prepararApp(exe, ocupada, pedidoApp{}); err == nil || !strings.Contains(err.Error(), "ocupada por outro programa") {
+		t.Fatal("porta ocupada:", err)
+	}
+}
+
+// A pasta que não aceita gravar dá erro e não vira o último projeto; escolhida outra, com acento e espaço, vira.
+func TestPrepararProjeto(t *testing.T) {
+	_, projeto, _ := perfilFalso(t)
+	porta := portaLivre(t)
+	if err := prepararProjeto(`C:\n.exe`, porta, filepath.Join(projeto, "não há")); err == nil || !strings.Contains(err.Error(), "não existe") {
+		t.Fatal("pasta que não existe:", err)
+	}
+	ruim := filepath.Join(projeto, "ruim")
+	escreverArq(t, filepath.Join(ruim, ".mcp.json"), "{")
+	if err := prepararProjeto(`C:\n.exe`, porta, ruim); err == nil || !strings.Contains(err.Error(), "escolha outra") || ultimoProjeto() != "" {
+		t.Fatal("registro que falhou:", err, ultimoProjeto())
+	}
+	boa := filepath.Join(projeto, "Ação nova")
+	if err := os.MkdirAll(boa, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepararProjeto(`C:\n.exe`, porta, boa); err != nil || ultimoProjeto() != boa || !instalado(boa, porta) {
+		t.Fatal(err, ultimoProjeto())
+	}
+}
+
+// O app que abre guarda o projeto, e a próxima abertura sem projeto usa ele. Com a porta de outro programa, nada é gravado.
+func TestAppUltimoProjeto(t *testing.T) {
+	_, projeto, _ := perfilFalso(t)
+	_, exe := pacoteFalso(t)
+	ocupada, _ := outroPrograma(t)
+	if _, err := prepararApp(exe, ocupada, pedidoApp{Projeto: projeto}); err == nil || !strings.Contains(err.Error(), "ocupada por outro programa") {
+		t.Fatal("porta ocupada:", err)
+	}
+	if ultimoProjeto() != "" || instalado(projeto, ocupada) {
+		t.Fatal("gravou com a porta de outro programa")
+	}
+	livre := portaLivre(t)
+	for _, p := range []pedidoApp{{Projeto: projeto}, {}} {
+		c, err := prepararApp(exe, livre, p)
+		if err != nil || c == nil || c.Args[len(c.Args)-1] != projeto {
+			t.Fatalf("pedido %+v: %v %v", p, c, err)
+		}
+	}
+	if ultimoProjeto() != projeto || !instalado(projeto, livre) {
+		t.Fatal("não guardou o projeto aberto")
+	}
+}
+
 // -do-zero entrou no lugar do -retomar, que ainda é aceito e não faz nada.
 func TestOpcaoDoZero(t *testing.T) {
 	for arg, quer := range map[string]bool{"-do-zero": true, "-retomar": false} {

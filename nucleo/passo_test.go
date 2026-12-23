@@ -44,6 +44,7 @@ func situacoes(v arvore, frente int) (s string) {
 // Uma frente do começo ao fim, com outra andando ao lado e uma task avulsa, como o orquestrador e o ajudante chamam.
 func TestPassoFrenteInteira(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	b.semFila()
 	r, orq := b.orq(pedidoOrq{Objetivo: "Arrumar."})
 	missaoMD := filepath.Join(b.projeto, ".compasso", "dev", "missoes", "M1", "missao.md")
 	plTem(t, plLer(t, missaoMD), "# M1 Primeira missão", "> Arrumar.")

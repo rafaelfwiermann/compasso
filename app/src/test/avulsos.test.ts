@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { EstadoTela, PedidoAvulso } from '../comum/ipc';
 import { argumentos, Avulsos, lerIas } from '../main/avulsos';
+import { Falhas } from '../main/falhas';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
 
@@ -45,8 +46,7 @@ test('CLI ausente: instalada false, sem erro', async t => {
 });
 
 test('CLI no PATH mostra versao; a que nao responde no prazo fica sem versao e nao trava', async t => {
-  // o nome longo: no GitHub o TEMP vem curto (RUNNER~1) e o where.exe devolve o longo
-  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ias-')));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ias-'));
   t.after(() =>
     fs.rmSync(dir, {
       recursive: true,
@@ -99,7 +99,7 @@ test('ids v1, v2; estado junta missoes e avulsos; sair sozinho; fechar; recarga'
   );
   const ptys = new Ptys({
     dados: (id, d) => (saida[id] = (saida[id] ?? '') + d),
-    saiu: id => avulsos.saiu(id),
+    saiu: (id, codigo) => avulsos.saiu(id, codigo),
   });
   const avulsos: Avulsos = new Avulsos({
     pasta: os.tmpdir(),
@@ -109,6 +109,7 @@ test('ids v1, v2; estado junta missoes e avulsos; sair sozinho; fechar; recarga'
       tela.enviar('estado', e);
     },
     aba: (id, titulo, missao) => tela.enviar('aba-abrir', id, titulo, missao),
+    falhas: new Falhas(() => {}),
     dados: () => {},
     saiu: () => {},
     tirar: id => tela.tirar(id),

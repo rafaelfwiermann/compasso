@@ -1,10 +1,12 @@
 // Painéis avulsos (Claude, Codex, Antigravity ou terminal), sem orquestrador, e quais dessas IAs a máquina tem. São só do
 // app: o servidor não os conhece. Sem Electron aqui: testado em node puro (test/avulsos.test.ts).
 import { execFile } from 'child_process';
-import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { AvulsoTela, EstadoTela, IaTela, PedidoAvulso, TipoAvulso } from '../comum/ipc';
+import { acharClaude, exigirClaude, FaltaPrograma, linhaDeComando } from './claude';
+import { Falhas, motivoDaSaida, motivoDoErro, saiuNaHora, type Motivo } from './falhas';
+import { ehArquivo, noPath } from './noPath';
 import { envLimpo, Ptys } from './ptys';
 
 type Env = NodeJS.ProcessEnv;
@@ -18,12 +20,9 @@ const NOMES: Record<TipoAvulso, string> = {
   terminal: 'Terminal',
 };
 // npm: o .exe nativo, relativo à pasta do .cmd (o pty não passa por cmd.exe). fora: instalação fora do PATH.
+// O claude não usa nenhum dos dois: a regra dele é a do claude.ts.
 const CLIS: Record<Ia, { cmd: string; nome: string; npm?: string; fora?: string }> = {
-  claude: {
-    cmd: 'claude',
-    nome: 'Claude Code',
-    npm: 'node_modules/@anthropic-ai/claude-code/bin/claude.exe',
-  },
+  claude: { cmd: 'claude', nome: 'Claude Code' },
   codex: {
     cmd: 'codex',
     nome: 'Codex',
@@ -33,59 +32,64 @@ const CLIS: Record<Ia, { cmd: string; nome: string; npm?: string; fora?: string 
   antigravity: { cmd: 'agy', nome: 'Antigravity', fora: 'agy/bin/agy.exe' }, // %LOCALAPPDATA%
 };
 
-/** A saída do programa; '' se falhar ou passar do prazo. */
-function rodar(exe: string, args: string[], env: Env, prazoMs: number): Promise<string> {
+/** Roda sem janela e espera. codigo null: não abriu, ou passou do prazo. */
+export function rodar(
+  exe: string,
+  args: string[],
+  env: Env,
+  prazoMs: number,
+): Promise<{ codigo: number | null; saida: string }> {
   return new Promise(ok => {
-    const t = setTimeout(() => ok(''), prazoMs + 1000); // só se um neto segurar o stdout: antes, o execFile mata
-    const fim = (saida: string) => {
+    const fim = (codigo: number | null, saida = '') => {
       clearTimeout(t);
-      ok(saida);
+      ok({ codigo, saida });
     };
+    const t = setTimeout(() => fim(null), prazoMs + 1000); // só se um neto segurar o stdout: antes, o execFile mata
     try {
+      const c = linhaDeComando(exe, args, env);
+      const linhaPronta = typeof c.args === 'string';
       const opcoes = {
         env,
         timeout: prazoMs,
         windowsHide: true,
+        windowsVerbatimArguments: linhaPronta,
         cwd: os.tmpdir(),
       };
-      execFile(exe, args, opcoes, (e, saida) => fim(e ? '' : saida));
+      // shortcut: no prazo morre só o cmd.exe de um .cmd preso; o filho dele sai com o job do "nucleo app"
+      execFile(c.exe, ([] as string[]).concat(c.args), opcoes, (e, saida) =>
+        fim(!e ? 0 : typeof e.code === 'number' && !e.killed ? e.code : null, saida),
+      );
     } catch {
-      fim('');
+      fim(null);
     }
   });
 }
 
-// "$PATH:" = só o PATH; sem isso o where.exe procura antes na pasta atual.
-async function noPath(nome: string, env: Env, prazoMs: number): Promise<string[]> {
-  const where = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'where.exe');
-  const saida = await rodar(where, [`$PATH:${nome}`], env, prazoMs);
-  return saida
-    .split(/\r?\n/)
-    .map(l => l.trim())
-    .filter(Boolean);
+/** A versão que o programa diz ter; '' se ele não responde. */
+export async function lerVersao(exe: string, env: Env = process.env, prazoMs = PRAZO): Promise<string> {
+  const { codigo, saida } = await rodar(exe, ['--version'], envLimpo(env), prazoMs);
+  return (codigo === 0 && /\d+(\.\d+)+[\w.-]*/.exec(saida)?.[0]) || '';
 }
 
 /** O .exe da IA; '' se não está instalada. */
-export async function acharIa(chave: Ia, env: Env = process.env, prazoMs = PRAZO): Promise<string> {
-  if (chave === 'claude' && env.COMPASSO_APP_CLAUDE) return env.COMPASSO_APP_CLAUDE;
+export async function acharIa(chave: Ia, env: Env = process.env): Promise<string> {
+  if (chave === 'claude') return acharClaude(env).caminho;
   const { cmd, npm, fora } = CLIS[chave];
-  const achados = await noPath(cmd, env, prazoMs);
-  const doNpm = achados.find(f => /\.cmd$/i.test(f));
+  const [doNpm] = noPath(env, [`${cmd}.cmd`]);
   return (
     [
-      npm && doNpm && path.join(path.dirname(doNpm), npm), // o mesmo que o orquestrador usa (acharClaude)
-      achados.find(f => /\.exe$/i.test(f)),
+      npm && doNpm && path.join(path.dirname(doNpm), npm),
+      noPath(env, [`${cmd}.exe`])[0],
       fora && env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, fora),
-    ].find((f): f is string => !!f && fs.existsSync(f)) ?? ''
+    ].find((f): f is string => !!f && ehArquivo(f)) ?? ''
   );
 }
 
 export function lerIas(env: Env = process.env, prazoMs = PRAZO): Promise<IaTela[]> {
   return Promise.all(
     (Object.keys(CLIS) as Ia[]).map(async chave => {
-      const caminho = await acharIa(chave, env, prazoMs);
-      const saida = caminho ? await rodar(caminho, ['--version'], envLimpo(env), prazoMs) : '';
-      const versao = /\d+(\.\d+)+[\w.-]*/.exec(saida)?.[0] ?? '';
+      const caminho = await acharIa(chave, env);
+      const versao = caminho ? await lerVersao(caminho, env, prazoMs) : '';
       return {
         chave,
         nome: CLIS[chave].nome,
@@ -98,9 +102,16 @@ export function lerIas(env: Env = process.env, prazoMs = PRAZO): Promise<IaTela[
 }
 
 // O PowerShell mais novo: o pwsh do PATH, senão o do Windows.
-async function acharShell(env: Env): Promise<string> {
-  const [pwsh] = await noPath('pwsh.exe', env, PRAZO);
+export function acharShell(env: Env): string {
+  const [pwsh] = noPath(env, ['pwsh.exe']);
   return pwsh ?? path.join(env.SystemRoot ?? 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
+}
+
+async function exigirPrograma(tipo: TipoAvulso, env: Env): Promise<string> {
+  if (tipo === 'claude') return exigirClaude(env);
+  const exe = tipo === 'terminal' ? acharShell(env) : await acharIa(tipo, env);
+  if (!exe) throw new FaltaPrograma(NOMES[tipo], `${NOMES[tipo]} não está no PATH nem na pasta do instalador dele.`);
+  return exe;
 }
 
 /** Os argumentos de cada CLI (conferidos no --help dela). aviso: o que foi pedido e ela não aceita. */
@@ -133,6 +144,7 @@ interface Opcoes {
   ptys: Pick<Ptys, 'abrir' | 'fechar'>;
   estado(e: EstadoTela): void;
   aba(id: string, titulo: string, missao: number): void;
+  falhas: Falhas;
   /** Escreve no painel. */
   dados(id: string, d: string): void;
   saiu(id: string, codigo: number): void;
@@ -142,11 +154,23 @@ interface Opcoes {
   /** O modo de permissão do orquestrador. */
   bypass(): Promise<boolean>;
   env?: Env;
+  /** De pé por este tempo, o que tinha falhado conta como aberto. */
+  firmeMs?: number;
+}
+
+/** A abertura de um avulso. chave: a do item dele na caixinha, a mesma a cada nova tentativa. */
+interface Abertura {
+  pedido: PedidoAvulso;
+  chave: string;
+  exe: string;
+  desde: number;
+  firme?: NodeJS.Timeout;
 }
 
 /** Os avulsos abertos, somados ao estado que vem do servidor. */
 export class Avulsos {
   private lista: AvulsoTela[] = [];
+  private aberturas = new Map<string, Abertura>();
   private n = 0;
   private fim = false;
   private base: EstadoTela;
@@ -169,12 +193,26 @@ export class Avulsos {
     return /^v\d+$/.test(id);
   }
 
-  async abrir(p: PedidoAvulso): Promise<void> {
+  /** undefined: não é de avulso, ou já foi fechado. */
+  de(id: string): AvulsoTela | undefined {
+    return this.lista.find(a => a.id === id);
+  }
+
+  /** velha: a chave do item da caixinha, ao tentar de novo. */
+  async abrir(p: PedidoAvulso, velha?: string): Promise<void> {
     const env = this.o.env ?? process.env;
-    const exe = p.tipo === 'terminal' ? await acharShell(env) : await acharIa(p.tipo, env);
+    const falta = `avulso:${p.tipo}`;
+    let exe: string;
+    try {
+      exe = await exigirPrograma(p.tipo, env);
+    } catch (e) {
+      const chave = velha ?? falta;
+      if (!this.fim) this.falhou(chave, NOMES[p.tipo], p, motivoDoErro(e as Error, this.o.pasta));
+      return;
+    }
     const bypass = p.tipo === 'claude' && (await this.o.bypass());
     if (this.fim) return; // o app fechando: um processo aberto agora sobraria
-    if (!exe) return this.o.erro(`${NOMES[p.tipo]} não está instalado nesta máquina.`);
+    if (velha !== falta) this.o.falhas.resolver(falta); // foi instalado desde então
     const { args, aviso } = argumentos(p, bypass);
     if (aviso) this.o.erro(aviso);
     const id = `v${++this.n}`;
@@ -187,6 +225,8 @@ export class Avulsos {
       vivo: true,
     };
     this.lista.push(a);
+    const abertura: Abertura = { pedido: p, chave: velha ?? id, exe, desde: performance.now() };
+    this.aberturas.set(id, abertura);
     this.estado(this.base); // antes da aba: a tela já a encontra no estado
     this.o.aba(id, titulo, Number(p.missao.slice(1)));
     // sem esperar o 'pty-abrir' da tela: ele só ajusta o tamanho
@@ -195,25 +235,55 @@ export class Avulsos {
     } catch (e) {
       this.o.dados(id, `\r\n[falha ao abrir ${exe}: ${(e as Error).message}]\r\n`);
       this.o.saiu(id, -1);
-      this.saiu(id);
+      a.vivo = false;
+      this.estado(this.base);
+      return this.falhou(abertura.chave, titulo, p, motivoDoErro(e as Error, this.o.pasta), id);
     }
+    if (this.o.falhas.tem(abertura.chave))
+      abertura.firme = setTimeout(() => this.o.falhas.resolver(abertura.chave), this.o.firmeMs ?? 3000);
+  }
+
+  /** id: o painel que ficou morto na tela, e que sai quando o dono tenta de novo. */
+  private falhou(chave: string, nome: string, p: PedidoAvulso, motivo: Motivo, id = ''): void {
+    this.o.falhas.registrar({
+      chave,
+      nome,
+      missao: p.missao,
+      ...motivo,
+      tentar: () => {
+        this.tirar(id);
+        return this.abrir(p, chave);
+      },
+    });
   }
 
   fechar(id: string): void {
+    const a = this.aberturas.get(id);
+    this.tirar(id);
+    if (a) this.o.falhas.resolver(a.chave);
+  }
+
+  private tirar(id: string): void {
     const i = this.lista.findIndex(a => a.id === id);
     if (i < 0) return;
     this.lista.splice(i, 1);
+    clearTimeout(this.aberturas.get(id)?.firme);
+    this.aberturas.delete(id);
     this.o.tirar(id);
     this.o.ptys.fechar(id);
     this.estado(this.base);
   }
 
   /** O processo do id saiu sozinho; ids que não são de avulso não fazem nada. */
-  saiu(id: string): void {
+  saiu(id: string, codigo: number): void {
     const a = this.lista.find(x => x.id === id);
     if (!a?.vivo) return;
     a.vivo = false;
     this.estado(this.base);
+    const { pedido, chave, exe, desde, firme } = this.aberturas.get(id)!;
+    clearTimeout(firme);
+    const ms = performance.now() - desde;
+    if (!this.fim && saiuNaHora(ms, codigo)) this.falhou(chave, a.titulo, pedido, motivoDaSaida(exe, ms, codigo), id);
   }
 
   /** O app vai fechar: quem estava abrindo desiste. */

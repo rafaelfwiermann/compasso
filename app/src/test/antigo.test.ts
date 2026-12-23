@@ -30,6 +30,12 @@ test('estado sem avulsos nem versão: contagem e mapa usam o padrão', () => {
   );
 });
 
+test('falha antes do estado, ou sem ele: vale o nome que o lado principal mandou', () => {
+  const nome = carregar(['agentes', 'falhas'], 'nomeFalha') as typeof nomeFalha;
+  assert.equal(nome({ chave: 'ab-1', nome: 'orq' }), 'orq');
+  assert.equal(nome({ chave: 'missao:M1', nome: 'Orquestrador', missao: 'M1' }), 'Orquestrador');
+});
+
 test('ponte sem os métodos novos: a janela de abrir carrega', () => {
   assert.doesNotThrow(() => carregar(['abrir'], 'Abrir', {}));
 });

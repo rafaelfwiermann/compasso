@@ -122,10 +122,13 @@ export class Conversa {
   private filas = new Map<string, Promise<void>>();
   private interrompendo = new Set<string>();
   private perguntando = new Set<string>();
+  private abrindo = new Set<string>();
   /** Por processo (veja sessao): reaberto, a caixa do terminal começa vazia. */
   private rascunhos = new WeakMap<object, Rascunho>();
   private toques = new WeakMap<object, number>();
   private vim = new WeakSet<object>();
+  /** Com um aviso de abertura na tela, ainda sem resposta. */
+  private avisos = new WeakSet<object>();
   private relogio: Relogio;
   constructor(private o: Opcoes) {
     this.relogio = o.relogio ?? relogioReal;
@@ -135,18 +138,22 @@ export class Conversa {
 
   /** Cada estado que vai para a tela: diz se a tecla é resposta a uma pergunta. */
   estado(e: EstadoTela): void {
-    this.perguntando = new Set(
-      e.missoes.flatMap(m => m.agentes.filter(a => a.papel === 'orquestrador' && a.precisa).map(a => a.id)),
-    );
+    const orqs = e.missoes.flatMap(m => m.agentes.filter(a => a.papel === 'orquestrador'));
+    this.perguntando = new Set(orqs.filter(a => a.precisa).map(a => a.id));
+    this.abrindo = new Set(orqs.filter(a => a.situacao === 'abrindo').map(a => a.id));
   }
 
-  /** O que o terminal mostrou. O modo vim só se reconhece pelo aviso no rodapé. */
+  /** O que o terminal mostrou. O modo vim e o aviso de abertura (pasta, bypass, MCP) só se reconhecem pelo rodapé. */
   // shortcut: com o aviso escondido (hideVimModeIndicator), digitar e apagar no vim passa por caixa vazia; trocar quando
   // o Claude Code disser o modo por um hook
   mostrou(id: string, dados: string): void {
-    if (!/-- (?:INSERT|NORMAL|VISUAL)/.test(dados)) return;
-    const sessao = this.sessao(id);
-    if (sessao) this.vim.add(sessao);
+    const vim = /-- (?:INSERT|NORMAL|VISUAL)/.test(dados);
+    // eslint-disable-next-line no-control-regex -- na primeira pintura, os espaços vêm como avanço do cursor
+    const aviso = /enter(?: |\x1b\[1C)to(?: |\x1b\[1C)confirm/i.test(dados);
+    const sessao = (vim || aviso) && this.sessao(id);
+    if (!sessao) return;
+    if (vim) this.vim.add(sessao);
+    if (aviso) this.avisos.add(sessao);
   }
 
   /** Tudo o que a tela escreve no terminal. */
@@ -155,8 +162,13 @@ export class Conversa {
     const ts = teclas(dados);
     if (!sessao || !ts.length) return;
     this.toques.set(sessao, this.toque(sessao) + 1);
-    const m = { agora: this.relogio.agora(), perguntando: this.perguntando.has(id), vim: this.vim.has(sessao) };
-    for (const t of ts) apertou(this.rascunho(sessao), t, m);
+    for (const t of ts) {
+      // só com o aviso à vista: sem ele, a tecla dada enquanto o Claude abre cai na caixa
+      const noAviso = this.abrindo.has(id) && this.avisos.has(sessao);
+      const perguntando = noAviso || this.perguntando.has(id);
+      apertou(this.rascunho(sessao), t, { agora: this.relogio.agora(), perguntando, vim: this.vim.has(sessao) });
+      if (/^[\r1-9]$/.test(t)) this.avisos.delete(sessao); // respondido; o próximo aviso se mostra de novo
+    }
   }
 
   private rascunho(sessao: object): Rascunho {

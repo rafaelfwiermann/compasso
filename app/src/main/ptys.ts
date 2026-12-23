@@ -1,8 +1,6 @@
 // Sessoes ConPTY (node-pty). Sem Electron aqui: o ciclo de vida e testado em node puro (test/ptys.test.ts).
 import * as pty from 'node-pty';
-import { execFileSync } from 'child_process';
-import * as fs from 'fs';
-import * as path from 'path';
+import { linhaDeComando } from './claude';
 
 export interface Eventos {
   dados(id: string, d: string): void;
@@ -21,15 +19,6 @@ export function envLimpo(base: NodeJS.ProcessEnv = process.env): Record<string, 
   return e;
 }
 
-// claude.exe nativo direto, sem claude.cmd/cmd.exe no meio do Ctrl+C. COMPASSO_APP_CLAUDE troca o executavel.
-export function acharClaude(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.COMPASSO_APP_CLAUDE) return env.COMPASSO_APP_CLAUDE;
-  const cmd = execFileSync('where.exe', ['claude.cmd'], { encoding: 'utf8' }).split(/\r?\n/)[0].trim();
-  const exe = path.join(path.dirname(cmd), 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
-  if (!fs.existsSync(exe)) throw new Error(`claude.exe nao encontrado em ${exe}`);
-  return exe;
-}
-
 export class Ptys {
   private m = new Map<string, pty.IPty>();
   /** Uma por sessao que ainda nao saiu (viva ou fechando); fim resolve no onExit. */
@@ -41,7 +30,8 @@ export class Ptys {
 
   abrir(id: string, cmd: string, args: string[], cwd: string, cols: number, rows: number, env = envLimpo()): number {
     if (this.m.has(id)) throw new Error(`sessao ${id} ja aberta`);
-    const p = pty.spawn(cmd, args, { name: 'xterm-256color', cols, rows, cwd, env });
+    const c = linhaDeComando(cmd, args, env);
+    const p = pty.spawn(c.exe, c.args, { name: 'xterm-256color', cols, rows, cwd, env });
     this.m.set(id, p);
     this.ev.tamanho?.(id, cols, rows);
     let terminou = () => {};

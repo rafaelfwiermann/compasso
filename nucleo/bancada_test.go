@@ -32,6 +32,7 @@ type bancada struct {
 	demora  time.Duration // do abridor
 	preso   chan struct{} // não nil: o abridor só segue quando fechar
 	semOla  bool          // o abridor "abre" e o olá não chega
+	fechado bool          // o teste fecha quem ainda abre: o olá pode voltar 410
 	recusa  error
 	env     []string // do processo que ele abre
 
@@ -46,6 +47,8 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 	b := &bancada{t: t, n: NovoNucleo(), projeto: projeto, proc: map[int64]*exec.Cmd{}}
 	b.n.Casa, b.n.Exe, b.n.Abridor = casa, `C:\pasta x\nucleo.exe`, b
 	b.n.Ociosa = time.Hour
+	// nenhum teste depende da máquina: o computador é folgado, e a fila só é conferida quando o teste manda
+	b.n.Medir, b.n.Leitura = folgada, time.Hour
 	if ajustar != nil {
 		ajustar(b.n)
 	}
@@ -63,6 +66,14 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 		}
 	})
 	return b
+}
+
+// semFila: a fila vem ligada; o teste que trata de outra coisa a desliga, para nenhum ajudante ficar esperando a vez.
+func (b *bancada) semFila() {
+	b.t.Helper()
+	if cod, corpo := b.mudar(`{"fila_ligada":false}`); cod != 200 {
+		b.t.Fatal(cod, corpo)
+	}
 }
 
 // parar como o serve faz: os agentes seguem vivos.
@@ -102,12 +113,12 @@ func (b *bancada) Abrir(c Comando, ab Abertura) error {
 	}
 	b.mu.Lock()
 	b.abs, b.cmds = append(b.abs, ab), append(b.cmds, c)
-	recusa, semOla := b.recusa, b.semOla
+	recusa, semOla, fechado := b.recusa, b.semOla, b.fechado
 	b.mu.Unlock()
 	if recusa != nil || semOla {
 		return recusa
 	}
-	if cod, corpo := b.ola(ab.WS, ab.Agente.ID, b.processo(ab.Agente.ID)); cod != 200 && b.n.ctx.Err() == nil {
+	if cod, corpo := b.ola(ab.WS, ab.Agente.ID, b.processo(ab.Agente.ID)); cod != 200 && !(fechado && cod == http.StatusGone) && b.n.ctx.Err() == nil {
 		b.t.Errorf("olá de %s: %d %s", ab.Agente.SessaoNome, cod, corpo)
 	}
 	return nil

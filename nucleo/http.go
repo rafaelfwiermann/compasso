@@ -64,18 +64,21 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		// o PostToolUse traz a saída inteira da ferramenta: o limite do ler não serve
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&h); err != nil {
 			n.eventoAgente(e, a, "espera", err)
+		} else if motivo := n.barrarContinuacao(e, a, h); motivo != "" {
+			responder(w, map[string]any{"decision": "block", "reason": motivo}, nil)
+			return
 		} else {
 			n.sinal(e, a, r.URL.Query().Get("ab"), h)
 		}
-		w.WriteHeader(http.StatusNoContent) // sem corpo: o hook não decide nada
+		w.WriteHeader(http.StatusNoContent) // sem corpo: fora a continuação barrada, o hook não decide nada
 	})
 	// 200 = aviso no corpo; 204 ou 503 = peça de novo; 410 = saia sem acordar
-	api.HandleFunc("GET /interno/aguardar", func(w http.ResponseWriter, r *http.Request) {
+	api.HandleFunc("GET "+rotaAguardar, func(w http.ResponseWriter, r *http.Request) {
 		e, a, ok := n.agenteDaURL(w, r)
 		if !ok {
 			return
 		}
-		aviso, sair, err := n.aguardar(r.Context(), e, a)
+		aviso, sair, err := n.aguardar(r.Context(), e, a, r.URL.Query().Get("ab"))
 		switch {
 		case n.ctx.Err() != nil && aviso == "":
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -102,36 +105,27 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		v, err := n.orquestrador(p)
 		responder(w, v, err)
 	}))
-	api.HandleFunc("POST /api/ajudante/reabrir", n.segurando(func(w http.ResponseWriter, r *http.Request) {
-		var p struct {
-			WS     string `json:"ws"`
-			Agente int64  `json:"agente"`
-		}
-		if !ler(w, r, &p) {
-			return
-		}
-		e, err := n.espacoID(p.WS)
-		var a RegAgente
-		if err == nil {
-			a, err = n.reabrirAjudante(e, p.Agente)
-		}
-		responder(w, map[string]any{"agente": a.ID, "estado": a.Estado}, err)
-	}))
-	api.HandleFunc("POST /api/ajudante/fechar", n.segurando(func(w http.ResponseWriter, r *http.Request) {
-		var p struct {
-			WS     string `json:"ws"`
-			Agente int64  `json:"agente"`
-		}
-		if !ler(w, r, &p) {
-			return
-		}
-		e, err := n.espacoID(p.WS)
-		var a RegAgente
-		if err == nil {
-			a, err = n.fecharPeloDono(e, p.Agente)
-		}
-		responder(w, map[string]any{"agente": a.ID, "estado": a.Estado}, err)
-	}))
+	for rota, f := range map[string]func(*espaco, int64) (RegAgente, error){
+		"reabrir":     n.reabrirAjudante,
+		"fechar":      n.fecharPeloDono, // na fila: sai dela sem abrir
+		"abrir-agora": n.abrirAgora,
+	} {
+		api.HandleFunc("POST /api/ajudante/"+rota, n.segurando(func(w http.ResponseWriter, r *http.Request) {
+			var p struct {
+				WS     string `json:"ws"`
+				Agente int64  `json:"agente"`
+			}
+			if !ler(w, r, &p) {
+				return
+			}
+			e, err := n.espacoID(p.WS)
+			var a RegAgente
+			if err == nil {
+				a, err = f(e, p.Agente)
+			}
+			responder(w, map[string]any{"agente": a.ID, "estado": a.Estado}, err)
+		}))
+	}
 	api.HandleFunc("GET /api/arvore", func(w http.ResponseWriter, r *http.Request) {
 		e, err := n.espacoID(r.URL.Query().Get("ws"))
 		if p := r.URL.Query().Get("projeto"); p != "" {
@@ -143,10 +137,17 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		}
 		responder(w, v, err)
 	})
+	api.HandleFunc("GET /api/prints", n.printsHTTP)
 	api.HandleFunc("GET /api/eventos", n.eventos)
 	api.HandleFunc("GET /api/conversa", n.conversaHTTP)
 	api.HandleFunc("GET /api/config", n.lerConfigHTTP)
 	api.HandleFunc("POST /api/config", n.mudarConfigHTTP)
+	api.HandleFunc("GET /api/memoria", n.memoriaHTTP)
+	api.HandleFunc("POST /api/memoria/tentar", n.memoriaHTTP)
+	api.HandleFunc("GET /api/memoria/dados", n.dadosDaMemoriaHTTP)
+	for _, rota := range []string{"copiar", "restaurar", "apagar"} {
+		api.HandleFunc("POST /api/memoria/"+rota, n.mudarMemoriaHTTP)
+	}
 	if n.Canal != "stable" {
 		api.HandleFunc("POST /interno/recarregar", n.recarregar)
 	}

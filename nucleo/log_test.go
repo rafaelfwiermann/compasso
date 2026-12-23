@@ -83,6 +83,7 @@ func TestLogMesesELegado(t *testing.T) {
 
 func TestLogFerramentasEFiltro(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	b.mudar(`{"memoria_ligada":false}`) // ligada e sem o programa, cada agente aberto deixaria um erro
 	projeto := b.projeto
 	r, orq := b.orq(pedidoOrq{})
 	id := "001-testar-log"

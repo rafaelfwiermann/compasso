@@ -1,0 +1,140 @@
+// A página "Ajudantes" das Configurações (config.ts): a fila em que o ajudante novo espera quando o computador está
+// apertado. O dono pensa no que sobra livre; o servidor guarda o uso do processador (100 menos o livre) e a espera em
+// segundos. Script comum (sem import), depois de pecas.js e antes de config.js.
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
+const ConfigAjudantes = (() => {
+  const CHAVE = 'Fila de ajudantes';
+  /** Os três ajustes, nas unidades da tela. min e max são os do servidor, já convertidos. */
+  const NUMEROS = [
+    {
+      titulo: 'Deixar livre na memória',
+      palavras: 'ram',
+      unidade: '%',
+      min: 5,
+      max: 50,
+      ajuda: 'Com menos que isso livre, o ajudante novo espera. De 5 a 50%. Padrão: 10%.',
+      ler: (c: ConfigServidor) => c.fila_memoria_pct ?? 10,
+      mudanca: (n: number): Partial<ConfigServidor> => ({ fila_memoria_pct: n }),
+    },
+    {
+      titulo: 'Deixar livre no processador',
+      palavras: 'cpu',
+      unidade: '%',
+      min: 0,
+      max: 50,
+      ajuda: 'Média do último minuto. De 0 a 50%; com 0% o processador não é olhado. Padrão: 40%.',
+      ler: (c: ConfigServidor) => 100 - (c.fila_processador_pct ?? 60),
+      mudanca: (n: number): Partial<ConfigServidor> => ({ fila_processador_pct: 100 - n }),
+    },
+    {
+      titulo: 'Avisar se esperar mais de',
+      palavras: 'tempo demora',
+      unidade: 'minutos',
+      min: 1,
+      max: 1440,
+      ajuda: 'O orquestrador é avisado e o ajudante continua na fila. De 1 a 1440 (24 horas). Padrão: 15 minutos.',
+      // gravado por fora em segundos quebrados: mostra a fração em vez de arredondar para outro valor
+      ler: (c: ConfigServidor) => Math.round(((c.fila_aviso_s ?? 15 * 60) / 60) * 100) / 100,
+      mudanca: (n: number): Partial<ConfigServidor> => ({ fila_aviso_s: n * 60 }),
+    },
+  ];
+
+  const categoria: CategoriaConfig = {
+    id: 'ajudantes',
+    grupo: 'Missões',
+    nome: 'Ajudantes',
+    curta: 'fila com o computador apertado',
+    icone: 'ajudantes',
+    frase: 'Quando um ajudante novo abre na hora e quando ele espera o computador ter espaço.',
+    ajustes: [
+      [CHAVE, 'lento travando computador apertado esperar'],
+      ...NUMEROS.map((n): [string, string] => [n.titulo, n.palavras]),
+    ],
+  };
+
+  /** O que foi digitado, já como o servidor grava; null: não é um inteiro dentro dos limites. */
+  function digitado(titulo: string, texto: string): Partial<ConfigServidor> | null {
+    const campo = NUMEROS.find(n => n.titulo === titulo)!;
+    const n = Number(texto);
+    return /^\s*\d+\s*$/.test(texto) && n >= campo.min && n <= campo.max ? campo.mudanca(n) : null;
+  }
+
+  /** O que a tela mostra. null ou sem os campos (servidor antigo): a opção não faria nada, então não aparece. */
+  function estado(c: ConfigServidor | null) {
+    const disponivel = c?.fila_ligada !== undefined;
+    const ligado = !!c?.fila_ligada;
+    return {
+      disponivel,
+      ligado,
+      valores: NUMEROS.map(n => (disponivel ? String(n.ler(c!)) : '')),
+      semProcessador: disponivel && c!.fila_processador_pct === 100 ? 'Agora só a memória conta.' : '',
+      frase: !disponivel
+        ? ''
+        : ligado
+          ? 'Ligada: com o computador apertado, o ajudante novo espera na fila.'
+          : 'Desligada: todo ajudante abre na hora, mesmo com o computador apertado, e quem estiver na fila abre agora.',
+    };
+  }
+
+  function criar(gravar: (m: Partial<ConfigServidor>) => unknown, indisponivel: string) {
+    const { h, cartao, chave } = Pecas;
+    const linha = chave(
+      CHAVE,
+      false,
+      v => gravar({ fila_ligada: v }),
+      'O primeiro ajudante sempre abre, mesmo com o computador apertado, e quem espera abre sozinho quando houver ' +
+        'espaço. O que você mudar aqui vale em até 5 segundos. Padrão: ligada.',
+      { disabled: true },
+    );
+    linha.dataset.ajuste = CHAVE;
+    const liga = linha.querySelector('input')!;
+    const efeito = h('p', { class: 'p-ajuda', role: 'status' });
+    const semProcessador = h('p', { class: 'p-ajuda', role: 'status' });
+    let valores = estado(null).valores; // o que o servidor disse: é para onde o campo recusado volta
+
+    const campos = NUMEROS.map((n, i) => {
+      const entrada = h('input', { type: 'number', min: n.min, max: n.max, step: 1, disabled: true });
+      const dela = Pecas.linha(n.titulo, n.ajuda, entrada);
+      dela.dataset.ajuste = n.titulo;
+      dela.lastElementChild!.append(h('span', { class: 'p-suave' }, n.unidade));
+      const erro = h('p', { class: 'p-erro', role: 'alert' });
+      dela.firstElementChild!.append(erro);
+      entrada.onchange = () => {
+        const m = digitado(n.titulo, entrada.value);
+        erro.textContent = m ? '' : `Use um número inteiro de ${n.min} a ${n.max}. O valor anterior foi mantido.`;
+        if (m) gravar(m);
+        else entrada.value = valores[i];
+      };
+      return { entrada, erro, linha: dela };
+    });
+    campos[1].linha.firstElementChild!.append(semProcessador);
+
+    const opcoes = [
+      cartao('Fila', {}, linha, efeito),
+      cartao('Quando o computador está apertado', {}, ...campos.map(x => x.linha)),
+    ];
+    const recado = h('p', { class: 'config-estado', role: 'status' });
+
+    /** aviso: por que a última mudança não valeu. */
+    function pintar(c: ConfigServidor | null, aviso: string) {
+      const e = estado(c);
+      valores = e.valores;
+      for (const o of opcoes) o.hidden = !e.disponivel;
+      liga.disabled = !e.disponivel;
+      liga.checked = e.ligado;
+      campos.forEach(({ entrada, erro }, i) => {
+        entrada.disabled = !e.ligado;
+        entrada.value = valores[i];
+        erro.textContent = '';
+      });
+      efeito.textContent = e.frase;
+      semProcessador.textContent = e.semProcessador;
+      recado.textContent = aviso || (e.disponivel ? '' : indisponivel);
+    }
+    pintar(null, '');
+    return { pagina: [recado, ...opcoes], pintar };
+  }
+
+  return { categoria, digitado, estado, criar };
+})();

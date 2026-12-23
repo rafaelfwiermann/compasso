@@ -1,16 +1,25 @@
 // Janela e ciclo de vida: uma aba por sessao do Claude Code. Com --nucleo (quem passa e o "nucleo app") o app hospeda o
 // servidor e os agentes; sem ele, um painel so com o Claude Code numa pasta escolhida.
-// Uso: electron . [--pasta <dir>] [--autoteste] | --nucleo <exe> --porta <n> --pasta <dir> [--missao <m>] [--retomar] [--do-zero]
+// Instalado e sem --nucleo, e o atalho do dono: so chama o nucleo (atalho.ts).
+// Com --nucleo, se falta o Claude Code, a conta ou a pasta, a mesma janela mostra antes a tela "Vamos começar" (primeira.ts).
+// Uso: electron . [--pasta <dir>] [--autoteste]
+//      | --nucleo <exe> --porta <n> [--pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
 import { execFile } from 'child_process';
-import { app, BrowserWindow, dialog, ipcMain, IpcMainEvent, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, IpcMainEvent, Menu, shell } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
+import { argsNucleo, chamarNucleo } from './atalho';
 import { Avulsos, lerIas } from './avulsos';
+import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
+import { Falhas } from './falhas';
 import { aplicarIcone } from './icone';
-import { acharClaude, envLimpo, Ptys } from './ptys';
+import { imagens } from './imagens';
+import { memoria } from './memoria';
+import { Primeira } from './primeira';
+import { envLimpo, Ptys } from './ptys';
 import { aplicar, scriptTrocarCss, Tela, vigiar } from './recarga';
 import { Servidor } from './servidor';
 
@@ -19,6 +28,7 @@ let win: BrowserWindow | null = null;
 let servidor: Servidor | null = null;
 let avulsos: Avulsos | null = null;
 let conversa: Conversa | null = null;
+let primeira: Primeira | null = null;
 
 const opcao = (nome: string): string | undefined => {
   const i = process.argv.indexOf(nome);
@@ -31,10 +41,10 @@ if (nucleo) {
   app.setPath('userData', path.join(app.getPath('userData'), `porta-${porta}`));
   if (!app.requestSingleInstanceLock()) {
     console.error(`compasso: ja ha um app aberto na porta ${porta}`);
-    app.exit(1);
+    app.exit(0); // nao e erro: a janela aberta recebe o foco
   }
   app.on('second-instance', () => {
-    win?.restore();
+    if (win?.isMinimized()) win.restore(); // sem a pergunta, o restore tiraria a janela do maximizado
     win?.focus();
   });
 }
@@ -98,7 +108,9 @@ const ptys = new Ptys({
   },
   saiu: (id, c) => {
     enviar('pty-saiu', id, c);
-    avulsos?.saiu(id);
+    avulsos?.saiu(id, c);
+    servidor?.saiu(id, c);
+    void primeira?.saiu(id);
   },
   tamanho: (id, cols, rows) => tela.tamanho(id, cols, rows),
 });
@@ -138,14 +150,120 @@ async function escolherPasta(): Promise<string | undefined> {
   return r.canceled ? undefined : r.filePaths[0];
 }
 
+function abrirJanela(): BrowserWindow {
+  const [fundo, simbolos] = coresGuardadas();
+  const janela = new BrowserWindow({
+    width: 1400,
+    height: 850,
+    minWidth: 800,
+    minHeight: 500,
+    backgroundColor: fundo,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: fundo, symbolColor: simbolos, height: ALTURA_TITULO },
+    title: 'compasso',
+    show: !autoteste,
+    skipTaskbar: autoteste,
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'index.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+  aplicarIcone(janela);
+  janela.on('page-title-updated', e => e.preventDefault());
+  janela.webContents.on('will-navigate', e => e.preventDefault()); // a pagina e local e fixa
+  janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  janela.webContents.on('console-message', e => {
+    if (e.level === 'error' || e.level === 'warning')
+      console.error(`[renderer] ${e.message} (${e.sourceId}:${e.lineNumber})`);
+  });
+  if (!autoteste) ligarRecarga(janela);
+  return janela;
+}
+const pagina = (nome: string) => win!.loadFile(path.join(__dirname, '..', 'renderer', nome));
+
+/** Um comando curto do nucleo; o erro é o que ele disse. */
+function chamar(nucleo: string, ...args: string[]): Promise<void> {
+  return new Promise((ok, erro) => {
+    // o servidor herda este ambiente: sem o papel de quem abriu o app
+    const opcoes = { env: envLimpo(), timeout: 20000, windowsHide: true };
+    execFile(nucleo, [...args, '-porta', String(porta)], opcoes, (e, _out, stderr) =>
+      e ? erro(new Error(stderr.trim() || e.message)) : ok(),
+    );
+  });
+}
+
+/** A pasta a abrir. A tela "Vamos começar" só aparece se falta algo: o Claude Code, a conta ou a própria pasta. */
+async function boasVindas(nucleo: string, projeto: string): Promise<string> {
+  const falta = new Primeira({
+    projeto,
+    sumida: opcao('--sumida') ?? '',
+    arquivo: path.join(app.getPath('userData'), 'primeira.json'),
+    ptys,
+    estado: e => enviar('primeira', e),
+    aba: id => enviar('aba-abrir', id, '', 0),
+    escolherPasta: async inicio => {
+      const r = await dialog.showOpenDialog(win!, {
+        title: 'Pasta do projeto',
+        defaultPath: inicio,
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      return r.filePaths[0] ?? '';
+    },
+    abrirPagina: endereco => void shell.openExternal(endereco),
+    preparar: pasta => chamar(nucleo, 'preparar', '-projeto', pasta),
+  });
+  primeira = falta;
+  if (projeto && (await falta.conferir())) return projeto;
+  receber('primeira-ler', () => falta.mandar());
+  receber('primeira-fazer', acao => void falta.fazer(acao));
+  abrirPty = (id, cols, rows) => falta.abrirPty(id, cols, rows);
+  void pagina('primeira.html');
+  const pasta = await falta.esperar();
+  tela.tirar(Primeira.ID);
+  return pasta;
+}
+
+// Quem abre o processo do terminal que a tela pediu: muda conforme o que está na frente.
+let abrirPty: (...a: ParaMain['pty-abrir']) => void = () => {};
+
+function receberTerminais(): void {
+  receber('pty-abrir', (id, cols, rows) => {
+    if (!reatar(id, cols, rows)) abrirPty(id, cols, rows);
+  });
+  receber('pty-escrever', (id, d) => {
+    conversa?.digitou(id, d);
+    ptys.escrever(id, d);
+  });
+  receber('pty-redimensionar', (id, cols, rows) => ptys.redimensionar(id, cols, rows));
+  receber('janela-cores', (fundo, simbolos) => {
+    win!.setBackgroundColor(fundo);
+    win!.setTitleBarOverlay({ color: fundo, symbolColor: simbolos, height: ALTURA_TITULO });
+    fs.writeFileSync(arquivoCores(), JSON.stringify([fundo, simbolos]));
+  });
+}
+
 async function iniciar(): Promise<void> {
   Menu.setApplicationMenu(null); // sem menu: Ctrl+R/Ctrl+W/F5 vao ao Claude Code, nao viram atalhos do navegador
-  const pasta = await escolherPasta();
-  if (!pasta) return app.quit();
+  let pasta = nucleo && !opcao('--pasta') ? '' : await escolherPasta();
+  if (pasta === undefined) return app.quit();
+  receberTerminais();
+  if (nucleo) {
+    win = abrirJanela();
+    pasta = await boasVindas(nucleo, pasta);
+    primeira = null;
+    if (win.isDestroyed()) return; // fechada durante a conferência: o app já está saindo
+  }
   let claude = '';
+  const falhas = new Falhas(f => enviar('falhas', f));
+  receber('falha-tentar', chave => void falhas.tentar(chave));
+  receber('falha-fechar', chave => falhas.fechar(chave));
   const meus = new Avulsos({
     pasta,
     ptys,
+    falhas,
     estado: e => enviar('estado', { ...e, versao: app.getVersion() }),
     aba: (id, titulo, missao) => enviar('aba-abrir', id, titulo, missao),
     dados: (id, d) => enviar('pty-dados', id, d),
@@ -162,16 +280,8 @@ async function iniciar(): Promise<void> {
     servidor = new Servidor({
       porta,
       ptys,
-      subir: () =>
-        new Promise((ok, erro) => {
-          // o servidor herda este ambiente: sem o papel de quem abriu o app
-          execFile(
-            nucleo,
-            ['subir', '-porta', String(porta)],
-            { env: envLimpo(), timeout: 20000, windowsHide: true },
-            (e, _out, stderr) => (e ? erro(new Error(stderr || e.message)) : ok()),
-          );
-        }),
+      falhas,
+      subir: () => chamar(nucleo, 'subir'),
       aba: (id, titulo, missao) => enviar('aba-abrir', id, titulo, missao),
       erro: mensagem => {
         console.error(`[servidor] ${mensagem}`);
@@ -183,21 +293,6 @@ async function iniciar(): Promise<void> {
         meus.estado(e);
       },
       config: c => enviar('config', c),
-      confirmarDoZero: async orquestrador => {
-        const r = await dialog.showMessageBox(win!, {
-          type: 'question',
-          title: 'compasso',
-          message: `A conversa anterior do ${orquestrador} não foi encontrada.`,
-          detail:
-            'Começar do zero abre o orquestrador com uma conversa nova, sem a memória da anterior. ' +
-            'As tasks e entregas continuam guardadas.',
-          buttons: ['Começar do zero', 'Cancelar'],
-          defaultId: 1, // Enter sem ler não começa do zero
-          cancelId: 1,
-          noLink: true,
-        });
-        return r.response === 0;
-      },
     });
     const ponte = new Conversa({ ptys, servidor, enviar });
     conversa = ponte;
@@ -207,92 +302,53 @@ async function iniciar(): Promise<void> {
     receber('conversa-enviar', (n, id, partes) => void ponte.enviar(n, id, partes));
     receber('conversa-interromper', id => void ponte.interromper(id));
     receber('missao-renomear', (missao, nome) => void ponte.renomear(missao, nome));
-    receber('pty-abrir', (id, cols, rows) => {
-      if (!reatar(id, cols, rows)) void servidor!.abrirPty(id, cols, rows);
-    });
+    abrirPty = (id, cols, rows) => void servidor!.abrirPty(id, cols, rows);
     receber('missao-abrir', missao => void servidor!.abrirMissao(missao));
     receber('missao-criar', (nome, objetivo) => void servidor!.criarMissao(nome, objetivo));
     receber('agente-reabrir', id => void servidor!.reabrir(id));
     receber('agente-fechar', id => void servidor!.fechar(id));
+    receber('agente-abrir-agora', id => void servidor!.abrirAgora(id));
     receber('config-ler', () => void servidor!.lerConfig());
     receber('config-mudar', mudancas => void servidor!.mudarConfig(mudancas));
+    const guardarImagens = imagens({
+      servidor,
+      avulso: id => meus.de(id),
+      responder: (...a) => enviar('imagens-guardadas', ...a),
+    });
+    receber('imagens-guardar', (id, lista) => void guardarImagens(id, lista));
+    const daMemoria = memoria(servidor, {
+      estado: e => enviar('memoria', e),
+      abrir: pasta => shell.openPath(pasta),
+      erro: mensagem => enviar('erro', mensagem),
+    });
+    receber('memoria', pedido => void daMemoria(pedido));
   } else {
     try {
-      claude = acharClaude();
+      claude = exigirClaude();
     } catch (e) {
       dialog.showErrorBox('compasso', (e as Error).message);
       return app.quit();
     }
     receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
-    receber('pty-abrir', (id, cols, rows) => {
-      if (reatar(id, cols, rows) || Avulsos.dono(id)) return;
+    receber('memoria', () => enviar('memoria', null));
+    abrirPty = (id, cols, rows) => {
+      if (Avulsos.dono(id)) return;
       try {
         ptys.abrir(id, claude, [], pasta, cols, rows);
       } catch (e) {
         enviar('pty-dados', id, `\r\n[falha ao abrir ${claude}: ${(e as Error).message}]\r\n`);
         enviar('pty-saiu', id, -1);
       }
-    });
+    };
   }
-  receber('pty-escrever', (id, d) => {
-    conversa?.digitou(id, d);
-    ptys.escrever(id, d);
-  });
-  receber('pty-redimensionar', (id, cols, rows) => ptys.redimensionar(id, cols, rows));
-  receber('janela-cores', (fundo, simbolos) => {
-    win!.setBackgroundColor(fundo);
-    win!.setTitleBarOverlay({ color: fundo, symbolColor: simbolos, height: ALTURA_TITULO });
-    fs.writeFileSync(arquivoCores(), JSON.stringify([fundo, simbolos]));
-  });
-  const [fundo, simbolos] = coresGuardadas();
-
-  win = new BrowserWindow({
-    width: 1400,
-    height: 850,
-    minWidth: 800,
-    minHeight: 500,
-    backgroundColor: fundo,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: { color: fundo, symbolColor: simbolos, height: ALTURA_TITULO },
-    title: `compasso — ${pasta}`,
-    show: !autoteste,
-    skipTaskbar: autoteste,
-    webPreferences: {
-      preload: path.join(__dirname, '..', 'preload', 'index.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      backgroundThrottling: false,
-    },
-  });
-  aplicarIcone(win);
-  win.on('page-title-updated', e => e.preventDefault());
-  win.webContents.on('will-navigate', e => e.preventDefault()); // a pagina e local e fixa
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('console-message', e => {
-    if (e.level === 'error' || e.level === 'warning')
-      console.error(`[renderer] ${e.message} (${e.sourceId}:${e.lineNumber})`);
-  });
+  win ??= abrirJanela();
+  win.setTitle(`compasso — ${pasta}`);
   // sem await aqui: o autoteste espera o did-finish-load, que ja teria passado
-  const carregou = win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-  if (!autoteste) ligarRecarga(win);
+  const carregou = pagina('index.html');
   if (servidor) {
-    try {
-      await carregou;
-      await servidor.conectar();
-    } catch (e) {
-      dialog.showErrorBox('compasso', (e as Error).message);
-      return app.quit();
-    }
-    try {
-      const [retomar, doZero] = ['--retomar', '--do-zero'].map(f => process.argv.includes(f));
-      if (await servidor.orquestrador(pasta, opcao('--missao') ?? '', retomar, doZero)) return;
-    } catch (e) {
-      dialog.showErrorBox('compasso', (e as Error).message);
-    }
-    // o orquestrador não abriu: a janela só fecha se o servidor não der nem a árvore
-    if (!(await servidor.mostrarProjeto())) app.quit();
-    return;
+    await carregou;
+    const [retomar, doZero] = ['--retomar', '--do-zero'].map(f => process.argv.includes(f));
+    return servidor.partir(pasta, opcao('--missao') ?? '', retomar, doZero); // o que falhar fica na caixinha
   }
   void carregou.then(() => {
     enviar('aba-abrir', 'p1', 'claude', 0);
@@ -306,10 +362,19 @@ async function iniciar(): Promise<void> {
   }
 }
 
-app.whenReady().then(iniciar, (e: Error) => {
-  console.error(e);
-  app.exit(1);
-});
+if (app.isPackaged && !nucleo)
+  void chamarNucleo(path.join(process.resourcesPath, 'nucleo', 'nucleo.exe'), argsNucleo(process.argv)).then(
+    () => app.exit(0),
+    (e: Error) => {
+      dialog.showErrorBox('compasso', e.message);
+      app.exit(1);
+    },
+  );
+else
+  app.whenReady().then(iniciar, (e: Error) => {
+    console.error(e);
+    app.exit(1);
+  });
 // Sair so depois que as sessoes sairem: com sessao node-pty viva ou recem-morta o processo do Electron nao termina.
 let sessoesFechadas = false;
 app.on('before-quit', e => {

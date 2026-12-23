@@ -1,5 +1,5 @@
 // Configurações: uma aba ao lado da do projeto, que cobre a lateral e os painéis sem mexer no tamanho deles. Script comum (sem
-// import), depois de tema.js e pecas.js; a tela inteira é montada aqui, os estilos estão em config.css.
+// import), depois de tema.js, pecas.js e config-*.js; a tela inteira é montada aqui, os estilos estão em config.css.
 
 type ConfigServidor = import('../comum/ipc').Config;
 type IaTela = import('../comum/ipc').IaTela;
@@ -42,14 +42,17 @@ const Configuracoes = {
         ['Abrir a missão em', 'conversa terminais vista tela'],
       ],
     },
+    ConfigAjudantes.categoria,
+    ConfigLimite.categoria,
+    ConfigMemoria.categoria,
     {
       id: 'terminal',
       grupo: 'Aplicativo',
       nome: 'Terminal',
-      curta: 'tamanho da letra',
+      curta: 'letra e imagens coladas',
       icone: 'terminal',
-      frase: 'Como os terminais aparecem. Muda na hora.',
-      ajustes: [['Tamanho da letra', 'fonte zoom']],
+      frase: 'A letra dos terminais e o que acontece ao colar uma imagem.',
+      ajustes: [['Tamanho da letra', 'fonte zoom'], ConfigImagem.ajuste],
     },
     {
       id: 'aparencia',
@@ -75,33 +78,6 @@ const Configuracoes = {
       const a = c.ajustes.find(([t, mais]) => simples(`${t} ${mais}`).includes(b));
       return a ? [{ c, ajuste: a[0] }] : [];
     });
-  },
-
-  /** O que foi digitado em minutos, em segundos; null: não é um inteiro de 1 a 1440 (o servidor vai até 24 horas). */
-  segundos(minutos: string): number | null {
-    const n = Number(minutos);
-    return /^\s*\d+\s*$/.test(minutos) && n >= 1 && n <= 1440 ? n * 60 : null;
-  },
-
-  /** O que a tela mostra do prazo. null ou sem os campos (servidor antigo): controles desligados. */
-  prazo(c: ConfigServidor | null) {
-    const { pergunta_prazo_ligado: ligado, pergunta_prazo_s: s = 30 * 60 } = c ?? {};
-    const disponivel = ligado !== undefined;
-    const min = Math.floor(s / 60);
-    const tempo = [min && `${min} ${min > 1 ? 'minutos' : 'minuto'}`, s % 60 && `${s % 60} segundos`]
-      .filter(Boolean)
-      .join(' e ');
-    return {
-      disponivel,
-      ligado: !!ligado,
-      minutos: disponivel ? String(Math.round((s / 60) * 100) / 100) : '',
-      frase: !disponivel
-        ? ''
-        : ligado
-          ? `Sem resposta sua em ${tempo}, o orquestrador segue com a opção que ele recomendou. ` +
-            'Pausas de workflow, o que só você decide e pergunta sem recomendação continuam esperando.'
-          : 'A pergunta fica esperando a sua resposta, sem prazo.',
-    };
   },
 
   /** aoMostrar: a aba passou à frente (true) ou os terminais voltaram; o coberto já está ou deixou de estar inerte. aoAparencia: a paleta ou a letra mudaram. */
@@ -158,8 +134,13 @@ const Configuracoes = {
     let real: ConfigServidor | null = null; // o último valor que o servidor disse; null: não disse
     let pedido = false; // mudança ainda sem resposta
 
-    function pintarConfig() {
-      const p = Configuracoes.prazo(real);
+    const ajudantes = ConfigAjudantes.criar(gravar, INDISPONIVEL);
+    const limite = ConfigLimite.criar(gravar, INDISPONIVEL);
+    const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
+    const imagem = ConfigImagem.criar(gravar);
+    /** aviso: por que a última mudança não valeu. */
+    function pintarConfig(aviso = '') {
+      const p = PrazoPergunta.prazo(real);
       bypass.disabled = !real;
       bypass.checked = !!real?.bypass_orquestrador;
       comPrazo.disabled = !p.disponivel;
@@ -176,7 +157,11 @@ const Configuracoes = {
       erroMinutos.textContent = '';
       // servidor antigo: o bypass funciona, o aviso fica só no cartão das perguntas
       depois.textContent = p.frase || (real ? INDISPONIVEL : '');
-      semConfig.textContent = real ? '' : INDISPONIVEL;
+      semConfig.textContent = aviso || (real ? '' : INDISPONIVEL);
+      ajudantes.pintar(real, aviso);
+      limite.pintar(real, aviso);
+      memoria.pintar(real, aviso);
+      imagem.pintar(real, aviso);
     }
     let semResposta: ReturnType<typeof setTimeout>;
     function gravar(m: Partial<ConfigServidor>) {
@@ -187,12 +172,11 @@ const Configuracoes = {
       semResposta = setTimeout(() => {
         if (!pedido) return;
         pedido = false;
-        pintarConfig();
-        semConfig.textContent = INDISPONIVEL;
+        pintarConfig(INDISPONIVEL);
       }, 16000); // o pedido ao servidor desiste em 15 s (main/servidor.ts)
     }
     minutos.onchange = () => {
-      const s = Configuracoes.segundos(minutos.value);
+      const s = PrazoPergunta.segundos(minutos.value);
       erroMinutos.textContent = s === null ? 'Use um número inteiro de minutos, de 1 a 1440 (24 horas).' : '';
       if (s === null) return minutos.setAttribute('aria-invalid', 'true');
       minutos.removeAttribute('aria-invalid');
@@ -364,13 +348,18 @@ const Configuracoes = {
         cartaoAbrir,
         // o prazo da pergunta (linhaPrazo e minutos) fica fora da página: o servidor ainda não usa esse valor
       ],
+      ajudantes: () => ajudantes.pagina,
+      limite: () => limite.pagina,
+      memoria: () => memoria.pagina,
       terminal: () => [
+        imagem.recado,
         cartao(
           'Letra',
           {},
           ajuste('Tamanho da letra', linha('Tamanho da letra', 'Vale para todos os terminais.', letra)),
           amostra,
         ),
+        imagem.opcao,
       ],
       aparencia: () => [
         cartao(

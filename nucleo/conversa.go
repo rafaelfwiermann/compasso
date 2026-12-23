@@ -1,7 +1,7 @@
 package main
 
 // A conversa de um agente em itens prontos para a tela (GET /api/conversa), lida da transcrição da sessão. Só este
-// arquivo e o conferir.go conhecem o formato dos registros: ele é interno do Claude Code e muda entre versões.
+// arquivo, o conferir.go e o limite.go conhecem o formato dos registros: ele é interno do Claude Code e muda entre versões.
 
 import (
 	"bufio"
@@ -117,7 +117,7 @@ var (
 // automatico: mensagem que o Claude Code põe na fila sozinho, e não o dono.
 func automatico(texto string) bool {
 	t := strings.TrimSpace(texto)
-	return slices.ContainsFunc(automaticos, func(p string) bool { return strings.HasPrefix(t, p) })
+	return continuacaoLimite(t) || slices.ContainsFunc(automaticos, func(p string) bool { return strings.HasPrefix(t, p) })
 }
 
 // blocosDe aceita as duas formas do conteúdo: um texto ou uma lista de blocos.
@@ -609,11 +609,15 @@ type turnoConversa struct {
 	recebida recebidaConversa
 	desde    time.Time // o começo do turno; zero = de antes de o servidor subir
 	acabou   time.Time // Stop com texto que ainda não se achou na transcrição; zero = nada a conferir
+	parou    time.Time // o fim do último turno ou, sem nenhum, a abertura; zero = não se sabe
 }
 
 func (t *turnoConversa) sinal(h sinalHook, em time.Time) {
 	if h.Subagente != "" {
 		return
+	}
+	if t.ocupado || t.parou.IsZero() {
+		t.parou = em // só vale com ocupado falso
 	}
 	switch h.Evento {
 	case "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse":

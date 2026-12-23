@@ -53,6 +53,11 @@ func TestPartir(t *testing.T) {
 	}
 }
 
+type hookComando struct {
+	Command string
+	Args    []string
+}
+
 // Ponta a ponta: prepare → delegate → olá → deliver → aguardar → result → close → fim, com a identidade pelo header.
 func TestFluxoHTTP(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
@@ -65,9 +70,22 @@ func TestFluxoHTTP(t *testing.T) {
 		t.Fatal("prompt.md:\n", string(md))
 	}
 	st, _ := os.ReadFile(filepath.Join(r.Dir, "settings.json"))
-	for _, x := range []string{`"asyncRewake": true`, `"timeout": 604800`, `\"C:/pasta x/nucleo.exe\" aguardar \"http://127.0.0.1:7778/interno/aguardar?ws=` + r.WS, `hook \"http`, `"type": "http"`} {
+	for _, x := range []string{`"asyncRewake": true`, `"timeout": 604800`, `"command": "C:\\pasta x\\nucleo.exe"`, `"enabledMcpjsonServers"`, `"type": "http"`} {
 		if !strings.Contains(strings.ReplaceAll(string(st), `\u0026`, "&"), x) {
 			t.Fatalf("settings.json sem %s:\n%s", x, st)
+		}
+	}
+	// sem shell: o exe sozinho em command e o subcomando e a URL inteiros em args
+	var sh struct {
+		Hooks map[string][]struct{ Hooks []hookComando }
+	}
+	if err := lerJSON(filepath.Join(r.Dir, "settings.json"), &sh); err != nil {
+		t.Fatal(err)
+	}
+	for ev, quer := range map[string][2]string{"SessionStart": {"hook", "/interno/sessao"}, "Stop": {"aguardar", "/interno/aguardar"}} {
+		h := sh.Hooks[ev][0].Hooks[0]
+		if h.Command != b.n.Exe || len(h.Args) != 2 || h.Args[0] != quer[0] || !strings.HasPrefix(h.Args[1], b.n.url()+quer[1]+"?ws="+r.WS+"&agente=") {
+			t.Fatalf("hook %s: %+v", ev, h)
 		}
 	}
 	if cod, corpo := b.post("/api/orquestrador", pedidoOrq{Projeto: b.projeto, Missao: "m1"}); cod != 409 || !strings.Contains(corpo, "já tem O1 vivo") {
@@ -209,6 +227,7 @@ func TestFluxoHTTP(t *testing.T) {
 // O app: pedido de abrir pelo SSE, e o encerrar do before-quit.
 func TestApp(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	b.semFila()
 	r, orq := b.orq(pedidoOrq{Terminal: "app"})
 	if a := b.ate(r.WS, b.delegar(orq, "Sem app"), "falhou"); a.MotivoFim != "nao_abriu" {
 		t.Fatalf("%+v", a)

@@ -136,7 +136,7 @@
   box-shadow: var(--tecla-funda);
 }
 
-.agente :is(.nome, .pergunta) {
+.agente :is(.nome, .pergunta, .espera) {
   grid-column: 2 / -1;
 }
 
@@ -146,6 +146,15 @@
 
 .agente[aria-current] .nome {
   color: var(--texto);
+}
+
+.espera {
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.espera span {
+  white-space: nowrap; /* "há 1 min" não parte no meio */
 }
 
 .codigo:has(.agulha) {
@@ -293,7 +302,7 @@
   width: 48px;
 }
 
-.recolhida :is(.rotulo, .nome, .tempo, .codigo .agulha, .pergunta, .quantos, .encerrados, .agente.fim) {
+.recolhida :is(.rotulo, .nome, .tempo, .codigo .agulha, .pergunta, .espera, .quantos, .encerrados, .agente.fim) {
   display: none;
 }
 

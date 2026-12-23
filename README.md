@@ -7,7 +7,7 @@ Quem registra tudo é o servidor local, em SQLite; o desenho está em `docs\arqu
 ## Compilar
 
 PC novo, do zero: siga `docs\outro-pc.md`. `preparar.ps1` confere os pré-requisitos e compila; `levar.ps1` junta num
-`.zip` os planos e prints das missões, que o git não leva.
+`.zip` os planos e prints das missões, que o git não leva. `memoria.ps1` baixa e confere o ai-memory e a DLL do Visual C++ que ele pede, nas versões de `nucleo\memoria-versao.json`, e deixa em `nucleo\bin\memoria` (o `preparar.ps1` e o `instalador.ps1` já o chamam).
 
 ```powershell
 cd nucleo
@@ -21,6 +21,56 @@ Para atualizar o dev em uso, feche o app e dê dois cliques em `atualizar.cmd` (
 monta e testa a versão nova em `.compasso\atualizando`, troca e abre; se algo falhar, a versão anterior volta e abre.
 `atualizar.ps1 -Voltar` repõe a anterior depois, código inclusive. O registro fica em `.compasso\atualizar.log`, e as 3 últimas
 cópias em `.compasso\copia-*` (as feitas pelo script antigo não são apagadas).
+
+## Instalador
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalador.ps1
+```
+
+Gera `.compasso\instalador\Compasso Setup.exe` (Windows x64, por usuário, sem administrador), com o servidor no canal stable,
+e diz o caminho, o tamanho e o sha256. Pede Go, Node e npm; a primeira vez baixa o NSIS da internet. Roda `npm ci`, então
+feche o compasso aberto a partir desta pasta. Não executa o instalador nem instala nada.
+
+A memória entre conversas vai dentro: o `ai-memory.exe` e, ao lado dele, a `vcruntime140.dll` da Microsoft, para funcionar em
+Windows sem o Visual C++. Quem distribui o instalador precisa ter licença do Visual
+Studio (`docs\instalador.md`). As licenças de terceiros são geradas por `node licencas.mjs` (mesma página).
+
+O próprio script confere o pacote e sai com código 1, sem deixar o instalador, se faltar o `node-pty-nativo`, o patch do
+node-pty, o `nucleo.exe` ou um arquivo da memória (ou se o sha256 dele não for o fixado), ou se algum `.exe`, `.dll` ou `.node`
+pedir uma DLL que não vem no Windows nem no pacote.
+`-ConferirPacote <pasta win-unpacked>` repete só a conferência. O que entra no pacote está em `app\electron-builder.json`.
+
+O programa vai para `%LOCALAPPDATA%\Programs\Compasso`, e os dados da janela, para `%APPDATA%\Compasso` (no código-fonte
+seguem em `%APPDATA%\compasso-app`). O atalho abre o último projeto usado: o `Compasso.exe` chama o `nucleo.exe app` sem
+janela e sai, e o nucleo abre o `Compasso.exe` de novo com o projeto. Com o compasso já aberto, a janela dele ganha o foco.
+Para abrir outro projeto: `Compasso.exe -projeto "<pasta>"` (também aceita `-missao` e `-porta`).
+
+A prova do instalador (instala, abre com um Claude de mentira, desinstala; no GitHub Actions, só a pedido), como rodar
+a parte que não instala e o roteiro do Windows Sandbox estão em `docs\instalador.md`; o roteiro fica em `instalador-prova\`.
+
+Ainda falta: a assinatura e a atualização.
+
+### Primeira abertura
+
+Sem projeto anterior, ou com a pasta dele apagada, aparece a tela "Vamos começar", com três linhas que se conferem sozinhas:
+
+- **Claude Code:** procura; se falta, instala pelo comando oficial da Anthropic, num terminal à vista e só depois do clique.
+  Abaixo da 2.1.139, oferece atualizar.
+- **Conta do Claude:** `claude auth status` diz se já entrou; o botão roda `claude auth login`. O compasso não lê nem guarda
+  senha, código ou e-mail.
+- **Pasta do projeto:** escolher uma ou usar a sugerida (`%USERPROFILE%\Compasso\Meu projeto`, criada no clique). Avisa se ela
+  está no OneDrive, ou se é o disco inteiro, a pasta do usuário ou do Windows.
+
+"Abrir o compasso" registra o projeto e segue na mesma janela. As perguntas do Claude (confiar na pasta e trabalhar sem pedir
+permissão) continuam sendo respondidas por você. Fechou no meio, a tela volta no ponto certo.
+
+Quem já tem projeto só a vê se faltar o Claude Code, se ele for antigo ou se a conta tiver saído ("Abrir assim mesmo" pula a
+conta). No código-fonte, ela abre com `nucleo app -projeto=`; o atalho criado por `-atalho-app` continua indo direto ao projeto.
+
+Dependência de desenvolvimento: `electron-builder` 26.18.0 (MIT), versão exata. Ele monta o instalador NSIS por usuário,
+com atalho e desinstalação, e copia o Electron e os módulos nativos; sem ele, tudo isso seria um script de empacotamento
+nosso para manter. Não vai dentro do app.
 
 ## Testes
 
@@ -43,9 +93,11 @@ nucleo instalar         [-projeto .] [-porta N] [-wt <arq> | -sem-wt] [-atalho <
 nucleo log              [-projeto .] [-task <id>] [-erros] [-n 50]
 ```
 
-`hook`, `aguardar` e `medir` são de uso interno.
+`hook`, `aguardar`, `medir` e `preparar` (o app o chama quando a pasta é escolhida) são de uso interno.
 
 O app é achado sozinho a partir da pasta do `nucleo.exe` (`..\app`, `..\..\app` ou `app`; no repositório, `nucleo\bin\` serve); em outro lugar, use `-app`.
+No programa instalado, ele acha o `Compasso.exe` duas pastas acima. `-projeto=`, vazio, abre o último projeto usado; sem nenhum, a tela "Vamos começar".
+Se outro programa estiver na porta do compasso, nada abre, e a mensagem diz qual é.
 `nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. Fechar o app encerra tudo.
 Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e a saída vai para `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
 
@@ -62,6 +114,12 @@ Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não 
 - **Conversa ou terminais:** `Ctrl+Shift+T`, ou o controle na barra, troca entre os terminais e a conversa com o orquestrador, sem reiniciar nada. Ao lado da conversa, um painel mostra a missão e os ajudantes. Como cada missão abre se escolhe nas Configurações.
 - **Frentes:** o orquestrador divide um assunto grande em frente (`F3`) e etapas (`F3.2`), e a lateral do app mostra em que pé cada uma está. Para isso ele usa a skill `planejar`, que junta as dúvidas numa lista só. Pedido pequeno, ou de várias tasks independentes, segue como task avulsa. Com duas tasks ou mais, ele mostra a divisão numa tabela antes de delegar. O `missao.md` da missão é gerado com tudo isso; anotações suas vão no fim dele, abaixo da marca.
 - **Prova:** o ajudante que muda arquivo diz, na entrega, o que conferiu, o que falhou e o que ficou sem conferir.
+- **Fila de ajudantes:** ligada por padrão. Com o computador apertado, o ajudante novo espera e abre sozinho quando há espaço (sem ninguém trabalhando, um sempre abre). Em Configurações, "Ajudantes", se desliga e se ajusta quanto deixar livre na memória (10%) e no processador (40%) e depois de quanto tempo de espera avisar o orquestrador (15 min). No primeiro minuto depois que o compasso sobe, ainda não há média do processador, e o segundo ajudante espera por ela.
+- **Limite da conta:** quem o compasso abriu e parou pelo limite de 5 horas continua sozinho quando ele volta, com a janela aberta. Quem já entregou não volta. Se a espera for cancelada ou o Claude Code desistir dela, o orquestrador é avisado e o manda continuar depois da volta; o `c-status` mostra quem está parado e a hora da volta, quando conhecida. Na tela, ele aparece "esperando o limite", com a hora da volta; se não vai continuar sozinho, passa a "precisa de você", com o que fazer. O sino avisa uma vez quando o limite acaba e outra quando volta. Continuar e avisar se desligam em Configurações, "Limite de uso": o primeiro vale na próxima abertura de cada agente, o segundo na hora. O seu `~\.claude` não muda.
+- **Mandar continuar:** peça ao orquestrador, e ele acorda o ajudante parado de onde ele estava (`c-continue`), no app ou no Windows Terminal, sem mexer no que você deixou escrito no terminal. Quem está trabalhando, esperando uma resposta sua, conversando com você ou parado por um Esc seu não é acordado. Vale para ajudante aberto a partir desta versão.
+- **Histórico no terminal:** o orquestrador e os ajudantes abrem sempre no modo clássico do Claude Code, o que deixa rolar para cima, mesmo que você tenha escolhido tela cheia no seu Claude. A sua configuração não muda, e os terminais avulsos seguem a sua escolha (num usuário novo, o padrão do Claude é tela cheia: `/tui default` neles traz o histórico).
+- **Imagem no terminal:** colar um print (`Ctrl+V`) ou arrastar imagens guarda os arquivos em `prints`, na pasta da missão, e escreve o caminho na linha, sem enviar; assim o orquestrador consegue passá-los aos ajudantes. Num terminal avulso sem missão, vão para `prints` no `.compasso` do projeto. PNG, JPG, GIF e WebP, até 10 por vez, de até 20 MB. Em Configurações, Terminal, "Ao colar imagem" volta ao jeito antigo (o programa lê a área de transferência), e vale na hora.
+- **Memória entre conversas:** ligada por padrão. O compasso guarda, só neste computador (`~\.compasso\memoria`), os seus pedidos ao orquestrador e as decisões de cada projeto, e os agentes consultam antes de perguntar de novo. Só o orquestrador grava. Um filtro tira senhas escritas nos formatos mais comuns, não todos. Uma cópia de segurança por dia de uso fica em `~\.compasso\memoria-copias` (as 7 últimas). Quem já usa o ai-memory por conta própria continua só com o seu. Fora do ar, os agentes abrem sem ela. Liga e desliga em Configurações, Memória, que mostra se está funcionando, tenta de novo quando para e abre a pasta dela. A mudança vale para os agentes abertos depois; ao desligar, os já abertos precisam ser fechados e reabertos.
 - **Ainda não existe:** concluir missão (recusando se houver ajudante trabalhando) e aviso quando duas missões mexem no mesmo arquivo.
 
 Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778] [-Fonte <pasta do go.mod>] [-Uma]`): ele vigia os `.go`, `.md` e `.sql`, recompila e troca o servidor dev sem derrubar as sessões.
@@ -70,7 +128,7 @@ Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778]
 
 - `nucleo\` (servidor e comandos; um arquivo por assunto, dito no alto de cada um), `app\` (janela), `docs\` (desenho e testes reais).
 - `<projeto>\.compasso\` — registro do projeto (`compasso.db`), eventos por mês, `clis.json` e `missoes\M<n>\`. O dev usa a subpasta `dev\`.
-- `~\.compasso\` — banco global, logs, o `nucleo.exe` stable em `nucleo\` e o canal dev em `dev\`.
+- `~\.compasso\` — banco global, logs, a memória entre conversas em `memoria\` e as cópias dela em `memoria-copias\`, o `nucleo.exe` stable em `nucleo\` e o canal dev em `dev\`.
 - `skills-opcionais\` — skills para copiar em `~\.claude\skills`, com `orquestra\lib\harness-env.ps1` ao lado dos scripts (e trocando `{{SKILLS_DIR}}` no `SKILL.md`, onde houver). `jev` e `browser-jev` usam `HARNESS_HOME`, apontando para uma pasta que tenha `orquestra\lib\typesafe.ps1`.
 - `config\statusline.ps1` — statusline do Claude Code (PowerShell).
 - `orquestra\lib\` — apoio das skills.

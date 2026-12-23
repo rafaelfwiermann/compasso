@@ -167,6 +167,16 @@ CREATE TABLE mensagem (                       -- os avisos que o servidor manda;
 CREATE INDEX msg_pendente ON mensagem(missao_id) WHERE entregue_em IS NULL;
 ```
 
+Esse é o `esquema.sql`, a versão 1. O banco de hoje está na versão 3; cada mudança é um arquivo novo, e o publicado não se edita:
+
+| versão | arquivo | o que traz |
+|---|---|---|
+| 2 | `esquema-2.sql` | frentes, etapas, perguntas e a prova das entregas |
+| 3 | `esquema-3.sql` | `agente.fila_em`: a hora em que o ajudante entrou na fila. **Na fila** = `estado = 'abrindo'` com `fila_em` preenchido |
+
+Antes de migrar, o servidor guarda `compasso-v<versão>-<data>-<pid>.db` ao lado do banco (ficam as 3 últimas). Um servidor
+anterior recusa o banco migrado: para voltar a ele, é preciso voltar também essa cópia.
+
 **Nome legível.** É montado na hora, nunca guardado: `workspace.nome · M<num> missao.nome · O<num> · A<num>`, por
 exemplo `compasso-dev · M1 Limpeza · O1 · A3`. Renomear muda só a coluna `nome`. `num`, `codigo`, `sessao_nome` e as
 pastas usam só códigos fixos, e por isso nenhum vínculo quebra. O `sessao_nome` de cada agente é único na máquina
@@ -180,6 +190,9 @@ pastas usam só códigos fixos, e por isso nenhum vínculo quebra. O `sessao_nom
 | missão | `ativa` → `concluida` → `arquivada` | **reservado**, sem implementação |
 | agente | (novo) → `abrindo` | `POST /api/orquestrador` (lançador/app; desde 2026-12-22, só se a missão não tem orquestrador) ou `c-delegate` |
 | agente | `encerrado`/`falhou` → `abrindo` | **2026-12-22:** reabrir, na mesma linha (mesmo id, código e pasta). No registro já existe (`Reabrir`, `AbrirOrquestrador`); as rotas do servidor são **planejadas** |
+| agente | (novo) → na fila | `c-delegate` com a fila ligada e sem espaço (5.1): a task já fica `delegada`, sem processo e sem prazo do olá. Entra só com o `task.md` gravado: se o servidor cair antes, o seguinte o trata como `abrindo` e o prazo do olá avisa |
+| agente | na fila → `abrindo` | a conferência da fila achou espaço, ou o dono mandou abrir mesmo assim; `fila_em` some, `criado_em` vira a hora da abertura e o prazo do olá começa |
+| agente | na fila → `falhou` | `c-close`, o dono tirou, o app fechou (`app`) ou o servidor subiu sem o orquestrador de pé (`sumiu`); a task vai para `sem_entrega`, com aviso |
 | agente | `abrindo` → `vivo` | olá com o PID; o servidor abre o handle e confere a hora de criação |
 | agente | `abrindo` → `falhou` | prazo de 60 s sem olá (`prazo`); wt ou pty que falhou ao iniciar; c-close antes do olá |
 | agente | `falhou` → `vivo` | olá atrasado, se a task não tem outro ajudante vivo (gera mensagem `abriu_atrasado`) |
@@ -306,10 +319,20 @@ Os processos e as conexões:
 - **Servidor** (`nucleo serve`): único por canal e por máquina.
 - **Abridor**: no WT, o adaptador de wt do servidor; no app, o próprio app, avisado por SSE em `/api/eventos`.
 - **Processo-âncora** de cada agente: o powershell do `run.ps1` no wt; o `claude.exe` no pty do app.
-- **`nucleo aguardar`**: hook `Stop` do orquestrador com `asyncRewake: true`. Faz uma espera longa em
+- **`nucleo aguardar`**: hooks `Stop` e `StopFailure` do orquestrador e do ajudante (5.3), com `asyncRewake: true`. O do erro é
+  o que mantém acordável quem um aviso acordou e cujo turno falhou. Faz uma espera longa em
   `/interno/aguardar`, em que o servidor segura o pedido até ter um aviso, por no máximo 10 min, e refaz. Com aviso:
   escreve o texto no stderr e sai com código 2, o que acorda a sessão. Conexão recusada: roda `nucleo subir` e refaz.
-  O servidor guarda um aguardar por agente: o novo substitui o velho, que sai com 0.
+  O servidor guarda um aguardar por agente: o novo substitui o velho, que sai com 0. Cada um ocupa de 11 a 29 MB de RAM (47 MB
+  reservados).
+- Os hooks de comando vão como `command` (o `nucleo.exe`) + `args`: o Claude Code chama o exe sem shell, com ou sem
+  Git Bash (exige a 2.1.139). O mesmo `--settings` leva `enabledMcpjsonServers`, para não perguntar pelo servidor do
+  compasso quando a aprovação do `settings.local.json` não vale.
+- O ambiente de cada agente leva `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` (Claude Code 2.1.132 ou mais novo): em tela
+  cheia o terminal fica sem histórico, e é nela que um usuário novo cai. Vence o `tui` e o `CLAUDE_CODE_NO_FLICKER` da
+  pessoa; `"tui": "default"` no `--settings` perderia para o segundo (medido na 2.1.357). Dentro da sessão, o
+  `/tui fullscreen` recusa trocar. Terminal avulso segue o que a pessoa escolheu.
+  https://code.claude.com/docs/en/fullscreen e https://code.claude.com/docs/en/env-vars
 
 | passo | quem dispara | quem grava o quê | quem avisa quem |
 |---|---|---|---|
@@ -339,7 +362,140 @@ Os processos e as conexões:
 - No fluxo: pedido → `planejar` (entender, perguntar numa lista, etapas, `c-plan`) → tabela das tasks ao dono → `c-prepare-task` × N → `c-delegate` × N na mesma rodada → avisos → `c-result` → `c-step` → `c-close`.
 - O exe embute o `SKILL.md` e, a cada abertura do orquestrador, grava o plugin em `~\.compasso\[dev\]plugin` e o passa por `--plugin-dir`: a skill existe só naquela sessão (`<servidor MCP>:planejar`) e nada é instalado em `~\.claude`.
 
+### 5.1 Fila de ajudantes (`nucleo\fila.go` e `nucleo\fila_ajudantes.go`)
+
+Com `fila_ligada` nas Configurações (o padrão é ligada; quem gravou uma escolha fica com ela), o ajudante que não cabe no
+computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila é uma só para todas as missões e projetos do servidor.
+
+- **Regra** (`fila.go`, funções puras): abre se sobrar o mínimo de memória (`fila_memoria_pct`, % do total; padrão 10, de 5
+  a 50) depois de reservar 0,8 GB para ele e para cada agente aberto há menos de 3 min, e se a média de 1 min do processador,
+  com 15 pontos por recente, couber no limite (`fila_processador_pct`; padrão 60, de 50 a 100; 100 não olha). Com
+  nenhum ajudante trabalhando, o primeiro abre mesmo apertado; por isso a fila não trava sozinha. Trabalhando é o ajudante
+  aberto, com a task por entregar, sem aviso de parado e sem pergunta aberta. Medição que falha (ou sem o total de memória):
+  abre.
+- **Conferência** (`fila_ajudantes.go`): a cada 5 s, depois da leitura da medida, e sempre que alguém mexe na fila. Delegar
+  é entrar no fim dela e conferir na hora: com espaço, a resposta do `c-delegate` é a mesma de sempre. Só é pulado quem
+  abre no app com o app desconectado.
+- **Nunca esperam:** o orquestrador, o reabrir do dono, o terminal avulso e o "Abrir mesmo assim".
+- **Travas:** `travaFila` cobre decidir e gravar, e vem antes de `e.transicao` e `n.trava`. Montar o comando e abrir o
+  terminal ficam fora dela. Um `c-close` no instante da abertura ou tira da fila, ou fecha quem já abriu.
+- **Quem espera não conta como vivo**, e o servidor que está saindo não tira ninguém da fila: quem abre é o próximo.
+- **Ao subir**, depois de readotar os vivos: com o orquestrador da missão de pé, a fila continua do banco; sem ele, quem
+  esperava sai com aviso.
+- **Demora:** passado `fila_aviso_s`, um aviso ao orquestrador, uma vez por ajudante. A mensagem sai em nome dele
+  (`de_id`); já ter uma é já ter avisado, até depois de o servidor reiniciar.
+- **Log:** evento `fila` (`entrou`, `abriu`, `demorou`, `saiu`) com memória livre, processador, recentes, trabalhando, motivo e
+  segundos de espera. É com ele que se ajustam os números da regra.
+
+### 5.2 Limite de uso da conta (`nucleo\limite.go`)
+
+Quem espera o limite voltar e continua é o próprio Claude Code. O compasso liga a espera, reconhece a parada e barra quem já
+acabou; nada é escrito no terminal, e o texto pela metade do dono fica onde está. Medido no Claude Code 2.1.357.
+
+- **Ligar:** o `settings.json` de cada agente, nos dois papéis, leva `autoContinueAtUsageLimit` com o valor de
+  `limite_continuar` (Configurações; o padrão é ligado). Vence a configuração da pessoa, que não é tocada, e vale desde a
+  abertura do agente. Terminal avulso segue a da pessoa. Faltando mais de 24 horas, o Claude Code não espera.
+- **Reconhecer a parada:** o `StopFailure` com `rate_limit`, ou o `Stop` com a nota `usageLimitNote: "wrap_up"` na
+  conversa sem uma `"release"` depois (o Claude Code manda encerrar o turno, e ele acaba sem erro). A hora da volta é o
+  `quotaLimits.resetsAt` do erro; a nota não a traz. São campos sem documentação: formato que não se entende dá o aviso comum
+  de parado.
+- **A situação** de cada orquestrador e ajudante fica em memória, no campo opcional `limite` do agente na árvore:
+  `{situacao, volta?, sozinho}`. `sozinho` = continua sem ninguém fazer nada. O campo some quando ele volta a trabalhar,
+  entrega ou encerra; a cada mudança sai o evento `limite`. O `c-status` diz o mesmo.
+
+  | `situacao` | como se sabe |
+  |---|---|
+  | `esperando` | a parada acima. `sozinho` é falso com a opção desligada ou faltando mais de 24 horas, a não ser que o dono tenha escolhido esperar no menu do limite (a conversa diz) |
+  | `falta-enter` | `Notification` `quota_auto_resume_stale`: o computador dormiu e o limite voltou nesse tempo |
+  | `parou` | `quota_auto_resume_disabled`, ou "Automatic continue stopped" na conversa: o Claude Code desistiu. Os dois chegam antes do erro de limite daquela volta |
+  | `cancelada` | "Automatic continue cancelled" na conversa. O Esc do dono não dá hook. Se ele escrever ainda no limite, continua cancelada: o Claude Code não volta a esperar |
+
+- **A conversa é relida** 5 s depois de cada `Stop` e, enquanto ele estiver parado pelo limite, a cada 5 s. O servidor que sobe
+  refaz a situação por ela. O Enter que falta não fica escrito lá: com a hora da volta vencida há mais de 30 min e a espera
+  ainda de pé, o servidor que sobe conclui que é ele.
+- **Aviso ao orquestrador:** o de parado (2 min) diz que foi o limite e se o ajudante continua sozinho ou espera um `c-continue` (5.3).
+  Se ele ia continuar sozinho e não vai mais, sai outro, com o motivo e o que fazer. A volta não gera aviso. O que o servidor
+  acha ao subir também não.
+- **Orquestrador no limite:** o `aguardar` dele deixa o aviso pendente enquanto o Claude Code for continuar sozinho, a hora da
+  volta não chegar ou ainda não tiver sido lida na conversa (10 s), e olha de novo a cada 5 s. Acordá-lo antes só gastaria
+  um pedido recusado. Os demais erros não seguram: cada aviso novo o acorda uma vez. O aviso de um turno que falhou fica na
+  conversa do Claude Code, e vai no pedido seguinte: não é mandado de novo.
+- **A volta** chega como `Notification` `quota_auto_resume_fired` e `UserPromptSubmit` com um texto fixo do Claude Code. Não conta como fala do dono. Se a task já não
+  espera a entrega daquele ajudante e ele não foi reaberto, a resposta é `{"decision":"block"}`: nenhum pedido vai à API.
+
+### 5.3 Mandar um ajudante continuar (`nucleo\continuar.go`)
+
+`c-continue` acorda um ajudante parado sem escrever no terminal, onde um menu aberto perderia o texto e o Enter escolheria uma
+opção. Medido no Claude Code 2.1.357.
+
+- **Caminho:** o `aguardar` que o hook de fim de turno deixou esperando leva o texto, sai com 2 e o Claude Code acorda a sessão.
+  O texto diz que é do orquestrador. Chega como `<task-notification>`: não conta como fala do dono, e o texto pela metade fica
+  na caixa.
+- **O recado** fica em memória, na abertura do ajudante, e não na tabela `mensagem`: não há o que sobrar para outra abertura,
+  outro ajudante ou outro servidor. A ferramenta só responde quando um hook mostra que ele voltou a trabalhar, ou em 15 s, e
+  diz o que houve. O que ninguém levou até lá é descartado.
+- **Uma vez só:** com um pedido ainda não atendido, o segundo é recusado.
+- **Recusa**, com o motivo e o que fazer: na fila, abrindo, fechado, reaberto, sem sessão do Claude Code ou já entregou;
+  pergunta, plano ou permissão aberta; trabalhando, ele ou um subagente dele; conversando com o dono ou interrompido por ele
+  com Esc; esperando o limite que volta sozinho, ou que ainda não voltou; aberto sem o hook, por versão anterior.
+- **O limite vence a conversa:** se a última parada foi o limite, ele é acordado mesmo que o dono tenha falado com ele antes.
+- **Menu do limite aberto** (a espera desligada e o erro de limite): nenhum hook o mostra. O recado fica na fila do Claude Code
+  e chega quando o menu fecha; a ferramenta diz isso.
+- **Servidor reiniciado:** o `aguardar` se liga de novo sozinho. Enquanto a `trava` é `incerto` (6.4), o pedido é recusado por
+  uns segundos. O Esc e a conversa do dono são achados na transcrição.
+- A URL do `aguardar` leva a marca da abertura (`ab`): o processo que sobrou de outra recebe 410 e sai.
+
 ---
+
+### 5.4 Memória entre conversas (`nucleo\memoria.go`, `nucleo\memoria_ligar.go` e `nucleo\memoria_dono.go`)
+
+O servidor abre um ai-memory só do compasso (`memoria\ai-memory.exe`, ao lado do `nucleo.exe`), com os dados em
+`~\.compasso\memoria` (dev: `~\.compasso\dev\memoria`), e o liga nos agentes que abre. Provado no Claude Code 2.1.357 com o
+ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
+
+- **Programa e porta:** o instalador leva o `ai-memory.exe` com a `vcruntime140.dll` da Microsoft ao lado (`docs\instalador.md`).
+  A porta preferida é a do servidor mais 2 (stable 7779, dev 7780); ocupada, ele escolhe outra.
+- **Modo**, por projeto: `nossa`; `do_dono` (a pessoa já usa o ai-memory, e o compasso não acrescenta nada); `desligada`
+  (`memoria_ligada`, nas Configurações; o padrão é ligada); `parada`, com o motivo. `do_dono` vale mesmo com a opção desligada.
+- **Ligar um agente** é somar ao comando já pronto, e só no modo `nossa`. Nos outros ele sai igual, sem uma letra a mais.
+
+  | | orquestrador | ajudante |
+  |---|---|---|
+  | na frente dos argumentos | `--mcp-config <pasta do agente>\memoria-mcp.json --plugin-dir <dados>\plugins\<versão>\<papel>` | o mesmo |
+  | ambiente | `AI_MEMORY_HOME=<dados>\projetos\<slug>` | o mesmo |
+  | hooks no `settings.json` | `SessionStart`; `UserPromptSubmit` e `Stop` com `async` | nenhum |
+  | permissões | consulta e escrita liberadas | consulta liberada, escrita negada |
+  | skills | consulta e páginas duráveis | consulta |
+
+- **Prazo:** a abertura espera a memória por até 8 s (`EsperaMemoria`), o que só acontece enquanto ela ainda abre. Vencido, ou
+  em qualquer erro, o agente abre sem ela e o log leva `agente_sem_memoria`. Medido: aberta, soma uns 0,1 s no servidor e 0,1 s
+  no Claude; a primeira abertura de todas levou de 1,8 a 4 s; travada, 1 s; caída, nada.
+- **O nome do projeto é dito ao agente** (no `prompt.md` e no `c-my-task`): a ferramenta manda deduzi-lo pela pasta, e com outro
+  nome nasce um projeto paralelo, sem erro. A skill `planejar` não cita a memória: é um arquivo só para todos os projetos.
+- **Fim da conversa:** sem o aviso `session-end`, ela não vira página. Quem o manda é o servidor, no fim do processo do
+  orquestrador (`fim`, em `agente.go`) e no hook `SessionEnd`, que cobre o `/clear`. Repetido, não muda nada. Sai em segundo
+  plano; só ao fechar o app espera, até 2 s, junto com a cópia das transcrições.
+- **Vida:** abre com o servidor, para o projeto mais recente, ou com o primeiro agente. A recarga a solta e o servidor novo a
+  readota; no fim de verdade, ou ao desligar nas Configurações, é fechada. A que sobrou de um servidor que caiu é readotada.
+- **Limite:** o agente aberto antes de desligar, ou de ela cair, continua com os hooks. O pedido digitado fica em texto puro em
+  `<dados>\hook-spool` até ela voltar, e o `/clear` demora uns 4 s. Fechar e reabrir o agente resolve.
+
+**Cópia, restaurar e apagar** (`nucleo\memoria_dados.go`). Ao lado da pasta dos dados, `<dados>`:
+
+- **Cópia:** `<dados>-copias\<data>-<hora>-v<versão>.tar.gz`, com uma foto do banco e as páginas, no formato do `restore` do
+  programa. Uma por dia de uso, em segundo plano, quando a memória abre ou um agente abre com ela; e uma antes de outra versão
+  do programa abrir o banco. Ficam as 7 últimas. A falha vai para o log e para o campo `aviso`, e nada para.
+- **O histórico Git das páginas não entra na cópia:** pela metade, impede a memória de abrir. O programa cria outro sozinho.
+- **Restaurar e apagar não mexem na pasta em uso:** montam `<dados>-nova`, abrem o programa nela para provar que funciona,
+  gravam a decisão em `<dados>-troca.json` e trocam as pastas por renomeação. Derrubado antes da decisão, nada mudou; depois
+  dela, a próxima abertura do compasso termina, mesmo com a memória desligada. Restaurar guarda antes uma cópia da de agora.
+- **Apagar um projeto** leva para a pasta nova só o que está numa lista (acesso, banco, páginas, marcas e fila de espera dos
+  outros projetos), roda nela o `purge-project` do programa e regrava o banco. O `purge-project --compact` sozinho não basta:
+  medido na 3.8.0, o texto continua no histórico Git e, em banco maior, no fim do próprio `memory.sqlite`.
+- **As cópias saem inteiras** ao apagar um projeto ou tudo, porque guardam o mesmo texto; os outros projetos ganham uma cópia
+  nova em seguida. O que um programa aberto não deixar apagar aparece em `pendente` e sai na próxima abertura.
+- **Agente aberto com a memória ligada:** as três recusam (409) e dizem quais fechar. Agente que abre durante a troca abre sem ela.
+- **Não alcança:** as conversas do próprio Claude (`~\.claude\projects`), os arquivos das missões e a recuperação de disco.
 
 ## 6. Ferramentas `c-*` e identidade
 
@@ -355,19 +511,20 @@ Os processos e as conexões:
 
 | ferramenta | quem | entrada | saída | grava |
 |---|---|---|---|---|
-| `c-status` | orquestrador (e sessão sem agente, só leitura) | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
-| `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, limite de ajudantes | task `preparada` na missão do chamador |
-| `c-delegate` | orquestrador | `id, task, cli, modelo, effort` (**sai** `orquestrador`), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." | passo 2 |
+| `c-status` | orquestrador (e sessão sem agente, só leitura) | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
+| `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) | task `preparada` na missão do chamador |
+| `c-delegate` | orquestrador | `id, task, cli, modelo, effort` (**sai** `orquestrador`), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila | passo 2 |
 | `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo + task.md | — |
 | `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?` | a frente como ficou | `frente`, `etapa`, `frentes\F3.md` |
 | `c-step` | orquestrador | `etapa, estado` (feita, cancelada ou aberta), `nota?`; feita com task sem entrega ou prova que falhou pede `nota` | a etapa e quantas da frente estão feitas | `etapa.estado`, `nota` |
 | `c-deliver` | ajudante | `estado, resumo, detalhes?, id?`; `arquivos?, provas?: [{rodou, resultado, passou}], nao_conferi?`: done com arquivos e sem prova é recusado uma vez por ajudante, depois passa com ressalva | "Entregue (done). O orquestrador é avisado pelo compasso." | passo 3; a prova em `entrega.prova` |
 | `c-result` | orquestrador | `id, n?` (padrão: a última) | entrega-n.md | passo 3a |
-| `c-close` | orquestrador | `id` | "fechando A3" | passo 4 |
+| `c-continue` | orquestrador | `id` (005 ou A3), `recado?` (até 2000 letras) | "A3 voltou a trabalhar na task 005-slug…", ou por que não | nada (5.3) |
+| `c-close` | orquestrador | `id` | "fechando A3"; na fila, "A3 saiu da fila; não chegou a abrir" | passo 4 |
 | `c-rename` (nova) | orquestrador | `alvo` (M1, O2, A3 ou 005), `nome` | nome legível novo | coluna `nome` |
 
 - Toda resposta de ferramenta do orquestrador termina com os avisos pendentes ("⚠ 005 sem_entrega: A3 saiu sem c-deliver").
-- Nenhuma ferramenta espera processo, layout ou sleep: todas respondem em milissegundos. É bem abaixo do limite de 60 s por pedido HTTP do Claude Code (`MCP_TIMEOUT`).
+- Nenhuma ferramenta espera processo, layout ou sleep: todas respondem em milissegundos, menos o `c-continue`, que espera até 15 s pelo ajudante acordar. É bem abaixo do limite de 60 s por pedido HTTP do Claude Code (`MCP_TIMEOUT`).
 - O protocolo do ajudante perde o passo do SendMessage, se a S1 confirmar (D1). Também perde o "não mexa em .nucleo\", que vira "não mexa em .compasso\".
 
 ### 6.3 API interna (127.0.0.1; recusa pedido com `Origin` e `Host` diferente de 127.0.0.1:<porta>)
@@ -376,14 +533,19 @@ Os processos e as conexões:
 |---|---|---|
 | `POST /mcp` | Claude Code | MCP stateless |
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}` |
-| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4) |
-| `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela |
+| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou}`; motivo é `memoria`, `processador`, `medindo` ou `app`. Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
+| `POST /api/ajudante/abrir-agora` | app | `{ws, agente}`: abre já quem está na fila, fora da ordem e sem medir. 409 se ele não está na fila ou se o app, onde ele abriria, não está conectado. Tirar da fila é o `POST /api/ajudante/fechar` |
+| `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela. `na_fila`: mudou a posição, o motivo ou a demora de quem espera, ou ele saiu para abrir. `limite`: mudou a parada pelo limite de uso (5.2) |
 | `GET /api/conversa?ws=&agente=` | app | a conversa do agente em itens, lida da transcrição (`nucleo\conversa.go`). Sem posição, os últimos; `&depois=<posição>` espera até 25 s por novidade; `&antes=<posição>` traz os antigos. A posição é a que veio na resposta, e a tela não a interpreta; a de sessão de outro agente é recusada (400). Saída de ferramenta nunca sai |
+| `GET /api/memoria?ws=` | app | `{modo, motivo, pasta}` da memória (5.4), e `aviso` se a última cópia de segurança falhou. Sem `ws`, só o que vale para todos os projetos. `pasta` é a dos dados, vazia em `do_dono`. Enquanto ela abre, o modo é `parada` e o motivo diz que está abrindo |
+| `GET /api/memoria/dados` | app | `{modo, motivo, projetos, tamanho, copias, aviso, pendente}`. `projetos` (`{nome, pasta, paginas, atividade}`) é `null` se a memória não está funcionando; `copias` (`{nome, quando, versao, tamanho}`) vem da mais nova para a mais velha. Em `do_dono`, tudo vazio |
+| `POST /api/memoria/copiar`, `restaurar`, `apagar` | app | corpo `{}`, `{copia, confirma}` e `{projeto, confirma}` ou `{tudo: true, confirma: "apagar tudo"}`; `confirma` repete o nome. Respondem como o `GET` acima, já com o resultado. 409: `do_dono`, agente aberto com a memória ou memória ocupada; 400: o resto |
+| `POST /api/memoria/tentar?ws=` | app | abre de novo a que parou, ou troca a que não responde, espera até 8 s e responde como o `GET`. Funcionando, `do_dono` ou `desligada`: não faz nada |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |
 | `POST /interno/sessao?ws=&agente=` | hook http | SessionStart/SessionEnd |
-| `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado |
-| `GET /interno/aguardar?ws=&agente=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso |
+| `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado. Responde 204, menos ao barrar a volta do limite (5.2) |
+| `GET /interno/aguardar?ws=&agente=&ab=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso ou, no ajudante, pelo `c-continue` (5.3) |
 | `POST /interno/encerrar` | app ao fechar | passo 7 |
 | `POST /interno/recarregar` | `dev.ps1` (só canal dev) | seção 7 |
 
@@ -391,7 +553,7 @@ O comando de cada agente é montado num lugar só, `comando{exe,args,env,cwd}`. 
 `run.ps1`; o app o recebe pelo SSE e abre o pty com ele. O `comBloqueio` (`--disallowedTools`) entra aqui. De
 passagem, conserta o P16 (caminho entre aspas).
 
-### 6.4 Diálogos abertos (`nucleo\espera.go` e `nucleo\conferir.go`)
+### 6.4 Diálogos abertos (`nucleo\espera.go`, `nucleo\conferir.go` e `nucleo\guardados.go`)
 
 O servidor guarda **todos** os diálogos abertos de cada agente (pergunta, plano, permissão), cada um com quem o abriu: o
 principal ou um subagente. Um sinal só fecha o que ele prova que fechou. Medido no Claude Code 2.1.356:
@@ -413,6 +575,11 @@ principal ou um subagente. Um sinal só fecha o que ele prova que fechou. Medido
 
 A transcrição só é olhada, a cada 1 s, enquanto há diálogo aberto ou logo depois de o servidor subir.
 
+**Servidor reiniciado:** os diálogos que os hooks contaram ficam em `dialogos.json`, na pasta do agente, com a marca da
+abertura; sem nenhum aberto, o arquivo não existe. O servidor novo começa por eles, então "precisa de você" não some, e a
+transcrição fecha os que foram respondidos enquanto ele esteve fora. Só o que **abriu** com ele fora depende da transcrição
+sozinha: a permissão fica `incerto`.
+
 Na árvore, `esperando`, `pergunta` e `esperando_desde` são do diálogo que está na tela. O campo opcional `trava` diz por que
 **não escrever** no terminal mesmo sem pergunta; ausente, e com `esperando` falso, pode:
 
@@ -423,6 +590,17 @@ Na árvore, `esperando`, `pergunta` e `esperando_desde` são do diálogo que est
 
 `incerto` também fica enquanto a transcrição não puder ser lida (vai uma linha para o log) e para agente de outra CLI, que
 não tem hooks.
+
+`parado_desde`, também opcional, só vem no orquestrador vivo e sem turno em curso: é o que a tela mostra como "parado".
+
+**A caixa do terminal** (`app\src\main\rascunho.ts`): o servidor não vê o que o dono digita lá, e o app calcula se pode ter
+sobrado texto ou menu aberto. Na dúvida, a conversa recusa. Medido no Claude Code 2.1.357:
+
+- **Aviso de abertura** (pasta, bypass, MCP): a seta e o Enter que o respondem não contam. Só vale com o aviso visto na saída
+  do terminal e a trava em `abrindo`, e um Enter por aviso: o que se tecla logo depois já cai na caixa, até 0,3 s antes do
+  `SessionStart`.
+- **Menus** (`/permissions`, `/resume`, `/mcp`, `/model`, `/status`, `/help`): um Esc fecha, a transcrição registra, e a caixa
+  solta. No `/config` o primeiro Esc só sai da lista; até o segundo ele continua aberto, e a recusa está certa.
 
 ---
 
@@ -593,6 +771,8 @@ podem não estar palavra por palavra. O que não estava na página está marcado
 | SessionEnd `reason` | clear, resume, logout, prompt_input_exit, other | https://code.claude.com/docs/en/hooks#sessionend |
 | campos comuns | `session_id`, `transcript_path`, `cwd`, `hook_event_name` (+ `agent_id`, `permission_mode`…) | https://code.claude.com/docs/en/hooks#common-input-fields |
 | orçamento do SessionEnd | 1,5 s ao sair, no `/clear` e no `/resume` (`CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS`); o caso de aba fechada ou kill **não está na documentação** | https://code.claude.com/docs/en/hooks#timeouts |
+| hook `command` com `args` | "A command hook runs as exec form when `args` is set": sem shell, `command` tem de ser um `.exe`; desde a 2.1.139 (CHANGELOG) | https://code.claude.com/docs/en/hooks#command-hook-fields, https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md |
+| `enabledMcpjsonServers` no `--settings` | vale mesmo em pasta não confiada; a do `settings.local.json` depende de o Claude Code rodar o Git | https://code.claude.com/docs/en/mcp |
 | hook `http` | POST do JSON do hook; `url`, `headers` com `$VAR`, `allowedEnvVars` | https://code.claude.com/docs/en/hooks#http-hook-fields |
 | `async` / `asyncRewake` | `asyncRewake`: "runs in the background and wakes Claude on exit code 2", com o stderr como lembrete do sistema; o `timeout` vale para ele | https://code.claude.com/docs/en/hooks#command-hook-fields, https://code.claude.com/docs/en/hooks#configure-an-async-hook |
 | onde ficam os hooks | user, project, local; "Hook entries merge across settings levels" | https://code.claude.com/docs/en/hooks#hook-locations |

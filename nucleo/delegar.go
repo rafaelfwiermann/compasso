@@ -38,13 +38,34 @@ func (n *Nucleo) preparar(c chamador, a argsPreparar) (string, error) {
 		return "", err
 	}
 	n.atualizarMissao(c.e, c.m.ID)
+	aperto := "A fila está desligada: veja a memória e o processador antes de abrir vários."
+	if n.config().FilaLigada {
+		aperto = "Com o computador apertado, o ajudante espera numa fila e abre sozinho."
+	}
 	return fmt.Sprintf("id: %s\n\nEscreva a task no modelo abaixo (troque cada parêntese pelo conteúdo; caminhos completos) e chame "+
-		"c-delegate(id, task, cli, modelo, effort; etapa, se for de uma frente). CLIs: %s. Não há limite de ajudantes.\n\n%s",
-		t.Codigo, nomesCLI(moldes), strings.ReplaceAll(modeloTask, "{{ID}}", t.Codigo)), nil
+		"c-delegate(id, task, cli, modelo, effort; etapa, se for de uma frente). CLIs: %s. %s\n\n%s",
+		t.Codigo, nomesCLI(moldes), aperto, strings.ReplaceAll(modeloTask, "{{ID}}", t.Codigo)), nil
 }
 
 func nomesCLI(moldes map[string]string) string {
 	return strings.Join(slices.Sorted(maps.Keys(moldes)), ", ")
+}
+
+// moldeDe lê o molde da CLI no clis.json, já partido em argumentos.
+func moldeDe(dir, cli string) ([]string, error) {
+	moldes, err := lerCLIs(dir)
+	if err != nil {
+		return nil, err
+	}
+	molde, ok := moldes[cli]
+	if !ok {
+		return nil, fmt.Errorf("cli %q não está no clis.json. Use: %s", cli, nomesCLI(moldes))
+	}
+	partes, err := partir(molde)
+	if err != nil {
+		return nil, fmt.Errorf("clis.json, %q: %w", cli, err)
+	}
+	return partes, nil
 }
 
 func (n *Nucleo) delegar(c chamador, a argsDelegar) (string, error) {
@@ -55,17 +76,9 @@ func (n *Nucleo) delegar(c chamador, a argsDelegar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	moldes, err := lerCLIs(c.e.dir)
+	partes, err := moldeDe(c.e.dir, a.CLI)
 	if err != nil {
 		return "", err
-	}
-	molde, ok := moldes[a.CLI]
-	if !ok {
-		return "", fmt.Errorf("cli %q não está no clis.json. Use: %s", a.CLI, nomesCLI(moldes))
-	}
-	partes, err := partir(molde)
-	if err != nil {
-		return "", fmt.Errorf("clis.json, %q: %w", a.CLI, err)
 	}
 	switch claude := ehClaude(partes[0]); {
 	case claude && !reModelo.MatchString(a.Modelo):
@@ -79,43 +92,69 @@ func (n *Nucleo) delegar(c chamador, a argsDelegar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	abrir := n.abrirNoApp
-	if c.a.Terminal == "wt" {
-		if n.Abridor == nil {
-			return "", errors.New("este servidor não tem abridor de terminal wt")
-		}
-		abrir = n.Abridor.Abrir
+	if c.a.Terminal == "wt" && n.Abridor == nil {
+		return "", errors.New("este servidor não tem abridor de terminal wt")
 	}
-	aj, v, err := n.abrirAgente(c.e, func() (RegAgente, error) {
-		return c.e.reg.Delegar(t.ID, c.a.ID, RegNovoAgente{Slug: c.e.Slug, Terminal: c.a.Terminal, CLI: a.CLI, Modelo: a.Modelo, Effort: a.Effort})
-	})
+	if err := c.e.jaNaFila(t); err != nil {
+		return "", err
+	}
+	novo := RegNovoAgente{Slug: c.e.Slug, Terminal: c.a.Terminal, CLI: a.CLI, Modelo: a.Modelo, Effort: a.Effort}
+	gravar := func() error { // só com a delegação aceita: recusada, a task fica onde estava
+		if et.ID != t.EtapaID {
+			if err := c.e.reg.LigarTask(t.ID, et.ID); err != nil {
+				return err
+			}
+		}
+		return gravarTask(c.e.dirTask(c.m, t), a.Task)
+	}
+	if n.config().FilaLigada {
+		return n.delegarNaFila(c, t, novo, gravar)
+	}
+	aj, v, err := n.abrirAgente(c.e, func() (RegAgente, error) { return c.e.reg.Delegar(t.ID, c.a.ID, novo) })
 	if err != nil {
 		return "", err
 	}
-	var cmd Comando
-	ab := n.aberturaDe(c.e, c.m, aj, filepath.Join(c.e.dirTask(c.m, t), aj.Codigo()))
-	if et.ID != t.EtapaID { // só com a delegação aceita: recusada, a task fica onde estava
-		err = c.e.reg.LigarTask(t.ID, et.ID)
-	}
-	if err == nil {
-		err = gravarTask(c.e.dirTask(c.m, t), a.Task)
-	}
+	err = gravar()
 	n.atualizarMissao(c.e, c.m.ID)
-	if err == nil {
-		cmd, err = n.comandoAjudante(c.e, t, ab, partes, "")
-	}
 	if err != nil {
 		n.falhou(c.e, aj.ID, v, "nao_abriu")
 		return "", err
 	}
+	if err := n.lancar(c.e, c.m, t, aj, v, partes); err != nil {
+		return "", err
+	}
+	return textoAbrindo(aj, t), nil
+}
+
+func textoAbrindo(aj RegAgente, t RegTask) string {
+	return fmt.Sprintf("%s abrindo para %s (%s/%s/%s). O aviso da entrega chega sozinho: não fique consultando.",
+		aj.Codigo(), t.Codigo, aj.CLI, aj.Modelo, aj.Effort)
+}
+
+// lancar monta o comando do ajudante que acabou de virar "abrindo" e manda abrir o terminal, sem esperar por ele. No erro
+// ele já ficou "falhou", com aviso.
+func (n *Nucleo) lancar(e *espaco, m RegMissao, t RegTask, aj RegAgente, v *aberturaAgente, partes []string) error {
+	abrir := n.abrirNoApp
+	if aj.Terminal == "wt" {
+		abrir = n.Abridor.Abrir
+	}
+	ab := n.aberturaDe(e, m, aj, filepath.Join(e.dirTask(m, t), aj.Codigo()))
+	cmd, err := n.comandoAjudante(e, t, ab, partes, "")
+	if err != nil {
+		n.falhou(e, aj.ID, v, "nao_abriu")
+		return err
+	}
 	n.fundo(func() {
+		if ehClaude(cmd.Exe) {
+			l, _ := n.ligarMemoria(e, ab)
+			cmd = l.no(cmd)
+		}
 		if err := abrir(cmd, ab); err != nil {
-			n.evento(c.e.Caminho, map[string]any{"ev": "agente", "acao": "nao_abriu", "agente": aj.SessaoNome, "task": t.Codigo, "erro": err.Error()})
-			n.falhou(c.e, aj.ID, v, "nao_abriu")
+			n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "nao_abriu", "agente": aj.SessaoNome, "task": t.Codigo, "erro": err.Error()})
+			n.falhou(e, aj.ID, v, "nao_abriu")
 		}
 	})
-	return fmt.Sprintf("%s abrindo para %s (%s/%s/%s). O aviso da entrega chega sozinho: não fique consultando.",
-		aj.Codigo(), t.Codigo, a.CLI, a.Modelo, a.Effort), nil
+	return nil
 }
 
 // reabrirAjudante continua a conversa de um ajudante encerrado, no app: mesmo agente, modelo e effort, sem pergunta
@@ -174,7 +213,8 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 	ab := n.aberturaDe(e, m, aj, filepath.Join(e.dirTask(m, t), aj.Codigo()))
 	cmd, err := n.comandoAjudante(e, t, ab, partes, retomar)
 	if err == nil {
-		err = n.abrirNoApp(cmd, ab)
+		l, _ := n.ligarMemoria(e, ab)
+		err = n.abrirNoApp(l.no(cmd), ab)
 	}
 	if err != nil {
 		n.falhou(e, id, v, "nao_abriu")

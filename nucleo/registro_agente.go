@@ -13,12 +13,12 @@ import (
 
 const regColAgente = "SELECT id, missao_id, papel, num, nome, COALESCE(pai_id,0), COALESCE(task_id,0), sessao_nome, terminal, " +
 	"COALESCE(cli,''), COALESCE(modelo,''), COALESCE(effort,''), estado, COALESCE(pid,0), COALESCE(inicio_proc,0), codigo_saida, " +
-	"COALESCE(motivo_fim,''), COALESCE(fechar_em,''), COALESCE(inbox,''), criado_em, COALESCE(vivo_em,''), COALESCE(fim_em,'') FROM agente "
+	"COALESCE(motivo_fim,''), COALESCE(fechar_em,''), COALESCE(inbox,''), criado_em, COALESCE(vivo_em,''), COALESCE(fim_em,''), COALESCE(fila_em,'') FROM agente "
 
 func regCamposAgente(a *RegAgente) []any {
 	return []any{&a.ID, &a.MissaoID, &a.Papel, &a.Num, &a.Nome, &a.PaiID, &a.TaskID, &a.SessaoNome, &a.Terminal,
 		&a.CLI, &a.Modelo, &a.Effort, &a.Estado, &a.PID, &a.InicioProc, &a.CodigoSaida,
-		&a.MotivoFim, &a.FecharEm, &a.Inbox, &a.CriadoEm, &a.VivoEm, &a.FimEm}
+		&a.MotivoFim, &a.FecharEm, &a.Inbox, &a.CriadoEm, &a.VivoEm, &a.FimEm, &a.FilaEm}
 }
 
 func regAgente(q regQ, id int64) (RegAgente, error) {
@@ -146,7 +146,7 @@ func regReabrir(tx *sql.Tx, id int64, terminal string) (RegAgente, error) {
 	case !errors.Is(err, sql.ErrNoRows):
 		return a, err
 	}
-	if _, err := tx.Exec("UPDATE agente SET estado = 'abrindo', terminal = ?, pid = NULL, inicio_proc = NULL, codigo_saida = NULL, motivo_fim = NULL, fechar_em = NULL, vivo_em = NULL, fim_em = NULL WHERE id = ?",
+	if _, err := tx.Exec("UPDATE agente SET estado = 'abrindo', terminal = ?, pid = NULL, inicio_proc = NULL, codigo_saida = NULL, motivo_fim = NULL, fechar_em = NULL, vivo_em = NULL, fim_em = NULL, fila_em = NULL WHERE id = ?",
 		terminal, id); err != nil {
 		return a, err
 	}
@@ -224,25 +224,39 @@ func regSemEntrega(tx *sql.Tx, a RegAgente, tipo, motivo string) error {
 	return regAviso(tx, a, 0, tipo, "sem_entrega", motivo)
 }
 
-// AvisarParado manda ao orquestrador o aviso do ajudante que parou sem entregar. false = a task já não espera por ele
-// (entregue, outro ajudante no lugar, ou ele não está mais vivo).
-func (r *Registro) AvisarParado(id int64, motivo string) (avisou bool, err error) {
+// AvisarParado manda ao orquestrador o aviso do ajudante que parou sem entregar; texto vem depois do código dele.
+// false = a task já não espera por ele (entregue, outro ajudante no lugar, ou ele não está mais vivo).
+func (r *Registro) AvisarParado(id int64, texto string) (avisou bool, err error) {
 	_, err = r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
-		var estado string
-		if a.Papel != "ajudante" || a.Estado != "vivo" {
-			return nil
-		}
-		if err := tx.QueryRow("SELECT estado FROM task WHERE id = ?", a.TaskID).Scan(&estado); err != nil {
-			return err
-		}
-		superado, err := regSuperado(tx, a)
-		if err != nil || superado || estado != "delegada" {
+		deve, err := regDeveEntrega(tx, a)
+		if err != nil || !deve {
 			return err
 		}
 		avisou = true
-		return regAviso(tx, a, 0, "texto", "parado", a.Codigo()+" parou sem entregar ("+motivo+")")
+		return regAviso(tx, a, 0, "texto", "parado", a.Codigo()+" "+texto)
 	})
 	return avisou && err == nil, err
+}
+
+// DeveEntrega: o ajudante está vivo e a task ainda espera a entrega dele.
+func (r *Registro) DeveEntrega(id int64) (bool, error) {
+	a, err := regAgente(r.db, id)
+	if err != nil {
+		return false, err
+	}
+	return regDeveEntrega(r.db, a)
+}
+
+func regDeveEntrega(q regQ, a RegAgente) (bool, error) {
+	if a.Papel != "ajudante" || a.Estado != "vivo" {
+		return false, nil
+	}
+	var estado string
+	if err := q.QueryRow("SELECT estado FROM task WHERE id = ?", a.TaskID).Scan(&estado); err != nil {
+		return false, err
+	}
+	superado, err := regSuperado(q, a)
+	return estado == "delegada" && !superado && err == nil, err
 }
 
 // regMudarAgente roda f com o agente lido na mesma transação e devolve como ele ficou.

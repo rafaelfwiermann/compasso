@@ -29,10 +29,10 @@ func TestReabrirOrquestrador(t *testing.T) {
 	}
 	// sem pergunta não há Stop: quem espera os avisos é o SessionStart, e o aviso chega
 	var st struct {
-		Hooks map[string][]struct{ Hooks []struct{ Command string } }
+		Hooks map[string][]struct{ Hooks []hookComando }
 	}
 	if err := lerJSON(quer[3], &st); err != nil || len(st.Hooks["Stop"]) != 1 || len(st.Hooks["SessionStart"]) != 2 ||
-		!strings.Contains(st.Hooks["SessionStart"][1].Hooks[0].Command, "/interno/aguardar") {
+		!slices.Contains(st.Hooks["SessionStart"][1].Hooks[0].Args, "aguardar") {
 		t.Fatalf("settings.json calado: %v %+v", err, st)
 	}
 	if md := conteudo(t, filepath.Join(r.Dir, "prompt.md")); !strings.Contains(md, "Esta conversa foi reaberta") || strings.Contains(md, "Conversas anteriores") {
@@ -100,6 +100,7 @@ func TestReabrirOrquestrador(t *testing.T) {
 // Duas missões vivas: cada aviso no seu orquestrador; sem nome, abre a última usada, mesmo que ainda esteja abrindo.
 func TestDuasMissoes(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	b.semFila()
 	r1, o1 := b.orq(pedidoOrq{Missao: "Uma"})
 	b.sessao(r1.WS, r1.Agente, "m1", "startup")
 	r2, o2 := b.orq(pedidoOrq{Missao: "Duas"})

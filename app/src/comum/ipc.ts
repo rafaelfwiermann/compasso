@@ -1,10 +1,16 @@
 // Contrato do IPC entre main e renderer. O preload (sandbox) so importa tipos daqui; o main valida tudo que chega.
+import { mudancas, type Config } from './config';
+import { imagensColadas, type ImagemColada } from './imagens';
+
+export type { Config } from './config';
 
 /** Mensagens renderer -> main (ipcRenderer.send). */
 export interface ParaMain {
   'pty-abrir': [id: string, cols: number, rows: number];
   'pty-escrever': [id: string, dados: string];
   'pty-redimensionar': [id: string, cols: number, rows: number];
+  /** Imagens coladas ou arrastadas no terminal; a resposta vem em 'imagens-guardadas'. */
+  'imagens-guardar': [id: string, imagens: ImagemColada[]];
   /** Abre ou reabre o orquestrador da missão (código: M2). */
   'missao-abrir': [missao: string];
   /** Nome novo cria a missão; nome que já existe abre a missão. */
@@ -13,6 +19,8 @@ export interface ParaMain {
   'agente-reabrir': [id: string];
   /** Fecha o ajudante; o id é o do painel, que some quando a árvore o marcar fechado. */
   'agente-fechar': [id: string];
+  /** Abre quem está na fila, sem esperar a vez. Tirar da fila é o 'agente-fechar'. */
+  'agente-abrir-agora': [id: string];
   /** A resposta vem em 'config'. */
   'config-ler': [];
   /** Só os campos que mudaram; a resposta vem em 'config'. */
@@ -34,6 +42,60 @@ export interface ParaMain {
   'conversa-enviar': [n: number, id: string, partes: ParteEnvio[]];
   'conversa-interromper': [id: string];
   'missao-renomear': [missao: string, nome: string];
+  /** A tela "Vamos começar" carregou; a resposta vem em 'primeira'. */
+  'primeira-ler': [];
+  'primeira-fazer': [acao: AcaoPrimeira];
+  /** O botão de um item de 'falhas'. */
+  'falha-tentar': [chave: string];
+  /** O dono fechou o item. */
+  'falha-fechar': [chave: string];
+  /** Ler o estado, tentar de novo ou abrir a pasta que o servidor informar (main/memoria.ts). */
+  memoria: [pedido: 'ler' | 'tentar' | 'pasta'];
+}
+
+const ACOES_PRIMEIRA = [
+  'procurar', // o Claude Code, de novo
+  'instalar',
+  'atualizar',
+  'pagina', // a página oficial, no navegador
+  'entrar',
+  'conferir', // a conta, de novo
+  'cancelar', // o que está rodando no terminal
+  'escolher',
+  'sugerida',
+  'abrir',
+  'pular', // abrir sem a conta conferida
+] as const;
+/** Os botões da tela "Vamos começar". O caminho da pasta nunca vem da tela. */
+export type AcaoPrimeira = (typeof ACOES_PRIMEIRA)[number];
+
+/** Por que a pasta pede cuidado: não impede, avisa. */
+export type CuidadoPasta = 'onedrive' | 'raiz' | 'usuario' | 'windows';
+/** A tela "Vamos começar" (main/primeira.ts): o que falta para abrir o primeiro projeto. */
+export interface EstadoPrimeira {
+  /** false: já há projeto, e só o Claude Code ou a conta trouxeram a pessoa de volta. */
+  novo: boolean;
+  /** A versão do Claude Code a partir da qual o compasso funciona. */
+  minimo: string;
+  claude: {
+    /** variavel: COMPASSO_APP_CLAUDE aponta para o nada; mudo: está lá e não diz a versão. */
+    situacao:
+      'procurando' | 'falta' | 'variavel' | 'mudo' | 'antiga' | 'instalando' | 'atualizando' | 'falhou' | 'pronto';
+    versao: string; // '' se não se sabe
+    /** denovo: a pessoa mandou procurar e nada mudou; rede: o site não respondeu; saida: o motivo está no terminal. */
+    motivo: '' | 'denovo' | 'rede' | 'saida';
+  };
+  /** espera: só se confere com o Claude Code pronto; duvida: ele não respondeu. */
+  conta: 'espera' | 'conferindo' | 'fora' | 'entrando' | 'falhou' | 'duvida' | 'pronto';
+  pasta: { caminho: string; cuidados: CuidadoPasta[]; erro: string };
+  sugerida: { caminho: string; existe: boolean };
+  /** A pasta do último projeto, se ela não existe mais. */
+  sumida: string;
+  /** De quem é o terminal à vista. */
+  terminal: '' | 'claude' | 'conta';
+  abrir: 'falta' | 'pronto' | 'abrindo';
+  /** Por que a pasta escolhida não abriu. */
+  erro: string;
 }
 
 /** Pedaço da mensagem. colado: texto que o dono colou; o Claude o recebe marcado como colado. */
@@ -115,18 +177,6 @@ export interface IaTela {
   caminho: string;
 }
 
-/** Configurações do dono, guardadas pelo servidor (config.json na pasta do usuário do canal). */
-export interface Config {
-  /** Abrir o orquestrador em bypass permissions; vale na próxima abertura. */
-  bypass_orquestrador: boolean;
-  /** Pergunta sem resposta segue com a recomendada depois do prazo. Opcional: o servidor antigo não manda. */
-  pergunta_prazo_ligado?: boolean;
-  /** O prazo em segundos, de 10 a 86400. Opcional como o de cima. */
-  pergunta_prazo_s?: number;
-  /** Como a missão aparece na primeira vez; ultima: como o dono a deixou. Opcional como os de cima. */
-  abrir_missao_em?: 'terminais' | 'conversa' | 'ultima';
-}
-
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado';
 export interface AgenteTela {
   id: string; // o mesmo id de 'aba-abrir' e 'pty-*'
@@ -134,6 +184,8 @@ export interface AgenteTela {
   codigo: string; // O1, A3
   papel: 'orquestrador' | 'ajudante';
   situacao: Situacao;
+  /** O orquestrador de pé sem turno em curso (situacao 'trabalhando'; desde: quando parou). O servidor antigo não manda. */
+  parado?: boolean;
   fechado: boolean; // c-close pedido e processo acabado: o painel sai do app
   task: string | null; // código da task, ex.: 001-tema
   modelo: string; // '' se não informado
@@ -145,6 +197,25 @@ export interface AgenteTela {
   desde: string; // ISO: desde quando está na situação atual (ou esperando); '' se não se sabe
   resumo: string; // o da última entrega, só no último ajudante da task; cortado
   prova: ProvaTela | null; // da última entrega; null: não há prova
+  /** Só em quem espera para abrir (situacao 'abrindo'; desde: quando entrou). O servidor antigo não manda. */
+  fila?: FilaTela;
+  /** Só em quem está parado pelo limite da conta. O servidor antigo não manda. */
+  limite?: LimiteTela;
+  /**
+   * Só em quem saiu da fila sem abrir (situacao 'encerrado'): dono, orquestrador, app ou parou. O servidor antigo não
+   * manda, e ele aparece como 'falhou'.
+   */
+  naoAbriu?: string;
+}
+export interface LimiteTela {
+  situacao: string; // esperando, falta-enter, parou ou cancelada
+  volta: string; // ISO; '': não se sabe
+  sozinho: boolean; // continua sem o dono
+}
+export interface FilaTela {
+  posicao: number; // conta todas as missões e projetos do servidor
+  motivo: string; // memoria, processador, medindo ou app; um novo aparece como "esperando a vez"
+  demorou: boolean; // passou do tempo do aviso
 }
 /** A prova da entrega, resumida. */
 export interface ProvaTela {
@@ -188,12 +259,33 @@ export interface EstadoTela {
   versao?: string;
 }
 
+/** Algo que não abriu (main/falhas.ts); fica até abrir ou o dono fechar. */
+export interface FalhaTela {
+  /** Id do painel; 'servidor'; 'missao:M2' ('missao:' na partida); 'nova:<nome>'; 'avulso:<tipo>'. */
+  chave: string;
+  nome: string; // o que se sabe sem o estado
+  missao: string; // M2; '' se não se sabe
+  motivo: string; // o que houve e o que fazer
+  detalhe: string; // técnico, sem segredo
+  /** do-zero: a conversa sumiu, e o orquestrador só abre com uma nova. orquestrador: só ele resolve, delegando de novo. */
+  acao: 'tentar' | 'do-zero' | 'orquestrador';
+  tentando: boolean;
+  vez: number; // aumenta a cada falha nova da mesma coisa
+}
+export interface FalhasTela {
+  itens: FalhaTela[];
+  /** Só na partida do app. nome e chave: o que está abrindo agora. */
+  andamento: { feitos: number; total: number; chave: string; nome: string } | null;
+}
+
 /** Mensagens main -> renderer (webContents.send). */
 export interface ParaRenderer {
   /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
   'aba-abrir': [id: string, titulo: string, missao: number];
   'pty-dados': [id: string, dados: string];
   'pty-saiu': [id: string, codigo: number];
+  /** textos: o que colar no terminal, cada um numa colagem. erro: o que não entrou e por quê; '' se entrou tudo. */
+  'imagens-guardadas': [id: string, textos: string[], erro: string];
   estado: [estado: EstadoTela];
   /** Recusa ou falha de um pedido da tela, para mostrar ao dono. */
   erro: [mensagem: string];
@@ -202,6 +294,11 @@ export interface ParaRenderer {
   ias: [ias: IaTela[]];
   conversa: [id: string, pagina: PaginaConversa];
   'conversa-envio': [n: number, situacao: SituacaoEnvio, motivo: MotivoEnvio];
+  primeira: [estado: EstadoPrimeira];
+  /** A lista inteira, a cada mudança. */
+  falhas: [falhas: FalhasTela];
+  /** A resposta de /api/memoria. null: servidor sem ela. modo '': não deu para saber, e o motivo diz por quê. */
+  memoria: [estado: { modo: string; motivo: string } | null];
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
@@ -213,6 +310,7 @@ export interface Ponte {
   criarMissao(...a: ParaMain['missao-criar']): void;
   reabrir(...a: ParaMain['agente-reabrir']): void;
   fechar(...a: ParaMain['agente-fechar']): void;
+  abrirAgora?(...a: ParaMain['agente-abrir-agora']): void;
   lerConfig(): void;
   mudarConfig(...a: ParaMain['config-mudar']): void;
   coresJanela(...a: ParaMain['janela-cores']): void;
@@ -227,8 +325,18 @@ export interface Ponte {
   enviarConversa?(...a: ParaMain['conversa-enviar']): void;
   interromper?(...a: ParaMain['conversa-interromper']): void;
   renomearMissao?(...a: ParaMain['missao-renomear']): void;
+  lerPrimeira?(): void;
+  fazerPrimeira?(...a: ParaMain['primeira-fazer']): void;
+  aoPrimeira?(f: (...a: ParaRenderer['primeira']) => void): void;
+  tentarFalha?(...a: ParaMain['falha-tentar']): void;
+  fecharFalha?(...a: ParaMain['falha-fechar']): void;
+  aoFalhas?(f: (...a: ParaRenderer['falhas']) => void): void;
   aoConversa?(f: (...a: ParaRenderer['conversa']) => void): void;
   aoEnvio?(f: (...a: ParaRenderer['conversa-envio']) => void): void;
+  memoria?(...a: ParaMain['memoria']): void;
+  aoMemoria?(f: (...a: ParaRenderer['memoria']) => void): void;
+  guardarImagens?(...a: ParaMain['imagens-guardar']): void;
+  aoImagens?(f: (...a: ParaRenderer['imagens-guardadas']) => void): void;
   /** Um ouvinte por chamada: a tela assina uma vez. */
   aoConfig(f: (...a: ParaRenderer['config']) => void): void;
   aoAbrirAba(f: (...a: ParaRenderer['aba-abrir']) => void): void;
@@ -274,27 +382,6 @@ function objetivo(v: unknown): string {
   return v;
 }
 
-// um validador por campo: configuração nova entra aqui
-const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
-  bypass_orquestrador: v => typeof v === 'boolean',
-  pergunta_prazo_ligado: v => typeof v === 'boolean',
-  pergunta_prazo_s: v => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 86400,
-  abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
-};
-// o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
-const erroConfig: { [C in keyof Config]?: string } = {
-  pergunta_prazo_s: 'o prazo da pergunta vai de 10 segundos a 24 horas, em segundos inteiros',
-};
-function mudancas(v: unknown): Partial<Config> {
-  if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error('configuracao invalida (esperado um objeto)');
-  for (const [nome, valor] of Object.entries(v))
-    if (!Object.hasOwn(camposConfig, nome) || !camposConfig[nome as keyof Config](valor))
-      throw new Error(
-        `configuracao invalida: ${(Object.hasOwn(erroConfig, nome) && erroConfig[nome as keyof Config]) || `${nome} = ${String(valor)}`}`,
-      );
-  return v as Partial<Config>;
-}
-
 function cor(v: unknown): string {
   if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) throw new Error(`cor invalida: ${String(v)} (#rrggbb)`);
   return v;
@@ -337,6 +424,12 @@ function partesEnvio(v: unknown): ParteEnvio[] {
   return v as ParteEnvio[];
 }
 
+// "nova:" mais um nome de missão é a maior
+function chaveFalha(v: unknown): string {
+  if (typeof v !== 'string' || !v || v.length > 210) throw new Error('chave de falha invalida');
+  return v;
+}
+
 function qtd(a: unknown[], n: number, canal: string): unknown[] {
   if (a.length !== n) throw new Error(`${canal}: esperava ${n} argumentos, veio ${a.length}`);
   return a;
@@ -355,6 +448,10 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     const [i, c, r] = qtd(a, 3, 'pty-redimensionar');
     return [id(i), inteiro(c, 'cols', 0, 1000), inteiro(r, 'rows', 0, 1000)]; // 0x0 = painel oculto; o Ptys ignora
   },
+  'imagens-guardar': a => {
+    const [i, l] = qtd(a, 2, 'imagens-guardar');
+    return [id(i), imagensColadas(l)];
+  },
   'missao-abrir': a => {
     const [m] = qtd(a, 1, 'missao-abrir');
     return [missao(m)];
@@ -369,6 +466,10 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   },
   'agente-fechar': a => {
     const [i] = qtd(a, 1, 'agente-fechar');
+    return [id(i)];
+  },
+  'agente-abrir-agora': a => {
+    const [i] = qtd(a, 1, 'agente-abrir-agora');
     return [id(i)];
   },
   'config-ler': a => {
@@ -423,6 +524,28 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'missao-renomear': a => {
     const [m, n] = qtd(a, 2, 'missao-renomear');
     return [missao(m), nomeMissao(n)];
+  },
+  'primeira-ler': a => {
+    qtd(a, 0, 'primeira-ler');
+    return [];
+  },
+  'primeira-fazer': a => {
+    const [acao] = qtd(a, 1, 'primeira-fazer');
+    if (!(ACOES_PRIMEIRA as readonly unknown[]).includes(acao)) throw new Error(`acao invalida: ${String(acao)}`);
+    return [acao as AcaoPrimeira];
+  },
+  'falha-tentar': a => {
+    const [c] = qtd(a, 1, 'falha-tentar');
+    return [chaveFalha(c)];
+  },
+  'falha-fechar': a => {
+    const [c] = qtd(a, 1, 'falha-fechar');
+    return [chaveFalha(c)];
+  },
+  memoria: a => {
+    const [p] = qtd(a, 1, 'memoria');
+    if (p !== 'ler' && p !== 'tentar' && p !== 'pasta') throw new Error(`pedido de memoria invalido: ${String(p)}`);
+    return [p];
   },
 };
 

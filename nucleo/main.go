@@ -7,6 +7,7 @@
 //	nucleo subir               [-porta N]  sobe o serve em segundo plano, sem janela, se não estiver rodando
 //	nucleo serve               [-porta N]
 //	nucleo app                 [-projeto .] [-missao <nome ou M<n>>] [-do-zero] [-porta N] [-app <pasta>]  o app Electron
+//	                           (-projeto= : o último projeto usado; é o que o programa instalado passa)
 //	                           (por atalho: sem janela de console, saída em app.log e erro numa caixa de mensagem)
 //	nucleo instalar            [-projeto .] [-porta N] [-wt <settings.json> | -sem-wt] [-sem-skill] [-atalho <pasta> | -atalho ""] [-atalho-app] [-iniciar-com-windows]
 //	nucleo log                 [-projeto .] [-task <id>] [-erros] [-n 50]  últimas linhas dos eventos do projeto
@@ -129,7 +130,7 @@ func main() {
 		}
 		missao := fs.String("missao", "", "M<n>, o nome de uma missão ou um nome novo (sem ela, a última usada)")
 		doZero := opcaoDoZero(fs)
-		dir := fs.String("app", "", "pasta do app Electron (vazio: procura perto do nucleo.exe)")
+		dir := fs.String("app", "", "pasta do app Electron ou do programa instalado (vazio: procura perto do nucleo.exe)")
 		err := fs.Parse(os.Args[2:])
 		if err == nil {
 			err = abrirApp(exe, *porta, pedidoApp{Projeto: *projeto, Missao: *missao, App: *dir, DoZero: *doZero})
@@ -143,6 +144,12 @@ func main() {
 			if texto != "" {
 				caixaErro(texto)
 			}
+			os.Exit(1)
+		}
+	case "preparar": // o app chama quando a pessoa escolhe a pasta na tela de boas-vindas
+		_ = fs.Parse(os.Args[2:])
+		if err := prepararProjeto(exe, *porta, *projeto); err != nil {
+			fmt.Fprintln(os.Stderr, err) // vai para a tela: sem a data do log
 			os.Exit(1)
 		}
 	case "instalar":
@@ -246,7 +253,7 @@ type optsInstalar struct {
 // entradaMCP: o servidor no .mcp.json. O Claude Code expande ${VAR:-} com o ambiente de quem abriu a sessão.
 func entradaMCP(projeto string, porta int) map[string]any {
 	return map[string]any{"type": "http", "url": fmt.Sprintf("http://127.0.0.1:%d/mcp", porta),
-		"headers": map[string]string{HeaderProjeto: projeto, HeaderAgente: "${COMPASSO_AGENTE:-}", HeaderWS: "${COMPASSO_WS:-}"}}
+		"headers": map[string]string{HeaderProjeto: caminhoNoHeader(projeto), HeaderAgente: "${COMPASSO_AGENTE:-}", HeaderWS: "${COMPASSO_WS:-}"}}
 }
 
 func instalar(o optsInstalar) (string, error) {

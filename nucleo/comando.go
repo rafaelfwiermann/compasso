@@ -28,6 +28,13 @@ var (
 	esforcos = []string{"low", "medium", "high", "xhigh", "max"} // o --effort do claude só avisa e ignora os outros
 )
 
+// semTelaCheia: em tela cheia o Claude Code não deixa histórico no terminal, e o app depende dele. Vai no ambiente, e não
+// como "tui" no settings.json, porque vence também o CLAUDE_CODE_NO_FLICKER da pessoa.
+const semTelaCheia = "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1"
+
+// rotaAguardar também diz, no settings.json de um agente já aberto, que ele tem como ser acordado.
+const rotaAguardar = "/interno/aguardar"
+
 // chamadaInicial vai na pergunta inicial do ajudante: é como o UserPromptSubmit dela se distingue de uma mensagem do dono.
 const chamadaInicial = "Chame a ferramenta c-my-task"
 
@@ -131,7 +138,7 @@ func (n *Nucleo) aberturaDe(e *espaco, m RegMissao, a RegAgente, dir string) Abe
 
 func (n *Nucleo) comando(e *espaco, a RegAgente, exe string, args []string) Comando {
 	return Comando{Exe: exe, Args: args, Cwd: e.Caminho,
-		Env: []string{"COMPASSO_URL=" + n.url(), "COMPASSO_WS=" + e.ID, "COMPASSO_AGENTE=" + strconv.FormatInt(a.ID, 10)}}
+		Env: []string{"COMPASSO_URL=" + n.url(), "COMPASSO_WS=" + e.ID, "COMPASSO_AGENTE=" + strconv.FormatInt(a.ID, 10), semTelaCheia}}
 }
 
 // sessaoClaude grava o settings.json (hooks) e a linha da sessão, e devolve as opções do claude. retomar = session_id a continuar.
@@ -152,38 +159,48 @@ func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, retomar string, calado boo
 	return []string{opcao, s.SessionID, "--settings", arq}, nil
 }
 
-// settings: os hooks do agente (vai no --settings, que soma com os do usuário). O SessionStart só aceita command; o Stop
-// é o que acorda o orquestrador, e o timeout enorme existe porque hook morto por tempo não acorda a sessão.
+// settings: os hooks do agente (vai no --settings, que soma com os do usuário). O SessionStart só aceita command; o
+// aguardar do fim do turno é o que acorda o agente parado, e o timeout enorme existe porque hook morto por tempo não acorda a
+// sessão.
 // calado: a sessão volta sem pergunta inicial, e sem resposta não há Stop; quem espera os avisos é o SessionStart.
 func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	quem := fmt.Sprintf("?ws=%s&agente=%d&ab=%s", e.ID, a.ID, n.marcar(e, a.ID))
-	cmd := func(sub, rota string) string { // roda no bash: barra normal e aspas
-		return fmt.Sprintf(`"%s" %s "%s"`, filepath.ToSlash(n.Exe), sub, n.url()+rota+quem)
+	// command + args: o Claude Code chama o exe direto, sem shell. Num texto só ele roda no Git Bash ou, num computador
+	// sem ele, no PowerShell, onde a forma com o exe entre aspas é erro de sintaxe.
+	cmd := func(sub, rota string, timeout int) map[string]any {
+		return map[string]any{"type": "command", "command": n.Exe, "args": []string{sub, n.url() + rota + quem}, "timeout": timeout}
 	}
 	um := func(h map[string]any) []any { return []any{map[string]any{"hooks": []any{h}}} }
 	hooks := map[string]any{
-		"SessionStart": um(map[string]any{"type": "command", "command": cmd("hook", "/interno/sessao"), "timeout": 10}),
+		"SessionStart": um(cmd("hook", "/interno/sessao", 10)),
 		"SessionEnd":   um(map[string]any{"type": "http", "url": n.url() + "/interno/sessao" + quem, "timeout": 5}),
 	}
 	// diálogo aberto na tela (testado na 2.1.355, em bypass): PermissionRequest vem antes da pergunta, do plano e do pedido
 	// de permissão; o PreToolUse dá o id da pergunta e do plano. O que cada um dos demais fecha está em dialogos.sinal: o
-	// Esc só dá Interrupt, e a recusa com texto só dá PostToolBatch. O Notification fica de fora (o idle_prompt não é espera).
-	// http não muda a decisão do Claude Code. O timeout (em segundos) descarta o aviso de quem demora: com a máquina
-	// cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado, recusa na hora.
+	// Esc só dá Interrupt, e a recusa com texto só dá PostToolBatch. Do Notification só vêm os do limite de uso (o idle_prompt
+	// não é espera).
+	// A resposta só decide algo na volta do limite de uso (limite.go). O timeout (em segundos) descarta o aviso de quem
+	// demora: com a máquina cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado,
+	// recusa na hora.
 	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 5}
-	hooks["PreToolUse"] = []any{map[string]any{"matcher": "AskUserQuestion|ExitPlanMode", "hooks": []any{aviso}}}
+	so := func(filtro string) []any { return []any{map[string]any{"matcher": filtro, "hooks": []any{aviso}}} }
+	hooks["PreToolUse"] = so("AskUserQuestion|ExitPlanMode")
+	hooks["Notification"] = so(avisoVoltou + "|" + avisoEnter + "|" + avisoDesistiu)
 	for _, ev := range []string{"PermissionRequest", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "Elicitation", "ElicitationResult",
 		"UserPromptSubmit", "Stop", "StopFailure", "SubagentStop", "Interrupt"} {
 		hooks[ev] = um(aviso)
 	}
-	if a.Papel == "orquestrador" {
-		espera := map[string]any{"type": "command", "command": cmd("aguardar", "/interno/aguardar"), "asyncRewake": true, "timeout": 604800}
-		hooks["Stop"] = []any{map[string]any{"hooks": []any{espera, aviso}}}
-		if calado {
-			hooks["SessionStart"] = append(hooks["SessionStart"].([]any), um(espera)...)
-		}
+	espera := cmd("aguardar", rotaAguardar, 604800)
+	espera["asyncRewake"] = true
+	fimDoTurno := []any{map[string]any{"hooks": []any{espera, aviso}}}
+	// o turno que acaba em erro também: quem foi acordado já gastou o aguardar, e sem outro ninguém o acorda de novo
+	hooks["Stop"], hooks["StopFailure"] = fimDoTurno, fimDoTurno
+	if a.Papel != "ajudante" && calado {
+		hooks["SessionStart"] = append(hooks["SessionStart"].([]any), um(espera)...)
 	}
-	s := map[string]any{"hooks": hooks}
+	// o servidor do canal também aqui: a aprovação do settings.local.json do projeto depende de o Claude Code rodar o Git
+	s := map[string]any{"hooks": hooks, "enabledMcpjsonServers": []string{n.nomeMCP()},
+		"autoContinueAtUsageLimit": n.config().LimiteContinuar} // vence a configuração da pessoa, ligada ou desligada
 	if a.Papel != "orquestrador" {
 		enxugar(s)
 	}

@@ -160,15 +160,15 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 - Erro diz o que houve e o que fazer. Vazio diz o que vai aparecer ali. Espera usa gerúndio: "Procurando…".
 - Valor interno não chega à tela: "Sonnet, esforço alto", não "sonnet high"; "orquestrador novo", não "085-orquestrador-novo".
 
-| O que é                    | Nome na tela                                                                                       | Não use                               |
-| -------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, trabalhando, abrindo, entregou, encerrado | travou, esperando você, saiu, fechado |
-| missão                     | aberta, fechada                                                                                    | encerrada                             |
-| o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                        | painel (só no código)                 |
-| avulso sem IA              | Terminal de comandos                                                                               | PowerShell como nome                  |
-| trabalho de um ajudante    | task                                                                                               | tarefa                                |
-| IA neste computador        | instalada, não instalada                                                                           | ligada                                |
-| opção que já vem escolhida | Padrão                                                                                             | padrão, automático                    |
+| O que é                    | Nome na tela                                                                                                                                       | Não use                               |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, trabalhando, abrindo, na fila, esperando o limite, parado, entregou, não abriu, encerrado | travou, esperando você, saiu, fechado |
+| missão                     | aberta, fechada                                                                                                                                    | encerrada                             |
+| o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                                                                        | painel (só no código)                 |
+| avulso sem IA              | Terminal de comandos                                                                                                                               | PowerShell como nome                  |
+| trabalho de um ajudante    | task                                                                                                                                               | tarefa                                |
+| IA neste computador        | instalada, não instalada                                                                                                                           | ligada                                |
+| opção que já vem escolhida | Padrão                                                                                                                                             | padrão, automático                    |
 
 **Ainda não:** quase todas as palavras da última coluna aparecem em algum lugar do app.
 
@@ -192,6 +192,7 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 | estado curto ao lado de um nome        | `Pecas.etiqueta`                                                                               |
 | ações de um item                       | `Pecas.menu`                                                                                   |
 | decidir antes de seguir                | `Pecas.janela`; se não tem volta, `Pecas.confirmar`                                            |
+| o que não abriu, até resolver          | a caixinha no pé da lateral (`falhas.ts`), com o motivo e o botão que resolve                  |
 | recado que some                        | `avisar()` (`renderer.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro` |
 
 - Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.projeto` (`tema.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`lateral.ts`), e diga no PR que faltou a peça.
@@ -216,7 +217,12 @@ Peça ou tela nova só está pronta com os oito:
 
 - **Barra:** uma só, para o que vale no app inteiro. Ação de uma tela fica na tela. A exceção é a missão à vista: "Conversa | Terminais" e o menu dela ficam na barra, porque uma segunda barra tiraria linha dos terminais.
 - **Conversa:** texto em até 820 px de largura. O dono num balão à direita; o orquestrador sem balão, para tabela e código terem a largura toda. O painel ao lado tem de 300 a 720 px, e a conversa continua legível com 300.
-- **Lateral:** quem precisa do dono, depois missões e agentes. Uma linha por item, duas para agente aberto.
+- **Lateral:** quem precisa do dono, depois missões e agentes. Uma linha por item, duas para agente aberto; quem está na
+  fila ganha uma terceira, com o motivo, e leva o lugar onde os outros levam o tempo. Sem amarelo: ninguém precisa do dono.
+  Quem espera o limite da conta segue o mesmo jeito, com a hora da volta no lugar do tempo; só quem não continua sozinho
+  é "precisa de você".
+- **O que não abriu** fica no pé da lateral, nunca sobre um terminal: ali não cobre a linha onde se digita nem tira coluna. Só
+  o fio, o ícone e o título são em `--erro`: "precisa de você" continua mais forte. Recolhida, vira um selo com a conta.
 - **Painel:** cabeçalho de uma linha. Quando aperta, some o modelo, depois o tempo; situação, código e nome ficam.
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.
 - **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.

@@ -99,6 +99,9 @@ type aberturaAgente struct {
 	conf     conferencia
 	par      parada
 	conversa turnoConversa
+	guarda   sync.Mutex // um por vez grava os diálogos (guardados.go); antes da trava
+	lim      limiteAgente
+	chamada  *pedidoContinuar // o c-continue que ele ainda não atendeu
 }
 
 // Quem ainda abre tem chave própria: o prazo que vence junto com o olá não desconta o agente vivo.
@@ -217,6 +220,7 @@ func (n *Nucleo) acabouDeAbrir(e *espaco, a RegAgente, v *aberturaAgente) {
 func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codigo *int) {
 	defer n.vida.Sair(v.chave)
 	defer n.vida.Sair(v.abrindo()) // o "app" encerra também quem ainda abria
+	avisarMemoria := n.fimNaMemoria(e, id, "")
 	a, err := n.mudar(e, id, v, func() (RegAgente, error) {
 		if p := n.tirar(e.chave(id)); p != nil {
 			p.terminarJob() // a âncora morreu: o claude e os netos vão junto
@@ -239,6 +243,13 @@ func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codi
 		return
 	}
 	n.avisar(e, a.MissaoID)
+	if motivo == "app" { // o servidor vai junto com o app: espera, mas pouco, e ao mesmo tempo que a cópia
+		var aviso sync.WaitGroup
+		aviso.Go(func() { avisarMemoria(prazoFimMemoriaApp) })
+		defer aviso.Wait()
+	} else {
+		n.fundo(func() { avisarMemoria(prazoFimMemoria) })
+	}
 	n.copiar(e, a)
 }
 

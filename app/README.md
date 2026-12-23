@@ -5,7 +5,7 @@ O app desktop do compasso: o orquestrador e os ajudantes lado a lado, cada um co
 
 ## Build
 
-Pré-requisitos: Windows, Node 22+, Claude Code instalado via npm (`claude.cmd` no PATH).
+Pré-requisitos: Windows, Node 22+ e Claude Code (npm, instalador oficial ou winget).
 Rode com o app fechado (o `npm ci` recria o `node_modules`).
 
 ```powershell
@@ -23,15 +23,29 @@ npm start                                  # pergunta a pasta do projeto
 npx electron . --pasta C:\caminho\projeto  # abre direto na pasta
 ```
 
-`COMPASSO_APP_CLAUDE` troca o executável do painel (padrão: o `claude.exe` ao lado do `claude.cmd`).
+O `claude` de todos os painéis é o que o `src/main/claude.ts` achar, nesta ordem: `COMPASSO_APP_CLAUDE` (troca o
+executável; tem de ser o caminho de um arquivo), o primeiro `claude` do PATH (se for o `.cmd` do npm, vale o `.exe` do
+pacote), o instalador oficial (`%USERPROFILE%\.local\bin`) e o winget. O `preparar.ps1` segue a mesma ordem.
 
 Aberto pelo `nucleo app` a partir de um atalho, sem terminal, não fica janela preta: a saída vai para
 `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
+
+Pelo `nucleo app`, a janela confere antes o Claude Code e a conta, em menos de meio segundo; se falta algo, ou se não há
+projeto, mostra a tela "Vamos começar" (o que ela faz está no README da raiz). É outra página, `primeira.html`, na mesma
+janela; pronta, dá lugar à de sempre. O terminal dela é o mesmo dos painéis, e `F6` leva o teclado dele aos botões e de volta.
+Para testar a instalação sem baixar nada, `COMPASSO_APP_INSTALADOR` troca o endereço do instalador, e só aceita
+`http://127.0.0.1:<porta>/<arquivo>`.
 
 ## Missões e lateral
 
 Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajudantes (à vista, os que couberem). Usar uma só é
 o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou cria a missão.
+
+Com a fila de ajudantes ligada (Configurações, Ajudantes), quem espera para abrir aparece na missão dele com o lugar e o
+motivo, e a missão conta "2 na fila". O clique não abre painel: mostra a espera, com "Abrir agora" e "Tirar da fila"
+(que pergunta antes). No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera.
+Quem sai da fila sem abrir (você ou o orquestrador tirou, o app foi fechado) vai para "Encerrados" como "não abriu",
+sem aviso de falha; o título e o Mapa dizem o motivo.
 
 A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta), as missões e os agentes da
 missão à vista, os encerrados num grupo recolhido. Clicar numa missão ou agente mostra os terminais; num encerrado,
@@ -47,12 +61,32 @@ missão à vista, "Mapa", o "N precisam de você", a
 versão, os avisos e, por último, Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px de largura
 somem o nome da marca, a palavra "Mapa" e a versão.
 
+O orquestrador sem nada rodando diz "parado", com o tempo desde o fim do último turno, no painel Missão, na lateral, no Mapa e
+no cabeçalho do terminal. Enquanto o Claude Code carrega ou mostra um aviso de abertura, ele diz "abrindo".
+
 O × no cabeçalho de um ajudante o fecha: direto se já entregou ou o processo saiu; senão (ou se foi reaberto) pergunta.
 
 Os terminais formam uma grade de até 4 colunas, todos do mesmo tamanho, o orquestrador no alto à esquerda; a última fila
 incompleta divide a largura toda. Ficam à vista os que couberem com pelo menos 50 colunas por 12 linhas de texto (no
 máximo 12), e entre as grades possíveis vale a mais perto de 72x24. A conta usa o tamanho da área e da letra, e se refaz
 quando um dos dois muda. Quem não cabe segue rodando na linha "Fora da tela"; nunca sai o ativo nem quem precisa de você.
+
+## Quando algo não abre
+
+Uma caixinha no pé da lateral diz o que não abriu, por quê e o que fazer, e fica até abrir ou você fechar. Vale para o
+orquestrador, os ajudantes, os terminais avulsos e o servidor do compasso.
+
+- **Tentar de novo** abre só aquilo, uma vez, mesmo com dois cliques. Se a coisa abrir por outro caminho, o aviso some.
+- **Conversa que não existe mais**: no orquestrador o botão é "Começar do zero", e nada começa sem ele; no ajudante é "Ir ao
+  orquestrador", que é quem pode delegar a task de novo.
+- **Servidor fora do ar**: a janela não fecha mais. O app segue tentando religar o servidor que caiu; na partida, espera o botão.
+- **Detalhes** mostra a parte técnica, com "Copiar"; chaves e senhas saem dela.
+- "Fechou logo em seguida" vale para quem sai com erro em até 15 s, ou sem erro em até 3 s.
+- Aparecem duas de cada vez (uma em janela baixa), e o resto em "Mais N". Com a lateral recolhida, fica um selo com a conta, e
+  a falha nova também sai num recado de 8 s, como com as Configurações na frente.
+
+Ao abrir o app, a mesma caixinha diz "Abrindo 1 de 2" e some quando tudo abre. A recusa de um clique ("já tem O1 vivo") continua
+sendo só um recado.
 
 ## Conversa e terminais
 
@@ -100,25 +134,53 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
 | `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
-| `Ctrl+V`                   | cola texto; com imagem na área de transferência, manda `Alt+V`                   |
+| `Ctrl+V`                   | cola texto; imagem é guardada, e o caminho dela entra na linha                   |
+| arrastar imagem            | o mesmo, com um ou vários arquivos                                               |
+
+### Imagem colada ou arrastada
+
+`Ctrl+V` com um print, ou arrastar arquivos para um terminal, guarda a imagem e cola o caminho na linha, sem Enter. Com texto
+junto, cola o texto. Vai para `<projeto>\.compasso\missoes\M<n>\prints` (dev: `.compasso\dev\missoes\…`); do terminal avulso
+sem missão, para `<projeto>\.compasso\prints` (dev: `.compasso\dev\prints`). O nome é a data mais o de origem
+(`2026-12-23-143015-captura-de-tela.png`).
+
+- **Aceita** PNG, JPG, GIF e WebP, pelo conteúdo e não pelo nome; até 10 por vez, de até 20 MB. O arquivo arrastado é copiado.
+- **Na linha**: o Claude Code e o Codex trocam o caminho por `[Image #1]`. O Claude manda ao modelo a imagem e o caminho. No
+  PowerShell o caminho entra entre aspas simples.
+- **Com pergunta aberta** no Claude, a imagem vai para a resposta escrita, sem escolher opção.
+- Nada é apagado sozinho, e o `.compasso` fica fora do git. A caixa da Conversa ainda não aceita imagem.
 
 ## Configurações
 
 A engrenagem no fim da barra de cima abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
-menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Terminal e Aparência; os terminais seguem rodando atrás.
+menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Terminal e Aparência; os terminais seguem rodando atrás.
 
 - **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
 
 - **Paleta de cores**: Preto (padrão), Grafite ou Claro. Vale na hora, inclusive nos botões da janela, que ficam no tom da barra de cima.
   No Claro, os terminais seguem pretos. Quem usava Vivo ou Quente, que saíram, fica no Grafite.
 - **Tamanho da letra dos terminais**: de 12 a 18 (padrão 13).
+- **Ao colar imagem** (página Terminal): guardar na missão e escrever o caminho (padrão), ou deixar o programa ler a área de
+  transferência (`Alt+V`, como era). Vale na hora; arrastar guarda sempre. Com servidor antigo, a opção não aparece e vale o `Alt+V`.
 - **Trabalhar sem pedir permissão** (bypass permissions, só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
   o Claude Code já usa bypass como modo padrão, desligar não muda nada. Precisa do app aberto pelo `nucleo app`.
 
 - **Abrir a missão em**: Terminais (padrão), Conversa ou Como eu deixei. Vale na primeira vez que a missão aparece depois de
   abrir o app. Com servidor antigo, a opção não aparece.
 
-Paleta e letra ficam no `localStorage` da tela; o bypass e "Abrir a missão em", no `config.json` do servidor.
+- **Continuar quando o limite voltar** (orquestrador e ajudantes): ligado por padrão. Quem parou pelo limite de 5 horas da
+  conta continua sozinho. Vale na próxima abertura de cada agente. Com servidor antigo, a opção não aparece.
+- **Avisar quando o limite acabar e voltar**: ligado por padrão, na mesma página. Desligado, só o aviso do sino some.
+
+Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Quem não continua
+(falta um Enter, desistiu, espera cancelada ou opção desligada) precisa de você, com o motivo na lateral. No sino, um
+aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para juntar quem volta um a um.
+
+- **Fila de ajudantes** (página "Ajudantes"): ligada por padrão. O ajudante novo espera com o computador apertado.
+  Ajusta quanto deixar livre na memória (10%) e no processador (40%; 0% não olha) e o aviso de quem espera (15 min). Vale em
+  até 5 segundos. Com servidor antigo, a opção não aparece.
+
+Paleta e letra ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
 
 ## Atualizar ao vivo
 
@@ -139,9 +201,17 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | -------------------------- | -------------------------------------------------------------------------------------------- |
 | `DESIGN.md`                | regras do design; `src/renderer/CLAUDE.md` as entrega sozinho a quem abre um arquivo da tela |
 | `src/main/index.ts`        | janela, ciclo de vida, escolha da pasta, recepção do IPC (só da nossa janela, validado)      |
+| `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
+| `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login      |
+| `src/main/imagens.ts`      | imagem colada ou arrastada: confere, guarda nos prints da missão e cita o caminho            |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
+| `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
+| `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
+| `src/main/pedido.ts`       | um pedido HTTP ao servidor, e a recusa dele como erro                                        |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
+| `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar    |
+| `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
 | `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
 | `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima         |
@@ -149,10 +219,18 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/recarga.ts`      | hot-reload da interface: vigia o fonte e repõe abas e saída após a recarga                   |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
+| `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
+| `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
-| `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, imagem vira Alt+V; tamanho e saída                    |
+| `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
+| `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, tamanho e saída                                       |
+| `src/renderer/imagens.ts`  | imagem colada ou arrastada: manda guardar e cola o caminho; na opção antiga, vira Alt+V      |
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                      |
+| `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                        |
+| `…/config-imagem.ts`       | o cartão "Ao colar imagem", da página Terminal                                               |
+| `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
+| `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
 | `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |
@@ -169,9 +247,13 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado, o menu da missão e a memória de como cada uma ficou |
 | `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
+| `…/config-ajudantes.ts`    | a página "Ajudantes": a fila e os ajustes dela                                               |
+| `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
+| `…/config-prazo.ts`        | o prazo da pergunta: o que se digita e o que a tela mostra                                   |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
+| `…/avisos-limite.ts`       | os avisos do limite da conta: quando nascem e o que dizem                                    |
 | `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |
-| `src/renderer/emenda.ts`   | ao mudar a altura, tira do histórico as linhas repetidas e repõe as que sumiriam             |
+| `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria      |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |
 
 ## Scripts

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,6 +22,8 @@ type espaco struct {
 	// em volta de cada mudança de estado de agente no registro, para ela valer só na abertura a que pertence
 	transicao sync.Mutex
 	nomes     sync.Mutex // ler os nomes de missão e gravar um: um de cada vez
+	// quem do projeto está na fila de ajudantes, por id, como a última conferência viu; o mapa guardado não muda mais
+	lugares atomic.Pointer[map[int64]lugarFila]
 }
 
 type abrindoEspaco struct {
@@ -54,10 +57,14 @@ func (e *espaco) dirAgente(a RegAgente) (string, error) {
 	return filepath.Join(e.dirTask(m, t), a.Codigo()), nil
 }
 
-// espaco abre o projeto da pasta (uma vez por processo) e readota os agentes vivos dele.
+// espaco abre o projeto da pasta (uma vez por processo) e readota os agentes vivos dele. A pasta pode vir como o header a traz.
 func (n *Nucleo) espaco(pasta string) (*espaco, error) {
 	if pasta == "" {
 		return nil, errors.New("sem projeto: o .mcp.json tem de mandar o header " + HeaderProjeto)
+	}
+	pasta, err := caminhoDoHeader(pasta)
+	if err != nil {
+		return nil, fmt.Errorf("header %s inválido: %w", HeaderProjeto, err)
 	}
 	p, err := filepath.Abs(pasta)
 	if err != nil {
@@ -105,9 +112,7 @@ func (n *Nucleo) carregar(pasta string, registrar func(*Registro) (RegWorkspace,
 		reg.Fechar()
 		return nil, err
 	}
-	if n.Canal != "stable" { // os dois canais numeram desde M1-O1: sem isso o nome de sessão se repetiria
-		w.Slug += "-" + n.Canal
-	}
+	w.Slug = n.slugNoCanal(w)
 	e := &espaco{RegWorkspace: w, reg: reg, dir: n.dados(pasta)}
 	if err := n.reconciliar(e); err != nil {
 		reg.Fechar()
@@ -139,4 +144,12 @@ func (n *Nucleo) espacoID(id string) (*espaco, error) {
 		}
 	}
 	return nil, fmt.Errorf("workspace %q: %w", id, sql.ErrNoRows)
+}
+
+// slugNoCanal: os dois canais numeram desde M1-O1; sem o do dev marcado, o nome de sessão se repetiria.
+func (n *Nucleo) slugNoCanal(w RegWorkspace) string {
+	if n.Canal != "stable" {
+		return w.Slug + "-" + n.Canal
+	}
+	return w.Slug
 }

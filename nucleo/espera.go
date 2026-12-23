@@ -1,7 +1,7 @@
 package main
 
 // Agente esperando o dono: os diálogos abertos na tela dele, vistos pelos hooks (POST /interno/espera). O que os hooks não
-// contam vem da transcrição (conferir.go).
+// contam vem da transcrição (conferir.go); o que contaram sobrevive ao reinício do servidor (guardados.go).
 
 import (
 	"cmp"
@@ -35,13 +35,15 @@ type sinalHook struct {
 	ID         string          `json:"tool_use_id"`
 	Ferramenta string          `json:"tool_name"`
 	Entrada    json.RawMessage `json:"tool_input"`
-	Mensagem   string          `json:"message"` // Elicitation: o diálogo de um servidor MCP
+	Mensagem   string          `json:"message"` // Elicitation: o diálogo de um servidor MCP; Notification: o texto
+	Aviso      string          `json:"notification_type"`
 	// o turno do ajudante
 	Prompt   string          `json:"prompt"`        // UserPromptSubmit
 	Erro     string          `json:"error"`         // StopFailure: o tipo do erro
 	Resposta json.RawMessage `json:"tool_response"` // PostToolUse
 	Fundo    []struct {      // Stop: o que segue rodando em segundo plano; nil = o hook não disse
-		ID string `json:"id"`
+		ID   string `json:"id"`
+		Tipo string `json:"type"`
 	} `json:"background_tasks"`
 	Final     json.RawMessage `json:"last_assistant_message"` // Stop: a resposta final do turno
 	Agendados []struct {      // Stop: o que vai acordar a sessão sozinho
@@ -183,7 +185,8 @@ func (ds dialogosAbertos) doPrincipal() bool {
 
 // pendencia: o que a árvore diz de um agente. desde "" = nenhum diálogo aberto. trava diz por que não se deve escrever no
 // terminal dele mesmo assim: "abrindo" (o Claude ainda não está pronto) ou "incerto" (não há como saber se há diálogo).
-type pendencia struct{ pergunta, desde, trava string }
+// parado: desde quando não há turno em curso; "" = trabalhando, ou não se sabe.
+type pendencia struct{ pergunta, desde, trava, parado string }
 
 // pendencia: com a trava do Nucleo na mão.
 func (v *aberturaAgente) pendencia() (p pendencia) {
@@ -200,6 +203,9 @@ func (v *aberturaAgente) pendencia() (p pendencia) {
 		p.trava = "abrindo"
 	case !v.pronto || incerto: // sem marca não há hooks (outra CLI)
 		p.trava = "incerto"
+	}
+	if v.pronto && !v.conversa.ocupado && !v.conversa.parou.IsZero() {
+		p.parado = v.conversa.parou.Format(time.RFC3339)
 	}
 	return p
 }
@@ -218,21 +224,34 @@ func (n *Nucleo) marcar(e *espaco, id int64) string {
 func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) {
 	v := n.abertura(e, a.ID)
 	d := h.dialogo(time.Now())
+	continua := false
+	if h.Erro == "rate_limit" { // lê o arquivo antes da trava
+		var err error
+		if continua, err = e.abertoSozinho(a); err != nil {
+			n.eventoAgente(e, a, "limite", err)
+		}
+	}
 	n.trava.Lock()
 	if v.marca != "" && marca != v.marca { // hook atrasado de uma abertura anterior
 		n.trava.Unlock()
 		return
 	}
+	antes, aberto, limite, tinha := v.pendencia(), v.dialogos.doPrincipal(), v.lim, slices.Clone(v.dialogos)
 	v.conversa.sinal(h, d.desde)
-	antes, aberto := v.pendencia(), v.dialogos.doPrincipal()
+	v.comecou(h)
 	v.pronto = true // nenhum hook sai antes de o dono passar pelos avisos de abertura
 	v.dialogos = v.dialogos.sinal(h, d)
 	if a.Papel == "ajudante" {
 		n.turno(e, a.ID, v, h, aberto)
 	}
+	n.sinalLimite(e, a.ID, v, h, continua, d.desde)
 	n.vigiar(e, a.ID, v)
-	mudou := v.pendencia() != antes
+	mudou, limiteNovo, guardar := v.pendencia() != antes, v.lim, !slices.Equal(tinha, v.dialogos)
 	n.trava.Unlock()
+	if guardar {
+		n.guardarDialogos(e, a, v)
+	}
+	n.mudouLimite(e, a, v, limite, limiteNovo)
 	if mudou {
 		n.publicar(Evento{Tipo: "espera", WS: e.ID, Agente: a.ID})
 	}

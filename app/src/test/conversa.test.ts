@@ -6,6 +6,7 @@ import * as http from 'http';
 import { AddressInfo } from 'net';
 import type { EstadoTela, ItemConversa, PaginaConversa, ParteEnvio } from '../comum/ipc';
 import { colagens, Conversa, mesmoComeco, PaginaServidor } from '../main/conversa';
+import { Falhas } from '../main/falhas';
 import { Ptys } from '../main/ptys';
 import { Servidor } from '../main/servidor';
 
@@ -174,8 +175,8 @@ async function mandar(m: Montado, texto: string | ParteEnvio[]) {
   await fim;
   return m.envios.at(-1);
 }
-const perguntando = (sim: boolean) =>
-  ({ missoes: [{ agentes: [{ id: 'ab-1', papel: 'orquestrador', precisa: sim }] }] }) as EstadoTela;
+const perguntando = (sim: boolean, situacao = 'trabalhando') =>
+  ({ missoes: [{ agentes: [{ id: 'ab-1', papel: 'orquestrador', precisa: sim, situacao }] }] }) as EstadoTela;
 
 // ---------- a tabela 3.3 do plano ----------
 
@@ -359,6 +360,33 @@ test('responder a pergunta no terminal não prende a caixa; escrever depois da r
   for (const t of ['1', 'f', 'a', 'z', ' ', '3']) m.c.digitou('ab-1', t);
   m.c.estado(perguntando(false));
   assert.equal(await mandar(m, 'oi'), '1 recusada digitado');
+});
+
+test('aceitar o aviso de abertura no terminal não prende a caixa; tecla sem aviso à vista, sim', async () => {
+  const BAIXO = '\x1b[B';
+  // como o Claude Code 2.1.357 pinta o rodapé do aviso, e com espaços
+  const rodapes = ['\x1b[12;2Henter\x1b[1Cto\x1b[1Cconfirm\x1b[1C·\x1b[1Cesc', ' Enter to confirm · Esc to exit'];
+  const depois = async (passos: string[], situacao = 'abrindo') => {
+    const m = montar();
+    m.c.estado(perguntando(false, situacao));
+    for (const p of passos) {
+      if (/confirm/.test(p)) m.c.mostrou('ab-1', p);
+      else m.c.digitou('ab-1', p);
+    }
+    m.c.estado(perguntando(false));
+    return mandar(m, 'oi');
+  };
+  for (const aviso of rodapes) {
+    assert.equal(await depois([aviso, BAIXO, '\r']), '1 enviada');
+    assert.equal(await depois([aviso, BAIXO, '\r', aviso, BAIXO, BAIXO, '\r']), '1 enviada', 'dois avisos');
+    assert.equal(await depois([aviso, '1']), '1 enviada');
+    // o que vem depois da resposta cai na caixa, mesmo com o Claude ainda abrindo
+    assert.equal(await depois([aviso, BAIXO, '\r', BAIXO, '\r']), '1 recusada digitado');
+    assert.equal(await depois([aviso, '1', '1']), '1 recusada digitado');
+    assert.equal(await depois([aviso, BAIXO, '\r', 'oi']), '1 recusada digitado');
+    assert.equal(await depois([aviso, BAIXO, '\r'], 'trabalhando'), '1 recusada digitado', 'já aberto, é outro menu');
+  }
+  assert.equal(await depois([BAIXO, '\r']), '1 recusada digitado', 'nenhum aviso apareceu');
 });
 
 // ---------- o que muda no meio do caminho ----------
@@ -773,7 +801,7 @@ test('pelo HTTP: renomeia a missão, reconhece o servidor antigo e cancela o ped
     aviso: () => {},
     estado: () => {},
     erro: () => {},
-    confirmarDoZero: async () => false,
+    falhas: new Falhas(() => {}),
   });
   await servidor.mostrarProjeto();
   const recebidas: unknown[] = [];

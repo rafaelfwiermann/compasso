@@ -48,15 +48,27 @@ type Nucleo struct {
 	EsperaAviso time.Duration // quanto o /interno/aguardar segura um pedido
 	Ociosa      time.Duration // sem agente vivo por este tempo, o servidor sai
 	Tolerancia  time.Duration // ajudante parado sem entregar por este tempo: o orquestrador é avisado
+	Leitura     time.Duration // de quanto em quanto tempo mede o computador e confere a fila de ajudantes
+	// quanto a abertura de um agente espera a memória abrir (a primeira de todas levou até 4 s); depois disso ele abre sem ela
+	EsperaMemoria time.Duration
 
 	global   *RegistroGlobal
+	mem      *memoria // o ai-memory do compasso; o Iniciar o cria
 	servID   int64
 	vida     *Vida
 	ctx      context.Context // acaba no Soltar
 	cancelar context.CancelFunc
 	fila     sync.WaitGroup // trabalho de fundo; o Parar espera
 
-	travaConfig sync.Mutex // ler e gravar o config.json: um de cada vez
+	travaConfig   sync.Mutex // ler e gravar o config.json: um de cada vez
+	configAvisado string     // o último problema do config.json que foi para o log
+
+	// Medir: a leitura de memória e processador (o teste troca). O laço guarda as leituras no medidor.
+	Medir   func() (Amostra, error)
+	medidor medidor
+
+	travaFila sync.Mutex // decidir e gravar quem entra e quem sai da fila de ajudantes; vem antes das outras travas
+	erroFila  string     // com a travaFila: o último erro da conferência que foi para o log
 
 	// Depois: o relógio dos prazos do olá e do parado (o teste troca); devolve a função que desarma.
 	Depois func(d time.Duration, f func()) (parar func())
@@ -79,8 +91,9 @@ func NovoNucleo() *Nucleo {
 	exe, _ := os.Executable()
 	ctx, cancelar := context.WithCancel(context.Background())
 	return &Nucleo{Canal: "dev", Casa: casa, Porta: 7778, Exe: exe, Modo: "wt",
-		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute,
-		ctx: ctx, cancelar: cancelar,
+		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute, Leitura: leituraCada,
+		EsperaMemoria: 8 * time.Second,
+		ctx:           ctx, cancelar: cancelar, Medir: lerWindows,
 		Depois: func(d time.Duration, f func()) func() {
 			t := time.AfterFunc(d, f)
 			return func() { t.Stop() }
@@ -136,6 +149,9 @@ func (n *Nucleo) Iniciar(sair func()) error {
 	if err != nil {
 		return err
 	}
+	if n.mem == nil {
+		n.mem = n.novaMemoria()
+	}
 	n.global, n.vida = g, NovaVida(n.Ociosa, sair)
 	velhos, err := g.ServidoresAbertos()
 	if err != nil {
@@ -169,7 +185,9 @@ func (n *Nucleo) Iniciar(sair func()) error {
 		}
 	}
 	n.vida.Sair("") // ninguém readotado: o prazo já conta
+	n.acertarMemoria()
 	n.recarregou()
+	n.comecarMedida()
 	return nil
 }
 
@@ -201,6 +219,9 @@ func (n *Nucleo) Parar(motivo string) {
 	case <-pronto:
 	case <-time.After(5 * time.Second): // um terminal que não abre não segura a saída
 	}
+	if n.mem != nil {
+		n.mem.Parar(motivo == "recarga") // depois dos avisos de fim de sessão, que são trabalho de fundo
+	}
 	for _, e := range es {
 		_ = e.reg.Fechar()
 	}
@@ -218,6 +239,9 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 		return err
 	}
 	for _, a := range vivos {
+		if a.NaFila() { // não tem processo nem prazo: fica para depois de se saber quem está de pé
+			continue
+		}
 		if a.Estado == "abrindo" { // o pedido de abrir pode ainda chegar ao olá: o prazo recomeça
 			n.recuperar(e, a, n.nasceu(e, a, time.Time{}))
 			continue
@@ -233,6 +257,9 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 		n.vida.Entrar(v.chave)
 		n.guardar(e.chave(a.ID), &processo{h: h})
 		n.recuperar(e, a, v)
+	}
+	if err := n.reconciliarFila(e); err != nil {
+		return err
 	}
 	semCopia, err := e.reg.SessoesSemCopia()
 	if err != nil {

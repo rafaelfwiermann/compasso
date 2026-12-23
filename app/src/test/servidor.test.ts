@@ -8,8 +8,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
-import type { Config, EstadoTela } from '../comum/ipc';
+import type { Config, EstadoTela, FalhasTela } from '../comum/ipc';
 import { Arvore, estadoTela } from '../main/estado';
+import { Falhas } from '../main/falhas';
 import { Comando, Servidor } from '../main/servidor';
 
 // O "agente": imprime o que recebeu de env e cwd e fica vivo, repetindo de qual abertura é.
@@ -56,14 +57,10 @@ function relogio(t: TestContext) {
   };
 }
 
-const PERDIDA = 'a conversa do O1 não existe mais: não achei x; para começar outra com o mesmo O1, abra com -do-zero';
-
 async function montar(
   statusOla: (agente: number) => number | Promise<number>,
-  // recusa: o 409 de /api/orquestrador sem do_zero; semConfig: servidor antigo, sem /api/config
+  // semConfig: servidor antigo, sem /api/config
   {
-    recusa = '',
-    confirma = false,
     semConfig = false,
     // o que a tela faz ao receber a aba; o padrão é responder na hora
     tela = undefined as ((id: string) => void) | undefined,
@@ -115,12 +112,8 @@ async function montar(
         const agente = missao === 1 ? 1 : 11;
         r = { ws: 'ab-cd', agente, missao, sessao_nome: missao === 1 ? 'orq' : 'orq2', comando: comando(agente) };
       }
-      if (req.url === '/api/orquestrador' && recusa && !corpo.do_zero) {
-        status = 409;
-        r = { erro: recusa };
-      }
       if (req.url!.startsWith('/api/ajudante/')) status = corpo.agente === 9 ? 409 : 200;
-      res.writeHead(status).end(JSON.stringify(status === 200 || 'erro' in r ? r : { erro: 'recusado' }));
+      res.writeHead(status).end(JSON.stringify(status === 200 ? r : { erro: 'recusado' }));
     });
   });
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
@@ -135,11 +128,11 @@ async function montar(
   const pids: number[] = [];
   const tamanhos: string[] = [];
   const estados: EstadoTela[] = [];
-  const perguntas: string[] = [];
+  const falhas: FalhasTela[] = [];
   const configs: (Config | null)[] = [];
   const ptys = new Ptys({
     dados: (id, d) => (saida[id] = (saida[id] ?? '') + d),
-    saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`)),
+    saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`), s.saiu(id, codigo)),
   });
   const abrir = ptys.abrir.bind(ptys);
   ptys.abrir = (...a) => {
@@ -153,7 +146,7 @@ async function montar(
   ptys.saida = id => (vistos.add(id), saidaDoPty(id));
   situacao = () => JSON.stringify({ ordem, pids, vivos: ptys.vivos(), saiu, avisos, erros });
   let subidas = 0;
-  const s = new Servidor({
+  const s: Servidor = new Servidor({
     porta: (srv.address() as AddressInfo).port,
     subir: async () => void subidas++,
     ptys,
@@ -169,7 +162,7 @@ async function montar(
     estado: e => estados.push(e),
     erro: m => erros.push(m),
     config: c => configs.push(c),
-    confirmarDoZero: async o => (perguntas.push(o), confirma),
+    falhas: new Falhas(f => falhas.push(f)),
     pausaMs: 20,
     reservaMs,
     juntarMs,
@@ -209,7 +202,7 @@ async function montar(
     pids,
     tamanhos,
     estados,
-    perguntas,
+    falhas,
     configs,
     arvore,
     buscas: () => buscas,
@@ -223,7 +216,7 @@ test('abre com env/cwd do Comando, manda o olá e, ao fechar, encerra e nada fic
   const m = await montar(() => 200);
   try {
     await m.s.conectar();
-    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.partir(m.pasta, '', false);
     const abrir = { tipo: 'abrir', ws: 'ab-cd', agente: 2, sessao_nome: 'aj', comando: m.comando(2) };
     m.evento(abrir);
     m.evento(abrir); // repetido não abre de novo
@@ -257,7 +250,7 @@ test('olá recusado mata o processo; 503 sobe o servidor e repete', async () => 
   const m = await montar(agente => (agente === 1 ? (n503-- > 0 ? 503 : 200) : 410));
   try {
     await m.s.conectar();
-    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.partir(m.pasta, '', false);
     await esperar(() => m.olas().length === 2);
     assert.equal(m.subidas(), 2); // a do conectar e a do 503
 
@@ -277,6 +270,25 @@ const ag = (id: number, codigo: string, estado: Ag['estado'], task?: string): Ag
   codigo,
   estado,
   ...(task ? { papel: 'ajudante', pai: 1, task } : { papel: 'orquestrador' }),
+});
+
+test('orquestrador: abrindo até o Claude ficar pronto, e parado desde quando o turno acabou', () => {
+  const de = (extra: Partial<Ag>) => {
+    const missao = { codigo: 'M1', nome: 'm', agentes: [{ ...ag(1, 'O1', 'vivo'), ...extra }], tasks: [] };
+    const { situacao, parado, desde } = estadoTela({ ws: 'ab', nome: 'p', caminho: 'c', missoes: [missao] }, 1)
+      .missoes[0].agentes[0];
+    return [situacao, parado, desde];
+  };
+  const hora = { aberto_em: '2026-01-01T10:00:00Z' };
+  assert.deepEqual(de(hora), ['trabalhando', undefined, hora.aberto_em], 'trabalhando, ou o servidor antigo');
+  assert.deepEqual(de({ ...hora, parado_desde: '2026-01-01T11:00:00Z' }), [
+    'trabalhando',
+    true,
+    '2026-01-01T11:00:00Z',
+  ]);
+  assert.deepEqual(de({ ...hora, trava: 'abrindo' }), ['abrindo', undefined, '']);
+  assert.deepEqual(de({ ...hora, trava: 'incerto' }), ['trabalhando', undefined, hora.aberto_em]);
+  assert.deepEqual(de({ estado: 'encerrado', trava: 'abrindo', fim_em: 'f' }), ['encerrado', undefined, 'f']);
 });
 
 test('converte a árvore em EstadoTela', () => {
@@ -528,7 +540,7 @@ test('evento do SSE manda o estado novo; estado igual não é reenviado; reconec
   };
   try {
     await m.s.conectar();
-    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.partir(m.pasta, '', false);
     await buscar();
     await esperar(() => m.estados.length === 1);
     assert.deepEqual(m.estados[0], { projeto: 'proj', caminho: m.pasta, missoes: [] });
@@ -598,7 +610,7 @@ test('duas missões abertas ao mesmo tempo, criar missão e recusas viram mensag
   const m = await montar(() => 200);
   try {
     await m.s.conectar();
-    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.partir(m.pasta, '', false);
     await m.s.abrirMissao('M2');
     await m.s.criarMissao('Tela nova', 'o objetivo');
     await esperar(() => m.olas().length === 2);
@@ -646,7 +658,7 @@ test('id encerrado abre de novo; com o pty antigo saindo, espera e não recebe a
     m.evento({ tipo: 'abrir', ws: 'ab-cd', agente: 2, missao: 2, sessao_nome: 'aj', comando: m.comando(2, vez) });
   try {
     await m.s.conectar();
-    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.partir(m.pasta, '', false);
     abrir(1);
     await esperar(() => !!m.saida[id]?.includes('vez=1;'));
 
@@ -682,7 +694,7 @@ test('árvore atrasada não fecha o agente vivo, e o "fechado" velho sai antes d
   const abrir = () => m.evento({ tipo: 'abrir', ws: 'ab-cd', agente: 2, sessao_nome: 'aj', comando: m.comando(2) });
   try {
     await m.s.conectar();
-    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.partir(m.pasta, '', false);
     abrir();
     await esperar(() => m.olas().length === 2);
     // a árvore é a de antes da reabertura: c-close pedido e encerrado
@@ -719,7 +731,7 @@ test('o olá da abertura velha, recusado depois, não mata o processo reaberto',
   const abrir = () => m.evento({ tipo: 'abrir', ws: 'ab-cd', agente: 2, sessao_nome: 'aj', comando: m.comando(2) });
   try {
     await m.s.conectar();
-    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.partir(m.pasta, '', false);
     abrir();
     await esperar(() => m.olas().length === 2);
     m.evento({ tipo: 'encerrado', ws: 'ab-cd', agente: 2 });
@@ -735,44 +747,6 @@ test('o olá da abertura velha, recusado depois, não mata o processo reaberto',
 });
 
 // pedidos a /api/orquestrador: o do_zero de cada um
-const doZero = (m: Awaited<ReturnType<typeof montar>>) =>
-  m.pedidos.filter(p => p.rota === '/api/orquestrador').map(p => p.corpo.do_zero);
-
-test('conversa perdida, na partida e no clique: só começa do zero com o sim do dono', async () => {
-  for (const confirma of [true, false]) {
-    const m = await montar(() => 200, { recusa: PERDIDA, confirma });
-    try {
-      await m.s.conectar();
-      assert.equal(await m.s.orquestrador(m.pasta, '', false), confirma);
-      await m.s.abrirMissao('M2');
-      assert.deepEqual(m.perguntas, ['O1', 'O1']);
-      assert.deepEqual(doZero(m), confirma ? [undefined, true, undefined, true] : [undefined, undefined]);
-      assert.deepEqual(m.erros, confirma ? [] : Array(2).fill('O orquestrador O1 continua fechado.'));
-      if (confirma) await esperar(() => m.olas().length === 2);
-      else {
-        // cancelado na partida: a lateral vem pela pasta
-        assert.equal(await m.s.mostrarProjeto(), true);
-        assert.equal(m.estados.at(-1)!.projeto, 'proj');
-        assert.deepEqual(m.abas, []);
-      }
-    } finally {
-      await m.fim();
-    }
-  }
-});
-
-test('outro 409 não oferece começar do zero', async () => {
-  const m = await montar(() => 200, { recusa: 'a M1 já tem O1 vivo', confirma: true });
-  try {
-    await m.s.conectar();
-    await assert.rejects(m.s.orquestrador(m.pasta, '', false), /já tem O1 vivo/);
-    await m.s.abrirMissao('M1');
-    assert.deepEqual([m.perguntas, m.erros, doZero(m)], [[], ['a M1 já tem O1 vivo'], [undefined, undefined]]);
-  } finally {
-    await m.fim();
-  }
-});
-
 test('blocked fechado por c-close não precisa do dono; aberto ou caído sozinho precisa', () => {
   const t = [entregue('blocked')];
   for (const p of ['encerrado', 'falhou'] as const)
@@ -780,6 +754,82 @@ test('blocked fechado por c-close não precisa do dono; aberto ou caído sozinho
   // fechamento pedido e processo ainda de pé, ou sem pedido nenhum
   assert.deepEqual(dono([aj('vivo', { fechamento_pedido: true })], t), [[true, 'r?', h(5), 'r?']]);
   assert.deepEqual(dono([aj('encerrado')], t), [[true, 'r?', h(5), 'r?']]);
+});
+
+test('fila: o campo da árvore vai à tela só em quem está abrindo, com a hora de entrada', () => {
+  const desde = '2026-12-23T10:00:00-03:00';
+  const fila = { posicao: 2, motivo: 'processador', desde, demorou: true };
+  const [a1, a2, a3] = estadoTela(
+    {
+      ws: 'ab-cd',
+      nome: 'p',
+      caminho: 'c',
+      missoes: [
+        {
+          codigo: 'M1',
+          nome: 'm',
+          agentes: [
+            { ...ag(1, 'A1', 'abrindo', '001-a'), fila },
+            ag(2, 'A2', 'abrindo', '002-b'), // servidor antigo, ou fora da fila
+            { ...ag(3, 'A3', 'vivo', '003-c'), fila },
+          ],
+          tasks: [],
+        },
+      ],
+    },
+    1,
+  ).missoes[0].agentes;
+  assert.deepEqual(
+    [a1.situacao, a1.desde, a1.fila],
+    ['abrindo', desde, { posicao: 2, motivo: 'processador', demorou: true }],
+  );
+  assert.deepEqual([a2.desde, 'fila' in a2, 'fila' in a3], ['', false, false]);
+});
+
+test('saiu da fila sem abrir não é falha; sem o campo, como antes', () => {
+  const sem = [{ codigo: '002-b', estado: 'sem_entrega' }];
+  const tela = (extra: object) =>
+    estadoTela(
+      {
+        ws: 'ab-cd',
+        nome: 'p',
+        caminho: 'c',
+        missoes: [
+          {
+            codigo: 'M1',
+            nome: 'm',
+            agentes: [{ ...ag(2, 'A2', 'falhou', '002-b'), fim_em: h(5), fechamento_pedido: true, ...extra }],
+            tasks: sem,
+          },
+        ],
+      },
+      1,
+    ).missoes[0].agentes[0];
+  const novo = tela({ nao_abriu: 'dono' });
+  assert.deepEqual(
+    [novo.situacao, novo.naoAbriu, novo.desde, novo.precisa, novo.fechado],
+    ['encerrado', 'dono', h(5), false, true],
+  );
+  const antigo = tela({});
+  assert.deepEqual([antigo.situacao, 'naoAbriu' in antigo], ['falhou', false]);
+});
+
+test('fila: abrir agora vai ao servidor, a recusa vira mensagem e o evento na_fila relê a árvore', async () => {
+  const m = await montar(() => 200);
+  try {
+    await m.s.conectar();
+    await m.s.partir(m.pasta, '', false);
+    await m.s.abrirAgora('abcd-2');
+    assert.deepEqual(m.pedidos.at(-1), { rota: '/api/ajudante/abrir-agora', corpo: { ws: 'ab-cd', agente: 2 } });
+    await m.s.abrirAgora('abcd-9');
+    assert.deepEqual(m.erros, ['recusado']);
+    await m.tratados();
+    const antes = m.buscas();
+    m.evento({ tipo: 'na_fila', ws: 'ab-cd', agente: 2 });
+    await esperar(() => m.buscas() > antes);
+  } finally {
+    await m.fim();
+  }
 });
 
 test('configurações: ida e volta em ordem, e a recusa vira mensagem para a tela', async () => {
@@ -822,7 +872,7 @@ test('tela que nunca responde: abre pela reserva em 80x24 e manda o olá', async
   const m = await montar(() => 200, { tela: () => {}, reservaMs: RESERVA });
   try {
     await m.s.conectar();
-    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.partir(m.pasta, '', false);
     abrirAj(m);
     await m.tratados();
     assert.deepEqual([r.correndo(RESERVA), m.pids], [2, []]);
@@ -840,7 +890,7 @@ test('tela que responde a tempo: a reserva não faz nada', async t => {
   const m = await montar(() => 200, { reservaMs: RESERVA });
   try {
     await m.s.conectar();
-    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.partir(m.pasta, '', false);
     await esperar(() => m.olas().length === 1);
     assert.equal(r.correndo(RESERVA), 0);
     assert.deepEqual([m.tamanhos, m.olas().length, m.avisos], [['200x30'], 1, []]);
@@ -870,7 +920,7 @@ test('resposta antes, junto ou depois da reserva: um processo só, redimensionad
     };
     try {
       await m.s.conectar();
-      await m.s.orquestrador(m.pasta, '', false);
+      await m.s.partir(m.pasta, '', false);
       assert.equal(r.correndo(RESERVA), 1);
       if (quando === 'antes') responder();
       r.vencer(RESERVA);
@@ -931,7 +981,7 @@ test('fechar o app com a reserva correndo não abre nada', async t => {
   const m = await montar(() => 200, { tela: () => {}, reservaMs: RESERVA });
   try {
     await m.s.conectar();
-    await m.s.orquestrador(m.pasta, '', false);
+    await m.s.partir(m.pasta, '', false);
     assert.equal(r.correndo(RESERVA), 1);
     await m.s.encerrar();
     assert.deepEqual([r.correndo(RESERVA), m.pids, m.olas()], [0, [], []]);

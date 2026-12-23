@@ -4,7 +4,23 @@ package main
 
 import (
 	"fmt"
+	"time"
 )
+
+// arvoreFila: o lugar de quem espera para abrir. Sem os números da medida, que mudam a cada 5 s e redesenhariam a tela.
+type arvoreFila struct {
+	Posicao int    `json:"posicao"` // 1 = o próximo, contando todas as missões e projetos do servidor
+	Motivo  string `json:"motivo"`  // memoria, processador, medindo ou app (o app não está conectado)
+	Desde   string `json:"desde"`
+	Demorou bool   `json:"demorou"` // passou do prazo do aviso (fila_aviso_s)
+}
+
+// arvoreLimite: a parada pelo limite de uso da conta (limite.go).
+type arvoreLimite struct {
+	Situacao string `json:"situacao"`        // esperando, falta-enter, parou ou cancelada
+	Volta    string `json:"volta,omitempty"` // quando o limite acaba (ou acabou); ausente = não se sabe
+	Sozinho  bool   `json:"sozinho"`         // continua sem ninguém fazer nada
+}
 
 type arvoreAgente struct {
 	ID         int64  `json:"id"`
@@ -32,6 +48,14 @@ type arvoreAgente struct {
 	EsperandoDesde string `json:"esperando_desde,omitempty"`
 	Trava          string `json:"trava,omitempty"`     // por que não escrever no terminal: "abrindo" ou "incerto" (docs/arquitetura-v2.md, 6.4)
 	AbertoEm       string `json:"aberto_em,omitempty"` // quando a abertura atual (ou a última) ficou viva; criado_em é o da 1ª
+	// só no orquestrador vivo sem turno em curso: desde quando
+	ParadoDesde string `json:"parado_desde,omitempty"`
+	// só em quem está na fila; o estado dele é "abrindo", que é o que uma tela antiga mostra
+	Fila *arvoreFila `json:"fila,omitempty"`
+	// só em quem está parado pelo limite
+	Limite *arvoreLimite `json:"limite,omitempty"`
+	// só em quem saiu da fila sem abrir (dono, orquestrador, app ou parou); o estado segue "falhou", que é o de uma tela antiga
+	NaoAbriu string `json:"nao_abriu,omitempty"`
 }
 
 type arvoreTask struct {
@@ -96,9 +120,27 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 		atual := orqAtual(as)
 		for _, a := range as {
 			p := n.pendente(e, a)
+			if a.Papel != "orquestrador" { // o ajudante parado sem entregar tem aviso próprio (parado.go)
+				p.parado = ""
+			}
+			var fila *arvoreFila
+			if l, ok := e.lugar(a.ID); ok && a.NaFila() {
+				fila = &arvoreFila{l.posicao, l.motivo, a.FilaEm, l.demorou}
+			}
+			var limite *arvoreLimite
+			if l, ok := n.limiteAgora(e, a); ok {
+				limite = &arvoreLimite{Situacao: l.situacao, Sozinho: l.sozinho}
+				if !l.volta.IsZero() {
+					limite.Volta = l.volta.Format(time.RFC3339)
+				}
+			}
+			naoAbriu, err := e.naoAbriu(a)
+			if err != nil {
+				return v, err
+			}
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
 				a.SessaoNome, a.PID, a.PaiID, codigo[a.TaskID], a.CriadoEm, a.FimEm, a.FecharEm != "",
-				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm})
+				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu})
 		}
 		if am.Frentes, am.Perguntas, err = e.arvoreFrentes(m); err != nil {
 			return v, err

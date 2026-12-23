@@ -67,6 +67,7 @@ type RegAgente struct {
 	MotivoFim, FecharEm     string
 	Inbox                   string
 	CriadoEm, VivoEm, FimEm string
+	FilaEm                  string // quando entrou na fila; só vale com o Estado: use NaFila
 }
 
 // Codigo é o O<n> / A<n> do agente.
@@ -131,6 +132,30 @@ func regAbrir(caminho string, migracoes []string) (*sql.DB, error) {
 		return nil, fmt.Errorf("registro %s: %w", caminho, err)
 	}
 	return db, nil
+}
+
+// regCompactar regrava um banco fechado, de qualquer programa: o SQLite deixa no arquivo o texto das linhas apagadas.
+func regCompactar(caminho string) error {
+	return regEmOutro(caminho, "PRAGMA journal_mode=DELETE", "VACUUM") // sem o -wal, que também guardaria sobra
+}
+
+// regFoto grava em para uma cópia inteira de um banco, que pode estar aberto em outro programa.
+func regFoto(caminho, para string) error {
+	return regEmOutro(caminho, "VACUUM INTO '"+strings.ReplaceAll(para, "'", "''")+"'")
+}
+
+func regEmOutro(caminho string, comandos ...string) error {
+	db, err := sql.Open("sqlite", caminho+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	db.SetMaxOpenConns(1)
+	for _, c := range comandos {
+		if err == nil {
+			_, err = db.Exec(c)
+		}
+	}
+	return errors.Join(err, db.Close())
 }
 
 // regMigrar leva o banco até a versão len(migracoes); migracoes[i] sobe de i para i+1.
@@ -230,7 +255,7 @@ func regMudou(res sql.Result, err error) error {
 
 func abrirRegistro(caminho string) (*Registro, error) {
 	_, projeto, _ := strings.Cut(regEsquema, "-- @projeto")
-	db, err := regAbrir(caminho, []string{projeto, regEsquema2})
+	db, err := regAbrir(caminho, []string{projeto, regEsquema2, regEsquema3})
 	if err != nil {
 		return nil, err
 	}

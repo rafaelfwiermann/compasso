@@ -9,29 +9,70 @@ type ProvaTela = import('../comum/ipc').ProvaTela;
 type AvulsoTela = import('../comum/ipc').AvulsoTela;
 
 /** Situação como a tela mostra, da mais urgente para a menos. */
-const URGENCIA = ['precisa', 'falhou', 'trabalhando', 'abrindo', 'entregou', 'encerrado'] as const;
+const URGENCIA = [
+  'precisa',
+  'falhou',
+  'trabalhando',
+  'abrindo',
+  'fila',
+  'limite',
+  'parado',
+  'entregou',
+  'nao-abriu',
+  'encerrado',
+] as const;
 type Visual = (typeof URGENCIA)[number];
 const PALAVRA: Record<Visual, string> = {
   precisa: 'precisa de você',
   falhou: 'falhou',
   trabalhando: 'trabalhando',
   abrindo: 'abrindo',
+  fila: 'na fila',
+  limite: 'esperando o limite',
+  parado: 'parado',
   entregou: 'entregou',
+  'nao-abriu': 'não abriu',
   encerrado: 'encerrado',
 };
 
 /** "Precisa de você" vem de `precisa`: quem travou e foi reaberto segue 'travou' na árvore, mas já está conversando. */
 function visual(a: AgenteTela): Visual {
   if (a.precisa) return 'precisa';
+  if (a.naoAbriu) return 'nao-abriu';
+  if (a.fila && a.situacao === 'abrindo') return 'fila';
+  if (a.limite?.sozinho) return 'limite';
   if (a.situacao === 'travou') return a.fechado ? 'encerrado' : 'trabalhando';
+  if (a.situacao === 'trabalhando' && a.parado) return 'parado';
   return a.situacao;
 }
+
+const MOTIVOS = new Map([
+  ['memoria', 'esperando memória'],
+  ['processador', 'esperando o processador'],
+  ['medindo', 'medindo o computador'],
+  ['app', 'esperando o app'],
+]);
+// só para quem está na fila
+const posicaoFila = (a: AgenteTela) => `${a.fila!.posicao}º na fila`;
+const motivoFila = (a: AgenteTela) => MOTIVOS.get(a.fila!.motivo) ?? 'esperando a vez';
+/** "2º na fila, esperando memória". */
+const lugarFila = (a: AgenteTela) => `${posicaoFila(a)}, ${motivoFila(a)}`;
+
+const SAIDAS = new Map([
+  ['dono', 'tirado da fila por você'],
+  ['orquestrador', 'o orquestrador tirou da fila'],
+  ['app', 'o app foi fechado'],
+  ['parou', 'o compasso parou'],
+]);
+// só para quem não abriu
+const motivoSaida = (a: AgenteTela) => SAIDAS.get(a.naoAbriu!) ?? 'saiu da fila';
 
 /**
  * O × do painel fecha no clique só quem já acabou. Reaberto de pé pergunta sempre: a árvore segue dizendo 'entregou'
  * enquanto ele responde de novo. vivo: a tela tem o processo dele de pé.
  */
 function fechaSemPerguntar(a: AgenteTela, vivo: boolean): boolean {
+  if (visual(a) === 'fila') return false; // não tem processo, mas tirar desfaz a delegação
   return !vivo || (!a.reaberto && ['entregou', 'encerrado'].includes(visual(a)));
 }
 
@@ -39,6 +80,22 @@ function fechaSemPerguntar(a: AgenteTela, vivo: boolean): boolean {
 function estaEncerrado(a: AgenteTela, vivo: boolean): boolean {
   if (a.precisa) return false;
   return a.anterior || a.fechado || a.situacao === 'encerrado' || (a.situacao === 'entregou' && !vivo);
+}
+
+/** "volta às 23h30", "volta em 27/12 às 10h"; '' se não se sabe ou se a hora já passou. */
+function textoVolta(volta: string, agora = Date.now()): string {
+  const d = new Date(volta);
+  if (Number.isNaN(d.getTime()) || d.getTime() <= agora) return '';
+  const dois = (n: number) => String(n).padStart(2, '0');
+  const hora = `às ${dois(d.getHours())}h${d.getMinutes() ? dois(d.getMinutes()) : ''}`;
+  const outroDia = d.toDateString() !== new Date(agora).toDateString();
+  return `volta ${outroDia ? `em ${dois(d.getDate())}/${dois(d.getMonth() + 1)} ` : ''}${hora}`;
+}
+
+/** A situação em palavras, com a hora em que o limite volta: para título, leitor de tela e listas. */
+function situacaoAgente(a: AgenteTela): string {
+  const volta = a.limite ? textoVolta(a.limite.volta) : '';
+  return volta ? `${PALAVRA[visual(a)]}, ${volta}` : PALAVRA[visual(a)];
 }
 
 const nomeAgente = (a: AgenteTela) => (a.task ? a.task.replace(/^\d+-/, '').replaceAll('-', ' ') : a.papel);
@@ -114,7 +171,9 @@ function textoProva(p: ProvaTela | null) {
 
 /** O número e o selo da linha da missão. */
 function resumoMissao(m: MissaoTela, vivo: (id: string) => boolean) {
-  const abertos = m.agentes.filter(a => !estaEncerrado(a, vivo(a.id)));
+  // quem está na fila ainda não abriu: conta à parte
+  const naFila = m.agentes.filter(a => visual(a) === 'fila').length;
+  const abertos = m.agentes.filter(a => visual(a) !== 'fila' && !estaEncerrado(a, vivo(a.id)));
   const conta = (v: Visual) => abertos.filter(a => visual(a) === v).length;
   const [precisam, falharam] = [conta('precisa'), conta('falhou')];
   const n = abertos.length;
@@ -122,11 +181,13 @@ function resumoMissao(m: MissaoTela, vivo: (id: string) => boolean) {
     codigo: m.codigo,
     nome: m.nome,
     abertos: n,
+    naFila,
     selo: precisam ? 'precisa' : falharam ? 'falhou' : '',
     frase: [
       `${n} ${n === 1 ? 'agente aberto' : 'agentes abertos'}`,
       precisam && `${precisam} ${precisam > 1 ? 'precisam' : 'precisa'} de você`,
       falharam && `${falharam} ${falharam > 1 ? 'falharam' : 'falhou'}`,
+      naFila && `${naFila} na fila`,
     ]
       .filter(Boolean)
       .join(', '),
@@ -236,7 +297,6 @@ const TRACOS = {
   baixo: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
   usar: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
   pausa: '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
-  espera: '<circle cx="12" cy="12" r="5"/>',
   apagar:
     '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   duplicar:
@@ -250,15 +310,22 @@ const TRACOS = {
   voz: '<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>',
   cofre:
     '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/><path d="m7.9 7.9 2.7 2.7"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/><path d="m13.4 10.6 2.7-2.7"/><circle cx="7.5" cy="16.5" r=".5" fill="currentColor"/><path d="m7.9 16.1 2.7-2.7"/><circle cx="16.5" cy="16.5" r=".5" fill="currentColor"/><path d="m13.4 13.4 2.7 2.7"/><circle cx="12" cy="12" r="2"/>',
+  ajudantes:
+    '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
   limite: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
   aparencia:
     '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>',
+  memoria:
+    '<path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/><path d="M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294"/><path d="M17.996 5.125a4 4 0 0 1 2.526 5.77"/><path d="M18 18a4 4 0 0 0 2-7.465"/><path d="M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517"/><path d="M6 18a4 4 0 0 1-2-7.465"/><path d="M6.004 5.125a4 4 0 0 0-2.526 5.77"/>',
   orquestrador: '<path d="M12 2 17 12H7z" fill="currentColor"/><path d="M12 22 7 12h10z"/>',
   abrindo: '<circle cx="12" cy="12" r="8" stroke-dasharray="4 4.4"/>',
+  fila: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
   trabalhando: '<circle cx="12" cy="12" r="5" fill="currentColor"/>',
+  parado: '<circle cx="12" cy="12" r="5"/>',
   precisa: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   falhou: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   entregou: '<path d="M20 6 9 17l-5-5"/>',
+  'nao-abriu': '<circle cx="12" cy="12" r="10"/><line x1="9" x2="15" y1="15" y2="9"/>',
   encerrado: '<path d="M5 12h14"/>',
 };
 type Traco = keyof typeof TRACOS;
@@ -268,7 +335,8 @@ type Traco = keyof typeof TRACOS;
  * têm o traço mais forte: são lidos pela forma, em 12 px.
  */
 function grossura(nome: string, lado: number): number {
-  if ((URGENCIA as readonly string[]).includes(nome)) return 2.25;
+  // 'limite' também é o ícone da página dele, nas Configurações: lá vale o traço dos outros
+  if ((URGENCIA as readonly string[]).includes(nome) && !(nome === 'limite' && lado > 14)) return 2.25;
   return lado <= 12 ? 2 : lado >= 20 ? 1.5 : 1.75;
 }
 const desenho = (nome: string, traco: string, lado: number) =>
@@ -291,8 +359,14 @@ function novo<K extends keyof HTMLElementTagNameMap>(tag: K, classe: string, tex
 
 /** Liga o elemento ao horário: pintarTempos() atualiza só o texto dele, sem redesenhar nada em volta. */
 function porTempo(el: HTMLElement, desde: string): void {
+  delete el.dataset.volta;
   el.dataset.desde = desde;
   el.textContent = textoTempo(el);
+}
+/** E para a hora em que o limite volta. */
+function porVolta(el: HTMLElement, volta: string): void {
+  el.dataset.volta = volta;
+  el.textContent = textoVolta(volta);
 }
 /** O mesmo para o que vence. */
 function porPrazo(el: HTMLElement, vence: string): void {
@@ -301,11 +375,12 @@ function porPrazo(el: HTMLElement, vence: string): void {
 }
 function textoTempo(el: HTMLElement): string {
   if (el.dataset.vence) return falta(el.dataset.vence);
+  if (el.dataset.volta) return textoVolta(el.dataset.volta);
   const t = tempo(el.dataset.desde!);
   return el.dataset.ha && t && t !== 'agora' ? `há ${t}` : t;
 }
 function pintarTempos(): void {
-  for (const el of document.querySelectorAll<HTMLElement>('[data-desde], [data-vence]')) {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-desde], [data-vence], [data-volta]')) {
     const t = textoTempo(el);
     if (el.textContent !== t) el.textContent = t;
   }
