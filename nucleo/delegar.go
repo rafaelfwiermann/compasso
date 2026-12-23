@@ -145,6 +145,10 @@ func (n *Nucleo) lancar(e *espaco, m RegMissao, t RegTask, aj RegAgente, v *aber
 		return err
 	}
 	n.fundo(func() {
+		if ehClaude(cmd.Exe) {
+			l, _ := n.ligarMemoria(e, ab)
+			cmd = l.no(cmd)
+		}
 		if err := abrir(cmd, ab); err != nil {
 			n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "nao_abriu", "agente": aj.SessaoNome, "task": t.Codigo, "erro": err.Error()})
 			n.falhou(e, aj.ID, v, "nao_abriu")
@@ -209,7 +213,8 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 	ab := n.aberturaDe(e, m, aj, filepath.Join(e.dirTask(m, t), aj.Codigo()))
 	cmd, err := n.comandoAjudante(e, t, ab, partes, retomar)
 	if err == nil {
-		err = n.abrirNoApp(cmd, ab)
+		l, _ := n.ligarMemoria(e, ab)
+		err = n.abrirNoApp(l.no(cmd), ab)
 	}
 	if err != nil {
 		n.falhou(e, id, v, "nao_abriu")

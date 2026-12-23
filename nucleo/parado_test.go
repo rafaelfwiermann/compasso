@@ -346,7 +346,7 @@ func TestStatusCurto(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	briefing, err := b.n.briefing(e, m, a, nil, "")
+	briefing, err := b.n.briefing(e, m, a, nil, "", "desligada")
 	if err != nil {
 		t.Fatal(err)
 	}

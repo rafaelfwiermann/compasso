@@ -17,7 +17,7 @@ Assuntos que não dependem um do outro são frentes separadas, cada uma no seu r
 
 ## 2. Entenda antes de perguntar
 - Junte tudo o que o dono já disse sobre o assunto, inclusive em mensagens anteriores. A mais nova corrige a mais velha.
-- Procure decisões já tomadas: `c-status(frente: "F3")`, o `missao.md` e o ai-memory. Decisão tomada não volta como pergunta.
+- Procure decisões já tomadas: `c-status(frente: "F3")`, o `missao.md` e onde mais o seu prompt manda consultar. Decisão tomada não volta como pergunta.
 - Olhe só o código que o pedido toca. A confirmação de "Chegou pedido", no seu prompt, vale para cada parte: a que já existe sai do plano, e você conta ao dono.
 - Precisa de estudo? Delegue uma pesquisa só de leitura. Ela pode sair antes da aprovação.
 
@@ -83,7 +83,7 @@ Preciso de você: (as perguntas numeradas, ou "nada")
 - Delegue na mesma rodada todas as tasks que não esperam ninguém, cada uma com a sua `etapa`. Tabela ao dono, modelo e effort: como no seu prompt.
 
 ## 9. Quando chega resposta ou pedido novo
-- Ele respondeu: passe de **Falta decidir** para **Decidido** com `c-plan(frente, plano)`.
+- Ele respondeu: passe de **Falta decidir** para **Decidido** com `c-plan(frente, plano)`. Se vale além da missão, guarde também como o seu prompt manda, nunca com senha.
 - Mesmo assunto: atualize a mesma frente. `etapas` é sempre a lista inteira: a que sumir é cancelada.
 - Outro assunto: outra frente, em paralelo.
 - Pedido que contradiz o plano: vale o novo. Feche o ajudante cujo trabalho ficou inútil e diga o que se perdeu.

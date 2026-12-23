@@ -43,6 +43,8 @@ export interface ParaMain {
   'falha-tentar': [chave: string];
   /** O dono fechou o item. */
   'falha-fechar': [chave: string];
+  /** Ler o estado, tentar de novo ou abrir a pasta que o servidor informar (main/memoria.ts). */
+  memoria: [pedido: 'ler' | 'tentar' | 'pasta'];
 }
 
 const ACOES_PRIMEIRA = [
@@ -191,6 +193,8 @@ export interface Config {
   fila_processador_pct?: number;
   /** Espera, em segundos, a partir da qual o orquestrador é avisado; de 60 a 86400. */
   fila_aviso_s?: number;
+  /** Memória entre conversas; vale para os agentes abertos depois. Opcional como os de cima. */
+  memoria_ligada?: boolean;
 }
 
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado';
@@ -309,6 +313,8 @@ export interface ParaRenderer {
   primeira: [estado: EstadoPrimeira];
   /** A lista inteira, a cada mudança. */
   falhas: [falhas: FalhasTela];
+  /** A resposta de /api/memoria. null: servidor sem ela. modo '': não deu para saber, e o motivo diz por quê. */
+  memoria: [estado: { modo: string; motivo: string } | null];
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
@@ -343,6 +349,8 @@ export interface Ponte {
   aoFalhas?(f: (...a: ParaRenderer['falhas']) => void): void;
   aoConversa?(f: (...a: ParaRenderer['conversa']) => void): void;
   aoEnvio?(f: (...a: ParaRenderer['conversa-envio']) => void): void;
+  memoria?(...a: ParaMain['memoria']): void;
+  aoMemoria?(f: (...a: ParaRenderer['memoria']) => void): void;
   /** Um ouvinte por chamada: a tela assina uma vez. */
   aoConfig(f: (...a: ParaRenderer['config']) => void): void;
   aoAbrirAba(f: (...a: ParaRenderer['aba-abrir']) => void): void;
@@ -402,6 +410,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   fila_memoria_pct: entre(5, 50),
   fila_processador_pct: entre(50, 100),
   fila_aviso_s: entre(60, 86400),
+  memoria_ligada: v => typeof v === 'boolean',
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {
@@ -575,6 +584,11 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'falha-fechar': a => {
     const [c] = qtd(a, 1, 'falha-fechar');
     return [chaveFalha(c)];
+  },
+  memoria: a => {
+    const [p] = qtd(a, 1, 'memoria');
+    if (p !== 'ler' && p !== 'tentar' && p !== 'pasta') throw new Error(`pedido de memoria invalido: ${String(p)}`);
+    return [p];
   },
 };
 

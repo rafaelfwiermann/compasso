@@ -48,6 +48,10 @@ const ponte: Ponte = {
   aoFalhas: f => {
     ouvir('falhas', f);
   },
+  memoria: pedido => enviar('memoria', pedido),
+  aoMemoria: f => {
+    ouvir('memoria', f);
+  },
   aoConversa: f => {
     ouvir('conversa', f);
   },

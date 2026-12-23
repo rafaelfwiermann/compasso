@@ -321,3 +321,92 @@ Não testado: `/compact` automático; fechar a janela no meio de um turno (só `
 outra sessão). Ficaram 20 `.jsonl`, 2 pastas de sessão e `memory\` (vazia) em
 `~\.claude\projects\C--Users-RLZ-AppData-Local-Temp-claude-s-269464161452-scratchpad-t027-proj\`, e os prompts de teste no
 `~\.claude\history.jsonl`. Sessões da M1, app e porta 7778 não foram tocados.
+
+---
+
+# M1: a ligação da memória no Claude Code real (task 156)
+
+2026-12-23, Windows 11 Pro 26300, **Claude Code 2.1.357**, ai-memory **3.8.0**, `nucleo.exe` deste branch, API de mentira no
+lugar da Anthropic. Roteiros, saídas (`saidas\`) e a configuração gerada: `.compasso\dev\missoes\M1\prova-memoria\`.
+
+| item | resposta | evidência |
+|---|---|---|
+| 1. Hooks da memória no `--settings`, somados aos do compasso; `Stop` e `UserPromptSubmit` com `async` | **sim** | No banco: `session-start`, `user-prompt` e `stop` de cada turno. No debug, os do compasso rodam junto e os `async` aparecem como `moved to the background`. |
+| 2. MCP por `--mcp-config` junto do do compasso, sem aprovar o servidor | **sim**, com e sem bypass | Os dois `Successfully connected`; nenhuma tela de aprovação. **Sem bypass a chamada de ferramenta pede permissão**; com `permissions.allow` não pede. |
+| 3. Dois `--plugin-dir` | **sim** | O modelo recebe `compasso-dev:planejar`, `memoria:ai-memory-retrieval` e `memoria:ai-memory-durable-pages`. |
+| 4. `AI_MEMORY_HOME` nos hooks e na ponte; dois projetos abertos juntos | **sim** | Pastas de mesmo nome, `loja-a` e `loja-b`: cada uma só com os seus pedidos e páginas. Sem a variável, o pedido caiu no projeto `Aplicação da loja`. |
+| 5. Consulta e escrita voltam; no ajudante a escrita é barrada | **sim** | Resultados das duas na transcrição. Com `permissions.deny`, a ferramenta sai da lista e a chamada dá `No such tool available`. |
+| 6. Morto à força; o aviso de fim mandado depois cria a página | **sim**, com `AI_MEMORY_HOME` | `taskkill /T /F`: 0 páginas 8 s depois; `hook --event session-end` (70 a 120 ms) criou a página no projeto certo. Sem a variável e com `cwd` de outra pasta: código 0, **sem página** e um projeto a mais. |
+| 7. Memória fora do ar | **sim, medido** | Abaixo. |
+
+## Item 7 e tempos
+
+| caso | até o 1º pedido (mediana) | por pedido | na tela do Claude |
+|---|---|---|---|
+| sem a ligação | 0,86 a 0,89 s | 39 a 40 ms | |
+| com a memória | 0,98 a 1,27 s | 47 a 50 ms | nada |
+| porta fechada ao abrir | 5,9 s | 56 ms | **nada** |
+| aceita e não responde | 6,8 s | 47 ms | **nada** |
+| cai no meio | | 37 a 39 ms | `Called ai-memory · 1 failed` se consultar (erro em 2,4 s) |
+
+Duas rodadas de 7 pares para "sem" e "com"; 4 aberturas para porta fechada e 2 para travada. Sessão aberta com a memória fora fica
+**sem as ferramentas** (`Connection failed`). Se ela cai no meio, a mesma sessão volta a consultar quando a memória volta, e
+os pedidos do intervalo são gravados.
+
+## Configuração que funcionou
+
+`<exe>` = `ai-memory.exe`; `<dados>` = pasta da memória; `<url>` = `http://127.0.0.1:<porta>`.
+
+Somado ao `--settings` do compasso, **só no orquestrador** (um grupo a mais em cada evento):
+
+```json
+{"SessionStart":     [{"hooks":[{"type":"command","command":"<exe>","timeout":10,"args":["--data-dir","<dados>","hook","--event","session-start","--agent","claude-code","--server-url","<url>"]}]}],
+ "UserPromptSubmit": [{"hooks":[{"type":"command","command":"<exe>","timeout":10,"async":true,"args":["--data-dir","<dados>","hook","--event","user-prompt-submit","--agent","claude-code","--server-url","<url>"]}]}],
+ "Stop":             [{"hooks":[{"type":"command","command":"<exe>","timeout":10,"async":true,"args":["--data-dir","<dados>","hook","--event","stop","--agent","claude-code","--server-url","<url>"]}]}]}
+```
+
+No mesmo arquivo: `"permissions":{"allow":[...]}` no orquestrador sem bypass (`mcp__ai-memory__memory_` + `query`,
+`read_page`, `recent`, `write_page`, `patch_page`); `"deny"` no ajudante (`mcp__ai-memory__memory_` + `write_page`,
+`patch_page`, `handoff_accept`, `feedback`, `message_pop`, `message_send`, `message_cancel`).
+
+`--mcp-config` (orquestrador e ajudante):
+
+```json
+{"mcpServers":{"ai-memory":{"command":"<exe>","args":["--data-dir","<dados>","mcp-bridge","--no-session-id","--profile","core","--server-url","<url>"]}}}
+```
+
+- Ambiente do agente: `AI_MEMORY_HOME=<dados>\projetos\<slug>`.
+- Argumentos: `--mcp-config <arq> --plugin-dir <plugin do compasso> --plugin-dir <plugin da memória>` (o `--mcp-config` aceita
+  vários valores: não deixar o prompt logo depois dele).
+- Plugin da memória: `.claude-plugin\plugin.json` = `{"name":"memoria"}` e, em `skills\`, as pastas `ai-memory-retrieval` e
+  `ai-memory-durable-pages` geradas por `install-skills --target-dir` (ajudante: só a primeira).
+- Fim do agente: `<exe> --data-dir <dados> hook --event session-end --agent claude-code --server-url <url>`, com
+  `AI_MEMORY_HOME`, e no stdin `{"session_id":"<id atual>","cwd":"<projeto>","hook_event_name":"SessionEnd","reason":"other"}`.
+
+## O que muda na task 5
+
+1. **Dizer ao agente o nome do projeto.** As instruções do MCP e as duas skills mandam cliente sem sessão (o nosso, por
+   causa do `--no-session-id`) passar `workspace` e `project`, deduzidos da pasta. Escrevendo assim, nasceu o projeto
+   `aplicacao-da-loja`, sem erro. O texto do compasso precisa dizer: `workspace="default"`, `project="<slug>"` (testado: cai
+   no lugar certo).
+2. **`--server-url` nos hooks, na ponte e no aviso de fim** (`Ponte()` ainda não passa). Com `AI_MEMORY_SERVER_URL` herdada
+   do computador, o hook mandou o pedido **e o token** para o outro endereço. Com a opção, nada saiu.
+3. **`--profile core` na `Ponte()`**: 12 ferramentas.
+4. **`permissions.allow`** sem bypass, senão cada consulta para na tela.
+5. **O aviso de fim vale para todo fim**, não só `c-close`: sem hook `SessionEnd`, fechar normalmente também não cria página.
+6. **A tela do compasso é o único aviso** de memória fora do ar.
+7. **Senha na fila:** com a memória fora, o pedido fica em texto puro em `<dados>\hook-spool`, sem filtro. Sai filtrado e o
+   arquivo some no primeiro `Stop` com ela de volta; se não voltar, fica. O `UserPromptSubmit` só enfileira.
+
+## Como foi testado
+
+`claude.exe` interativo num ConPTY, com `CLAUDE_CONFIG_DIR`, `USERPROFILE` e pasta da memória temporários, numa unidade
+`subst` (para a subida de pastas não chegar ao perfil), `--model haiku`, portas sorteadas. Todo tráfego para fora passava
+por um proxy que registra e barra. Em 98 sessões, nenhum pedido a `api.anthropic.com`; o `claude.exe` tentou
+`downloads.claude.ai` e `github.com` (catálogo de plugins, por ser configuração nova). Nos logs, só o ai-memory 3.8.0 de
+teste foi chamado; o da pessoa (3.1.1) foi de 897 para 901 sessões no período, com o trabalho normal rodando.
+
+Não testado: modelo de verdade (se ele segue o texto e procura as ferramentas); o `aguardar` acordando a sessão com os
+hooks novos (ele roda, mas não houve aviso a entregar); `/clear`, `/compact` e `--resume` com a memória (o `/clear` troca o
+id: o aviso de fim tem de usar o atual); ajudante aberto pelo `c-delegate` (simulado: mesma configuração numa sessão de
+orquestrador, sem hooks); app e Windows Terminal; mais de duas sessões juntas; outra versão do Claude Code.

@@ -259,7 +259,7 @@ func TestPromptSemSkill(t *testing.T) {
 	for c, mcp := range map[string]string{"stable": "compasso", "dev": "compasso-dev"} {
 		noCanal(t, c)
 		for _, fila := range []bool{false, true} {
-			p := textoOrq(`C:\x\nucleo.exe`, fila)
+			p := textoOrq(`C:\x\nucleo.exe`, fila, "desligada", "proj")
 			if strings.Contains(p, "# Planejar com o dono") || strings.Contains(p, "{{") || !strings.Contains(p, "`"+mcp+":planejar`") ||
 				!strings.Contains(p, "mcp__"+mcp+"__c-*") || !strings.Contains(p, `C:\x\nucleo.exe' subir`) {
 				t.Fatal("prompt do "+c+":", p)
@@ -309,7 +309,7 @@ func TestTextosCitamSoFerramentasQueExistem(t *testing.T) {
 		t.Fatal(err)
 	}
 	textos := map[string]string{
-		"orquestrador.md": textoOrq(`C:\x\nucleo.exe`, false) + textoOrq(`C:\x\nucleo.exe`, true),
+		"orquestrador.md": textoOrq(`C:\x\nucleo.exe`, false, "nossa", "proj") + textoOrq(`C:\x\nucleo.exe`, true, "parada", "proj"),
 		"SKILL.md":        lerArq(t, filepath.Join(plugin, "skills", "planejar", "SKILL.md")),
 		"modelo-task.md":  strings.ReplaceAll(modeloTask, "{{ID}}", "001"),
 	}

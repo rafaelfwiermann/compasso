@@ -32,11 +32,13 @@ type Config struct {
 	LimiteContinuar bool `json:"limite_continuar"`
 	// o app avisa no sino quando o limite acaba e quando volta
 	LimiteAvisar bool `json:"limite_avisar"`
+	// memória entre conversas (memoria.go); vale para os agentes abertos depois. Não mexe no ai-memory da própria pessoa
+	MemoriaLigada bool `json:"memoria_ligada"`
 }
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
-	LimiteAvisar: true}
+	LimiteAvisar: true, MemoriaLigada: true}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
@@ -71,6 +73,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.LimiteContinuar, nome, valor)
 	case "limite_avisar":
 		return ligaDesliga(&c.LimiteAvisar, nome, valor)
+	case "memoria_ligada":
+		return ligaDesliga(&c.MemoriaLigada, nome, valor)
 	case "abrir_missao_em":
 		var v string // null vira "", que também não serve
 		if err := json.Unmarshal(valor, &v); err != nil || !slices.Contains([]string{"terminais", "conversa", "ultima"}, v) {
@@ -203,6 +207,9 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, "não gravei a configuração: "+err.Error(), http.StatusInternalServerError)
 		return
+	}
+	if _, mudou := mudancas["memoria_ligada"]; mudou {
+		n.acertarMemoria()
 	}
 	responder(w, c, nil)
 }

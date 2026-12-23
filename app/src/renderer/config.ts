@@ -44,6 +44,7 @@ const Configuracoes = {
     },
     ConfigAjudantes.categoria,
     ConfigLimite.categoria,
+    ConfigMemoria.categoria,
     {
       id: 'terminal',
       grupo: 'Aplicativo',
@@ -135,6 +136,7 @@ const Configuracoes = {
 
     const ajudantes = ConfigAjudantes.criar(gravar, INDISPONIVEL);
     const limite = ConfigLimite.criar(gravar, INDISPONIVEL);
+    const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
       const p = PrazoPergunta.prazo(real);
@@ -157,6 +159,7 @@ const Configuracoes = {
       semConfig.textContent = aviso || (real ? '' : INDISPONIVEL);
       ajudantes.pintar(real, aviso);
       limite.pintar(real, aviso);
+      memoria.pintar(real, aviso);
     }
     let semResposta: ReturnType<typeof setTimeout>;
     function gravar(m: Partial<ConfigServidor>) {
@@ -343,6 +346,7 @@ const Configuracoes = {
       ],
       ajudantes: () => ajudantes.pagina,
       limite: () => limite.pagina,
+      memoria: () => memoria.pagina,
       terminal: () => [
         cartao(
           'Letra',
