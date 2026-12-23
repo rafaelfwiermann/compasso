@@ -50,6 +50,7 @@ var donoDaRota = map[string]string{
 	"POST /api/ajudante/fechar":      "app",
 	"POST /api/ajudante/abrir-agora": "app",
 	"POST /api/renomear":             "app",
+	"POST /api/missao/arquivar":      "app",
 	"GET /api/arvore":                "app",
 	"GET /api/prints":                "app",
 	"GET /api/eventos":               "app",

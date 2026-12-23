@@ -168,8 +168,12 @@ func main() {
 			t := medirConsole(pid)
 			fmt.Println(t.L, t.C)
 		}
+	case "arquivar", "desarquivar": // nucleo arquivar|desarquivar [-projeto .] -missao <nome ou M<n>> [-porta N]
+		missao := fs.String("missao", "", "M<n> ou o nome da missão")
+		_ = fs.Parse(os.Args[2:])
+		saida(arquivarPelaLinha(exe, *porta, *projeto, *missao, os.Args[1] == "arquivar"))
 	default:
-		fmt.Fprintln(os.Stderr, "uso: nucleo [orquestrador|app|subir|serve|instalar|log] [opções]  (nucleo <comando> -h)")
+		fmt.Fprintln(os.Stderr, "uso: nucleo [orquestrador|app|subir|serve|instalar|log|arquivar|desarquivar] [opções]  (nucleo <comando> -h)")
 		os.Exit(2)
 	}
 }
