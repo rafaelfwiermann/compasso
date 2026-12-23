@@ -12,7 +12,8 @@ import type {
   SituacaoEnvio,
 } from '../comum/ipc';
 import type { Ptys } from './ptys';
-import type { Arvore, Servidor } from './servidor';
+import type { Arvore } from './estado';
+import type { Servidor } from './servidor';
 
 export interface Relogio {
   agora(): number;
