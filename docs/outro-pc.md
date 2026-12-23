@@ -164,16 +164,18 @@ A memória do ai-memory e suas instruções pessoais do Claude não vão junto: 
   O que o outro PC precisa saber vai para o PR ou para um arquivo do repositório. Não copie o banco (`compasso.db`)
   nem ponha `.compasso` numa pasta sincronizada.
 
-### Atualizar o app depois de um `git pull`
+### Atualizar o app
 
-Feche o app e rode:
+Feche o app e dê dois cliques em `atualizar.cmd`, na pasta do projeto, ou rode:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\atualizar.ps1
 ```
 
-Ele guarda uma cópia, compila e abre (`-Voltar` desfaz). Se falhar dizendo que falta um módulo (o PR trouxe
-dependência nova), feche o app e rode o `preparar.ps1`.
+Não precisa de `git pull`: ele baixa a `main`, guarda uma cópia, instala o que faltar, compila, testa, troca e abre. Se um
+passo falhar, a versão anterior volta e abre. Ele recusa, sem mudar nada, com o app aberto, fora do ramo `main` ou com
+arquivo do projeto alterado. Para desfazer depois, feche o app e rode o mesmo comando com `-Voltar`. O registro fica em
+`.compasso\atualizar.log`.
 
 ## 6. Problemas prováveis
 
