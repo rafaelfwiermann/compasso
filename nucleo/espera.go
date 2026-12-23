@@ -255,14 +255,14 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) (recus
 	if a.Papel == "ajudante" {
 		n.turno(e, a.ID, v, h, aberto)
 	}
-	n.sinalLimite(e, a.ID, v, h, continua, d.desde)
+	n.sinalLimite(e, a.ID, v, h, continua, n.horaLimite())
 	n.vigiar(e, a.ID, v)
 	mudou, limiteNovo, guardar := v.pendencia() != antes, v.lim, !slices.Equal(tinha, v.dialogos)
 	n.trava.Unlock()
 	if guardar {
 		n.guardarDialogos(e, a, v)
 	}
-	n.mudouLimite(e, a, v, limite, limiteNovo)
+	n.mudouLimite(e, a, v, limite, limiteNovo, h.Aviso == avisoVoltou || continuacaoLimite(h.Prompt))
 	if mudou {
 		n.publicar(Evento{Tipo: "espera", WS: e.ID, Agente: a.ID})
 	}

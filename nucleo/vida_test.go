@@ -63,6 +63,12 @@ func (r *relogioFake) vencerAte(n *Nucleo, max time.Duration) {
 }
 
 func (r *relogioFake) vencer(n *Nucleo, vale func(time.Duration) bool) {
+	r.soltar(vale)
+	n.fila.Wait()
+}
+
+// soltar dispara os prazos sem esperar o trabalho de fundo.
+func (r *relogioFake) soltar(vale func(time.Duration) bool) {
 	r.mu.Lock()
 	var fs []func()
 	for i, f := range r.fs {
@@ -74,7 +80,6 @@ func (r *relogioFake) vencer(n *Nucleo, vale func(time.Duration) bool) {
 	for _, f := range fs {
 		f()
 	}
-	n.fila.Wait()
 }
 
 func TestVidaSaiQuandoZeraEVence(t *testing.T) {

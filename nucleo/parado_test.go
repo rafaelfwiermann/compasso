@@ -22,6 +22,8 @@ type cenaParado struct {
 	a     RegAgente
 	hooks map[string]string
 	rel   *relogioFake // a tolerância só vence quando o teste manda
+
+	ajustar func(*Nucleo) // do servidor que reiniciar
 }
 
 // config: o que mudar nas Configurações antes de o ajudante abrir.
@@ -38,7 +40,8 @@ func novaCenaParado(t *testing.T, config ...string) cenaParado {
 	id := b.delegar(orq, "Contar linhas")
 	a := b.ate(r.WS, id, "vivo")
 	b.sessao(r.WS, a.ID, "aj-1", "startup")
-	c := cenaParado{b, r, orq, id, a, hooksDe(b, filepath.Join(b.projeto, ".compasso", "dev", "missoes", "M1", "tasks", id, "A1", "settings.json")), rel}
+	c := cenaParado{b: b, r: r, orq: orq, id: id, a: a, rel: rel}
+	c.hooks = hooksDe(b, c.settingsAjudante())
 	c.disparar("UserPromptSubmit", map[string]any{"prompt": "Voce e o A1. " + chamadaInicial + " do MCP compasso-dev."})
 	return c
 }
