@@ -185,7 +185,7 @@
   overflow: hidden;
   border: 1px solid var(--borda);
   border-radius: var(--p-raio-cartao);
-  background: var(--relevo) 0 0 / 100% 48px no-repeat var(--superficie);
+  background: var(--placa);
   box-shadow: var(--brilho);
 }
 
@@ -199,7 +199,11 @@
 
 .inicio-missao + .inicio-missao {
   border-top: 1px solid;
-  border-image: var(--fio) 1;
+  border-image: var(--vinco) 1;
+}
+
+.inicio-missao + .inicio-missao:not(:hover) {
+  background: var(--vinco-luz);
 }
 
 .inicio-missao-nome {

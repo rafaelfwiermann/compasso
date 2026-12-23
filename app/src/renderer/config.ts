@@ -114,6 +114,7 @@ const Configuracoes = {
     const secao = el('config');
     const aba = el('aba-config');
     const [titulo, fechar] = aba.querySelectorAll('button');
+    fechar.append(icone('fechar', 12));
 
     // ---------- Orquestrador
     /** A busca acha a linha pelo nome do ajuste. */

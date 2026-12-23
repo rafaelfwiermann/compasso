@@ -98,11 +98,24 @@
   width: 224px;
   height: 72px;
   padding: 0 var(--esp-12);
-  border: 1px solid var(--borda-media);
+  border: 1px solid var(--borda-botao);
   border-radius: var(--p-raio-cartao);
-  background: var(--relevo) var(--superficie);
-  box-shadow: var(--tecla-alta);
+  background: var(--superficie-alta);
+  box-shadow: var(--tecla-labio);
   color: var(--texto);
+}
+
+/* como acabou, pela base do cartão: o mesmo fio do cabeçalho do terminal */
+:is(.mapa-entregou, .mapa-falhou)::before {
+  content: '';
+  position: absolute;
+  inset: auto var(--esp-10) 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--ok) 12%, transparent 75%);
+}
+
+.mapa-falhou::before {
+  background: linear-gradient(90deg, transparent, var(--erro) 12%, transparent 75%);
 }
 
 .mapa-no .nome {
@@ -110,8 +123,7 @@
 }
 
 .mapa-missao {
-  border-color: var(--borda-botao);
-  background-color: var(--superficie-alta);
+  background: var(--tecla);
 }
 
 .mapa-missao .nome {
@@ -126,12 +138,13 @@
 /* fundos opacos: por baixo passam as linhas e os pontos */
 .mapa-no:hover {
   border-color: var(--borda-ativo);
-  background-color: var(--tecla);
+  background-color: var(--tecla-sobre);
 }
 
 .mapa-no:active {
   background-color: var(--tecla-apertada);
   box-shadow: var(--tecla-funda);
+  transform: var(--afunda);
 }
 
 .mapa-precisa:is(:hover, :active) {
@@ -145,6 +158,12 @@
 
 .mapa-encerrado {
   border-style: dashed;
+}
+
+/* não está de pé: chapado, sem a base de tecla */
+.mapa-encerrado:not(:hover, :active, [aria-current]) {
+  background: var(--fundo);
+  box-shadow: none;
 }
 
 .mapa-encerrado .nome {
@@ -264,7 +283,12 @@
   display: flex;
   gap: 12px;
   padding: 7px 0;
-  border-bottom: 1px solid var(--borda-suave);
+  border-bottom: 1px solid;
+  border-image: var(--vinco) 1;
+}
+
+.mapa-tabela > div + div {
+  background: var(--vinco-luz);
 }
 
 .mapa-tabela dt {

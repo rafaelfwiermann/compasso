@@ -4,11 +4,11 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- quem usa são os outros scripts */
 type Marca = import('../comum/ipc').IaTela['chave'];
 
-const SELO = '<rect width="20" height="20" x="2" y="2" rx="5"/>';
+const SELO = '<rect width="19" height="19" x="2.5" y="2.5" rx="5"/>'; // do tamanho do símbolo da OpenAI
 
 const MARCAS: Record<Marca, { nome: string; traco: string }> = {
   // a Anthropic só libera os logos com aprovação por escrito
-  claude: { nome: 'Claude Code', traco: `${SELO}<path d="M12 9.6a3 3 0 1 0 0 4.8"/><path d="M16.5 7.5v9"/>` },
+  claude: { nome: 'Claude Code', traco: `${SELO}<path d="M12.9 9.2a4 4 0 1 0 0 5.6"/><path d="M17.2 7.4v9.2"/>` },
   // o Blossom da OpenAI, do arquivo oficial. A regra dela: só branco ou preto (CanvasText é um ou outro, conforme o fundo),
   // sem mudar a forma, e com uma folga em volta de metade do desenho: 6 px em 14, 7 px em 16
   codex: {

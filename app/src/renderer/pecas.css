@@ -392,7 +392,7 @@ select.p-seletor:disabled {
   padding: 0 var(--esp-16);
   border: 1px solid var(--borda);
   border-radius: var(--p-raio-cartao);
-  background: var(--relevo) 0 0 / 100% 48px no-repeat var(--superficie);
+  background: var(--placa);
   box-shadow: var(--brilho);
 }
 .p-caixa > * {
@@ -404,7 +404,8 @@ select.p-seletor:disabled {
 }
 .p-caixa > * + .p-linha {
   border-top: 1px solid;
-  border-image: var(--fio) 1;
+  border-image: var(--vinco) 1;
+  background: var(--vinco-luz);
 }
 .p-caixa > .p-linha + :not(.p-linha) {
   margin-top: 0;
@@ -512,8 +513,9 @@ select.p-seletor:disabled {
   background: var(--relevo) 0 0 / 100% 64px no-repeat var(--superficie);
   box-shadow: var(--sombra), var(--brilho);
 }
-/* um degrau abaixo da janela: na mesma cor, o cartão some nela */
-.p-janela :is(.p-caixa, .p-opcao:not(:hover, :has(:checked))) {
+/* um degrau abaixo da janela ou da placa: na mesma cor, o cartão some nela */
+.p-janela .p-caixa,
+:is(.p-janela, .p-caixa) .p-opcao:not(:hover, :has(:checked)) {
   background-color: var(--fundo);
 }
 .p-janela.larga {

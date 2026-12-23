@@ -102,7 +102,7 @@
   width: min(400px, calc(100vw - 32px));
 }
 
-/* o recado de avisar(), de "copiado" a uma recusa do servidor: por isso sem cor. Não cobre clique nem pega foco */
+/* o recado de avisar(): "copiado" sem cor, recusa e falha na cor de erro. Não cobre clique nem pega foco */
 #aviso {
   position: fixed;
   right: var(--esp-12);
@@ -118,6 +118,12 @@
   line-height: 18px;
   overflow-wrap: anywhere;
   pointer-events: none;
+}
+
+#aviso[data-tom='erro'] {
+  border-color: var(--erro);
+  background: var(--erro-fundo);
+  color: var(--erro);
 }
 
 #aviso:empty {

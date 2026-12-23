@@ -32,8 +32,8 @@ const TETOS: Tetos = {
     peso: '600*3',
   },
   'config.css': {
-    espaco: '-16px 2px*2 4px 5px 6px*8 8px*10 10px*4 12px*4 14px*2 16px*2 20px 24px 28px 40px*2 56px',
-    letra: '11px 12px 13px*3 16px*2',
+    espaco: '-16px 2px*2 4px 5px 6px*8 8px*9 10px*3 12px*4 14px*2 16px*2 20px 24px 28px 40px*2 56px',
+    letra: '11px 12px 13px*3 16px',
     peso: '500*3 600*3',
   },
   'index.html': { espaco: '2px*2 6px' },

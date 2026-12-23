@@ -182,7 +182,10 @@ const Inicio = {
       texto.readOnly = nome.readOnly = prazo !== undefined;
       const rotulo = prazo !== undefined ? 'Começando…' : existe ? `Abrir a ${existe.codigo}` : 'Começar';
       if (comecar.textContent !== rotulo) comecar.textContent = rotulo;
-      comecar.disabled = prazo !== undefined || !estado || codigo || (!existe && !(texto.value.trim() && final));
+      // esperando, continua aceso e com o foco: quem barra o segundo clique é o onsubmit
+      if (prazo === undefined) comecar.removeAttribute('aria-disabled');
+      else comecar.setAttribute('aria-disabled', 'true');
+      comecar.disabled = prazo === undefined && (!estado || codigo || (!existe && !(texto.value.trim() && final)));
       const recado = existe
         ? `Já existe a missão ${existe.codigo} com esse nome. O pedido não vai para ela e continua guardado aqui: para começar outra, troque o nome.`
         : codigo
@@ -220,7 +223,7 @@ const Inicio = {
     };
     caixa.onsubmit = e => {
       e.preventDefault();
-      if (comecar.disabled || !estado) return;
+      if (prazo !== undefined || comecar.disabled || !estado) return;
       const final = nomeFinal();
       const existe = missaoComNome(estado.missoes, final);
       // criar com um nome que já existe abriria a antiga sem o pedido: só vai até ela

@@ -28,7 +28,7 @@ Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de
 | `--ajudante`                                   | código do agente; botão forte sob o mouse       | texto comum                     |
 | `--texto`, `--texto-suave`, `--texto-fraco`    | o que se lê; apoio; ícone, rótulo e tempo       | um tom mais apagado que o fraco |
 | `--fundo`, `--superficie`, `--superficie-alta` | página; caixa sobre ela; o escolhido            | um quarto nível                 |
-| `--moldura`                                    | a barra, a lateral e o vão entre os terminais   | caixa ou botão                  |
+| `--moldura`                                    | a barra, a lateral, o vão e a placa dos cartões | botão                           |
 | `--borda-suave`, `--borda`, `--borda-media`    | divisa dentro da caixa; caixa; cartão, etiqueta | contorno de campo ou de botão   |
 | `--borda-botao`, `--borda-forte`               | botão; campo                                    | divisa                          |
 | `--borda-ativo`                                | escolhido, terminal ativo e mouse em cima       | divisa                          |
@@ -36,7 +36,7 @@ Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de
 - Cor nova nasce nas três paletas, com um significado que nenhuma outra tem.
 - Código na conversa: na linha, fundo `--superficie-alta`, que ali não quer dizer "escolhido"; em bloco, caixa em `--superficie` com `--borda`.
 - Dentro do cabeçalho de quem chama, que é todo em `--aviso`, as variáveis de texto, ícone e foco viram `--fundo` (`paineis.css`). O que entrar ali usa as de sempre e já sai certo.
-- O recado de `avisar()` (`#aviso`) não tem cor de situação: serve de "copiado" a uma recusa do servidor.
+- O recado de `avisar()` (`#aviso`) não tem cor: é "copiado" ou uma informação. Quando o que o dono pediu não aconteceu, leva o tom `'erro'` e sai em `--erro`.
 
 ## Relevo
 
@@ -45,7 +45,9 @@ A luz vem de cima, e a altura diz o que a coisa é. Tudo por variável, em `tema
 - **Tecla**, o que se aperta: `--tecla` com `--tecla-labio`, a base escura de 2px. Sob o mouse, `--tecla-sobre`. Apertada, a base some, o fundo escurece (`--tecla-funda`) e ela desce 1px (`--afunda`). A ação principal é a mesma tecla em marfim (`--forte-*`).
 - **Sulco**, onde se escreve ou se encaixa algo: `--fundo` com `--sulco`. É o campo, a chave e o trilho de "Conversa | Terminais"; o escolhido é uma tecla dentro dele.
 - **Escolhido** numa lista ou aba: `--tecla-alta`, sem a base, porque já está encaixado.
-- **Caixa** e cartão: `--relevo` e `--brilho`, quase nada. Degradê mais forte que esse parece alumínio velho: não use.
+- **Placa**, a caixa parada (`.p-caixa`, a lista de missões do Início): `--placa`, do mesmo material da moldura. Entre as linhas dela, um vinco (`--vinco` e `--vinco-luz`). O que se escolhe dentro dela fica em `--fundo`, encaixado.
+- **Cartão que se aperta** (Suas IAs, Mapa): `--superficie-alta` com a base de tecla e `--borda-botao`, e afunda como ela. A missão, no Mapa, um tom acima. No Mapa, o fio na base diz se entregou ou falhou, como no cabeçalho do terminal.
+- Degradê mais forte que `--relevo` parece alumínio velho: não use.
 - **Desligado** não tem relevo nenhum.
 - **O terminal** é uma peça de canto redondo encaixada na moldura. Contorno, canto e vão são desenhados por cima (`.quadro::after`), em até 4px de cada lado: mais que isso cobre letra.
 
@@ -72,7 +74,6 @@ A luz vem de cima, e a altura diz o que a coisa é. Tudo por variável, em `tema
 - Todos os desenhos moram em `TRACOS` (`agentes.ts`). Desenho novo é do Lucide, copiado sem mudar, e diz uma coisa só: `fechar` fecha e `falhou` é situação, `engrenagem` é Configurações e `ajustes` são mais opções, `ampliar` é o painel e `ajustar` é caber na tela.
 - Ícone sozinho só quando o gesto é conhecido (fechar, ampliar, avisos, Configurações). No resto, leva palavra.
 - Cada situação tem um desenho próprio, com a cor da classe `sit-*`. Não crie outro.
-- **Ainda não:** o × do anexo na conversa usa `falhou`, e o da aba Configurações é uma letra.
 
 ## Marcas das IAs
 
@@ -178,7 +179,7 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 | estado curto ao lado de um nome        | `Pecas.etiqueta`                                                                               |
 | ações de um item                       | `Pecas.menu`                                                                                   |
 | decidir antes de seguir                | `Pecas.janela`; se não tem volta, `Pecas.confirmar`                                            |
-| recado que some                        | `avisar()` (`renderer.ts`); erro de um campo fica junto dele, em `.p-erro`                     |
+| recado que some                        | `avisar()` (`renderer.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro` |
 
 - Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.projeto` (`tema.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`lateral.ts`), e diga no PR que faltou a peça.
 - Peça nova vai em arquivo próprio: `pecas.ts` está no teto de linhas.
@@ -196,7 +197,7 @@ Peça ou tela nova só está pronta com os oito:
 - **Vazio:** uma frase e, se houver, a ação que preenche. Nunca área em branco.
 - **Erro:** em `--erro`, junto de onde aconteceu, sem perder o que a pessoa escreveu.
 
-**Ainda não:** missão à vista marca o escolhido de outro jeito (só negrito e bandeira); "Começar", no Início, usa `disabled` enquanto espera, e fica com cara de desligado; reabrir conversa não responde ao clique; lateral sem missão fica em branco; "A missão não apareceu" sai em cinza.
+**Ainda não:** missão à vista marca o escolhido de outro jeito (só negrito e bandeira); reabrir conversa não responde ao clique; lateral sem missão fica em branco; "A missão não apareceu" sai em cinza.
 
 ## Telas
 

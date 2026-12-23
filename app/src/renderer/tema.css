@@ -1,6 +1,6 @@
 /* Cores, base da página e barras de cima. Toda cor sai destas variáveis; os nomes são os do protótipo do cockpit.
    São três paletas (tabela do 038), escolhidas nas Configurações: data-cores no <html> (tema.ts) e, nas amostras, no
-   próprio elemento. --fundo e --texto-suave também vão para os botões da janela (main/index.ts). */
+   próprio elemento. --moldura e --texto-suave também vão para os botões da janela (main/index.ts). */
 :root,
 [data-cores='preto'] {
   color-scheme: dark;
@@ -27,7 +27,7 @@
   --aviso-borda: #544016;
   --aviso-texto: #ffd99a; /* a pergunta */
   --marca-fundo: #1a1a1a;
-  --moldura: #131313; /* a barra, a lateral e o vão entre os terminais */
+  --moldura: #131313; /* a barra, a lateral, o vão entre os terminais e a placa dos cartões */
   --borda-botao: #666666;
   --marca-agulha: #f2f2f2;
 }
@@ -168,6 +168,16 @@
   --forte-funda: inset 0 2px 4px color-mix(in srgb, var(--fundo) 45%, transparent);
   --foco-campo: 0 0 0 1px var(--destaque), 0 0 0 4px color-mix(in srgb, var(--destaque) 26%, transparent);
   --afunda: translateY(1px); /* o que o dedo sente ao apertar; desenha de novo, sem refazer a página */
+  /* a caixa parada, do mesmo material da moldura; as linhas dela são separadas por um vinco: um risco escuro e a luz embaixo */
+  --placa: var(--relevo) 0 0 / 100% 48px no-repeat var(--moldura);
+  --vinco: linear-gradient(90deg, transparent, rgb(0 0 0 / 75%) 6% 94%, transparent);
+  --vinco-luz: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--texto) 10%, transparent) 6% 94%,
+      transparent
+    )
+    0 0 / 100% 1px no-repeat;
   /* a divisa que some nas pontas */
   --fio: linear-gradient(90deg, transparent, var(--borda) 12% 88%, transparent);
   --fio-em-pe: linear-gradient(transparent, var(--borda-media) 30% 70%, transparent);
@@ -365,12 +375,7 @@ button:disabled {
   height: var(--barra);
   padding: 0 calc(100vw - env(titlebar-area-width, 100vw) + var(--esp-4)) 0 var(--esp-12);
   border-bottom: 1px solid var(--borda-suave);
-  /* volta ao fundo da página à direita: é a cor que o Windows recebe para os botões da janela (pintarJanela) */
-  background: linear-gradient(
-    90deg,
-    var(--moldura) 55%,
-    var(--fundo) calc(100% - 100vw + env(titlebar-area-width, 100vw) - var(--esp-24))
-  );
+  background: var(--moldura); /* a cor que o Windows recebe para os botões da janela (pintarJanela) */
   user-select: none;
   -webkit-app-region: drag;
 }
