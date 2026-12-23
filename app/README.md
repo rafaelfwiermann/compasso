@@ -168,6 +168,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login      |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
+| `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |

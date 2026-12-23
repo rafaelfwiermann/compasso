@@ -1,11 +1,11 @@
 // Painéis avulsos (Claude, Codex, Antigravity ou terminal), sem orquestrador, e quais dessas IAs a máquina tem. São só do
 // app: o servidor não os conhece. Sem Electron aqui: testado em node puro (test/avulsos.test.ts).
 import { execFile } from 'child_process';
-import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { AvulsoTela, EstadoTela, IaTela, PedidoAvulso, TipoAvulso } from '../comum/ipc';
 import { acharClaude, faltaClaude, linhaDeComando } from './claude';
+import { ehArquivo, noPath } from './noPath';
 import { envLimpo, Ptys } from './ptys';
 
 type Env = NodeJS.ProcessEnv;
@@ -70,35 +70,24 @@ export async function lerVersao(exe: string, env: Env = process.env, prazoMs = P
   return (codigo === 0 && /\d+(\.\d+)+[\w.-]*/.exec(saida)?.[0]) || '';
 }
 
-// "$PATH:" = só o PATH; sem isso o where.exe procura antes na pasta atual.
-async function noPath(nome: string, env: Env, prazoMs: number): Promise<string[]> {
-  const where = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'where.exe');
-  const { codigo, saida } = await rodar(where, [`$PATH:${nome}`], env, prazoMs);
-  return (codigo === 0 ? saida : '')
-    .split(/\r?\n/)
-    .map(l => l.trim())
-    .filter(Boolean);
-}
-
 /** O .exe da IA; '' se não está instalada. */
-export async function acharIa(chave: Ia, env: Env = process.env, prazoMs = PRAZO): Promise<string> {
+export async function acharIa(chave: Ia, env: Env = process.env): Promise<string> {
   if (chave === 'claude') return acharClaude(env).caminho;
   const { cmd, npm, fora } = CLIS[chave];
-  const achados = await noPath(cmd, env, prazoMs);
-  const doNpm = achados.find(f => /\.cmd$/i.test(f));
+  const [doNpm] = noPath(env, [`${cmd}.cmd`]);
   return (
     [
       npm && doNpm && path.join(path.dirname(doNpm), npm),
-      achados.find(f => /\.exe$/i.test(f)),
+      noPath(env, [`${cmd}.exe`])[0],
       fora && env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, fora),
-    ].find((f): f is string => !!f && fs.existsSync(f)) ?? ''
+    ].find((f): f is string => !!f && ehArquivo(f)) ?? ''
   );
 }
 
 export function lerIas(env: Env = process.env, prazoMs = PRAZO): Promise<IaTela[]> {
   return Promise.all(
     (Object.keys(CLIS) as Ia[]).map(async chave => {
-      const caminho = await acharIa(chave, env, prazoMs);
+      const caminho = await acharIa(chave, env);
       const versao = caminho ? await lerVersao(caminho, env, prazoMs) : '';
       return {
         chave,
@@ -112,8 +101,8 @@ export function lerIas(env: Env = process.env, prazoMs = PRAZO): Promise<IaTela[
 }
 
 // O PowerShell mais novo: o pwsh do PATH, senão o do Windows.
-async function acharShell(env: Env): Promise<string> {
-  const [pwsh] = await noPath('pwsh.exe', env, PRAZO);
+export function acharShell(env: Env): string {
+  const [pwsh] = noPath(env, ['pwsh.exe']);
   return pwsh ?? path.join(env.SystemRoot ?? 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
 }
 
@@ -185,7 +174,7 @@ export class Avulsos {
 
   async abrir(p: PedidoAvulso): Promise<void> {
     const env = this.o.env ?? process.env;
-    const exe = p.tipo === 'terminal' ? await acharShell(env) : await acharIa(p.tipo, env);
+    const exe = p.tipo === 'terminal' ? acharShell(env) : await acharIa(p.tipo, env);
     const bypass = p.tipo === 'claude' && (await this.o.bypass());
     if (this.fim) return; // o app fechando: um processo aberto agora sobraria
     if (!exe) {

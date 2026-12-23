@@ -1,7 +1,7 @@
 // Onde está o Claude Code e como abrir o que se achou, para o orquestrador, os ajudantes, os avulsos e a lista de IAs.
 // O preparar.ps1 procura na mesma ordem: mudou aqui, mude lá. Testado em node puro (test/claude.test.ts).
-import * as fs from 'fs';
 import * as path from 'path';
+import { ehArquivo, noPath } from './noPath';
 
 type Env = NodeJS.ProcessEnv;
 
@@ -20,26 +20,6 @@ export interface Achado {
   procurado: string[];
 }
 
-function ehArquivo(f: string): boolean {
-  try {
-    return fs.statSync(f).isFile();
-  } catch {
-    return false;
-  }
-}
-
-// Olha as pastas em vez de usar o where.exe: a saída dele vem na página de código do console e estraga o acento.
-function noPath(env: Env): string {
-  const chave = Object.keys(env).find(k => k.toUpperCase() === 'PATH') ?? '';
-  for (const item of (env[chave] ?? '').split(';')) {
-    const pasta = item.replace(/"/g, '').trim();
-    if (!path.isAbsolute(pasta)) continue; // relativa dependeria da pasta atual, onde pode haver um claude plantado
-    const achado = ['exe', 'cmd', 'bat'].map(x => path.join(pasta, `claude.${x}`)).find(ehArquivo);
-    if (achado) return achado;
-  }
-  return '';
-}
-
 /** COMPASSO_APP_CLAUDE; o primeiro claude do PATH; o instalador oficial; o winget. */
 export function acharClaude(env: Env = process.env): Achado {
   const fixo = env.COMPASSO_APP_CLAUDE;
@@ -48,7 +28,7 @@ export function acharClaude(env: Env = process.env): Achado {
     if (ehArquivo(fixo)) return { caminho: fixo, procurado: [] };
     return { caminho: '', procurado: [`COMPASSO_APP_CLAUDE=${fixo} (não existe)`] };
   }
-  const doPath = noPath(env);
+  const doPath = noPath(env, ['claude.exe', 'claude.cmd', 'claude.bat']).find(ehArquivo);
   if (doPath) {
     const exe = path.join(path.dirname(doPath), DO_NPM); // o .exe do npm dispensa o cmd.exe no meio
     return { caminho: /\.(cmd|bat)$/i.test(doPath) && ehArquivo(exe) ? exe : doPath, procurado: [] };
