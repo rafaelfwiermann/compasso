@@ -79,19 +79,25 @@ A luz vem de cima, e a altura diz o que a coisa é. Tudo por variável, em `tema
 
 A marca diz qual IA está ali, e só isso: nunca vira logo do compasso nem sugere parceria. Moram em `marcas.ts`, em SVG local, e entram por `Pecas.icone('codex', 14)`.
 
-| Serviço                          | Na tela                   | Fonte                                                                                                            | O que a regra diz (lida em 12/2026)                                                              |
-| -------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Codex, API da OpenAI             | símbolo oficial da OpenAI | [openai.com/brand](https://openai.com/brand/)                                                                    | pode, só ligado ao serviço dela: arquivo oficial, branco ou preto, forma intacta, folga em volta |
-| Claude Code, API da Anthropic    | selo neutro "Cl"          | [regra](https://www.anthropic.com/legal/trademark-guidelines)                                                    | logo só com aprovação antes, por escrito; o nome em texto pode                                   |
-| Antigravity, API do Gemini       | selo neutro "Ag"; sem uso | [regra](https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/) | ícone de produto só com pedido aprovado; o nome em texto pode                                    |
-| OpenRouter (planejado, issue 25) | ainda não aparece         | [openrouter.ai/brand](https://openrouter.ai/brand)                                                               | pode, sem esticar, recolorir nem alterar                                                         |
-| TypeSafe, Jev (idem)             | ainda não aparece         | não achei página de marca                                                                                        | sem regra publicada: selo neutro                                                                 |
+**Decisão do dono (23/12/2026):** ícones fiéis e coloridos ("gostei dos icones, prioriza os com cor"). Havendo versão colorida, é ela; a de uma cor só quando a marca não tem outra. Vale para o app privado.
 
+**Antes de publicar ou distribuir o compasso, rever:** a licença MIT vale para os arquivos, não para as marcas.
+
+| Serviço                          | Na tela             | O que a regra do dono da marca diz (lida em 12/2026)                                                                                               |
+| -------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code, API da Anthropic    | `claude-color`      | [logo só com aprovação antes, por escrito](https://www.anthropic.com/legal/trademark-guidelines)                                                   |
+| Codex, API da OpenAI             | `codex-color`       | [símbolo só em branco ou preto, arquivo oficial](https://openai.com/brand/)                                                                        |
+| Antigravity                      | `antigravity-color` | [ícone de produto só com pedido aprovado](https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/) |
+| OpenRouter (planejado, issue 25) | ainda não aparece   | [pode, sem esticar, recolorir nem alterar](https://openrouter.ai/brand)                                                                            |
+| TypeSafe, Jev (idem)             | ainda não aparece   | não achei página de marca                                                                                                                          |
+
+- **Fonte:** [lobe-icons](https://github.com/lobehub/lobe-icons), MIT (`THIRD_PARTY_LICENSES`). Os selos neutros "Cl" e "Ag" e o símbolo branco da OpenAI, de antes, estão no commit `14b9c94`; voltar é trocar o `traco` da marca.
 - **O nome vai junto,** escrito ou no `title`, e o leitor de tela o diz uma vez só: se o título já traz o nome ("Codex 2"), a marca fica muda.
-- **Cor:** a da OpenAI é `CanvasText`, que dá branco no fundo escuro e preto no claro; não a pinte com variável do tema. O selo usa a cor do texto.
-- **Folga da OpenAI:** metade do desenho de cada lado: 6 px em 14, 7 px em 16, 9 px em 20. Com o vão de sempre das peças ela já cabe; não encoste nada.
-- **Onde não vai:** nos agentes da lateral e nos cartões de agente do Mapa. Hoje todos são Claude Code: seria o mesmo selo em todas as linhas, e no cartão ele cortaria o modelo. No cabeçalho do terminal ele fica ao lado do modelo, e some com ele quando aperta.
-- Marca nova: leia a regra do dono antes, anote aqui e em `THIRD_PARTY_LICENSES`. Sem permissão clara, selo com as letras do nome.
+- **Cor:** a do arquivo, nas três paletas e também no cabeçalho de quem chama. Não pinte com variável do tema.
+- **Tamanho:** `colorido(escala, …)` encolhe cada desenho em volta do centro, para os três pesarem igual no mesmo lado.
+- **`id` no SVG** (degradê, máscara, filtro) leva `{n}`, trocado a cada uso: repetido, um ícone perde a cor quando o primeiro está escondido.
+- **Onde não vai:** nos agentes da lateral e nos cartões de agente do Mapa. Hoje todos são Claude Code: seria o mesmo ícone em todas as linhas, e no cartão ele cortaria o modelo. No cabeçalho do terminal ele fica ao lado do modelo, e some com ele quando aperta.
+- Marca nova: leia a regra do dono antes, use a versão colorida e anote aqui e em `THIRD_PARTY_LICENSES`.
 
 ## Efeitos
 

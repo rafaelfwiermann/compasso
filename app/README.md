@@ -153,7 +153,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, imagem vira Alt+V; tamanho e saída                    |
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                      |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
-| `src/renderer/marcas.*`    | a marca ou o selo de cada IA; as regras de uso estão no `DESIGN.md`                          |
+| `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
 | `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |
 | `src/renderer/paineis.*`   | painéis em grade: quantos cabem, onde cada um fica e quem sai da tela                        |
 | `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                   |

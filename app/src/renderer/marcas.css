@@ -1,5 +1,5 @@
 /* As marcas das IAs (marcas.ts). O espaço em volta é o da peça onde ela está. */
-/* o selo neutro na cor do texto: ao lado da marca do Codex, que é sempre branca, o cinza dos ícones pareceria desligado */
+/* os ícones têm as cores deles; a daqui só pinta o selo neutro, se um voltar (DESIGN.md): no cinza dos ícones ele pareceria desligado */
 .icone.marca {
   color: var(--texto);
 }

@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
@@ -21,15 +20,31 @@ const t = runInThisContext(
   svg: (nome: string, lado: number) => string;
 };
 
-test('o desenho da OpenAI é o oficial: forma intacta, só branco ou preto', () => {
-  const { traco } = t.MARCAS.codex;
-  const forma = / d="([^"]+)"/.exec(traco)![1];
-  // do OAI_OpenAI-Blossom_White.svg de openai.com/brand (DESIGN.md)
-  assert.equal(
-    createHash('sha256').update(forma).digest('hex'),
-    '68f124fd05f3b1a4783d1a941d7f0ece8da163532cb23d24799fcc4ee53d7f60',
-  );
-  assert.match(traco, /fill="CanvasText" stroke="none"/);
+test('cada marca tem nome e desenho', () => {
+  for (const ia of ['claude', 'codex', 'antigravity'] as const) {
+    assert.ok(t.MARCAS[ia].nome, ia);
+    assert.match(t.icone(ia, 14).innerHTML, /<path [^>]*d="/, ia);
+  }
+});
+
+test('nenhuma marca traz script nem endereço externo', () => {
+  for (const { nome, traco } of Object.values(t.MARCAS)) {
+    assert.doesNotMatch(traco, /<script|<image|<foreignObject|\son\w+=|href=|https?:|data:/i, nome);
+    assert.doesNotMatch(traco, /url\((?!#)/, nome);
+  }
+});
+
+// id repetido faz um ícone usar o degradê de outro, e ficar sem cor se aquele estiver escondido
+test('dois ícones iguais na página não dividem id, e cada um aponta para os seus', () => {
+  for (const ia of ['claude', 'codex', 'antigravity']) {
+    const [um, outro] = [1, 2].map(() => {
+      const html = t.icone(ia, 14).innerHTML;
+      const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+      for (const [, alvo] of html.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(alvo), `${ia}: ${alvo}`);
+      return ids;
+    });
+    assert.equal(new Set([...um, ...outro]).size, um.length + outro.length, ia);
+  }
 });
 
 test('o painel do avulso acha a IA pelo título', () => {
