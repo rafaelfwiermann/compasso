@@ -67,6 +67,7 @@ type RegAgente struct {
 	MotivoFim, FecharEm     string
 	Inbox                   string
 	CriadoEm, VivoEm, FimEm string
+	FilaEm                  string // quando entrou na fila; só vale com o Estado: use NaFila
 }
 
 // Codigo é o O<n> / A<n> do agente.
@@ -230,7 +231,7 @@ func regMudou(res sql.Result, err error) error {
 
 func abrirRegistro(caminho string) (*Registro, error) {
 	_, projeto, _ := strings.Cut(regEsquema, "-- @projeto")
-	db, err := regAbrir(caminho, []string{projeto, regEsquema2})
+	db, err := regAbrir(caminho, []string{projeto, regEsquema2, regEsquema3})
 	if err != nil {
 		return nil, err
 	}
