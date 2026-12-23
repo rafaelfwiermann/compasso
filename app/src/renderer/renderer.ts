@@ -82,7 +82,12 @@ alternarLateral.onclick = () => {
 const projeto = novo('button', 'projeto');
 projeto.type = 'button';
 projeto.setAttribute('aria-current', 'page');
-projeto.onclick = irAoInicio;
+projeto.onclick = () => {
+  const destino = destinoDaAba(ultimo?.missoes ?? [], ultimo?.avulsos ?? [], paineis.aVista(), id => abas.has(id));
+  if (destino === null) return irAoInicio();
+  config.ocultar();
+  ver(destino);
+};
 botaoMapa.onclick = () => {
   const abrir = config.avista() || salvo.frente !== 'mapa';
   config.ocultar();
@@ -395,7 +400,8 @@ ponte.aoEstado(e => {
   ultimo = e;
   vista.estado(e);
   projeto.textContent = e.projeto;
-  projeto.title = e.caminho;
+  projeto.title = `Voltar à missão\n${e.caminho}`;
+  projeto.setAttribute('aria-label', `${e.projeto}: voltar à missão`);
   document.getElementById('versao')!.textContent = e.versao ? `v${e.versao}` : '';
   if (!projeto.isConnected) document.getElementById('projetos')!.prepend(projeto);
   avisos.estado(e.missoes);

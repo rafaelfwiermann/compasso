@@ -146,8 +146,9 @@ Com o servidor ou o lado principal antigos, a missão abre em terminais, e a con
 
 ## Início, Mapa e terminais avulsos
 
-- **Início** ("Nova missão" ou a aba do projeto): a caixa do pedido cria a missão, e o orquestrador começa por ele. Abaixo,
-  as missões do projeto. Abre sozinho quando não há missão nem terminal.
+- **Início** ("Nova missão"): a caixa do pedido cria a missão, e o orquestrador começa por ele. Abaixo,
+  as missões do projeto. Abre sozinho quando não há missão nem terminal. A aba do projeto, na barra, volta para a
+  missão que estava à vista, com os terminais ou a conversa; só abre o Início se não há missão aberta nem terminal.
 - **Terminais avulsos** (o **+** da barra, a seta ao lado de "Nova missão", ou "Eu abro os terminais" no Início): Claude, Codex, Antigravity
   (só as instaladas) ou PowerShell, sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
   estiver vivo. Sobrevivem à recarga da tela, não a fechar o app.
