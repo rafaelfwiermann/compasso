@@ -24,6 +24,9 @@ versão que mude o jeito de montar ou testar passa numa atualização só. O con
 os nomes, os parâmetros e as pastas dele não mudam, porque quem chama é sempre uma versão mais velha.
 `atualizar.ps1 -Voltar` repõe a anterior depois, código inclusive. O registro fica em `.compasso\atualizar.log`, e as 3 últimas
 cópias em `.compasso\copia-*` (as feitas pelo script antigo não são apagadas).
+Se o PC desligar no meio, rode de novo: com a versão nova já aberta e inteira no lugar, ele conclui; senão, desfaz. Quando a
+versão nova mudou o formato do banco, voltar traz também o banco de antes: ele pergunta primeiro, dizendo quantas missões e
+tasks deixam de aparecer, e guarda o banco de agora em `.compasso\banco-guardado-*`. Sem a sua resposta, não desfaz.
 
 ## Instalador
 

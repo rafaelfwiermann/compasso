@@ -8,8 +8,13 @@
 #
 # A versao nova e montada e conferida em .compasso\atualizando, sem tocar na atual. So no fim entra no lugar, por
 # renomeacao (rapida, e desfazer nao pede espaco em disco): o que sai vai para a copia, de onde o -Voltar traz de volta.
-# .compasso\atualizando.json existe enquanto ha algo a desfazer. Se este processo morrer (janela fechada, Ctrl+C), um
-# vigia escondido desfaz e abre a versao anterior; se o PC desligar, a proxima rodada desfaz antes de comecar.
+# .compasso\atualizando.json (a marca) existe enquanto ha algo a concluir ou desfazer, e diz em que momento parou:
+#   trocando   as pecas estao mudando de lugar: desfaz
+#   abrindo    a troca acabou e a versao nova foi aberta: se ela esta inteira no lugar, conclui; senao, desfaz
+#   voltando   (vale mais que os outros dois) as pecas de antes estao voltando: termina de voltar
+# Se este processo morrer (janela fechada, Ctrl+C), um vigia escondido faz isso; se o PC desligar, a proxima rodada faz,
+# antes de comecar. Script antigo le e escreve a marca sem o voltando: os outros nomes nao mudam.
+# Desfazer que tiraria da tela trabalho feito na versao nova so acontece com o sim do dono.
 #
 # Quem monta e confere e o codigo da versao que chega; quem guarda, troca e desfaz e este, o de antes. O contrato entre os
 # dois nao pode mudar, porque quem chama e sempre uma versao mais velha:
@@ -127,7 +132,15 @@ function Move-Peca([string]$De, [string]$Para) {
 
 function Copy-Pasta([string]$De, [string]$Para) {
     # /XJ: nao segue atalho de pasta para fora da copia
-    Invoke-Programa $dados { robocopy $De $Para /E /XJ /MT:8 /R:2 /W:1 /NFL /NDL /NP /NJH /NJS } 7 | Out-Null
+    try { Invoke-Programa $dados { robocopy $De $Para /E /XJ /MT:8 /R:2 /W:1 /NFL /NDL /NP /NJH /NJS } 7 | Out-Null }
+    catch {
+        # o texto do robocopy chega com os acentos quebrados: procura o arquivo preso e diz qual e
+        $preso = Get-ChildItem -LiteralPath $De -Recurse -File -Force | Where-Object {
+            try { [IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite, Delete').Close(); $false } catch { $true }
+        } | Select-Object -First 1
+        if ($preso) { throw "nao consegui copiar o arquivo $($preso.FullName). Feche o programa que esta com ele aberto e rode de novo" }
+        throw
+    }
 }
 
 function Remove-Pasta([string]$Pasta) {
@@ -147,15 +160,16 @@ function Copy-Banco([string]$De, [string]$Para) {
     }
 }
 
-# Roda um SQL no SQLite do Windows e devolve o numero da primeira coluna (0 sem linha). Abrir e fechar tambem junta o
-# -wal no arquivo do banco.
-function Invoke-Sql([string]$Db, [string]$Sql) {
+# Roda os SQL no SQLite do Windows e devolve o numero (ou o texto) da primeira coluna do ultimo (0 ou nada sem linha). Abrir
+# e fechar tambem junta o -wal no arquivo do banco.
+function Invoke-Sql([string]$Db, [string[]]$Sql, [switch]$Texto) {
     if (-not ('Compasso.Sqlite' -as [type])) {
         Add-Type -Namespace Compasso -Name Sqlite -MemberDefinition @'
 [DllImport("winsqlite3.dll", CharSet = CharSet.Unicode)] public static extern int sqlite3_open16(string arquivo, out IntPtr db);
 [DllImport("winsqlite3.dll")] public static extern int sqlite3_prepare_v2(IntPtr db, byte[] sql, int n, out IntPtr st, IntPtr resto);
 [DllImport("winsqlite3.dll")] public static extern int sqlite3_step(IntPtr st);
 [DllImport("winsqlite3.dll")] public static extern int sqlite3_column_int(IntPtr st, int coluna);
+[DllImport("winsqlite3.dll")] public static extern IntPtr sqlite3_column_text16(IntPtr st, int coluna);
 [DllImport("winsqlite3.dll")] public static extern int sqlite3_finalize(IntPtr st);
 [DllImport("winsqlite3.dll")] public static extern int sqlite3_close(IntPtr db);
 '@
@@ -164,9 +178,15 @@ function Invoke-Sql([string]$Db, [string]$Sql) {
     $st = [IntPtr]::Zero
     try {
         $rc = [Compasso.Sqlite]::sqlite3_open16($Db, [ref]$h)
-        if ($rc -eq 0) { $rc = [Compasso.Sqlite]::sqlite3_prepare_v2($h, [Text.Encoding]::ASCII.GetBytes("$Sql`0"), -1, [ref]$st, [IntPtr]::Zero) }
-        if ($rc -eq 0) { $rc = [Compasso.Sqlite]::sqlite3_step($st) }
-        if ($rc -notin 100, 101) { throw "nao consegui ler o banco $Db (SQLite $rc)" }
+        if ($rc -ne 0) { throw "nao consegui ler o banco $Db (SQLite $rc)" }
+        foreach ($um in $Sql) {
+            [void][Compasso.Sqlite]::sqlite3_finalize($st)
+            $st = [IntPtr]::Zero
+            $rc = [Compasso.Sqlite]::sqlite3_prepare_v2($h, [Text.Encoding]::UTF8.GetBytes("$um`0"), -1, [ref]$st, [IntPtr]::Zero)
+            if ($rc -eq 0) { $rc = [Compasso.Sqlite]::sqlite3_step($st) }
+            if ($rc -notin 100, 101) { throw "nao consegui ler o banco $Db (SQLite $rc)" }
+        }
+        if ($Texto) { return $(if ($rc -eq 100) { [Runtime.InteropServices.Marshal]::PtrToStringUni([Compasso.Sqlite]::sqlite3_column_text16($st, 0)) }) }
         if ($rc -eq 100) { return [Compasso.Sqlite]::sqlite3_column_int($st, 0) }
         return 0
     }
@@ -236,13 +256,67 @@ function Open-EEspera([string]$Qual = 'a versao de antes') {
 
 # ---------- voltar ----------
 
-# O banco so volta se mudou de formato depois da copia: o nucleo.exe anterior nao abre o formato novo.
-function Test-BancoMudou([string]$Agora, [string]$Copia) {
-    if (-not (Test-Path -LiteralPath $Agora) -or -not (Test-Path -LiteralPath $Copia)) { return $false }
+# Poe os dois bancos numa pasta descartavel, para ler sem abrir os de verdade.
+function Copy-Par([string]$Agora, [string]$Copia) {
     $preparo = "$obra\bancos-$(Get-Random)"
     Copy-Banco $Agora "$preparo\agora"
     Copy-Banco $Copia "$preparo\copia"
-    (Invoke-Sql "$preparo\agora\compasso.db" 'PRAGMA user_version') -gt (Invoke-Sql "$preparo\copia\compasso.db" 'PRAGMA user_version')
+    "$preparo\agora\compasso.db", "$preparo\copia\compasso.db"
+}
+
+# O banco so volta se mudou de formato depois da copia: o nucleo.exe anterior nao abre o formato novo.
+function Test-BancoMudou([string]$Agora, [string]$Copia) {
+    if (-not (Test-Path -LiteralPath $Agora) -or -not (Test-Path -LiteralPath $Copia)) { return $false }
+    $par = Copy-Par $Agora $Copia
+    (Invoke-Sql $par[0] 'PRAGMA user_version') -gt (Invoke-Sql $par[1] 'PRAGMA user_version')
+}
+
+# Linhas de agora que a copia nao tem, ou tem diferentes. Compara $Colunas, ou todas as que a copia tinha: o formato novo
+# pode ter mais.
+function Get-LinhasNovas($Par, [string]$Tabela, [string]$Colunas) {
+    $havia = Invoke-Sql $Par[1] "SELECT group_concat(name) FROM pragma_table_info('$Tabela')" -Texto
+    if (-not $havia) { return Invoke-Sql $Par[0] "SELECT count(*) FROM $Tabela" }
+    if (-not $Colunas) { $Colunas = $havia }
+    Invoke-Sql $Par[0] "ATTACH '$($Par[1] -replace "'", "''")' AS antes",
+        "SELECT count(*) FROM (SELECT $Colunas FROM main.$Tabela EXCEPT SELECT $Colunas FROM antes.$Tabela)"
+}
+
+function Format-Quando([string]$Copia) {
+    $nome = Split-Path $Copia -Leaf
+    if ($nome -notmatch 'copia-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)') { return $nome }
+    "$($Matches[3])/$($Matches[2])/$($Matches[1]) as $($Matches[4]):$($Matches[5])"
+}
+
+# Voltar um banco que mudou de formato tira da tela o que foi feito depois da copia: pergunta antes, dizendo quanto. Sem
+# trabalho novo so pergunta se foi o dono quem pediu para voltar ($Pedido). O vigia nao tem a quem perguntar: conta como nao.
+function Confirm-VoltaBanco([string]$Copia, [switch]$Pedido) {
+    # de sessao e workspace so o id: abrir o app ja muda o resto da linha
+    $projetoTem = [ordered]@{ missao = ''; task = ''; entrega = ''; frente = ''; etapa = ''; pergunta = ''; sessao = 'id' }
+    $usuarioTem = [ordered]@{ config = ''; workspace = 'id' }
+    $mudou = $false
+    $novas = 0
+    $some = @{ missao = 0; task = 0 }
+    foreach ($b in @($banco, "$Copia\compasso.db", $projetoTem), @("$Usuario\compasso.db", "$Copia\usuario\compasso.db", $usuarioTem)) {
+        if (-not (Test-BancoMudou $b[0] $b[1])) { continue }
+        $mudou = $true
+        try {
+            $par = Copy-Par $b[0] $b[1]
+            foreach ($t in $b[2].Keys) {
+                $novas += Get-LinhasNovas $par $t $b[2][$t]
+                if ($some.ContainsKey($t)) { $some[$t] = Get-LinhasNovas $par $t 'id' }
+            }
+        }
+        catch { Write-Log "nao contei o trabalho novo: $($_.Exception.Message)"; $some = $null; break }   # na duvida, ha
+    }
+    if (-not $mudou -or ($some -and -not $novas -and -not $Pedido)) { return $true }
+    $quanto = if ($some) { "Missoes criadas depois disso, que deixam de aparecer: $($some.missao). Tasks: $($some.task)." } else { 'As missoes e tasks criadas depois disso deixam de aparecer (nao consegui contar quantas).' }
+    Write-Tela "`nO banco mudou de formato, e a versao de antes nao abre o banco novo. Para voltar, o banco tambem volta a ser o de $(Format-Quando $Copia)." Yellow
+    Write-Tela "$quanto Saem da tela tambem as mudancas, entregas, mensagens e conversas desde entao." Yellow
+    Write-Tela "Nada e apagado: o banco de agora fica guardado em $dados\banco-guardado-<data>, e os arquivos em .compasso\dev\missoes nao sao tocados."
+    Write-Tela 'Outros projetos abertos pela versao nova tambem nao abrem na anterior, e este script nao mexe neles.'
+    if ($Vigiar) { return $false }
+    $resposta = try { Read-Host 'Voltar assim mesmo? Digite s para confirmar' } catch {}   # sem console: conta como nao
+    "$resposta".Trim() -match '^(s|sim)$'
 }
 
 function Restore-Banco([string]$Agora, [string]$Copia) {
@@ -266,9 +340,9 @@ function Restore-Banco([string]$Agora, [string]$Copia) {
 }
 
 # Um merge ou reset que para no meio (arquivo preso por outro programa, PC desligado) deixa arquivos ja trocados com o HEAD
-# no lugar, e dai em diante o git os recusa como mudanca do dono. Repoe os que estao iguais aos do outro commit da troca;
-# o que nao bate com ele e do dono, e fica. Pode ser repetida.
-function Repair-Codigo($V) {
+# no lugar, e dai em diante o git os recusa como mudanca do dono. Devolve os que estao iguais aos do outro commit da troca;
+# o que nao bate com ele e do dono.
+function Get-MeioTrocados($V) {
     $trava = "$Projeto\.git\index.lock"   # sobra de um git morto; um vivo a solta logo
     for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $trava); $i++) { Start-Sleep -Milliseconds 500 }
     Remove-Item -LiteralPath $trava -Force -ErrorAction SilentlyContinue
@@ -279,14 +353,19 @@ function Repair-Codigo($V) {
     $diferentes = @(Invoke-Programa $Projeto { git -c core.quotepath=off diff-files --name-only })
     $mudados = @(Invoke-Programa $Projeto { git -c core.quotepath=off diff --name-only --no-renames --diff-filter=d $aqui $outro })
     $apagados = @(Invoke-Programa $Projeto { git -c core.quotepath=off diff --name-only --no-renames --diff-filter=D $aqui $outro })
-    $trocados = @($mudados | Where-Object { $_ -notin $diferentes }) + @($apagados | Where-Object { -not (Test-Path -LiteralPath "$Projeto\$_") })
-    if ($trocados) {
-        [IO.File]::WriteAllLines("$dados\repor.txt", [string[]]$trocados)
-        Invoke-Programa $Projeto { git --literal-pathspecs restore "--source=$aqui" --staged --worktree "--pathspec-from-file=$dados\repor.txt" } | Out-Null
-        Remove-Item -LiteralPath "$dados\repor.txt" -Force
-    }
     Invoke-Programa $Projeto { git read-tree $aqui } | Out-Null
     Invoke-Programa $Projeto { git update-index -q --refresh } 1 | Out-Null
+    $mudados | Where-Object { $_ -notin $diferentes }
+    $apagados | Where-Object { -not (Test-Path -LiteralPath "$Projeto\$_") }
+}
+
+# Repoe os que pararam no meio; a mudanca do dono fica. Pode ser repetida.
+function Repair-Codigo($V) {
+    $trocados = @(Get-MeioTrocados $V)
+    if (-not $trocados) { return }
+    [IO.File]::WriteAllLines("$dados\repor.txt", [string[]]$trocados)
+    Invoke-Programa $Projeto { git --literal-pathspecs restore --source=HEAD --staged --worktree "--pathspec-from-file=$dados\repor.txt" } | Out-Null
+    Remove-Item -LiteralPath "$dados\repor.txt" -Force
 }
 
 # Repoe codigo, exe, dist, node_modules e banco. Pode ser repetida: interrompida no meio, a proxima completa.
@@ -318,12 +397,37 @@ function Restore-Versao([string]$De) {
     Restore-Banco "$Usuario\compasso.db" "$De\usuario\compasso.db"
 }
 
-# Desfaz o que a marca diz que ficou pela metade. Com erro a marca fica, e rodar de novo tenta outra vez.
-function Undo-Pendente {
+function Read-Marca { Get-Content -LiteralPath $marca -Raw -Encoding UTF8 | ConvertFrom-Json }
+
+# A troca acabou, e nada comecou a voltar? O script antigo nao marcava a volta, entao confere os rastros dela: o codigo volta
+# primeiro, e cada peca nova que sai do lugar vai para o lixo da obra.
+function Test-NovaInteira($M) {
+    if (-not $M.abrindo -or $M.voltando -or (Test-Path -LiteralPath "$obra\lixo")) { return $false }
+    foreach ($f in "$($M.copia)\versao.json", $exe, "$app\dist\main\index.js", $electron) {
+        if (-not (Test-Path -LiteralPath $f)) { return $false }
+    }
+    $v = Get-Content -LiteralPath "$($M.copia)\versao.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (Invoke-Programa $Projeto { git log --oneline "HEAD..$($v.commitNovo)" }) { return $false }
+    -not (Get-MeioTrocados $v)
+}
+
+# Desfaz o que a marca diz que ficou pela metade. Com erro a marca fica, e rodar de novo tenta outra vez. $JaPerguntou: o dono
+# ja disse que o banco pode voltar, ou ja se viu que nao ha trabalho novo.
+function Undo-Pendente([switch]$JaPerguntou) {
     if (-not (Test-Path -LiteralPath $marca)) { return }
-    $m = Get-Content -LiteralPath $marca -Raw -Encoding UTF8 | ConvertFrom-Json
+    $m = Read-Marca
     if (Test-Path -LiteralPath $m.copia) {
-        if ($m.trocando) { Restore-Versao $m.copia }
+        if ($m.trocando) {
+            if ($m.abrindo) { Close-Compasso }
+            if (-not $JaPerguntou -and -not (Confirm-VoltaBanco $m.copia)) {
+                $fazer = if (Test-NovaInteira $m) { 'Rode o atualizar.cmd de novo: ele conclui a atualizacao, e o trabalho continua na tela.' }
+                else { 'O compasso pode nao abrir assim. Rode o atualizar.cmd de novo e responda s para voltar, ou peca ajuda ao orquestrador antes.' }
+                Stop-Troca "Nao desfiz a atualizacao, porque o trabalho feito na versao nova sairia da tela. Ele esta inteiro no banco de agora.`n${fazer}`nRegistro: $log"
+            }
+            # disco cheio nao impede de voltar: sem isto na marca, valem os rastros que Test-NovaInteira confere
+            try { Save-Marca ($m | Add-Member -NotePropertyMembers @{ voltando = $true } -Force -PassThru) } catch { Write-Log "marca: $($_.Exception.Message)" }
+            Restore-Versao $m.copia
+        }
         if ($m.acao -eq 'voltar') {
             Remove-Item -LiteralPath $instalada -Force -ErrorAction SilentlyContinue
             if (Test-Path -LiteralPath "$($m.copia)\versao.json") { Set-Content -LiteralPath "$($m.copia)\voltou.txt" (Get-Date) }
@@ -572,14 +676,15 @@ if ($Vigiar) {
     if (-not (Test-Path -LiteralPath $marca)) { exit 0 }
     Write-Log 'VIGIA: o script parou no meio.'
     try {
-        $m = Get-Content -LiteralPath $marca -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($m.abrindo) {
+        $m = Read-Marca
+        if ($m.abrindo -and -not $m.voltando) {
             # a janela preta foi fechada com a versao nova ja abrindo: se ela abriu, esta feito
             $abriu = try { Invoke-Etapa 'abriu'; $true } catch { Write-Log "VIGIA: $($_.Exception.Message)"; $false }
             if ($abriu) { Complete-Atualizacao $m.copia; Write-Log 'VIGIA: a versao nova abriu; atualizacao concluida.'; exit 0 }
-            Close-Compasso
         }
-        Undo-Pendente
+        # quase nunca ha trabalho novo aqui, mas pode haver: a janela preta parada (texto selecionado nela segura o script) com o
+        # app ja em uso. Por isso confere, e com trabalho novo nao desfaz: a proxima rodada conclui.
+        Undo-Pendente -JaPerguntou:([bool]$m.voltando)
     }
     catch { Write-Log "VIGIA: nao consegui voltar: $($_.Exception.Message)"; exit 1 }
     Open-EEspera
@@ -608,10 +713,19 @@ if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 5
 Write-Log "==== atualizar $(if ($Voltar) { '-Voltar ' })em $Projeto"
 
 if (Test-Path -LiteralPath $marca) {
-    Write-Tela 'A vez anterior parou no meio. Voltando ao que era antes...' Yellow
-    try { Undo-Pendente }
-    catch { Stop-Troca "Nao consegui voltar: $($_.Exception.Message)`nNada foi perdido. Resolva o erro e rode de novo. Registro: $log" }
-    if ($Voltar) { Open-EEspera; exit 0 }   # ja voltou: ir a copia guardada seria voltar duas vezes
+    try {
+        $m = Read-Marca
+        if (Test-NovaInteira $m) {
+            Write-Tela 'A atualizacao anterior foi interrompida no fim, com a versao nova ja no lugar. Concluindo; nada do que voce fez nela muda.' Yellow
+            Complete-Atualizacao $m.copia
+        }
+        else {
+            Write-Tela 'A vez anterior parou no meio. Voltando ao que era antes...' Yellow
+            Undo-Pendente
+            if ($Voltar) { Open-EEspera; exit 0 }   # ja voltou: ir a copia guardada seria voltar duas vezes
+        }
+    }
+    catch { Stop-Troca "Nao consegui terminar a vez anterior: $($_.Exception.Message)`nNada foi perdido. Resolva o erro e rode de novo. Registro: $log" }
 }
 
 # ---------- -Voltar ----------
@@ -625,8 +739,7 @@ if ($Voltar) {
         Open-EEspera
         exit 0
     }
-    $quando = $ultima.Name
-    if ($quando -match '^copia-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)') { $quando = "$($Matches[3])/$($Matches[2])/$($Matches[1]) as $($Matches[4]):$($Matches[5])" }
+    $quando = Format-Quando $copia
     try {
         if (Test-Path -LiteralPath "$copia\versao.json") {
             $ramo = Invoke-Programa $Projeto { git rev-parse --abbrev-ref HEAD }
@@ -635,29 +748,17 @@ if ($Voltar) {
             $soAqui = @(Invoke-Programa $Projeto { git log --oneline origin/main..HEAD })
             if ($soAqui) { throw "o main tem trabalho que nao esta no GitHub:`n$($soAqui -join "`n")" }
         }
-        $mudou = @(@($banco, "$copia\compasso.db"), @("$Usuario\compasso.db", "$copia\usuario\compasso.db") | Where-Object { Test-BancoMudou $_[0] $_[1] })
-        if ($mudou) {
-            Write-Host ''
-            Write-Host 'O banco mudou de formato depois da copia, e a versao anterior nao abre o banco novo.' -ForegroundColor Yellow
-            Write-Host "Para voltar, o banco tambem volta a ser o de $quando." -ForegroundColor Yellow
-            Write-Host 'VOCE PERDE no compasso o que foi gravado depois disso: missoes, tasks, entregas, mensagens e conversas registradas.' -ForegroundColor Yellow
-            Write-Host 'Os arquivos em .compasso\dev\missoes nao sao tocados, e o banco de agora fica guardado em .compasso\banco-guardado-<data>.'
-            Write-Host 'Outros projetos abertos pela versao nova tambem nao abrem na anterior, e este script nao mexe neles.'
-            $resposta = ''
-            try { $resposta = Read-Host 'Voltar o banco tambem? Digite s para confirmar' } catch {}
-            if ("$resposta".Trim() -notmatch '^(s|sim)$') {
-                Remove-Pasta $obra
-                Write-Tela 'Nada mudou: ficou a versao nova, com o banco de agora.'
-                exit 0
-            }
+        if (-not (Confirm-VoltaBanco $copia -Pedido)) {
+            Remove-Pasta $obra
+            Stop-Troca 'Nao voltei: ficou a versao nova, com o banco de agora. Nada mudou. Para voltar, rode de novo numa janela e responda s.'
         }
     }
     catch { Stop-Troca "Nao da para voltar: $($_.Exception.Message)`nNada mudou." }
     Write-Tela "Voltando para a versao de $quando..."
     try {
-        Save-Marca @{ acao = 'voltar'; copia = $copia; trocando = $true }
+        Save-Marca @{ acao = 'voltar'; copia = $copia; trocando = $true; voltando = $true }
         Start-Vigia
-        Undo-Pendente
+        Undo-Pendente -JaPerguntou
     }
     catch { Stop-Troca "Nao terminei de voltar: $($_.Exception.Message)`nNada foi perdido. Resolva o erro e rode de novo. Registro: $log" }
     Write-Tela "Versao anterior reposta ($quando)." Green
@@ -765,7 +866,6 @@ catch {
     Write-Tela "`nNao atualizei: $erro" Red
     if ($marcaDados.trocando) { Write-Tela 'Voltando ao que era antes...' Yellow }
     try {
-        if ($marcaDados.abrindo) { Close-Compasso }
         Undo-Pendente
     }
     catch { Stop-Troca "Nao consegui voltar tudo: $($_.Exception.Message)`nNada foi perdido. Feche o compasso e rode de novo, que eu termino de voltar. Registro: $log" }
