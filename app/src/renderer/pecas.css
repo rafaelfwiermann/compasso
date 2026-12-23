@@ -1,13 +1,5 @@
-/* Peças das telas (pecas.ts). Cores só pelas variáveis de tema.css; divisões sempre neutras. A letra mono fica nos
-   terminais, na amostra deles e nas teclas (kbd). Cantos: --raio na etiqueta, --p-raio no que se clica, --p-raio-cartao
-   no cartão e no que flutua, --p-raio-janela na janela. */
-:root {
-  --fonte-tela: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --fonte-titulo: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
-  --p-raio: 6px;
-  --p-raio-cartao: 10px;
-  --p-raio-janela: 12px;
-}
+/* Peças das telas (pecas.ts). Cores e medidas pelas variáveis de tema.css; divisões sempre neutras. A letra mono fica
+   nos terminais, na amostra deles e nas teclas (kbd). */
 
 /* .p-tela: a raiz de uma tela nova */
 :where(.p-tela, .p-cartao, .p-linha, .p-campo, .p-cabecalho, .p-escolha, .p-janela, .p-menu) {

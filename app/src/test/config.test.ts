@@ -39,7 +39,7 @@ test('guardado vazio, estragado ou fora da faixa volta ao padrão', () => {
 
 const variaveis = (nome: string) => {
   const bloco = new RegExp(`\\[data-cores='${nome}'\\] \\{([^}]*)\\}`).exec(ler('tema.css'))![1];
-  return Object.fromEntries([...bloco.matchAll(/--([a-z-]+): (#[0-9a-f]{6});/g)].map(m => [m[1], m[2]]));
+  return Object.fromEntries([...bloco.matchAll(/--([\w-]+): (#[0-9a-f]{6});/g)].map(m => [m[1], m[2]]));
 };
 
 test('os três tons de texto têm contraste de 4,5:1 ou mais sobre os três fundos, em toda paleta', () => {
@@ -59,11 +59,11 @@ test('os três tons de texto têm contraste de 4,5:1 ou mais sobre os três fund
 });
 
 test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => {
-  const folhas = ['tema', 'lateral', 'paineis', 'avisos', 'pecas', 'config', 'abrir', 'inicio', 'mapa'];
-  const usadas = folhas.flatMap(f => [...ler(`${f}.css`).matchAll(/var\(--([a-z-]+)\)/g)]);
-  // não mudam com a paleta, ou saem das cores dela
-  const fixas = ['fonte-mono', 'fonte-tela', 'fonte-titulo', 'raio', 'p-raio', 'p-raio-cartao', 'p-raio-janela'].concat(
-    ['lateral', 'cabeca', 'barra', 'sombra', 'sobre', 'apertado', 'escolhido-sobre', 'escolhido-apertado'],
+  const folhas = ['tema', 'lateral', 'paineis', 'avisos', 'pecas', 'config', 'abrir', 'inicio', 'mapa', 'conversa'];
+  const usadas = folhas.flatMap(f => [...ler(`${f}.css`).matchAll(/var\(--([\w-]+)/g)]);
+  // não mudam com a paleta, ou saem das cores dela: as dos blocos ":root {" de tema.css
+  const fixas = [...ler('tema.css').matchAll(/^:root \{([^}]*)\}/gm)].flatMap(r =>
+    [...r[1].matchAll(/--([\w-]+):/g)].map(m => m[1]),
   );
   const preto = variaveis('preto');
   for (const [, nome] of usadas) if (!fixas.includes(nome)) assert.ok(preto[nome], `--${nome} sem valor`);

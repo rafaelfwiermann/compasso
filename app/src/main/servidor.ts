@@ -297,13 +297,19 @@ export class Servidor {
   }
 
   private sobreAjudante(rota: string, id: string): Promise<void> {
-    return this.ouErro(async () => {
-      const ws = this.meu?.ws;
-      const agente = Number(id.slice(id.lastIndexOf('-') + 1));
-      if (!ws || idPainel(ws, agente) !== id) throw new Error(`agente desconhecido: ${id}`);
-      await this.pedir(rota, { ws, agente });
-    });
+    return this.ouErro(async () => void (await this.pedir(rota, this.alvo(id))));
   }
+
+  /** Como o servidor conhece o agente do painel. */
+  alvo(id: string): { ws: string; agente: number } {
+    const ws = this.ws();
+    const agente = Number(id.slice(id.lastIndexOf('-') + 1));
+    if (!ws || idPainel(ws, agente) !== id) throw new Error(`agente desconhecido: ${id}`);
+    return { ws, agente };
+  }
+
+  /** O projeto no servidor; '' antes da primeira resposta dele. */
+  readonly ws = () => this.meu?.ws ?? '';
 
   lerConfig(): Promise<void> {
     return this.pedirConfig();
@@ -552,8 +558,8 @@ export class Servidor {
     }
   }
 
-  /** Sem corpo é GET; com corpo, POST em JSON. */
-  private pedir<T>(rota: string, corpo?: object, prazoMs = 120000): Promise<T> {
+  /** Sem corpo é GET; com corpo, POST em JSON. A recusa do servidor vem num erro com status. */
+  pedir<T>(rota: string, corpo?: object, prazoMs = 120000, sinal?: AbortSignal): Promise<T> {
     return new Promise((ok, erro) => {
       const req = http.request(
         {
@@ -563,7 +569,7 @@ export class Servidor {
           method: corpo ? 'POST' : 'GET',
           headers: corpo ? { 'Content-Type': 'application/json' } : {},
           agent: false,
-          signal: AbortSignal.timeout(prazoMs),
+          signal: AbortSignal.any([AbortSignal.timeout(prazoMs), ...(sinal ? [sinal] : [])]),
         },
         res => {
           let txt = '';

@@ -31,6 +31,18 @@ const ponte: Ponte = {
   aoConfig: f => {
     ouvir('config', f);
   },
+  verConversa: id => enviar('conversa-ver', id),
+  conversaAntes: (id, posicao) => enviar('conversa-antes', id, posicao),
+  fecharConversa: () => enviar('conversa-fechar'),
+  enviarConversa: (n, id, partes) => enviar('conversa-enviar', n, id, partes),
+  interromper: id => enviar('conversa-interromper', id),
+  renomearMissao: (missao, nome) => enviar('missao-renomear', missao, nome),
+  aoConversa: f => {
+    ouvir('conversa', f);
+  },
+  aoEnvio: f => {
+    ouvir('conversa-envio', f);
+  },
   // corpo em bloco: o retorno do Map.set nao pode voltar pelo contextBridge (nao e clonavel)
   aoAbrirAba: f => {
     ouvir('aba-abrir', f);

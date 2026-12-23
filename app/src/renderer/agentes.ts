@@ -168,22 +168,32 @@ function montarLateral(missoes: MissaoTela[], vista: string, vivo: (id: string) 
   };
 }
 
-/** Quem o botão da barra mostra: o próximo da fila depois do agente ativo, em qualquer missão. */
+/** O agente como quem chama: a pergunta aberta da missão é do orquestrador, e é no terminal dele que se responde. */
+function comPergunta(m: MissaoTela, a: AgenteTela): AgenteTela {
+  const p = orquestradorAtual(a) && !a.precisa ? perguntasAbertas(m) : null;
+  // shortcut: o servidor não diz quando a pergunta foi feita, e sem hora ela conta como a que espera há mais tempo;
+  // trocar quando PerguntaTela trouxer a hora
+  return p ? { ...a, precisa: true, pergunta: p.texto, desde: '' } : a;
+}
+
+/**
+ * Quem o botão da barra mostra: o próximo da fila depois do agente ativo, em qualquer missão, do que espera há mais tempo
+ * para o mais novo. primeiro: o começo da fila, para quem a agulha aponta.
+ */
 function proximoQuePrecisa(missoes: MissaoTela[], ativo: string) {
   let total = 0;
   const fila = missoes.flatMap(m => {
-    const daqui = m.agentes.filter(a => a.precisa).map(a => ({ a, missao: m }));
-    const p = perguntasAbertas(m);
-    total += daqui.length + (p?.n ?? 0); // cada pergunta conta
+    total += m.agentes.filter(a => a.precisa).length + (perguntasAbertas(m)?.n ?? 0); // cada pergunta conta
     // o orquestrador entra uma vez só na fila: o id repetido prenderia a volta nele
-    if (p?.orq && !p.orq.precisa) daqui.unshift({ a: { ...p.orq, precisa: true, pergunta: p.texto }, missao: m });
-    return daqui;
+    return m.agentes.map(a => ({ a: comPergunta(m, a), missao: m })).filter(x => x.a.precisa);
   });
   if (!fila.length) return null;
-  return { ...fila[(fila.findIndex(x => x.a.id === ativo) + 1) % fila.length], total };
+  const hora = (a: AgenteTela) => Date.parse(a.desde) || 0;
+  fila.sort((x, y) => hora(x.a) - hora(y.a));
+  return { ...fila[(fila.findIndex(x => x.a.id === ativo) + 1) % fila.length], total, primeiro: fila[0].a };
 }
 
-// Traços do Lucide (THIRD_PARTY_LICENSES), menos orquestrador e ajudante, que são nossos: as pontas da agulha do ícone.
+// Traços do Lucide (THIRD_PARTY_LICENSES), menos orquestrador, que é nosso: a agulha do ícone, só de quem comanda.
 // Os de situação têm formas diferentes entre si, não só cores.
 const TRACOS = {
   painel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
@@ -196,7 +206,6 @@ const TRACOS = {
     '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   seta: '<path d="m9 18 6-6-6-6"/>',
   orquestrador: '<path d="M12 2 17 12H7z" fill="currentColor"/><path d="M12 22 7 12h10z"/>',
-  ajudante: '<path d="M12 2 17 12H7z"/><path d="M12 22 7 12h10z" fill="currentColor"/>',
   abrindo: '<circle cx="12" cy="12" r="8" stroke-dasharray="4 4.4"/>',
   trabalhando: '<circle cx="12" cy="12" r="5" fill="currentColor"/>',
   precisa: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',

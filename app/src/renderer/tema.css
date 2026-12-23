@@ -27,7 +27,6 @@
   --aviso-borda: #544016;
   --aviso-texto: #ffd99a; /* a pergunta */
   --marca-fundo: #1a1a1a;
-  --marca-anel: #525252;
   --marca-agulha: #f2f2f2;
 }
 
@@ -55,7 +54,6 @@
   --aviso-borda: #6b5600;
   --aviso-texto: #ffe680;
   --marca-fundo: #1a1a1e;
-  --marca-anel: #585862;
   --marca-agulha: #ffffff;
 }
 
@@ -83,13 +81,46 @@
   --aviso-borda: #5c3f14;
   --aviso-texto: #ffd595;
   --marca-fundo: #201813;
-  --marca-anel: #5c4d42;
   --marca-agulha: #fbf3ea;
 }
 
+/* A escala: as medidas do design. Valor solto novo em outro lugar é reprovado por test/design.test.ts. */
 :root {
+  --fonte-tela: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --fonte-titulo: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --fonte-mono: 'Cascadia Mono', Consolas, monospace;
+  --letra-12: 12px;
+  --letra-13: 13px;
+  --letra-14: 14px;
+  --letra-16: 16px;
+  --letra-20: 20px;
+  --letra-24: 24px;
+  --peso-normal: 400;
+  --peso-medio: 500;
+  --peso-forte: 600;
+  --esp-2: 2px;
+  --esp-4: 4px;
+  --esp-6: 6px;
+  --esp-8: 8px;
+  --esp-10: 10px;
+  --esp-12: 12px;
+  --esp-16: 16px;
+  --esp-20: 20px;
+  --esp-24: 24px;
+  /* cantos: --raio na etiqueta, --p-raio no que se clica, --p-raio-cartao no cartão e no que flutua,
+     --p-raio-janela na janela */
   --raio: 4px;
+  --p-raio: 6px;
+  --p-raio-cartao: 10px;
+  --p-raio-janela: 12px;
+  --tempo: 120ms ease-out;
+  --tempo-giro: 240ms cubic-bezier(0.2, 0.8, 0.2, 1); /* só a agulha da marca */
+  --camada-painel: 5; /* a moldura, acima do terminal */
+  --camada-pagina: 6; /* a tela que cobre os painéis (Configurações) */
+  --camada-aviso: 10; /* a mensagem de recusa, acima de tudo */
+}
+
+:root {
   --lateral: 192px;
   --cabeca: 26px;
   --barra: 40px; /* ALTURA_TITULO (main/index.ts) mais a linha de baixo */
@@ -99,6 +130,10 @@
   /* o mesmo, no que está escolhido e já tem fundo */
   --escolhido-sobre: color-mix(in srgb, var(--texto) 6%, var(--superficie-alta));
   --escolhido-apertado: color-mix(in srgb, var(--texto) 12%, var(--superficie-alta));
+  /* sobre --aviso: a etiqueta e o mouse no cabeçalho de quem chama */
+  --aviso-sobre: color-mix(in srgb, var(--fundo) 14%, transparent);
+  --aviso-apertado: color-mix(in srgb, var(--fundo) 28%, transparent);
+  --orquestrador-fundo: color-mix(in srgb, var(--destaque) 24%, transparent); /* a etiqueta de quem comanda */
   --sombra: 0 8px 24px rgb(0 0 0 / 60%);
 }
 
@@ -157,6 +192,10 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --tempo-giro: 0s;
+  }
+
   :is(button, summary, label, input, select, textarea) {
     transition: none;
   }
@@ -273,10 +312,25 @@ button:disabled {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-right: 8px;
-  font-size: 13px;
+  gap: var(--esp-8);
+  margin: 0 var(--esp-8) 0 calc(-1 * var(--esp-4));
+  font-size: var(--letra-14);
   font-weight: 600;
+}
+
+/* o giro vem de bussola.ts */
+#marca g {
+  transform: rotate(45deg);
+  transform-origin: center;
+  transition: transform var(--tempo-giro);
+}
+
+#marca.chamando .marca-ponta {
+  fill: var(--aviso);
+}
+
+#marca.chamando .marca-anel {
+  stroke: var(--aviso);
 }
 
 .marca-fundo {
@@ -285,7 +339,7 @@ button:disabled {
 
 .marca-anel {
   fill: none;
-  stroke: var(--marca-anel);
+  stroke: var(--borda-forte);
 }
 
 .marca-ponta {
@@ -294,6 +348,17 @@ button:disabled {
 
 .marca-agulha {
   fill: var(--marca-agulha);
+}
+
+/* a mesma agulha, pequena: só ao lado do código de quem comanda */
+.agulha :first-child {
+  fill: var(--destaque);
+  stroke: var(--destaque);
+}
+
+.agulha :last-child {
+  fill: var(--marca-agulha);
+  stroke: var(--marca-agulha);
 }
 
 /* a margem é o que sobra para arrastar a janela com a barra cheia */
@@ -389,18 +454,24 @@ button:disabled {
   margin: 0 4px;
   padding: 0 10px 0 0;
   overflow: hidden;
-  border: 1px solid var(--aviso-borda);
+  border: 1px solid var(--borda-media);
   border-radius: var(--p-raio);
-  background: var(--aviso-fundo);
-  color: var(--aviso-texto);
+  color: var(--texto-suave);
   white-space: nowrap;
 }
 
-#chamada:hover {
+/* o terminal de quem chama está fora da vista: o lugar forte é aqui (bussola.ts) */
+#chamada.forte {
+  border-color: var(--aviso-borda);
+  background: var(--aviso-fundo);
+  color: var(--aviso-texto);
+}
+
+#chamada.forte:hover {
   background: var(--aviso-fundo-alto);
 }
 
-#chamada:active {
+#chamada.forte:active {
   background: var(--aviso-borda);
 }
 
@@ -410,10 +481,23 @@ button:disabled {
   align-items: center;
   gap: 6px;
   align-self: stretch;
-  padding: 0 9px 0 8px;
+  padding-left: var(--esp-8);
+  color: var(--texto);
+  font-weight: 600;
+}
+
+#chamada b .icone {
+  color: var(--aviso);
+}
+
+#chamada.forte b {
+  padding-right: var(--esp-8);
   background: var(--aviso);
   color: var(--fundo);
-  font-weight: 600;
+}
+
+#chamada.forte b .icone {
+  color: inherit;
 }
 
 #chamada > span {

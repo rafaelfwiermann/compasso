@@ -12,7 +12,7 @@ import (
 )
 
 // hooksDe devolve a URL de cada hook http do settings.json apontada para o httptest, e confere o que os torna inofensivos:
-// http (falha não bloqueia nem decide) com timeout de 1 s (o máximo que um servidor travado segura a sessão).
+// http (falha não bloqueia nem decide) com timeout de 5 s (o máximo que um servidor travado segura a sessão).
 func hooksDe(b *bancada, settings string) map[string]string {
 	b.t.Helper()
 	var st struct {
@@ -37,7 +37,7 @@ func hooksDe(b *bancada, settings string) map[string]string {
 					}
 					continue
 				}
-				if h.Type != "http" || h.Timeout != 1 || (ev == "PreToolUse") != (g.Matcher == "AskUserQuestion|ExitPlanMode") {
+				if h.Type != "http" || h.Timeout != 5 || (ev == "PreToolUse") != (g.Matcher == "AskUserQuestion|ExitPlanMode") {
 					b.t.Fatalf("hook %s: %+v matcher %q", ev, h, g.Matcher)
 				}
 				urls[ev] = strings.Replace(h.URL, b.n.url(), b.srv.URL, 1)
