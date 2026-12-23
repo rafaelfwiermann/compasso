@@ -9,7 +9,7 @@ type ProvaTela = import('../comum/ipc').ProvaTela;
 type AvulsoTela = import('../comum/ipc').AvulsoTela;
 
 /** Situação como a tela mostra, da mais urgente para a menos. */
-const URGENCIA = ['precisa', 'falhou', 'trabalhando', 'abrindo', 'fila', 'entregou', 'encerrado'] as const;
+const URGENCIA = ['precisa', 'falhou', 'trabalhando', 'abrindo', 'fila', 'limite', 'entregou', 'encerrado'] as const;
 type Visual = (typeof URGENCIA)[number];
 const PALAVRA: Record<Visual, string> = {
   precisa: 'precisa de você',
@@ -17,6 +17,7 @@ const PALAVRA: Record<Visual, string> = {
   trabalhando: 'trabalhando',
   abrindo: 'abrindo',
   fila: 'na fila',
+  limite: 'esperando o limite',
   entregou: 'entregou',
   encerrado: 'encerrado',
 };
@@ -25,6 +26,7 @@ const PALAVRA: Record<Visual, string> = {
 function visual(a: AgenteTela): Visual {
   if (a.precisa) return 'precisa';
   if (a.fila && a.situacao === 'abrindo') return 'fila';
+  if (a.limite?.sozinho) return 'limite';
   if (a.situacao === 'travou') return a.fechado ? 'encerrado' : 'trabalhando';
   return a.situacao;
 }
@@ -54,6 +56,22 @@ function fechaSemPerguntar(a: AgenteTela, vivo: boolean): boolean {
 function estaEncerrado(a: AgenteTela, vivo: boolean): boolean {
   if (a.precisa) return false;
   return a.anterior || a.fechado || a.situacao === 'encerrado' || (a.situacao === 'entregou' && !vivo);
+}
+
+/** "volta às 23h30", "volta em 27/12 às 10h"; '' se não se sabe ou se a hora já passou. */
+function textoVolta(volta: string, agora = Date.now()): string {
+  const d = new Date(volta);
+  if (Number.isNaN(d.getTime()) || d.getTime() <= agora) return '';
+  const dois = (n: number) => String(n).padStart(2, '0');
+  const hora = `às ${dois(d.getHours())}h${d.getMinutes() ? dois(d.getMinutes()) : ''}`;
+  const outroDia = d.toDateString() !== new Date(agora).toDateString();
+  return `volta ${outroDia ? `em ${dois(d.getDate())}/${dois(d.getMonth() + 1)} ` : ''}${hora}`;
+}
+
+/** A situação em palavras, com a hora em que o limite volta: para título, leitor de tela e listas. */
+function situacaoAgente(a: AgenteTela): string {
+  const volta = a.limite ? textoVolta(a.limite.volta) : '';
+  return volta ? `${PALAVRA[visual(a)]}, ${volta}` : PALAVRA[visual(a)];
 }
 
 const nomeAgente = (a: AgenteTela) => (a.task ? a.task.replace(/^\d+-/, '').replaceAll('-', ' ') : a.papel);
@@ -290,7 +308,8 @@ type Traco = keyof typeof TRACOS;
  * têm o traço mais forte: são lidos pela forma, em 12 px.
  */
 function grossura(nome: string, lado: number): number {
-  if ((URGENCIA as readonly string[]).includes(nome)) return 2.25;
+  // 'limite' também é o ícone da página dele, nas Configurações: lá vale o traço dos outros
+  if ((URGENCIA as readonly string[]).includes(nome) && !(nome === 'limite' && lado > 14)) return 2.25;
   return lado <= 12 ? 2 : lado >= 20 ? 1.5 : 1.75;
 }
 const desenho = (nome: string, traco: string, lado: number) =>
@@ -313,8 +332,14 @@ function novo<K extends keyof HTMLElementTagNameMap>(tag: K, classe: string, tex
 
 /** Liga o elemento ao horário: pintarTempos() atualiza só o texto dele, sem redesenhar nada em volta. */
 function porTempo(el: HTMLElement, desde: string): void {
+  delete el.dataset.volta;
   el.dataset.desde = desde;
   el.textContent = textoTempo(el);
+}
+/** E para a hora em que o limite volta. */
+function porVolta(el: HTMLElement, volta: string): void {
+  el.dataset.volta = volta;
+  el.textContent = textoVolta(volta);
 }
 /** O mesmo para o que vence. */
 function porPrazo(el: HTMLElement, vence: string): void {
@@ -323,11 +348,12 @@ function porPrazo(el: HTMLElement, vence: string): void {
 }
 function textoTempo(el: HTMLElement): string {
   if (el.dataset.vence) return falta(el.dataset.vence);
+  if (el.dataset.volta) return textoVolta(el.dataset.volta);
   const t = tempo(el.dataset.desde!);
   return el.dataset.ha && t && t !== 'agora' ? `há ${t}` : t;
 }
 function pintarTempos(): void {
-  for (const el of document.querySelectorAll<HTMLElement>('[data-desde], [data-vence]')) {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-desde], [data-vence], [data-volta]')) {
     const t = textoTempo(el);
     if (el.textContent !== t) el.textContent = t;
   }

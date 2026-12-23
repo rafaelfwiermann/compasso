@@ -316,6 +316,8 @@ const Mapa = {
         };
       const a = g.orquestrador?.id === id ? g.orquestrador : g.ajudantes.find(x => x.id === id)!;
       const v = visual(a);
+      // parado no limite, o cartão diz uma coisa só: as duas frases juntas não cabem nele
+      const volta = v === 'limite' ? textoVolta(a.limite!.volta) : '';
       // pergunta aberta da missão é do orquestrador, mesmo que ele siga trabalhando
       const p = a.papel === 'orquestrador' ? perguntasAbertas(g.missao!) : null;
       return {
@@ -328,10 +330,9 @@ const Mapa = {
           ],
           [
             icone(v, 12, `sit-${v}`),
-            texto(PALAVRA[v], `sit-${v}`),
+            texto(volta ? `limite: ${volta}` : PALAVRA[v], `sit-${v}`),
             ...(p ? [texto(p.quantas, 'sit-precisa')] : []),
-            texto(a.modelo, 'nome'),
-            tempoDe(a.desde),
+            ...(a.limite ? [] : [texto(a.modelo, 'nome'), tempoDe(a.desde)]),
           ],
         ],
       };
@@ -414,7 +415,9 @@ const Mapa = {
           ['Tarefa', a.task ?? 'sem task'],
           ['Situação', PALAVRA[v]],
           ...(v === 'fila' ? [['Espera', lugarFila(a)] as [string, string]] : []),
-          ['Desde', a.desde ? tempoDe(a.desde, true) : 'não se sabe'],
+          ...(a.limite
+            ? [['Limite', textoVolta(a.limite.volta) || 'não se sabe quando volta'] as [string, string]]
+            : [['Desde', a.desde ? tempoDe(a.desde, true) : 'não se sabe'] as [string, string | HTMLElement]]),
           ['IA', h('span', { class: 'marca-nome' }, marcaComNome(IA_DO_AGENTE))],
           ['Modelo', [a.modelo, a.effort].filter(Boolean).join(' ') || 'não informado'],
           ['Missão', nomeGrupo(g)],

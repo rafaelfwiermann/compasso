@@ -131,6 +131,11 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
 
 - **Continuar quando o limite voltar** (orquestrador e ajudantes): ligado por padrão. Quem parou pelo limite de 5 horas da
   conta continua sozinho. Vale na próxima abertura de cada agente. Com servidor antigo, a opção não aparece.
+- **Avisar quando o limite acabar e voltar**: ligado por padrão, na mesma página. Desligado, só o aviso do sino some.
+
+Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Quem não continua
+(falta um Enter, desistiu, espera cancelada ou opção desligada) precisa de você, com o motivo na lateral. No sino, um
+aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para juntar quem volta um a um.
 
 - **Fila de ajudantes** (página "Ajudantes"): desligada por padrão. Ligada, o ajudante novo espera com o computador apertado.
   Ajusta quanto deixar livre na memória (10%) e no processador (40%; 0% não olha) e o aviso de quem espera (15 min). Vale em
@@ -196,6 +201,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
 | `…/config-prazo.ts`        | o prazo da pergunta: o que se digita e o que a tela mostra                                   |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
+| `…/avisos-limite.ts`       | os avisos do limite da conta: quando nascem e o que dizem                                    |
 | `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |
 | `src/renderer/emenda.ts`   | ao mudar a altura, tira do histórico as linhas repetidas e repõe as que sumiriam             |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |

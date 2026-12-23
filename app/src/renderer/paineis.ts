@@ -456,7 +456,7 @@ const Paineis = {
           if (aplicar(missao, 'adicionar', a.id) || trocou) avisar();
         }
         const v = visual(a);
-        q.el.setAttribute('aria-label', `${a.codigo} ${a.task ?? a.papel}, ${PALAVRA[v]}`);
+        q.el.setAttribute('aria-label', `${a.codigo} ${a.task ?? a.papel}, ${situacaoAgente(a)}`);
         q.papel.hidden = !orquestradorAtual(a);
         q.el.dataset.papel = a.papel;
         q.codigo.textContent = a.codigo;
@@ -464,9 +464,11 @@ const Paineis = {
         q.fechar.setAttribute('aria-label', q.fechar.title);
         q.nome.textContent = a.task ? nomeAgente(a) : nomeMissao || a.papel;
         q.cabeca.title = [a.task ?? a.papel, MARCAS[IA_DO_AGENTE].nome, a.modelo, a.effort].filter(Boolean).join(', ');
+        if (a.limite) q.cabeca.title += `\n${situacaoAgente(a)}`; // apertado, o cabeçalho esconde a hora
         // o nome da IA está no title do cabeçalho, que o leitor de tela lê
         q.modelo.replaceChildren(...(a.modelo ? [Pecas.icone(IA_DO_AGENTE, 14), a.modelo] : []));
-        porTempo(q.tempo, a.desde);
+        if (a.limite?.volta) porVolta(q.tempo, a.limite.volta);
+        else porTempo(q.tempo, a.desde);
         // "trabalhando" não se escreve: é o normal, e o ponto já diz
         situar(q, v, v === 'trabalhando' ? '' : PALAVRA[v]);
         aplicar(q.missao, v === 'precisa' ? v : v === 'entregou' || v === 'encerrado' ? 'pronto' : 'livre', a.id);
