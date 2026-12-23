@@ -265,7 +265,7 @@ const Configuracoes = {
           'data-ajuste': i.nome,
           onclick: () => ir(`ias/${i.chave}`),
         },
-        icone('ia', 24),
+        icone(i.chave, 24),
         h('b', null, i.nome),
         i.instalada ? etiqueta('instalada', 'ok') : etiqueta('não instalada'),
         h('span', { class: 'p-ajuda' }, i.instalada ? i.versao : 'não encontrada neste computador'),
@@ -437,7 +437,7 @@ const Configuracoes = {
     secao.replaceChildren(
       menu,
       conteudo,
-      botaoIcone('falhou', 'Fechar Configurações', () => sair(), { class: 'config-fechar' }),
+      botaoIcone('fechar', 'Fechar Configurações', () => sair(), { class: 'config-fechar' }),
     );
 
     let rota = window.sessionStorage.getItem(CHAVE_CATEGORIA) ?? '';

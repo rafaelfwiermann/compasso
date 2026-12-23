@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 
-// paineis.js é script comum, depois de agentes.js: avaliados dentro de uma função, com um window de mentira.
+// paineis.js é script comum, depois de agentes.js, marcas.js e pecas.js: avaliados dentro de uma função, com um window
+// de mentira.
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ler('agentes') + ler('paineis');
+const fonte = ['agentes', 'marcas', 'pecas', 'paineis'].map(ler).join('\n');
 const [arranjar, grade, fora, caber, montarGrade] = runInThisContext(
   `(function (window) {${fonte}\nreturn [arranjarPaineis, gradePaineis, foraDaTela, caberPaineis, montarPaineis]; })`,
 )({}) as [typeof arranjarPaineis, typeof gradePaineis, typeof foraDaTela, typeof caberPaineis, typeof montarPaineis];
@@ -263,6 +264,8 @@ class Falso {
     toggle: (c: string, liga: boolean) => (liga ? this.classes.add(c) : this.classes.delete(c)),
   };
   setAttribute() {}
+  append() {}
+  replaceChildren() {}
   contains() {
     return false;
   }

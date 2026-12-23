@@ -55,11 +55,30 @@ Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de
 
 ## Ícone e movimento
 
-- `Pecas.icone(nome, lado)`: 12 em situação, 14 na lateral e em linha, 16 em botão, 20 em cartão de escolha, 24 em destaque. Desenho novo é do Lucide, com o mesmo traço, e entra em `DESENHOS`.
+- `Pecas.icone(nome, lado)`: 12 em situação, seta que abre e botão do cabeçalho, 14 na lateral e em linha, 16 em botão, 20 em cartão de escolha, 24 em destaque. Não use outro lado. A grossura do traço sai do lado (`grossura`), para todos ficarem perto de 1 px.
+- Todos os desenhos moram em `TRACOS` (`agentes.ts`). Desenho novo é do Lucide, copiado sem mudar, e diz uma coisa só: `fechar` fecha e `falhou` é situação, `engrenagem` é Configurações e `ajustes` são mais opções, `ampliar` é o painel e `ajustar` é caber na tela.
 - Ícone sozinho só quando o gesto é conhecido (fechar, ampliar, avisos, Configurações). No resto, leva palavra.
-- Cada situação tem um desenho próprio, em `TRACOS` (`agentes.ts`), com a cor da classe `sit-*`. Não crie outro.
+- Cada situação tem um desenho próprio, com a cor da classe `sit-*`. Não crie outro.
 - Só cor muda com o tempo, com `--tempo`. Nada desliza, pulsa ou entra voando. A única exceção é o giro da agulha da marca, com `--tempo-giro`. Transição nova entra também no bloco de movimento reduzido de `tema.css`.
-- **Ainda não:** lateral e painéis usam lados 11 e 13; a busca e a caixa do Início ficaram fora do movimento reduzido.
+- **Ainda não:** o × do anexo na conversa usa `falhou`, e o da aba Configurações é uma letra; a busca e a caixa do Início ficaram fora do movimento reduzido.
+
+## Marcas das IAs
+
+A marca diz qual IA está ali, e só isso: nunca vira logo do compasso nem sugere parceria. Moram em `marcas.ts`, em SVG local, e entram por `Pecas.icone('codex', 14)`.
+
+| Serviço                          | Na tela                   | Fonte                                                                                                            | O que a regra diz (lida em 12/2026)                                                              |
+| -------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Codex, API da OpenAI             | símbolo oficial da OpenAI | [openai.com/brand](https://openai.com/brand/)                                                                    | pode, só ligado ao serviço dela: arquivo oficial, branco ou preto, forma intacta, folga em volta |
+| Claude Code, API da Anthropic    | selo neutro "Cl"          | [regra](https://www.anthropic.com/legal/trademark-guidelines)                                                    | logo só com aprovação antes, por escrito; o nome em texto pode                                   |
+| Antigravity, API do Gemini       | selo neutro "Ag"; sem uso | [regra](https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/) | ícone de produto só com pedido aprovado; o nome em texto pode                                    |
+| OpenRouter (planejado, issue 25) | ainda não aparece         | [openrouter.ai/brand](https://openrouter.ai/brand)                                                               | pode, sem esticar, recolorir nem alterar                                                         |
+| TypeSafe, Jev (idem)             | ainda não aparece         | não achei página de marca                                                                                        | sem regra publicada: selo neutro                                                                 |
+
+- **O nome vai junto,** escrito ou no `title`, e o leitor de tela o diz uma vez só: se o título já traz o nome ("Codex 2"), a marca fica muda.
+- **Cor:** a da OpenAI é `CanvasText`, que dá branco no fundo escuro e preto no claro; não a pinte com variável do tema. O selo usa a cor do texto.
+- **Folga da OpenAI:** metade do desenho de cada lado: 6 px em 14, 7 px em 16, 9 px em 20. Com o vão de sempre das peças ela já cabe; não encoste nada.
+- **Onde não vai:** nos agentes da lateral e nos cartões de agente do Mapa. Hoje todos são Claude Code: seria o mesmo selo em todas as linhas, e no cartão ele cortaria o modelo. No cabeçalho do terminal ele fica ao lado do modelo, e some com ele quando aperta.
+- Marca nova: leia a regra do dono antes, anote aqui e em `THIRD_PARTY_LICENSES`. Sem permissão clara, selo com as letras do nome.
 
 ## A agulha
 

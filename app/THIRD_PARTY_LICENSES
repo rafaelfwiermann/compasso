@@ -1,5 +1,15 @@
-Ícones da interface (src/renderer/agentes.ts e pecas.ts): traços do Lucide, https://lucide.dev
-(os de orquestrador e ajudante são do compasso).
+Marcas das IAs (src/renderer/marcas.ts): servem só para dizer qual serviço está em uso. O compasso não é da OpenAI, da
+Anthropic nem do Google, e não é parceiro nem endossado por elas.
+
+- Codex: o símbolo (Blossom) da OpenAI, do arquivo oficial OAI_OpenAI-Blossom_White.svg, em
+  https://openai.com/brand. É marca da OpenAI, usada pelos termos dessa página; não tem licença de código aberto.
+- Claude Code e Antigravity: selos com as letras do nome, desenhados para o compasso. Não são os logos da Anthropic nem
+  do Google. Claude é marca da Anthropic; Antigravity, do Google.
+
+---
+
+Ícones da interface (src/renderer/agentes.ts): traços do Lucide 1.95, https://lucide.dev
+(o de orquestrador é do compasso).
 
 ISC License
 

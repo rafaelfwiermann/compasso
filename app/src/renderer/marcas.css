@@ -1,0 +1,24 @@
+/* As marcas das IAs (marcas.ts). O espaço em volta é o da peça onde ela está. */
+/* o selo neutro na cor do texto: ao lado da marca do Codex, que é sempre branca, o cinza dos ícones pareceria desligado */
+.icone.marca {
+  color: var(--texto);
+}
+
+/* no cabeçalho ela fala baixo, como o modelo ao lado */
+.modelo .icone.marca {
+  color: inherit;
+}
+
+/* com o nome ao lado, no Início e no Mapa */
+.marcas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-4) var(--esp-16);
+  margin-top: var(--esp-4);
+}
+
+.marca-nome {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+}
