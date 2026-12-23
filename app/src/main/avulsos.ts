@@ -245,7 +245,8 @@ export class Avulsos {
     this.o.aba(id, titulo, Number(p.missao.slice(1)));
     // sem esperar o 'pty-abrir' da tela: ele só ajusta o tamanho
     try {
-      abertura.pid = this.o.ptys.abrir(id, exe, args, this.o.pasta, 80, 24, envLimpo(env));
+      const limpo = envLimpo(env, p.tipo === 'terminal');
+      abertura.pid = this.o.ptys.abrir(id, exe, args, this.o.pasta, 80, 24, limpo);
     } catch (e) {
       this.o.dados(id, `\r\n[falha ao abrir ${exe}: ${(e as Error).message}]\r\n`);
       this.o.saiu(id, -1);

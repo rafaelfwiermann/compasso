@@ -55,6 +55,8 @@ rascunho de Release, com o texto de `docs\versoes\<versão>.md`. Os comandos est
 
 Ainda falta: a assinatura e a atualização.
 
+**Assinatura, nunca chave paga:** agentes, avulsos e leituras de limite abrem sem as chaves, os tokens, os cabeçalhos e os endereços de API do ambiente do Windows (`ANTHROPIC_API_KEY` e afins; a lista está em `nucleo\cobranca.go`). O código do projeto que um agente roda também não as vê; o PowerShell avulso continua com elas. Chave posta no `settings.json` do Claude ou no `~\.codex\.env` ainda vale.
+
 ### Primeira abertura
 
 Sem projeto anterior, ou com a pasta dele apagada, aparece a tela "Vamos começar", com três linhas que se conferem sozinhas:
