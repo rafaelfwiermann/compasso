@@ -7,7 +7,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\instalador.ps1
 ```
 
 Sai em `.compasso\instalador\Compasso Setup.exe`. O que ele confere e onde instala está no `README.md`, seção Instalador.
-**Não distribua o exe:** falta a assinatura, as licenças não estão completas e os ícones das IAs são os coloridos.
+**Não distribua o exe:** falta a assinatura, há licenças que pedem mais que o aviso (abaixo) e os ícones das IAs são os coloridos.
 
 ## A memória dentro do instalador
 
@@ -32,6 +32,42 @@ Microsoft é conferida ao baixar.
 O Windows Update não atualiza essa cópia. Ao subir a versão do ai-memory, ou quando a Microsoft corrigir o runtime, troque os
 quatro campos `vc_*` e `sha256_dll` pelos do catálogo, numa versão igual ou mais nova que a das ferramentas que compilaram o
 programa e fora de prévia.
+
+## Licenças de terceiros
+
+| Lista | O que cobre | No instalado |
+|---|---|---|
+| `app\THIRD_PARTY_LICENSES` | Electron, pacotes npm, winpty, Terminal da Microsoft, NSIS, `elevate.exe` e ícones | dentro do `app.asar` |
+| `nucleo\THIRD_PARTY_LICENSES` | módulos Go, biblioteca do Go, textos adaptados, ai-memory e a DLL da Microsoft | `resources\nucleo` |
+| `nucleo\THIRD_PARTY_LICENSES_AI_MEMORY` | o que vai dentro do `ai-memory.exe` (Windows x64) | `resources\nucleo` |
+
+Electron e Chromium têm ainda os próprios arquivos (`LICENSE.electron.txt` e `LICENSES.chromium.html`), postos pelo empacotador.
+
+**Refazer** ao mudar uma dependência, a versão do Go ou a do ai-memory. Pede `npm ci` feito em `app`, Go,
+[cargo](https://rustup.rs) e internet (baixa o fonte público do ai-memory e os pacotes do crates.io):
+
+```powershell
+node licencas.mjs
+```
+
+O que vem antes da linha `Daqui para baixo é gerado` é escrito à mão: ícones, textos adaptados, NSIS, ai-memory e a DLL.
+Confira à mão também ao subir o `electron-builder`.
+
+Os testes (`go test` e `npm test`) reprovam, sem internet, quando entra um módulo Go ou um pacote npm sem licença, ou quando
+muda o ai-memory fixado. A conferência das bibliotecas contra o próprio `ai-memory.exe` só roda onde o `memoria.ps1` já o
+baixou.
+
+**Pedem mais que o aviso** (decidir antes de distribuir):
+
+| O quê | Onde vai | Licença | O que falta |
+|---|---|---|---|
+| xdiff, dentro do libgit2 | `ai-memory.exe` | LGPL-2.1+ | oferecer o fonte e o jeito de religar o programa com o xdiff alterado |
+| libgit2 | `ai-memory.exe` | GPL-2.0 com exceção de link | a exceção libera o programa ligado a ele; confirmar que o fonte do libgit2 não precisa ir junto |
+| `elevate.exe` | `resources` | LGPL-2.1+ | oferecer o fonte, ou tirar do pacote (`packElevateHelper`, não testado) |
+| StdUtils e nsis7z (7-Zip) | instalador | LGPL | oferecer o fonte; conferir a do nsis7z |
+| ffmpeg do Electron (`ffmpeg.dll`) | pasta do programa | LGPL-2.1+ | oferecer o fonte da versão usada pelo Electron |
+| option-ext | `ai-memory.exe` | MPL-2.0 | dizer onde está o fonte; a lista aponta o crates.io, confirmar que basta |
+| vcruntime140.dll | ao lado do `ai-memory.exe` | termos da Microsoft | quem instala aceitar termos (acima) |
 
 ## Provar no GitHub Actions
 
