@@ -275,7 +275,7 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 		return "", err
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n# Onde você está\nVocê é %s da missão M%d (%s), projeto %s. MCP: `%s`.\n", textoOrq(n.Exe), a.Codigo(), m.Num, m.Nome, e.Caminho, n.nomeMCP())
+	fmt.Fprintf(&b, "%s\n\n# Onde você está\nVocê é %s da missão M%d (%s), projeto %s. MCP: `%s`.\n", textoOrq(n.Exe, n.config().FilaLigada), a.Codigo(), m.Num, m.Nome, e.Caminho, n.nomeMCP())
 	b.WriteString("O servidor sabe quem você é e avisa sozinho quando um ajudante entrega ou morre: você não informa o seu nome, e ninguém manda SendMessage.\n" +
 		"O aviso pode aparecer como \"Stop hook blocking error\": não é erro.\n")
 	if retomada != "" {

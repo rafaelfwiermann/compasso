@@ -102,36 +102,27 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		v, err := n.orquestrador(p)
 		responder(w, v, err)
 	}))
-	api.HandleFunc("POST /api/ajudante/reabrir", n.segurando(func(w http.ResponseWriter, r *http.Request) {
-		var p struct {
-			WS     string `json:"ws"`
-			Agente int64  `json:"agente"`
-		}
-		if !ler(w, r, &p) {
-			return
-		}
-		e, err := n.espacoID(p.WS)
-		var a RegAgente
-		if err == nil {
-			a, err = n.reabrirAjudante(e, p.Agente)
-		}
-		responder(w, map[string]any{"agente": a.ID, "estado": a.Estado}, err)
-	}))
-	api.HandleFunc("POST /api/ajudante/fechar", n.segurando(func(w http.ResponseWriter, r *http.Request) {
-		var p struct {
-			WS     string `json:"ws"`
-			Agente int64  `json:"agente"`
-		}
-		if !ler(w, r, &p) {
-			return
-		}
-		e, err := n.espacoID(p.WS)
-		var a RegAgente
-		if err == nil {
-			a, err = n.fecharPeloDono(e, p.Agente)
-		}
-		responder(w, map[string]any{"agente": a.ID, "estado": a.Estado}, err)
-	}))
+	for rota, f := range map[string]func(*espaco, int64) (RegAgente, error){
+		"reabrir":     n.reabrirAjudante,
+		"fechar":      n.fecharPeloDono, // na fila: sai dela sem abrir
+		"abrir-agora": n.abrirAgora,
+	} {
+		api.HandleFunc("POST /api/ajudante/"+rota, n.segurando(func(w http.ResponseWriter, r *http.Request) {
+			var p struct {
+				WS     string `json:"ws"`
+				Agente int64  `json:"agente"`
+			}
+			if !ler(w, r, &p) {
+				return
+			}
+			e, err := n.espacoID(p.WS)
+			var a RegAgente
+			if err == nil {
+				a, err = f(e, p.Agente)
+			}
+			responder(w, map[string]any{"agente": a.ID, "estado": a.Estado}, err)
+		}))
+	}
 	api.HandleFunc("GET /api/arvore", func(w http.ResponseWriter, r *http.Request) {
 		e, err := n.espacoID(r.URL.Query().Get("ws"))
 		if p := r.URL.Query().Get("projeto"); p != "" {

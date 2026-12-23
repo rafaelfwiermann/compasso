@@ -6,6 +6,14 @@ import (
 	"fmt"
 )
 
+// arvoreFila: o lugar de quem espera para abrir. Sem os números da medida, que mudam a cada 5 s e redesenhariam a tela.
+type arvoreFila struct {
+	Posicao int    `json:"posicao"` // 1 = o próximo, contando todas as missões e projetos do servidor
+	Motivo  string `json:"motivo"`  // memoria, processador, medindo ou app (o app não está conectado)
+	Desde   string `json:"desde"`
+	Demorou bool   `json:"demorou"` // passou do prazo do aviso (fila_aviso_s)
+}
+
 type arvoreAgente struct {
 	ID         int64  `json:"id"`
 	Codigo     string `json:"codigo"`
@@ -32,6 +40,8 @@ type arvoreAgente struct {
 	EsperandoDesde string `json:"esperando_desde,omitempty"`
 	Trava          string `json:"trava,omitempty"`     // por que não escrever no terminal: "abrindo" ou "incerto" (docs/arquitetura-v2.md, 6.4)
 	AbertoEm       string `json:"aberto_em,omitempty"` // quando a abertura atual (ou a última) ficou viva; criado_em é o da 1ª
+	// só em quem está na fila; o estado dele é "abrindo", que é o que uma tela antiga mostra
+	Fila *arvoreFila `json:"fila,omitempty"`
 }
 
 type arvoreTask struct {
@@ -96,9 +106,13 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 		atual := orqAtual(as)
 		for _, a := range as {
 			p := n.pendente(e, a)
+			var fila *arvoreFila
+			if l, ok := e.lugar(a.ID); ok && a.NaFila() {
+				fila = &arvoreFila{l.posicao, l.motivo, a.FilaEm, l.demorou}
+			}
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
 				a.SessaoNome, a.PID, a.PaiID, codigo[a.TaskID], a.CriadoEm, a.FimEm, a.FecharEm != "",
-				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm})
+				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, fila})
 		}
 		if am.Frentes, am.Perguntas, err = e.arvoreFrentes(m); err != nil {
 			return v, err

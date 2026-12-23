@@ -64,9 +64,18 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 				fmt.Fprintf(&det, "entrega não lida: %s nº %d (%s)\n", t.Codigo, ent.N, ent.Estado)
 			}
 		}
+		naFila, err := c.e.reg.ContarFila(m.ID)
+		if err != nil {
+			return "", err
+		}
+		contaFila := ""
+		if naFila > 0 {
+			contaFila = fmt.Sprintf(" · %d na fila", naFila)
+			det.WriteString(n.linhaFila(c.e, as))
+		}
 		abertas := len(ts) - feitas
-		fmt.Fprintf(&b, "\nM%d %s — %d task(s): %d não concluída(s) · %d entrega(s) não lida(s) · %d esperando o dono · %d parado(s) · %d concluída(s)",
-			m.Num, m.Nome, len(ts), abertas, len(nao), esperando, parados, feitas)
+		fmt.Fprintf(&b, "\nM%d %s — %d task(s): %d não concluída(s) · %d entrega(s) não lida(s) · %d esperando o dono · %d parado(s)%s · %d concluída(s)",
+			m.Num, m.Nome, len(ts), abertas, len(nao), esperando, parados, contaFila, feitas)
 		if feitas > 0 && !a.Concluidas {
 			b.WriteString(" (c-status com concluidas: true lista)")
 		}
@@ -128,15 +137,24 @@ func (e *espaco) linhaTask(t RegTask) string {
 		s += " (" + t.Motivo + ")"
 	}
 	if a, err := e.ajudante(t); err == nil {
-		s += fmt.Sprintf(" | %s %s/%s/%s %s", a.Codigo(), a.CLI, a.Modelo, a.Effort, a.Estado)
+		situacao := a.Estado
+		if a.NaFila() {
+			situacao = "na fila"
+		}
+		s += fmt.Sprintf(" | %s %s/%s/%s %s", a.Codigo(), a.CLI, a.Modelo, a.Effort, situacao)
 		if e.reaberto(a) {
 			s += " (reaberto)"
 		}
-		switch a.Estado {
+		switch situacao {
 		case "vivo":
 			s += " há " + idade(a.VivoEm) + e.semSessao(a)
 		case "abrindo":
 			s += " há " + idade(a.CriadoEm)
+		case "na fila":
+			s += " há " + idade(a.FilaEm)
+			if l, ok := e.lugar(a.ID); ok {
+				s += fmt.Sprintf(" (%dº)", l.posicao)
+			}
 		}
 	}
 	nome := t.Nome
@@ -163,7 +181,11 @@ func idade(ts string) string {
 	if err != nil {
 		return "?"
 	}
-	switch d := time.Since(t); {
+	return duracao(time.Since(t))
+}
+
+func duracao(d time.Duration) string {
+	switch d = max(d, 0); { // negativa: o relógio do Windows voltou
 	case d < time.Minute:
 		return fmt.Sprintf("%d s", int(d.Seconds()))
 	case d < 2*time.Hour:

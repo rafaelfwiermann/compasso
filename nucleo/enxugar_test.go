@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// O ajudante leva as chaves que encolhem a abertura, sem perder nenhum hook; o orquestrador leva só os hooks, como antes.
+// O ajudante leva as chaves que encolhem a abertura, sem perder nenhum hook; o orquestrador leva só os hooks e o MCP aprovado.
 func TestEnxugarSoNoAjudante(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
 	r, _ := b.orq(pedidoOrq{})
@@ -34,13 +34,18 @@ func TestEnxugarSoNoAjudante(t *testing.T) {
 		return s
 	}
 	orq, aj := settings("orquestrador"), settings("ajudante")
-	if x := chaves(orq); !slices.Equal(x, []string{"hooks"}) {
+	if x := chaves(orq); !slices.Equal(x, []string{"enabledMcpjsonServers", "hooks"}) {
 		t.Fatal("orquestrador:", x)
 	}
 	for k, v := range map[string]string{"autoMemoryEnabled": "false", "enableArtifact": "false", "disableClaudeAiConnectors": "true",
 		"disableWorkflows": "true", "permissions": `{"deny":["ScheduleWakeup","ReportFindings","ListAgents"]}`} {
 		if string(aj[k]) != v {
 			t.Errorf("%s = %s, quero %s", k, aj[k], v)
+		}
+	}
+	for _, m := range []map[string]json.RawMessage{orq, aj} {
+		if x, quer := string(m["enabledMcpjsonServers"]), `["`+b.n.nomeMCP()+`"]`; x != quer {
+			t.Errorf("enabledMcpjsonServers = %s, quero %s", x, quer)
 		}
 	}
 	var skills map[string]string

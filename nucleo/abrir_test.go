@@ -258,10 +258,16 @@ func TestWTPadrao(t *testing.T) {
 func TestPromptSemSkill(t *testing.T) {
 	for c, mcp := range map[string]string{"stable": "compasso", "dev": "compasso-dev"} {
 		noCanal(t, c)
-		p := textoOrq(`C:\x\nucleo.exe`)
-		if strings.Contains(p, "# Planejar com o dono") || strings.Contains(p, "{{") || !strings.Contains(p, "`"+mcp+":planejar`") ||
-			!strings.Contains(p, "mcp__"+mcp+"__c-*") || !strings.Contains(p, `C:\x\nucleo.exe' subir`) {
-			t.Fatal("prompt do "+c+":", p)
+		for _, fila := range []bool{false, true} {
+			p := textoOrq(`C:\x\nucleo.exe`, fila)
+			if strings.Contains(p, "# Planejar com o dono") || strings.Contains(p, "{{") || !strings.Contains(p, "`"+mcp+":planejar`") ||
+				!strings.Contains(p, "mcp__"+mcp+"__c-*") || !strings.Contains(p, `C:\x\nucleo.exe' subir`) {
+				t.Fatal("prompt do "+c+":", p)
+			}
+			// só com a fila ligada ele deixa de medir a memória por conta própria
+			if strings.Contains(p, "FreePhysicalMemory") == fila || strings.Contains(p, "entra numa fila e abre sozinho") != fila {
+				t.Fatal("fila", fila, "no prompt do "+c+":", p)
+			}
 		}
 	}
 	// o fluxo antigo saiu dos textos
@@ -303,7 +309,7 @@ func TestTextosCitamSoFerramentasQueExistem(t *testing.T) {
 		t.Fatal(err)
 	}
 	textos := map[string]string{
-		"orquestrador.md": textoOrq(`C:\x\nucleo.exe`),
+		"orquestrador.md": textoOrq(`C:\x\nucleo.exe`, false) + textoOrq(`C:\x\nucleo.exe`, true),
 		"SKILL.md":        lerArq(t, filepath.Join(plugin, "skills", "planejar", "SKILL.md")),
 		"modelo-task.md":  strings.ReplaceAll(modeloTask, "{{ID}}", "001"),
 	}
