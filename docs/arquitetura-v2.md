@@ -610,6 +610,17 @@ O comando de cada agente é montado num lugar só, `comando{exe,args,env,cwd}`. 
 dono vê. O do ajudante leva só `disableWorkflows`, e ele pode abrir subagente (conferido no Claude Code 2.1.357). De
 passagem, conserta o P16 (caminho entre aspas).
 
+**Só a assinatura:** o `settings.json` dos dois papéis leva também o `soAssinatura` de `nucleo\cobranca.go`, que desliga a chave,
+o endereço, o provedor e o comando de acesso vindos dos arquivos da pessoa e do projeto, em toda abertura (nova, reaberta,
+recomeçada, da fila, no app e no Windows Terminal). O Claude avulso recebe o mesmo texto (`SO_ASSINATURA`, em
+`app\src\main\avulsos.ts`), e a leitura de limites também, sempre. A política instalada pela empresa vence o `--settings`.
+`arquivo_manda`, no `config.json` do dono, tira isso de um projeto: `{"arquivo_manda": {"<caminho completo>": true}}` no
+`POST /api/config` muda só os projetos enviados, e o `GET` devolve os ligados, com o caminho em minúsculas (sem nenhum, o campo
+não vem). A chave é a pasta, não o id do projeto, porque o id mora dentro dele. O `c-delegate` diz, numa linha, em que arquivo do
+projeto algo foi ignorado. Conferido no Claude Code 2.1.357: `/clear`, conversa retomada, subagente e arquivo mudado com a
+sessão aberta continuam na assinatura. Os processos que o agente abre herdam essas variáveis vazias, e `ANTHROPIC_PROFILE` com um
+nome que não existe.
+
 ### 6.4 Diálogos abertos (`nucleo\espera.go`, `nucleo\conferir.go` e `nucleo\guardados.go`)
 
 O servidor guarda **todos** os diálogos abertos de cada agente (pergunta, plano, permissão), cada um com quem o abriu: o

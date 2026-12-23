@@ -37,6 +37,11 @@ export interface Config {
   ajudante_permissao?: 'recusar' | 'esperar';
   /** F5 redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro. Opcional como os de cima. */
   f5_reorganiza?: boolean;
+  /**
+   * Projetos em que o Claude usa a chave, o endereço ou o comando dos arquivos de configuração; nos outros, só a assinatura.
+   * Vale na próxima abertura. Mande só o projeto que mudou, com o caminho completo; ele volta em minúsculas. Opcional como os de cima.
+   */
+  arquivo_manda?: Record<string, boolean>;
 }
 
 const entre = (min: number, max: number) => (v: unknown) =>
@@ -61,6 +66,11 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   uso_teto_semana_pct: entre(50, 100),
   ajudante_permissao: v => v === 'recusar' || v === 'esperar',
   f5_reorganiza: v => typeof v === 'boolean',
+  arquivo_manda: v =>
+    typeof v === 'object' &&
+    !!v &&
+    !Array.isArray(v) &&
+    Object.entries(v).every(([pasta, liga]) => /^([a-z]:[\\/]|\\\\)/i.test(pasta) && typeof liga === 'boolean'),
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {
@@ -71,6 +81,7 @@ const erroConfig: { [C in keyof Config]?: string } = {
   uso_a_cada_min: 'a leitura dos limites vai de 5 a 60 minutos, em número inteiro',
   uso_teto_5h_pct: 'o teto das 5 horas vai de 50% a 100%, em número inteiro',
   uso_teto_semana_pct: 'o teto da semana vai de 50% a 100%, em número inteiro',
+  arquivo_manda: 'a escolha por projeto pede o caminho completo da pasta e ligado ou desligado',
 };
 /** Só os campos que mudaram; lança Error com a causa. */
 export function mudancas(v: unknown): Partial<Config> {

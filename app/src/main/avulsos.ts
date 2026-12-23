@@ -115,12 +115,27 @@ async function exigirPrograma(tipo: TipoAvulso, env: Env): Promise<string> {
   return exe;
 }
 
+/** O que os arquivos de configuração põem no lugar da assinatura sai por aqui. O mesmo texto de nucleo\cobranca.go. */
+export const SO_ASSINATURA =
+  '{"apiKeyHelper":"","customHeadersHelper":"","forceLoginMethod":"claudeai","env":{"ANTHROPIC_API_KEY":"","ANTHROPIC_AUTH_TOKEN":"","ANTHROPIC_BASE_URL":"","ANTHROPIC_CUSTOM_HEADERS":"","ANTHROPIC_FEDERATION_RULE_ID":"","ANTHROPIC_IDENTITY_TOKEN":"","ANTHROPIC_IDENTITY_TOKEN_FILE":"","ANTHROPIC_PROFILE":"compasso-sem-perfil","CLAUDE_CODE_OAUTH_TOKEN":"","CLAUDE_CODE_USE_ANTHROPIC_AWS":"","CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD":"","CLAUDE_CODE_USE_BEDROCK":"","CLAUDE_CODE_USE_FOUNDRY":"","CLAUDE_CODE_USE_GATEWAY":"","CLAUDE_CODE_USE_MANTLE":"","CLAUDE_CODE_USE_VERTEX":""}}';
+
+/** O que as Configurações dizem do Claude avulso. */
+export interface ModoAvulso {
+  /** O modo de permissão do orquestrador. */
+  bypass: boolean;
+  /** Neste projeto vale a chave, o endereço ou o comando dos arquivos de configuração. */
+  arquivoManda: boolean;
+}
+/** Sem saber o que o dono escolheu. */
+export const SO_PADRAO: ModoAvulso = { bypass: false, arquivoManda: false };
+
 /** Os argumentos de cada CLI (conferidos no --help dela). aviso: o que foi pedido e ela não aceita. */
-export function argumentos(p: PedidoAvulso, bypass: boolean): { args: string[]; aviso: string } {
+export function argumentos(p: PedidoAvulso, modo: ModoAvulso): { args: string[]; aviso: string } {
   const par = (nome: string, valor: string) => (valor ? [nome, valor] : []);
   const args = {
     claude: () => [
-      ...(bypass ? ['--dangerously-skip-permissions'] : []),
+      ...(modo.arquivoManda ? [] : ['--settings', SO_ASSINATURA]),
+      ...(modo.bypass ? ['--dangerously-skip-permissions'] : []),
       ...par('--model', p.modelo),
       ...par('--effort', p.effort),
     ],
@@ -152,8 +167,7 @@ interface Opcoes {
   /** A tela esquece o painel: não o repõe depois de recarregar. */
   tirar(id: string): void;
   erro(mensagem: string): void;
-  /** O modo de permissão do orquestrador. */
-  bypass(): Promise<boolean>;
+  modo(): Promise<ModoAvulso>;
   env?: Env;
   /** De pé por este tempo, o que tinha falhado conta como aberto. */
   firmeMs?: number;
@@ -212,10 +226,10 @@ export class Avulsos {
       if (!this.fim) this.falhou(chave, NOMES[p.tipo], p, motivoDoErro(e as Error, this.o.pasta));
       return;
     }
-    const bypass = p.tipo === 'claude' && (await this.o.bypass());
+    const modo = p.tipo === 'claude' ? await this.o.modo() : SO_PADRAO;
     if (this.fim) return; // o app fechando: um processo aberto agora sobraria
     if (velha !== falta) this.o.falhas.resolver(falta); // foi instalado desde então
-    const { args, aviso } = argumentos(p, bypass);
+    const { args, aviso } = argumentos(p, modo);
     if (aviso) this.o.erro(aviso);
     const id = `v${++this.n}`;
     const titulo = `${NOMES[p.tipo]} ${this.n}`;
@@ -274,7 +288,7 @@ export class Avulsos {
     if (!sessao) throw new Error('Ele ainda não tem conversa para retomar: nada foi fechado.');
     const a = this.de(id)!;
     const abertura = this.aberturas.get(id)!;
-    const { args } = argumentos(abertura.pedido, await this.o.bypass());
+    const { args } = argumentos(abertura.pedido, await this.o.modo());
     const saida = this.o.ptys.saida(id);
     this.o.ptys.fechar(id);
     await saida;

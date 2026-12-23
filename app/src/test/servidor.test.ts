@@ -867,6 +867,27 @@ test('servidor antigo sem /api/config: a tela recebe null, sem erro', async () =
   }
 });
 
+test('o avulso só usa o que o arquivo manda no projeto escolhido; sem o campo ou sem servidor, abre pela assinatura', async () => {
+  for (const semConfig of [false, true]) {
+    const m = await montar(() => 200, { semConfig });
+    try {
+      await m.s.conectar();
+      await m.s.partir(m.pasta, '', false);
+      const modo = async (arquivo_manda?: Record<string, boolean>) => {
+        await m.s.mudarConfig({ bypass_orquestrador: true, arquivo_manda });
+        return m.s.modoAvulso();
+      };
+      const pasta = m.pasta.toLowerCase();
+      const quer = { bypass: !semConfig, arquivoManda: false };
+      assert.deepEqual(await modo(), quer); // servidor de antes do campo
+      assert.deepEqual(await modo({ 'c:\\outro': true, [pasta]: false }), quer);
+      assert.deepEqual(await modo({ [pasta]: true }), { ...quer, arquivoManda: !semConfig });
+    } finally {
+      await m.fim();
+    }
+  }
+});
+
 const abrirAj = (m: Awaited<ReturnType<typeof montar>>, vez = 1) =>
   m.evento({ tipo: 'abrir', ws: 'ab-cd', agente: 2, sessao_nome: 'aj', comando: m.comando(2, vez) });
 

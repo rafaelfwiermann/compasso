@@ -3,6 +3,7 @@
 import * as http from 'http';
 import * as path from 'path';
 import type { Config, EstadoTela } from '../comum/ipc';
+import { ModoAvulso, SO_PADRAO } from './avulsos';
 import { acharExe } from './claude';
 import { Arvore, estadoTela, idPainel } from './estado';
 import {
@@ -225,13 +226,15 @@ export class Servidor {
     return this.pedirConfig(mudancas);
   }
 
-  /** O Claude avulso segue o modo do orquestrador. Sem resposta (ou servidor antigo): sem bypass. */
-  async bypass(): Promise<boolean> {
+  /** Como abrir o Claude avulso. Sem resposta (ou servidor antigo): sem bypass e só pela assinatura. */
+  async modoAvulso(): Promise<ModoAvulso> {
     try {
-      return (await this.pedir<Config>('/api/config', undefined, 5000)).bypass_orquestrador === true;
+      const c = await this.pedir<Config>('/api/config', undefined, 5000);
+      const pasta = path.resolve(this.projeto).toLowerCase(); // a chavePasta do servidor
+      return { bypass: c.bypass_orquestrador === true, arquivoManda: c.arquivo_manda?.[pasta] === true };
     } catch (e) {
       console.error(`[servidor] config: ${(e as Error).message}`);
-      return false;
+      return SO_PADRAO;
     }
   }
 

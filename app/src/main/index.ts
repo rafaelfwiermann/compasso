@@ -11,7 +11,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
 import { argsNucleo, chamarNucleo } from './atalho';
-import { Avulsos, lerIas } from './avulsos';
+import { Avulsos, lerIas, SO_PADRAO } from './avulsos';
 import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
 import { copiador } from './copia';
@@ -284,7 +284,7 @@ async function iniciar(): Promise<void> {
     saiu: (id, c) => enviar('pty-saiu', id, c),
     tirar: id => tela.tirar(id),
     erro: mensagem => enviar('erro', mensagem),
-    bypass: async () => (await servidor?.bypass()) ?? false,
+    modo: async () => (await servidor?.modoAvulso()) ?? SO_PADRAO,
   });
   avulsos = meus;
   receber('avulso-abrir', pedido => void meus.abrir(pedido));

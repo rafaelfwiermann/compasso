@@ -56,7 +56,7 @@ const (
 	prazoLeitura = 2 * time.Second
 )
 
-var reNuvem = regexp.MustCompile(`(?i)^CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY|ANTHROPIC_AWS|MANTLE)$`)
+var reNuvem = regexp.MustCompile(`(?i)^CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY|ANTHROPIC_AWS|ANTHROPIC_GOOGLE_CLOUD|GATEWAY|MANTLE)$`)
 
 // cobrancaHTTP: GET /api/cobranca?projeto=<pasta>. Sem projeto, só os arquivos da pessoa e do computador.
 func (n *Nucleo) cobrancaHTTP(w http.ResponseWriter, r *http.Request) {
@@ -85,14 +85,18 @@ func arquivosQueCobram(p pastasCobranca) respostaCobranca {
 	r.codexToml("pessoa", filepath.Join(codex, "config.toml"))
 	r.antigravity(filepath.Join(p.casa, ".gemini", "antigravity-cli", "settings.json"))
 	if p.projeto != "" {
-		r.claude("projeto", filepath.Join(p.projeto, ".claude", "settings.json"))
-		r.claude("projeto", filepath.Join(p.projeto, ".claude", "settings.local.json"))
+		r.claudeDoProjeto(p.projeto)
 		// o .codex de um projeto que é a própria pasta da pessoa é o dela, já lido
 		if de := filepath.Join(p.projeto, ".codex"); !strings.EqualFold(de, filepath.Clean(codex)) {
 			r.codexToml("projeto", filepath.Join(de, "config.toml"))
 		}
 	}
 	return r
+}
+
+func (r *respostaCobranca) claudeDoProjeto(projeto string) {
+	r.claude("projeto", filepath.Join(projeto, ".claude", "settings.json"))
+	r.claude("projeto", filepath.Join(projeto, ".claude", "settings.local.json"))
 }
 
 // ler devolve o arquivo, ou false: ausente não é nada; o resto entra em NaoLidos com um motivo sem pedaços do arquivo.

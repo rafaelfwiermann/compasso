@@ -15,6 +15,7 @@ import (
 var argsUsoClaude = []string{
 	"-p", "/usage", "--output-format", "stream-json", "--verbose",
 	"--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--tools", "", "--model", "haiku",
+	"--settings", soAssinatura, // o limite é o da assinatura, seja qual for a escolha de cada projeto
 }
 
 type tokensClaude struct {
