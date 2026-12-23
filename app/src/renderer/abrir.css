@@ -61,7 +61,9 @@
 
 .abrir-janela kbd {
   padding: 0 5px;
-  border: 1px solid var(--borda-media);
+  border: 1px solid var(--borda-botao);
   border-radius: var(--raio);
-  font: 12px/18px var(--fonte-mono);
+  background: var(--relevo) var(--tecla);
+  box-shadow: var(--tecla-alta);
+  font: var(--letra-12)/18px var(--fonte-mono);
 }

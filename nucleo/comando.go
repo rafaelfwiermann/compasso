@@ -157,12 +157,14 @@ func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, retomar string, calado boo
 // calado: a sessão volta sem pergunta inicial, e sem resposta não há Stop; quem espera os avisos é o SessionStart.
 func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	quem := fmt.Sprintf("?ws=%s&agente=%d&ab=%s", e.ID, a.ID, n.marcar(e, a.ID))
-	cmd := func(sub, rota string) string { // roda no bash: barra normal e aspas
-		return fmt.Sprintf(`"%s" %s "%s"`, filepath.ToSlash(n.Exe), sub, n.url()+rota+quem)
+	// command + args: o Claude Code chama o exe direto, sem shell. Num texto só ele roda no Git Bash ou, num computador
+	// sem ele, no PowerShell, onde a forma com o exe entre aspas é erro de sintaxe.
+	cmd := func(sub, rota string, timeout int) map[string]any {
+		return map[string]any{"type": "command", "command": n.Exe, "args": []string{sub, n.url() + rota + quem}, "timeout": timeout}
 	}
 	um := func(h map[string]any) []any { return []any{map[string]any{"hooks": []any{h}}} }
 	hooks := map[string]any{
-		"SessionStart": um(map[string]any{"type": "command", "command": cmd("hook", "/interno/sessao"), "timeout": 10}),
+		"SessionStart": um(cmd("hook", "/interno/sessao", 10)),
 		"SessionEnd":   um(map[string]any{"type": "http", "url": n.url() + "/interno/sessao" + quem, "timeout": 5}),
 	}
 	// diálogo aberto na tela (testado na 2.1.355, em bypass): PermissionRequest vem antes da pergunta, do plano e do pedido
@@ -177,13 +179,15 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 		hooks[ev] = um(aviso)
 	}
 	if a.Papel == "orquestrador" {
-		espera := map[string]any{"type": "command", "command": cmd("aguardar", "/interno/aguardar"), "asyncRewake": true, "timeout": 604800}
+		espera := cmd("aguardar", "/interno/aguardar", 604800)
+		espera["asyncRewake"] = true
 		hooks["Stop"] = []any{map[string]any{"hooks": []any{espera, aviso}}}
 		if calado {
 			hooks["SessionStart"] = append(hooks["SessionStart"].([]any), um(espera)...)
 		}
 	}
-	s := map[string]any{"hooks": hooks}
+	// o servidor do canal também aqui: a aprovação do settings.local.json do projeto depende de o Claude Code rodar o Git
+	s := map[string]any{"hooks": hooks, "enabledMcpjsonServers": []string{n.nomeMCP()}}
 	if a.Papel != "orquestrador" {
 		enxugar(s)
 	}

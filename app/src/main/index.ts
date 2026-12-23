@@ -57,7 +57,7 @@ function coresGuardadas(): ParaMain['janela-cores'] {
   try {
     return validar('janela-cores', JSON.parse(fs.readFileSync(arquivoCores(), 'utf8')));
   } catch {
-    return ['#000000', '#a3a3a3']; // a paleta preta, padrão (tema.css)
+    return ['#131313', '#a3a3a3']; // --moldura e --texto-suave da paleta preta, padrão (tema.css)
   }
 }
 // Pagina ja atendida pela Tela (sessao viva). Depois de recarga quem ajusta o tamanho e a reposicao: painel oculto pede

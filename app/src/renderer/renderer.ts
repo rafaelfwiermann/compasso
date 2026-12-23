@@ -132,9 +132,8 @@ const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => 
 
 // Os botões da janela e o fundo dela são do main: recebem as cores da paleta.
 function pintarJanela() {
-  const css = window.getComputedStyle(document.documentElement);
-  const cor = (nome: string) => css.getPropertyValue(nome).trim();
-  ponte.coresJanela(cor('--fundo'), cor('--texto-suave'));
+  const cor = (nome: string) => window.getComputedStyle(document.documentElement).getPropertyValue(nome).trim();
+  ponte.coresJanela(cor('--moldura'), cor('--texto-suave')); // --moldura: a barra segue num tom só por trás deles
 }
 pintarJanela();
 function aplicarAparencia() {
@@ -267,7 +266,7 @@ let avulsoPedido = false; // o próximo que chegar é o que o dono pediu: vai at
 function pedirAvulso(p: import('../comum/ipc').PedidoAvulso) {
   config.ocultar();
   // lado principal antigo: ou o preload não tem o método, ou tem e ninguém ouve (o estado vem sem versão)
-  if (!ponte.abrirAvulso || (ultimo && !ultimo.versao)) return avisar(REABRIR);
+  if (!ponte.abrirAvulso || (ultimo && !ultimo.versao)) return avisar(REABRIR, 8000, 'erro');
   avulsoPedido = true;
   ponte.abrirAvulso(p);
 }
@@ -299,8 +298,9 @@ function ver(codigo: string) {
 }
 
 let apagarAviso: ReturnType<typeof setTimeout>;
-function avisar(mensagem: string, ms = 8000) {
+function avisar(mensagem: string, ms = 8000, tom: 'erro' | '' = '') {
   const el = document.getElementById('aviso')!;
+  el.dataset.tom = tom; // 'erro': o que o dono pediu não aconteceu
   el.textContent = mensagem;
   clearTimeout(apagarAviso);
   apagarAviso = setTimeout(() => (el.textContent = ''), ms);
@@ -335,7 +335,7 @@ ponte.aoErro(mensagem => {
   querVer = '';
   avulsoPedido = false;
   inicio.soltar();
-  avisar(mensagem);
+  avisar(mensagem, 8000, 'erro');
 });
 
 function aplicarEstado() {

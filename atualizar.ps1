@@ -1,54 +1,134 @@
-# Troca o compasso pela versao nova, com copia de seguranca e volta. Rode com o app FECHADO.
-#   powershell -ExecutionPolicy Bypass -File C:\compasso-dev\atualizar.ps1            troca e abre
-#   powershell -ExecutionPolicy Bypass -File C:\compasso-dev\atualizar.ps1 -Voltar    repoe o exe e o dist da ultima copia; o banco so volta se mudou de formato
-# -Projeto, -Usuario e -Porta servem para testar numa copia.
+# Atualiza o compasso para a main do GitHub num comando so. Se qualquer passo falhar, tudo volta ao que era e a versao
+# anterior abre. Rode com o app FECHADO (ou dois cliques no atualizar.cmd).
+#   powershell -ExecutionPolicy Bypass -File C:\compasso-dev\atualizar.ps1            baixa, monta, confere, troca e abre
+#   powershell -ExecutionPolicy Bypass -File C:\compasso-dev\atualizar.ps1 -Voltar    repoe a versao de antes da ultima
+#                                                    atualizacao, codigo inclusive; o banco so volta se mudou de formato
+# -Projeto, -Usuario e -Porta servem para rodar de outra pasta ou testar numa copia. -Vigiar e de uso interno.
+#
+# A versao nova e montada e conferida em .compasso\atualizando, sem tocar na atual. So no fim entra no lugar, por
+# renomeacao (rapida, e desfazer nao pede espaco em disco): o que sai vai para a copia, de onde o -Voltar traz de volta.
+# .compasso\atualizando.json existe enquanto ha algo a desfazer. Se este processo morrer (janela fechada, Ctrl+C), um
+# vigia escondido desfaz e abre a versao anterior; se o PC desligar, a proxima rodada desfaz antes de comecar.
 # Sem acentos de proposito: o PowerShell 5 le arquivo sem BOM como ANSI.
 param(
     [string]$Projeto = $PSScriptRoot,
     [string]$Usuario = "$env:USERPROFILE\.compasso\dev",
     [int]$Porta = 7778,
-    [switch]$Voltar
+    [switch]$Voltar,
+    [int]$Vigiar
 )
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}   # git e npm escrevem em UTF-8
+$env:GIT_TERMINAL_PROMPT = '0'   # sem login salvo, o git falha em vez de esperar uma senha
+$env:GCM_INTERACTIVE = 'never'
+
+$Projeto = (Resolve-Path -LiteralPath $Projeto).ProviderPath.TrimEnd('\')
+$app = "$Projeto\app"
+$exe = "$Projeto\nucleo\bin\nucleo.exe"
+$electron = "$app\node_modules\electron\dist\electron.exe"
+$dados = "$Projeto\.compasso"
+$obra = "$dados\atualizando"          # a versao nova sendo montada; descartavel
+$marca = "$dados\atualizando.json"
+$instalada = "$dados\versao-instalada.txt"
+$log = "$dados\atualizar.log"
+$banco = "$dados\dev\compasso.db"
+# o que se troca: nome na copia -> lugar no projeto
+$pecas = [ordered]@{ 'nucleo.exe' = $exe; 'dist' = "$app\dist"; 'node_modules' = "$app\node_modules" }
+$relogio = [Diagnostics.Stopwatch]::StartNew()
+
+# ---------- tela e registro ----------
+
+function Write-Log([string]$Texto) {
+    try { [IO.File]::AppendAllText($log, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $Texto`r`n") } catch {}
+}
+
+function Write-Tela([string]$Texto, [string]$Cor = 'Gray') {
+    Write-Host $Texto -ForegroundColor $Cor
+    Write-Log $Texto
+}
 
 function Stop-Troca([string]$Msg) {
     Write-Host $Msg -ForegroundColor Red
+    if (Test-Path -LiteralPath $dados) { Write-Log $Msg }
     exit 1
 }
 
-$Projeto = (Resolve-Path $Projeto).Path.TrimEnd('\')
-$exe = "$Projeto\nucleo\bin\nucleo.exe"
-$novo = "$Projeto\nucleo\bin\nucleo.novo.exe"
-$app = "$Projeto\app"
-$dist = "$app\dist"
-$dados = "$Projeto\.compasso"
-
-if (Get-NetTCPConnection -LocalPort $Porta -State Listen -ErrorAction SilentlyContinue) {
-    Stop-Troca "O compasso ainda esta aberto (porta $Porta em uso). Feche o app e rode de novo. Nada mudou."
-}
-$abertos = @(Get-Process nucleo -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
-if ($abertos) {
-    Stop-Troca "Ainda ha nucleo.exe rodando (PID $($abertos.Id -join ', ')). Feche o app e a caixa de erro, se houver, e rode de novo. Nada mudou."
+function Format-Tempo($T) {
+    if ($T.TotalSeconds -lt 60) { return '{0:n0} s' -f $T.TotalSeconds }
+    '{0} min {1} s' -f [math]::Floor($T.TotalMinutes), $T.Seconds
 }
 
-function Restore-Copia([string]$De) {
-    if (Test-Path "$De\nucleo.exe") { Copy-Item "$De\nucleo.exe" $exe -Force }
-    if (Test-Path "$De\dist") {
-        if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
-        Copy-Item "$De\dist" $dist -Recurse
+$script:passo = 0
+function Invoke-Passo([string]$Nome, [scriptblock]$Comando) {
+    $script:passo++
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    Write-Host "[$($script:passo)/7] $Nome... " -NoNewline
+    Write-Log "[$($script:passo)/7] $Nome"
+    try { & $Comando }
+    catch { Write-Host 'falhou' -ForegroundColor Red; throw }
+    Write-Host "ok ($(Format-Tempo $t.Elapsed))" -ForegroundColor Green
+    Write-Log "ok ($(Format-Tempo $t.Elapsed))"
+}
+
+# Roda um programa, guarda a saida no registro e a devolve. Falha com as ultimas linhas se o codigo passar de $Aceita.
+# O stderr dele nao pode virar excecao no PowerShell 5.
+function Invoke-Programa([string]$Pasta, [scriptblock]$Comando, [int]$Aceita = 0) {
+    Push-Location -LiteralPath $Pasta
+    $ErrorActionPreference = 'Continue'
+    try {
+        $global:LASTEXITCODE = 1
+        $saida = @(& $Comando 2>&1 | ForEach-Object {
+                $linha = "$_" -replace '^System\.Management\.Automation\.RemoteException$'   # linha vazia do stderr
+                Write-Log "  $linha"
+                $linha
+            })
     }
+    finally { Pop-Location }
+    if ($global:LASTEXITCODE -gt $Aceita -or $global:LASTEXITCODE -lt 0) {
+        Write-Log "  falhou com codigo $($global:LASTEXITCODE): $("$Comando".Trim())"
+        throw "o programa $("$Comando".Trim() -replace '\s.*') respondeu com erro:`n$(($saida | Where-Object { $_.Trim() } | Select-Object -Last 8) -join "`n")"
+    }
+    $saida
+}
+
+# ---------- arquivos ----------
+
+# Renomeia, nunca copia: ou acontece inteiro ou nao acontece. Tenta de novo porque o antivirus segura arquivo recem-criado.
+function Move-Peca([string]$De, [string]$Para) {
+    New-Item -ItemType Directory -Force (Split-Path $Para) | Out-Null
+    for ($i = 1; ; $i++) {
+        try { [IO.Directory]::Move($De, $Para); return }
+        catch { if ($i -ge 20) { throw "nao consegui mover $De para ${Para}: $($_.Exception.InnerException.Message)" } }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+function Copy-Pasta([string]$De, [string]$Para) {
+    # /XJ: nao segue atalho de pasta para fora da copia
+    Invoke-Programa $dados { robocopy $De $Para /E /XJ /MT:8 /R:2 /W:1 /NFL /NDL /NP /NJH /NJS } 7 | Out-Null
+}
+
+function Remove-Pasta([string]$Pasta) {
+    if (Test-Path -LiteralPath $Pasta) { Remove-Item -LiteralPath $Pasta -Recurse -Force }
+}
+
+function Save-Marca($Conteudo) {
+    [IO.File]::WriteAllText("$marca.tmp", ($Conteudo | ConvertTo-Json))
+    Move-Item -LiteralPath "$marca.tmp" $marca -Force
 }
 
 # copia o banco (com -wal e -shm) para uma pasta, sem abrir o original
 function Copy-Banco([string]$De, [string]$Para) {
     New-Item -ItemType Directory -Force $Para | Out-Null
     foreach ($suf in '', '-wal', '-shm') {
-        if (Test-Path "$De$suf") { Copy-Item "$De$suf" $Para }
+        if (Test-Path -LiteralPath "$De$suf") { Copy-Item -LiteralPath "$De$suf" $Para }
     }
 }
 
-# Versao do formato do banco, lida pelo SQLite do Windows. Abrir e fechar tambem junta o -wal no arquivo do banco.
-function Get-VersaoBanco([string]$Db) {
+# Roda um SQL no SQLite do Windows e devolve o numero da primeira coluna (0 sem linha). Abrir e fechar tambem junta o
+# -wal no arquivo do banco.
+function Invoke-Sql([string]$Db, [string]$Sql) {
     if (-not ('Compasso.Sqlite' -as [type])) {
         Add-Type -Namespace Compasso -Name Sqlite -MemberDefinition @'
 [DllImport("winsqlite3.dll", CharSet = CharSet.Unicode)] public static extern int sqlite3_open16(string arquivo, out IntPtr db);
@@ -63,10 +143,11 @@ function Get-VersaoBanco([string]$Db) {
     $st = [IntPtr]::Zero
     try {
         $rc = [Compasso.Sqlite]::sqlite3_open16($Db, [ref]$h)
-        if ($rc -eq 0) { $rc = [Compasso.Sqlite]::sqlite3_prepare_v2($h, [Text.Encoding]::ASCII.GetBytes("PRAGMA user_version`0"), -1, [ref]$st, [IntPtr]::Zero) }
+        if ($rc -eq 0) { $rc = [Compasso.Sqlite]::sqlite3_prepare_v2($h, [Text.Encoding]::ASCII.GetBytes("$Sql`0"), -1, [ref]$st, [IntPtr]::Zero) }
         if ($rc -eq 0) { $rc = [Compasso.Sqlite]::sqlite3_step($st) }
-        if ($rc -ne 100) { throw "nao consegui ler o banco $Db (SQLite $rc)" }
-        return [Compasso.Sqlite]::sqlite3_column_int($st, 0)
+        if ($rc -notin 100, 101) { throw "nao consegui ler o banco $Db (SQLite $rc)" }
+        if ($rc -eq 100) { return [Compasso.Sqlite]::sqlite3_column_int($st, 0) }
+        return 0
     }
     finally {
         [void][Compasso.Sqlite]::sqlite3_finalize($st)
@@ -74,122 +155,503 @@ function Get-VersaoBanco([string]$Db) {
     }
 }
 
+# ---------- app aberto, abrir e fechar ----------
+
+function Get-Abertos {
+    @(Get-Process nucleo, electron -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.Path -eq $electron })
+}
+
 function Open-Compasso {
     $linha = "app -projeto `"$Projeto`" -app `"$app`""
     if ($Porta -ne 7778) { $linha += " -porta $Porta" }
-    Write-Host 'Abrindo o compasso...'
     Start-Process -FilePath $exe -ArgumentList $linha
 }
 
-# roda um programa e falha se ele sair com erro (o stderr dele nao pode virar excecao no PowerShell 5)
-function Invoke-Passo([string]$Nome, [string]$Pasta, [scriptblock]$Comando) {
-    Write-Host "$Nome..."
-    Push-Location $Pasta
-    $ErrorActionPreference = 'Continue'
-    try {
-        $global:LASTEXITCODE = 1
-        & $Comando 2>&1 | ForEach-Object { "$_" } | Out-Host
-    }
-    finally { Pop-Location }
-    if ($global:LASTEXITCODE -ne 0) { throw "falhou: $Nome" }
+function Get-Pagina([string]$Url) {
+    $p = [Net.WebRequest]::Create($Url)
+    $p.Proxy = $null
+    $p.Timeout = 15000
+    $r = $p.GetResponse()
+    try { (New-Object IO.StreamReader($r.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd() } finally { $r.Close() }
 }
 
-if ($Voltar) {
-    $ultima = Get-ChildItem $dados -Directory -Filter 'copia-*' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
-    if (-not $ultima) { Stop-Troca "Nao ha copia em $dados. Nada mudou." }
-
-    # O banco so volta se mudou de formato depois da copia: o nucleo.exe anterior nao abre o formato novo.
-    $banco = "$dados\dev\compasso.db"
-    $preparo = "$dados\volta-preparo"   # mesmo disco do banco, para a troca ser de uma vez so
-    $guardado = $null
-    try {
-        if (Test-Path $preparo) { Remove-Item $preparo -Recurse -Force }
-        if ((Test-Path $banco) -and (Test-Path "$($ultima.FullName)\compasso.db")) {
-            Copy-Banco $banco "$preparo\agora"
-            Copy-Banco "$($ultima.FullName)\compasso.db" "$preparo\copia"
-            $vAgora = Get-VersaoBanco "$preparo\agora\compasso.db"
-            $vCopia = Get-VersaoBanco "$preparo\copia\compasso.db"   # fica num arquivo so, pronto para a troca
-            if ($vAgora -gt $vCopia) {
-                $guardado = "$dados\banco-guardado-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
-                $quando = $ultima.Name
-                if ($quando -match '^copia-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)') { $quando = "$($Matches[3])/$($Matches[2])/$($Matches[1]) as $($Matches[4]):$($Matches[5])" }
-                Write-Host ''
-                Write-Host "O banco deste projeto mudou de formato depois da copia (versao $vCopia para $vAgora), e a versao anterior nao abre o banco novo." -ForegroundColor Yellow
-                Write-Host "Para voltar, o banco tambem volta a ser o de $quando." -ForegroundColor Yellow
-                Write-Host 'VOCE PERDE no compasso o que foi gravado depois disso: missoes, tasks, entregas, mensagens e conversas registradas.' -ForegroundColor Yellow
-                Write-Host 'O codigo do projeto e os arquivos em .compasso\dev\missoes nao sao tocados.'
-                Write-Host 'Outros projetos abertos pela versao nova tambem nao abrem na anterior, e este script nao mexe neles.'
-                Write-Host "O banco de agora fica guardado em: $guardado"
-                $resposta = ''
-                try { $resposta = Read-Host 'Voltar o banco tambem? Digite s para confirmar' } catch {}
-                if ("$resposta".Trim() -notmatch '^(s|sim)$') {
-                    Remove-Item $preparo -Recurse -Force
-                    Write-Host 'Nada mudou: ficou a versao nova, com o banco de agora.'
-                    exit 0
-                }
-                # so ganha o nome final depois de completa
-                Copy-Banco $banco "$guardado.parcial"
-                Rename-Item "$guardado.parcial" (Split-Path $guardado -Leaf)
-                # junta o -wal no banco em uso: dai a troca e de um arquivo por outro. Se alguem o usa, para aqui.
-                [void](Get-VersaoBanco $banco)
-                if (Test-Path "$banco-wal") { throw 'o banco esta em uso por outro programa' }
-            }
+# Aberto de verdade: o servidor responde e a janela existe, e os dois continuam assim 3 s depois. Sem Electron nenhum
+# depois de 20 s, ele ja saiu com erro (o nucleo.exe fica de pe so com a caixa de aviso).
+function Test-Abriu {
+    for ($t = [Diagnostics.Stopwatch]::StartNew(); $t.Elapsed.TotalSeconds -lt 60; Start-Sleep -Milliseconds 500) {
+        $ok = $true
+        foreach ($espera in 0, 3) {
+            Start-Sleep -Seconds $espera
+            $ok = $ok -and @(Get-Abertos | Where-Object { $_.Path -eq $electron -and $_.MainWindowHandle -ne 0 }).Count
+            if ($ok) { try { [void](Get-Pagina "http://127.0.0.1:$Porta/api/arvore?projeto=$([uri]::EscapeDataString($Projeto))") } catch { $ok = $false } }
         }
+        if ($ok) { return $true }
+        if ($t.Elapsed.TotalSeconds -gt 20 -and -not (Get-Abertos | Where-Object { $_.Path -eq $electron })) { return $false }
     }
-    catch { Stop-Troca "Nao consegui preparar a volta: $($_.Exception.Message)`nNada mudou: o banco, o exe e o app sao os de antes." }
+    $false
+}
 
-    try { Restore-Copia $ultima.FullName }
-    catch { Stop-Troca "Nao consegui repor o exe e o app: $($_.Exception.Message)`nO banco nao foi trocado. A copia segue em $($ultima.FullName): resolva o erro e rode -Voltar de novo." }
+# So os processos desta pasta. Chamar so depois de o script abrir a versao nova: antes disso, quem abriu foi o dono.
+function Close-Compasso {
+    for ($i = 0; $i -lt 20; $i++) {
+        $ps = Get-Abertos
+        if (-not $ps) { return }
+        $ps | ForEach-Object { try { Stop-Process -Id $_.Id -Force } catch {} }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'nao consegui fechar a versao nova'
+}
 
-    if ($guardado) {
-        try {
-            Remove-Item "$banco-shm" -Force -ErrorAction SilentlyContinue
-            # troca de uma vez: em qualquer momento existe um banco inteiro no lugar
-            [IO.File]::Replace("$preparo\copia\compasso.db", $banco, [NullString]::Value)
+function Open-EEspera([string]$Qual = 'a versao de antes') {
+    if (-not (Test-Path -LiteralPath $exe)) { return }
+    Write-Tela "Abrindo $Qual..."
+    try { if (-not (Get-Abertos)) { Open-Compasso } } catch { Write-Tela "Nao abriu: $($_.Exception.Message)" Red; return }
+    if (Test-Abriu) { Write-Tela 'Aberto.' Green }
+    else { Write-Tela "O compasso esta inteiro no lugar, mas demorou a abrir. Tente pelo atalho; o registro esta em $log." Yellow }
+}
+
+# ---------- voltar ----------
+
+# O banco so volta se mudou de formato depois da copia: o nucleo.exe anterior nao abre o formato novo.
+function Test-BancoMudou([string]$Agora, [string]$Copia) {
+    if (-not (Test-Path -LiteralPath $Agora) -or -not (Test-Path -LiteralPath $Copia)) { return $false }
+    $preparo = "$obra\bancos-$(Get-Random)"
+    Copy-Banco $Agora "$preparo\agora"
+    Copy-Banco $Copia "$preparo\copia"
+    (Invoke-Sql "$preparo\agora\compasso.db" 'PRAGMA user_version') -gt (Invoke-Sql "$preparo\copia\compasso.db" 'PRAGMA user_version')
+}
+
+function Restore-Banco([string]$Agora, [string]$Copia) {
+    if (-not (Test-BancoMudou $Agora $Copia)) { return }
+    $guardado = "$dados\banco-guardado-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
+    Copy-Banco $Agora "$guardado.parcial"
+    Rename-Item -LiteralPath "$guardado.parcial" (Split-Path $guardado -Leaf)   # so ganha o nome final depois de completo
+    # junta o -wal no banco em uso: dai a troca e de um arquivo por outro. Se alguem o usa, para aqui.
+    [void](Invoke-Sql $Agora 'PRAGMA user_version')
+    if (Test-Path -LiteralPath "$Agora-wal") { throw "o banco $Agora esta em uso por outro programa" }
+    # preparado ao lado do banco (mesmo disco), num arquivo so
+    $novo = "$Agora.volta"
+    Remove-Pasta $novo
+    Copy-Banco $Copia $novo
+    [void](Invoke-Sql "$novo\compasso.db" 'PRAGMA user_version')
+    Remove-Item -LiteralPath "$Agora-shm" -Force -ErrorAction SilentlyContinue
+    # troca de uma vez: em qualquer momento existe um banco inteiro no lugar
+    [IO.File]::Replace("$novo\compasso.db", $Agora, [NullString]::Value)
+    Remove-Pasta $novo
+    Write-Tela "O banco voltou ao formato de antes. O que estava em uso ficou guardado em $guardado"
+}
+
+# Repoe codigo, exe, dist, node_modules e banco. Pode ser repetida: interrompida no meio, a proxima completa.
+function Restore-Versao([string]$De) {
+    $origem = $De
+    if (Test-Path -LiteralPath "$De\versao.json") {
+        $v = Get-Content -LiteralPath "$De\versao.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+        # --keep: recusa, em vez de apagar, se houver mudanca local no caminho. Por isso vem primeiro.
+        if ((Invoke-Programa $Projeto { git rev-parse HEAD }) -ne $v.commit) {
+            Invoke-Programa $Projeto { git reset --keep $v.commit } | Out-Null
         }
-        catch { Stop-Troca "O exe e o app voltaram, mas nao consegui trocar o banco: $($_.Exception.Message)`nO banco de agora segue no lugar (e guardado em $guardado). Feche o que estiver usando o banco e rode -Voltar de novo." }
-    }
-    Remove-Item $preparo -Recurse -Force -ErrorAction SilentlyContinue
-
-    if ($guardado) {
-        Write-Host "Versao anterior reposta, com o banco (copia $($ultima.Name)). O banco de antes da volta esta em $guardado." -ForegroundColor Green
     }
     else {
-        Write-Host "Versao anterior reposta (copia $($ultima.Name)). O banco nao foi mexido." -ForegroundColor Green
+        # copia do script antigo: nao diz o commit, e aqui so se usa uma copia dela
+        $origem = "$obra\volta"
+        Remove-Pasta $origem
+        New-Item -ItemType Directory -Force $origem | Out-Null
+        foreach ($nome in 'nucleo.exe', 'dist') {
+            if (Test-Path -LiteralPath "$De\$nome") { Copy-Item -LiteralPath "$De\$nome" $origem -Recurse }
+        }
     }
-    Open-Compasso
+    foreach ($nome in $pecas.Keys) {
+        if (-not (Test-Path -LiteralPath "$origem\$nome")) { continue }   # nao saiu do lugar, ou ja voltou
+        if (Test-Path -LiteralPath $pecas[$nome]) { Move-Peca $pecas[$nome] "$obra\lixo\$nome-$(Get-Random)" }
+        Move-Peca "$origem\$nome" $pecas[$nome]
+    }
+    Restore-Banco $banco "$De\compasso.db"
+    Restore-Banco "$Usuario\compasso.db" "$De\usuario\compasso.db"
+}
+
+# Desfaz o que a marca diz que ficou pela metade. Com erro a marca fica, e rodar de novo tenta outra vez.
+function Undo-Pendente {
+    if (-not (Test-Path -LiteralPath $marca)) { return }
+    $m = Get-Content -LiteralPath $marca -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (Test-Path -LiteralPath $m.copia) {
+        if ($m.trocando) { Restore-Versao $m.copia }
+        if ($m.acao -eq 'voltar') {
+            Remove-Item -LiteralPath $instalada -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath "$($m.copia)\versao.json") { Set-Content -LiteralPath "$($m.copia)\voltou.txt" (Get-Date) }
+        }
+        else { try { Remove-Pasta $m.copia } catch { Write-Log "sobrou $($m.copia): $($_.Exception.Message)" } }   # igual ao que esta em uso
+    }
+    Remove-Item -LiteralPath $marca -Force
+    try { Remove-Pasta $obra } catch { Write-Log "sobrou ${obra}: $($_.Exception.Message)" }
+}
+
+function Start-Vigia {
+    $linha = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Projeto `"$Projeto`" -Usuario `"$Usuario`" -Porta $Porta -Vigiar $PID"
+    Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $linha -WindowStyle Hidden
+}
+
+# ---------- conferir a versao nova ----------
+
+# Abre um programa escondido, com o ambiente ajustado (valor vazio tira a variavel). Devolve o processo e o stderr dele; o
+# stdout e lido e descartado, para nao aparecer no meio do andamento.
+function Start-Escondido([string]$Arquivo, [string]$Linha, [string]$Pasta, $Ambiente) {
+    $i = New-Object Diagnostics.ProcessStartInfo $Arquivo, $Linha
+    $i.WorkingDirectory = $Pasta
+    $i.UseShellExecute = $false
+    $i.CreateNoWindow = $true
+    $i.RedirectStandardError = $true
+    $i.RedirectStandardOutput = $true
+    foreach ($k in $Ambiente.Keys) { if ($Ambiente[$k]) { $i.EnvironmentVariables[$k] = $Ambiente[$k] } else { $i.EnvironmentVariables.Remove($k) } }
+    $p = [Diagnostics.Process]::Start($i)
+    [void]$p.StandardOutput.ReadToEndAsync()
+    @{ Processo = $p; Erros = $p.StandardError.ReadToEndAsync() }
+}
+
+# O servidor novo abre uma copia dos bancos, numa porta livre, e mostra as missoes.
+function Test-Servidor([string]$Novo, [string]$Pasta) {
+    $projetoTeste = "$Pasta\projeto"
+    $casa = "$Pasta\casa"
+    New-Item -ItemType Directory -Force "$projetoTeste\.compasso\dev", "$casa\.compasso\dev" | Out-Null
+    $missoes = 0
+    if (Test-Path -LiteralPath $banco) {
+        Copy-Banco $banco "$projetoTeste\.compasso\dev"
+        $missoes = Invoke-Sql "$projetoTeste\.compasso\dev\compasso.db" 'SELECT count(*) FROM missao'
+    }
+    if (Test-Path -LiteralPath "$Usuario\compasso.db") {
+        Copy-Banco "$Usuario\compasso.db" "$casa\.compasso\dev"
+        # sem isso o servidor de teste abriria, por estes caminhos, os bancos de verdade
+        [void](Invoke-Sql "$casa\.compasso\dev\compasso.db" 'DELETE FROM workspace')
+        if (Invoke-Sql "$casa\.compasso\dev\compasso.db" 'SELECT count(*) FROM workspace') { throw 'nao consegui isolar o banco de teste' }
+    }
+    do {
+        $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback, 0)
+        $l.Start(); $livre = $l.LocalEndpoint.Port; $l.Stop()
+    } while ($livre -in 7777, 7778)
+    $s = Start-Escondido $Novo "serve -porta $livre" $Pasta @{ USERPROFILE = $casa; NUCLEO_MODO = ''; COMPASSO_RECARGA = '' }
+    try {
+        $erro = 'nao respondeu em 30 s'
+        for ($t = [Diagnostics.Stopwatch]::StartNew(); $t.Elapsed.TotalSeconds -lt 30 -and -not $s.Processo.HasExited; Start-Sleep -Milliseconds 300) {
+            try {
+                $arvore = Get-Pagina "http://127.0.0.1:$livre/api/arvore?projeto=$([uri]::EscapeDataString($projetoTeste))" | ConvertFrom-Json
+                if (@($arvore.missoes).Count -ne $missoes) { throw "mostrou $(@($arvore.missoes).Count) missoes, e o banco tem $missoes" }
+                Write-Log "  servidor novo na porta ${livre}: $missoes missoes"
+                return
+            }
+            catch [Management.Automation.MethodInvocationException] {}   # ainda subindo
+            catch { $erro = $_.Exception.Message }
+        }
+    }
+    finally {
+        if (-not $s.Processo.HasExited) { $s.Processo.Kill() }
+        $s.Processo.WaitForExit()
+        if ($s.Erros.Wait(5000)) { Write-Log "  $($s.Erros.Result)" }
+    }
+    throw "o servidor novo nao passou no teste: $erro"
+}
+
+# O Electron novo, sem janela visivel: abre e fecha um terminal pelo node-pty e carrega a tela.
+function Test-App([string]$Novo, [string]$Pasta) {
+    New-Item -ItemType Directory -Force $Pasta | Out-Null
+    [IO.File]::WriteAllText("$Pasta\conferir.js", @'
+const { app, BrowserWindow } = require('electron');
+const path = require('path');
+const raiz = path.join(__dirname, '..', 'app');
+const sair = erro => {
+  if (erro) console.error('CONFERENCIA: ' + (erro.stack || erro));
+  app.exit(erro ? 1 : 0);
+};
+process.on('uncaughtException', sair);
+process.on('unhandledRejection', sair);
+app.setPath('userData', path.join(__dirname, 'electron'));
+setTimeout(() => sair('passou de 60 s'), 60000);
+app.whenReady().then(async () => {
+  const pty = require(path.join(raiz, 'node_modules', 'node-pty'));
+  await new Promise(fim => {
+    const t = pty.spawn('cmd.exe', ['/d'], { cols: 80, rows: 24, cwd: __dirname, env: process.env });
+    let saida = '';
+    let fechou = false;
+    t.onData(d => {
+      saida += d;
+      if (fechou || !saida.includes('pronto-Windows_NT')) return;
+      fechou = true;
+      t.kill();
+    });
+    t.onExit(fim);
+    t.write('echo pronto-%OS%\r');
+  });
+  const w = new BrowserWindow({
+    show: false,
+    webPreferences: { preload: path.join(raiz, 'dist', 'preload', 'index.js'), contextIsolation: true, sandbox: true },
+  });
+  w.webContents.on('preload-error', (_e, _arquivo, erro) => sair(erro));
+  w.webContents.on('console-message', e => /Uncaught/.test(e.message) && sair(e.message));
+  await w.loadFile(path.join(raiz, 'dist', 'renderer', 'index.html'));
+  setTimeout(sair, 500);
+});
+'@)
+    if (-not (Test-Path -LiteralPath "$Novo\dist\main\index.js")) { throw 'a compilacao nao gerou o app' }
+    $e = Start-Escondido "$Novo\node_modules\electron\dist\electron.exe" "`"$Pasta\conferir.js`"" $Pasta @{ ELECTRON_RUN_AS_NODE = '' }
+    if (-not $e.Processo.WaitForExit(90000)) { $e.Processo.Kill() }
+    $e.Processo.WaitForExit()
+    $erros = if ($e.Erros.Wait(5000)) { $e.Erros.Result } else { '' }
+    Write-Log "  $erros"
+    if ($e.Processo.ExitCode -ne 0) {
+        throw "o app novo nao passou no teste do terminal e da tela (codigo $($e.Processo.ExitCode))`n$(($erros -split "`n" | Select-String 'CONFERENCIA' -Context 0, 3) -join "`n")"
+    }
+}
+
+# Muda quando o node_modules precisa ser instalado de novo.
+function Get-MarcaDependencias([string]$Pasta) {
+    $arquivos = @("$Pasta\package.json", "$Pasta\package-lock.json") + @(Get-ChildItem "$Pasta\patches" -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object FullName)
+    ($arquivos | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash }) -join '-'
+}
+
+# A atualizacao deu certo: a copia ganha o nome que o -Voltar procura, e nao ha mais o que desfazer.
+function Complete-Atualizacao([string]$Copia) {
+    $commit = (Get-Content -LiteralPath "$Copia\versao.json" -Raw -Encoding UTF8 | ConvertFrom-Json).commitNovo
+    Move-Peca $Copia ($Copia -replace 'parcial-copia-(\d+-\d+)$', 'copia-$1')
+    Set-Content -LiteralPath $instalada $commit
+    Remove-Item -LiteralPath $marca -Force
+    # Arrumacao: falhar aqui nao desfaz nada. Copia sem versao.json e do script antigo: so o dono apaga.
+    $velhas = Get-ChildItem -LiteralPath $dados -Directory -Filter 'copia-*' | Where-Object { Test-Path -LiteralPath "$($_.FullName)\versao.json" } |
+        Sort-Object Name -Descending | Select-Object -Skip 3 | ForEach-Object FullName
+    foreach ($d in @($obra) + @($velhas)) {
+        if ($d) { try { Remove-Pasta $d; Write-Log "apagado: $d" } catch { Write-Log "sobrou ${d}: $($_.Exception.Message)" } }
+    }
+}
+
+# Um por vez. O Windows solta a trava quando o processo morre.
+function Get-Trava {
+    for ($i = 0; ; $i++) {
+        try { return [IO.File]::Open("$dados\atualizar.trava", 'OpenOrCreate', 'ReadWrite', 'None') }
+        catch { if ($i -ge 10) { Stop-Troca 'Ja ha uma atualizacao em andamento nesta pasta. Espere ela terminar. Nada mudou.' } }
+        Start-Sleep -Seconds 1
+    }
+}
+
+# ---------- vigia (processo a parte) ----------
+
+if ($Vigiar) {
+    try { Wait-Process -Id $Vigiar } catch {}   # ja saiu
+    $trava = Get-Trava
+    if (-not (Test-Path -LiteralPath $marca)) { exit 0 }
+    Write-Log 'VIGIA: o script parou no meio.'
+    try {
+        $m = Get-Content -LiteralPath $marca -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($m.abrindo) {
+            # a janela preta foi fechada com a versao nova ja abrindo: se ela abriu, esta feito
+            if (Test-Abriu) { Complete-Atualizacao $m.copia; Write-Log 'VIGIA: a versao nova abriu; atualizacao concluida.'; exit 0 }
+            Close-Compasso
+        }
+        Undo-Pendente
+    }
+    catch { Write-Log "VIGIA: nao consegui voltar: $($_.Exception.Message)"; exit 1 }
+    Open-EEspera
     exit 0
 }
 
-$nome = "copia-$(Get-Date -Format yyyyMMdd-HHmmss)"
-$copia = "$dados\$nome"
-try {
-    # so vira "copia-" depois de completa, para o -Voltar nunca pegar uma pela metade
-    $parcial = "$dados\parcial-$nome"
-    New-Item -ItemType Directory -Force $parcial | Out-Null
-    if (Test-Path $exe) { Copy-Item $exe $parcial }
-    if (Test-Path "$dados\dev\compasso.db") { Copy-Item "$dados\dev\compasso.db*" $parcial }
-    if (Test-Path "$dados\dev\missoes") { Copy-Item "$dados\dev\missoes" "$parcial\missoes" -Recurse }
-    if (Test-Path $Usuario) { Copy-Item $Usuario "$parcial\usuario" -Recurse }
-    if (Test-Path $dist) { Copy-Item $dist "$parcial\dist" -Recurse }
-    Rename-Item $parcial $nome
-}
-catch { Stop-Troca "Nao consegui fazer a copia: $($_.Exception.Message)`nNada mudou." }
-Write-Host "Copia de seguranca: $copia"
+# ---------- app fechado, um por vez ----------
 
+if (-not (Test-Path -LiteralPath "$Projeto\.git") -or -not (Test-Path -LiteralPath "$app\package.json")) {
+    Stop-Troca "$Projeto nao e a pasta do compasso. Use -Projeto <pasta>. Nada mudou."
+}
+for ($i = 0; ; $i++) {
+    $abertos = Get-Abertos
+    $ouvindo = Get-NetTCPConnection -LocalPort $Porta -State Listen -ErrorAction SilentlyContinue
+    if (-not $abertos -and -not $ouvindo) { break }
+    if ($i -ge 4) {
+        $quem = if ($abertos) { "PID $($abertos.Id -join ', ')" } else { "porta $Porta em uso" }
+        Stop-Troca "O compasso ainda esta aberto ($quem). Feche o app e rode de novo. Nada mudou."
+    }
+    Start-Sleep -Seconds 2   # acabou de fechar: os processos ainda estao saindo
+}
+New-Item -ItemType Directory -Force $dados | Out-Null
+$trava = Get-Trava
+
+if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 5MB) { Move-Item -LiteralPath $log "$log.anterior" -Force }
+Write-Log "==== atualizar $(if ($Voltar) { '-Voltar ' })em $Projeto"
+
+if (Test-Path -LiteralPath $marca) {
+    Write-Tela 'A vez anterior parou no meio. Voltando ao que era antes...' Yellow
+    try { Undo-Pendente }
+    catch { Stop-Troca "Nao consegui voltar: $($_.Exception.Message)`nNada foi perdido. Resolva o erro e rode de novo. Registro: $log" }
+    if ($Voltar) { Open-EEspera; exit 0 }   # ja voltou: ir a copia guardada seria voltar duas vezes
+}
+
+# ---------- -Voltar ----------
+
+if ($Voltar) {
+    $ultima = Get-ChildItem -LiteralPath $dados -Directory -Filter 'copia-*' | Sort-Object Name | Select-Object -Last 1
+    if (-not $ultima) { Stop-Troca "Nao ha copia em $dados. Nada mudou." }
+    $copia = $ultima.FullName
+    if (Test-Path -LiteralPath "$copia\voltou.txt") {
+        Write-Tela 'Voce ja voltou para a versao de antes da ultima atualizacao. Nada mudou.' Yellow
+        Open-EEspera
+        exit 0
+    }
+    $quando = $ultima.Name
+    if ($quando -match '^copia-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)') { $quando = "$($Matches[3])/$($Matches[2])/$($Matches[1]) as $($Matches[4]):$($Matches[5])" }
+    try {
+        if (Test-Path -LiteralPath "$copia\versao.json") {
+            $ramo = Invoke-Programa $Projeto { git rev-parse --abbrev-ref HEAD }
+            if ($ramo -ne 'main') { throw "a pasta esta no ramo '$ramo', e nao no 'main'" }
+            # commit que so existe aqui nao pode sumir do main
+            $soAqui = @(Invoke-Programa $Projeto { git log --oneline origin/main..HEAD })
+            if ($soAqui) { throw "o main tem trabalho que nao esta no GitHub:`n$($soAqui -join "`n")" }
+        }
+        $mudou = @(@($banco, "$copia\compasso.db"), @("$Usuario\compasso.db", "$copia\usuario\compasso.db") | Where-Object { Test-BancoMudou $_[0] $_[1] })
+        if ($mudou) {
+            Write-Host ''
+            Write-Host 'O banco mudou de formato depois da copia, e a versao anterior nao abre o banco novo.' -ForegroundColor Yellow
+            Write-Host "Para voltar, o banco tambem volta a ser o de $quando." -ForegroundColor Yellow
+            Write-Host 'VOCE PERDE no compasso o que foi gravado depois disso: missoes, tasks, entregas, mensagens e conversas registradas.' -ForegroundColor Yellow
+            Write-Host 'Os arquivos em .compasso\dev\missoes nao sao tocados, e o banco de agora fica guardado em .compasso\banco-guardado-<data>.'
+            Write-Host 'Outros projetos abertos pela versao nova tambem nao abrem na anterior, e este script nao mexe neles.'
+            $resposta = ''
+            try { $resposta = Read-Host 'Voltar o banco tambem? Digite s para confirmar' } catch {}
+            if ("$resposta".Trim() -notmatch '^(s|sim)$') {
+                Remove-Pasta $obra
+                Write-Tela 'Nada mudou: ficou a versao nova, com o banco de agora.'
+                exit 0
+            }
+        }
+    }
+    catch { Stop-Troca "Nao da para voltar: $($_.Exception.Message)`nNada mudou." }
+    Write-Tela "Voltando para a versao de $quando..."
+    try {
+        Save-Marca @{ acao = 'voltar'; copia = $copia; trocando = $true }
+        Start-Vigia
+        Undo-Pendente
+    }
+    catch { Stop-Troca "Nao terminei de voltar: $($_.Exception.Message)`nNada foi perdido. Resolva o erro e rode de novo. Registro: $log" }
+    Write-Tela "Versao anterior reposta ($quando)." Green
+    Open-EEspera
+    exit 0
+}
+
+# ---------- atualizar ----------
+
+$copia = "$dados\parcial-copia-$(Get-Date -Format yyyyMMdd-HHmmss)"   # so vira "copia-" quando a atualizacao da certo
+$nova = "$obra\app"
+$exeNovo = "$obra\nucleo.exe"
+$marcaDados = @{ acao = 'atualizar'; copia = $copia; trocando = $false; abrindo = $false }
 try {
-    New-Item -ItemType Directory -Force (Split-Path $exe) | Out-Null
-    Invoke-Passo 'Compilando o servidor' "$Projeto\nucleo" { go build -o $novo . }
-    Invoke-Passo 'Compilando o app' $app { npm.cmd run compilar }
-    Move-Item $novo $exe -Force
+    Save-Marca $marcaDados
+    Start-Vigia
+    Write-Host 'Leva alguns minutos. Pode deixar esta janela aberta e esperar.'
+
+    Invoke-Passo 'Conferindo o computador' {
+        foreach ($p in 'git', 'go', 'node', 'npm.cmd') {
+            if (-not (Get-Command $p -CommandType Application -ErrorAction SilentlyContinue)) { throw "falta o programa $p. Veja docs\outro-pc.md, secao 1" }
+        }
+        $node = "$(Invoke-Programa $Projeto { node --version })"
+        if ([int]($node -replace '^v(\d+).*', '$1') -lt 22) { throw "o Node $node e antigo; precisa do 22 ou mais novo" }
+        $ramo = Invoke-Programa $Projeto { git rev-parse --abbrev-ref HEAD }
+        if ($ramo -ne 'main') { throw "a pasta esta no ramo '$ramo', e nao no 'main'" }
+        $locais = @(Invoke-Programa $Projeto { git -c core.quotepath=off status --porcelain --untracked-files=no })
+        if ($locais) { throw "ha arquivos do compasso alterados aqui, e atualizar passaria por cima deles:`n$(($locais | Select-Object -First 10) -join "`n")" }
+        $tamanho = 1.5GB   # versao nova montada ao lado da atual, com folga
+        foreach ($d in "$dados\dev\missoes", $Usuario) {
+            if (Test-Path -LiteralPath $d) { $tamanho += (Get-ChildItem -LiteralPath $d -Recurse -File -Force | Measure-Object Length -Sum).Sum }
+        }
+        $sobra = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($dados))).AvailableFreeSpace
+        if ($sobra -lt $tamanho) { throw ('falta espaco em disco: precisa de {0:n1} GB livres e ha {1:n1} GB' -f ($tamanho / 1GB), ($sobra / 1GB)) }
+    }
+
+    $antes = Invoke-Programa $Projeto { git rev-parse HEAD }
+    Invoke-Passo 'Baixando a versao nova' {
+        try { Invoke-Programa $Projeto { git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main } | Out-Null }
+        catch { throw "nao consegui baixar do GitHub. Confira a internet e rode de novo.`n$($_.Exception.Message)" }
+        $script:depois = Invoke-Programa $Projeto { git rev-parse origin/main }
+        $soAqui = @(Invoke-Programa $Projeto { git log --oneline origin/main..HEAD })
+        if ($soAqui) { throw "o main daqui tem trabalho que nao esta no GitHub:`n$(($soAqui | Select-Object -First 10) -join "`n")" }
+        # arquivo daqui, fora do git, com o nome de um que chega: o git recusaria no meio ou passaria por cima do ignorado
+        $noCaminho = @(Invoke-Programa $Projeto { git -c core.quotepath=off diff --name-only --no-renames --diff-filter=A HEAD origin/main } | Where-Object { Test-Path -LiteralPath "$Projeto\$_" })
+        if ($noCaminho) { throw "a versao nova traz arquivos que ja existem aqui fora do git. Mude-os de lugar:`n$(($noCaminho | Select-Object -First 10) -join "`n")" }
+    }
+
+    if ($antes -eq $depois -and (Test-Path -LiteralPath $instalada) -and (Get-Content -LiteralPath $instalada -TotalCount 1) -eq $depois) {
+        Undo-Pendente
+        Write-Tela 'Voce ja esta na versao mais nova. Nada mudou.' Green
+        Open-EEspera 'o compasso'
+        exit 0
+    }
+    Write-Log "de $antes para $depois"
+
+    Invoke-Passo 'Guardando uma copia de seguranca' {
+        New-Item -ItemType Directory -Force $copia | Out-Null
+        if (Test-Path -LiteralPath $banco) { Copy-Banco $banco $copia }
+        if (Test-Path -LiteralPath "$dados\dev\missoes") { Copy-Pasta "$dados\dev\missoes" "$copia\missoes" }
+        if (Test-Path -LiteralPath $Usuario) { Copy-Pasta $Usuario "$copia\usuario" }
+        # o exe, o dist e o node_modules de hoje entram na copia na hora da troca
+        [IO.File]::WriteAllText("$copia\versao.json", (@{ commit = $antes; commitNovo = $depois } | ConvertTo-Json))
+    }
+
+    Invoke-Passo 'Instalando as dependencias' {
+        Remove-Pasta $obra
+        New-Item -ItemType Directory -Force $obra | Out-Null
+        Invoke-Programa $Projeto { git archive --format=zip -o "$obra\codigo.zip" $depois app nucleo } | Out-Null
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory("$obra\codigo.zip", $obra)
+        $dependencias = Get-MarcaDependencias $nova
+        $marcaAtual = "$app\node_modules\.compasso-dependencias"
+        $script:instalar = -not ((Test-Path -LiteralPath $electron) -and (Test-Path -LiteralPath $marcaAtual) -and (Get-Content -LiteralPath $marcaAtual -TotalCount 1) -eq $dependencias)
+        if ($instalar) {
+            Invoke-Programa $nova { npm.cmd ci --no-audit --no-fund } | Out-Null
+            Invoke-Programa $nova { npm.cmd run electron:baixar } | Out-Null
+            Set-Content -LiteralPath "$nova\node_modules\.compasso-dependencias" $dependencias   # so com tudo instalado
+        }
+        else {
+            Write-Log '  nada mudou nas dependencias: usando as de hoje'
+            Copy-Pasta "$app\node_modules" "$nova\node_modules"
+        }
+    }
+
+    Invoke-Passo 'Montando a versao nova' {
+        Invoke-Programa "$obra\nucleo" { go build -buildvcs=false -o $exeNovo . } | Out-Null
+        Invoke-Programa $nova { npm.cmd run compilar } | Out-Null
+    }
+
+    Invoke-Passo 'Testando a versao nova' {
+        Test-Servidor $exeNovo "$obra\teste-servidor"
+        Test-App $nova "$obra\teste-app"
+    }
+
+    Invoke-Passo 'Trocando e abrindo' {
+        if (Get-Abertos) { throw 'o compasso foi aberto no meio da atualizacao. Feche o app e rode de novo' }
+        $marcaDados.trocando = $true
+        Save-Marca $marcaDados
+        Invoke-Programa $Projeto { git merge --ff-only $depois } | Out-Null
+        $novas = @{ 'nucleo.exe' = $exeNovo; 'dist' = "$nova\dist" }
+        if ($instalar) { $novas['node_modules'] = "$nova\node_modules" }
+        foreach ($nome in $novas.Keys) {
+            if (Test-Path -LiteralPath $pecas[$nome]) { Move-Peca $pecas[$nome] "$copia\$nome" }
+            Move-Peca $novas[$nome] $pecas[$nome]
+        }
+        $marcaDados.abrindo = $true
+        Save-Marca $marcaDados
+        Open-Compasso
+        if (-not (Test-Abriu)) { throw 'a versao nova nao abriu' }
+    }
+
+    Complete-Atualizacao $copia
 }
 catch {
     $erro = $_.Exception.Message
-    Remove-Item $novo -ErrorAction SilentlyContinue
-    try { Restore-Copia $copia }
-    catch { Stop-Troca "Erro ($erro) e nao consegui repor: $($_.Exception.Message)`nA copia esta em $copia." }
-    Stop-Troca "Nao troquei: $erro (veja acima). O exe e o app de antes foram repostos."
+    Write-Tela "`nNao atualizei: $erro" Red
+    if ($marcaDados.trocando) { Write-Tela 'Voltando ao que era antes...' Yellow }
+    try {
+        if ($marcaDados.abrindo) { Close-Compasso }
+        Undo-Pendente
+    }
+    catch { Stop-Troca "Nao consegui voltar tudo: $($_.Exception.Message)`nNada foi perdido. Feche o compasso e rode de novo, que eu termino de voltar. Registro: $log" }
+    Write-Tela $(if ($marcaDados.trocando) { 'Voltou: codigo, programa e dados sao os de antes.' } else { 'Nada mudou: o compasso continua na versao de antes.' }) Yellow
+    Open-EEspera
+    Write-Tela "Registro para enviar ao orquestrador: $log"
+    exit 1
 }
 
-Write-Host 'Versao nova instalada. Se algo der errado, feche o app e rode este script com -Voltar.' -ForegroundColor Green
-Open-Compasso
+Write-Tela "`nPronto: o compasso esta atualizado e aberto. Tempo total: $(Format-Tempo $relogio.Elapsed)." Green
+$fora = if ($PSScriptRoot -ne $Projeto) { " -Projeto `"$Projeto`"" }
+Write-Tela "Se algo estiver errado, feche o app e rode: powershell -ExecutionPolicy Bypass -File `"$PSCommandPath`"$fora -Voltar"
+exit 0

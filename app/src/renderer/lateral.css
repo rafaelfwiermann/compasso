@@ -5,7 +5,8 @@
   flex-direction: column;
   width: var(--lateral);
   height: 100%;
-  border-right: 1px solid var(--borda);
+  border-right: 1px solid var(--moldura); /* o tom separa; o fio só guarda o lugar */
+  background: var(--moldura);
   user-select: none;
 }
 
@@ -68,6 +69,11 @@
   font-weight: 400;
 }
 
+/* sobre o fundo do mouse e do escolhido, o tom mais fraco não se lê */
+:is(.agente, .missao, .encerrados, .frente):is(:hover, [aria-current]) :is(.tempo, .quantos) {
+  color: var(--texto-suave);
+}
+
 .bandeira {
   position: relative;
 }
@@ -93,8 +99,8 @@
 }
 
 .ramo {
-  margin: 0 0 6px 15px;
-  border-left: 1px solid var(--borda-suave);
+  margin: 0 0 var(--esp-6) 15px;
+  border-left: 1px solid var(--borda);
 }
 
 .encerrados {
@@ -117,15 +123,17 @@
 }
 
 :is(.agente[aria-current], .avulso-linha:has([aria-current])) {
-  background: var(--superficie-alta);
+  background: var(--relevo) var(--superficie-alta);
+  box-shadow: var(--tecla-alta);
 }
 
 :is(.agente[aria-current]:hover, .avulso-linha:has([aria-current]:hover)) {
-  background: var(--escolhido-sobre);
+  background-color: var(--escolhido-sobre);
 }
 
 :is(.agente[aria-current]:active, .avulso-linha:has([aria-current]:active)) {
-  background: var(--escolhido-apertado);
+  background-color: var(--escolhido-apertado);
+  box-shadow: var(--tecla-funda);
 }
 
 .agente :is(.nome, .pergunta) {
@@ -144,6 +152,28 @@
   display: flex;
   align-items: center;
   gap: var(--esp-4);
+}
+
+/* quem trabalha tem um halo, que respira duas vezes quando a lateral muda e descansa aceso. Só aqui: em volta do
+   terminal nada se mexe */
+.lateral .sit-trabalhando {
+  position: relative;
+}
+
+.lateral .sit-trabalhando::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, currentcolor 45%, transparent);
+  opacity: 0.3;
+  animation: respirar var(--tempo-vida);
+}
+
+@keyframes respirar {
+  50% {
+    opacity: 0.75;
+  }
 }
 
 /* encerrado: uma linha, porque são muitos */
@@ -170,11 +200,12 @@
 }
 
 .precisam .agente {
-  width: calc(100% - 16px);
-  margin: 0 8px;
-  padding: 6px 8px 7px 6px;
+  width: calc(100% - var(--esp-16));
+  margin: 0 var(--esp-8);
+  padding: var(--esp-6) var(--esp-8) 7px var(--esp-6);
   border: 1px solid var(--borda-media);
-  background: var(--superficie);
+  background: var(--relevo) var(--superficie-alta);
+  box-shadow: var(--tecla-alta);
 }
 
 .precisam .agente + .agente {
@@ -182,15 +213,17 @@
 }
 
 .precisam .agente:is(:hover, [aria-current]) {
-  background: var(--superficie-alta);
+  border-color: var(--borda-ativo);
+  background-color: var(--superficie-alta);
 }
 
 .precisam .agente[aria-current]:hover {
-  background: var(--escolhido-sobre);
+  background-color: var(--escolhido-sobre);
 }
 
 .precisam .agente:active {
-  background: var(--escolhido-apertado);
+  background-color: var(--escolhido-apertado);
+  box-shadow: var(--tecla-funda);
 }
 
 .precisam .agente :is(.nome, .tempo) {
@@ -219,6 +252,7 @@
   min-width: 0;
   margin: 0;
   background: none;
+  box-shadow: none;
 }
 
 .avulso-linha .agente[aria-current]:is(:hover, :active) {

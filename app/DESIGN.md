@@ -28,13 +28,28 @@ Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de
 | `--ajudante`                                   | código do agente; botão forte sob o mouse       | texto comum                     |
 | `--texto`, `--texto-suave`, `--texto-fraco`    | o que se lê; apoio; ícone, rótulo e tempo       | um tom mais apagado que o fraco |
 | `--fundo`, `--superficie`, `--superficie-alta` | página; caixa sobre ela; o escolhido            | um quarto nível                 |
-| `--borda-suave`, `--borda`, `--borda-media`    | divisa dentro da caixa; caixa; botão e etiqueta | contorno de campo               |
-| `--borda-forte`, `--borda-ativo`               | campo e painel ativo; cartão escolhido          | divisa                          |
+| `--moldura`                                    | a barra, a lateral, o vão e a placa dos cartões | botão                           |
+| `--borda-suave`, `--borda`, `--borda-media`    | divisa dentro da caixa; caixa; cartão, etiqueta | contorno de campo ou de botão   |
+| `--borda-botao`, `--borda-forte`               | botão; campo                                    | divisa                          |
+| `--borda-ativo`                                | escolhido, terminal ativo e mouse em cima       | divisa                          |
 
 - Cor nova nasce nas três paletas, com um significado que nenhuma outra tem.
 - Código na conversa: na linha, fundo `--superficie-alta`, que ali não quer dizer "escolhido"; em bloco, caixa em `--superficie` com `--borda`.
 - Dentro do cabeçalho de quem chama, que é todo em `--aviso`, as variáveis de texto, ícone e foco viram `--fundo` (`paineis.css`). O que entrar ali usa as de sempre e já sai certo.
-- **Ainda não:** o recado de `avisar()` (`#aviso`) tem contorno de erro até para "copiado".
+- O recado de `avisar()` (`#aviso`) não tem cor: é "copiado" ou uma informação. Quando o que o dono pediu não aconteceu, leva o tom `'erro'` e sai em `--erro`.
+
+## Relevo
+
+A luz vem de cima, e a altura diz o que a coisa é. Tudo por variável, em `tema.css`:
+
+- **Tecla**, o que se aperta: `--tecla` com `--tecla-labio`, a base escura de 2px. Sob o mouse, `--tecla-sobre`. Apertada, a base some, o fundo escurece (`--tecla-funda`) e ela desce 1px (`--afunda`). A ação principal é a mesma tecla em marfim (`--forte-*`).
+- **Sulco**, onde se escreve ou se encaixa algo: `--fundo` com `--sulco`. É o campo, a chave e o trilho de "Conversa | Terminais"; o escolhido é uma tecla dentro dele.
+- **Escolhido** numa lista ou aba: `--tecla-alta`, sem a base, porque já está encaixado.
+- **Placa**, a caixa parada (`.p-caixa`, a lista de missões do Início): `--placa`, do mesmo material da moldura. Entre as linhas dela, um vinco (`--vinco` e `--vinco-luz`). O que se escolhe dentro dela fica em `--fundo`, encaixado.
+- **Cartão que se aperta** (Suas IAs, Mapa): `--superficie-alta` com a base de tecla e `--borda-botao`, e afunda como ela. A missão, no Mapa, um tom acima. No Mapa, o fio na base diz se entregou ou falhou, como no cabeçalho do terminal.
+- Degradê mais forte que `--relevo` parece alumínio velho: não use.
+- **Desligado** não tem relevo nenhum.
+- **O terminal** é uma peça de canto redondo encaixada na moldura. Contorno, canto e vão são desenhados por cima (`.quadro::after`), em até 4px de cada lado: mais que isso cobre letra.
 
 ## Letra
 
@@ -48,18 +63,64 @@ Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de
 
 - `--esp-2` e `--esp-4`: dentro de um grupo colado. `--esp-6` e `--esp-8`: ícone e texto, botões vizinhos. `--esp-10` e `--esp-12`: dentro de linha e cartão. `--esp-16`: laterais do cartão. `--esp-20` e `--esp-24`: entre blocos.
 - Na dúvida entre dois, o menor. Fora da escala, só fio de 1px e margem de página.
-- Canto: `--raio` na etiqueta, `--p-raio` no que se clica, `--p-raio-cartao` no cartão e no que flutua, `--p-raio-janela` na janela. Redondo só em rádio, chave e selo.
-- Separe com um fio ou com espaço, não com os dois. Cartão dentro de cartão, nunca.
+- Canto: `--raio` na etiqueta, `--p-raio` no que se clica, `--raio-painel` no terminal, `--p-raio-cartao` no cartão e no que flutua, `--p-raio-janela` na janela, na caixa de escrever e no balão. Redondo só em rádio, chave e selo.
+- Separe com tom, com um fio ou com espaço, um só. Divisa entre linhas usa `--fio`, que some nas pontas. Cartão dentro de cartão, nunca.
 - `--sombra` só no que flutua: menu, janela, avisos. Camada só por `--camada-painel`, `--camada-pagina` e `--camada-aviso`.
 - Tracejado quer dizer "não está de pé": encerrado, não instalada.
 
-## Ícone e movimento
+## Ícone
 
-- `Pecas.icone(nome, lado)`: 12 em situação, 14 na lateral e em linha, 16 em botão, 20 em cartão de escolha, 24 em destaque. Desenho novo é do Lucide, com o mesmo traço, e entra em `DESENHOS`.
+- `Pecas.icone(nome, lado)`: 12 em situação, seta que abre e botão do cabeçalho, 14 na lateral e em linha, 16 em botão, 20 em cartão de escolha, 24 em destaque. Não use outro lado. A grossura do traço sai do lado (`grossura`), para todos ficarem perto de 1 px.
+- Todos os desenhos moram em `TRACOS` (`agentes.ts`). Desenho novo é do Lucide, copiado sem mudar, e diz uma coisa só: `fechar` fecha e `falhou` é situação, `engrenagem` é Configurações e `ajustes` são mais opções, `ampliar` é o painel e `ajustar` é caber na tela.
 - Ícone sozinho só quando o gesto é conhecido (fechar, ampliar, avisos, Configurações). No resto, leva palavra.
-- Cada situação tem um desenho próprio, em `TRACOS` (`agentes.ts`), com a cor da classe `sit-*`. Não crie outro.
-- Só cor muda com o tempo, com `--tempo`. Nada desliza, pulsa ou entra voando. A única exceção é o giro da agulha da marca, com `--tempo-giro`. Transição nova entra também no bloco de movimento reduzido de `tema.css`.
-- **Ainda não:** lateral e painéis usam lados 11 e 13; a busca e a caixa do Início ficaram fora do movimento reduzido.
+- Cada situação tem um desenho próprio, com a cor da classe `sit-*`. Não crie outro.
+
+## Marcas das IAs
+
+A marca diz qual IA está ali, e só isso: nunca vira logo do compasso nem sugere parceria. Moram em `marcas.ts`, em SVG local, e entram por `Pecas.icone('codex', 14)`.
+
+**Decisão do dono (23/12/2026):** ícones fiéis e coloridos ("gostei dos icones, prioriza os com cor"). Havendo versão colorida, é ela; a de uma cor só quando a marca não tem outra. Vale para o app privado.
+
+**Antes de publicar ou distribuir o compasso, rever:** a licença MIT vale para os arquivos, não para as marcas.
+
+| Serviço                          | Na tela             | O que a regra do dono da marca diz (lida em 12/2026)                                                                                               |
+| -------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code, API da Anthropic    | `claude-color`      | [logo só com aprovação antes, por escrito](https://www.anthropic.com/legal/trademark-guidelines)                                                   |
+| Codex, API da OpenAI             | `codex-color`       | [símbolo só em branco ou preto, arquivo oficial](https://openai.com/brand/)                                                                        |
+| Antigravity                      | `antigravity-color` | [ícone de produto só com pedido aprovado](https://partnermarketinghub.withgoogle.com/brands/google/branding-guidelines/how-to-show-googles-brand/) |
+| OpenRouter (planejado, issue 25) | ainda não aparece   | [pode, sem esticar, recolorir nem alterar](https://openrouter.ai/brand)                                                                            |
+| TypeSafe, Jev (idem)             | ainda não aparece   | não achei página de marca                                                                                                                          |
+
+- **Fonte:** [lobe-icons](https://github.com/lobehub/lobe-icons), MIT (`THIRD_PARTY_LICENSES`). Os selos neutros "Cl" e "Ag" e o símbolo branco da OpenAI, de antes, estão no commit `14b9c94`; voltar é trocar o `traco` da marca.
+- **O nome vai junto,** escrito ou no `title`, e o leitor de tela o diz uma vez só: se o título já traz o nome ("Codex 2"), a marca fica muda.
+- **Cor:** a do arquivo, nas três paletas e também no cabeçalho de quem chama. Não pinte com variável do tema.
+- **Tamanho:** `colorido(escala, …)` encolhe cada desenho em volta do centro, para os três pesarem igual no mesmo lado.
+- **`id` no SVG** (degradê, máscara, filtro) leva `{n}`, trocado a cada uso: repetido, um ícone perde a cor quando o primeiro está escondido.
+- **Onde não vai:** nos agentes da lateral e nos cartões de agente do Mapa. Hoje todos são Claude Code: seria o mesmo ícone em todas as linhas, e no cartão ele cortaria o modelo. No cabeçalho do terminal ele fica ao lado do modelo, e some com ele quando aperta.
+- Marca nova: leia a regra do dono antes, use a versão colorida e anote aqui e em `THIRD_PARTY_LICENSES`.
+
+## Efeitos
+
+Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa caber nesta tabela.
+
+| Quando                                   | O que acontece                                             | Tempo             |
+| ---------------------------------------- | ---------------------------------------------------------- | ----------------- |
+| mouse em cima, clique, foco              | muda a cor; a tecla desce 1px                              | `--tempo`         |
+| menu e avisos abrem                      | descem 6px e aparecem                                      | `--tempo-entrada` |
+| janela e recado abrem; página troca      | sobem 8px e aparecem                                       | `--tempo-entrada` |
+| Mapa, conversa e Configurações na frente | aparecem                                                   | `--tempo-entrada` |
+| alguém chama                             | o cabeçalho e o contorno acendem; o botão da barra surge   | `--tempo-entrada` |
+| alguém entrega ou falha                  | um fio corre pela base do cabeçalho e fica                 | `--tempo-entrada` |
+| a chave liga                             | o miolo desliza                                            | `--tempo-entrada` |
+| alguém trabalha                          | o halo do ponto, na lateral, respira duas vezes e descansa | `--tempo-vida`    |
+| o pedido do clique não voltou            | um fio corre no botão até a resposta                       | `--tempo-espera`  |
+
+- **Limites:** até 200 ms, uma vez só. As duas últimas linhas são as únicas exceções; só a espera se repete, e acaba com ela.
+- **Nada sem fim com a tela parada.** O halo respirando sempre custava um quinto de um núcleo do processador.
+- **Em volta do terminal** só mudam cor e o fio do cabeçalho, e só quando a situação muda. Dentro dele, nada.
+- Só se anima `opacity`, `transform` e cor. Largura, altura, posição, desfoque e sombra, nunca: refazem a página ou pesam.
+- Mudança num elemento que fica usa `transition`. `animation` só no que nasce ou estava escondido, senão ela se repete quando a lista é redesenhada.
+- "Reduzir movimento", do Windows, desliga tudo num bloco só de `tema.css`. Tempo novo não precisa entrar lá.
 
 ## A agulha
 
@@ -124,7 +185,7 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 | estado curto ao lado de um nome        | `Pecas.etiqueta`                                                                               |
 | ações de um item                       | `Pecas.menu`                                                                                   |
 | decidir antes de seguir                | `Pecas.janela`; se não tem volta, `Pecas.confirmar`                                            |
-| recado que some                        | `avisar()` (`renderer.ts`); erro de um campo fica junto dele, em `.p-erro`                     |
+| recado que some                        | `avisar()` (`renderer.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro` |
 
 - Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.projeto` (`tema.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`lateral.ts`), e diga no PR que faltou a peça.
 - Peça nova vai em arquivo próprio: `pecas.ts` está no teto de linhas.
@@ -134,15 +195,15 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 
 Peça ou tela nova só está pronta com os oito:
 
-- **Mouse em cima** `--sobre`; **pressionado** `--apertado`. Todo `button` já ganha os dois.
-- **Foco:** contorno `--destaque`, pelo `:focus-visible` do tema. Em caixa que envolve o campo, a borda da caixa.
+- **Mouse em cima** `--sobre`; **pressionado** `--apertado`. Todo `button` já ganha os dois; a tecla tem os dela (Relevo).
+- **Foco:** contorno `--destaque`, pelo `:focus-visible` do tema. Em campo, e em caixa que envolve o campo, `--foco-campo`: a borda e um halo de 4px. Dê lugar a ele em caixa que corta o que passa.
 - **Escolhido:** fundo `--superficie-alta` e letra `--texto`; se tem contorno, ele vira `--borda-ativo`. Com o mouse, `--escolhido-sobre` e `--escolhido-apertado`. Contorno laranja é só foco: senão ninguém sabe onde o teclado está. A aba à frente fica com o sublinhado laranja até o dono decidir.
-- **Desligado:** a opacidade das peças, e um texto por perto diz o motivo.
-- **Carregando:** o clique muda algo na hora, com a palavra no gerúndio e o botão desligado.
+- **Desligado:** `disabled`, sem relevo e apagado, e um texto por perto diz o motivo.
+- **Carregando:** o clique muda algo na hora, com a palavra no gerúndio e `aria-disabled="true"`: o botão fica aceso, afundado e com o fio correndo, e não perde o foco do teclado.
 - **Vazio:** uma frase e, se houver, a ação que preenche. Nunca área em branco.
 - **Erro:** em `--erro`, junto de onde aconteceu, sem perder o que a pessoa escreveu.
 
-**Ainda não:** Mapa (contorno laranja), paletas (contorno branco), Início (`--borda-forte`) e missão à vista (só negrito e bandeira) marcam o escolhido de outro jeito; reabrir conversa não responde ao clique; lateral sem missão fica em branco; "A missão não apareceu" sai em cinza.
+**Ainda não:** missão à vista marca o escolhido de outro jeito (só negrito e bandeira); reabrir conversa não responde ao clique; lateral sem missão fica em branco; "A missão não apareceu" sai em cinza.
 
 ## Telas
 
@@ -160,7 +221,8 @@ Peça ou tela nova só está pronta com os oito:
 ## Acessibilidade
 
 - Texto com contraste de 4,5:1 nas três paletas. `config.test.ts` confere os três tons de texto; cor nova sobre fundo novo, confira você.
-- Contorno que sozinho mostra onde clicar usa `--borda-forte`: os outros são fracos demais para isso.
+- Contorno que sozinho mostra onde clicar usa `--borda-forte` ou `--borda-botao`, os dois com 3:1 ou mais: os outros são fracos demais para isso.
+- Sobre o fundo do escolhido e do mouse, `--texto-fraco` não chega a 4,5:1: ali o tempo e a conta usam `--texto-suave`.
 - Nada só pela cor: situação tem desenho e palavra, nem que seja em `.oculto` para o leitor de tela.
 - Tudo se faz pelo teclado. O escolhido leva `aria-current`, o que abre leva `aria-expanded`. Lista que se redesenha usa `redesenhar()` e `data-k`, para o foco não sumir.
 

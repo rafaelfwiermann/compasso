@@ -1,6 +1,6 @@
 /* Cores, base da página e barras de cima. Toda cor sai destas variáveis; os nomes são os do protótipo do cockpit.
    São três paletas (tabela do 038), escolhidas nas Configurações: data-cores no <html> (tema.ts) e, nas amostras, no
-   próprio elemento. --fundo e --texto-suave também vão para os botões da janela (main/index.ts). */
+   próprio elemento. --moldura e --texto-suave também vão para os botões da janela (main/index.ts). */
 :root,
 [data-cores='preto'] {
   color-scheme: dark;
@@ -9,7 +9,7 @@
   --superficie-alta: #191919;
   --borda-suave: #1c1c1c; /* divisa dentro de uma caixa */
   --borda: #2a2a2a;
-  --borda-media: #3a3a3a; /* contorno de botão e etiqueta */
+  --borda-media: #3a3a3a; /* contorno de etiqueta e de caixa */
   --borda-forte: #6e6e6e; /* contorno de campo e do painel ativo */
   --borda-ativo: #b4b4b4; /* contorno da opção marcada */
   --texto: #f2f2f2;
@@ -27,6 +27,8 @@
   --aviso-borda: #544016;
   --aviso-texto: #ffd99a; /* a pergunta */
   --marca-fundo: #1a1a1a;
+  --moldura: #131313; /* a barra, a lateral, o vão entre os terminais e a placa dos cartões */
+  --borda-botao: #666666;
   --marca-agulha: #f2f2f2;
 }
 
@@ -54,6 +56,8 @@
   --aviso-borda: #6b5600;
   --aviso-texto: #ffe680;
   --marca-fundo: #1a1a1e;
+  --moldura: #121217;
+  --borda-botao: #6b6b77;
   --marca-agulha: #ffffff;
 }
 
@@ -81,6 +85,8 @@
   --aviso-borda: #5c3f14;
   --aviso-texto: #ffd595;
   --marca-fundo: #201813;
+  --moldura: #17100c;
+  --borda-botao: #766152;
   --marca-agulha: #fbf3ea;
 }
 
@@ -108,13 +114,17 @@
   --esp-20: 20px;
   --esp-24: 24px;
   /* cantos: --raio na etiqueta, --p-raio no que se clica, --p-raio-cartao no cartão e no que flutua,
-     --p-raio-janela na janela */
+     --p-raio-janela na janela, --raio-painel no terminal */
   --raio: 4px;
   --p-raio: 6px;
   --p-raio-cartao: 10px;
   --p-raio-janela: 12px;
-  --tempo: 120ms ease-out;
+  --raio-painel: 8px; /* o terminal; maior que isto corta a primeira letra da última linha */
+  --tempo: 120ms ease-out; /* cor, sob o mouse e no clique */
+  --tempo-entrada: 180ms cubic-bezier(0.2, 0.8, 0.2, 1); /* o que abre, chega ou desliza: uma vez só */
   --tempo-giro: 240ms cubic-bezier(0.2, 0.8, 0.2, 1); /* só a agulha da marca */
+  --tempo-vida: 1.4s ease-in-out 2; /* o halo de quem trabalha: sem fim, custaria um quinto de um núcleo parado */
+  --tempo-espera: 1.1s linear infinite; /* só enquanto o pedido do clique não volta */
   --camada-painel: 5; /* a moldura, acima do terminal */
   --camada-pagina: 6; /* a tela que cobre os painéis (Configurações) */
   --camada-aviso: 10; /* a mensagem de recusa, acima de tudo */
@@ -133,8 +143,45 @@
   /* sobre --aviso: a etiqueta e o mouse no cabeçalho de quem chama */
   --aviso-sobre: color-mix(in srgb, var(--fundo) 14%, transparent);
   --aviso-apertado: color-mix(in srgb, var(--fundo) 28%, transparent);
+  /* contorno e fundo de etiqueta e botão com sentido; o fundo do erro é de cada paleta */
+  --ok-borda: color-mix(in srgb, var(--ok) 45%, transparent);
+  --ok-fundo: color-mix(in srgb, var(--ok) 12%, transparent);
+  --erro-borda: color-mix(in srgb, var(--erro) 60%, transparent);
   --orquestrador-fundo: color-mix(in srgb, var(--destaque) 24%, transparent); /* a etiqueta de quem comanda */
-  --sombra: 0 8px 24px rgb(0 0 0 / 60%);
+  /* a luz vem de cima. Tecla: o que se aperta, mais alto que a página. Sulco: onde se escreve ou se encaixa, mais baixo */
+  --relevo: linear-gradient(color-mix(in srgb, var(--texto) 3%, transparent), transparent);
+  --brilho: inset 0 1px color-mix(in srgb, var(--texto) 9%, transparent);
+  --tecla: color-mix(in srgb, var(--texto) 5%, var(--superficie-alta));
+  --tecla-sobre: color-mix(in srgb, var(--texto) 13%, var(--superficie-alta));
+  --tecla-apertada: var(--superficie);
+  --tecla-alta: inset 0 1px color-mix(in srgb, var(--texto) 14%, transparent), 0 1px 2px rgb(0 0 0 / 60%);
+  --tecla-labio:
+    inset 0 1px color-mix(in srgb, var(--texto) 14%, transparent), inset 0 -2px rgb(0 0 0 / 38%),
+    0 1px 2px rgb(0 0 0 / 60%); /* a base da tecla; some ao apertar */
+  --tecla-funda: inset 0 2px 4px rgb(0 0 0 / 55%);
+  --sulco: inset 0 1px 3px rgb(0 0 0 / 80%), 0 1px color-mix(in srgb, var(--texto) 6%, transparent);
+  /* a tecla clara, da ação principal */
+  --forte: color-mix(in srgb, var(--texto) 93%, var(--fundo));
+  --forte-labio: color-mix(in srgb, var(--texto) 64%, var(--fundo));
+  --forte-alta: inset 0 -2px var(--forte-labio), 0 1px 3px rgb(0 0 0 / 70%);
+  --forte-sobre: inset 0 -2px var(--forte-labio), 0 0 0 3px color-mix(in srgb, var(--texto) 20%, transparent);
+  --forte-funda: inset 0 2px 4px color-mix(in srgb, var(--fundo) 45%, transparent);
+  --foco-campo: 0 0 0 1px var(--destaque), 0 0 0 4px color-mix(in srgb, var(--destaque) 26%, transparent);
+  --afunda: translateY(1px); /* o que o dedo sente ao apertar; desenha de novo, sem refazer a página */
+  /* a caixa parada, do mesmo material da moldura; as linhas dela são separadas por um vinco: um risco escuro e a luz embaixo */
+  --placa: var(--relevo) 0 0 / 100% 48px no-repeat var(--moldura);
+  --vinco: linear-gradient(90deg, transparent, rgb(0 0 0 / 75%) 6% 94%, transparent);
+  --vinco-luz: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--texto) 10%, transparent) 6% 94%,
+      transparent
+    )
+    0 0 / 100% 1px no-repeat;
+  /* a divisa que some nas pontas */
+  --fio: linear-gradient(90deg, transparent, var(--borda) 12% 88%, transparent);
+  --fio-em-pe: linear-gradient(transparent, var(--borda-media) 30% 70%, transparent);
+  --sombra: 0 0 0 1px rgb(0 0 0 / 60%), 0 2px 6px rgb(0 0 0 / 50%), 0 16px 32px rgb(0 0 0 / 60%);
 }
 
 * {
@@ -187,17 +234,42 @@ button:disabled {
 }
 
 :is(button, summary, label, input, select, textarea) {
-  transition: 120ms ease-out;
-  transition-property: background-color, border-color, color;
+  transition: var(--tempo);
+  transition-property: background-color, border-color, color, transform;
+}
+
+/* o que abre por cima, e a tela que troca: só opacidade e transform, que não refazem a página */
+@keyframes surgir {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes descer {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+@keyframes subir {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --tempo-giro: 0s;
+    --afunda: none;
   }
 
-  :is(button, summary, label, input, select, textarea) {
-    transition: none;
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation: none !important;
+    transition: none !important;
   }
 }
 
@@ -285,7 +357,12 @@ button:disabled {
 }
 
 .botao-icone:hover {
+  box-shadow: var(--brilho);
   color: var(--texto);
+}
+
+.botao-icone:active {
+  box-shadow: var(--tecla-funda);
 }
 
 /* A barra: marca e abas à esquerda; mapa, atenção, versão, avisos e Configurações à direita. Onde não há botão, arrasta
@@ -294,10 +371,11 @@ button:disabled {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--esp-4);
   height: var(--barra);
-  padding: 0 calc(100vw - env(titlebar-area-width, 100vw) + 4px) 0 12px;
-  border-bottom: 1px solid var(--borda);
+  padding: 0 calc(100vw - env(titlebar-area-width, 100vw) + var(--esp-4)) 0 var(--esp-12);
+  border-bottom: 1px solid var(--borda-suave);
+  background: var(--moldura); /* a cor que o Windows recebe para os botões da janela (pintarJanela) */
   user-select: none;
   -webkit-app-region: drag;
 }
@@ -372,20 +450,21 @@ button:disabled {
 }
 
 #projetos > * {
-  border-right: 1px solid var(--borda);
+  border-right: 1px solid;
+  border-image: var(--fio-em-pe) 1;
 }
 
 #projetos > :first-child {
-  border-left: 1px solid var(--borda);
+  border-left: 1px solid;
 }
 
 .projeto {
   min-width: 60px;
   max-width: 220px;
-  padding: 0 16px;
+  padding: 0 var(--esp-16);
   overflow: hidden;
   color: var(--texto-suave);
-  font-weight: 600;
+  font-weight: var(--peso-forte);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -395,6 +474,7 @@ button:disabled {
 }
 
 .projeto[aria-current] {
+  background: linear-gradient(transparent, var(--apertado));
   box-shadow: inset 0 -2px var(--destaque);
 }
 
@@ -407,10 +487,10 @@ button:disabled {
   gap: 7px;
   min-width: 28px;
   height: 28px;
-  padding: 0 6px;
+  padding: 0 var(--esp-6);
   border-radius: var(--p-raio);
   color: var(--texto-suave);
-  font-weight: 500;
+  font-weight: var(--peso-medio);
 }
 
 .barra-botao .icone {
@@ -421,6 +501,14 @@ button:disabled {
   color: var(--texto);
 }
 
+.barra-botao:hover {
+  box-shadow: var(--brilho);
+}
+
+.barra-botao:active {
+  box-shadow: var(--tecla-funda);
+}
+
 #ver-mapa {
   margin-left: auto;
   padding: 0 10px 0 8px;
@@ -429,40 +517,54 @@ button:disabled {
 /* a tela dele está na frente */
 #ver-mapa[aria-pressed='true'],
 #barra:has(#aba-config [aria-current]) #ver-config {
-  background: var(--superficie-alta);
+  background: var(--relevo) var(--superficie-alta);
+  box-shadow: var(--tecla-alta);
   color: var(--texto);
 }
 
 #ver-mapa[aria-pressed='true']:hover,
 #barra:has(#aba-config [aria-current]) #ver-config:hover {
-  background: var(--escolhido-sobre);
+  background-color: var(--escolhido-sobre);
 }
 
 #ver-mapa[aria-pressed='true']:active,
 #barra:has(#aba-config [aria-current]) #ver-config:active {
-  background: var(--escolhido-apertado);
+  background-color: var(--escolhido-apertado);
+  box-shadow: var(--tecla-funda);
 }
 
 #chamada {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--esp-8);
   flex-shrink: 3;
   min-width: 160px;
   max-width: 36vw;
   height: 26px;
-  margin: 0 4px;
-  padding: 0 10px 0 0;
+  margin: 0 var(--esp-4);
+  padding: 0 var(--esp-10) 0 0;
   overflow: hidden;
-  border: 1px solid var(--borda-media);
+  border: 1px solid var(--borda-botao);
   border-radius: var(--p-raio);
+  background: var(--relevo) var(--superficie);
   color: var(--texto-suave);
   white-space: nowrap;
+  animation: surgir var(--tempo-entrada); /* o chamado chega */
+}
+
+#chamada:hover {
+  border-color: var(--borda-ativo);
+  background-color: var(--tecla-sobre);
+}
+
+#chamada:active {
+  background: var(--tecla-apertada);
+  box-shadow: var(--tecla-funda);
 }
 
 /* o terminal de quem chama está fora da vista: o lugar forte é aqui (bussola.ts) */
 #chamada.forte {
-  border-color: var(--aviso-borda);
+  border-color: var(--aviso);
   background: var(--aviso-fundo);
   color: var(--aviso-texto);
 }
@@ -479,11 +581,11 @@ button:disabled {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--esp-6);
   align-self: stretch;
   padding-left: var(--esp-8);
   color: var(--texto);
-  font-weight: 600;
+  font-weight: var(--peso-forte);
 }
 
 #chamada b .icone {

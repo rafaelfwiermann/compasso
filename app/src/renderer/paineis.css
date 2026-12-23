@@ -1,5 +1,5 @@
-/* Painéis lado a lado (paineis.ts), separados por fios de 1px. A grade (colunas, linhas, posição) vem do script; cores,
-   das variáveis do tema. */
+/* Painéis lado a lado (paineis.ts), cada um uma peça de canto redondo encaixada na moldura. A grade (colunas, linhas,
+   posição) vem do script; cores, das variáveis do tema. */
 .paineis {
   display: grid;
   gap: 1px;
@@ -9,9 +9,9 @@
   min-height: 0;
 }
 
-/* o fio é o fundo que aparece no vão */
+/* a moldura aparece no vão de 1px e no que o ::after de cada quadro cobre */
 .paineis:has(> .quadro:not([hidden])) {
-  background: var(--borda);
+  background: var(--moldura);
 }
 
 .quadro {
@@ -24,37 +24,64 @@
   background: var(--fundo);
 }
 
-/* a moldura fica por cima, para não tirar linha do terminal */
-.quadro:is(.ativo, [data-situacao='precisa'])::after {
+/* o contorno e o canto ficam por cima, para não tirar linha do terminal: a sombra sem desfoque cobre o que sobra fora
+   do canto com a cor da moldura */
+.quadro::after {
   content: '';
   position: absolute;
-  inset: 0;
-  z-index: 5;
-  border: 1px solid var(--borda-forte);
+  inset: 2px;
+  z-index: var(--camada-painel);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--raio-painel);
+  box-shadow: 0 0 0 var(--raio-painel) var(--moldura);
   pointer-events: none;
+  transition: border-color var(--tempo-entrada);
+}
+
+.quadro.ativo::after {
+  border-color: var(--borda-ativo);
 }
 
 .quadro[data-situacao='precisa']::after {
-  border: 3px solid var(--aviso);
-}
-
-.quadro.ativo[data-situacao='precisa']::after {
-  border-top-color: var(--borda-forte);
+  border: 2px solid var(--aviso);
 }
 
 .quadro-cabeca {
   container-type: inline-size;
+  position: relative;
   flex: none;
   height: var(--cabeca);
-  background: var(--superficie);
-  box-shadow: inset 0 -1px var(--borda-suave);
+  background: var(--superficie-alta);
+  box-shadow: inset 0 -1px var(--borda);
   color: var(--texto-suave);
   user-select: none;
 }
 
 .quadro.ativo .quadro-cabeca {
-  background: var(--superficie-alta);
+  background: var(--relevo) var(--tecla);
   color: var(--texto);
+}
+
+/* o fim do trabalho corre uma vez pela base do cabeçalho e fica: verde entregou, vermelho falhou */
+.quadro-cabeca::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: linear-gradient(90deg, currentcolor, transparent 70%);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--tempo-entrada);
+}
+
+.quadro[data-situacao='entregou'] .quadro-cabeca::before {
+  color: var(--ok);
+  transform: none;
+}
+
+.quadro[data-situacao='falhou'] .quadro-cabeca::before {
+  color: var(--erro);
+  transform: none;
 }
 
 /* quem chama: o lugar forte da tela. As cores de dentro viram a do fundo da página, inclusive a do foco */
@@ -68,9 +95,10 @@
   --orquestrador-fundo: var(--aviso-sobre);
   --sobre: var(--aviso-sobre);
   --apertado: var(--aviso-apertado);
-  background: var(--aviso);
+  background: linear-gradient(transparent 40%, var(--aviso-sobre)) var(--aviso);
   box-shadow: none;
   color: var(--texto);
+  transition: background-color var(--tempo-entrada); /* o chamado acende */
 }
 
 .quadro[data-situacao='precisa'] .quadro-cabeca .icone.sit-precisa {
@@ -113,7 +141,8 @@
   height: 18px;
   padding: 0 var(--esp-6);
   border-radius: var(--raio);
-  background: color-mix(in srgb, var(--texto) 9%, transparent);
+  background: var(--sobre);
+  box-shadow: var(--brilho);
   color: var(--ajudante);
 }
 
@@ -138,7 +167,7 @@
 
 .palavra.sit-precisa {
   height: 18px;
-  padding: 0 6px;
+  padding: 0 var(--esp-6);
   border-radius: var(--raio);
   background: var(--fundo);
   color: var(--aviso);
@@ -179,6 +208,15 @@
   overflow: hidden;
 }
 
+/* a barra de rolagem do xterm tem 14px e cara de defeito: fica o miolo, redondo. As classes a mais vencem o estilo que ele
+   escreve na página */
+.quadro .quadro-corpo .xterm .xterm-scrollable-element > .scrollbar > .slider {
+  border: solid transparent;
+  border-width: 2px 4px;
+  border-radius: var(--p-raio);
+  background-clip: padding-box;
+}
+
 /* menos que isso derruba o cinza do Claude Code abaixo do contraste mínimo */
 .quadro:not(.ativo, [data-situacao='precisa']) .quadro-corpo {
   opacity: 0.88;
@@ -196,10 +234,10 @@
   align-items: center;
   min-width: 0;
   height: var(--cabeca);
-  padding-left: 10px;
+  padding-left: var(--esp-10);
   overflow: auto hidden;
   scrollbar-width: none;
-  background: var(--superficie);
+  background: var(--moldura);
   color: var(--texto-suave);
   white-space: nowrap;
 }
@@ -213,11 +251,12 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--esp-6);
   min-width: 76px;
   height: 100%;
-  padding: 0 12px;
-  border-left: 1px solid var(--borda);
+  padding: 0 var(--esp-12);
+  border-left: 1px solid;
+  border-image: var(--fio-em-pe) 1;
 }
 
 #fora button:hover {

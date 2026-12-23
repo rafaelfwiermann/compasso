@@ -11,7 +11,7 @@ type PonteConversa = Pick<
 interface AcoesConversa {
   /** Leva ao terminal do orquestrador (o id é o do painel); encerrado, reabre. */
   terminal(id: string): void;
-  avisar(mensagem: string, ms?: number): void;
+  avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
@@ -140,7 +140,7 @@ const Conversa = (() => {
     const copiar = (t: string) =>
       navigator.clipboard.writeText(t).then(
         () => acoes.avisar('copiado', 1500),
-        () => acoes.avisar('Não consegui copiar. Selecione o texto e use Ctrl+C.'),
+        () => acoes.avisar('Não consegui copiar. Selecione o texto e use Ctrl+C.', 8000, 'erro'),
       );
 
     const desenharLinha = LinhasDaConversa.criar(
