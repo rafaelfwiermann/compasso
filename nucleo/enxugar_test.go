@@ -7,7 +7,8 @@ import (
 	"testing"
 )
 
-// O ajudante leva as chaves que encolhem a abertura, sem perder nenhum hook; o orquestrador leva só os hooks e o MCP aprovado.
+// O ajudante leva as chaves que encolhem a abertura, sem perder nenhum hook; o orquestrador leva só os hooks, o MCP aprovado e a trava:
+// sem subagente nem workflow, que o ajudante (só o subagente) continua tendo.
 func TestEnxugarSoNoAjudante(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
 	r, _ := b.orq(pedidoOrq{})
@@ -34,8 +35,11 @@ func TestEnxugarSoNoAjudante(t *testing.T) {
 		return s
 	}
 	orq, aj := settings("orquestrador"), settings("ajudante")
-	if x := chaves(orq); !slices.Equal(x, []string{"autoContinueAtUsageLimit", "enabledMcpjsonServers", "hooks"}) {
+	if x := chaves(orq); !slices.Equal(x, []string{"autoContinueAtUsageLimit", "disableWorkflows", "enabledMcpjsonServers", "hooks", "permissions"}) {
 		t.Fatal("orquestrador:", x)
+	}
+	if w, p := string(orq["disableWorkflows"]), string(orq["permissions"]); w != "true" || p != `{"deny":["Agent"]}` {
+		t.Error("a trava do orquestrador:", w, p)
 	}
 	for k, v := range map[string]string{"autoMemoryEnabled": "false", "enableArtifact": "false", "disableClaudeAiConnectors": "true",
 		"disableWorkflows": "true", "permissions": `{"deny":["ScheduleWakeup","ReportFindings","ListAgents"]}`} {

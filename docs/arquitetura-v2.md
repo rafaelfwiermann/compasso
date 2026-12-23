@@ -358,7 +358,7 @@ Os processos e as conexões:
 - Sem `CREATE_BREAKAWAY_FROM_JOB` no modo app. O `subir` do WT continua com ele.
 
 **Onde a skill `planejar` entra** (substituiu a `triagem`; decisão 9):
-- O `orquestrador.md` decide pela entrada: cada pedido é confirmado no código; o já atendido ou fora do escopo não vira task; o pequeno e claro é delegado direto; o de várias tasks independentes é dividido por arquivo e delegado em paralelo, sem plano; o grande, com partes em aberto ou com tasks que dependem entre si, passa pela skill antes de `c-prepare-task`.
+- O `orquestrador.md` decide pela entrada. A triagem é o primeiro passo de todo pedido: conferir no código, ver se já existe ou já foi decidido, dar destino e, em projeto no GitHub, achar ou abrir a issue antes de delegar. O já atendido ou fora do escopo não vira task; o pequeno e claro, ou de partes independentes, é delegado direto, sem plano; o grande, com partes em aberto ou com tasks que dependem entre si, passa pela skill antes de `c-prepare-task`.
 - No fluxo: pedido → `planejar` (entender, perguntar numa lista, etapas, `c-plan`) → tabela das tasks ao dono → `c-prepare-task` × N → `c-delegate` × N na mesma rodada → avisos → `c-result` → `c-step` → `c-close`.
 - O exe embute o `SKILL.md` e, a cada abertura do orquestrador, grava o plugin em `~\.compasso\[dev\]plugin` e o passa por `--plugin-dir`: a skill existe só naquela sessão (`<servidor MCP>:planejar`) e nada é instalado em `~\.claude`.
 
@@ -560,7 +560,9 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 | `POST /interno/recarregar` | `dev.ps1` (só canal dev) | seção 7 |
 
 O comando de cada agente é montado num lugar só, `comando{exe,args,env,cwd}`. O adaptador WT o escreve como
-`run.ps1`; o app o recebe pelo SSE e abre o pty com ele. O `comBloqueio` (`--disallowedTools`) entra aqui. De
+`run.ps1`; o app o recebe pelo SSE e abre o pty com ele. O `comBloqueio` (`--disallowedTools`) entra aqui. O
+`settings.json` do orquestrador leva `disableWorkflows` e `permissions.deny: ["Agent"]`: ele delega só pelo `c-delegate`, onde o
+dono vê. O do ajudante leva só `disableWorkflows`, e ele pode abrir subagente (conferido no Claude Code 2.1.357). De
 passagem, conserta o P16 (caminho entre aspas).
 
 ### 6.4 Diálogos abertos (`nucleo\espera.go`, `nucleo\conferir.go` e `nucleo\guardados.go`)
