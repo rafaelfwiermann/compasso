@@ -1,0 +1,84 @@
+// O menu "⋯" da missão (menu-missao.ts): os itens, o F5 e o que cada um pede. A janela de Informações e a de renomear são
+// conferidas na tela de verdade.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runInThisContext } from 'node:vm';
+import type { Config, MissaoTela } from '../comum/ipc';
+
+const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
+const carregar = runInThisContext(
+  `(function (document, Lado) {${['agentes', 'marcas', 'pecas', 'menu-missao'].map(ler).join('\n')}\nreturn MenuMissao; })`,
+) as (documento: object, lado: object) => typeof MenuMissao;
+
+const missao = (codigo: string) => ({ codigo, nome: `Missão ${codigo}` }) as MissaoTela;
+
+function montar(antigo = false) {
+  const passos: string[] = [];
+  let janelaAberta = false;
+  let f5: (() => void) | undefined;
+  let aoConfig: (c: Config | null) => void = () => {};
+  const anotar =
+    (nome: string) =>
+    (...a: unknown[]) =>
+      void passos.push([nome, ...a].join(' '));
+  const menu = carregar({ querySelector: () => (janelaAberta ? {} : null) }, { REABRIR: 'reabra' }).criar(
+    {
+      aoConfig: f => (aoConfig = f),
+      aoErro: () => {},
+      renomearMissao: () => {},
+      ...(!antigo && { reorganizarTela: anotar('reorganizar'), aoF5: f => (f5 = f) }),
+    },
+    {
+      vivo: () => true,
+      escolher: anotar('escolher'),
+      mapa: anotar('mapa'),
+      abrirTerminal: anotar('terminal'),
+      avisar: (m, _ms, tom) => void passos.push(`${tom}: ${m.slice(0, 16)}`),
+    },
+  );
+  const itens = (m = missao('M2')) => menu.itens(m) as Extract<ItemMenu, { texto: string }>[];
+  return {
+    passos,
+    itens,
+    fazer: (texto: string) => itens().find(i => i.texto === texto)!.fazer!(),
+    config: (c: Partial<Config> | null) => aoConfig(c as Config | null),
+    f5: (comJanela = false) => {
+      janelaAberta = comJanela;
+      f5!();
+    },
+  };
+}
+
+test('os itens valem para a missão do menu, não para a que está à vista', () => {
+  const m = montar();
+  assert.deepEqual(
+    m.itens().map(i => i.texto),
+    ['Informações', 'Ver no Mapa', 'Abrir terminal nesta missão', 'Renomear', 'Copiar código', 'Reorganizar a tela'],
+  );
+  m.fazer('Ver no Mapa');
+  m.fazer('Abrir terminal nesta missão');
+  assert.deepEqual(m.passos, ['mapa M2', 'terminal M2']);
+  assert.equal(m.itens()[4].nota, 'M2');
+});
+
+test('o item diz F5, menos com ele desligado; sem configuração (servidor antigo) vale ligado', () => {
+  const m = montar();
+  const nota = () => m.itens().at(-1)!.nota;
+  assert.equal(nota(), 'F5');
+  m.config({ f5_reorganiza: false });
+  assert.equal(nota(), undefined);
+  m.config(null);
+  assert.equal(nota(), 'F5');
+});
+
+test('F5 pede a recarga; com uma janela aberta avisa e não recarrega, para não perder o digitado', () => {
+  const m = montar();
+  m.f5(true);
+  m.f5();
+  assert.deepEqual(m.passos, ['erro: Não reorganizei,', 'reorganizar']);
+  const antigo = montar(true);
+  antigo.fazer('Reorganizar a tela');
+  assert.deepEqual(antigo.passos, ['erro: reabra']);
+});

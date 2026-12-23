@@ -100,6 +100,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
   const folhas = [
     'tema',
     'lateral',
+    'historico',
     'paineis',
     'avisos',
     'pecas',

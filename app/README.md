@@ -42,14 +42,27 @@ Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajud
 o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou cria a missão.
 
 Com a fila de ajudantes ligada (Configurações, Ajudantes), quem espera para abrir aparece na missão dele com o lugar e o
-motivo, e a missão conta "2 na fila". O clique não abre painel: mostra a espera, com "Abrir agora" e "Tirar da fila"
-(que pergunta antes). No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera.
-Quem sai da fila sem abrir (você ou o orquestrador tirou, o app foi fechado) vai para "Encerrados" como "não abriu",
+motivo (na dica e com o foco do teclado), e a missão diz "2 na fila" se ninguém nela trabalha. O clique não abre painel: mostra a espera, com "Abrir agora" e "Tirar da fila"
+(que pergunta antes). No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera, no lugar do modelo.
+Quem sai da fila sem abrir (você ou o orquestrador tirou, o app foi fechado) vai para o Histórico como "não abriu",
 sem aviso de falha; o título e o Mapa dizem o motivo.
 
-A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta), as missões e os agentes da
-missão à vista, os encerrados num grupo recolhido. Clicar numa missão ou agente mostra os terminais; num encerrado,
-reabre a conversa. A lateral pode ser recolhida.
+A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta) e as missões. No pé, o Histórico.
+
+- **Missão**: uma linha com a IA do orquestrador, o nome, quantos estão abertos, o "⋯" e, embaixo, a situação mais
+  importante ("3 trabalhando", "1 precisa de você", "parada"). O clique a leva à vista; a setinha só abre e fecha. O botão ao
+  lado de "Missões" recolhe ou abre todas. Missão nova nasce aberta, e o que você fechou continua fechado ao reabrir o app.
+- **Aberta**, mostra o orquestrador e, um nível para dentro, os ajudantes e os terminais avulsos: a IA, o nome, o modelo e o
+  esforço, e à direita o sinal da situação. Código, tempo e o nome inteiro ficam na dica; código e tempo aparecem também no
+  lugar do modelo quando a linha tem o foco do teclado. Terminal avulso fora de missão fica em "Sem missão", no fim.
+- **"⋯" da missão**: o mesmo menu da barra (abaixo, em "Conversa e terminais"). "Informações" traz as frentes em andamento com
+  as etapas; clicar numa etapa vai a quem está nela.
+- **Histórico**: frentes paradas e concluídas e agentes encerrados, por missão, com busca por código, nome, situação, modelo
+  ou etapa, sem ligar para acento. Clicar num encerrado reabre a conversa. Mostra 30 encerrados por missão, e mais 30 a pedido.
+- **Largura**: arraste a borda, ou use as setas do teclado com o foco nela (`Home` e `End` vão ao mínimo e ao máximo). Dois
+  cliques ou `Enter` voltam ao padrão; `Esc` desiste. Os terminais só mudam de tamanho ao soltar. Fica guardada neste
+  computador.
+- **Recolhida**, fica só com os ícones, e mostra quem está na missão à vista.
 
 A agulha da marca aponta para o terminal de quem precisa de você; com vários, para quem espera há mais tempo. O cabeçalho
 desse terminal fica todo amarelo. Se ele não está à vista (outra missão, outro terminal ampliado, ou Mapa, Início e
@@ -140,7 +153,7 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
   Configurações; a aba do painel é sempre a última.
 - **Tamanhos**: atrás da conversa o orquestrador não muda de tamanho, nem abre em outro. Os ajudantes mudam de largura ao
   entrar na aba Agentes e ao sair dela.
-- **Menu "⋯"**: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear, Copiar código e Reorganizar a tela.
+- **Menu "⋯"**, o mesmo na lateral: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear, Copiar código e Reorganizar a tela.
 
 Com o servidor ou o lado principal antigos, a missão abre em terminais, e a conversa diz para fechar e abrir o compasso.
 
@@ -165,6 +178,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `Ctrl+Shift+N`             | abre um terminal avulso com a última escolha                                     |
 | `Ctrl+Shift+T`             | troca entre a conversa e os terminais                                            |
 | `F6`                       | leva o teclado do terminal à lateral e volta; nas Configurações, menu e conteúdo |
+| setas, na lateral          | andam pelas linhas; para os lados, fecham e abrem a missão                       |
 | `F6` na conversa           | da caixa ao painel ao lado, à lateral e de volta                                 |
 | `F5`                       | reorganiza a tela sem parar os terminais (desliga nas Configurações)             |
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
@@ -223,7 +237,7 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
   Ajusta quanto deixar livre na memória (10%) e no processador (40%; 0% não olha) e o aviso de quem espera (15 min). Vale em
   até 5 segundos. Com servidor antigo, a opção não aparece.
 
-Paleta, letra e o orquestrador fixado ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
+Paleta, letra, o orquestrador fixado, a largura da lateral e as missões fechadas ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
 
 ## Reorganizar a tela (F5)
 
@@ -294,7 +308,9 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
-| `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |
+| `src/renderer/lateral.*`   | quem precisa do dono, as missões que abrem e fecham com quem está nelas, e a largura         |
+| `src/renderer/historico.*` | o Histórico, no pé da lateral: frentes paradas e concluídas e os encerrados, com busca       |
+| `…/menu-missao.ts`         | o menu "⋯" da missão (barra e lateral), Informações, renomear e o desenho de frente e etapa  |
 | `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela       |
 | `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar           |
 | `src/renderer/busca.*`     | a caixa de buscar no terminal                                                                |
@@ -308,7 +324,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega, a lista e a rolagem; estilos em `conversa.css`   |
 | `…/conversa-linhas.ts`     | quais são as linhas da conversa e como cada uma aparece                                      |
 | `…/conversa-caixa.ts`      | a caixa de escrever: rascunho, textos colados e as frases de cada situação de envio          |
-| `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado, o menu da missão e a memória de como cada uma ficou |
+| `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado e a memória de como cada missão ficou                |
 | `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                        |

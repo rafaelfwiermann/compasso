@@ -5,11 +5,14 @@ import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 
 // agentes.js e avisos.js são scripts comuns: avaliados dentro de uma função, com um window de mentira.
-const fonte = ['agentes', 'avisos'].map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
+const fonte = ['agentes', 'marcas', 'avisos']
+  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
+  .join('\n');
 const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { montarLateral, resumoMissao, proximoQuePrecisa, comPergunta, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva, destinoDaAba }; })`,
+  `(function (window) {${fonte}\nreturn { montarLateral, dicaAgente, resumoMissao, proximoQuePrecisa, comPergunta, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva, destinoDaAba }; })`,
 )({}) as {
   montarLateral: typeof montarLateral;
+  dicaAgente: typeof dicaAgente;
   resumoMissao: typeof resumoMissao;
   proximoQuePrecisa: typeof proximoQuePrecisa;
   comPergunta: typeof comPergunta;
@@ -55,6 +58,18 @@ const missao = (codigo: string, ...agentes: AgenteTela[]): MissaoTela => ({
 const pergunta = (texto = 'qual?', desde = '2026-01-01T10:00:00Z') => ({ precisa: true, pergunta: texto, desde });
 const codigos = (l: AgenteTela[]) => l.map(a => a.codigo);
 const todosVivos = () => true;
+/** Quem aparece dentro da missão, na ordem; null: fechada. */
+const dentro = (v: ReturnType<typeof montarLateral>, i = 0) => {
+  const d = v.missoes[i].dentro;
+  return d && [...(d.orq ? [d.orq.codigo] : []), ...codigos(d.ajudantes), ...d.avulsos.map(a => a.id)];
+};
+const avulso = (id: string, missao = 'M1', vivo = true): AvulsoTela => ({
+  id,
+  tipo: 'claude',
+  titulo: `Claude ${id}`,
+  missao,
+  vivo,
+});
 
 test('lateral: orquestrador primeiro, depois por urgência; quem precisa sobe, de qualquer missão', () => {
   const m1 = missao(
@@ -68,7 +83,8 @@ test('lateral: orquestrador primeiro, depois por urgência; quem precisa sobe, d
     agente('A6'),
   );
   const v = t.montarLateral([m1, missao('M2', agente('O2'), agente('A7', pergunta()))], 'M1', todosVivos);
-  assert.deepEqual(codigos(v.agentes), ['O1', 'A4', 'A2', 'A6', 'A3', 'A1']);
+  // quem precisa sobe para o alto e continua no lugar dele, com o sinal
+  assert.deepEqual(dentro(v), ['O1', 'A5', 'A4', 'A2', 'A6', 'A3', 'A1']);
   assert.deepEqual(
     v.precisam.map(p => [p.a.codigo, p.missao, p.em]),
     [
@@ -78,7 +94,7 @@ test('lateral: orquestrador primeiro, depois por urgência; quem precisa sobe, d
   );
 });
 
-test('lateral: 35 encerrados e o orquestrador anterior ficam no grupo, o mais novo primeiro', () => {
+test('lateral: encerrados e o orquestrador anterior não aparecem nem contam', () => {
   const velhos = Array.from({ length: 35 }, (_, i) => agente(`A${i + 1}`, { situacao: 'entregou', fechado: true }));
   const m = missao(
     'M1',
@@ -92,18 +108,78 @@ test('lateral: 35 encerrados e o orquestrador anterior ficam no grupo, o mais no
     agente('A40', { situacao: 'encerrado' }),
   );
   const v = t.montarLateral([m], 'M1', id => ['o2', 'a36'].includes(id));
-  assert.deepEqual(codigos(v.agentes), ['O2', 'A38', 'A36']);
-  assert.equal(v.encerrados.length, 39);
-  assert.deepEqual(codigos(v.encerrados).slice(0, 4), ['A40', 'A39', 'A37', 'A35']);
-  assert.equal(v.encerrados.at(-1)!.codigo, 'O1');
+  assert.deepEqual(dentro(v), ['O2', 'A38', 'A36']);
   assert.equal(v.missoes[0].abertos, 3);
 });
 
 test('lateral: missão fechada mostra o orquestrador para continuar, e não o conta como aberto', () => {
-  const m = missao('M1', agente('O1', { situacao: 'encerrado' }), agente('A1', { situacao: 'encerrado' }));
+  const encerrado = { situacao: 'encerrado' } as const;
+  const m = { ...missao('M1', agente('O1', encerrado), agente('A1', encerrado)), aberta: false };
   const v = t.montarLateral([m], 'M1', () => false);
-  assert.deepEqual([codigos(v.agentes), codigos(v.encerrados), v.missoes[0].abertos], [['O1'], ['A1'], 0]);
-  assert.deepEqual(t.montarLateral([m], 'M9', () => false).agentes, []);
+  assert.deepEqual([dentro(v), v.missoes[0].abertos, v.missoes[0].situacao], [['O1'], 0, 'fechada']);
+});
+
+test('lateral: 0, 1 e 8 missões, cada uma aberta ou fechada, com os avulsos dela e os sem missão', () => {
+  const vazia = t.montarLateral([], '', todosVivos);
+  assert.deepEqual([vazia.missoes, vazia.soltos, vazia.precisam], [[], null, []]);
+
+  const avulsos = [avulso('v1'), avulso('v2', 'M1', false), avulso('v3', '')];
+  const uma = t.montarLateral([missao('M1', agente('O1'))], 'M1', todosVivos, avulsos);
+  assert.deepEqual([dentro(uma), uma.missoes[0].abertos], [['O1', 'v1', 'v2'], 2]); // o que saiu aparece e não conta
+  assert.match(uma.missoes[0].frase, /^1 agente aberto, 1 terminal avulso$/);
+  assert.deepEqual([uma.soltos!.abertos, uma.soltos!.dentro!.map(a => a.id)], [1, ['v3']]);
+
+  const oito = Array.from({ length: 8 }, (_, i) => missao(`M${i + 1}`, agente(`O${i + 1}`)));
+  const v = t.montarLateral(oito, 'M2', todosVivos, avulsos, c => !['M2', 'M5', 'M0'].includes(c));
+  assert.deepEqual(
+    v.missoes.map(m => m.codigo),
+    oito.map(m => m.codigo),
+  );
+  // a que está à vista também pode ficar fechada; a fechada segue com o número e a situação
+  assert.deepEqual(
+    v.missoes.flatMap((m, i) => (m.dentro ? [] : [i + 1])),
+    [2, 5],
+  );
+  assert.deepEqual(
+    [v.missoes[1].abertos, v.missoes[1].situacao, v.soltos],
+    [1, '1 trabalhando', { abertos: 1, dentro: null }],
+  );
+  // servidor ou lado principal antigos: sem avulsos no estado
+  assert.equal(t.montarLateral(oito, 'M1', todosVivos, undefined).soltos, null);
+});
+
+test('missão: a situação é uma só, a mais importante', () => {
+  const de = (...a: AgenteTela[]) => t.montarLateral([missao('M1', ...a)], 'M1', todosVivos).missoes[0].situacao;
+  const parado = agente('O1', { parado: true });
+  const naFila = (c: string) => agente(c, { situacao: 'abrindo', fila: { posicao: 1, motivo: 'app', demorou: false } });
+  const falhou = agente('A8', { situacao: 'falhou' });
+  const limite = agente('A9', { limite: { situacao: 'esperando', volta: '', sozinho: true } });
+  assert.equal(de(agente('O1'), agente('A1'), agente('A2')), '3 trabalhando');
+  assert.equal(de(parado), 'parada');
+  assert.equal(de(parado, agente('A1', { situacao: 'entregou' })), 'parada');
+  assert.equal(de(parado, agente('A1', { parado: true })), '2 parados');
+  assert.equal(de(parado, naFila('A1')), '1 na fila');
+  assert.equal(de(parado, limite), '1 esperando o limite');
+  assert.equal(de(agente('O1'), naFila('A1'), falhou), '1 falhou');
+  assert.equal(de(agente('O1'), falhou, agente('A1', pergunta())), '1 precisa de você');
+  assert.equal(de(agente('O1', pergunta()), agente('A1', pergunta())), '2 precisam de você');
+  assert.equal(de(), 'abrindo'); // criada agora, ainda sem orquestrador na árvore
+  assert.equal(t.resumoMissao({ ...missao('M1'), aberta: false }, todosVivos).situacao, 'fechada');
+});
+
+test('dica: código, task, situação com o tempo, modelo e IA', () => {
+  const agora = Date.parse('2026-01-10T12:00:00Z');
+  const dica = (c: string, extra: Partial<AgenteTela>) =>
+    t.dicaAgente(agente(c, { desde: '2026-01-10T11:13:00Z', ...extra }), agora).split('\n');
+  assert.deepEqual(dica('A1', {}), ['A1 01-uma-task', 'trabalhando há 47 min', 'Sonnet, Claude Code']);
+  assert.deepEqual(dica('O1', { modelo: '', desde: '' }), ['O1 orquestrador', 'trabalhando', 'Claude Code']);
+  assert.deepEqual(dica('A1', { ...pergunta('qual?', ''), modelo: '' }), [
+    'A1 01-uma-task',
+    'precisa de você',
+    'Claude Code',
+    'qual?',
+  ]);
+  assert.equal(dica('A1', { situacao: 'encerrado', naoAbriu: 'dono' })[1], 'não abriu: tirado da fila por você');
 });
 
 test('missão: contagem e selo', () => {
@@ -329,7 +405,9 @@ test('perguntas: uma linha do orquestrador, a que vence primeiro, e cada uma con
     v.perguntas.map(p => [p.orq?.codigo, p.quantas, p.vence]),
     [['O1', '3 perguntas', '2026-01-01T17:00:00Z']],
   );
-  assert.deepEqual(codigos(v.agentes), ['O1']); // segue na árvore
+  assert.deepEqual(dentro(v), ['O1', 'A1']);
+  // a pergunta é do orquestrador: a missão, mesmo fechada, diz que ele chama
+  assert.deepEqual([v.missoes[0].situacao, v.missoes[0].selo], ['2 precisam de você', 'precisa']);
 
   const seguinte = (ativo: string) => {
     const p = t.proximoQuePrecisa([m], ativo)!;

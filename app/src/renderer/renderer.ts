@@ -62,6 +62,7 @@ const lateral = Lateral.criar(
   escolher,
   id => (vista.conversando() && id === orquestradorAVista()?.id ? irAoTerminal(id) : paineis.ampliar(id)),
   pedirFechar,
+  m => menuMissao.itens(m),
 );
 
 const alternarLateral = document.getElementById('alternar-lateral')!;
@@ -126,12 +127,12 @@ const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => 
   caixaAvisos.hidePopover();
   if (v.tipo === 'limite' && !v.id) return uso.abrir(); // o do teto é da conta, sem agente
   if (vivo(v.id) || v.pendente) return escolher(v.missao, v.id);
-  // ler um aviso não abre processo: reabrir a conversa é o clique na lateral
+  // ler um aviso não abre processo: reabrir a conversa é o clique no Histórico
   if (!missaoDe(v.missao)) return;
   config.ocultar();
   ver(v.missao);
   if (abas.has(v.id)) mostrarTerminal(v.id);
-  if (v.codigo) avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele na lateral.`);
+  if (v.codigo) avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele no Histórico.`);
 });
 ponte.aoConfig(c => avisos.config(c));
 const uso = Uso.criar(document.getElementById('uso')!, document.getElementById('uso-quadro')!, {
@@ -170,6 +171,17 @@ const config = Configuracoes.criar(avista => {
 
 // A missão à vista tem duas caras: os terminais e a conversa com o orquestrador, com um painel ao lado.
 const conversa = Conversa.criar(document.getElementById('conversa')!, ponte, { terminal: irAoTerminal, avisar });
+const menuMissao = MenuMissao.criar(ponte, {
+  vivo,
+  escolher,
+  mapa: codigo => {
+    mostrar('mapa');
+    mapa.desenhar(ultimo!);
+    telaMapa.querySelector<HTMLElement>(`[data-k="m:${codigo}"]`)?.focus();
+  },
+  abrirTerminal: missao => Abrir.janela(pedirAvulso, missao),
+  avisar,
+});
 const vista = Lado.criar(ponte, conversa, paineis, {
   vivo,
   mudou: foco => {
@@ -180,13 +192,7 @@ const vista = Lado.criar(ponte, conversa, paineis, {
   },
   escolher,
   terminal: irAoTerminal,
-  mapa: codigo => {
-    mostrar('mapa');
-    mapa.desenhar(ultimo!);
-    telaMapa.querySelector<HTMLElement>(`[data-k="m:${codigo}"]`)?.focus();
-  },
-  abrirTerminal: () => Abrir.janela(pedirAvulso, missaoAVista()),
-  avisar,
+  itensMenu: m => menuMissao.itens(m),
 });
 const arrumar = (codigo = paineis.aVista()) => vista.aplicar(codigo, !salvo.frente);
 const orquestradorAVista = () => missaoDe(paineis.aVista())?.agentes.find(orquestradorAtual);
@@ -298,9 +304,10 @@ mostrar(salvo.frente);
 function sincronizar() {
   arrumar();
   salvo.missao = paineis.aVista();
-  lateral.desenhar(ultimo?.missoes ?? [], salvo.missao, ultimo?.avulsos);
   desenharChamada();
   if (ultimo) {
+    lateral.desenhar(ultimo, salvo.missao);
+    historico.desenhar(ultimo.missoes, salvo.missao);
     inicio.desenhar(ultimo);
     mapa.desenhar(ultimo);
   }
@@ -382,6 +389,8 @@ const falhas = Falhas.criar(document.getElementById('lateral')!, {
   coberta: () => config.avista() || lateral.recolhida(),
   largarFoco: focarMissao,
 });
+// depois das falhas: fica no pé de tudo
+const historico = Historico.criar(document.getElementById('lateral')!, vivo, escolher);
 ponte.aoFalhas?.(f => {
   if (falhas.mostrar(f)) soltarPedidos();
 });
@@ -399,6 +408,7 @@ ponte.aoEstado(e => {
   const primeiro = !ultimo;
   ultimo = e;
   vista.estado(e);
+  menuMissao.estado(e);
   projeto.textContent = e.projeto;
   projeto.title = `Voltar à missão\n${e.caminho}`;
   projeto.setAttribute('aria-label', `${e.projeto}: voltar à missão`);

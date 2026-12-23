@@ -1,19 +1,42 @@
-/* Lateral (lateral.ts): quem precisa do dono, missões e agentes da que está à vista. Cores só pelas variáveis do tema.
+/* Lateral (lateral.ts): quem precisa do dono e as missões, com quem trabalha em cada uma. Cores só pelas variáveis do tema.
    Mouse em cima e pressionado são os de todo botão (tema.css). */
 .lateral {
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: var(--lateral);
+  width: min(var(--lateral), 40vw); /* o mesmo corte de limitarLargura (lateral.ts) */
   height: 100%;
   border-right: 1px solid var(--moldura); /* o tom separa; o fio só guarda o lugar */
   background: var(--moldura);
   user-select: none;
 }
 
+/* mudando de largura: por cima dos terminais, que só recebem o tamanho novo ao soltar */
+.lateral.mudando {
+  z-index: var(--camada-pagina);
+  border-right-color: var(--borda-ativo);
+}
+
+/* metade para fora, para não ficar por cima da barra de rolagem */
+.lateral-borda {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  z-index: var(--camada-pagina);
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.lateral-borda:hover {
+  background: var(--sobre);
+}
+
 .lateral-rolo {
   flex: 1;
   min-height: 0;
-  padding-bottom: 8px;
+  padding-bottom: var(--esp-8);
   overflow: hidden auto;
 }
 
@@ -22,60 +45,106 @@
   align-items: center;
   justify-content: space-between;
   height: 28px;
-  padding: 0 6px 0 10px;
+  padding: 0 var(--esp-6) 0 var(--esp-10);
 }
 
 /* as linhas têm canto e recuo: o fundo não encosta nas bordas da lateral */
-:is(.missao, .encerrados, .agente, .avulso-linha, .frente, .etapa) {
-  width: calc(100% - 8px);
-  margin: 0 4px;
+:is(.missao-linha, .agente, .avulso-linha) {
+  width: calc(100% - var(--esp-8));
+  margin: 0 var(--esp-4);
   border-radius: var(--p-raio);
 }
 
-.missao,
-.encerrados {
+/* a missão: setinha, a linha dela e o "⋯", num fundo só */
+.missao-linha {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 6px;
+  align-items: flex-start; /* a setinha e o "⋯" ficam na linha do nome */
+  margin-top: var(--esp-2);
+}
+
+:is(.missao-linha, .avulso-linha):has(> :is(.missao, .agente):hover) {
+  background: var(--sobre);
+}
+
+:is(.missao-linha, .avulso-linha):has(> :is(.missao, .agente):active) {
+  background: var(--apertado);
+}
+
+:is(.missao-linha > .missao, .avulso-linha > .agente),
+:is(.missao-linha > .missao, .avulso-linha > .agente):is(:hover, :active) {
+  background: none;
+  box-shadow: none;
+}
+
+.missao {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: var(--esp-6);
+  align-items: start;
+  min-width: 0;
+  min-height: 24px;
+  padding: var(--esp-4) var(--esp-2) var(--esp-4) var(--esp-2);
   color: var(--texto-suave);
 }
 
-:is(.missao, .encerrados):hover {
-  color: var(--texto);
-}
-
+.missao:hover,
 .missao[aria-current] {
   color: var(--texto);
-  font-weight: 600;
 }
 
-.missao .icone {
+.missao .nome {
+  display: -webkit-box;
+  overflow-wrap: anywhere;
+  font-weight: var(--peso-medio);
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.missao[aria-current] .nome {
+  font-weight: var(--peso-forte);
+}
+
+.missao .situacao {
+  grid-column: 2 / -1;
+  overflow: hidden;
   color: var(--texto-fraco);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.missao[aria-current] .bandeira {
-  color: var(--destaque);
+.missao-ia {
+  position: relative;
 }
 
-.missao .nome,
-.encerrados .nome {
-  flex: 1;
+.missao-seta {
+  width: 18px;
+}
+
+.missao-seta[aria-expanded='true'] .icone {
+  transform: rotate(90deg);
+}
+
+.missao-menu {
+  margin-right: var(--esp-2);
+  font-size: var(--letra-14);
+}
+
+.missao-menu[aria-expanded='true'] {
+  background: var(--apertado);
+  color: var(--texto);
 }
 
 .quantos {
   color: var(--texto-fraco);
-  font-weight: 400;
+  font-weight: var(--peso-normal);
 }
 
 /* sobre o fundo do mouse e do escolhido, o tom mais fraco não se lê */
-:is(.agente, .missao, .encerrados, .frente):is(:hover, [aria-current]) :is(.tempo, .quantos) {
+:is(.agente, .missao-linha):is(:hover, [aria-current], :has([aria-current]))
+  :is(.tempo, .quantos, .situacao, .embaixo) {
   color: var(--texto-suave);
-}
-
-.bandeira {
-  position: relative;
 }
 
 .selo {
@@ -98,63 +167,69 @@
   color: var(--fundo);
 }
 
+/* a linha fina liga quem está dentro a quem está em cima */
 .ramo {
-  margin: 0 0 var(--esp-6) 15px;
-  border-left: 1px solid var(--borda);
+  margin: 0 0 var(--esp-4) var(--esp-12); /* desce da setinha */
+  border-left: 1px solid var(--borda-media);
 }
 
-.encerrados {
-  gap: 4px;
-  padding: 0 6px 0 4px;
+.ramo .ramo {
+  margin: 0 0 0 var(--esp-10);
 }
 
-.encerrados[aria-expanded='true'] .icone {
-  transform: rotate(90deg);
-}
-
-/* duas linhas: código e tempo; nome */
+/* quem trabalha: a IA, o nome e o sinal da situação; embaixo, o modelo */
 .agente {
   position: relative;
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr) auto;
-  column-gap: 5px;
+  column-gap: var(--esp-6);
   align-items: center;
-  padding: 3px 6px 3px 4px;
+  padding: var(--esp-4) var(--esp-6) var(--esp-4) var(--esp-4);
 }
 
-:is(.agente[aria-current], .avulso-linha:has([aria-current])) {
+.ramo .agente .nome {
+  color: var(--texto);
+}
+
+.agente .embaixo {
+  position: relative;
+  grid-column: 2 / -1;
+  overflow: hidden;
+  color: var(--texto-fraco);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* código e tempo só com o foco do teclado, no lugar do modelo; o leitor de tela diz os dois. Para tê-los sempre à vista,
+   apague estas duas regras */
+.agente:not(:focus-visible) .quem,
+.agente:focus-visible .apoio {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.quem {
+  display: inline-flex;
+  gap: var(--esp-6);
+}
+
+/* o escolhido; na missão fechada, é a linha dela */
+:is(
+  .agente[aria-current],
+  .avulso-linha:has([aria-current]),
+  .missao-linha:has([aria-current]):has(.missao-seta[aria-expanded='false'])
+) {
   background: var(--relevo) var(--superficie-alta);
   box-shadow: var(--tecla-alta);
 }
 
-:is(.agente[aria-current]:hover, .avulso-linha:has([aria-current]:hover)) {
+.agente[aria-current]:hover {
   background-color: var(--escolhido-sobre);
 }
 
-:is(.agente[aria-current]:active, .avulso-linha:has([aria-current]:active)) {
+.agente[aria-current]:active {
   background-color: var(--escolhido-apertado);
   box-shadow: var(--tecla-funda);
-}
-
-.agente :is(.nome, .pergunta, .espera) {
-  grid-column: 2 / -1;
-}
-
-.agente .nome {
-  color: var(--texto-suave);
-}
-
-.agente[aria-current] .nome {
-  color: var(--texto);
-}
-
-.espera {
-  color: var(--texto-suave);
-  overflow-wrap: anywhere;
-}
-
-.espera span {
-  white-space: nowrap; /* "há 1 min" não parte no meio */
 }
 
 .codigo:has(.agulha) {
@@ -185,27 +260,13 @@
   }
 }
 
-/* encerrado: uma linha, porque são muitos */
-.agente.fim {
-  grid-template-columns: 14px auto minmax(0, 1fr) auto;
-  color: var(--texto-suave);
-}
-
-.agente.fim .nome {
-  grid-area: 1 / 3;
-}
-
-.agente.fim .tempo {
-  grid-area: 1 / 4;
-}
-
 /* fala baixo, só o ícone é amarelo: o lugar forte é o terminal de quem chama ou, fora da vista, a barra */
 .precisam {
-  padding-bottom: 8px;
+  padding-bottom: var(--esp-8);
 }
 
 .precisam .rotulo {
-  padding: 6px 10px;
+  padding: var(--esp-6) var(--esp-10);
 }
 
 .precisam .agente {
@@ -218,7 +279,7 @@
 }
 
 .precisam .agente + .agente {
-  margin-top: 4px;
+  margin-top: var(--esp-4);
 }
 
 .precisam .agente:is(:hover, [aria-current]) {
@@ -249,155 +310,91 @@
   -webkit-line-clamp: 5;
 }
 
-/* avulso: a linha e o × ao lado */
-.avulso-linha {
-  display: flex;
-  align-items: stretch;
+.cartao :is(.nome, .pergunta) {
+  grid-column: 2 / -1;
 }
 
-/* o fundo é o da linha inteira, com o × dentro */
-.avulso-linha .agente {
+/* avulso: a linha e o × ao lado; o fundo é o da linha inteira */
+.avulso-linha {
+  display: flex;
+  align-items: center;
+}
+
+.avulso-linha > .agente {
   flex: 1;
   min-width: 0;
   margin: 0;
-  background: none;
-  box-shadow: none;
 }
 
-.avulso-linha .agente[aria-current]:is(:hover, :active) {
-  background: none;
-}
-
-.avulso-linha:has(.agente:not([aria-current]):hover) {
-  background: var(--sobre);
-}
-
-.avulso-linha:has(.agente:not([aria-current]):active) {
-  background: var(--apertado);
-}
-
-.avulso-linha.saiu {
+.avulso-linha.saiu .nome {
   color: var(--texto-suave);
 }
 
 .avulso-fechar {
-  align-self: center;
-  margin-right: 2px;
+  margin-right: var(--esp-2);
 }
 
 .avulso-fechar:hover {
   color: var(--erro);
 }
 
-.sem-missao .nome {
-  flex: 1;
-}
-
-.recolhida .avulso-fechar {
-  display: none;
-}
-
-/* recolhida: ícone e código, na mesma ordem */
+/* recolhida: a IA da missão e, na que está à vista, o sinal e o código de cada um */
 .lateral.recolhida {
   width: 48px;
 }
 
-.recolhida :is(.rotulo, .nome, .tempo, .codigo .agulha, .pergunta, .espera, .quantos, .encerrados, .agente.fim) {
+.recolhida
+  :is(
+    .secao,
+    .rotulo,
+    .nome,
+    .tempo,
+    .agulha,
+    .pergunta,
+    .quantos,
+    .situacao,
+    .apoio,
+    .missao-seta,
+    .missao-menu,
+    .avulso-fechar,
+    .lateral-borda
+  ) {
   display: none;
 }
 
-.recolhida :is(.secao, .missao) {
+.recolhida .missao {
+  grid-template-columns: 16px;
   justify-content: center;
-  padding: 0;
+  padding: var(--esp-6) 0;
 }
 
-.recolhida .ramo {
+.recolhida .ramo,
+.recolhida .ramo .ramo {
   margin-left: 0;
   border-left: 0;
 }
 
 .recolhida .agente {
-  grid-template-columns: 14px auto;
-  column-gap: 4px;
+  display: flex;
   justify-content: center;
-  padding: 6px 0;
+  gap: var(--esp-4);
+  padding: var(--esp-6) 0;
+}
+
+.recolhida .agente:not(.avulso) > .marca {
+  display: none;
+}
+
+.recolhida .agente:not(.cartao) .quem {
+  position: static;
+  clip-path: none;
+}
+
+.lateral.recolhida .agente .embaixo {
+  color: inherit;
 }
 
 .recolhida .precisam .agente {
-  width: calc(100% - 8px);
-  margin-inline: 4px;
-}
-
-/* frentes: uma linha por assunto; aberta, as etapas */
-.frentes .rotulo {
-  padding: 8px 8px 3px;
-}
-
-.frente {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 6px 0 4px;
-}
-
-.frente .seta {
-  color: var(--texto-fraco);
-}
-
-.frente .nome {
-  flex: 1;
-  min-width: 0;
-}
-
-.frente[aria-expanded='true'] .seta {
-  transform: rotate(90deg);
-}
-
-.guardadas {
-  color: var(--texto-suave);
-}
-
-.guardadas-lista {
-  padding-left: 8px;
-}
-
-.etapas {
-  margin: 0 0 4px;
-  padding: 0;
-  list-style: none;
-}
-
-.etapa {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 3px 6px 3px 16px;
-  color: var(--texto-suave);
-}
-
-.etapa .icone {
-  margin-top: 2px;
-}
-
-button.etapa {
-  color: var(--texto);
-}
-
-.etapa-nome {
-  flex: 1;
-  min-width: 0;
-  display: -webkit-box;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.cancelada .etapa-nome {
-  text-decoration: line-through;
-}
-
-.recolhida .frentes {
-  display: none;
+  width: calc(100% - var(--esp-8));
+  margin-inline: var(--esp-4);
 }

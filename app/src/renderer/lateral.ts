@@ -1,5 +1,6 @@
-// Lateral: quem precisa do dono, as missões e os agentes da que está à vista. Script comum (sem import), depois de
-// agentes.js; os estilos estão em lateral.css.
+// Lateral: quem precisa do dono e as missões, cada uma numa linha que abre e fecha, com quem trabalha nela dentro. Também a
+// largura, que se muda pela borda. Script comum (sem import), depois de agentes.js e pecas.js; os estilos estão em
+// lateral.css. Quem já acabou fica no Histórico (historico.ts).
 
 /**
  * O que o clique na lateral faz. a: null na linha da missao. painel: o processo do painel que a tela tem para o agente
@@ -59,23 +60,115 @@ function criarPedidos(prazoMs = 30000) {
   };
 }
 
-/** Ícone e cor de cada situação de etapa; os traços são os dos agentes. 'conferir' é a vez do orquestrador. */
-const ETAPAS: Record<EtapaTela['situacao'], [Traco, string]> = {
-  'a fazer': ['abrindo', 'sit-abrindo'],
-  andando: ['trabalhando', 'sit-trabalhando'],
-  travou: ['falhou', 'sit-falhou'],
-  'esperando você': ['precisa', 'sit-precisa'],
-  conferir: ['orquestrador', 'sit-trabalhando'],
-  feita: ['entregou', 'sit-entregou'],
-  cancelada: ['encerrado', 'sit-encerrado'],
-};
-/** Etapas em que o clique vai ao painel de quem está nela. */
-const VAI: EtapaTela['situacao'][] = ['andando', 'travou', 'esperando você'];
+const LARGURA = { min: 168, max: 420, passo: 16 };
+/** A largura que vale: dentro dos limites e sem tomar mais que 40% da janela (o mesmo corte de lateral.css). Pura. */
+const limitarLargura = (px: number, janela = Infinity) =>
+  Math.round(Math.max(LARGURA.min, Math.min(px, LARGURA.max, janela * 0.4)));
+
+/** As missões que o dono fechou ("<pasta do projeto>|M1"); nova, ou guardado estragado, é aberta. Pura. */
+function lerFechadas(guardado: string | null): Set<string> {
+  try {
+    const lista: unknown = JSON.parse(guardado ?? '[]');
+    return new Set(Array.isArray(lista) ? lista : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * A borda que se arrasta. Enquanto isso só a lateral muda, por cima dos terminais: eles recebem um tamanho só, ao soltar.
+ * Pelo teclado é igual, e vale ao soltar a tecla.
+ */
+function bordaDaLateral(raiz: HTMLElement): HTMLElement {
+  const CHAVE = 'compasso.lateral.largura';
+  const pagina = document.documentElement;
+  let base = 0; // a largura de antes; 0: ninguém está mudando
+  let nova = 0;
+  let deX = 0;
+  let ponteiro = 0;
+
+  const borda = Pecas.h('div', {
+    class: 'lateral-borda',
+    role: 'separator',
+    tabindex: '0',
+    'aria-orientation': 'vertical',
+    'aria-label': 'Largura da lateral',
+    'aria-valuemin': LARGURA.min,
+    'aria-valuemax': LARGURA.max,
+    title: 'Arraste para mudar a largura. Dois cliques (ou Enter) voltam ao padrão.',
+  });
+  const dizer = () => borda.setAttribute('aria-valuenow', String(nova || raiz.offsetWidth));
+  function mudar(px: number) {
+    base ||= raiz.offsetWidth;
+    nova = limitarLargura(px, window.innerWidth);
+    raiz.classList.add('mudando');
+    raiz.style.width = `${nova}px`;
+    raiz.style.marginRight = `${base - nova}px`; // o lugar dela na página segue o de antes
+    dizer();
+  }
+  function desistir() {
+    base = nova = 0;
+    raiz.classList.remove('mudando');
+    raiz.style.width = raiz.style.marginRight = '';
+    dizer();
+  }
+  /** px: a largura que fica; null: a padrão, de tema.css. */
+  function valer(px: number | null) {
+    desistir(); // e, no mesmo quadro, a largura nova: os terminais só veem esta
+    if (px === null) {
+      pagina.style.removeProperty('--lateral');
+      window.localStorage.removeItem(CHAVE);
+    } else {
+      pagina.style.setProperty('--lateral', `${px}px`);
+      window.localStorage.setItem(CHAVE, String(px));
+    }
+    dizer();
+  }
+  const soltar = () => {
+    if (base) valer(nova);
+  };
+
+  borda.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    deX = e.clientX - raiz.offsetWidth;
+    borda.setPointerCapture((ponteiro = e.pointerId));
+  });
+  borda.addEventListener('pointermove', e => {
+    if (borda.hasPointerCapture(e.pointerId) && (base || e.clientX - deX !== raiz.offsetWidth)) mudar(e.clientX - deX);
+  });
+  borda.addEventListener('pointerup', soltar);
+  borda.addEventListener('pointercancel', desistir);
+  borda.addEventListener('dblclick', () => valer(null));
+  borda.addEventListener('blur', soltar);
+  borda.addEventListener('keyup', soltar);
+  borda.addEventListener('keydown', e => {
+    const agora = nova || raiz.offsetWidth;
+    if (e.key === 'ArrowLeft') mudar(agora - LARGURA.passo);
+    else if (e.key === 'ArrowRight') mudar(agora + LARGURA.passo);
+    else if (e.key === 'Home') mudar(LARGURA.min);
+    else if (e.key === 'End') mudar(LARGURA.max);
+    else if (e.key === 'Enter') valer(null);
+    else if (e.key === 'Escape') {
+      if (borda.hasPointerCapture(ponteiro)) borda.releasePointerCapture(ponteiro);
+      desistir();
+    } else return;
+    e.preventDefault();
+  });
+
+  const guardada = Number(window.localStorage.getItem(CHAVE));
+  if (guardada) pagina.style.setProperty('--lateral', `${limitarLargura(guardada)}px`);
+  borda.addEventListener('focus', dizer);
+  return borda;
+}
+
+type MissaoNaLateral = ReturnType<typeof montarLateral>['missoes'][number];
+type EstadoLateral = Pick<import('../comum/ipc').EstadoTela, 'missoes' | 'avulsos' | 'caminho'>;
 
 const Lateral = {
   /**
    * aoEscolher recebe o código da missão e o id do agente clicado (null: a própria missão; 'M0': sem missão);
-   * aoAmpliar, o do duplo clique; aoFechar, o × de um avulso. vivo: a tela tem o processo do agente de pé.
+   * aoAmpliar, o do duplo clique; aoFechar, o × de um avulso. vivo: a tela tem o processo do agente de pé. itensMenu: o
+   * "⋯" da missão (menu-missao.ts).
    */
   criar(
     raiz: HTMLElement,
@@ -83,19 +176,35 @@ const Lateral = {
     aoEscolher: (missao: string, id: string | null) => void,
     aoAmpliar: (id: string) => void,
     aoFechar: (id: string) => void,
+    itensMenu: (m: MissaoTela) => ItemMenu[],
   ) {
     const CHAVE = 'compasso.lateral.recolhida';
+    const CHAVE_FECHADAS = 'compasso.lateral.fechadas';
     let recolhida = window.localStorage.getItem(CHAVE) === '1';
-    let encerradosAbertos = false;
-    // frentes (e o grupo das guardadas) abertas: voltam depois da recarga
-    const CHAVE_FRENTES = 'compasso.lateral.frentes';
-    const abertas = new Set<string>(JSON.parse(window.sessionStorage.getItem(CHAVE_FRENTES) ?? '[]'));
+    let fechadas = lerFechadas(window.localStorage.getItem(CHAVE_FECHADAS));
     let selecionado = '';
     let desenhado = '';
-    let ultima: Parameters<typeof desenhar> | undefined;
+    let ultima: [EstadoLateral, string] = [{ missoes: [], caminho: '' }, ''];
+    // o mesmo botão a cada desenho: redesenhar com o menu aberto não o deixa sem a âncora
+    const botoesMenu = new Map<string, HTMLButtonElement>();
+    // a dica diz há quanto tempo: feita na hora em que o mouse chega
+    const dicas = new WeakMap<Element, () => string>();
     raiz.classList.add('lateral');
     raiz.classList.toggle('recolhida', recolhida);
     const rolo = raiz.appendChild(novo('div', 'lateral-rolo'));
+    raiz.append(bordaDaLateral(raiz));
+
+    const chave = (codigo: string) => `${ultima[0].caminho}|${codigo}`;
+    // só com os ícones não há setinha: aparece quem está na missão à vista
+    const aberta = (codigo: string) => (recolhida ? codigo === ultima[1] : !fechadas.has(chave(codigo)));
+    function abrir(codigos: string[], abre: boolean) {
+      fechadas = lerFechadas(window.localStorage.getItem(CHAVE_FECHADAS)); // outra janela pode ter mudado as dela
+      for (const c of codigos)
+        if (abre) fechadas.delete(chave(c));
+        else fechadas.add(chave(c));
+      window.localStorage.setItem(CHAVE_FECHADAS, JSON.stringify([...fechadas]));
+      desenhar(...ultima);
+    }
 
     function botao(classe: string, chave: string, ...filhos: HTMLElement[]) {
       const b = novo('button', classe);
@@ -104,84 +213,48 @@ const Lateral = {
       b.append(...filhos);
       return b;
     }
+    const nomear = (b: HTMLElement, nome: string) => {
+      b.title = nome;
+      b.setAttribute('aria-label', nome);
+    };
+    const mudo = (classe: string, texto: string) => {
+      const el = novo('span', classe, texto);
+      el.setAttribute('aria-hidden', 'true');
+      return el;
+    };
 
+    // ---------- quem precisa de você
     function codigoDe(a: AgenteTela) {
       const el = novo('span', 'codigo', a.codigo);
       if (orquestradorAtual(a)) el.prepend(icone('orquestrador', 14, 'agulha'));
       return el;
     }
 
-    function linhaAgente(a: AgenteTela, missao: string, em = '', extra = '') {
-      const v = visual(a);
-      // na fila, o lugar fica onde fica o tempo: a linha a menos conta na lateral estreita
-      const palavra = v === 'nao-abriu' ? PALAVRA[v] : ''; // quem nunca abriu não tem há quanto tempo
-      const quando = novo('span', 'tempo', v === 'fila' ? posicaoFila(a) : palavra);
-      // parado no limite, a hora da volta fica onde fica o tempo
+    function cartaoAgente({ a, missao, em, perguntas }: ReturnType<typeof montarLateral>['precisam'][number]) {
+      const quando = novo('span', 'tempo');
       if (a.limite?.volta) porVolta(quando, a.limite.volta);
-      else if (v !== 'fila' && !palavra) porTempo(quando, a.desde);
+      else porTempo(quando, a.desde);
       const b = botao(
-        `agente ${extra}`,
-        a.id,
-        icone(v, 14, `sit-${v}`),
-        novo('span', 'oculto', `${PALAVRA[v]} `),
+        'agente cartao',
+        `p ${a.id}`,
+        icone('precisa', 14, 'sit-precisa'),
+        novo('span', 'oculto', `${PALAVRA.precisa} `),
         codigoDe(a),
         quando,
         novo('span', 'nome', nomeAgente(a)),
       );
       if (em) b.append(novo('span', 'nome em', `em ${em}`));
-      if (v === 'fila') b.append(linhaEspera(a));
-      if (v === 'limite') {
-        const espera = b.appendChild(novo('span', 'espera', PALAVRA.limite));
-        espera.setAttribute('aria-hidden', 'true'); // o leitor de tela já a disse, antes do código
-      }
-      if (a.precisa && a.pergunta) b.append(novo('span', 'pergunta', a.pergunta));
+      if (a.pergunta) b.append(novo('span', 'pergunta', a.pergunta));
+      if (perguntas) juntarPerguntas(b, perguntas);
       b.dataset.id = a.id;
       b.dataset.missao = missao;
-      b.title = [a.task ?? a.papel, a.modelo, a.anterior && 'histórico'].filter(Boolean).join(', ');
-      if (a.precisa && a.pergunta) b.title += `\n${a.pergunta}`; // o cartão corta em 5 linhas
-      if (v === 'fila') b.title += `\n${lugarFila(a)}`;
-      if (v === 'nao-abriu') b.title += `\n${PALAVRA[v]}: ${motivoSaida(a)}`;
-      if (a.limite) b.title += `\n${situacaoAgente(a)}`;
+      dicas.set(b, () => dicaAgente(a)); // o cartão corta a pergunta em 5 linhas
       return b;
-    }
-
-    /** O motivo; quem passou do tempo do aviso diz também há quanto, ainda sem amarelo. */
-    function linhaEspera(a: AgenteTela) {
-      const el = novo('span', 'espera', motivoFila(a));
-      if (!a.fila!.demorou) return el;
-      const ha = novo('span', '');
-      ha.dataset.ha = '1';
-      porTempo(ha, a.desde);
-      el.append(' ', ha);
-      return el;
-    }
-
-    /** Terminal avulso: clicar mostra o painel; o × fecha. */
-    function linhaAvulso(v: AvulsoTela, missao: string) {
-      const b = botao(
-        'agente avulso',
-        v.id,
-        Pecas.icone(v.tipo, 14),
-        novo('span', 'codigo', v.id.toUpperCase()),
-        novo('span', 'tempo', v.vivo ? '' : 'saiu'),
-        novo('span', 'nome', v.titulo),
-      );
-      // igual ao texto do botão: diferente, o leitor de tela diria a IA duas vezes
-      b.title = [v.id.toUpperCase(), !v.vivo && 'saiu', v.titulo].filter(Boolean).join(' ');
-      b.dataset.id = v.id;
-      b.dataset.missao = missao;
-      const x = botao('botao-icone avulso-fechar', `x ${v.id}`, icone('fechar', 12));
-      x.title = `Fechar ${v.titulo}`;
-      x.setAttribute('aria-label', x.title);
-      x.dataset.fechar = v.id;
-      const caixa = novo('div', v.vivo ? 'avulso-linha' : 'avulso-linha saiu');
-      caixa.append(b, x);
-      return caixa;
     }
 
     function linhaPerguntas(p: NonNullable<ReturnType<typeof perguntasAbertas>>, em: string) {
       const b = botao(
-        'agente perguntas',
+        'agente cartao perguntas',
         `p ${p.missao}`,
         icone('precisa', 14, 'sit-precisa'),
         novo('span', 'oculto', `${PALAVRA.precisa} `),
@@ -203,99 +276,167 @@ const Lateral = {
       b.append(quando);
     }
 
-    function dobra(classe: string, chave: string, nome: string, quantos: string, selo: '' | 'precisa' | 'falhou' = '') {
-      const b = botao(classe, chave, icone('seta', 12, 'seta'), novo('span', 'nome', nome));
-      if (selo) b.append(icone(selo, 12, `sit-${selo}`));
-      const n = novo('span', 'quantos', quantos);
-      n.setAttribute('aria-hidden', 'true');
-      b.append(n);
-      b.dataset.abre = chave;
-      b.setAttribute('aria-expanded', String(abertas.has(chave)));
+    // ---------- a árvore
+    /**
+     * Uma linha de quem trabalha: a IA, o nome, o sinal da situação e, embaixo, o apoio. quem: o código e o tempo, que o
+     * CSS só mostra com o foco do teclado (para deixá-los sempre à vista, é a regra de .quem em lateral.css).
+     */
+    function linha(
+      id: string,
+      missao: string,
+      ia: NomeIcone,
+      nome: string,
+      v: Visual | '',
+      apoio: string,
+      quem: Node[],
+    ) {
+      const sinal = novo('span', 'sinal');
+      if (v) sinal.append(icone(v, 12, `sit-${v}`), novo('span', 'oculto', PALAVRA[v]));
+      const embaixo = novo('span', 'embaixo');
+      const doFoco = novo('span', 'quem');
+      doFoco.append(...quem);
+      embaixo.append(novo('span', 'apoio', apoio), doFoco);
+      const b = botao('agente', id, Pecas.icone(ia, 14), novo('span', 'nome', nome), sinal, embaixo);
+      b.dataset.id = id;
+      b.dataset.missao = missao;
       return b;
     }
 
-    function linhaEtapa(e: EtapaTela, m: MissaoTela) {
-      const [traco, cor] = ETAPAS[e.situacao];
-      const quem = VAI.includes(e.situacao) ? m.agentes.find(a => a.id === e.agente) : undefined;
-      const linha = quem ? botao('etapa', `e ${m.codigo} ${e.codigo}`) : novo('div', 'etapa');
-      linha.append(
-        icone(traco, 12, cor),
-        novo('span', 'oculto', `${e.situacao}: `),
-        novo('span', 'etapa-nome', e.nome),
+    function linhaAgente(a: AgenteTela, missao: string) {
+      const v = visual(a);
+      const quando = novo('span', 'tempo');
+      if (v === 'fila') quando.textContent = lugarFila(a);
+      else if (a.limite?.volta) porVolta(quando, a.limite.volta);
+      else porTempo(quando, a.desde);
+      const quem = [novo('span', 'codigo', a.codigo), quando];
+      const b = linha(
+        a.id,
+        missao,
+        IA_DO_AGENTE,
+        nomeAgente(a),
+        v,
+        modeloEsforco(a) || MARCAS[IA_DO_AGENTE].nome,
+        quem,
       );
-      linha.title = `${e.codigo} ${e.nome}: ${e.situacao}`;
-      if (quem) {
-        linha.append(novo('span', 'codigo', quem.codigo));
-        linha.dataset.id = quem.id;
-        linha.dataset.missao = m.codigo;
+      // o aviso de quem espera demais na fila (Configurações, Ajudantes)
+      if (v === 'fila' && a.fila!.demorou) {
+        const apoio = b.querySelector('.apoio')!;
+        const ha = novo('span', '');
+        ha.dataset.ha = '1';
+        porTempo(ha, a.desde);
+        apoio.replaceChildren('na fila ', ha);
       }
-      const item = novo('li', e.situacao === 'cancelada' ? 'cancelada' : '');
-      item.append(linha);
-      return item;
+      dicas.set(b, () => dicaAgente(a));
+      return b;
     }
 
-    function linhaFrente(f: ReturnType<typeof montarFrentes>['abertas'][number], m: MissaoTela) {
-      const chave = `f ${m.codigo} ${f.codigo}`;
-      const b = dobra('frente', chave, f.nome, `${f.feitas}/${f.total}`, f.selo);
-      const frase = [
-        `${f.feitas} de ${f.total} etapas feitas`,
-        f.selo === 'precisa' && 'precisa de você',
-        f.selo === 'falhou' && 'travou',
-        f.parada && 'parada',
-      ]
-        .filter(Boolean)
-        .join(', ');
-      b.append(novo('span', 'oculto', `, ${frase}`));
-      b.title = `${f.codigo} ${f.nome}: ${frase}`;
-      if (!abertas.has(chave)) return [b];
-      const etapas = novo('ol', 'etapas');
-      etapas.append(...f.etapas.map(e => linhaEtapa(e, m)));
-      return [b, etapas];
-    }
-
-    function blocoFrentes(v: ReturnType<typeof montarFrentes>, m: MissaoTela) {
-      const caixa = novo('div', 'frentes');
-      caixa.append(novo('h2', 'rotulo', 'Frentes'), ...v.abertas.flatMap(f => linhaFrente(f, m)));
-      const n = v.guardadas.length;
-      if (!n) return caixa;
-      const paradas = v.guardadas.filter(f => f.parada && !f.concluida).length;
-      const nome = !paradas ? 'Concluídas' : paradas === n ? 'Paradas' : 'Paradas e feitas';
-      const chave = `g ${m.codigo}`;
-      const b = dobra('frente guardadas', chave, nome, String(n));
-      b.append(novo('span', 'oculto', `, ${n}`));
-      caixa.append(b);
-      if (abertas.has(chave)) {
-        const dentro = caixa.appendChild(novo('div', 'guardadas-lista'));
-        dentro.append(...v.guardadas.flatMap(f => linhaFrente(f, m)));
-      }
+    /** Terminal avulso: clicar mostra o painel; o × fecha. O app não sabe se ele trabalha: só diz quando acabou. */
+    function linhaAvulso(a: AvulsoTela, missao: string) {
+      const codigo = a.id.toUpperCase();
+      const quando = novo('span', 'tempo');
+      if (a.desde) porTempo(quando, a.desde);
+      const apoio = a.tipo === 'terminal' ? 'PowerShell' : modeloEsforco(a) || 'modelo padrão';
+      const quem = [novo('span', 'codigo', codigo), quando];
+      const b = linha(a.id, missao, a.tipo, a.titulo, a.vivo ? '' : 'encerrado', apoio, quem);
+      b.classList.add('avulso');
+      dicas.set(b, () => {
+        const ha = a.vivo && a.desde ? tempo(a.desde) : '';
+        const situacao = !a.vivo ? PALAVRA.encerrado : ha && ha !== 'agora' ? `aberto há ${ha}` : 'aberto';
+        return `${codigo} ${a.titulo}\n${situacao}\n${apoio}`;
+      });
+      const x = botao('botao-icone avulso-fechar', `x ${a.id}`, icone('fechar', 12));
+      nomear(x, `Fechar ${a.titulo}`);
+      x.dataset.fechar = a.id;
+      const caixa = novo('div', a.vivo ? 'avulso-linha' : 'avulso-linha saiu');
+      caixa.append(b, x);
       return caixa;
     }
 
-    function linhaMissao(m: ReturnType<typeof resumoMissao>, naVista: boolean) {
-      const bandeira = icone('bandeira', 14, 'bandeira');
-      if (m.selo) bandeira.append(novo('span', `selo ${m.selo}`, m.selo === 'precisa' ? '?' : '×'));
-      const quantos = novo('span', 'quantos', m.naFila ? `${m.abertos} · ${m.naFila} na fila` : String(m.abertos));
-      const b = botao('missao', `m${m.codigo}`, bandeira, novo('span', 'nome', m.nome), quantos);
-      bandeira.setAttribute('aria-hidden', 'true');
-      quantos.setAttribute('aria-hidden', 'true');
-      b.append(novo('span', 'oculto', `, ${m.frase}`));
-      b.dataset.missao = m.codigo;
-      b.title = `${m.codigo} ${m.nome}: ${m.frase}`;
-      if (naVista) b.setAttribute('aria-current', 'true');
+    function setinha(codigo: string, nome: string, abre: boolean) {
+      const b = botao('botao-icone missao-seta', `s ${codigo}`, icone('seta', 12));
+      b.title = abre ? 'Recolher' : 'Abrir';
+      b.setAttribute('aria-label', `Quem está em ${nome}`);
+      b.setAttribute('aria-expanded', String(abre));
+      b.dataset.abre = codigo;
       return b;
     }
 
-    function encerrados(lista: AgenteTela[], missao: string) {
+    function botaoMenu(m: MissaoNaLateral) {
+      let b = botoesMenu.get(m.codigo);
+      if (!b) {
+        botoesMenu.set(m.codigo, (b = botao('botao-icone missao-menu', `o ${m.codigo}`, mudo('', '⋯'))));
+        b.setAttribute('aria-haspopup', 'menu');
+        b.dataset.menu = m.codigo;
+      }
+      nomear(b, `Ações de ${m.nome}`);
+      return b;
+    }
+
+    function linhaMissao(m: MissaoNaLateral, naVista: boolean) {
+      const ia = Pecas.icone(IA_DO_AGENTE, 16, 'missao-ia');
+      if (m.selo) ia.append(novo('span', `selo ${m.selo}`, m.selo === 'precisa' ? '?' : '×'));
       const b = botao(
-        'encerrados',
-        'encerrados',
-        icone('seta', 12),
-        novo('span', 'nome', 'Encerrados'),
-        novo('span', 'quantos', String(lista.length)),
+        'missao',
+        `m${m.codigo}`,
+        ia,
+        novo('span', 'nome', m.nome),
+        novo('span', 'oculto', ` ${m.abertos} ${m.abertos === 1 ? 'aberto' : 'abertos'}, `),
+        mudo('quantos', String(m.abertos)),
+        novo('span', 'situacao', m.situacao),
       );
-      b.title = 'Clicar num encerrado reabre a conversa';
-      b.setAttribute('aria-expanded', String(encerradosAbertos));
-      return [b, ...(encerradosAbertos ? lista.map(a => linhaAgente(a, missao, '', 'fim')) : [])];
+      b.dataset.missao = m.codigo;
+      b.title = `${m.codigo} ${m.nome}\n${m.frase}`;
+      if (naVista) b.setAttribute('aria-current', 'true');
+      const caixa = novo('div', 'missao-linha');
+      caixa.append(setinha(m.codigo, m.nome, !!m.dentro), b, botaoMenu(m));
+      return caixa;
+    }
+
+    function linhaSemMissao(abertos: number, abre: boolean, naVista: boolean) {
+      const b = botao(
+        'missao',
+        'mM0',
+        Pecas.icone('terminal', 16, 'missao-ia'),
+        novo('span', 'nome', 'Sem missão'),
+        novo('span', 'oculto', ` ${abertos} ${abertos === 1 ? 'aberto' : 'abertos'}`),
+        mudo('quantos', String(abertos)),
+      );
+      b.dataset.missao = 'M0';
+      if (naVista) b.setAttribute('aria-current', 'true');
+      const caixa = novo('div', 'missao-linha');
+      caixa.append(setinha('M0', 'Sem missão', abre), b);
+      return caixa;
+    }
+
+    /** Um nível para dentro, com a linha que liga a quem está em cima. */
+    function ramo(nome: string, ...dentro: HTMLElement[]) {
+      const el = novo('div', 'ramo');
+      if (nome) {
+        el.setAttribute('role', 'group');
+        el.setAttribute('aria-label', nome);
+      }
+      el.append(...dentro);
+      return el;
+    }
+
+    function blocoMissao(m: MissaoNaLateral, vista: string): HTMLElement[] {
+      const topo = linhaMissao(m, m.codigo === vista);
+      if (!m.dentro) return [topo];
+      const { orq, ajudantes, avulsos } = m.dentro;
+      const filhos = [...ajudantes.map(a => linhaAgente(a, m.codigo)), ...avulsos.map(a => linhaAvulso(a, m.codigo))];
+      const dentro = orq ? [linhaAgente(orq, m.codigo), ...(filhos.length ? [ramo('', ...filhos)] : [])] : filhos;
+      return dentro.length ? [topo, ramo(m.nome, ...dentro)] : [topo];
+    }
+
+    function titulo(quantas: number, algumaAberta: boolean) {
+      const h2 = novo('h2', 'rotulo', 'Missões ');
+      h2.append(novo('span', 'quantos', String(quantas)));
+      const b = botao('botao-icone', 'todas', icone(algumaAberta ? 'recolherTudo' : 'abrirTudo', 14));
+      nomear(b, algumaAberta ? 'Recolher todas as missões' : 'Abrir todas as missões');
+      b.dataset.todas = algumaAberta ? '' : '1';
+      const secao = novo('div', 'secao');
+      secao.append(h2, b);
+      return secao;
     }
 
     function marcar() {
@@ -304,11 +445,16 @@ const Lateral = {
         else b.removeAttribute('aria-current');
     }
 
+    const codigos = () => [
+      ...ultima[0].missoes.map(m => m.codigo),
+      ...(ultima[0].avulsos?.some(a => !a.missao) ? ['M0'] : []),
+    ];
+
     /** Redesenha se algo mudou: igual não redesenha, para não engolir um clique em andamento. */
-    function desenhar(missoes: MissaoTela[], vista: string, avulsos: AvulsoTela[] = []) {
-      ultima = [missoes, vista, avulsos];
-      const v = montarLateral(missoes, vista, vivo);
-      const json = JSON.stringify([v, vista, encerradosAbertos, [...abertas], avulsos]);
+    function desenhar(estado: EstadoLateral, vista: string) {
+      ultima = [estado, vista];
+      const v = montarLateral(estado.missoes, vista, vivo, estado.avulsos, aberta);
+      const json = JSON.stringify([v, vista, recolhida]);
       if (json === desenhado) return;
       desenhado = json;
       const rolagem = rolo.scrollTop;
@@ -317,80 +463,59 @@ const Lateral = {
         if (v.precisam.length || v.perguntas.length) {
           const caixa = rolo.appendChild(novo('div', 'precisam'));
           caixa.append(novo('h2', 'rotulo', 'Precisa de você'));
-          caixa.append(...v.perguntas.map(p => linhaPerguntas(p, p.em)));
-          caixa.append(
-            ...v.precisam.map(p => {
-              const b = linhaAgente(p.a, p.missao, p.em);
-              if (p.perguntas) juntarPerguntas(b, p.perguntas);
-              return b;
-            }),
-          );
+          caixa.append(...v.perguntas.map(p => linhaPerguntas(p, p.em)), ...v.precisam.map(cartaoAgente));
         }
-        if (v.missoes.length) {
-          const secao = rolo.appendChild(novo('div', 'secao'));
-          secao.append(novo('h2', 'rotulo', v.missoes.length > 1 ? 'Missões' : 'Missão'));
-        }
-        for (const m of v.missoes) {
-          rolo.append(linhaMissao(m, m.codigo === vista));
-          if (m.codigo !== vista) continue;
-          const ramo = rolo.appendChild(novo('div', 'ramo'));
-          ramo.append(...v.agentes.map(a => linhaAgente(a, vista)));
-          ramo.append(...avulsos.filter(a => a.missao === vista).map(a => linhaAvulso(a, vista)));
-          if (v.frentes.abertas.length || v.frentes.guardadas.length)
-            ramo.append(
-              blocoFrentes(
-                v.frentes,
-                missoes.find(x => x.codigo === vista)!,
-              ),
-            );
-          if (v.encerrados.length) ramo.append(...encerrados(v.encerrados, vista));
-        }
-        const soltos = avulsos.filter(a => !a.missao);
-        if (soltos.length) {
-          const linha = botao(
-            'missao sem-missao',
-            'mM0',
-            Pecas.icone('terminal', 14),
-            novo('span', 'nome', 'Sem missão'),
-            novo('span', 'quantos', String(soltos.length)),
-          );
-          linha.dataset.missao = 'M0';
-          if (vista === 'M0') linha.setAttribute('aria-current', 'true');
-          rolo.append(linha);
-          if (vista === 'M0') {
-            const ramo = rolo.appendChild(novo('div', 'ramo'));
-            ramo.append(...soltos.map(a => linhaAvulso(a, 'M0')));
-          }
+        if (v.missoes.length) rolo.append(titulo(v.missoes.length, codigos().some(aberta)));
+        rolo.append(...v.missoes.flatMap(m => blocoMissao(m, vista)));
+        if (v.soltos) {
+          const { abertos, dentro } = v.soltos;
+          rolo.append(linhaSemMissao(abertos, !!dentro, vista === 'M0'));
+          if (dentro) rolo.append(ramo('Sem missão', ...dentro.map(a => linhaAvulso(a, 'M0'))));
         }
         marcar();
       });
       rolo.scrollTop = rolagem;
     }
 
+    rolo.addEventListener('mouseover', e => {
+      const b = (e.target as HTMLElement).closest('button');
+      const dica = b && dicas.get(b);
+      if (dica) b.title = dica();
+    });
     rolo.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
-      const { k, id, missao, abre, fechar } = b.dataset;
+      const { id, missao, abre, todas, menu, fechar } = b.dataset;
       if (fechar !== undefined) {
         if (e.detail < 2) aoFechar(fechar); // o 2º de um duplo clique cairia no × do de baixo
-      } else if (k === 'encerrados') {
-        encerradosAbertos = !encerradosAbertos;
-        desenhar(...ultima!);
-      } else if (abre !== undefined) {
-        if (!abertas.delete(abre)) abertas.add(abre);
-        window.sessionStorage.setItem(CHAVE_FRENTES, JSON.stringify([...abertas]));
-        desenhar(...ultima!);
-      }
+      } else if (menu !== undefined) {
+        const m = ultima[0].missoes.find(x => x.codigo === menu);
+        if (m) Pecas.menu(b, itensMenu(m));
+      } else if (todas !== undefined) abrir(codigos(), !!todas);
+      else if (abre !== undefined) abrir([abre], !aberta(abre));
       // detail 2 = duplo clique; o evento dblclick se perderia se o primeiro clique redesenhasse a lista
       else if (id !== undefined && e.detail === 2) aoAmpliar(id);
       else if (missao !== undefined) aoEscolher(missao, id ?? null);
     });
+    /** Para cima e para baixo, de linha em linha; para os lados, abre e fecha a missão, como numa árvore. */
     rolo.addEventListener('keydown', e => {
-      const passo = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-      if (!passo || e.ctrlKey || e.altKey || e.metaKey) return;
-      const itens = [...rolo.querySelectorAll('button')].filter(b => b.offsetParent);
-      itens[itens.indexOf(document.activeElement as HTMLButtonElement) + passo]?.focus();
+      if (!/^Arrow/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey) return;
+      const linhas = [...rolo.querySelectorAll<HTMLElement>('.agente, .missao')].filter(b => b.offsetParent);
+      const foco = document.activeElement;
+      // a setinha, o "⋯" e o × são da linha em que estão
+      const i = linhas.findIndex(b => b === foco || b.closest('.missao-linha, .avulso-linha')?.contains(foco));
+      const { missao = '' } = linhas[i]?.dataset ?? {};
+      const daMissao = linhas[i]?.classList.contains('missao');
       e.preventDefault();
+      if (e.key === 'ArrowDown') linhas[i + 1]?.focus();
+      else if (e.key === 'ArrowUp') linhas[i - 1]?.focus();
+      else if (recolhida || i < 0) return;
+      else if (e.key === 'ArrowRight' && daMissao)
+        if (aberta(missao)) linhas[i + 1]?.focus();
+        else abrir([missao], true);
+      else if (e.key === 'ArrowLeft')
+        if (!daMissao) linhas.find(b => b.matches('.missao') && b.dataset.missao === missao)?.focus();
+        else if (aberta(missao)) abrir([missao], false);
     });
 
     return {
@@ -400,9 +525,10 @@ const Lateral = {
         selecionado = id;
         marcar();
       },
-      /** Leva o teclado para a lista. */
+      /** Leva o teclado para a lista: a quem está em foco ou, com a missão fechada, a ela. */
       focar() {
-        (rolo.querySelector<HTMLElement>('.agente[aria-current]') ?? rolo.querySelector('button'))?.focus();
+        const atual = (de: string) => rolo.querySelector<HTMLElement>(`${de}[aria-current]`);
+        (atual('.agente') ?? atual('.missao') ?? rolo.querySelector('button'))?.focus();
       },
       recolhida: () => recolhida,
       /** Recolhe ou abre a lateral. */
@@ -410,6 +536,7 @@ const Lateral = {
         recolhida = !recolhida;
         window.localStorage.setItem(CHAVE, recolhida ? '1' : '0');
         raiz.classList.toggle('recolhida', recolhida);
+        desenhar(...ultima);
       },
     };
   },

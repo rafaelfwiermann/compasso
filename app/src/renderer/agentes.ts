@@ -8,7 +8,7 @@ type EtapaTela = import('../comum/ipc').EtapaTela;
 type ProvaTela = import('../comum/ipc').ProvaTela;
 type AvulsoTela = import('../comum/ipc').AvulsoTela;
 
-/** Situação como a tela mostra, da mais urgente para a menos. */
+/** Situação como a tela mostra, da mais urgente para a menos. Uma nova entra aqui, em PALAVRA, em TRACOS e em sit-*. */
 const URGENCIA = [
   'precisa',
   'falhou',
@@ -34,6 +34,14 @@ const PALAVRA: Record<Visual, string> = {
   'nao-abriu': 'não abriu',
   encerrado: 'encerrado',
 };
+const PLURAL: Partial<Record<Visual, string>> = {
+  precisa: 'precisam de você',
+  falhou: 'falharam',
+  parado: 'parados',
+  entregou: 'entregaram',
+};
+/** "2 parados", "1 na fila". */
+const quantosEm = (n: number, v: Visual) => `${n} ${(n > 1 && PLURAL[v]) || PALAVRA[v]}`;
 
 /** "Precisa de você" vem de `precisa`: quem travou e foi reaberto segue 'travou' na árvore, mas já está conversando. */
 function visual(a: AgenteTela): Visual {
@@ -76,7 +84,7 @@ function fechaSemPerguntar(a: AgenteTela, vivo: boolean): boolean {
   return !vivo || (!a.reaberto && ['entregou', 'encerrado'].includes(visual(a)));
 }
 
-/** Vai para o grupo recolhido da lateral. vivo: a tela tem o processo dele de pé. */
+/** Sai da lateral e vai para o Histórico. vivo: a tela tem o processo dele de pé. */
 function estaEncerrado(a: AgenteTela, vivo: boolean): boolean {
   if (a.precisa) return false;
   return a.anterior || a.fechado || a.situacao === 'encerrado' || (a.situacao === 'entregou' && !vivo);
@@ -100,11 +108,34 @@ function situacaoAgente(a: AgenteTela): string {
 
 const nomeAgente = (a: AgenteTela) => (a.task ? a.task.replace(/^\d+-/, '').replaceAll('-', ' ') : a.papel);
 
+/** "Opus, esforço alto"; '' se não se sabe nenhum dos dois. */
+const modeloEsforco = ({ modelo, effort }: { modelo?: string; effort?: string }) =>
+  [modelo && modelo[0].toUpperCase() + modelo.slice(1), effort && `esforço ${Abrir.ESFORCO[effort] ?? effort}`]
+    .filter(Boolean)
+    .join(', ');
+
 /** "agora", "4 min", "2 h", "3 d"; '' quando não se sabe desde quando. */
 function tempo(desde: string, agora = Date.now()): string {
   const min = Math.floor((agora - Date.parse(desde)) / 60000);
   if (Number.isNaN(min)) return '';
   return min < 1 ? 'agora' : duracao(min);
+}
+
+/** A dica de quem está numa lista: código, task, situação, há quanto tempo, modelo e IA. */
+function dicaAgente(a: AgenteTela, agora = Date.now()): string {
+  const v = visual(a);
+  const ha = tempo(a.desde, agora);
+  const palavra =
+    v === 'fila' ? lugarFila(a) : v === 'nao-abriu' ? `${PALAVRA[v]}: ${motivoSaida(a)}` : situacaoAgente(a);
+  const comTempo = ha && ha !== 'agora' && v !== 'nao-abriu' && !a.limite;
+  return [
+    `${a.codigo} ${a.task ?? a.papel}${a.anterior ? ' anterior' : ''}`,
+    comTempo ? `${palavra} há ${ha}` : palavra,
+    [modeloEsforco(a), MARCAS[IA_DO_AGENTE].nome].filter(Boolean).join(', '),
+    a.precisa && a.pergunta,
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 function duracao(min: number): string {
@@ -160,6 +191,9 @@ function montarFrentes(frentes: FrenteTela[]) {
   };
 }
 
+const situacaoFrente = (f: { parada: boolean; concluida: boolean }) =>
+  f.parada ? 'parada' : f.concluida ? 'concluída' : '';
+
 /** A prova na linha do aviso; classe '' não pede destaque. null: nada a dizer. */
 function textoProva(p: ProvaTela | null) {
   if (!p) return null;
@@ -169,37 +203,64 @@ function textoProva(p: ProvaTela | null) {
   return { texto: `${p.passaram} ${p.passaram > 1 ? 'conferências' : 'conferência'}`, classe: '' };
 }
 
-/** O número e o selo da linha da missão. */
+/** O número, o selo e a situação da linha da missão. */
 function resumoMissao(m: MissaoTela, vivo: (id: string) => boolean) {
-  // quem está na fila ainda não abriu: conta à parte
-  const naFila = m.agentes.filter(a => visual(a) === 'fila').length;
-  const abertos = m.agentes.filter(a => visual(a) !== 'fila' && !estaEncerrado(a, vivo(a.id)));
+  const abertos = m.agentes.filter(a => !estaEncerrado(a, vivo(a.id)));
   const conta = (v: Visual) => abertos.filter(a => visual(a) === v).length;
-  const [precisam, falharam] = [conta('precisa'), conta('falhou')];
-  const n = abertos.length;
+  const [precisam, falharam, naFila] = [conta('precisa'), conta('falhou'), conta('fila')];
+  const n = abertos.length - naFila; // quem está na fila ainda não abriu: conta à parte
+  const v = URGENCIA.find(conta);
   return {
     codigo: m.codigo,
     nome: m.nome,
     abertos: n,
     naFila,
     selo: precisam ? 'precisa' : falharam ? 'falhou' : '',
+    /** Em poucas palavras, só a mais importante: "3 trabalhando", "parada". */
+    situacao: !v
+      ? m.aberta
+        ? 'abrindo'
+        : 'fechada'
+      : v === 'parado' && conta(v) === 1
+        ? 'parada'
+        : quantosEm(conta(v), v),
     frase: [
       `${n} ${n === 1 ? 'agente aberto' : 'agentes abertos'}`,
-      precisam && `${precisam} ${precisam > 1 ? 'precisam' : 'precisa'} de você`,
-      falharam && `${falharam} ${falharam > 1 ? 'falharam' : 'falhou'}`,
-      naFila && `${naFila} na fila`,
+      precisam && quantosEm(precisam, 'precisa'),
+      falharam && quantosEm(falharam, 'falhou'),
+      naFila && quantosEm(naFila, 'fila'),
     ]
       .filter(Boolean)
       .join(', '),
   };
 }
 
-/** O que a lateral mostra, na ordem. vista: a missão na tela, a única com os agentes abertos na lista. */
-function montarLateral(missoes: MissaoTela[], vista: string, vivo: (id: string) => boolean) {
-  const daqui = missoes.find(m => m.codigo === vista)?.agentes ?? [];
-  const resto = daqui.filter(a => !a.precisa);
+/** Quem trabalha na missão, na ordem da lateral: o orquestrador e, um nível para dentro, os ajudantes por urgência. */
+function equipe(m: MissaoTela, vivo: (id: string) => boolean) {
   const urgencia = (a: AgenteTela) => URGENCIA.indexOf(visual(a));
+  return {
+    // fica mesmo encerrado: é nele que se clica para continuar a missão
+    orq: m.agentes.find(orquestradorAtual),
+    ajudantes: m.agentes
+      .filter(a => !orquestradorAtual(a) && !estaEncerrado(a, vivo(a.id)))
+      .sort((a, b) => urgencia(a) - urgencia(b)),
+  };
+}
+
+/**
+ * O que a lateral mostra, na ordem. vista: a missão na tela. aberta: a missão ('M0': os terminais sem missão) mostra quem
+ * está nela.
+ */
+function montarLateral(
+  missoes: MissaoTela[],
+  vista: string,
+  vivo: (id: string) => boolean,
+  avulsos: AvulsoTela[] = [],
+  aberta: (codigo: string) => boolean = () => true,
+) {
   const em = (m: MissaoTela) => (m.codigo === vista ? '' : m.nome);
+  const soltos = avulsos.filter(a => !a.missao);
+  const vivos = (lista: AvulsoTela[]) => lista.filter(a => a.vivo).length;
   return {
     // orquestrador que já está na lista por um diálogo leva as perguntas na mesma linha
     perguntas: missoes.flatMap(m => {
@@ -216,16 +277,20 @@ function montarLateral(missoes: MissaoTela[], vista: string, vivo: (id: string) 
           perguntas: orquestradorAtual(a) ? perguntasAbertas(m) : null,
         })),
     ),
-    missoes: missoes.map(m => resumoMissao(m, vivo)),
-    // o orquestrador atual fica mesmo encerrado: é nele que se clica para continuar a missão
-    agentes: [
-      ...resto.filter(orquestradorAtual),
-      ...resto
-        .filter(a => !orquestradorAtual(a) && !estaEncerrado(a, vivo(a.id)))
-        .sort((a, b) => urgencia(a) - urgencia(b)),
-    ],
-    encerrados: resto.filter(a => !orquestradorAtual(a) && estaEncerrado(a, vivo(a.id))).reverse(),
-    frentes: montarFrentes(missoes.find(m => m.codigo === vista)?.frentes ?? []),
+    missoes: missoes.map(crua => {
+      const m = { ...crua, agentes: crua.agentes.map(a => comPergunta(crua, a)) };
+      const daqui = avulsos.filter(a => a.missao === m.codigo);
+      const r = resumoMissao(m, vivo);
+      const n = vivos(daqui);
+      return {
+        ...r,
+        abertos: r.abertos + n,
+        frase: r.frase + (n ? `, ${n} ${n > 1 ? 'terminais avulsos' : 'terminal avulso'}` : ''),
+        // fechada não leva a equipe: o que muda dentro dela não redesenha a lateral
+        dentro: aberta(m.codigo) ? { ...equipe(m, vivo), avulsos: daqui } : null,
+      };
+    }),
+    soltos: soltos.length ? { abertos: vivos(soltos), dentro: aberta('M0') ? soltos : null } : null,
   };
 }
 
@@ -285,7 +350,6 @@ const TRACOS = {
   fixar:
     '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   voltar: '<path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/>',
-  bandeira: '<path d="M4 22V4a1 1 0 0 1 1-1h14l-3 5 3 5H4"/>',
   mais: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   engrenagem:
     '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
@@ -322,6 +386,9 @@ const TRACOS = {
   aoTerminal: '<path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/>',
   renova: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
   abaixo: '<path d="m6 9 6 6 6-6"/>',
+  recolherTudo: '<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>',
+  abrirTudo: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+  historico: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
   cima: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   baixo: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
   usar: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',

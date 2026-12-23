@@ -72,7 +72,7 @@ const Fechar = {
         return confirmarFechar(
           id,
           `Fechar ${a.codigo}?`,
-          'Ele para onde está. A conversa pode ser reaberta pela lateral.',
+          'Ele para onde está. A conversa pode ser reaberta pelo Histórico.',
         );
       confirmarFechar(id, `Tirar ${a.codigo} da fila?`, 'Ele ainda não começou.', 'Tirar da fila');
       daFila = a.codigo;
