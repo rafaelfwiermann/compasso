@@ -174,7 +174,7 @@ Esse é o `esquema.sql`, a versão 1. O banco de hoje está na versão 3; cada m
 | 2 | `esquema-2.sql` | frentes, etapas, perguntas e a prova das entregas |
 | 3 | `esquema-3.sql` | `agente.fila_em`: a hora em que o ajudante entrou na fila. **Na fila** = `estado = 'abrindo'` com `fila_em` preenchido |
 
-Antes de migrar, o servidor guarda `compasso-v<versão>-<data>.db` ao lado do banco (ficam as 3 últimas). Um servidor
+Antes de migrar, o servidor guarda `compasso-v<versão>-<data>-<pid>.db` ao lado do banco (ficam as 3 últimas). Um servidor
 anterior recusa o banco migrado: para voltar a ele, é preciso voltar também essa cópia.
 
 **Nome legível.** É montado na hora, nunca guardado: `workspace.nome · M<num> missao.nome · O<num> · A<num>`, por
@@ -190,7 +190,7 @@ pastas usam só códigos fixos, e por isso nenhum vínculo quebra. O `sessao_nom
 | missão | `ativa` → `concluida` → `arquivada` | **reservado**, sem implementação |
 | agente | (novo) → `abrindo` | `POST /api/orquestrador` (lançador/app; desde 2026-12-22, só se a missão não tem orquestrador) ou `c-delegate` |
 | agente | `encerrado`/`falhou` → `abrindo` | **2026-12-22:** reabrir, na mesma linha (mesmo id, código e pasta). No registro já existe (`Reabrir`, `AbrirOrquestrador`); as rotas do servidor são **planejadas** |
-| agente | (novo) → na fila | `c-delegate` com a fila ligada e sem espaço (5.1): a task já fica `delegada`, sem processo e sem prazo do olá |
+| agente | (novo) → na fila | `c-delegate` com a fila ligada e sem espaço (5.1): a task já fica `delegada`, sem processo e sem prazo do olá. Entra só com o `task.md` gravado: se o servidor cair antes, o seguinte o trata como `abrindo` e o prazo do olá avisa |
 | agente | na fila → `abrindo` | a conferência da fila achou espaço, ou o dono mandou abrir mesmo assim; `fila_em` some, `criado_em` vira a hora da abertura e o prazo do olá começa |
 | agente | na fila → `falhou` | `c-close`, o dono tirou, o app fechou (`app`) ou o servidor subiu sem o orquestrador de pé (`sumiu`); a task vai para `sem_entrega`, com aviso |
 | agente | `abrindo` → `vivo` | olá com o PID; o servidor abre o handle e confere a hora de criação |

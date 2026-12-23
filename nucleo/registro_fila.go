@@ -18,10 +18,16 @@ const regOndeFila = "estado = 'abrindo' AND fila_em IS NOT NULL"
 // NaFila: criado, mas ainda sem processo nem prazo do olá.
 func (a RegAgente) NaFila() bool { return a.Estado == "abrindo" && a.FilaEm != "" }
 
-// DelegarNaFila é o Delegar de quem vai esperar: a task fica "delegada" e o ajudante, com código e lugar garantidos,
-// nasce na fila.
-func (r *Registro) DelegarNaFila(taskID, paiID int64, n RegNovoAgente) (RegAgente, error) {
-	return r.delegar(taskID, paiID, n, true)
+// EntrarNaFila põe para esperar quem acabou de ser delegado. Só com o task.md já gravado: se o servidor cair antes, fica um
+// "abrindo" comum, que o prazo do olá encerra com aviso, em vez de alguém na fila com o texto errado.
+func (r *Registro) EntrarNaFila(id int64) (RegAgente, error) {
+	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
+		if a.Estado != "abrindo" {
+			return regRecusa(a, "a fila")
+		}
+		_, err := tx.Exec("UPDATE agente SET fila_em = criado_em WHERE id = ?", id)
+		return err
+	})
 }
 
 // Fila são os que esperam no projeto, por ordem de chegada. A ordem é a do id: só se entra na fila ao nascer, e a hora

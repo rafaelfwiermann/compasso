@@ -92,11 +92,7 @@ func (r *Registro) CriarOrquestrador(missaoID int64, n RegNovoAgente) (a RegAgen
 }
 
 // Delegar cria um ajudante novo "abrindo" para a task e a põe em "delegada". Sem limite de ajudantes.
-func (r *Registro) Delegar(taskID, paiID int64, n RegNovoAgente) (RegAgente, error) {
-	return r.delegar(taskID, paiID, n, false)
-}
-
-func (r *Registro) delegar(taskID, paiID int64, n RegNovoAgente, naFila bool) (a RegAgente, err error) {
+func (r *Registro) Delegar(taskID, paiID int64, n RegNovoAgente) (a RegAgente, err error) {
 	err = regTx(r.db, func(tx *sql.Tx) error {
 		t, err := regUma(tx, regCamposTask, regColTask+"WHERE id = ?", taskID)
 		if err != nil {
@@ -115,14 +111,7 @@ func (r *Registro) delegar(taskID, paiID int64, n RegNovoAgente, naFila bool) (a
 		if t.Estado == "delegada" {
 			return fmt.Errorf("%s já está delegada: %w", t.Codigo, ErrRegTransicao)
 		}
-		if err := regEstadoTask(tx, taskID, "delegada", ""); err != nil || !naFila {
-			return err
-		}
-		if _, err := tx.Exec("UPDATE agente SET fila_em = criado_em WHERE id = ?", a.ID); err != nil {
-			return err
-		}
-		a, err = regAgente(tx, a.ID)
-		return err
+		return regEstadoTask(tx, taskID, "delegada", "")
 	})
 	if err != nil {
 		a = RegAgente{}

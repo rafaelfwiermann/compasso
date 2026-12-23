@@ -161,17 +161,27 @@ func TestFilaMigracaoInterrompida(t *testing.T) {
 	regMigrou(t, p, antes)
 }
 
-// Dois processos (é por processo o nome do arquivo parcial da cópia) abrem o mesmo banco da versão 2 juntos.
+// Dois processos (é por processo o nome do arquivo parcial da cópia) migram o mesmo banco da versão 2 juntos. Eles copiam
+// muitas vezes antes de abrir, para as cópias dos dois caírem no mesmo milissegundo.
 func TestFilaMigracaoDuasAberturas(t *testing.T) {
 	if p := os.Getenv("NUCLEO_TESTE_MIGRA"); p != "" {
 		fmt.Println("pronto")
 		_, _ = os.Stdin.Read(make([]byte, 1)) // a largada
-		r, err := abrirRegistro(p)
+		db, err := sql.Open("sqlite", p+"?_pragma=busy_timeout(5000)")
+		for range 20 {
+			if err == nil {
+				err = regCopiar(db, p, 3)
+			}
+		}
+		var r *Registro
+		if err == nil {
+			r, err = abrirRegistro(p)
+		}
 		if err == nil {
 			_, err = r.CriarMissao(fmt.Sprintf("do processo %d", os.Getpid()), "")
 		}
 		if err != nil {
-			fmt.Println(err)
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -180,12 +190,11 @@ func TestFilaMigracaoDuasAberturas(t *testing.T) {
 	antes := regConteudo(t, db)
 	var cmds []*exec.Cmd
 	var largadas []io.Closer
-	var saidas []*bytes.Buffer
 	for range 2 {
 		c := exec.Command(os.Args[0], "-test.run=^TestFilaMigracaoDuasAberturas$")
 		c.Env = append(os.Environ(), "NUCLEO_TESTE_MIGRA="+p)
-		in, out, resto := regOk(c.StdinPipe())(t), regOk(c.StdoutPipe())(t), &bytes.Buffer{}
-		c.Stderr = resto
+		c.Stderr = &bytes.Buffer{}
+		in, out := regOk(c.StdinPipe())(t), regOk(c.StdoutPipe())(t)
 		if err := c.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -193,15 +202,14 @@ func TestFilaMigracaoDuasAberturas(t *testing.T) {
 		if _, err := io.ReadFull(out, make([]byte, len("pronto\n"))); err != nil {
 			t.Fatal(err)
 		}
-		go func() { _, _ = io.Copy(io.Discard, out) }()
-		cmds, largadas, saidas = append(cmds, c), append(largadas, in), append(saidas, resto)
+		cmds, largadas = append(cmds, c), append(largadas, in)
 	}
 	for _, l := range largadas {
 		l.Close()
 	}
 	for i, c := range cmds {
 		if err := c.Wait(); err != nil {
-			t.Fatalf("processo %d: %v %s", i, err, saidas[i])
+			t.Fatalf("processo %d: %v %s", i, err, c.Stderr)
 		}
 	}
 	regOk(db.Exec("DELETE FROM missao WHERE nome LIKE 'do processo %'"))(t)
@@ -227,7 +235,7 @@ func TestFilaBancoNovoNoServidorAnterior(t *testing.T) {
 func regEsperando(t *testing.T, r *Registro, o RegAgente) (RegTask, RegAgente) {
 	t.Helper()
 	tk := regOk(r.CriarTask(o.MissaoID, o.ID, "esperar a vez"))(t)
-	return tk, regOk(r.DelegarNaFila(tk.ID, o.ID, regNovoTeste))(t)
+	return tk, regOk(r.EntrarNaFila(regOk(r.Delegar(tk.ID, o.ID, regNovoTeste))(t).ID))(t)
 }
 
 func regCodigosFila(t *testing.T, r *Registro) (cs []string) {
@@ -260,10 +268,8 @@ func TestFilaOrdemEContagem(t *testing.T) {
 			t.Fatalf("missão %d: %d na fila, quero %d", missao, n, quer)
 		}
 	}
-	for _, f := range []func(int64, int64, RegNovoAgente) (RegAgente, error){r.Delegar, r.DelegarNaFila} {
-		if _, err := f(tk.ID, o.ID, regNovoTeste); err == nil || !strings.Contains(err.Error(), "já tem A2") {
-			t.Fatalf("delegou de novo quem está na fila: %v", err)
-		}
+	if _, err := r.Delegar(tk.ID, o.ID, regNovoTeste); err == nil || !strings.Contains(err.Error(), "já tem A2") {
+		t.Fatalf("delegou de novo quem está na fila: %v", err)
 	}
 }
 
@@ -284,6 +290,8 @@ func TestFilaSairParaAbrir(t *testing.T) {
 		t.Fatalf("fila: %v", f)
 	}
 	regOk(r.Ola(a.ID, 10, 1))(t) // daqui em diante, um ajudante como os outros
+	_, err = r.EntrarNaFila(a.ID)
+	regInvalida(t, err)
 	regOk(r.Entregar(a.ID, "done", "ok"))(t)
 	regQuer(t, r, tk.ID, "done")
 }

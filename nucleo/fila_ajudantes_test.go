@@ -379,9 +379,19 @@ func TestFilaEsperaEAbreSozinha(t *testing.T) {
 	}
 }
 
+// conferirFila e espera quem saiu dela chegar ao abridor. Sem o Wait do servidor: com ele de pé, trabalho de fundo que
+// começa no instante em que o Wait volta é pânico.
 func (c *cenaFila) conferirFila() {
+	c.t.Helper()
+	e := c.reg(c.r.WS)
+	antes := regOk(e.reg.Fila())(c.t)
 	c.n.conferirFila()
-	c.n.fila.Wait() // quem saiu já foi para o abridor
+	for _, a := range antes {
+		ate(c.t, a.Codigo()+" chegar ao abridor", func() bool {
+			x, err := e.reg.Agente(a.ID)
+			return err == nil && (x.NaFila() || x.Estado != "abrindo" || x.Terminal == "app" || c.abriu(a))
+		})
+	}
 }
 
 func (c *cenaFila) agente(codigo string) RegAgente {
@@ -758,6 +768,27 @@ func TestFilaCaiuEntreSairEAbrir(t *testing.T) {
 	}
 }
 
+// O servidor pode cair antes de gravar o task.md: até lá ele não está na fila, e o servidor seguinte não o abre com o texto
+// da delegação anterior.
+func TestFilaCaiuAntesDoTaskMD(t *testing.T) {
+	c := novaCenaFila(t, "wt")
+	c.abrir("Trabalha")
+	c.medida(30, 10)
+	id := strings.Fields(deve(t, c.orq, "c-prepare-task", map[string]any{"pedido": "Dois"}, "id: "))[1]
+	e := c.reg(c.r.WS)
+	tk := regOk(e.reg.TaskPorCodigo(id))(t)
+	o := regOk(e.reg.Agente(c.r.Agente))(t)
+	var a RegAgente
+	_, err := c.n.delegarNaFila(chamador{e: e, a: o, m: regOk(e.reg.Missao(o.MissaoID))(t)}, tk, RegNovoAgente{Slug: e.Slug, Terminal: "wt", CLI: "claude"}, func() error {
+		a = regOk(e.reg.AjudanteDaTask(tk.ID))(t)
+		return errors.New("caiu")
+	})
+	if err == nil || a.Estado != "abrindo" || a.NaFila() {
+		t.Fatalf("%v, antes do task.md: %+v", err, a)
+	}
+	c.confereTask(c.r.WS, id, "sem_entrega", "A2 não abriu (nao_abriu)")
+}
+
 // O clis.json mudou durante a espera e o comando não pode mais ser montado: ele falha com aviso e o próximo anda.
 func TestFilaComandoNaoMonta(t *testing.T) {
 	c := novaCenaFila(t, "wt")
@@ -799,10 +830,39 @@ func TestFilaErroUmaVezNoLog(t *testing.T) {
 	for _, erro := range []error{errors.New("x"), errors.New("x"), nil, errors.New("x")} {
 		c.n.registrarErroFila(erro)
 	}
+	// o aviso de demora que não grava é um deles, e sai quando der
+	c.passar(time.Hour)
+	c.medida(5, 100)
+	db := c.reg(c.r.WS).reg.db
+	regOk(db.Exec("CREATE TRIGGER cheio BEFORE INSERT ON mensagem BEGIN SELECT RAISE(FAIL, 'disco cheio'); END"))(t)
+	for range 3 {
+		c.conferirFila()
+	}
+	regOk(db.Exec("DROP TRIGGER cheio"))(t)
+	c.conferirFila()
+	c.quer("A2 1 memoria demorou")
+	if got := c.pendentes(c.r.WS, c.r.Agente); len(got) != 1 {
+		t.Fatalf("%q", got)
+	}
 	b, _ := os.ReadFile(arqLog(c.n.Casa, time.Now()))
-	if n := strings.Count(string(b), `"acao":"conferir"`); n != 2 {
+	if n := strings.Count(string(b), `"acao":"conferir"`); n != 3 {
 		t.Fatal(n, string(b))
 	}
+	if b, _ := os.ReadFile(arqLog(c.projeto, time.Now())); strings.Contains(string(b), "avisar_demora") {
+		t.Fatal(string(b))
+	}
+}
+
+// O relógio do Windows voltou: ele segue no lugar, e o texto não diz que espera há "-7200 s".
+func TestFilaRelogioVoltou(t *testing.T) {
+	c := novaCenaFila(t, "wt")
+	c.abrir("Trabalha")
+	c.medida(5, 100)
+	c.entrar("Dois")
+	c.passar(-2 * time.Hour)
+	c.conferirFila()
+	c.quer("A2 1 memoria")
+	deve(t, c.orq, "c-status", nil, "A2 claude/haiku/low na fila há 0 s (1º)")
 }
 
 // ---------- ao mesmo tempo ----------
@@ -856,11 +916,11 @@ func TestFilaFecharNoInstanteDeAbrir(t *testing.T) {
 		var resposta string
 		dois.Go(func() { resposta = deve(t, c.orq, "c-close", map[string]any{"id": id}, a.Codigo()) })
 		dois.Wait()
-		c.n.fila.Wait()
 		var fim RegAgente
 		ate(t, a.Codigo()+" acabar", func() bool {
 			fim, _ = c.reg(c.r.WS).reg.Agente(a.ID)
-			return fim.Estado == "falhou" || fim.Estado == "encerrado"
+			// fechado antes do olá, ele ainda chega ao abridor
+			return fim.Estado == "encerrado" || fim.Estado == "falhou" && (fim.FilaEm != "" || c.abriu(a))
 		})
 		tk, _ := c.reg(c.r.WS).reg.TaskPorCodigo(id)
 		if tk.Estado != "sem_entrega" {

@@ -185,7 +185,7 @@ func idade(ts string) string {
 }
 
 func duracao(d time.Duration) string {
-	switch {
+	switch d = max(d, 0); { // negativa: o relógio do Windows voltou
 	case d < time.Minute:
 		return fmt.Sprintf("%d s", int(d.Seconds()))
 	case d < 2*time.Hour:

@@ -115,8 +115,7 @@ func (n *Nucleo) acertarFila() (saem []saindo) {
 		}
 		ficam, porque = append(ficam, x), append(porque, motivos[i])
 	}
-	n.guardarLugares(es, ficam, porque, k)
-	n.registrarErroFila(erro)
+	n.registrarErroFila(errors.Join(erro, n.guardarLugares(es, ficam, porque, k)))
 	return saem
 }
 
@@ -132,8 +131,9 @@ func (n *Nucleo) registrarErroFila(erro error) {
 	n.erroFila = texto
 }
 
-// guardarLugares, com a travaFila na mão. O app só é chamado a reler a árvore quando muda o que ela mostra.
-func (n *Nucleo) guardarLugares(es []*espaco, ficam []naFila, motivos []string, k pesagem) {
+// guardarLugares, com a travaFila na mão. O app só é chamado a reler a árvore quando muda o que ela mostra. O erro é o do
+// aviso de quem demora; a próxima conferência tenta de novo.
+func (n *Nucleo) guardarLugares(es []*espaco, ficam []naFila, motivos []string, k pesagem) (erro error) {
 	novos := map[*espaco]map[int64]lugarFila{}
 	for _, e := range es {
 		novos[e] = map[int64]lugarFila{}
@@ -143,7 +143,11 @@ func (n *Nucleo) guardarLugares(es []*espaco, ficam []naFila, motivos []string, 
 		antes, _ := x.e.lugar(x.a.ID)
 		l := lugarFila{posicao: i + 1, total: len(ficam), motivo: motivos[i]}
 		if esperaDe(x.a) >= time.Duration(k.c.FilaAvisoS)*time.Second {
-			l.demorou = antes.demorou || n.avisarDemora(x, l, k)
+			l.demorou = antes.demorou
+			if !l.demorou {
+				err := n.avisarDemora(x, l, k)
+				l.demorou, erro = err == nil, errors.Join(erro, err)
+			}
 		}
 		novos[x.e][x.a.ID] = l
 		if antes.total = l.total; antes != l {
@@ -156,6 +160,7 @@ func (n *Nucleo) guardarLugares(es []*espaco, ficam []naFila, motivos []string, 
 	for _, x := range mudaram {
 		n.publicar(Evento{Tipo: "na_fila", WS: x.e.ID, Agente: x.a.ID})
 	}
+	return erro
 }
 
 // contar mede os que já estão abertos, em todos os projetos. Trabalhando é o ajudante com a task por entregar que não está
@@ -284,14 +289,17 @@ func (n *Nucleo) delegarNaFila(c chamador, t RegTask, novo RegNovoAgente, gravar
 	var aj RegAgente
 	saem, err := n.mexerNaFila(func() (err error) {
 		c.e.transicao.Lock()
-		aj, err = c.e.reg.DelegarNaFila(t.ID, c.a.ID, novo)
+		aj, err = c.e.reg.Delegar(t.ID, c.a.ID, novo)
 		c.e.transicao.Unlock()
 		if err != nil {
 			return err
 		}
-		// com a trava na mão: fora dela ele já poderia abrir, com o task.md anterior
-		if err = gravar(); err != nil {
-			n.falhou(c.e, aj.ID, n.abertura(c.e, aj.ID), "nao_abriu")
+		id := aj.ID
+		if err = gravar(); err == nil {
+			aj, err = c.e.reg.EntrarNaFila(id)
+		}
+		if err != nil {
+			n.falhou(c.e, id, n.abertura(c.e, id), "nao_abriu")
 		}
 		return err
 	})
@@ -420,19 +428,15 @@ func esperaDe(a RegAgente) time.Duration {
 	return time.Since(em)
 }
 
-// avisarDemora avisa o orquestrador uma vez por ajudante. false: não deu para gravar, e a próxima conferência tenta de novo.
-func (n *Nucleo) avisarDemora(x naFila, l lugarFila, k pesagem) bool {
+// avisarDemora avisa o orquestrador uma vez por ajudante.
+func (n *Nucleo) avisarDemora(x naFila, l lugarFila, k pesagem) error {
 	avisou, err := x.e.reg.AvisarDemora(x.a.ID, fmt.Sprintf("%s espera há %s para abrir: %s. Ele continua na fila.%s",
 		x.a.Codigo(), duracao(esperaDe(x.a)), porqueEspera(l.motivo, k.m, k.c), n.quemFechar(x.e, x.a.MissaoID, l.motivo)))
-	if err != nil {
-		n.eventoAgente(x.e, x.a, "avisar_demora", err)
-		return false
-	}
 	if avisou {
 		n.eventoFila("demorou", x, l.motivo, k)
 		n.avisar(x.e, x.a.MissaoID)
 	}
-	return true
+	return err
 }
 
 // quemFechar diz quais ajudantes da missão já entregaram e seguem abertos. O reaberto conversa com o dono e fica de fora;
