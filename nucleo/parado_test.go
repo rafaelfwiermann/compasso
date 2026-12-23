@@ -39,6 +39,7 @@ func novaCenaParado(t *testing.T, config ...string) cenaParado {
 	r, orq := b.orq(pedidoOrq{Terminal: "wt"})
 	id := b.delegar(orq, "Contar linhas")
 	a := b.ate(r.WS, id, "vivo")
+	b.n.fila.Wait() // o registro já diz vivo, mas o olá só acaba depois de conferir se pediram para fechar
 	b.sessao(r.WS, a.ID, "aj-1", "startup")
 	c := cenaParado{b: b, r: r, orq: orq, id: id, a: a, rel: rel}
 	c.hooks = hooksDe(b, c.settingsAjudante())
