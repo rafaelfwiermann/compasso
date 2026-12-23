@@ -7,7 +7,7 @@ import { runInThisContext } from 'node:vm';
 // agentes.js e avisos.js são scripts comuns: avaliados dentro de uma função, com um window de mentira.
 const fonte = ['agentes', 'avisos'].map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
 const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { montarLateral, resumoMissao, proximoQuePrecisa, comPergunta, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva }; })`,
+  `(function (window) {${fonte}\nreturn { montarLateral, resumoMissao, proximoQuePrecisa, comPergunta, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva, destinoDaAba }; })`,
 )({}) as {
   montarLateral: typeof montarLateral;
   resumoMissao: typeof resumoMissao;
@@ -21,6 +21,7 @@ const t = runInThisContext(
   montarFrentes: typeof montarFrentes;
   falta: typeof falta;
   textoProva: typeof textoProva;
+  destinoDaAba: typeof destinoDaAba;
 };
 
 const agente = (codigo: string, extra: Partial<AgenteTela> = {}): AgenteTela => ({
@@ -383,4 +384,26 @@ test('avisos: a prova da entrega, com destaque só no que não passou', () => {
   let r = t.atualizarAvisos(antes, [missao('M1', a1)]);
   r = t.atualizarAvisos(r, [missao('M1', { ...a1, prova: null })]); // deixa de vir: o aviso guarda a que tinha
   assert.equal(r.lista[0].prova?.texto, '2 conferências');
+});
+
+test('a aba do projeto leva à missão que estava à vista; sem nada o que mostrar, ao Início', () => {
+  const fechada = (codigo: string, ...a: AgenteTela[]) => ({ ...missao(codigo, ...a), aberta: false });
+  const avulso = { id: 'v1', tipo: 'claude' as const, missao: '', titulo: 'Claude', vivo: true };
+  const sem = () => false;
+  const de = (ids: string[]) => (id: string) => ids.includes(id);
+
+  // com painéis, ou aberta ainda sem eles
+  assert.equal(t.destinoDaAba([missao('M1', agente('O1')), missao('M2')], [], 'M1', de(['o1'])), 'M1');
+  assert.equal(t.destinoDaAba([missao('M1'), missao('M2')], [], 'M2', sem), 'M2');
+  // fechada: fica nela se tem painel ou há missão aberta
+  assert.equal(t.destinoDaAba([fechada('M1', agente('O1'))], [], 'M1', de(['o1'])), 'M1');
+  assert.equal(t.destinoDaAba([fechada('M1'), missao('M2')], [], 'M1', sem), 'M1');
+  // nada o que mostrar
+  assert.equal(t.destinoDaAba([], [], '', sem), null);
+  assert.equal(t.destinoDaAba([fechada('M1', agente('O1')), fechada('M2')], [], 'M1', sem), null);
+  // só avulsos sem missão: a grade deles
+  assert.equal(t.destinoDaAba([], [avulso], 'M0', de(['v1'])), 'M0');
+  assert.equal(t.destinoDaAba([fechada('M1')], [avulso], 'M1', de(['v1'])), 'M0');
+  // nada à vista: a aberta
+  assert.equal(t.destinoDaAba([missao('M1'), { ...missao('M2'), atual: true }], [], '', sem), 'M2');
 });
