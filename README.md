@@ -33,7 +33,8 @@ e diz o caminho, o tamanho e o sha256. Pede Go, Node e npm; a primeira vez baixa
 feche o compasso aberto a partir desta pasta. Não executa o instalador nem instala nada.
 
 A memória entre conversas vai dentro: o `ai-memory.exe` e, ao lado dele, a `vcruntime140.dll` da Microsoft, para funcionar em
-Windows sem o Visual C++. Quem distribui o instalador precisa ter licença do Visual Studio (`docs\instalador.md`).
+Windows sem o Visual C++. Quem distribui o instalador precisa ter licença do Visual
+Studio (`docs\instalador.md`). As licenças de terceiros são geradas por `node licencas.mjs` (mesma página).
 
 O próprio script confere o pacote e sai com código 1, sem deixar o instalador, se faltar o `node-pty-nativo`, o patch do
 node-pty, o `nucleo.exe` ou um arquivo da memória (ou se o sha256 dele não for o fixado), ou se algum `.exe`, `.dll` ou `.node`
