@@ -48,6 +48,7 @@ const CaixaDaConversa = (() => {
       'Abriu uma pergunta antes do envio. Responda no terminal; sua mensagem ficou escrita lá, sem enviar.',
     'no-terminal digitado':
       'Você digitou no terminal durante o envio. A mensagem ficou lá, junto com o que você digitou.',
+    'no-terminal incerto': 'Não sei se abriu uma pergunta. Veja o terminal: a mensagem ficou escrita lá, sem enviar.',
     'no-terminal servidor': 'O servidor parou de responder. A mensagem ficou escrita no terminal, sem enviar.',
     recusada: 'Não enviei a mensagem. Ela continua aqui.',
     'recusada vazia': 'Escreva uma mensagem.',
@@ -55,7 +56,9 @@ const CaixaDaConversa = (() => {
     'recusada imagem':
       'Para mandar uma imagem, use o terminal. Se for só o caminho, escreva algo depois dele, na mesma linha.',
     'recusada pergunta': 'O orquestrador espera uma resposta sua. Responda no terminal.',
-    'recusada digitado': 'Há texto no terminal que ainda não foi enviado. Envie por lá primeiro.',
+    'recusada incerto': 'Não sei se há uma pergunta aberta. Veja o terminal antes de enviar.',
+    'recusada digitado':
+      'Pode haver texto ou um menu aberto no terminal. Lá, envie ou apague o texto, ou feche o menu com Esc. Se continuar assim, envie uma mensagem curta por lá.',
     'recusada abrindo': 'O orquestrador ainda está abrindo.',
     'recusada fechado': 'O orquestrador está fechado.',
     'recusada servidor': 'O servidor não respondeu. Nada foi enviado.',
@@ -65,7 +68,7 @@ const CaixaDaConversa = (() => {
   const frase = (situacao: string, motivo: string) =>
     FRASES[`${situacao} ${motivo}`.trim()] ?? FRASES[situacao] ?? FRASES['sem-confirmacao'];
   const noTerminal = (motivo: string) =>
-    ['pergunta', 'digitado', 'comando-windows', 'imagem', 'abrindo', 'fechado'].includes(motivo);
+    ['pergunta', 'incerto', 'digitado', 'comando-windows', 'imagem', 'abrindo', 'fechado'].includes(motivo);
 
   const contar = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
   const numeroLinhas = (t: string) => contar(t.replace(/\n$/, '').split('\n').length, 'linha', 'linhas');

@@ -66,6 +66,9 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
 - **Pergunta e permissão** se respondem no terminal: "Responder no terminal", "Ver no terminal" e o "precisa de você" da barra
   levam ao orquestrador ampliado, e "Voltar à conversa" toma o lugar de "Conversa" na barra. Ajudante que chama aparece na aba
   Agentes.
+- **Quando a caixa não envia**: com texto, menu ou pergunta aberta no terminal, ou quando não dá para saber. Tecla que não
+  deixa texto lá, e texto digitado e apagado até o fim, não seguram. A mensagem recusada continua na caixa, e "Ver no
+  terminal" leva até lá.
 - **O que fica guardado**: vista e aba, por missão. Na recarga, tudo volta. Ao abrir o app, vale "Abrir a missão em", nas
   Configurações; a aba do painel é sempre a última.
 - **Tamanhos**: atrás da conversa o orquestrador não muda de tamanho, nem abre em outro. Os ajudantes mudam de largura ao
@@ -140,6 +143,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
 | `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
+| `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima         |
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                  |
 | `src/main/recarga.ts`      | hot-reload da interface: vigia o fonte e repõe abas e saída após a recarga                   |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
@@ -180,8 +184,11 @@ Aplicado pelo `patch-package` no `postinstall`. São quatro trechos independente
 
 1. **Saída natural**: quando o processo da sessão sai sozinho, o código nativo (1.1.0 e 1.2.0-beta.19) descarta o
    pseudoconsole sem `ClosePseudoConsole`, e a limpeza em JS não fecha o pipe de entrada nem o worker do conout. O
-   `conhost.exe --headless` ficaria vivo e o Electron não terminaria; o patch fecha os dois. Coberto pelo teste "saida
-   sozinha nao deixa conhost do ConPTY vivo".
+   `conhost.exe --headless` ficaria vivo e o Electron não terminaria; o patch fecha os dois. O conhost ainda escreve ao
+   encerrar, então o patch também deixa de fechar a leitura antes dele: o worker repassava essa escrita a um socket já
+   fechado, e o `EPIPE` sem tratamento abria a janela de erro do Electron. A leitura agora termina junto com o conhost
+   ou, se ele demorar, com o worker, 1 s depois. Coberto pelos testes "trecho 1 do patch" e "saida sozinha nao deixa
+   conhost do ConPTY vivo".
 2. **Binário com trava**: o `conpty.node` da 1.1.0 derruba o app inteiro quando dois terminais terminam juntos
    ([#921](https://github.com/microsoft/node-pty/issues/921)). O patch carrega o da 1.2.0-beta.19, já compilado pela
    Microsoft, do pacote `node-pty-nativo` (apelido no `package.json`). O resto do node-pty segue na 1.1.0: na beta, o `pid`

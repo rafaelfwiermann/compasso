@@ -84,7 +84,8 @@ export type MotivoEnvio =
   | 'comando-windows' // começa com "!"
   | 'imagem' // termina no caminho de uma imagem
   | 'pergunta' // há pergunta ou permissão aberta no terminal
-  | 'digitado' // há algo escrito no terminal
+  | 'incerto' // o servidor não sabe se há pergunta aberta
+  | 'digitado' // pode haver algo escrito no terminal, ou uma tela aberta nele
   | 'abrindo'
   | 'fechado' // o processo saiu
   | 'servidor' // não respondeu

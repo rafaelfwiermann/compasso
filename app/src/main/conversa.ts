@@ -13,6 +13,7 @@ import type {
 } from '../comum/ipc';
 import type { Ptys } from './ptys';
 import type { Arvore } from './estado';
+import { apertou, confirmou, ficou, respondida, sujo, teclas, vazio, type Rascunho } from './rascunho';
 import type { Servidor } from './servidor';
 
 export interface Relogio {
@@ -43,17 +44,6 @@ export interface PaginaServidor {
   aviso: '' | 'formato' | 'sem-arquivo';
 }
 
-/** O que há na caixa do terminal, pelo que passou por aqui. Sem registro: vazia. */
-interface Digitado {
-  rascunho: boolean;
-  /** Digitado com uma pergunta aberta e ainda não consumido por ela. */
-  naPergunta: boolean;
-  /** Hora do Enter, se ele foi a última tecla: uma confirmação posterior esvazia a caixa. 0: há texto depois dele. */
-  enter: number;
-  /** Última letra: "\" antes do Enter quebra a linha em vez de enviar. */
-  ultima: string;
-}
-
 const PAUSA_MS = 300; // entre colar e o Enter
 const LETRAS_POR_MS = 50; // o Claude levou 0,6 s para engolir 33 mil letras; a pausa cresce com o texto
 const PAUSA_MAX_MS = 5000;
@@ -65,11 +55,6 @@ const LONGO_MS = 35000; // o servidor segura até 25 s
 const INICIO_INTEIRO = 200; // com menos letras que isso, recebida.inicio é a mensagem inteira
 
 const ESC = '\x1b';
-// Não são teclas: respostas do terminal a perguntas do Claude (DA, DSR, modos, cores, versão), foco e mouse.
-const AUTOMATICA =
-  // eslint-disable-next-line no-control-regex
-  /\x1b\[\?[\d;]*(?:[cnRu]|\$y)|\x1b\[>[\d;]*c|\x1b\[[\d;]*(?:[cnRt]|\$y)|\x1b\[[IO]|\x1b\[<[\d;]+[Mm]|\x1b\[M[\s\S]{3}|\x1b[P\]][^\x07\x1b]*(?:\x07|\x1b\\)/g;
-
 const colar = (s: string) => `${ESC}[200~${s.replace(/\n/g, '\r')}${ESC}[201~`;
 
 /** Um ESC no meio do texto encerraria o colar, e o que viesse depois valeria como tecla. */
@@ -138,7 +123,9 @@ export class Conversa {
   private interrompendo = new Set<string>();
   private perguntando = new Set<string>();
   /** Por processo (veja sessao): reaberto, a caixa do terminal começa vazia. */
-  private digitados = new WeakMap<object, Digitado>();
+  private rascunhos = new WeakMap<object, Rascunho>();
+  private toques = new WeakMap<object, number>();
+  private vim = new WeakSet<object>();
   private relogio: Relogio;
   constructor(private o: Opcoes) {
     this.relogio = o.relogio ?? relogioReal;
@@ -153,47 +140,44 @@ export class Conversa {
     );
   }
 
-  /** Tudo o que a tela escreve no terminal. Na dúvida, conta como texto na caixa: bloquear à toa é o erro menor. */
+  /** O que o terminal mostrou. O modo vim só se reconhece pelo aviso no rodapé. */
+  // shortcut: com o aviso escondido (hideVimModeIndicator), digitar e apagar no vim passa por caixa vazia; trocar quando
+  // o Claude Code disser o modo por um hook
+  mostrou(id: string, dados: string): void {
+    if (!/-- (?:INSERT|NORMAL|VISUAL)/.test(dados)) return;
+    const sessao = this.sessao(id);
+    if (sessao) this.vim.add(sessao);
+  }
+
+  /** Tudo o que a tela escreve no terminal. */
   digitou(id: string, dados: string): void {
     const sessao = this.sessao(id);
-    const t = dados.replace(AUTOMATICA, '');
-    if (!sessao || !t) return;
-    const d = this.digitados.get(sessao) ?? { rascunho: false, naPergunta: false, enter: 0, ultima: '' };
-    this.digitados.set(sessao, d);
-    if (this.perguntando.has(id)) {
-      // Enter, Esc ou o número da opção respondem a pergunta e levam o que se digitou nela. O estado demora a dizer que
-      // ela fechou: o que vem depois da resposta volta a contar.
-      const respondeu = t === '\r' || t === ESC || (/^[1-9]$/.test(t) && !d.naPergunta);
-      d.naPergunta = !respondeu;
-    } else {
-      d.rascunho = true;
-      // "\" ou Esc antes do Enter: quebra de linha
-      d.enter = t.endsWith('\r') && !/[\\\x1b]\r$/.test(d.ultima + t) ? this.relogio.agora() : 0; // eslint-disable-line no-control-regex
-    }
-    d.ultima = t.slice(-1);
+    const ts = teclas(dados);
+    if (!sessao || !ts.length) return;
+    this.toques.set(sessao, this.toque(sessao) + 1);
+    const m = { agora: this.relogio.agora(), perguntando: this.perguntando.has(id), vim: this.vim.has(sessao) };
+    for (const t of ts) apertou(this.rascunho(sessao), t, m);
+  }
+
+  private rascunho(sessao: object): Rascunho {
+    const r = this.rascunhos.get(sessao) ?? vazio();
+    this.rascunhos.set(sessao, r);
+    return r;
+  }
+
+  private toque(sessao: object): number {
+    return this.toques.get(sessao) ?? 0;
   }
 
   /** Uma mensagem ou um comando que chegou depois do Enter: a caixa do terminal esvaziou. */
   private observar(id: string, p: PaginaServidor, outraRecebida = false): void {
     const sessao = this.sessao(id);
-    const enter = sessao && this.digitados.get(sessao)?.enter;
-    if (!enter) return;
+    const r = sessao && this.rascunhos.get(sessao);
+    if (!r?.enter) return;
     const chegou = p.itens.some(
-      i => (i.tipo === 'dono' || i.tipo === 'fila' || i.tipo === 'comando') && Date.parse(i.em) >= enter,
+      i => (i.tipo === 'dono' || i.tipo === 'fila' || i.tipo === 'comando') && Date.parse(i.em) >= r.enter,
     );
-    if (chegou || outraRecebida) this.digitados.delete(sessao);
-  }
-
-  private sujo(sessao: object): boolean {
-    const d = this.digitados.get(sessao);
-    return !!d && (d.rascunho || d.naPergunta);
-  }
-
-  /** O que escrevemos ficou na caixa do terminal, ou pode ter ficado. */
-  private ficouNaCaixa(sessao: object, enter = 0): void {
-    const d = this.digitados.get(sessao);
-    if (d && this.sujo(sessao)) d.rascunho = true;
-    else this.digitados.set(sessao, { rascunho: true, naPergunta: false, enter, ultima: '' });
+    if (chegou || outraRecebida) confirmou(r);
   }
 
   // ---------- enviar e interromper ----------
@@ -229,19 +213,24 @@ export class Conversa {
     if (!sessao) return ['recusada', 'fechado'];
     const base = await this.pagina(id);
     this.observar(id, base);
+    const r = this.rascunho(sessao);
+    if (base.aviso !== 'formato' && respondida(base.itens)) r.devolvida = false;
     const antes = await this.impedimento(id, sessao);
     if (antes) return ['recusada', antes];
+    const toque = this.toque(sessao);
     this.o.ptys.escrever(id, pedacos.map(colar).join(''));
 
     if (/^\s*\//.test(texto)) {
-      this.ficouNaCaixa(sessao);
+      ficou(r);
       return ['no-terminal', 'comando'];
     }
     await this.relogio.esperar(PAUSA_MS + Math.min(texto.length / LETRAS_POR_MS, PAUSA_MAX_MS));
-    const depois = await this.impedimento(id, sessao).catch((): MotivoEnvio => 'servidor');
+    let depois = await this.impedimento(id, sessao).catch((): MotivoEnvio => 'servidor');
     if (depois === 'fechado') return ['recusada', 'fechado'];
+    // agora há texto na caixa: até a tecla que não deixa nada na vazia pode mudar o que o Enter faz
+    if (!depois && this.toque(sessao) !== toque) depois = 'digitado';
     if (depois) {
-      this.ficouNaCaixa(sessao);
+      ficou(r);
       return ['no-terminal', depois];
     }
     const enter = this.relogio.agora();
@@ -254,7 +243,7 @@ export class Conversa {
       CONFIRMAR_MS,
     );
     if (confirmou) return [base.ocupado ? 'na-fila' : 'enviada', ''];
-    this.ficouNaCaixa(sessao, enter);
+    ficou(r, enter);
     return ['sem-confirmacao', this.sessao(id) === sessao ? '' : 'fechado'];
   }
 
@@ -271,7 +260,10 @@ export class Conversa {
         const motivo = await this.impedimento(id, sessao);
         if (motivo === 'pergunta')
           return this.o.enviar('erro', 'Não interrompi: há uma pergunta aberta. Responda no terminal.');
+        if (motivo === 'incerto')
+          return this.o.enviar('erro', 'Não interrompi: não sei se há uma pergunta aberta. Veja o terminal.');
         if (motivo === 'fechado' || motivo === 'abrindo') return;
+        this.digitou(id, ESC); // o Claude pode devolver a mensagem para a caixa, como no Esc do dono
         this.o.ptys.escrever(id, ESC);
         parou = this.ate(id, base.depois, p => !p.ocupado, INTERROMPER_MS);
         await this.relogio.esperar(PAUSA_MS); // um colar logo atrás do Esc viraria outra tecla
@@ -303,8 +295,10 @@ export class Conversa {
     if (this.sessao(id) !== sessao) return 'fechado';
     if (a?.estado === 'abrindo') return 'abrindo';
     if (a?.estado !== 'vivo') return 'fechado';
+    if (a.trava === 'abrindo') return 'abrindo';
     if (a.esperando) return 'pergunta';
-    return this.sujo(sessao) ? 'digitado' : '';
+    if (a.trava) return 'incerto';
+    return sujo(this.rascunho(sessao)) ? 'digitado' : '';
   }
 
   private async agente(id: string) {
