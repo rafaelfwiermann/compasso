@@ -5,7 +5,7 @@ O app desktop do compasso: o orquestrador e os ajudantes lado a lado, cada um co
 
 ## Build
 
-Pré-requisitos: Windows, Node 22+, Claude Code instalado via npm (`claude.cmd` no PATH).
+Pré-requisitos: Windows, Node 22+ e Claude Code (npm, instalador oficial ou winget).
 Rode com o app fechado (o `npm ci` recria o `node_modules`).
 
 ```powershell
@@ -23,7 +23,9 @@ npm start                                  # pergunta a pasta do projeto
 npx electron . --pasta C:\caminho\projeto  # abre direto na pasta
 ```
 
-`COMPASSO_APP_CLAUDE` troca o executável do painel (padrão: o `claude.exe` ao lado do `claude.cmd`).
+O `claude` de todos os painéis é o que o `src/main/claude.ts` achar, nesta ordem: `COMPASSO_APP_CLAUDE` (troca o
+executável; tem de ser o caminho de um arquivo), o primeiro `claude` do PATH (se for o `.cmd` do npm, vale o `.exe` do
+pacote), o instalador oficial (`%USERPROFILE%\.local\bin`) e o winget. O `preparar.ps1` segue a mesma ordem.
 
 Aberto pelo `nucleo app` a partir de um atalho, sem terminal, não fica janela preta: a saída vai para
 `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
@@ -105,7 +107,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 ## Configurações
 
 A engrenagem no fim da barra de cima abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
-menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Terminal e Aparência; os terminais seguem rodando atrás.
+menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Terminal e Aparência; os terminais seguem rodando atrás.
 
 - **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
 
@@ -117,7 +119,10 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Terminal e Aparê
 - **Abrir a missão em**: Terminais (padrão), Conversa ou Como eu deixei. Vale na primeira vez que a missão aparece depois de
   abrir o app. Com servidor antigo, a opção não aparece.
 
-Paleta e letra ficam no `localStorage` da tela; o bypass e "Abrir a missão em", no `config.json` do servidor.
+- **Continuar quando o limite voltar** (orquestrador e ajudantes): ligado por padrão. Quem parou pelo limite de 5 horas da
+  conta continua sozinho. Vale na próxima abertura de cada agente. Com servidor antigo, a opção não aparece.
+
+Paleta e letra ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
 
 ## Atualizar ao vivo
 
@@ -138,7 +143,9 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | -------------------------- | -------------------------------------------------------------------------------------------- |
 | `DESIGN.md`                | regras do design; `src/renderer/CLAUDE.md` as entrega sozinho a quem abre um arquivo da tela |
 | `src/main/index.ts`        | janela, ciclo de vida, escolha da pasta, recepção do IPC (só da nossa janela, validado)      |
+| `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
+| `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
@@ -168,6 +175,8 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado, o menu da missão e a memória de como cada uma ficou |
 | `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
+| `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
+| `…/config-prazo.ts`        | o prazo da pergunta: o que se digita e o que a tela mostra                                   |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
 | `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |
 | `src/renderer/emenda.ts`   | ao mudar a altura, tira do histórico as linhas repetidas e repõe as que sumiriam             |

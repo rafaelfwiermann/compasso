@@ -1,6 +1,7 @@
 {
   "appId": "rlz.compasso",
   "productName": "Compasso",
+  "extraMetadata": { "name": "Compasso" },
   "npmRebuild": false,
   "electronLanguages": ["pt-BR", "en-US"],
   "files": [

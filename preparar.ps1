@@ -38,22 +38,43 @@ Test-Programa go 'version' $goMinimo 'winget install -e --id GoLang.Go'
 Test-Programa node '--version' '22.13' 'winget install -e --id OpenJS.NodeJS.22'
 Test-Programa npm.cmd '--version' '' 'vem junto com o Node: winget install -e --id OpenJS.NodeJS.22'
 
-# O app procura o Claude Code assim (acharClaude em app\src\main\ptys.ts): claude.cmd no PATH e o claude.exe do pacote ao lado.
-$instalarClaude = 'npm.cmd install -g @anthropic-ai/claude-code'
-$cmdClaude = Get-Command claude.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($env:COMPASSO_APP_CLAUDE) {
-    Write-Item AVISO "COMPASSO_APP_CLAUDE esta definida: o app usa $($env:COMPASSO_APP_CLAUDE) no lugar do Claude Code"
+# A mesma ordem do app (acharClaude em app\src\main\claude.ts): mudou la, mude aqui.
+function Find-Claude {
+    if ($env:COMPASSO_APP_CLAUDE) {
+        if (Test-Path -LiteralPath $env:COMPASSO_APP_CLAUDE -PathType Leaf) { return $env:COMPASSO_APP_CLAUDE }
+        return
+    }
+    $noPath = Get-Command claude -CommandType Application -All -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -in '.exe', '.cmd', '.bat' } | Select-Object -First 1
+    if ($noPath) {
+        $doNpm = Join-Path (Split-Path $noPath.Source) 'node_modules\@anthropic-ai\claude-code\bin\claude.exe'
+        if ($noPath.Extension -ne '.exe' -and (Test-Path -LiteralPath $doNpm -PathType Leaf)) { return $doNpm }
+        return $noPath.Source
+    }
+    @(
+        "$env:USERPROFILE\.local\bin\claude.exe"
+        "$env:LOCALAPPDATA\Microsoft\WinGet\Links\claude.exe"
+        "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe\claude.exe"
+    ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
 }
-elseif (-not $cmdClaude) {
-    Write-Item FALTA "claude.cmd nao esta no PATH. Instale pelo npm (o instalador do site e o do winget nao servem): $instalarClaude"
-    $faltas += 'claude'
-}
-elseif (-not (Test-Path (Join-Path (Split-Path $cmdClaude.Source) 'node_modules\@anthropic-ai\claude-code\bin\claude.exe'))) {
-    Write-Item FALTA "o claude.exe nao veio junto do $($cmdClaude.Source). Reinstale: $instalarClaude"
+
+$claudeMinimo = '2.1.139' # abaixo disso os hooks do compasso nao funcionam
+$instalarClaude = 'irm https://claude.ai/install.ps1 | iex  (ou winget install -e --id Anthropic.ClaudeCode, ou npm.cmd install -g @anthropic-ai/claude-code)'
+$claude = Find-Claude
+if (-not $claude) {
+    if ($env:COMPASSO_APP_CLAUDE) { Write-Item FALTA "COMPASSO_APP_CLAUDE aponta para $($env:COMPASSO_APP_CLAUDE), que nao existe. Corrija ou apague a variavel." }
+    else { Write-Item FALTA "Claude Code nao encontrado (PATH, instalador do site e winget). Instale pelo PowerShell: $instalarClaude" }
     $faltas += 'claude'
 }
 else {
-    Write-Item OK "claude $("$(& $cmdClaude.Source --version)" -replace ' .*')"
+    if ($env:COMPASSO_APP_CLAUDE) { Write-Item AVISO "COMPASSO_APP_CLAUDE esta definida: o app usa $claude no lugar do Claude Code" }
+    $versao = ''
+    try { if ("$(& $claude --version)" -match '\d+\.\d+\.\d+') { $versao = $Matches[0] } } catch {}
+    if (-not $versao) { Write-Item AVISO "claude em $claude nao respondeu a versao" }
+    elseif ([version]$versao -lt [version]$claudeMinimo) {
+        Write-Item AVISO "claude $versao e antigo: o compasso precisa do $claudeMinimo ou mais novo. Atualize com: claude update (ou o mesmo comando que instalou)"
+    }
+    else { Write-Item OK "claude $versao ($claude)" }
 }
 
 if (Get-Command gh -CommandType Application -ErrorAction SilentlyContinue) { Write-Item OK 'gh (GitHub CLI)' }

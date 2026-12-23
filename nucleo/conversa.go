@@ -1,7 +1,7 @@
 package main
 
 // A conversa de um agente em itens prontos para a tela (GET /api/conversa), lida da transcrição da sessão. Só este
-// arquivo e o conferir.go conhecem o formato dos registros: ele é interno do Claude Code e muda entre versões.
+// arquivo, o conferir.go e o limite.go conhecem o formato dos registros: ele é interno do Claude Code e muda entre versões.
 
 import (
 	"bufio"
@@ -117,7 +117,7 @@ var (
 // automatico: mensagem que o Claude Code põe na fila sozinho, e não o dono.
 func automatico(texto string) bool {
 	t := strings.TrimSpace(texto)
-	return slices.ContainsFunc(automaticos, func(p string) bool { return strings.HasPrefix(t, p) })
+	return continuacaoLimite(t) || slices.ContainsFunc(automaticos, func(p string) bool { return strings.HasPrefix(t, p) })
 }
 
 // blocosDe aceita as duas formas do conteúdo: um texto ou uma lista de blocos.

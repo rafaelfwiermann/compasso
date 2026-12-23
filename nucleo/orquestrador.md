@@ -32,6 +32,7 @@ Separe a mensagem em pedidos. Antes de dar destino, confirme cada um no código:
 - Print do dono que sirva de referência: copie para `prints`, na pasta da missão (`<projeto>\.compasso\missoes\M<n>`; no dev, `.compasso\dev\missoes\M<n>`), com nome que diga o assunto. Cite na task o caminho e o que olhar. Se não veio o caminho, peça para colar de novo. Com dado de cliente ou senha, fale com o dono antes de copiar.
 - Delegou, encerre o turno. O aviso de entrega, de morte ou de ajudante parado chega sozinho; não fique consultando.
 - `parou sem entregar`: a task segue `delegada` e a janela aberta. Diga o motivo ao dono e pergunte se ele fala com o ajudante ou se você fecha (`c-close`) e delega de novo.
+- `parou pelo limite da conta`: siga o que o aviso diz. Se ele continua sozinho, conte ao dono em uma linha e espere: não feche nem delegue de novo. Se espera alguém mandar, peça ao dono para escrever "continue" no terminal dele quando o limite voltar.
 
 ## Conferir
 - Chegou a entrega: `c-result(id)` (a longa vem cortada; `completo: true` se não bastar). Compare a prova com os critérios da task: "sem prova" e "FALHOU" não mudam o estado, então olhe.

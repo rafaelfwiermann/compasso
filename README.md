@@ -36,8 +36,13 @@ O próprio script confere o pacote e sai com código 1, sem deixar o instalador,
 node-pty ou o `nucleo.exe`, ou se algum `.exe`, `.dll` ou `.node` pedir uma DLL que não vem no Windows nem no pacote.
 `-ConferirPacote <pasta win-unpacked>` repete só a conferência. O que entra no pacote está em `app\electron-builder.json`.
 
-O app instalado **ainda não abre sozinho** (o `nucleo.exe` não acha o `Compasso.exe`), o instalador não é assinado e não
-se atualiza.
+O programa vai para `%LOCALAPPDATA%\Programs\Compasso`, e os dados da janela, para `%APPDATA%\Compasso` (no código-fonte
+seguem em `%APPDATA%\compasso-app`). O atalho abre o último projeto usado: o `Compasso.exe` chama o `nucleo.exe app` sem
+janela e sai, e o nucleo abre o `Compasso.exe` de novo com o projeto. Com o compasso já aberto, a janela dele ganha o foco.
+Para abrir outro projeto: `Compasso.exe -projeto "<pasta>"` (também aceita `-missao` e `-porta`).
+
+Ainda falta: a tela de boas-vindas (sem projeto anterior, ou com a pasta dele apagada, sai só uma mensagem), a assinatura e a
+atualização.
 
 Dependência de desenvolvimento: `electron-builder` 26.18.0 (MIT), versão exata. Ele monta o instalador NSIS por usuário,
 com atalho e desinstalação, e copia o Electron e os módulos nativos; sem ele, tudo isso seria um script de empacotamento
@@ -67,6 +72,8 @@ nucleo log              [-projeto .] [-task <id>] [-erros] [-n 50]
 `hook`, `aguardar` e `medir` são de uso interno.
 
 O app é achado sozinho a partir da pasta do `nucleo.exe` (`..\app`, `..\..\app` ou `app`; no repositório, `nucleo\bin\` serve); em outro lugar, use `-app`.
+No programa instalado, ele acha o `Compasso.exe` duas pastas acima. `-projeto=`, vazio, abre o último projeto usado.
+Se outro programa estiver na porta do compasso, nada abre, e a mensagem diz qual é.
 `nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. Fechar o app encerra tudo.
 Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e a saída vai para `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
 
@@ -83,6 +90,7 @@ Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não 
 - **Conversa ou terminais:** `Ctrl+Shift+T`, ou o controle na barra, troca entre os terminais e a conversa com o orquestrador, sem reiniciar nada. Ao lado da conversa, um painel mostra a missão e os ajudantes. Como cada missão abre se escolhe nas Configurações.
 - **Frentes:** o orquestrador divide um assunto grande em frente (`F3`) e etapas (`F3.2`), e a lateral do app mostra em que pé cada uma está. Para isso ele usa a skill `planejar`, que junta as dúvidas numa lista só. Pedido pequeno, ou de várias tasks independentes, segue como task avulsa. Com duas tasks ou mais, ele mostra a divisão numa tabela antes de delegar. O `missao.md` da missão é gerado com tudo isso; anotações suas vão no fim dele, abaixo da marca.
 - **Prova:** o ajudante que muda arquivo diz, na entrega, o que conferiu, o que falhou e o que ficou sem conferir.
+- **Limite da conta:** quem o compasso abriu e parou pelo limite de 5 horas continua sozinho quando ele volta, com a janela aberta. Quem já entregou não volta. Desliga em Configurações, "Limite de uso"; vale na próxima abertura de cada agente. O seu `~\.claude` não muda.
 - **Ainda não existe:** concluir missão (recusando se houver ajudante trabalhando) e aviso quando duas missões mexem no mesmo arquivo.
 
 Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778] [-Fonte <pasta do go.mod>] [-Uma]`): ele vigia os `.go`, `.md` e `.sql`, recompila e troca o servidor dev sem derrubar as sessões.
