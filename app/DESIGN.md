@@ -266,6 +266,6 @@ Cores escritas em `tema.ts` (o xterm exige); terminal sem foco mais apagado e ci
 
 ## A decidir com o dono
 
-| Assunto        | Até lá                                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Assunto        | Até lá                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Quanto laranja | foco, agulha e etiqueta do orquestrador e aba à frente; o único uso novo é a linha de onde o terminal arrastado cai (23/12/2026) |
