@@ -3,16 +3,17 @@
 
 /**
  * O que o clique na lateral faz. a: null na linha da missao. painel: o processo do painel que a tela tem para o agente
- * (null: nao ha painel). 'fila': ainda não abriu, mostrar o que ele espera. Pura.
+ * (null: nao ha painel). 'fila': ainda não abriu, mostrar o que ele espera. 'nao-abriu': não há conversa, só dizer. Pura.
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem chama é o renderer.js
 function decidirClique(
   a: AgenteTela | null,
   painel: 'vivo' | 'saiu' | null,
-): 'missao' | 'focar' | 'abrirMissao' | 'reabrir' | 'historico' | 'fila' {
+): 'missao' | 'focar' | 'abrirMissao' | 'reabrir' | 'historico' | 'fila' | 'nao-abriu' {
   if (!a) return 'missao';
   if (a.anterior) return 'historico';
   if (a.fila && a.situacao === 'abrindo') return 'fila';
+  if (a.naoAbriu) return 'nao-abriu';
   if (painel === 'vivo' && a.situacao !== 'encerrado') return 'focar';
   // sem painel e rodando: ainda vai abrir, ou roda fora do app
   if (painel === null && (a.situacao === 'abrindo' || a.situacao === 'trabalhando')) return 'missao';
@@ -113,10 +114,11 @@ const Lateral = {
     function linhaAgente(a: AgenteTela, missao: string, em = '', extra = '') {
       const v = visual(a);
       // na fila, o lugar fica onde fica o tempo: a linha a menos conta na lateral estreita
-      const quando = novo('span', 'tempo', v === 'fila' ? posicaoFila(a) : '');
+      const palavra = v === 'nao-abriu' ? PALAVRA[v] : ''; // quem nunca abriu não tem há quanto tempo
+      const quando = novo('span', 'tempo', v === 'fila' ? posicaoFila(a) : palavra);
       // parado no limite, a hora da volta fica onde fica o tempo
       if (a.limite?.volta) porVolta(quando, a.limite.volta);
-      else if (v !== 'fila') porTempo(quando, a.desde);
+      else if (v !== 'fila' && !palavra) porTempo(quando, a.desde);
       const b = botao(
         `agente ${extra}`,
         a.id,
@@ -138,6 +140,7 @@ const Lateral = {
       b.title = [a.task ?? a.papel, a.modelo, a.anterior && 'histórico'].filter(Boolean).join(', ');
       if (a.precisa && a.pergunta) b.title += `\n${a.pergunta}`; // o cartão corta em 5 linhas
       if (v === 'fila') b.title += `\n${lugarFila(a)}`;
+      if (v === 'nao-abriu') b.title += `\n${PALAVRA[v]}: ${motivoSaida(a)}`;
       if (a.limite) b.title += `\n${situacaoAgente(a)}`;
       return b;
     }

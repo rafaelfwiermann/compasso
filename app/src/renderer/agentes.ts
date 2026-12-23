@@ -9,7 +9,17 @@ type ProvaTela = import('../comum/ipc').ProvaTela;
 type AvulsoTela = import('../comum/ipc').AvulsoTela;
 
 /** Situação como a tela mostra, da mais urgente para a menos. */
-const URGENCIA = ['precisa', 'falhou', 'trabalhando', 'abrindo', 'fila', 'limite', 'entregou', 'encerrado'] as const;
+const URGENCIA = [
+  'precisa',
+  'falhou',
+  'trabalhando',
+  'abrindo',
+  'fila',
+  'limite',
+  'entregou',
+  'nao-abriu',
+  'encerrado',
+] as const;
 type Visual = (typeof URGENCIA)[number];
 const PALAVRA: Record<Visual, string> = {
   precisa: 'precisa de você',
@@ -19,12 +29,14 @@ const PALAVRA: Record<Visual, string> = {
   fila: 'na fila',
   limite: 'esperando o limite',
   entregou: 'entregou',
+  'nao-abriu': 'não abriu',
   encerrado: 'encerrado',
 };
 
 /** "Precisa de você" vem de `precisa`: quem travou e foi reaberto segue 'travou' na árvore, mas já está conversando. */
 function visual(a: AgenteTela): Visual {
   if (a.precisa) return 'precisa';
+  if (a.naoAbriu) return 'nao-abriu';
   if (a.fila && a.situacao === 'abrindo') return 'fila';
   if (a.limite?.sozinho) return 'limite';
   if (a.situacao === 'travou') return a.fechado ? 'encerrado' : 'trabalhando';
@@ -42,6 +54,15 @@ const posicaoFila = (a: AgenteTela) => `${a.fila!.posicao}º na fila`;
 const motivoFila = (a: AgenteTela) => MOTIVOS.get(a.fila!.motivo) ?? 'esperando a vez';
 /** "2º na fila, esperando memória". */
 const lugarFila = (a: AgenteTela) => `${posicaoFila(a)}, ${motivoFila(a)}`;
+
+const SAIDAS = new Map([
+  ['dono', 'tirado da fila por você'],
+  ['orquestrador', 'o orquestrador tirou da fila'],
+  ['app', 'o app foi fechado'],
+  ['parou', 'o compasso parou'],
+]);
+// só para quem não abriu
+const motivoSaida = (a: AgenteTela) => SAIDAS.get(a.naoAbriu!) ?? 'saiu da fila';
 
 /**
  * O × do painel fecha no clique só quem já acabou. Reaberto de pé pergunta sempre: a árvore segue dizendo 'entregou'
@@ -299,6 +320,7 @@ const TRACOS = {
   precisa: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   falhou: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   entregou: '<path d="M20 6 9 17l-5-5"/>',
+  'nao-abriu': '<circle cx="12" cy="12" r="10"/><line x1="9" x2="15" y1="15" y2="9"/>',
   encerrado: '<path d="M5 12h14"/>',
 };
 type Traco = keyof typeof TRACOS;

@@ -812,6 +812,34 @@ test('fila: o campo da árvore vai à tela só em quem está abrindo, com a hora
   assert.deepEqual([a2.desde, 'fila' in a2, 'fila' in a3], ['', false, false]);
 });
 
+test('saiu da fila sem abrir não é falha; sem o campo, como antes', () => {
+  const sem = [{ codigo: '002-b', estado: 'sem_entrega' }];
+  const tela = (extra: object) =>
+    estadoTela(
+      {
+        ws: 'ab-cd',
+        nome: 'p',
+        caminho: 'c',
+        missoes: [
+          {
+            codigo: 'M1',
+            nome: 'm',
+            agentes: [{ ...ag(2, 'A2', 'falhou', '002-b'), fim_em: h(5), fechamento_pedido: true, ...extra }],
+            tasks: sem,
+          },
+        ],
+      },
+      1,
+    ).missoes[0].agentes[0];
+  const novo = tela({ nao_abriu: 'dono' });
+  assert.deepEqual(
+    [novo.situacao, novo.naoAbriu, novo.desde, novo.precisa, novo.fechado],
+    ['encerrado', 'dono', h(5), false, true],
+  );
+  const antigo = tela({});
+  assert.deepEqual([antigo.situacao, 'naoAbriu' in antigo], ['falhou', false]);
+});
+
 test('fila: abrir agora vai ao servidor, a recusa vira mensagem e o evento na_fila relê a árvore', async () => {
   const m = await montar(() => 200);
   try {

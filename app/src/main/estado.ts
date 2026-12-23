@@ -32,6 +32,8 @@ export interface Arvore {
       trava?: 'abrindo' | 'incerto';
       /** Só em quem espera para abrir (nucleo/arvore.go). */
       fila?: { posicao: number; motivo: string; desde: string; demorou?: boolean };
+      /** Só em quem saiu da fila sem abrir (nucleo/arvore.go). */
+      nao_abriu?: string;
       /** Só em quem está parado pelo limite da conta (nucleo/limite.go). */
       limite?: { situacao: string; volta?: string; sozinho: boolean };
     }[];
@@ -90,6 +92,8 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
       // O estado da task é o do último ajudante dela (os agentes vêm em ordem de criação).
       const ultimo = new Map(m.agentes.map(x => [x.task, x.id]));
       const situacao = (x: Arvore['missoes'][number]['agentes'][number]): Situacao => {
+        // saiu da fila sem abrir: a task fica sem entrega, mas não é falha dele
+        if (x.nao_abriu) return 'encerrado';
         // shortcut: a árvore não diz quem entregou; ajudante substituído fica só com o estado do processo.
         if (x.papel === 'ajudante' && ultimo.get(x.task) === x.id) {
           const t = task.get(x.task!)?.estado;
@@ -126,6 +130,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
         const doLimite = preso ? (PARADO_NO_LIMITE.get(limite.situacao) ?? PARADO_SEM_VOLTA) : '';
         return {
           ...(fila && { fila: { posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou } }),
+          ...(x.nao_abriu && { naoAbriu: x.nao_abriu }),
           ...(limite && {
             limite: { situacao: limite.situacao, volta: limite.volta ?? '', sozinho: !!limite.sozinho },
           }),
