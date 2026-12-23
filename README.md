@@ -22,6 +22,27 @@ monta e testa a versão nova em `.compasso\atualizando`, troca e abre; se algo f
 `atualizar.ps1 -Voltar` repõe a anterior depois, código inclusive. O registro fica em `.compasso\atualizar.log`, e as 3 últimas
 cópias em `.compasso\copia-*` (as feitas pelo script antigo não são apagadas).
 
+## Instalador
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalador.ps1
+```
+
+Gera `.compasso\instalador\Compasso Setup.exe` (Windows x64, por usuário, sem administrador), com o servidor no canal stable,
+e diz o caminho, o tamanho e o sha256. Pede Go, Node e npm; a primeira vez baixa o NSIS da internet. Roda `npm ci`, então
+feche o compasso aberto a partir desta pasta. Não executa o instalador nem instala nada.
+
+O próprio script confere o pacote e sai com código 1, sem deixar o instalador, se faltar o `node-pty-nativo`, o patch do
+node-pty ou o `nucleo.exe`, ou se algum `.exe`, `.dll` ou `.node` pedir uma DLL que não vem no Windows nem no pacote.
+`-ConferirPacote <pasta win-unpacked>` repete só a conferência. O que entra no pacote está em `app\electron-builder.json`.
+
+O app instalado **ainda não abre sozinho** (o `nucleo.exe` não acha o `Compasso.exe`), o instalador não é assinado e não
+se atualiza.
+
+Dependência de desenvolvimento: `electron-builder` 26.18.0 (MIT), versão exata. Ele monta o instalador NSIS por usuário,
+com atalho e desinstalação, e copia o Electron e os módulos nativos; sem ele, tudo isso seria um script de empacotamento
+nosso para manter. Não vai dentro do app.
+
 ## Testes
 
 ```powershell

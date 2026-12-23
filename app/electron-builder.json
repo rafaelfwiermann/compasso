@@ -1,0 +1,28 @@
+{
+  "appId": "rlz.compasso",
+  "productName": "Compasso",
+  "npmRebuild": false,
+  "electronLanguages": ["pt-BR", "en-US"],
+  "files": [
+    "dist/**",
+    "!dist/test/**",
+    "recursos/**",
+    "package.json",
+    "THIRD_PARTY_LICENSES",
+    "!**/node_modules/node-pty/{deps,src,third_party,scripts,typings,build}/**",
+    "!**/node_modules/node-pty-nativo/{src,third_party,scripts,typings,build,lib}/**",
+    "!**/prebuilds/!(win32-x64)/**",
+    "!**/*.test.js",
+    "!**/*.pdb",
+    "!**/*.map"
+  ],
+  "asarUnpack": ["**/node_modules/node-pty/**", "**/node_modules/node-pty-nativo/**"],
+  "extraResources": [
+    { "from": "../.compasso/instalador/montagem/nucleo.exe", "to": "nucleo/nucleo.exe" },
+    { "from": "../nucleo/THIRD_PARTY_LICENSES", "to": "nucleo/THIRD_PARTY_LICENSES" }
+  ],
+  "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "recursos/icone.ico" },
+  "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Compasso Setup.exe" },
+  "publish": null,
+  "directories": { "output": "../.compasso/instalador" }
+}
