@@ -70,14 +70,13 @@ var (
 )
 
 const (
-	maxLinhas, maxCopias  = 30, 20
+	maxLinhas             = 30
 	maxTitulo, maxTexto   = 60, 200
 	maxExemplos, maxSkill = 3, 10
 )
 
 var (
-	reNome  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`) // skill e agente de plugin têm ":"
-	reCopia = regexp.MustCompile(`^[0-9]{8}\.json$`)
+	reNome = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`) // skill e agente de plugin têm ":"
 	// um só para o processo: o servidor é o único que grava
 	travaTabela sync.Mutex
 )
@@ -386,52 +385,28 @@ func (n *Nucleo) substituirTabela(versaoLida int, nova Tabela) (Tabela, error) {
 	return nova, nil
 }
 
-// copiasTabela: os nomes dos arquivos do histórico, do mais velho ao mais novo.
-func (n *Nucleo) copiasTabela() ([]string, error) {
-	itens, err := os.ReadDir(n.dirHistorico()) // já vem em ordem de nome
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	var nomes []string
-	for _, x := range itens {
-		if reCopia.MatchString(x.Name()) {
-			nomes = append(nomes, x.Name())
-		}
-	}
-	return nomes, nil
-}
+// copiasTabela: os ids do histórico, do mais velho ao mais novo.
+func (n *Nucleo) copiasTabela() ([]string, error) { return copiasNumeradas(n.dirHistorico(), ".json") }
 
 func (n *Nucleo) guardarCopia(t Tabela) error {
-	nomes, err := n.copiasTabela()
+	b, err := json.MarshalIndent(t, "", "  ")
 	if err != nil {
 		return err
 	}
-	num := 0
-	if len(nomes) > 0 {
-		fmt.Sscanf(nomes[len(nomes)-1], "%d", &num)
-	}
-	nome := fmt.Sprintf("%08d.json", num+1)
-	if err := gravarJSON(filepath.Join(n.dirHistorico(), nome), t); err != nil {
-		return err
-	}
-	nomes = append(nomes, nome)
-	for _, velho := range nomes[:max(0, len(nomes)-maxCopias)] {
-		os.Remove(filepath.Join(n.dirHistorico(), velho)) // o que não sair agora sai na próxima
-	}
-	return nil
+	return guardarNumerada(n.dirHistorico(), ".json", b)
 }
 
 // historicoTabela: da mais nova para a mais velha. Cópia ilegível fica de fora, com registro no log.
 func (n *Nucleo) historicoTabela() ([]CopiaTabela, error) {
 	travaTabela.Lock()
 	defer travaTabela.Unlock()
-	nomes, err := n.copiasTabela()
+	ids, err := n.copiasTabela()
 	if err != nil {
 		return nil, err
 	}
 	out := []CopiaTabela{}
-	for _, nome := range slices.Backward(nomes) {
-		caminho := filepath.Join(n.dirHistorico(), nome)
+	for _, id := range slices.Backward(ids) {
+		caminho := filepath.Join(n.dirHistorico(), id+".json")
 		var t Tabela
 		st, err := os.Stat(caminho)
 		if err == nil {
@@ -441,7 +416,7 @@ func (n *Nucleo) historicoTabela() ([]CopiaTabela, error) {
 			n.avisarTabela(n.Casa, err)
 			continue
 		}
-		out = append(out, CopiaTabela{ID: strings.TrimSuffix(nome, ".json"), Quando: st.ModTime(), Versao: t.Versao, Linhas: len(t.Linhas)})
+		out = append(out, CopiaTabela{ID: id, Quando: st.ModTime(), Versao: t.Versao, Linhas: len(t.Linhas)})
 	}
 	return out, nil
 }
@@ -449,7 +424,7 @@ func (n *Nucleo) historicoTabela() ([]CopiaTabela, error) {
 // desfazerTabela volta a uma cópia do histórico; a atual vai para o histórico. Não confere a máquina: o que
 // sumiu dela aparece como aviso, não impede de voltar.
 func (n *Nucleo) desfazerTabela(versaoLida int, id string) (Tabela, error) {
-	if !reCopia.MatchString(id + ".json") {
+	if !reCopia.MatchString(id) {
 		return Tabela{}, errado("cópia %q não existe", id)
 	}
 	travaTabela.Lock()

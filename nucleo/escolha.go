@@ -108,9 +108,30 @@ func acharLinha(t Tabela, nome string) (string, error) {
 	return "", fmt.Errorf("a tabela não tem a linha %q. Use: %s", nome, titulos(t))
 }
 
+// doPasso tira do pedido o que o passo do workflow já manda, e diz o que ficou de fora.
+func doPasso(passo PassoWorkflow, pedido *Escolha) (e Escolha, avisos []string) {
+	e = Escolha{Modelo: passo.Modelo, Effort: passo.Effort, Skills: passo.Skills}
+	if e.Modelo+e.Effort != "" {
+		e.CLI = "claude" // são os nomes dela (validarQuem)
+	}
+	for _, c := range []struct {
+		nome, manda string
+		pedido      *string
+	}{{"cli", e.CLI, &pedido.CLI}, {"modelo", e.Modelo, &pedido.Modelo}, {"effort", e.Effort, &pedido.Effort}} {
+		if c.manda == "" {
+			continue
+		}
+		if *c.pedido != "" && *c.pedido != c.manda {
+			avisos = append(avisos, fmt.Sprintf("o passo do workflow manda %s %s, e %s foi ignorado", c.nome, c.manda, *c.pedido))
+		}
+		*c.pedido = ""
+	}
+	return e, avisos
+}
+
 // escolher tira do pedido com o que o ajudante nasce. Sem linha, é o que veio, conferido por quem chama; o que o orquestrador
-// diz sai como "troca".
-func (n *Nucleo) escolher(e *espaco, a argsDelegar) (Resolvido, Tabela, error) {
+// diz sai como "troca". O que o passo do workflow manda vale mais que os dois.
+func (n *Nucleo) escolher(e *espaco, a argsDelegar, passo PassoWorkflow) (Resolvido, Tabela, error) {
 	t := n.tabela(e.Caminho)
 	pedido := Escolha{CLI: a.CLI, Modelo: a.Modelo, Effort: a.Effort, Skills: a.Skills}
 	r := Resolvido{Escolha: pedido, De: map[string]string{}}
@@ -121,9 +142,15 @@ func (n *Nucleo) escolher(e *espaco, a argsDelegar) (Resolvido, Tabela, error) {
 	if err != nil {
 		return r, t, err
 	}
+	manda, ignorados := doPasso(passo, &pedido)
 	nome := strings.TrimSpace(a.Linha)
 	if nome == "" {
-		r.Skills = nil
+		r.Skills, r.Avisos = nil, ignorados
+		r.CLI, r.Modelo, r.Effort = cmp.Or(manda.CLI, a.CLI), cmp.Or(manda.Modelo, a.Modelo), cmp.Or(manda.Effort, a.Effort)
+		if manda.Modelo != "" {
+			r.De["modelo"] = "passo"
+		}
+		r.somarSkills("passo", manda.Skills, m)
 		r.somarSkills("troca", a.Skills, m)
 		return r, t, nil
 	}
@@ -131,13 +158,14 @@ func (n *Nucleo) escolher(e *espaco, a argsDelegar) (Resolvido, Tabela, error) {
 	if err != nil {
 		return r, t, err
 	}
-	if a.CLI != "" { // a CLI que falta na linha cai no padrão; a que falta no pedido é engano de quem pede
-		if _, err := moldeDe(e.dir, a.CLI); err != nil {
+	if pedido.CLI != "" { // a CLI que falta na linha cai no padrão; a que falta no pedido é engano de quem pede
+		if _, err := moldeDe(e.dir, pedido.CLI); err != nil {
 			return r, t, err
 		}
 	}
-	r, err = resolver(t, PedidoTabela{Linha: id, Troca: pedido, Porque: a.Porque}, m)
+	r, err = resolver(t, PedidoTabela{Linha: id, Passo: manda, Troca: pedido, Porque: a.Porque}, m)
 	r.semUso()
+	r.Avisos = append(r.Avisos, ignorados...)
 	return r, t, err
 }
 
@@ -159,7 +187,7 @@ func recibo(r Resolvido, t Tabela) string {
 		}
 		s = append(s, fmt.Sprintf("Você trocou %s da linha: %q.", strings.Join(trocou, " e "), r.Porque))
 	}
-	if r.Linha == "" && len(t.Linhas) > 0 {
+	if r.Linha == "" && len(t.Linhas) > 0 && r.De["modelo"] != "passo" {
 		s = append(s, "Foi sem linha. A tabela do dono tem: "+titulos(t)+".")
 	}
 	if len(r.Avisos) > 0 {

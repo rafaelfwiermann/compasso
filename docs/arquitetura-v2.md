@@ -565,6 +565,74 @@ O `c-ask` grava a pergunta e volta na hora. A cada leitura da medida (5 s), o se
 - **Resposta depois do prazo:** vira `por = dono` e o `vence_em` fica: na respondida pelo dono, é a marca de que o prazo tinha
   decidido antes. O aviso que o orquestrador ainda não leu é descartado, e a resposta do `c-ask` diz o que ajustar.
 
+### 5.6 Workflows (`nucleo\workflow*.go`)
+
+Um workflow é a receita de um trabalho que se repete: perguntas, passos, o que prova cada um e onde parar para o ok do dono.
+O orquestrador já usa (`c-workflow`, `c-plan`); as rotas da tela existem, e a tela ainda não (issue #26).
+
+```yaml
+formato: 2                     # o 1 é do motor antigo, e é recusado com essa explicação
+nome: Publicar o relatório     # até 60 letras; maiúscula, acento e pontuação não diferenciam
+entrega: O relatório no ar.    # até 300
+perguntas:                     # opcional, até 5
+  - pergunta: Qual mês entra?
+    padrao: O último fechado.  # opcional: vale se o dono não responder
+passos:                        # de 1 a 12
+  - nome: Somar as vendas      # até 80, sem repetir
+    area: analise              # analise, banco, codigo, tela, conferencia ou registro
+    quem: ajudante             # opcional: ajudante (padrão) ou orquestrador; conferencia é sempre ajudante
+    modelo: sonnet             # opcional, só de ajudante; vazio = o orquestrador escolhe
+    effort: medium             # opcional, só de ajudante
+    skills: [planejar]         # opcional, até 10; a que não existe na máquina vira aviso
+    faz: Somar o mês.          # opcional, até 1500, o único que pode ter várias linhas
+    entrega: O total.          # opcional, até 300
+    pronto:                    # obrigatório; cada item se confere ("funcionar bem" é recusado)
+      - o total bate com a planilha
+    pausa: Posso publicar?     # opcional: a pergunta que o dono lê; precisa ter ?
+  - nome: Fazer o gráfico
+    area: tela
+    junto: false               # true = ao mesmo tempo que o passo anterior; não vale depois de uma pausa
+    para_cada: cada mês        # opcional, só de ajudante: um por item
+    pronto: [o gráfico abre]
+```
+
+- **Erro que ensina:** cada problema (`Problema`) diz linha, pergunta ou passo, campo, o que está errado e um exemplo do certo;
+  campo desconhecido sugere o parecido; arquivo do motor antigo é dito como tal. Aviso (nenhuma pausa, passo de banco ou
+  registro sem pausa nele nem antes, skill que falta, pergunta que fala em senha) não impede de gravar.
+- **Três origens:** os que vêm no `nucleo.exe` (`nucleo\workflows\`, só o "Teste rápido", que ninguém muda), os do dono
+  (`~\.compasso\workflows\`, no dev `~\.compasso\dev\workflows\`) e os do projeto (idem, dentro dele). Criar com um nome
+  que já existe é recusado. Repetido por arquivo colado na pasta, vale o do projeto, depois o do dono, depois o do
+  compasso, e a lista avisa; um estragado continua valendo pelo nome e mostra os erros.
+- **Gravar:** o texto vai como veio (comentários e ordem ficam), inteiro num temporário e depois renomeado. A versão é o
+  hash do texto: mudou desde a leitura, recusa. A anterior vai para `historico\<nome>\`, as 20 últimas; apagar também
+  guarda cópia, e dela se volta. Um formulário que um dia gere o YAML a partir dos campos perderá os comentários.
+- **Proposta:** o texto de um agente fica em `propostas\<nome>.yaml` e não entra na lista dos que valem. Outra de mesmo
+  nome substitui, e a pergunta da anterior é retirada: o ok vale para o texto que o dono leu.
+- **Arquivo do projeto é entrada de fora:** até 64 KB e 50 por pasta; sem âncora nem repetição de YAML; arquivo ou pasta
+  que seja link ou junção não é lido nem gravado. **O primeiro uso num computador pede o ok do dono**, mesmo com o nome de
+  um que ele já usa; até lá, as listas mostram só o nome. A aprovação é do texto (o hash inteiro em `aprovados.json`, na
+  pasta `workflows` do dono): mudou por fora, pergunta de novo. O que o dono grava ou aprova já entra aprovado.
+
+**Usar** (`nucleo\workflow_usar.go`). `c-plan(workflow, respostas)` cria uma frente (`frente.workflow`), e cada passo vira uma
+etapa com a cópia dele em `etapa.passo`, junto com o grupo dos que andam juntos, as respostas e o que o dono recebe no fim. Não
+há motor: quem delega é o orquestrador. Falta resposta sem padrão, recusa e diz quais. O servidor garante três coisas:
+- **Ordem:** `c-delegate` e `c-step` recusam a etapa com uma anterior aberta ou com pausa sem o sim. Os `junto` não esperam um
+  ao outro. Vale também para a etapa que o `c-plan` incluir no meio.
+- **Pausa:** é uma pergunta de tipo `pausa`, aberta na mesma transação em que o passo é dado como feito **ou cancelado**, e só
+  depois dos que andam junto com ele. Nunca vence. Fecha pelo app (`POST /api/pergunta/ok`) ou pelo `c-ask` com `ok`, que é
+  recusado enquanto `dono_falou_em` está vazio, ou seja, se o dono não escreveu na conversa depois de ela abrir (o que conta
+  como fala está em 5.5). O não reabre a etapa com o que ele disse; ao fechar de novo, abre outra pausa. Reabrir a etapa
+  retira a que esperava. O `c-plan` não tira passo com pausa pendente nem muda a ordem dos passos.
+- **Prova:** passo de ajudante só fecha com task, todas entregues `done`, e nota; passo do orquestrador, com nota; cancelado,
+  com o motivo. Prova que falhou não barra, mas a resposta a repete.
+
+O fim do `task.md` leva o passo como está no workflow (`faz`, `entrega`, `pronto`, skills), as respostas, o motivo da etapa
+reaberta e o caminho das entregas anteriores. Modelo, esforço e skills do passo valem mais que a linha da tabela e que o
+pedido; sem eles, tudo segue como sem workflow.
+
+**Limites:** o servidor sabe que o dono escreveu, não o que ele quis dizer. Task delegada sem etapa foge da ordem; com pausa
+aberta, a resposta lembra dela. O passo do orquestrador não tem como ser barrado antes, só na hora de fechar.
+
 ## 6. Ferramentas `c-*` e identidade
 
 ### 6.1 Como cada agente sabe quem é e a que missão pertence
@@ -583,9 +651,10 @@ O `c-ask` grava a pergunta e volta na hora. A cada leitura da medida (5 s), o se
 | `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) e, com linhas na tabela "Quem faz cada tarefa", o título, o que é e o que não é de cada uma | task `preparada` na missão do chamador |
 | `c-delegate` | orquestrador | `id, task`, `linha?` ou `cli, modelo, effort` (**sai** `orquestrador`), `skills?`, `porque?` (obrigatório para trocar o que a linha usa), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila. Na linha seguinte, o recibo: linha, skills, troca com o motivo e avisos; sem tabela nem skills, nada | passo 2; `A<n>\escolha.json` e o evento `escolha` |
 | `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo (com as skills a carregar, do `escolha.json`) + task.md | — |
-| `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?` | a frente como ficou | `frente`, `etapa`, `frentes\F3.md` |
-| `c-ask` | orquestrador | `perguntas?: [{pergunta, opcoes?, recomendada?, so_dono?, etapa?}]`, `respostas?: [{codigo, resposta ou segurar}]` | uma linha por resposta, com o que ajustar se a decisão mudou, e uma por pergunta: "P7: vence em 30 min, às 15h04." ou por que não vence (5.5) | `pergunta` |
-| `c-step` | orquestrador | `etapa, estado` (feita, cancelada ou aberta), `nota?`; feita com task sem entrega ou prova que falhou pede `nota` | a etapa e quantas da frente estão feitas | `etapa.estado`, `nota` |
+| `c-workflow` | orquestrador e ajudante | nada, `nome` ou `texto` (o YAML inteiro) | a lista; o texto e de onde ele veio; ou os erros, ou "Guardado como proposta, P12" com o que mostrar ao dono. A do ajudante avisa o orquestrador (5.6) | `propostas\<nome>.yaml`, `pergunta` |
+| `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?`; ou `workflow, respostas?` (5.6) | a frente como ficou; com workflow, também cada passo e o que já pode andar | `frente`, `etapa`, `frentes\F3.md` |
+| `c-ask` | orquestrador | `perguntas?: [{pergunta, opcoes?, recomendada?, so_dono?, etapa?}]`, `respostas?: [{codigo, resposta ou segurar}]`; em pausa e workflow, `{codigo, ok, resposta?}` (5.6) | uma linha por resposta, com o que ajustar se a decisão mudou, e uma por pergunta: "P7: vence em 30 min, às 15h04." ou por que não vence (5.5) | `pergunta` |
+| `c-step` | orquestrador | `etapa, estado` (feita, cancelada ou aberta), `nota?`; feita com task sem entrega ou prova que falhou pede `nota`; passo de workflow tem regras próprias (5.6) | a etapa e quantas da frente estão feitas; num workflow, a pausa que abriu ou o que já pode andar | `etapa.estado`, `nota` |
 | `c-deliver` | ajudante | `estado, resumo, detalhes?, id?`; `arquivos?, provas?: [{rodou, resultado, passou}], nao_conferi?`: done com arquivos e sem prova é recusado uma vez por ajudante, depois passa com ressalva | "Entregue (done). O orquestrador é avisado pelo compasso." | passo 3; a prova em `entrega.prova` |
 | `c-result` | orquestrador | `id, n?` (padrão: a última) | entrega-n.md | passo 3a |
 | `c-continue` | orquestrador | `id` (005 ou A3), `recado?` (até 2000 letras) | "A3 voltou a trabalhar na task 005-slug…", ou por que não | nada (5.3) |
@@ -619,6 +688,15 @@ O `c-ask` grava a pergunta e volta na hora. A cada leitura da medida (5 s), o se
 | `POST /api/tabela?ws=` | app | `{versao, padrao, linhas}`, com a `versao` lida; responde como o `GET`. 400: "linha 2 (Título): campo: motivo", e nada é gravado; 409: mudou desde a leitura, releia; 500: o disco |
 | `GET /api/tabela/historico` | app | `[{id, quando, versao, linhas}]`, da mais nova à mais velha, até 20 |
 | `POST /api/tabela/desfazer?ws=` | app | `{versao, id}`: volta à cópia do histórico, e a atual vai para ele; responde e recusa como o `POST /api/tabela` |
+| `GET /api/workflows?ws=` | app | `{itens, erro?}` (`nucleo\workflow_http.go`): do projeto, do dono e do compasso, com `{nome, origem, arquivo?, versao, texto, workflow, problemas: {erros, avisos}, encoberto?, novo?}`. `encoberto` é a origem que vale no lugar; `novo`, do projeto e ainda sem o ok do dono neste computador; `erro`, pasta que não se leu. Sem `ws`, só os do dono e os do compasso |
+| `GET /api/workflows/um?ws=&nome=&origem=` | app | um item como os de cima; sem `origem`, o que vale |
+| `POST /api/workflows?ws=` | app | `{origem: "dono" ou "projeto", versao, texto}`; `versao` é a lida, vazia ao criar. Responde o item. 400: `{erro, problemas: [{linha?, pergunta?, passo?, campo?, texto}]}`; 409: mudou desde a leitura; 500: o disco |
+| `POST /api/workflows/apagar?ws=` | app | `{origem, nome, versao}`; vai para o histórico |
+| `GET /api/workflows/historico?ws=&origem=&nome=` | app | `[{id, quando, texto}]`, da mais nova à mais velha, até 20 |
+| `POST /api/workflows/desfazer?ws=` | app | `{origem, nome, versao, id}`; `versao` vazia se ele foi apagado |
+| `GET /api/workflows/propostas?ws=` | app | `{itens, erro?}`: o item, mais `versao_atual` (a do que ela muda; vazia = é novo) e `missao` e `pergunta`, se nasceu neste projeto |
+| `POST /api/workflows/proposta?ws=` | app | `{origem, nome, versao, versao_atual, ok, resposta?}`: aprova ou recusa a que o dono leu e responde a pergunta dela. 409: já decidida, trocada, ou o workflow mudou depois |
+| `POST /api/pergunta/ok` | app | `{ws, missao: "M1", codigo: "P7", ok, resposta?}`: o sim ou o não da pausa, da proposta e do primeiro uso; acorda o orquestrador. 409: não espera mais resposta. Na árvore, essas perguntas têm `tipo` (`pausa` ou `workflow`) |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /api/missao/arquivar` | app, CLI | `{ws, missao: "M2" ou o nome, arquivar: true ou false}` → `{missao, estado}`; recusa com 409 e a frase do porquê. Publica o evento `missao`. A árvore continua trazendo todas as missões, e a arquivada tem `estado: "arquivada"` e o campo opcional `arquivada_em` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |

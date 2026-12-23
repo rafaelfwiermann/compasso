@@ -1,0 +1,34 @@
+formato: 2
+nome: Teste rápido
+entrega: Um texto curto feito por três ajudantes, para ver se o caminho dos workflows funciona. O conteúdo não importa.
+
+perguntas:
+  - pergunta: Sobre qual assunto?
+    padrao: Café ou chá.
+
+passos:
+  - nome: Escrever a favor
+    area: analise
+    modelo: haiku
+    effort: low
+    faz: Escrever 3 frases a favor do assunto, no arquivo a-favor.md da pasta da task.
+    pronto:
+      - o arquivo a-favor.md tem 3 frases
+
+  - nome: Escrever contra
+    area: analise
+    junto: true # ao mesmo tempo que o passo de cima
+    modelo: haiku
+    effort: low
+    faz: Escrever 3 frases contra o assunto, no arquivo contra.md da pasta da task.
+    pronto:
+      - o arquivo contra.md tem 3 frases
+    pausa: Os dois textos estão prontos. Posso juntar?
+
+  - nome: Juntar e conferir
+    area: conferencia
+    modelo: haiku
+    effort: low
+    faz: Ler os dois arquivos e escrever a conclusão em uma frase.
+    pronto:
+      - a conclusão cita um ponto de cada texto

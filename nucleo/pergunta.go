@@ -62,6 +62,7 @@ type argsResposta struct {
 	Codigo   string `json:"codigo" jsonschema:"P7"`
 	Resposta string `json:"resposta,omitempty"`
 	Segurar  bool   `json:"segurar,omitempty" jsonschema:"o dono disse espera: fica sem prazo"`
+	Ok       *bool  `json:"ok,omitempty" jsonschema:"só pausa e workflow: true, pode seguir; false, ainda não, com o que ele disse em resposta"`
 }
 
 type argsPerguntar struct {
@@ -96,7 +97,13 @@ func (n *Nucleo) perguntar(c chamador, a argsPerguntar) (string, error) {
 		return "", err
 	}
 	for i, r := range a.Respostas {
-		linha, err := c.responder(antes[i], r)
+		responder := c.responder
+		if antes[i].Tipo != "pergunta" {
+			responder = func(p RegPergunta, r argsResposta) (string, error) {
+				return n.decidir(c.e, p, *r.Ok, r.Resposta, false)
+			}
+		}
+		linha, err := responder(antes[i], r)
 		if err != nil {
 			return parou(err)
 		}
@@ -150,7 +157,7 @@ func (c chamador) perguntasDe(rs []argsResposta) (ps []RegPergunta, err error) {
 		if m == nil {
 			return nil, fmt.Errorf("código %q: use o da pergunta, como P7", r.Codigo)
 		}
-		if temTexto := strings.TrimSpace(r.Resposta) != ""; temTexto == r.Segurar {
+		if temTexto := strings.TrimSpace(r.Resposta) != ""; r.Ok == nil && temTexto == r.Segurar {
 			return nil, fmt.Errorf("P%s: passe resposta ou segurar, um dos dois", m[1])
 		}
 		num, _ := strconv.Atoi(m[1])
@@ -158,6 +165,9 @@ func (c chamador) perguntasDe(rs []argsResposta) (ps []RegPergunta, err error) {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("a M%d não tem a pergunta P%d", c.m.Num, num)
 		} else if err != nil {
+			return nil, err
+		}
+		if err := conferirOk(p, r); err != nil {
 			return nil, err
 		}
 		if r.Segurar && p.Por == "dono" {
