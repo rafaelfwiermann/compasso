@@ -190,9 +190,11 @@ func TestTrocaDeVersaoComAgenteVivo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(arq); err != nil { // a versão antiga não o gravava
+	if err := os.Remove(arq); err != nil { // a versão antiga não o gravava, nem punha a chave nos hooks
 		t.Fatal(err)
 	}
+	hooks := filepath.Join(filepath.Dir(arq), "settings.json")
+	escrever(t, hooks, strings.ReplaceAll(lerArq(t, hooks), HeaderChave, "X-Outro"))
 	b.parar()
 
 	b2 := novaBancada(t, b.n.Casa, b.projeto, nil)
@@ -221,15 +223,30 @@ func TestTrocaDeVersaoComAgenteVivo(t *testing.T) {
 	b2.barrado("o antigo, encerrado", sem)
 }
 
-// Estragado, o acesso.json não faz o agente passar por antigo.
-func TestAcessoIlegivelNaoAbre(t *testing.T) {
-	b, r, a1, _ := cenaChave(t)
-	_ = b.headers(r.WS, a1.ID)
-	arq, _ := b.reg(r.WS).arqAcesso(a1)
-	escrever(t, arq, "{")
-	b.parar()
-	b2 := novaBancada(t, b.n.Casa, b.projeto, nil)
-	b2.barrado("acesso.json estragado", headers{projeto: b.projeto, ws: r.WS, agente: fmt.Sprint(a1.ID)})
+// Sem o acesso.json ou o settings.json da abertura, o agente com chave não passa por antigo: quem não a tem entraria no lugar dele.
+func TestArquivoDoAgentePerdidoNaoAbre(t *testing.T) {
+	casos := map[string]func(acesso, settings string){
+		"acesso.json estragado":  func(a, _ string) { escrever(t, a, "{") },
+		"acesso.json apagado":    func(a, _ string) { _ = os.Remove(a) },
+		"acesso.json de outra":   func(a, _ string) { escrever(t, a, `{"marca":"00000000","resumo":""}`) },
+		"settings.json apagado":  func(_, s string) { _ = os.Remove(s) },
+		"settings.json sem a ab": func(_, s string) { escrever(t, s, strings.ReplaceAll(lerArq(t, s), "ab=", "x=")) },
+	}
+	for nome, estragar := range casos {
+		t.Run(nome, func(t *testing.T) {
+			b, r, a1, _ := cenaChave(t)
+			_ = b.headers(r.WS, a1.ID)
+			arq, _ := b.reg(r.WS).arqAcesso(a1)
+			estragar(arq, filepath.Join(filepath.Dir(arq), "settings.json"))
+			b.parar()
+			b2 := novaBancada(t, b.n.Casa, b.projeto, nil)
+			b2.barrado(nome, headers{projeto: b.projeto, ws: r.WS, agente: fmt.Sprint(a1.ID)})
+			ls, err := lerLog(b.projeto, "", true, 50)
+			if err != nil || !strings.Contains(strings.Join(ls, "\n"), "recomece a sessão") {
+				t.Fatal("o log não diz o que houve:", ls, err)
+			}
+		})
+	}
 }
 
 // Nenhum arquivo do projeto nem da pasta do compasso tem chave de agente; a do servidor só está no arquivo dela, que só o

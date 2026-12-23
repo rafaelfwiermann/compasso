@@ -5,6 +5,7 @@ package main
 // ambiente do processo. O servidor guarda só o resumo delas.
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -215,13 +216,27 @@ func (n *Nucleo) recuperarAcesso(e *espaco, a RegAgente, marca string) (g acesso
 		err = lerJSON(arq, &g)
 	}
 	switch {
-	case errors.Is(err, os.ErrNotExist) || err == nil && g.Marca != marca:
-		return acesso{antigo: a.Estado == "vivo"}
-	case err != nil: // há um e não dá para ler: não vira "antigo", que passaria sem chave
-		n.eventoAgente(e, a, "acesso", err)
+	case err == nil && g.Marca == marca:
+		return g
+	case a.Estado != "vivo": // ainda abre: a chave pode nem ter sido dada
 		return acesso{}
+	case e.abertoSemChave(a):
+		return acesso{antigo: true}
 	}
-	return g
+	// o arquivo dele sumiu ou foi trocado: não vira "antigo", que deixaria qualquer um passar por ele
+	n.eventoAgente(e, a, "acesso", errors.Join(errors.New("sem a chave desta abertura no acesso.json: recomece a sessão dele"), err))
+	return acesso{}
+}
+
+// abertoSemChave: quem abriu o agente foi uma versão que não dava chave, porque os hooks dele não a mandam. Sem o settings.json
+// não há como saber, e vale o não.
+func (e *espaco) abertoSemChave(a RegAgente) bool {
+	dir, err := e.dirAgente(a)
+	if err != nil {
+		return false
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	return err == nil && reMarca.Match(b) && !bytes.Contains(b, []byte(HeaderChave))
 }
 
 // agenteCom: o agente id do projeto ws, se a chave é a dele e ele não encerrou; senão, errForaDoCompasso.
