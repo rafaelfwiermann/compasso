@@ -44,6 +44,8 @@ o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou
 Com a fila de ajudantes ligada (Configurações, Ajudantes), quem espera para abrir aparece na missão dele com o lugar e o
 motivo, e a missão conta "2 na fila". O clique não abre painel: mostra a espera, com "Abrir agora" e "Tirar da fila"
 (que pergunta antes). No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera.
+Quem sai da fila sem abrir (você ou o orquestrador tirou, o app foi fechado) vai para "Encerrados" como "não abriu",
+sem aviso de falha; o título e o Mapa dizem o motivo.
 
 A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta), as missões e os agentes da
 missão à vista, os encerrados num grupo recolhido. Clicar numa missão ou agente mostra os terminais; num encerrado,
@@ -131,6 +133,11 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
 
 - **Continuar quando o limite voltar** (orquestrador e ajudantes): ligado por padrão. Quem parou pelo limite de 5 horas da
   conta continua sozinho. Vale na próxima abertura de cada agente. Com servidor antigo, a opção não aparece.
+- **Avisar quando o limite acabar e voltar**: ligado por padrão, na mesma página. Desligado, só o aviso do sino some.
+
+Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Quem não continua
+(falta um Enter, desistiu, espera cancelada ou opção desligada) precisa de você, com o motivo na lateral. No sino, um
+aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para juntar quem volta um a um.
 
 - **Fila de ajudantes** (página "Ajudantes"): desligada por padrão. Ligada, o ajudante novo espera com o computador apertado.
   Ajusta quanto deixar livre na memória (10%) e no processador (40%; 0% não olha) e o aviso de quem espera (15 min). Vale em
@@ -161,6 +168,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login      |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
+| `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
@@ -196,6 +204,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
 | `…/config-prazo.ts`        | o prazo da pergunta: o que se digita e o que a tela mostra                                   |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
+| `…/avisos-limite.ts`       | os avisos do limite da conta: quando nascem e o que dizem                                    |
 | `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |
 | `src/renderer/emenda.ts`   | ao mudar a altura, tira do histórico as linhas repetidas e repõe as que sumiriam             |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |

@@ -32,6 +32,10 @@ export interface Arvore {
       trava?: 'abrindo' | 'incerto';
       /** Só em quem espera para abrir (nucleo/arvore.go). */
       fila?: { posicao: number; motivo: string; desde: string; demorou?: boolean };
+      /** Só em quem saiu da fila sem abrir (nucleo/arvore.go). */
+      nao_abriu?: string;
+      /** Só em quem está parado pelo limite da conta (nucleo/limite.go). */
+      limite?: { situacao: string; volta?: string; sozinho: boolean };
     }[];
     tasks: { codigo: string; estado: string; resumo?: string; entregue_em?: string; prova?: ProvaTela }[];
     // o servidor antigo não manda; em Go, lista vazia pode vir null
@@ -59,6 +63,15 @@ const DA_ETAPA: readonly string[] = [
   'cancelada',
 ] satisfies EtapaTela['situacao'][];
 
+/** O que dizer a quem precisa agir porque o agente não continua sozinho depois do limite. */
+const PARADO_NO_LIMITE = new Map([
+  ['falta-enter', 'O limite voltou com o computador dormindo. Aperte Enter no terminal dele.'],
+  ['parou', 'Ele desistiu de esperar o limite da conta. Quando o limite voltar, peça no terminal dele para continuar.'],
+  ['cancelada', 'A espera do limite foi cancelada no terminal dele. Quando o limite voltar, peça lá para continuar.'],
+]);
+// esperando sem continuar sozinho (opção desligada ou mais de 24 h), e a situação que esta tela ainda não conhece
+const PARADO_SEM_VOLTA = 'Ele não continua sozinho depois do limite da conta. Veja o terminal dele.';
+
 const MAX_PERGUNTA = 4000; // a pergunta vai inteira à tela (issue #55): o mesmo maxPergunta do servidor
 // por ponto de código: não parte um emoji ao meio
 const cortar = (s: string, max: number) => {
@@ -79,6 +92,8 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
       // O estado da task é o do último ajudante dela (os agentes vêm em ordem de criação).
       const ultimo = new Map(m.agentes.map(x => [x.task, x.id]));
       const situacao = (x: Arvore['missoes'][number]['agentes'][number]): Situacao => {
+        // saiu da fila sem abrir: a task fica sem entrega, mas não é falha dele
+        if (x.nao_abriu) return 'encerrado';
         // shortcut: a árvore não diz quem entregou; ajudante substituído fica só com o estado do processo.
         if (x.papel === 'ajudante' && ultimo.get(x.task) === x.id) {
           const t = task.get(x.task!)?.estado;
@@ -108,11 +123,20 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
         else if (s !== 'abrindo') desde = e?.entregue_em || x.fim_em; // sem_entrega ou processo que falhou: o fim
         const fila = x.estado === 'abrindo' ? x.fila : undefined;
         if (fila) desde = fila.desde;
+        // com uma pergunta aberta na tela dele, é a ela que o dono responde
+        const limite = x.esperando ? undefined : x.limite;
+        const preso = !!limite && !limite.sozinho;
+        if (limite) desde = ''; // o servidor não diz desde quando parou
+        const doLimite = preso ? (PARADO_NO_LIMITE.get(limite.situacao) ?? PARADO_SEM_VOLTA) : '';
         return {
           ...(fila && { fila: { posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou } }),
+          ...(x.nao_abriu && { naoAbriu: x.nao_abriu }),
+          ...(limite && {
+            limite: { situacao: limite.situacao, volta: limite.volta ?? '', sozinho: !!limite.sozinho },
+          }),
           situacao: s,
-          precisa: !!x.esperando || travado,
-          pergunta: cortar((x.esperando ? x.pergunta : travado ? e?.resumo : '') ?? '', MAX_PERGUNTA),
+          precisa: !!x.esperando || travado || preso,
+          pergunta: cortar((x.esperando ? x.pergunta : travado ? e?.resumo : doLimite) ?? '', MAX_PERGUNTA),
           desde: desde ?? '',
           resumo: cortar(e?.resumo ?? '', 2000),
           prova: e?.prova ?? null,

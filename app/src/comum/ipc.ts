@@ -177,6 +177,8 @@ export interface Config {
   abrir_missao_em?: 'terminais' | 'conversa' | 'ultima';
   /** Quem parou pelo limite de uso continua sozinho quando ele volta; vale na próxima abertura. Opcional como os de cima. */
   limite_continuar?: boolean;
+  /** Avisar no sino quando o limite acaba e quando volta. Opcional como os de cima. */
+  limite_avisar?: boolean;
   /** Com o computador apertado, o ajudante novo espera numa fila. Opcional como os de cima, e os três seguintes. */
   fila_ligada?: boolean;
   /** Quanto da memória deve sobrar livre, em %, de 5 a 50. */
@@ -207,6 +209,18 @@ export interface AgenteTela {
   prova: ProvaTela | null; // da última entrega; null: não há prova
   /** Só em quem espera para abrir (situacao 'abrindo'; desde: quando entrou). O servidor antigo não manda. */
   fila?: FilaTela;
+  /** Só em quem está parado pelo limite da conta. O servidor antigo não manda. */
+  limite?: LimiteTela;
+  /**
+   * Só em quem saiu da fila sem abrir (situacao 'encerrado'): dono, orquestrador, app ou parou. O servidor antigo não
+   * manda, e ele aparece como 'falhou'.
+   */
+  naoAbriu?: string;
+}
+export interface LimiteTela {
+  situacao: string; // esperando, falta-enter, parou ou cancelada
+  volta: string; // ISO; '': não se sabe
+  sozinho: boolean; // continua sem o dono
 }
 export interface FilaTela {
   posicao: number; // conta todas as missões e projetos do servidor
@@ -355,6 +369,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   pergunta_prazo_s: entre(10, 86400),
   abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
   limite_continuar: v => typeof v === 'boolean',
+  limite_avisar: v => typeof v === 'boolean',
   fila_ligada: v => typeof v === 'boolean',
   fila_memoria_pct: entre(5, 50),
   fila_processador_pct: entre(50, 100),

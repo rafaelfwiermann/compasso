@@ -11,9 +11,11 @@ const fonte = ['agentes', 'lateral', 'fechar'].map(ler).join('\n');
 const carregar = (document: object) =>
   runInThisContext(
     `(function (window, document) {${fonte}
-     return { visual, lugarFila, resumoMissao, montarLateral, fechaSemPerguntar, decidirClique, Fechar }; })`,
+     return { visual, situacaoAgente, motivoSaida, lugarFila, resumoMissao, montarLateral, fechaSemPerguntar, decidirClique, Fechar }; })`,
   )({}, document) as {
     visual: typeof visual;
+    situacaoAgente: typeof situacaoAgente;
+    motivoSaida: typeof motivoSaida;
     lugarFila: typeof lugarFila;
     resumoMissao: typeof resumoMissao;
     montarLateral: typeof montarLateral;
@@ -89,6 +91,30 @@ test('na fila: o clique mostra a espera e o tirar pergunta, mesmo sem processo',
   assert.equal(t.decidirClique(agente('A2'), null), 'missao'); // sem o campo, como antes
   assert.ok(!t.fechaSemPerguntar(agente('A2', naFila(1)), false));
   assert.ok(t.fechaSemPerguntar(agente('A2'), false));
+});
+
+test('não abriu: palavra e motivo próprios, vai a Encerrados, não conta como falha e o clique não reabre', () => {
+  const a = agente('A2', { situacao: 'encerrado', naoAbriu: 'dono' });
+  assert.deepEqual([t.visual(a), t.situacaoAgente(a)], ['nao-abriu', 'não abriu']);
+  assert.deepEqual(
+    ['dono', 'orquestrador', 'app', 'parou', 'outro'].map(naoAbriu => t.motivoSaida(agente('A2', { naoAbriu }))),
+    [
+      'tirado da fila por você',
+      'o orquestrador tirou da fila',
+      'o app foi fechado',
+      'o compasso parou',
+      'saiu da fila',
+    ],
+  );
+  const m = missao(a);
+  assert.deepEqual(
+    t.montarLateral([m], 'M1', () => false).encerrados.map(x => x.codigo),
+    ['A2'],
+  );
+  const r = t.resumoMissao(m, () => false);
+  assert.deepEqual([r.abertos, r.selo, r.frase], [0, '', '0 agentes abertos']);
+  assert.equal(t.decidirClique(a, null), 'nao-abriu');
+  assert.equal(t.decidirClique(agente('A2', { situacao: 'falhou' }), null), 'reabrir'); // servidor antigo
 });
 
 /** O fechar.js com um <dialog> de mentira e, na árvore, o agente que `agora` devolver. */

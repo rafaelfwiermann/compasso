@@ -189,7 +189,7 @@ const Lado = (() => {
       const linhas: [string, string][] = [
         ['Código', m.codigo],
         ['Situação', m.aberta ? 'aberta' : 'fechada'],
-        ['Orquestrador', orq ? [orq.codigo, modelo(orq), PALAVRA[visual(orq)]].filter(Boolean).join(', ') : 'nenhum'],
+        ['Orquestrador', orq ? [orq.codigo, modelo(orq), situacaoAgente(orq)].filter(Boolean).join(', ') : 'nenhum'],
         ['Agentes abertos', String(resumo.abertos)],
         ...(resumo.naFila ? [['Na fila', String(resumo.naFila)] as [string, string]] : []),
         ['Ajudantes que entregaram', conta('entregou')],
@@ -329,7 +329,13 @@ const Lado = (() => {
         'section',
         { class: 'lado-orquestrador' },
         h('h2', null, icone('orquestrador', 16, 'agulha'), `${a.codigo} Orquestrador`),
-        h('p', null, icone(v, 12, `sit-${v}`), PALAVRA[v], tempoDe(a.desde)),
+        h(
+          'p',
+          null,
+          icone(v, 12, `sit-${v}`),
+          PALAVRA[v],
+          a.limite ? h('span', { class: 'tempo' }, textoVolta(a.limite.volta)) : tempoDe(a.desde),
+        ),
         modelo(a) && h('p', { class: 'p-suave' }, modelo(a)),
         botao('Ver no terminal', () => acoes.terminal(a.id), '', { 'data-k': 'orq' }),
       );
