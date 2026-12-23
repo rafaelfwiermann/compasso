@@ -364,8 +364,8 @@ Os processos e as conexões:
 
 ### 5.1 Fila de ajudantes (`nucleo\fila.go` e `nucleo\fila_ajudantes.go`)
 
-Com `fila_ligada` nas Configurações (o padrão é desligada), o ajudante que não cabe no computador espera e abre sozinho.
-Desligada, todo ajudante abre na hora. A fila é uma só para todas as missões e projetos do servidor.
+Com `fila_ligada` nas Configurações (o padrão é ligada; quem gravou uma escolha fica com ela), o ajudante que não cabe no
+computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila é uma só para todas as missões e projetos do servidor.
 
 - **Regra** (`fila.go`, funções puras): abre se sobrar o mínimo de memória (`fila_memoria_pct`, % do total; padrão 10, de 5
   a 50) depois de reservar 0,8 GB para ele e para cada agente aberto há menos de 3 min, e se a média de 1 min do processador,

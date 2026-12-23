@@ -84,7 +84,7 @@ const ConfigAjudantes = (() => {
       false,
       v => gravar({ fila_ligada: v }),
       'O primeiro ajudante sempre abre, mesmo com o computador apertado, e quem espera abre sozinho quando houver ' +
-        'espaço. O que você mudar aqui vale em até 5 segundos. Padrão: desligada.',
+        'espaço. O que você mudar aqui vale em até 5 segundos. Padrão: ligada.',
       { disabled: true },
     );
     linha.dataset.ajuste = CHAVE;

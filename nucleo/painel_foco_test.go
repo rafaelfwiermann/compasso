@@ -169,6 +169,7 @@ func TestArrumador(t *testing.T) {
 		n.Abridor = a
 	})
 	f.b = b
+	b.semFila()
 	r, orq := b.orq(pedidoOrq{})
 	f.mu.Lock()
 	f.ws = r.WS
