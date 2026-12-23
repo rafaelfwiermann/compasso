@@ -133,8 +133,8 @@ func (p *procHandle) Fechar() {
 
 // Matar derruba o processo e os descendentes (código de saída 1); o fim chega pelo callback. Depois do fim ou do
 // Fechar não faz nada.
-// shortcut: acha os filhos pelo pid do pai; neto cujo pai intermediário já tinha saído escapa. Se aparecer, usar um
-// job object por agente (cuidado: barra o CREATE_BREAKAWAY_FROM_JOB do "nucleo subir").
+// shortcut: acha os filhos pelo pid do pai; neto cujo pai intermediário já tinha saído escapa. Nos agentes, quem o pega é o
+// job (agente_job.go).
 func (p *procHandle) Matar() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

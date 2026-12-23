@@ -59,7 +59,7 @@ type Nucleo struct {
 	vida     *Vida
 	ctx      context.Context // acaba no Soltar
 	cancelar context.CancelFunc
-	fila     sync.WaitGroup // trabalho de fundo; o Parar espera
+	fila     trabalhoFundo // trabalho de fundo; o Parar espera
 
 	travaConfig   sync.Mutex // ler e gravar o config.json: um de cada vez
 	configAvisado string     // o último problema do config.json que foi para o log
@@ -267,7 +267,11 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 			continue
 		}
 		n.vida.Entrar(v.chave)
-		n.guardar(e.chave(a.ID), &processo{h: h})
+		p := &processo{h: h}
+		n.guardar(e.chave(a.ID), p)
+		if err := p.porNoJob(); err != nil {
+			n.eventoAgente(e, a, "job", err)
+		}
 		n.recuperar(e, a, v)
 	}
 	if err := n.reconciliarFila(e); err != nil {

@@ -8,10 +8,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
-	"unsafe"
 )
 
-// processo: o handle da âncora e, no ajudante, um job só dele.
+// processo: o handle da âncora e o job do agente (agente_job.go).
 type processo struct {
 	h   *procHandle
 	mu  sync.Mutex
@@ -28,9 +27,7 @@ func (p *processo) soltar() {
 	}
 }
 
-var pTerminarJob = kernel32.NewProc("TerminateJobObject")
-
-// terminarJob mata o que está no job do ajudante; sem job não faz nada.
+// terminarJob mata o que está no job do agente; sem job não faz nada.
 func (p *processo) terminarJob() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -39,30 +36,11 @@ func (p *processo) terminarJob() {
 	}
 }
 
-// jobAgente põe a âncora do ajudante num job próprio, para o c-close pegar também o neto cujo pai já saiu (o Matar anda
-// pelo pid do pai e não o acha). Não usa o Job do job.go porque os limites são outros:
-//   - sem KILL_ON_JOB_CLOSE: o servidor que cai ou recarrega não pode levar os agentes junto;
-//   - com BREAKAWAY_OK: o "nucleo subir" chamado de dentro de um ajudante tira o servidor do job, e o c-close não o mata.
-//
-// shortcut: o job não tem nome, então o servidor seguinte não o reabre, e depois de um reinício vale só o Matar. Se fizer
-// falta, dar nome ao job e duplicar o handle para dentro da âncora.
-func jobAgente(pid int) (syscall.Handle, error) {
-	r, _, err := pCriarJob.Call(0, 0)
-	if r == 0 {
-		return 0, fmt.Errorf("CreateJobObject: %w", err)
-	}
-	j := syscall.Handle(r)
-	info := limitesJob{Flags: 0x800} // JOB_OBJECT_LIMIT_BREAKAWAY_OK
-	const classe = 9                 // JobObjectExtendedLimitInformation
-	if ok, _, err := pLimitarJob.Call(r, classe, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info)); ok == 0 {
-		syscall.CloseHandle(j)
-		return 0, fmt.Errorf("SetInformationJobObject: %w", err)
-	}
-	if err := (&Job{j}).Por(pid); err != nil {
-		syscall.CloseHandle(j)
-		return 0, err
-	}
-	return j, nil
+func (p *processo) porNoJob() (err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.job, err = jobAgente(p.h.pid, p.h.inicio)
+	return err
 }
 
 // guardar: false = o agente já tem processo (olá repetido).
@@ -304,13 +282,7 @@ func (n *Nucleo) ola(e *espaco, id int64, pid int) (RegAgente, error) {
 		return a, nil
 	}
 	n.vida.Sair(v.abrindo())
-	var erroJob error
-	if a.Papel == "ajudante" { // antes de responder: o run.ps1 só abre a CLI depois, e ela já nasce no job
-		p.mu.Lock()
-		p.job, erroJob = jobAgente(pid)
-		p.mu.Unlock()
-	}
-	n.eventoAgente(e, a, "vivo", erroJob)
+	n.eventoAgente(e, a, "vivo", p.porNoJob()) // antes de responder: o run.ps1 só abre a CLI depois, e ela já nasce no job
 	n.publicar(Evento{Tipo: "vivo", WS: e.ID, Agente: id})
 	n.avisar(e, a.MissaoID) // olá atrasado gera "abriu_atrasado"
 	if x, err := e.reg.Agente(id); err == nil && x.FecharEm != "" {
