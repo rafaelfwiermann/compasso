@@ -52,6 +52,7 @@ var donoDaRota = map[string]string{
 	"POST /api/renomear":             "app",
 	"POST /api/missao/arquivar":      "app",
 	"GET /api/tabela":                "app",
+	"GET /api/cobranca":              "app",
 	"POST /api/tabela":               "app",
 	"GET /api/tabela/historico":      "app",
 	"POST /api/tabela/desfazer":      "app",
