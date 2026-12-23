@@ -144,6 +144,15 @@ func regFoto(caminho, para string) error {
 	return regEmOutro(caminho, "VACUUM INTO '"+strings.ReplaceAll(para, "'", "''")+"'")
 }
 
+// regEsquecerPreferencias: o ai-memory guarda o nome das preferências esquecidas, que traz as palavras delas.
+func regEsquecerPreferencias(caminho string, paginas []string) error {
+	var cs []string
+	for _, p := range paginas {
+		cs = append(cs, "DELETE FROM profile_entry_ledger WHERE path = '"+strings.ReplaceAll(p, "'", "''")+"'")
+	}
+	return regEmOutro(caminho, cs...)
+}
+
 func regEmOutro(caminho string, comandos ...string) error {
 	db, err := sql.Open("sqlite", caminho+"?_pragma=busy_timeout(5000)")
 	if err != nil {

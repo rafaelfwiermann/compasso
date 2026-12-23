@@ -71,6 +71,43 @@ function usoNaBarra(u: UsoTela | null, agora: number): ResumoUso[] | null {
   return ias.length ? ias : null;
 }
 
+/** O que o menu de abrir mostra ao lado de uma IA: a janela mais perto do teto; null: sem leitura. Pura. */
+function usoDaIa(u: UsoTela | null, ia: string | undefined, agora: number) {
+  const r = usoNaBarra(u, agora)?.find(r => r.ia === ia && r.vale);
+  if (!r) return null;
+  const { usado, volta } = r.apertada!;
+  return { resumo: r, usado, falta: tempoAteRenovar(volta, agora) };
+}
+
+const enchimentoUso = (usado: number) => {
+  const el = Pecas.h('i', { class: usado > 0 && 'tem' });
+  el.style.width = `${usado}%`;
+  return el;
+};
+
+let usoLido: UsoTela | null = null; // o último que chegou: o menu se monta a qualquer hora
+
+function pintarNoMenu(el: HTMLElement, agora: number) {
+  const { h } = Pecas;
+  const d = usoDaIa(usoLido, el.dataset.uso, agora);
+  el.className = `uso-menu ${d?.resumo.nivel ?? ''}`;
+  el.title = d ? fraseUso(d.resumo, agora) : '';
+  if (!d) return el.replaceChildren();
+  el.replaceChildren(
+    h('span', { class: 'uso-barras' }, h('span', null, enchimentoUso(d.usado))),
+    h('b', null, porcento(d.usado), h('span', { class: 'oculto' }, ` usado, ${d.resumo.palavra}`)),
+    h('span', { class: 'uso-falta' }, d.falta && [h('span', { class: 'oculto' }, ', renova em '), d.falta]),
+  );
+}
+
+/** A nota de uma IA no menu de abrir; leitura nova troca só o miolo dela, sem mexer no menu nem no foco. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem chama é o abrir.js
+function usoNoMenu(ia: string): HTMLElement {
+  const el = Pecas.h('span', { 'data-uso': ia });
+  pintarNoMenu(el, Date.now());
+  return el;
+}
+
 /** A IA numa frase, para o título e o leitor de tela. */
 function fraseUso(r: ResumoUso, agora: number): string {
   const nome = MARCAS[r.ia].nome;
@@ -119,12 +156,6 @@ const Uso = {
       if ((e as ToggleEvent).newState === 'closed' && solto && !botao.hidden) botao.focus({ preventScroll: true });
     });
 
-    const enchimento = (usado: number) => {
-      const el = h('i', { class: usado > 0 && 'tem' });
-      el.style.width = `${usado}%`;
-      return el;
-    };
-
     function naBarra(r: ResumoUso, agora: number) {
       return h(
         'span',
@@ -134,7 +165,7 @@ const Uso = {
           h(
             'span',
             { class: 'uso-barras' },
-            r.conta.map(j => h('span', null, enchimento(j.usado))),
+            r.conta.map(j => h('span', null, enchimentoUso(j.usado))),
           ),
         h('span', { class: 'uso-tempo' }, r.apertada ? tempoAteRenovar(r.apertada.volta, agora) : '–'),
       );
@@ -149,7 +180,7 @@ const Uso = {
       return h(
         'li',
         { class: nivel, title: `Teto: ${teto}%` },
-        enchimento(j.usado),
+        enchimentoUso(j.usado),
         teto < 100 && marca,
         h('span', { class: 'nome' }, j.nome[0].toUpperCase() + j.nome.slice(1), j.grupo && ` · ${j.grupo}`),
         volta &&
@@ -182,6 +213,7 @@ const Uso = {
 
     function pintar(agora = Date.now()) {
       const ias = usoNaBarra(uso, agora);
+      for (const el of document.querySelectorAll<HTMLElement>('[data-uso]')) pintarNoMenu(el, agora);
       botao.hidden = !ias;
       if (!uso || !ias) {
         if (quadro.matches(':popover-open')) quadro.hidePopover();
@@ -208,7 +240,7 @@ const Uso = {
       mostrar(novo: UsoTela | null) {
         semNovidade = pedindo && novo && !novo.lendo ? Date.now() + 6000 : 0;
         pedindo = false;
-        uso = novo;
+        uso = usoLido = novo;
         pintar();
       },
       passarTempo: () => pintar(),

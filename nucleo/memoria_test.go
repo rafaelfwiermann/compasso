@@ -69,7 +69,7 @@ func init() {
 			os.Exit(1)
 		}
 	case "install-skills":
-		for _, s := range []string{"ai-memory-retrieval", "ai-memory-durable-pages", "ai-memory-handoff"} {
+		for _, s := range append([]string{"ai-memory-routing-install"}, skillsMemoria["orquestrador"]...) {
 			_ = os.MkdirAll(filepath.Join(args[2], s), 0o755)
 			_ = os.WriteFile(filepath.Join(args[2], s, "SKILL.md"), []byte(s), 0o644)
 		}

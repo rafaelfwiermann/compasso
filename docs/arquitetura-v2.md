@@ -462,10 +462,20 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
   | | orquestrador | ajudante |
   |---|---|---|
   | na frente dos argumentos | `--mcp-config <pasta do agente>\memoria-mcp.json --plugin-dir <dados>\plugins\<versão>\<papel>` | o mesmo |
-  | ambiente | `AI_MEMORY_HOME=<dados>\projetos\<slug>` | o mesmo |
-  | hooks no `settings.json` | `SessionStart`; `UserPromptSubmit` e `Stop` com `async` | nenhum |
-  | permissões | consulta e escrita liberadas | consulta liberada, escrita negada |
-  | skills | consulta e páginas duráveis | consulta |
+  | ambiente | `AI_MEMORY_HOME=<dados>\projetos\<slug>` e `AI_MEMORY_LINEAGE=M<n>` | só o primeiro |
+  | hooks no `settings.json` | os do instalador do programa, menos os de ferramenta e o `SessionEnd`: `SessionStart` e `UserPromptSubmit`; com `async`, `PreCompact`, `Stop`, `StopFailure`, `Interrupt`, `SubagentStart` e `SubagentStop` | nenhum |
+  | ferramentas | todas, menos `memory_install_self_routing` | as 12 do perfil `core`, com as que gravam ou gastam negadas |
+  | skills | todas, menos `ai-memory-routing-install` | consulta |
+
+- **Fora de propósito:** a `install_self_routing` e a skill dela, que escrevem no `CLAUDE.md` do projeto e no `~\.claude`; o modelo da
+  busca por sentido (87 MB baixados na primeira abertura); e a importação de conversas antigas (`backfill_on_start`).
+- **Nada do que as ferramentas mostram é guardado.** Além dos hooks de ferramenta, dois caminhos levavam isso para lá: o aviso de
+  tarefa em segundo plano, que chega como pedido e traz a resposta do subagente (sai no `extra_patterns`); e a importação da
+  transcrição, que um `.ai-memory.toml` do projeto pode pedir (`[workstream] attach_direct_launches`) e que o programa não faz
+  quando há `AI_MEMORY_LINEAGE`. Ao trocar a versão do programa, prove de novo os dois.
+- **Recado entre conversas (handoff):** quem o aceita o gasta. O automático e a retomada só vão para a mesma linhagem, que é a missão. O escrito
+  com `memory_handoff_begin` ignora a linhagem e vale para o projeto inteiro; por isso a abertura só avisa que há um
+  (`claim_on_session_start = false`), sem o texto, e o `orquestrador.md` diz quando aceitar. O ajudante não tem como aceitá-lo.
 
 - **Prazo:** a abertura espera a memória por até 8 s (`EsperaMemoria`), o que só acontece enquanto ela ainda abre. Vencido, ou
   em qualquer erro, o agente abre sem ela e o log leva `agente_sem_memoria`. Medido: aberta, soma uns 0,1 s no servidor e 0,1 s
@@ -490,7 +500,7 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
   gravam a decisão em `<dados>-troca.json` e trocam as pastas por renomeação. Derrubado antes da decisão, nada mudou; depois
   dela, a próxima abertura do compasso termina, mesmo com a memória desligada. Restaurar guarda antes uma cópia da de agora.
 - **Apagar um projeto** leva para a pasta nova só o que está numa lista (acesso, banco, páginas, marcas e fila de espera dos
-  outros projetos), roda nela o `purge-project` do programa e regrava o banco. O `purge-project --compact` sozinho não basta:
+  outros projetos), esquece as preferências que o programa aprendeu nele, roda o `purge-project` e regrava o banco. O `purge-project --compact` sozinho não basta:
   medido na 3.8.0, o texto continua no histórico Git e, em banco maior, no fim do próprio `memory.sqlite`.
 - **As cópias saem inteiras** ao apagar um projeto ou tudo, porque guardam o mesmo texto; os outros projetos ganham uma cópia
   nova em seguida. O que um programa aberto não deixar apagar aparece em `pendente` e sai na próxima abertura.

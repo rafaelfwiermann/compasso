@@ -80,7 +80,7 @@ func ultimoProjeto() string {
 func textoOrq(exe string, fila bool, memoria, projeto string) string {
 	com := memoria == "nossa" || memoria == "do_dono"
 	marcas := map[string]bool{"{{COM_FILA}}": fila, "{{SEM_FILA}}": !fila,
-		"{{COM_MEMORIA}}": com, "{{SEM_MEMORIA}}": !com, "{{MEMORIA_NOSSA}}": memoria == "nossa"}
+		"{{COM_MEMORIA}}": com, "{{SEM_MEMORIA}}": !com, "{{MEMORIA_NOSSA}}": memoria == "nossa", "{{MEMORIA_DO_DONO}}": memoria == "do_dono"}
 	var md strings.Builder
 linhas:
 	for linha := range strings.Lines(orqMD) {

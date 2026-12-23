@@ -219,8 +219,9 @@ Peça ou tela nova só está pronta com os oito:
 
 ## Telas
 
-- **Barra:** uma só, para o que vale no app inteiro. Ação de uma tela fica na tela. A exceção é a missão à vista: "Conversa | Terminais" e o menu dela ficam na barra, porque uma segunda barra tiraria linha dos terminais.
-- **Limites das contas, na barra:** discretos (`--texto-fraco`) até perto do teto. Encolhem antes de empurrar o vizinho, nesta ordem: o tempo, as barras; ficam os ícones, com um fio embaixo de quem está perto ou no teto. O lugar de "Conversa | Terminais" fica guardado quando ele some, para o botão não andar.
+- **Barra:** uma só, para o que vale no app inteiro. O lado direito começa numa divisa (`--fio-em-pe`) e no **+**, que abre o mesmo menu da seta de "Nova missão" e não some nem anda. Ação de uma tela fica na tela. A exceção é a missão à vista: "Conversa | Terminais" e o menu dela ficam na barra, porque uma segunda barra tiraria linha dos terminais.
+- **Limites das contas, na barra:** discretos (`--texto-fraco`) até perto do teto. Encolhem antes de empurrar o vizinho, nesta ordem: o tempo, as barras; ficam os ícones, com um fio embaixo de quem está perto ou no teto. O lugar de "Conversa | Terminais" fica guardado quando ele some, para o + e o botão não andarem.
+- **Uso no menu de abrir:** ao lado de cada IA, no nível de cima, a janela mais perto do teto (barrinha, % e tempo), com as cores da barra; sem leitura, nada. Entra pela `nota` do item (`usoNoMenu`, `uso.ts`).
 - **Conversa:** texto em até 820 px de largura. O dono num balão à direita; o orquestrador sem balão, para tabela e código terem a largura toda. O painel ao lado tem de 300 a 720 px, e a conversa continua legível com 300.
 - **Lateral:** quem precisa do dono, depois missões e agentes. Uma linha por item, duas para agente aberto; quem está na
   fila ganha uma terceira, com o motivo, e leva o lugar onde os outros levam o tempo. Sem amarelo: ninguém precisa do dono.

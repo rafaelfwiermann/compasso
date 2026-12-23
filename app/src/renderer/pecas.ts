@@ -14,8 +14,8 @@ type ItemMenu =
   | {
       texto: string;
       icone?: NomeIcone;
-      /** texto curto à direita */
-      nota?: string;
+      /** texto curto à direita; função quando é um nó, montado a cada desenho do nível */
+      nota?: string | (() => Node);
       /** explicação ao passar o mouse */
       dica?: string;
       marcado?: boolean;
@@ -458,7 +458,8 @@ const Pecas = (() => {
               },
               coluna && h('span', { class: 'p-menu-icone' }, item.icone && icone(item.icone, 16)),
               h('span', { class: 'p-menu-texto' }, item.texto),
-              item.nota && h('span', { class: 'p-menu-nota' }, item.nota),
+              item.nota &&
+                h('span', { class: 'p-menu-nota' }, typeof item.nota === 'function' ? item.nota() : item.nota),
               item.marcado && icone('entregou', 14),
               item.filhos && icone('seta', 14, 'p-menu-seta'),
             ),
