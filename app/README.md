@@ -62,7 +62,7 @@ Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px d
 "Mapa" e a versão; os limites encolhem antes (some o tempo, depois ficam só os ícones).
 
 **Limites das contas:** um botão com o ícone de cada IA instalada, duas barrinhas (5 horas em cima, semana embaixo) e quanto
-falta para renovar a janela mais perto do teto. A 10 pontos do teto a IA fica em destaque; no teto, em vermelho. Número velho
+falta para renovar a janela mais perto do teto. A 10 pontos do teto a IA fica em amarelo; no teto, em vermelho. Número velho
 ou sem leitura fica apagado, com o motivo ao passar o mouse. O clique abre o quadro: cada janela com o % usado e a marca do
 teto, o botão de atualizar e "Ajustar tetos". Limite de um modelo só aparece no quadro e não conta na barra nem no aviso, a não
 ser na IA que não tem outro (o Antigravity). Sem IA instalada, com a opção desligada ou com servidor antigo, o botão não existe.

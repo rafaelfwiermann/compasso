@@ -100,11 +100,19 @@ test('livre, perto (10 pontos) e no teto, pelo teto de cada janela', () => {
 test('número velho, sem leitura e janela que já renovou: apagado, com o motivo e sem alerta', () => {
   const velha = barra({ ...claude(cinco(99)), velha: true, semLeitura: 'Claude Code não está conectado' });
   assert.deepEqual([velha.vale, velha.nivel, velha.palavra], [false, 'livre', 'sem leitura']);
-  assert.match(t.fraseUso(velha, AGORA), /sem leitura, Claude Code não está conectado$/);
-  const nunca = barra({ ia: 'codex', semLeitura: 'ainda não li' });
+  assert.equal(t.fraseUso(velha, AGORA), 'Claude Code não está conectado');
+  const semLogin = barra({
+    ...claude(cinco(99)),
+    velha: true,
+    semLeitura: 'Claude Code sem login. Entre na sua conta',
+  });
+  assert.equal(t.fraseUso(semLogin, AGORA), 'Claude Code sem login. Entre na sua conta');
+  const nunca = barra({ ia: 'codex', semLeitura: 'Ainda não li' });
+  assert.equal(t.fraseUso(nunca, AGORA), 'Codex: Ainda não li');
   assert.deepEqual([nunca.vale, nunca.conta, nunca.apertada], [false, [], null]); // nenhum 0% inventado
   const renovou = barra(claude(cinco(99, daqui(HORA)), semana(50)), {}, AGORA + HORA);
   assert.deepEqual([renovou.vale, renovou.nivel, renovou.janelas.length], [false, 'livre', 1]);
+  assert.equal(renovou.motivo, 'O limite renovou. Lendo de novo em breve');
 });
 
 test('sem IA instalada, desligado ou servidor antigo: nada na barra', () => {

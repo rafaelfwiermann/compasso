@@ -260,7 +260,7 @@ func (p *cenaPresa) http(metodo, rota string) (r respostaUso) {
 func TestUsoPeloServidor(t *testing.T) {
 	p := novaCenaPresa(t)
 	evento := p.b.app()
-	if r := p.http("GET", "/api/uso"); !r.Ligado || r.Lendo || r.IAs[0].SemLeitura != "ainda não li" {
+	if r := p.http("GET", "/api/uso"); !r.Ligado || r.Lendo || r.IAs[0].SemLeitura != "Ainda não li" {
 		t.Fatalf("%+v", r)
 	}
 	if r := p.http("POST", "/api/uso/ler"); !r.Lendo {

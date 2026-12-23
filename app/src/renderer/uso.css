@@ -73,12 +73,12 @@
 }
 
 .uso-ia.perto {
-  color: var(--texto);
+  color: var(--perto);
   font-weight: var(--peso-forte);
 }
 
 .uso-ia.perto i {
-  background: var(--texto);
+  background: var(--perto);
 }
 
 .uso-ia.teto {
@@ -179,7 +179,7 @@
 }
 
 .perto > h3 > .uso-situacao {
-  color: var(--texto);
+  color: var(--perto);
   font-weight: var(--peso-forte);
 }
 
@@ -224,6 +224,10 @@
   background: var(--medidor);
 }
 
+.uso-lista li.perto > i {
+  background: var(--medidor-perto);
+}
+
 .uso-lista li.teto > i {
   background: var(--medidor-teto);
 }
@@ -249,6 +253,10 @@
   margin-left: auto;
   font-size: var(--letra-12);
   white-space: nowrap;
+}
+
+.uso-lista li.perto > .uso-palavra {
+  color: var(--perto);
 }
 
 .uso-lista b {

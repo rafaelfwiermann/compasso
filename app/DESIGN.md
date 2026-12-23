@@ -23,7 +23,7 @@ Só por variável, e a mesma variável serve às três paletas: **Preto** (padr�
 
 | Variável                                       | Significa                                       | Não use para                     |
 | ---------------------------------------------- | ----------------------------------------------- | -------------------------------- |
-| `--aviso` e `--aviso-*`                        | o dono precisa agir; nada mais é amarelo        | atenção genérica, "em breve"     |
+| `--aviso` e `--aviso-*`                        | o dono precisa agir; o resto, só `--perto`      | atenção genérica, "em breve"     |
 | `--aviso-cheio`, `--aviso-letra`               | o amarelo que preenche e o que se lê nele       | ícone e letra, que são `--aviso` |
 | `--erro`, `--erro-fundo`                       | falhou, não tem volta, ou a conta está no teto  | recado neutro, fechar comum      |
 | `--ok`                                         | terminou bem: entregou, instalada               | "trabalhando", que é `--texto`   |
@@ -38,7 +38,8 @@ Só por variável, e a mesma variável serve às três paletas: **Preto** (padr�
 | `--borda-botao`, `--borda-forte`               | botão; campo                                    | divisa                           |
 | `--borda-ativo`                                | escolhido, terminal ativo e mouse em cima       | divisa                           |
 
-- `--medidor` e `--medidor-teto` enchem a linha do quadro dos limites, atrás do que se lê. Perto do teto não é amarelo: é `--texto` e letra forte.
+- `--medidor`, `--medidor-perto` e `--medidor-teto` enchem a linha do quadro dos limites, atrás do que se lê.
+- **Exceção ao amarelo, pedida pelo dono:** a conta perto do teto usa `--perto` (barrinhas, tempo, fio e palavra). Só letra e barra: nunca fundo cheio nem contorno no botão, que são do "precisa de você". No Claro é um amarelo escuro, para a letra ter contraste.
 - Cor nova nasce nas três paletas, com um significado que nenhuma outra tem.
 - Código na conversa: na linha, fundo `--superficie-alta`, que ali não quer dizer "escolhido"; em bloco, caixa em `--superficie` com `--borda`.
 - No Claro, `--aviso` é um âmbar escuro, para ícone e letra terem contraste; o amarelo de sempre fica em `--aviso-cheio`. No escuro os dois são iguais: use cada um no seu lugar e confira no Claro.

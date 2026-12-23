@@ -58,7 +58,10 @@ function resumoUso(ia: UsoIa, tetos: TetosUso, agora: number) {
     ...{ ia: ia.ia, quando: ia.quando, usoPago: ia.usoPago, janelas, conta, apertada, nivel },
     vale, // false: sem leitura, ou número velho
     palavra: vale ? PALAVRA_USO[nivel] : 'sem leitura',
-    motivo: vale ? '' : ia.semLeitura || 'falta ler de novo',
+    motivo: vale
+      ? ''
+      : ia.semLeitura ||
+        (janelas.length < ia.janelas.length ? 'O limite renovou. Lendo de novo em breve' : 'falta ler de novo'),
   };
 }
 
@@ -71,7 +74,8 @@ function usoNaBarra(u: UsoTela | null, agora: number): ResumoUso[] | null {
 /** A IA numa frase, para o título e o leitor de tela. */
 function fraseUso(r: ResumoUso, agora: number): string {
   const nome = MARCAS[r.ia].nome;
-  if (!r.vale) return `${nome}: sem leitura, ${r.motivo}`;
+  // a frase que já diz o nome da IA vai sozinha, para não repetir
+  if (!r.vale) return r.motivo.includes(nome) ? r.motivo : `${nome}: ${r.motivo}`;
   const volta = tempoAteRenovar(r.apertada!.volta, agora);
   const usos = r.conta.map(j => `${porcento(j.usado)} ${daJanela(j.nome)}`).join(' e ');
   return `${nome}: ${r.palavra}, usou ${usos}${volta && `, renova em ${volta}`}`;
@@ -158,11 +162,14 @@ const Uso = {
     function noQuadro(r: ResumoUso, tetos: TetosUso, agora: number) {
       const ha = r.quando && tempo(r.quando, agora);
       const antes = r.janelas.length && ha && ha !== 'agora' ? ` Os números são de ${ha} atrás.` : '';
+      // "Sem leitura" já está ao lado do nome
+      const motivo = r.motivo && r.motivo !== 'Sem leitura' ? `${r.motivo[0].toUpperCase()}${r.motivo.slice(1)}.` : '';
+      const frase = r.motivo ? `${motivo}${antes}`.trim() : '';
       return h(
         'section',
         { class: r.vale ? r.nivel : 'apagada' },
         h('h3', null, icone(r.ia, 20), MARCAS[r.ia].nome, h('span', { class: 'uso-situacao' }, r.palavra)),
-        r.motivo && h('p', null, `${r.motivo[0].toUpperCase()}${r.motivo.slice(1)}.${antes}`),
+        frase && h('p', null, frase),
         r.janelas.length > 0 &&
           h(
             'ul',
