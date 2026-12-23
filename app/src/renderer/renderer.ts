@@ -206,6 +206,7 @@ function irAoTerminal(id: string) {
   escolher(paineis.aVista(), id);
 }
 
+const imagens = Imagens.criar(ponte, abas, avisar);
 const pedidos = criarPedidos(); // em lateral.js
 let querVer = ''; // nome da missão criada, para ir a ela quando aparecer
 
@@ -418,7 +419,7 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   const pedida = [pedidos.aba(ID), pedidos.aba(missao)].includes(true);
   fechar.remover(ID); // reaberto: o terminal antigo sai antes do novo entrar
   const el = paineis.adicionar(ID, titulo, missao);
-  const abrir = Terminais.criar(ID, el, { ponte, abas, paineis, avisar, sincronizar });
+  const abrir = Terminais.criar(ID, el, { ponte, abas, paineis, avisar, sincronizar, imagens });
   aplicarEstado();
   // o que o dono pediu para reabrir ganha o foco, se ele ainda está naquela missão; fora da vista nada muda
   if (voltar.delete(ID)) {

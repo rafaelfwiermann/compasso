@@ -20,6 +20,8 @@ interface TelaTerminal {
   paineis: Pick<ReturnType<typeof Paineis.criar>, 'proximo' | 'saiu'>;
   avisar(mensagem: string, ms?: number): void;
   sincronizar(): void;
+  /** Sem ele (tela "Vamos começar"), a imagem colada é sempre do programa. */
+  imagens?: ReturnType<typeof Imagens.criar>;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
@@ -28,7 +30,7 @@ const Terminais = {
    * Cria o terminal de ID dentro de el e o põe em abas. Devolve a primeira abertura, que o renderer chama depois de
    * arrumar a tela; medir: quem chama decide em que tamanho o ajustar() vale.
    */
-  criar(ID: string, el: HTMLElement, { ponte, abas, paineis, avisar, sincronizar }: TelaTerminal) {
+  criar(ID: string, el: HTMLElement, { ponte, abas, paineis, avisar, sincronizar, imagens }: TelaTerminal) {
     const term = new Terminal({
       ...TERMINAL_BASE,
       fontSize: aparencia.letra,
@@ -49,7 +51,8 @@ const Terminais = {
     abas.set(ID, aba);
 
     // Ctrl+V: o xterm.js mandaria ^V cru ao PTY; devolvendo false o navegador faz o colar nativo (evento paste, com
-    // bracketed paste). Clipboard so com imagem: manda Alt+V, a tecla do Claude Code no Windows para ler a imagem.
+    // bracketed paste). Clipboard so com imagem: imagens.ts guarda e cola o caminho; na opção antiga,
+    // manda Alt+V, a tecla do Claude Code no Windows para ler a imagem.
     // Ctrl+Tab (com Shift volta) troca de painel, como no Windows Terminal.
     term.attachCustomKeyEventHandler(e => {
       if (e.ctrlKey && e.key === 'Tab') {
@@ -66,11 +69,12 @@ const Terminais = {
         if (dt && !dt.getData('text/plain') && [...dt.items].some(i => i.type.startsWith('image/'))) {
           e.preventDefault();
           e.stopPropagation();
-          ponte.escrever(ID, '\x1bv');
+          if (!imagens?.colar(ID, [...dt.files])) ponte.escrever(ID, '\x1bv');
         }
       },
       true,
     );
+    imagens?.aceitar(ID, el);
     term.onData(d => ponte.escrever(ID, d));
     term.onBinary(d => ponte.escrever(ID, d));
     ponte.aoDados(ID, d => {

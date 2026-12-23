@@ -16,6 +16,7 @@ import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
 import { Falhas } from './falhas';
 import { aplicarIcone } from './icone';
+import { imagens } from './imagens';
 import { memoria } from './memoria';
 import { Primeira } from './primeira';
 import { envLimpo, Ptys } from './ptys';
@@ -309,6 +310,12 @@ async function iniciar(): Promise<void> {
     receber('agente-abrir-agora', id => void servidor!.abrirAgora(id));
     receber('config-ler', () => void servidor!.lerConfig());
     receber('config-mudar', mudancas => void servidor!.mudarConfig(mudancas));
+    const guardarImagens = imagens({
+      servidor,
+      avulso: id => meus.de(id),
+      responder: (...a) => enviar('imagens-guardadas', ...a),
+    });
+    receber('imagens-guardar', (id, lista) => void guardarImagens(id, lista));
     const daMemoria = memoria(servidor, {
       estado: e => enviar('memoria', e),
       abrir: pasta => shell.openPath(pasta),

@@ -49,10 +49,10 @@ const Configuracoes = {
       id: 'terminal',
       grupo: 'Aplicativo',
       nome: 'Terminal',
-      curta: 'tamanho da letra',
+      curta: 'letra e imagens coladas',
       icone: 'terminal',
-      frase: 'Como os terminais aparecem. Muda na hora.',
-      ajustes: [['Tamanho da letra', 'fonte zoom']],
+      frase: 'A letra dos terminais e o que acontece ao colar uma imagem.',
+      ajustes: [['Tamanho da letra', 'fonte zoom'], ConfigImagem.ajuste],
     },
     {
       id: 'aparencia',
@@ -137,6 +137,7 @@ const Configuracoes = {
     const ajudantes = ConfigAjudantes.criar(gravar, INDISPONIVEL);
     const limite = ConfigLimite.criar(gravar, INDISPONIVEL);
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
+    const imagem = ConfigImagem.criar(gravar);
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
       const p = PrazoPergunta.prazo(real);
@@ -160,6 +161,7 @@ const Configuracoes = {
       ajudantes.pintar(real, aviso);
       limite.pintar(real, aviso);
       memoria.pintar(real, aviso);
+      imagem.pintar(real, aviso);
     }
     let semResposta: ReturnType<typeof setTimeout>;
     function gravar(m: Partial<ConfigServidor>) {
@@ -348,12 +350,14 @@ const Configuracoes = {
       limite: () => limite.pagina,
       memoria: () => memoria.pagina,
       terminal: () => [
+        imagem.recado,
         cartao(
           'Letra',
           {},
           ajuste('Tamanho da letra', linha('Tamanho da letra', 'Vale para todos os terminais.', letra)),
           amostra,
         ),
+        imagem.opcao,
       ],
       aparencia: () => [
         cartao(

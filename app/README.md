@@ -131,7 +131,21 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
 | `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
-| `Ctrl+V`                   | cola texto; com imagem na área de transferência, manda `Alt+V`                   |
+| `Ctrl+V`                   | cola texto; imagem é guardada, e o caminho dela entra na linha                   |
+| arrastar imagem            | o mesmo, com um ou vários arquivos                                               |
+
+### Imagem colada ou arrastada
+
+`Ctrl+V` com um print, ou arrastar arquivos para um terminal, guarda a imagem e cola o caminho na linha, sem Enter. Com texto
+junto, cola o texto. Vai para `<projeto>\.compasso\missoes\M<n>\prints` (dev: `.compasso\dev\missoes\…`); do terminal avulso
+sem missão, para `<projeto>\.compasso\prints` (dev: `.compasso\dev\prints`). O nome é a data mais o de origem
+(`2026-12-23-143015-captura-de-tela.png`).
+
+- **Aceita** PNG, JPG, GIF e WebP, pelo conteúdo e não pelo nome; até 10 por vez, de até 20 MB. O arquivo arrastado é copiado.
+- **Na linha**: o Claude Code e o Codex trocam o caminho por `[Image #1]`. O Claude manda ao modelo a imagem e o caminho. No
+  PowerShell o caminho entra entre aspas simples.
+- **Com pergunta aberta** no Claude, a imagem vai para a resposta escrita, sem escolher opção.
+- Nada é apagado sozinho, e o `.compasso` fica fora do git. A caixa da Conversa ainda não aceita imagem.
 
 ## Configurações
 
@@ -142,6 +156,8 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
 
 - **Paleta de cores**: Preto (padrão), Vivo ou Quente. Vale na hora, inclusive nos botões da janela, que ficam no tom da barra de cima.
 - **Tamanho da letra dos terminais**: de 12 a 18 (padrão 13).
+- **Ao colar imagem** (página Terminal): guardar na missão e escrever o caminho (padrão), ou deixar o programa ler a área de
+  transferência (`Alt+V`, como era). Vale na hora; arrastar guarda sempre. Com servidor antigo, a opção não aparece e vale o `Alt+V`.
 - **Trabalhar sem pedir permissão** (bypass permissions, só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
   o Claude Code já usa bypass como modo padrão, desligar não muda nada. Precisa do app aberto pelo `nucleo app`.
 
@@ -183,6 +199,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/index.ts`        | janela, ciclo de vida, escolha da pasta, recepção do IPC (só da nossa janela, validado)      |
 | `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
 | `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login      |
+| `src/main/imagens.ts`      | imagem colada ou arrastada: confere, guarda nos prints da missão e cita o caminho            |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
@@ -198,12 +215,16 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/recarga.ts`      | hot-reload da interface: vigia o fonte e repõe abas e saída após a recarga                   |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
+| `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
+| `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
 | `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
-| `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, imagem vira Alt+V; tamanho e saída                    |
+| `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, tamanho e saída                                       |
+| `src/renderer/imagens.ts`  | imagem colada ou arrastada: manda guardar e cola o caminho; na opção antiga, vira Alt+V      |
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                      |
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                        |
+| `…/config-imagem.ts`       | o cartão "Ao colar imagem", da página Terminal                                               |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
