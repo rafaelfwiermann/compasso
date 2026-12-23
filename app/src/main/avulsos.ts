@@ -4,7 +4,8 @@ import { execFile } from 'child_process';
 import * as os from 'os';
 import * as path from 'path';
 import type { AvulsoTela, EstadoTela, IaTela, PedidoAvulso, TipoAvulso } from '../comum/ipc';
-import { acharClaude, faltaClaude, linhaDeComando } from './claude';
+import { acharClaude, exigirClaude, FaltaPrograma, linhaDeComando } from './claude';
+import { Falhas, motivoDaSaida, motivoDoErro, saiuNaHora, type Motivo } from './falhas';
 import { ehArquivo, noPath } from './noPath';
 import { envLimpo, Ptys } from './ptys';
 
@@ -106,6 +107,13 @@ export function acharShell(env: Env): string {
   return pwsh ?? path.join(env.SystemRoot ?? 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
 }
 
+async function exigirPrograma(tipo: TipoAvulso, env: Env): Promise<string> {
+  if (tipo === 'claude') return exigirClaude(env);
+  const exe = tipo === 'terminal' ? acharShell(env) : await acharIa(tipo, env);
+  if (!exe) throw new FaltaPrograma(NOMES[tipo], `${NOMES[tipo]} não está no PATH nem na pasta do instalador dele.`);
+  return exe;
+}
+
 /** Os argumentos de cada CLI (conferidos no --help dela). aviso: o que foi pedido e ela não aceita. */
 export function argumentos(p: PedidoAvulso, bypass: boolean): { args: string[]; aviso: string } {
   const par = (nome: string, valor: string) => (valor ? [nome, valor] : []);
@@ -136,6 +144,7 @@ interface Opcoes {
   ptys: Pick<Ptys, 'abrir' | 'fechar'>;
   estado(e: EstadoTela): void;
   aba(id: string, titulo: string, missao: number): void;
+  falhas: Falhas;
   /** Escreve no painel. */
   dados(id: string, d: string): void;
   saiu(id: string, codigo: number): void;
@@ -145,11 +154,23 @@ interface Opcoes {
   /** O modo de permissão do orquestrador. */
   bypass(): Promise<boolean>;
   env?: Env;
+  /** De pé por este tempo, o que tinha falhado conta como aberto. */
+  firmeMs?: number;
+}
+
+/** A abertura de um avulso. chave: a do item dele na caixinha, a mesma a cada nova tentativa. */
+interface Abertura {
+  pedido: PedidoAvulso;
+  chave: string;
+  exe: string;
+  desde: number;
+  firme?: NodeJS.Timeout;
 }
 
 /** Os avulsos abertos, somados ao estado que vem do servidor. */
 export class Avulsos {
   private lista: AvulsoTela[] = [];
+  private aberturas = new Map<string, Abertura>();
   private n = 0;
   private fim = false;
   private base: EstadoTela;
@@ -172,15 +193,21 @@ export class Avulsos {
     return /^v\d+$/.test(id);
   }
 
-  async abrir(p: PedidoAvulso): Promise<void> {
+  /** velha: a chave do item da caixinha, ao tentar de novo. */
+  async abrir(p: PedidoAvulso, velha?: string): Promise<void> {
     const env = this.o.env ?? process.env;
-    const exe = p.tipo === 'terminal' ? acharShell(env) : await acharIa(p.tipo, env);
+    const falta = `avulso:${p.tipo}`;
+    let exe: string;
+    try {
+      exe = await exigirPrograma(p.tipo, env);
+    } catch (e) {
+      const chave = velha ?? falta;
+      if (!this.fim) this.falhou(chave, NOMES[p.tipo], p, motivoDoErro(e as Error, this.o.pasta));
+      return;
+    }
     const bypass = p.tipo === 'claude' && (await this.o.bypass());
     if (this.fim) return; // o app fechando: um processo aberto agora sobraria
-    if (!exe) {
-      const falta = `${NOMES[p.tipo]} não está instalado nesta máquina.`;
-      return this.o.erro(p.tipo === 'claude' ? faltaClaude(acharClaude(env)) : falta);
-    }
+    if (velha !== falta) this.o.falhas.resolver(falta); // foi instalado desde então
     const { args, aviso } = argumentos(p, bypass);
     if (aviso) this.o.erro(aviso);
     const id = `v${++this.n}`;
@@ -193,6 +220,8 @@ export class Avulsos {
       vivo: true,
     };
     this.lista.push(a);
+    const abertura: Abertura = { pedido: p, chave: velha ?? id, exe, desde: performance.now() };
+    this.aberturas.set(id, abertura);
     this.estado(this.base); // antes da aba: a tela já a encontra no estado
     this.o.aba(id, titulo, Number(p.missao.slice(1)));
     // sem esperar o 'pty-abrir' da tela: ele só ajusta o tamanho
@@ -201,25 +230,55 @@ export class Avulsos {
     } catch (e) {
       this.o.dados(id, `\r\n[falha ao abrir ${exe}: ${(e as Error).message}]\r\n`);
       this.o.saiu(id, -1);
-      this.saiu(id);
+      a.vivo = false;
+      this.estado(this.base);
+      return this.falhou(abertura.chave, titulo, p, motivoDoErro(e as Error, this.o.pasta), id);
     }
+    if (this.o.falhas.tem(abertura.chave))
+      abertura.firme = setTimeout(() => this.o.falhas.resolver(abertura.chave), this.o.firmeMs ?? 3000);
+  }
+
+  /** id: o painel que ficou morto na tela, e que sai quando o dono tenta de novo. */
+  private falhou(chave: string, nome: string, p: PedidoAvulso, motivo: Motivo, id = ''): void {
+    this.o.falhas.registrar({
+      chave,
+      nome,
+      missao: p.missao,
+      ...motivo,
+      tentar: () => {
+        this.tirar(id);
+        return this.abrir(p, chave);
+      },
+    });
   }
 
   fechar(id: string): void {
+    const a = this.aberturas.get(id);
+    this.tirar(id);
+    if (a) this.o.falhas.resolver(a.chave);
+  }
+
+  private tirar(id: string): void {
     const i = this.lista.findIndex(a => a.id === id);
     if (i < 0) return;
     this.lista.splice(i, 1);
+    clearTimeout(this.aberturas.get(id)?.firme);
+    this.aberturas.delete(id);
     this.o.tirar(id);
     this.o.ptys.fechar(id);
     this.estado(this.base);
   }
 
   /** O processo do id saiu sozinho; ids que não são de avulso não fazem nada. */
-  saiu(id: string): void {
+  saiu(id: string, codigo: number): void {
     const a = this.lista.find(x => x.id === id);
     if (!a?.vivo) return;
     a.vivo = false;
     this.estado(this.base);
+    const { pedido, chave, exe, desde, firme } = this.aberturas.get(id)!;
+    clearTimeout(firme);
+    const ms = performance.now() - desde;
+    if (!this.fim && saiuNaHora(ms, codigo)) this.falhou(chave, a.titulo, pedido, motivoDaSaida(exe, ms, codigo), id);
   }
 
   /** O app vai fechar: quem estava abrindo desiste. */

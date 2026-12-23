@@ -43,6 +43,11 @@ const ponte: Ponte = {
   aoPrimeira: f => {
     ouvir('primeira', f);
   },
+  tentarFalha: chave => enviar('falha-tentar', chave),
+  fecharFalha: chave => enviar('falha-fechar', chave),
+  aoFalhas: f => {
+    ouvir('falhas', f);
+  },
   aoConversa: f => {
     ouvir('conversa', f);
   },

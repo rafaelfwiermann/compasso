@@ -1,0 +1,132 @@
+/* A caixinha do que não abriu (falhas.ts), no pé da lateral. Mais fraca que "precisa de você": só o fio e o ícone são da
+   cor de erro. */
+.falhas {
+  flex: none;
+  display: flex;
+  max-height: 65%;
+  margin: var(--esp-4);
+  user-select: text;
+}
+
+.falhas-caixa {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-6);
+  min-width: 0;
+  padding: var(--esp-8);
+  overflow: hidden auto;
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie-alta);
+  color: var(--texto);
+  font-size: var(--letra-12);
+  animation: subir var(--tempo-entrada);
+}
+
+.falhas-caixa:has(.falha) {
+  border-color: var(--erro-borda);
+}
+
+.falhas-caixa p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+:is(.falhas-titulo, .falhas-passo) {
+  display: flex;
+  gap: var(--esp-6);
+  color: var(--texto-suave);
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.falhas-titulo, .falhas-passo) .icone {
+  padding-top: var(--esp-2);
+}
+
+.falhas-titulo {
+  margin: 0;
+  color: var(--erro);
+  font: var(--peso-forte) var(--letra-12)/16px var(--fonte-tela);
+}
+
+.falhas-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.falha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--esp-4);
+  align-items: center;
+}
+
+.falha + .falha {
+  padding-top: var(--esp-8);
+  border-top: 1px solid;
+  border-image: var(--fio) 1;
+}
+
+.falha-nome {
+  overflow: hidden;
+  font-weight: var(--peso-forte);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.falha > :is(p, .p-botao) {
+  grid-column: 1 / -1;
+}
+
+.falha > p {
+  color: var(--texto-suave);
+}
+
+.falhas-detalhe {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.falhas-selo {
+  display: none;
+}
+
+/* recolhida: só o selo com a conta; a caixinha abre por cima quando o dono pede */
+.recolhida .falhas-selo {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-4);
+  height: 28px;
+  border: 1px solid var(--erro-borda);
+  border-radius: var(--p-raio);
+  background: var(--erro-fundo);
+  color: var(--erro);
+  font-weight: var(--peso-forte);
+}
+
+.recolhida .falhas-selo:hover {
+  border-color: var(--erro);
+}
+
+.recolhida .falhas:not([data-aberta]) .falhas-caixa {
+  display: none;
+}
+
+.recolhida .falhas .falhas-caixa {
+  position: fixed;
+  bottom: var(--esp-4);
+  left: calc(48px + var(--esp-4));
+  z-index: var(--camada-aviso);
+  width: 240px;
+  max-height: 65%;
+  box-shadow: var(--sombra), var(--brilho);
+}
