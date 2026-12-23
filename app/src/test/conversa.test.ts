@@ -6,6 +6,7 @@ import * as http from 'http';
 import { AddressInfo } from 'net';
 import type { EstadoTela, ItemConversa, PaginaConversa, ParteEnvio } from '../comum/ipc';
 import { colagens, Conversa, mesmoComeco, PaginaServidor } from '../main/conversa';
+import { Falhas } from '../main/falhas';
 import { Ptys } from '../main/ptys';
 import { Servidor } from '../main/servidor';
 
@@ -773,7 +774,7 @@ test('pelo HTTP: renomeia a missão, reconhece o servidor antigo e cancela o ped
     aviso: () => {},
     estado: () => {},
     erro: () => {},
-    confirmarDoZero: async () => false,
+    falhas: new Falhas(() => {}),
   });
   await servidor.mostrarProjeto();
   const recebidas: unknown[] = [];

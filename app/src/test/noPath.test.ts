@@ -6,7 +6,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { acharIa, acharShell } from '../main/avulsos';
-import { acharExe } from '../main/servidor';
+import { acharExe } from '../main/claude';
 
 const DO_NPM =
   'node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe';
