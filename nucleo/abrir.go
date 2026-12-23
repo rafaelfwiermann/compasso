@@ -116,10 +116,14 @@ func subir(exe string, porta int) (string, error) {
 		return "", err
 	}
 	defer lf.Close()
+	pai := paiForaDoAgente() // chamado de dentro de um agente, o servidor não pode acabar com ele
+	if pai != 0 {
+		defer syscall.CloseHandle(pai)
+	}
 	iniciar := func(flags uint32) error {
 		c := exec.Command(exe, "serve", "-porta", strconv.Itoa(porta))
 		c.Dir, c.Stdout, c.Stderr = dirUsuario(), lf, lf
-		c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: flags}
+		c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: flags, ParentProcess: pai}
 		if err := c.Start(); err != nil {
 			return err
 		}

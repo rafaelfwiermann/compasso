@@ -35,13 +35,23 @@ func NovoJob() (*Job, error) {
 	if h == 0 {
 		return nil, fmt.Errorf("CreateJobObject: %w", err)
 	}
-	info := limitesJob{Flags: 0x2000} // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	const classe = 9                  // JobObjectExtendedLimitInformation
-	if ok, _, err := pLimitarJob.Call(h, classe, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info)); ok == 0 {
-		_ = syscall.CloseHandle(syscall.Handle(h))
-		return nil, fmt.Errorf("SetInformationJobObject: %w", err)
+	j := &Job{syscall.Handle(h)}
+	if err := j.limitar(matarAoFechar); err != nil {
+		_ = syscall.CloseHandle(j.h)
+		return nil, err
 	}
-	return &Job{syscall.Handle(h)}, nil
+	return j, nil
+}
+
+const matarAoFechar = 0x2000 // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+
+func (j *Job) limitar(flags uint32) error {
+	info := limitesJob{Flags: flags}
+	const classe = 9 // JobObjectExtendedLimitInformation
+	if ok, _, err := pLimitarJob.Call(uintptr(j.h), classe, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info)); ok == 0 {
+		return fmt.Errorf("SetInformationJobObject: %w", err)
+	}
+	return nil
 }
 
 // Por: põe o processo no job (pode ser o próprio, os.Getpid()); o que ele abrir depois já nasce dentro, o que já

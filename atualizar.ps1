@@ -167,8 +167,11 @@ function Open-Compasso {
     Start-Process -FilePath $exe -ArgumentList $linha
 }
 
-function Get-Pagina([string]$Url) {
+# Dados: a pasta de dados do servidor, onde fica a chave que ele pede (o de uma versao antiga nao tem, nem pede)
+function Get-Pagina([string]$Url, [string]$Dados) {
     $p = [Net.WebRequest]::Create($Url)
+    $chave = Join-Path $Dados "servidor-$($p.RequestUri.Port).chave"
+    if (Test-Path -LiteralPath $chave) { $p.Headers.Add('X-Compasso-Chave', [IO.File]::ReadAllText($chave)) }
     $p.Proxy = $null
     $p.Timeout = 15000
     $r = $p.GetResponse()
@@ -183,7 +186,7 @@ function Test-Abriu {
         foreach ($espera in 0, 3) {
             Start-Sleep -Seconds $espera
             $ok = $ok -and @(Get-Abertos | Where-Object { $_.Path -eq $electron -and $_.MainWindowHandle -ne 0 }).Count
-            if ($ok) { try { [void](Get-Pagina "http://127.0.0.1:$Porta/api/arvore?projeto=$([uri]::EscapeDataString($Projeto))") } catch { $ok = $false } }
+            if ($ok) { try { [void](Get-Pagina "http://127.0.0.1:$Porta/api/arvore?projeto=$([uri]::EscapeDataString($Projeto))" $Usuario) } catch { $ok = $false } }
         }
         if ($ok) { return $true }
         if ($t.Elapsed.TotalSeconds -gt 20 -and -not (Get-Abertos | Where-Object { $_.Path -eq $electron })) { return $false }
@@ -332,7 +335,7 @@ function Test-Servidor([string]$Novo, [string]$Pasta) {
         $erro = 'nao respondeu em 30 s'
         for ($t = [Diagnostics.Stopwatch]::StartNew(); $t.Elapsed.TotalSeconds -lt 30 -and -not $s.Processo.HasExited; Start-Sleep -Milliseconds 300) {
             try {
-                $arvore = Get-Pagina "http://127.0.0.1:$livre/api/arvore?projeto=$([uri]::EscapeDataString($projetoTeste))" | ConvertFrom-Json
+                $arvore = Get-Pagina "http://127.0.0.1:$livre/api/arvore?projeto=$([uri]::EscapeDataString($projetoTeste))" "$casa\.compasso\dev" | ConvertFrom-Json
                 if (@($arvore.missoes).Count -ne $missoes) { throw "mostrou $(@($arvore.missoes).Count) missoes, e o banco tem $missoes" }
                 Write-Log "  servidor novo na porta ${livre}: $missoes missoes"
                 return
