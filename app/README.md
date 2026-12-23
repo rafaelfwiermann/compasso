@@ -68,6 +68,23 @@ incompleta divide a largura toda. Ficam à vista os que couberem com pelo menos 
 máximo 12), e entre as grades possíveis vale a mais perto de 72x24. A conta usa o tamanho da área e da letra, e se refaz
 quando um dos dois muda. Quem não cabe segue rodando na linha "Fora da tela"; nunca sai o ativo nem quem precisa de você.
 
+## Quando algo não abre
+
+Uma caixinha no pé da lateral diz o que não abriu, por quê e o que fazer, e fica até abrir ou você fechar. Vale para o
+orquestrador, os ajudantes, os terminais avulsos e o servidor do compasso.
+
+- **Tentar de novo** abre só aquilo, uma vez, mesmo com dois cliques. Se a coisa abrir por outro caminho, o aviso some.
+- **Conversa que não existe mais**: no orquestrador o botão é "Começar do zero", e nada começa sem ele; no ajudante é "Ir ao
+  orquestrador", que é quem pode delegar a task de novo.
+- **Servidor fora do ar**: a janela não fecha mais. O app segue tentando religar o servidor que caiu; na partida, espera o botão.
+- **Detalhes** mostra a parte técnica, com "Copiar"; chaves e senhas saem dela.
+- "Fechou logo em seguida" vale para quem sai com erro em até 15 s, ou sem erro em até 3 s.
+- Aparecem duas de cada vez (uma em janela baixa), e o resto em "Mais N". Com a lateral recolhida, fica um selo com a conta, e
+  a falha nova também sai num recado de 8 s, como com as Configurações na frente.
+
+Ao abrir o app, a mesma caixinha diz "Abrindo 1 de 2" e some quando tudo abre. A recusa de um clique ("já tem O1 vivo") continua
+sendo só um recado.
+
 ## Conversa e terminais
 
 A missão à vista tem duas caras, trocadas pelo controle **Conversa | Terminais** da barra ou por `Ctrl+Shift+T`. É a mesma
@@ -170,7 +187,9 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
+| `src/main/pedido.ts`       | um pedido HTTP ao servidor, e a recusa dele como erro                                        |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
+| `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
 | `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
 | `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima         |
@@ -184,6 +203,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, imagem vira Alt+V; tamanho e saída                    |
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                      |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
+| `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
 | `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |

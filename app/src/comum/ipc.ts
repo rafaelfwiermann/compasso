@@ -39,6 +39,10 @@ export interface ParaMain {
   /** A tela "Vamos começar" carregou; a resposta vem em 'primeira'. */
   'primeira-ler': [];
   'primeira-fazer': [acao: AcaoPrimeira];
+  /** O botão de um item de 'falhas'. */
+  'falha-tentar': [chave: string];
+  /** O dono fechou o item. */
+  'falha-fechar': [chave: string];
 }
 
 const ACOES_PRIMEIRA = [
@@ -269,6 +273,25 @@ export interface EstadoTela {
   versao?: string;
 }
 
+/** Algo que não abriu (main/falhas.ts); fica até abrir ou o dono fechar. */
+export interface FalhaTela {
+  /** Id do painel; 'servidor'; 'missao:M2' ('missao:' na partida); 'nova:<nome>'; 'avulso:<tipo>'. */
+  chave: string;
+  nome: string; // o que se sabe sem o estado
+  missao: string; // M2; '' se não se sabe
+  motivo: string; // o que houve e o que fazer
+  detalhe: string; // técnico, sem segredo
+  /** do-zero: a conversa sumiu, e o orquestrador só abre com uma nova. orquestrador: só ele resolve, delegando de novo. */
+  acao: 'tentar' | 'do-zero' | 'orquestrador';
+  tentando: boolean;
+  vez: number; // aumenta a cada falha nova da mesma coisa
+}
+export interface FalhasTela {
+  itens: FalhaTela[];
+  /** Só na partida do app. nome e chave: o que está abrindo agora. */
+  andamento: { feitos: number; total: number; chave: string; nome: string } | null;
+}
+
 /** Mensagens main -> renderer (webContents.send). */
 export interface ParaRenderer {
   /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
@@ -284,6 +307,8 @@ export interface ParaRenderer {
   conversa: [id: string, pagina: PaginaConversa];
   'conversa-envio': [n: number, situacao: SituacaoEnvio, motivo: MotivoEnvio];
   primeira: [estado: EstadoPrimeira];
+  /** A lista inteira, a cada mudança. */
+  falhas: [falhas: FalhasTela];
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
@@ -313,6 +338,9 @@ export interface Ponte {
   lerPrimeira?(): void;
   fazerPrimeira?(...a: ParaMain['primeira-fazer']): void;
   aoPrimeira?(f: (...a: ParaRenderer['primeira']) => void): void;
+  tentarFalha?(...a: ParaMain['falha-tentar']): void;
+  fecharFalha?(...a: ParaMain['falha-fechar']): void;
+  aoFalhas?(f: (...a: ParaRenderer['falhas']) => void): void;
   aoConversa?(f: (...a: ParaRenderer['conversa']) => void): void;
   aoEnvio?(f: (...a: ParaRenderer['conversa-envio']) => void): void;
   /** Um ouvinte por chamada: a tela assina uma vez. */
@@ -434,6 +462,12 @@ function partesEnvio(v: unknown): ParteEnvio[] {
   return v as ParteEnvio[];
 }
 
+// "nova:" mais um nome de missão é a maior
+function chaveFalha(v: unknown): string {
+  if (typeof v !== 'string' || !v || v.length > 210) throw new Error('chave de falha invalida');
+  return v;
+}
+
 function qtd(a: unknown[], n: number, canal: string): unknown[] {
   if (a.length !== n) throw new Error(`${canal}: esperava ${n} argumentos, veio ${a.length}`);
   return a;
@@ -533,6 +567,14 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     const [acao] = qtd(a, 1, 'primeira-fazer');
     if (!(ACOES_PRIMEIRA as readonly unknown[]).includes(acao)) throw new Error(`acao invalida: ${String(acao)}`);
     return [acao as AcaoPrimeira];
+  },
+  'falha-tentar': a => {
+    const [c] = qtd(a, 1, 'falha-tentar');
+    return [chaveFalha(c)];
+  },
+  'falha-fechar': a => {
+    const [c] = qtd(a, 1, 'falha-fechar');
+    return [chaveFalha(c)];
   },
 };
 
