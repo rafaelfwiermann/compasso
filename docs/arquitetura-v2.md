@@ -319,7 +319,8 @@ Os processos e as conexões:
 - **Servidor** (`nucleo serve`): único por canal e por máquina.
 - **Abridor**: no WT, o adaptador de wt do servidor; no app, o próprio app, avisado por SSE em `/api/eventos`.
 - **Processo-âncora** de cada agente: o powershell do `run.ps1` no wt; o `claude.exe` no pty do app.
-- **`nucleo aguardar`**: hook `Stop` do orquestrador, e `Stop` e `StopFailure` do ajudante (5.3), com `asyncRewake: true`. Faz uma espera longa em
+- **`nucleo aguardar`**: hooks `Stop` e `StopFailure` do orquestrador e do ajudante (5.3), com `asyncRewake: true`. O do erro é
+  o que mantém acordável quem um aviso acordou e cujo turno falhou. Faz uma espera longa em
   `/interno/aguardar`, em que o servidor segura o pedido até ter um aviso, por no máximo 10 min, e refaz. Com aviso:
   escreve o texto no stderr e sai com código 2, o que acorda a sessão. Conexão recusada: roda `nucleo subir` e refaz.
   O servidor guarda um aguardar por agente: o novo substitui o velho, que sai com 0. Cada um ocupa de 11 a 29 MB de RAM (47 MB
@@ -410,6 +411,10 @@ acabou; nada é escrito no terminal, e o texto pela metade do dono fica onde est
 - **Aviso ao orquestrador:** o de parado (2 min) diz que foi o limite e se o ajudante continua sozinho ou espera um `c-continue` (5.3).
   Se ele ia continuar sozinho e não vai mais, sai outro, com o motivo e o que fazer. A volta não gera aviso. O que o servidor
   acha ao subir também não.
+- **Orquestrador no limite:** o `aguardar` dele deixa o aviso pendente enquanto o Claude Code for continuar sozinho, a hora da
+  volta não chegar ou ainda não tiver sido lida na conversa (10 s), e olha de novo a cada 5 s. Acordá-lo antes só gastaria
+  um pedido recusado. Os demais erros não seguram: cada aviso novo o acorda uma vez. O aviso de um turno que falhou fica na
+  conversa do Claude Code, e vai no pedido seguinte: não é mandado de novo.
 - **A volta** chega como `Notification` `quota_auto_resume_fired` e `UserPromptSubmit` com um texto fixo do Claude Code. Não conta como fala do dono. Se a task já não
   espera a entrega daquele ajudante e ele não foi reaberto, a resposta é `{"decision":"block"}`: nenhum pedido vai à API.
 

@@ -189,10 +189,9 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	espera := cmd("aguardar", rotaAguardar, 604800)
 	espera["asyncRewake"] = true
 	fimDoTurno := []any{map[string]any{"hooks": []any{espera, aviso}}}
-	hooks["Stop"] = fimDoTurno
-	if a.Papel == "ajudante" { // o c-continue serve também para quem parou por erro
-		hooks["StopFailure"] = fimDoTurno
-	} else if calado {
+	// o turno que acaba em erro também: quem foi acordado já gastou o aguardar, e sem outro ninguém o acorda de novo
+	hooks["Stop"], hooks["StopFailure"] = fimDoTurno, fimDoTurno
+	if a.Papel != "ajudante" && calado {
 		hooks["SessionStart"] = append(hooks["SessionStart"].([]any), um(espera)...)
 	}
 	// o servidor do canal também aqui: a aprovação do settings.local.json do projeto depende de o Claude Code rodar o Git
