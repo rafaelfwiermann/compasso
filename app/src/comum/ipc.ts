@@ -26,6 +26,8 @@ export interface ParaMain {
   'config-ler': [];
   /** Só os campos que mudaram; a resposta vem em 'config'. */
   'config-mudar': [mudancas: Partial<Config>];
+  /** Recarregar a página sem parar os processos (F5 e o menu da missão). */
+  'tela-reorganizar': [];
   /** Cores da paleta para o fundo da janela e os botões dela (#rrggbb). */
   'janela-cores': [fundo: string, simbolos: string];
   /** Painel avulso, sem orquestrador; o terminal chega por 'aba-abrir'. */
@@ -294,6 +296,8 @@ export interface ParaRenderer {
   erro: [mensagem: string];
   /** null: não há servidor com configurações (antigo, ou app sem núcleo). */
   config: [config: Config | null];
+  /** O dono apertou F5: a tela decide se pede a recarga. */
+  f5: [];
   ias: [ias: IaTela[]];
   conversa: [id: string, pagina: PaginaConversa];
   'conversa-envio': [n: number, situacao: SituacaoEnvio, motivo: MotivoEnvio];
@@ -318,6 +322,8 @@ export interface Ponte {
   abrirAgora?(...a: ParaMain['agente-abrir-agora']): void;
   lerConfig(): void;
   mudarConfig(...a: ParaMain['config-mudar']): void;
+  reorganizarTela(): void;
+  aoF5(f: () => void): void;
   coresJanela(...a: ParaMain['janela-cores']): void;
   // método novo é opcional: a tela pode recarregar com o preload antigo, e o compilador obriga o `?.`
   abrirAvulso?(...a: ParaMain['avulso-abrir']): void;
@@ -486,6 +492,10 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'config-mudar': a => {
     const [m] = qtd(a, 1, 'config-mudar');
     return [mudancas(m)];
+  },
+  'tela-reorganizar': a => {
+    qtd(a, 0, 'tela-reorganizar');
+    return [];
   },
   'janela-cores': a => {
     const [f, s] = qtd(a, 2, 'janela-cores');

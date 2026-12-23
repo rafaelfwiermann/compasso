@@ -113,7 +113,7 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
   Configurações; a aba do painel é sempre a última.
 - **Tamanhos**: atrás da conversa o orquestrador não muda de tamanho, nem abre em outro. Os ajudantes mudam de largura ao
   entrar na aba Agentes e ao sair dela.
-- **Menu "⋯"**: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear e Copiar código.
+- **Menu "⋯"**: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear, Copiar código e Reorganizar a tela.
 
 Com o servidor ou o lado principal antigos, a missão abre em terminais, e a conversa diz para fechar e abrir o compasso.
 
@@ -137,6 +137,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `Ctrl+Shift+T`             | troca entre a conversa e os terminais                                            |
 | `F6`                       | leva o teclado do terminal à lateral e volta; nas Configurações, menu e conteúdo |
 | `F6` na conversa           | da caixa ao painel ao lado, à lateral e de volta                                 |
+| `F5`                       | reorganiza a tela sem parar os terminais (desliga nas Configurações)             |
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
 | `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
@@ -168,6 +169,8 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
 - **Tamanho da letra dos terminais**: de 12 a 18 (padrão 13).
 - **Ao colar imagem** (página Terminal): guardar na missão e escrever o caminho (padrão), ou deixar o programa ler a área de
   transferência (`Alt+V`, como era). Vale na hora; arrastar guarda sempre. Com servidor antigo, a opção não aparece e vale o `Alt+V`.
+- **F5 reorganiza a tela** (página Terminal): ligado por padrão. Desligado, o `F5` vai para o programa de dentro do
+  terminal, e o item do menu "⋯" continua. Vale na hora. Com servidor antigo, a opção não aparece e o `F5` fica ligado.
 - **Trabalhar sem pedir permissão** (bypass permissions, só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
   o Claude Code já usa bypass como modo padrão, desligar não muda nada. Precisa do app aberto pelo `nucleo app`.
 
@@ -192,6 +195,19 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
 
 Paleta e letra ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
 
+## Reorganizar a tela (F5)
+
+`F5` (ou o item do menu "⋯") recarrega só a página. Os processos ficam no lado principal, que repõe cada terminal
+(`recarga.ts`); o resto a própria tela guarda no `sessionStorage`.
+
+- **Volta**: missão à vista, Conversa ou Terminais, ampliado, ordem dos painéis, ativo e foco, texto digitado no terminal e
+  na caixa da conversa, avisos, limites e o painel de quem já saiu. A rolagem vai para o fim.
+- **Não volta**: menu ou quadro aberto, número digitado nas Configurações e ainda não confirmado, e o histórico além do
+  limite de cada terminal (abaixo).
+- **Não recarrega** com uma janela do app aberta, para não perder o digitado; um recado diz por quê.
+- Quem não mudou de tamanho não recebe aviso de tamanho: o ConPTY repintaria a tela, e o Claude Code repetiria linhas.
+- Na tela "Vamos começar", o `F5` é do programa.
+
 ## Atualizar ao vivo
 
 Com o app aberto a partir do código-fonte (`src` ao lado de `dist`; nunca no `--autoteste`), salvar um arquivo atualiza
@@ -202,8 +218,8 @@ a tela sem reiniciar as sessões dos terminais:
   compilação a tela fica como está e o erro sai no console do main.
 
 Exigem reabrir o app: `src/main`, o servidor núcleo e o que o main usa de `src/comum` (ex.: canal novo de IPC ou a
-validação). Na recarga, os painéis à vista voltam à ordem de chegada, sessões já encerradas somem e cada terminal
-repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só reaparece quando ela volta.
+validação). Na recarga (desta ou do `F5`), cada terminal repõe no máximo os últimos 2 Mi de caracteres, nos mesmos
+tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só reaparece quando ela volta.
 
 ## Estrutura
 
@@ -227,7 +243,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
 | `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima         |
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                  |
-| `src/main/recarga.ts`      | hot-reload da interface: vigia o fonte e repõe abas e saída após a recarga                   |
+| `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                  |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
@@ -240,7 +256,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/imagens.ts`  | imagem colada ou arrastada: manda guardar e cola o caminho; na opção antiga, vira Alt+V      |
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                      |
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                        |
-| `…/config-imagem.ts`       | o cartão "Ao colar imagem", da página Terminal                                               |
+| `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                            |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |

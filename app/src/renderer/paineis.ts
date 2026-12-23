@@ -128,11 +128,34 @@ function arranjarPaineis(
   }
 
   for (const x of r.ids) if (r.vista.length < vagas() && espera(x)) r.vista.push(x);
-  // o ampliado que acabou ou sumiu devolve a grade
-  if (id === a.ativo && (acao === 'remover' || (acao === 'saiu' && id !== r.orq))) r.ampliado = false;
+  // o ampliado que acabou ou sumiu devolve a grade (quem já se sabia que saiu, depois de recarregar, não acabou agora)
+  const acabou = acao === 'saiu' && id !== r.orq && !a.mortos.includes(id);
+  if (id === a.ativo && (acao === 'remover' || acabou)) r.ampliado = false;
   if (r.ativo === null || !(aVista().includes(r.ativo) || (r.ampliado && r.ids.includes(r.ativo))))
     ativar(aVista()[0] ?? null);
   return r;
+}
+
+/**
+ * Depois da recarga: o arranjo de antes vale para os painéis que voltaram, para ninguém trocar de lugar nem de tamanho.
+ * Quem já tinha saído segue fora da grade antes mesmo de o aviso da saída chegar de novo. Pura.
+ */
+function reporArranjo(agora: Arranjo, antes: Arranjo): Arranjo {
+  const voltou = (ids: string[] = []) => ids.filter(id => agora.ids.includes(id));
+  const ajudantes = (ids: string[]) => voltou(ids).filter(id => id !== agora.orq);
+  const ativo = antes.ativo !== null && agora.ids.includes(antes.ativo);
+  return {
+    ...antes,
+    orq: agora.orq,
+    marcas: agora.marcas,
+    ids: [...voltou(antes.ids), ...agora.ids.filter(id => !antes.ids.includes(id))],
+    mortos: voltou(antes.mortos),
+    vista: ajudantes(antes.vista),
+    foco: voltou(antes.foco),
+    ativo: ativo ? antes.ativo : agora.ativo,
+    ampliado: ativo && antes.ampliado,
+    grade: antes.grade && { ...antes.grade, vista: ajudantes(antes.grade.vista) },
+  };
 }
 
 /** Quem roda e não coube na grade, por ordem de chegada. Pura. */
@@ -253,6 +276,9 @@ const Paineis = {
     }
     const quadros = new Map<string, Quadro>();
     const arranjos = new Map<string, Arranjo>();
+    // o arranjo de cada missão, para a recarga; até repor() os painéis ainda estão chegando, e o guardado não se regrava
+    const CHAVE = 'compasso.paineis';
+    let porRepor: [string, Arranjo][] | null = JSON.parse(window.sessionStorage?.getItem(CHAVE) ?? '[]');
     const vazio: Arranjo = { ids: [], mortos: [], orq: null, vista: [], ativo: null, foco: [] };
     const arranjo = (missao: string) => arranjos.get(missao) ?? vazio;
     let aVista = missaoInicial; // '': nenhuma ainda
@@ -284,6 +310,7 @@ const Paineis = {
         q.ampliar.setAttribute('aria-label', `${a.ampliado ? 'Voltar à grade' : 'Ampliar'} ${q.codigo.textContent}`);
       }
       if (fora) desenharFora(fora, a.ampliado ? [] : m.fora);
+      if (!porRepor) window.sessionStorage?.setItem(CHAVE, JSON.stringify([...arranjos]));
     }
     /** A área ou a letra mudaram: outra conta de quantos cabem. */
     function remedir() {
@@ -377,6 +404,15 @@ const Paineis = {
     }
 
     return {
+      /** Todos os painéis de antes da recarga já chegaram: cada um volta ao seu lugar. Fora disso, não muda nada. */
+      repor(): void {
+        const antes = porRepor ?? [];
+        porRepor = null;
+        for (const [missao, a] of antes)
+          if (arranjos.has(missao)) arranjos.set(missao, reporArranjo(arranjo(missao), a));
+        desenhar();
+        if (antes.length) avisar();
+      },
       /** devolve o corpo onde o xterm é montado; id que já tinha painel ganha um novo */
       adicionar(id: string, titulo: string, missao: string): HTMLElement {
         remover(id);
@@ -489,11 +525,6 @@ const Paineis = {
       remedir,
       ver,
       mostrar,
-      /** torna ativo dentro da missão dele, sem trocar a missão da tela */
-      ativar(id: string): void {
-        const q = quadros.get(id);
-        if (q && aplicar(q.missao, 'mostrar', id)) avisar();
-      },
       ampliar,
       /** ids dos ampliados na grade inteira, um por missão no máximo */
       ampliados: () =>

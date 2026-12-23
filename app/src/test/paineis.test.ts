@@ -8,9 +8,16 @@ import { runInThisContext } from 'node:vm';
 // de mentira.
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const fonte = ['agentes', 'marcas', 'pecas', 'paineis'].map(ler).join('\n');
-const [arranjar, grade, fora, caber, montarGrade] = runInThisContext(
-  `(function (window) {${fonte}\nreturn [arranjarPaineis, gradePaineis, foraDaTela, caberPaineis, montarPaineis]; })`,
-)({}) as [typeof arranjarPaineis, typeof gradePaineis, typeof foraDaTela, typeof caberPaineis, typeof montarPaineis];
+const [arranjar, grade, fora, caber, montarGrade, repor] = runInThisContext(
+  `(function (window) {${fonte}\nreturn [arranjarPaineis, gradePaineis, foraDaTela, caberPaineis, montarPaineis, reporArranjo]; })`,
+)({}) as [
+  typeof arranjarPaineis,
+  typeof gradePaineis,
+  typeof foraDaTela,
+  typeof caberPaineis,
+  typeof montarPaineis,
+  typeof reporArranjo,
+];
 
 type Passo = [Parameters<typeof arranjarPaineis>[1], string | 1 | -1];
 const vazio: Arranjo = { ids: [], mortos: [], orq: null, vista: [], ativo: null, foco: [] };
@@ -247,6 +254,25 @@ test('remover tira de tudo, traz quem esperava e corrige o ativo', () => {
   assert.equal(depois(a, ['remover', 'a2'], ['remover', 'x']), a);
 });
 
+test('depois da recarga o arranjo de antes vale: lugares, ativo, ampliado, quem saiu e a fila de fora', () => {
+  const antes = depois(com(8), ['mostrar', 'a8'], ['saiu', 'a3'], ['mostrar', 'a3'], ['ampliar', 'a3']);
+  // na página nova os painéis chegam na ordem em que abriram, sem saber quem saiu nem quem estava onde
+  const r = repor(com(8), antes);
+  assert.deepEqual([r.ids, r.vista, r.mortos, r.ativo, r.ampliado], [antes.ids, antes.vista, ['a3'], 'a3', true]);
+  // o aviso de saída chega de novo, depois da saída reposta: nada muda de lugar, e o ampliado fica
+  assert.deepEqual(depois(r, ['saiu', 'a3']), r);
+  assert.equal(depois(antes, ['saiu', 'a3']).ampliado, true);
+  // quem sumiu na recarga não deixa buraco; quem é novo entra no fim
+  const outro = repor(depois(com(2), ['adicionar', 'n']), depois(com(3), ['ampliar', 'a3']));
+  assert.deepEqual([outro.ids, outro.vista, outro.ampliado], [['o', 'a1', 'a2', 'n'], ['a1', 'a2'], false]);
+});
+
+test('ao lado da conversa, a grade inteira guardada também volta', () => {
+  const antes = depois(com(3), ['ampliar', 'a2'], ['semOrq', '']);
+  const r = depois(repor(com(3), antes), ['comOrq', '']);
+  assert.deepEqual([r.vista, r.ativo, r.ampliado], [['a1', 'a2', 'a3'], 'a2', true]);
+});
+
 // A tela com várias missões, sobre um DOM de mentira: só o que paineis.js toca.
 class Falso {
   filhos: Falso[] = [];
@@ -279,15 +305,16 @@ class Falso {
     this.pai!.filhos.splice(this.pai!.filhos.indexOf(this), 1);
   }
 }
-const Tela = runInThisContext(`(function (window, document) {${fonte}\nreturn Paineis; })`)(
-  {},
-  { createElement: () => new Falso() },
-) as typeof Paineis;
+const telaCom = (window: object) =>
+  runInThisContext(`(function (window, document) {${fonte}\nreturn Paineis; })`)(window, {
+    createElement: () => new Falso(),
+  }) as typeof Paineis;
+const Tela = telaCom({});
 
-function montar() {
+function montar(tela = Tela) {
   const raiz = new Falso();
   const focos: (string | null)[] = [];
-  const p = Tela.criar(raiz as unknown as HTMLElement, id => focos.push(id));
+  const p = tela.criar(raiz as unknown as HTMLElement, id => focos.push(id));
   const corpos = new Map<string, unknown>();
   const abrir = (missao: string, ...ids: string[]) => ids.forEach(id => corpos.set(id, p.adicionar(id, id, missao)));
   // ids na ordem dos quadros no DOM
@@ -322,10 +349,32 @@ test('agente aberto em missão fora da vista não muda a tela nem o foco', async
   t.p.saiu('b1');
   await Promise.resolve();
   assert.deepEqual([t.p.aVista(), t.aVista(), t.ativos(), t.focos], ['M1', ['o'], ['o'], focos]);
-  t.p.ativar('b1'); // o ativo da outra missão muda sem trocar a tela
+  t.p.ampliar('b1'); // o ativo da outra missão muda sem trocar a tela
   assert.deepEqual([t.p.aVista(), t.aVista(), t.focos], ['M1', ['o'], focos]);
   t.p.ver('M2');
   assert.deepEqual(t.ativos(), ['b1']);
+});
+
+test('recarga: os painéis guardam o arranjo e voltam aos lugares, com o foco no mesmo', () => {
+  const guardado = new Map<string, string>();
+  const sessionStorage = {
+    getItem: (k: string) => guardado.get(k) ?? null,
+    setItem: (k: string, v: string) => void guardado.set(k, v),
+  };
+  const abrirPagina = () => montar(telaCom({ sessionStorage }));
+  const antes = abrirPagina();
+  antes.p.repor(); // primeira abertura: nada guardado, passa a guardar
+  antes.abrir('M1', 'o', 'a1', 'a2');
+  antes.abrir('M2', 'o2', 'b1');
+  antes.p.ampliar('a2');
+  antes.p.ampliar('b1'); // na outra missão, sem trocar a tela
+  const depoisDela = abrirPagina();
+  depoisDela.abrir('M1', 'o', 'a1', 'a2');
+  depoisDela.abrir('M2', 'o2', 'b1');
+  depoisDela.p.repor();
+  assert.deepEqual([depoisDela.aVista(), depoisDela.ativos(), depoisDela.focos.at(-1)], [['a2'], ['a2'], 'a2']);
+  depoisDela.p.ver('M2');
+  assert.deepEqual([depoisDela.aVista(), depoisDela.ativos()], [['b1'], ['b1']]);
 });
 
 test('a árvore corrige a missão do painel que veio sem ela', () => {

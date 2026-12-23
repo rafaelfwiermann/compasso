@@ -276,6 +276,20 @@ test('redimensionar chega ao processo; 0x0 (painel oculto) e ignorado', async ()
   await s.ptys.fecharTodos();
 });
 
+test('redimensionar no mesmo tamanho não mexe no terminal: o ConPTY repintaria a tela', async () => {
+  const s = sessao();
+  s.abrir('m');
+  await s.pronto('m');
+  await new Promise(r => setTimeout(r, 500)); // o que sobra da abertura
+  s.saida.m = '';
+  s.ptys.redimensionar('m', 80, 24);
+  s.ptys.escrever('m', 'x');
+  await s.esperar(() => /<x>/.test(s.saida.m));
+  assert.doesNotMatch(s.saida.m, /pronto/); // a repintura traria a tela de novo
+  assert.deepEqual(s.tamanhos, ['m 80x24']);
+  await s.ptys.fecharTodos();
+});
+
 test('id repetido e recusado; fecharTodos encerra todas', async () => {
   const s = sessao();
   s.abrir('d');

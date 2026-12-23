@@ -1,9 +1,17 @@
-// Hot-reload da interface quando o app roda do codigo-fonte. A pagina recarrega, os processos seguem no main: a Tela
-// guarda o que repor. Sem Electron aqui: testado em node puro (test/recarga.test.ts).
+// Recarga da interface: pelo F5 do dono e, rodando do codigo-fonte, quando um arquivo muda. A pagina recarrega, os
+// processos seguem no main: a Tela guarda o que repor. Sem Electron aqui: testado em node puro (test/recarga.test.ts).
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { EstadoTela, FalhasTela, ParaRenderer } from '../comum/ipc';
+import type { Config, EstadoTela, FalhasTela, ParaRenderer } from '../comum/ipc';
+
+/** So o F5 puro reorganiza a tela; com Ctrl, Shift, Alt ou Windows a tecla vai ao programa de dentro. */
+export const ehF5 = (
+  t: { type: string; key: string } & Partial<Record<'control' | 'shift' | 'alt' | 'meta', boolean>>,
+) => t.type === 'keyDown' && t.key === 'F5' && !t.control && !t.shift && !t.alt && !t.meta;
+
+/** A configuração f5_reorganiza: sem o campo (servidor antigo) vale ligada; sem resposta, o que já valia. */
+export const f5Ligado = (c: Config | null, antes: boolean) => (c ? c.f5_reorganiza !== false : antes);
 
 type Mandar = <C extends keyof ParaRenderer>(canal: C, ...a: ParaRenderer[C]) => void;
 
@@ -26,7 +34,8 @@ interface Aba {
   presa: boolean;
   /** Reposicao a caminho: o que chegou depois dela, para mandar quando a pagina confirmar. */
   fila?: (() => void)[];
-  saiu: boolean;
+  /** Codigo de saida do processo. */
+  saiu?: number;
 }
 
 /* eslint-disable no-control-regex */
@@ -51,7 +60,7 @@ export class Tela {
   enviar: Mandar = (canal, ...a) => {
     const [x, y, z] = a as unknown[];
     let presa = false;
-    if (canal === 'estado') this.estado = x as EstadoTela;
+    if (canal === 'estado') this.esquecerFechados((this.estado = x as EstadoTela));
     else if (canal === 'falhas') this.falhas = x as FalhasTela;
     else if (canal === 'uso') this.uso = x as ParaRenderer['uso'][0];
     else if (canal === 'aba-abrir')
@@ -63,20 +72,18 @@ export class Tela {
         total: 0,
         modos: new Map(),
         presa: this.carregando, // criada durante a recarga: a página ainda não a tem
-        saiu: false,
       });
     else {
       const id = x as string;
       const aba = this.abas.get(id);
-      if (aba && !aba.saiu) {
+      if (aba && aba.saiu === undefined) {
         if (canal === 'pty-dados') {
           this.guardar(aba, y as string);
           presa = aba.presa;
           aba.fila?.push(() => this.mandar(canal, ...a));
         } else if (canal === 'pty-saiu') {
           if (!this.carregando) this.soltar(id, aba); // saiu antes de a pagina nova pedir: a saida vai na frente
-          aba.saiu = true;
-          aba.trechos = [];
+          aba.saiu = y as number;
           presa = !!aba.fila;
           aba.fila?.push(() => this.mandar(canal, ...a));
         }
@@ -84,6 +91,12 @@ export class Tela {
     }
     if (!this.carregando && !presa) this.mandar(canal, ...a);
   };
+
+  // O painel de agente fechado sai da tela; o de quem so saiu continua, e a recarga o devolve com a saida.
+  private esquecerFechados(e: EstadoTela): void {
+    for (const m of e.missoes)
+      for (const a of m.agentes) if (a.fechado && this.abas.get(a.id)?.saiu !== undefined) this.abas.delete(a.id);
+  }
 
   /** O painel do id foi fechado: a recarga não o repõe. */
   tirar(id: string): void {
@@ -93,7 +106,7 @@ export class Tela {
   /** O pty do id abriu ou mudou de tamanho: o que vier depois foi desenhado para ele. */
   tamanho(id: string, cols: number, rows: number): void {
     const a = this.abas.get(id);
-    if (!a || a.saiu) return;
+    if (!a || a.saiu !== undefined) return;
     const t = a.trechos[a.trechos.length - 1];
     if (t.cols === cols && t.rows === rows) return;
     if (t.dados) a.trechos.push({ cols, rows, dados: '' });
@@ -114,11 +127,11 @@ export class Tela {
     }
   }
 
-  /** Pagina carregada: repoe as abas das sessoes vivas e o ultimo estado. Sem prender() antes, nao faz nada. */
+  /** Pagina carregada: repoe as abas e o ultimo estado. Sem prender() antes, nao faz nada. */
   repor(): void {
     if (!this.carregando) return;
     this.carregando = false;
-    for (const [id, a] of this.abas) if (!a.saiu) this.mandar('aba-abrir', id, a.titulo, a.missao);
+    for (const [id, a] of this.abas) this.mandar('aba-abrir', id, a.titulo, a.missao);
     if (this.estado) this.mandar('estado', this.estado);
     if (this.falhas) this.mandar('falhas', this.falhas);
     if (this.uso) this.mandar('uso', this.uso);
@@ -129,14 +142,14 @@ export class Tela {
     if (this.carregando) return true; // resto da pagina velha
     const a = this.abas.get(id);
     if (!a) return false;
-    if (a.saiu) return true;
     this.soltar(id, a);
-    return vivo;
+    return a.saiu !== undefined || vivo;
   }
 
   private soltar(id: string, a: Aba): void {
     if (!a.presa || a.fila) return;
-    const fila: (() => void)[] = (a.fila = []);
+    const { saiu } = a; // saiu com a pagina fora: o aviso vai depois da saida
+    const fila: (() => void)[] = (a.fila = saiu === undefined ? [] : [() => this.mandar('pty-saiu', id, saiu)]);
     const modos = [...a.modos].map(([n, v]) => `\x1b[?${n}${v}`).join('');
     const trechos = a.trechos.map((t, i) => ({ ...t, dados: (i ? '' : modos) + t.dados.replace(PERGUNTA, '') }));
     // executeJavaScript e send nao chegam na ordem em que sao chamados: o resto espera a confirmacao da pagina
