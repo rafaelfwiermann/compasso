@@ -40,7 +40,7 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) {
 	for _, s := range ss {
 		origem := s.Transcricao
 		if origem == "" { // o SessionStart não chegou: o lugar padrão do Claude Code
-			origem = filepath.Join(n.Casa, ".claude", "projects", reNaoAlfa.ReplaceAllString(e.Caminho, "-"), s.SessionID+".jsonl")
+			origem = n.transcricaoPadrao(e, s.SessionID)
 		}
 		if _, err := os.Stat(origem); errors.Is(err, os.ErrNotExist) {
 			continue // sessão que não chegou a escrever, ou que o Claude Code já apagou
@@ -63,6 +63,11 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) {
 			n.eventoAgente(e, a, "copiar", err)
 		}
 	}
+}
+
+// transcricaoPadrao: onde o Claude Code grava a conversa de uma sessão aberta na pasta do projeto.
+func (n *Nucleo) transcricaoPadrao(e *espaco, sessao string) string {
+	return filepath.Join(n.Casa, ".claude", "projects", reNaoAlfa.ReplaceAllString(e.Caminho, "-"), sessao+".jsonl")
 }
 
 // sessaoParaRetomar: a última sessão do agente, com a transcrição no lugar em que o Claude Code a procura (se ele já a
@@ -112,10 +117,13 @@ func (n *Nucleo) sessao(e *espaco, a RegAgente, h sessaoHook, inbox string) erro
 		case "resume", "clear", "compact", "fork":
 			nova.Origem = h.Source
 		}
-		if ss, _ := e.reg.Sessoes(a.ID); h.Source == "compact" && slices.ContainsFunc(ss, func(s RegSessao) bool {
-			return s.SessionID == h.SessionID && s.Origem == "resume"
-		}) {
-			nova.Origem = "resume" // o /compact não muda a sessão, e é por aqui que se sabe que o agente foi reaberto
+		ss, _ := e.reg.Sessoes(a.ID)
+		if i := slices.IndexFunc(ss, func(s RegSessao) bool { return s.SessionID == h.SessionID }); i >= 0 {
+			// o /compact não muda a sessão, e é por "resume" que se sabe que o agente foi reaberto; já a linha aberta com outra
+			// origem é de quem foi recomeçado (recomecar.go), que não vira reaberto
+			if ja := ss[i]; h.Source == "compact" && ja.Origem == "resume" || h.Source == "resume" && ja.FechadaEm == "" {
+				nova.Origem = ja.Origem
+			}
 		}
 		if inbox != "" {
 			if err := e.reg.GravarInbox(a.ID, inbox); err != nil {

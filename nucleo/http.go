@@ -107,11 +107,12 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		responder(w, v, err)
 	}))
 	for rota, f := range map[string]func(*espaco, int64) (RegAgente, error){
-		"reabrir":     n.reabrirAjudante,
-		"fechar":      n.fecharPeloDono, // na fila: sai dela sem abrir
-		"abrir-agora": n.abrirAgora,
+		"ajudante/reabrir":     n.reabrirAjudante,
+		"ajudante/fechar":      n.fecharPeloDono, // na fila: sai dela sem abrir
+		"ajudante/abrir-agora": n.abrirAgora,
+		"agente/recomecar":     n.recomecar,
 	} {
-		api.HandleFunc("POST /api/ajudante/"+rota, n.segurando(func(w http.ResponseWriter, r *http.Request) {
+		api.HandleFunc("POST /api/"+rota, n.segurando(func(w http.ResponseWriter, r *http.Request) {
 			var p struct {
 				WS     string `json:"ws"`
 				Agente int64  `json:"agente"`
@@ -141,6 +142,7 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 	api.HandleFunc("GET /api/prints", n.printsHTTP)
 	api.HandleFunc("GET /api/eventos", n.eventos)
 	api.HandleFunc("GET /api/conversa", n.conversaHTTP)
+	api.HandleFunc("GET /api/conversa/texto", n.textoConversaHTTP)
 	api.HandleFunc("GET /api/config", n.lerConfigHTTP)
 	api.HandleFunc("POST /api/config", n.mudarConfigHTTP)
 	api.HandleFunc("GET /api/memoria", n.memoriaHTTP)
