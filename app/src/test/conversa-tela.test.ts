@@ -170,7 +170,15 @@ const app = runInThisContext(
     observe() {}
   },
 ) as {
-  Conversa: { criar(...a: unknown[]): { mostrar(m: unknown): void; ocultar(): void; focar(): void } };
+  Conversa: {
+    criar(...a: unknown[]): {
+      mostrar(m: unknown): void;
+      ocultar(): void;
+      focar(): void;
+      mandar(codigo: string, id: string, texto: string, fim: (s: string, m: string) => void): void;
+      deixar(codigo: string, texto: string, motivo: string): void;
+    };
+  };
   CaixaDaConversa: typeof CaixaDaConversa;
   LinhasDaConversa: typeof LinhasDaConversa;
 };
@@ -866,4 +874,25 @@ test('o leitor de tela ouve a resposta nova, e não as antigas', () => {
   assert.equal(dito.textContent, 'Orquestrador: pronto');
   t.pagina('antigos', [item('resposta', { texto: 'antiga' })]);
   assert.equal(dito.textContent, 'Orquestrador: pronto');
+});
+
+test('mensagem pronta para outra missão: vai ao orquestrador dela, e a recusada fica na caixa dela', () => {
+  const t = abrir();
+  t.tela.mostrar(missao());
+  t.escrever('rascunho meu');
+  const fins: string[][] = [];
+  t.tela.mandar('M2', 'o2', 'Use o workflow "Teste rápido".', (...a) => fins.push(a));
+  const [, n, id, partes] = t.enviados()[0];
+  assert.deepEqual([id, partes], ['o2', [{ texto: 'Use o workflow "Teste rápido".' }]]);
+  assert.equal(t.texto.value, 'rascunho meu'); // a caixa à vista não muda
+  t.envio(n as number, 'recusada', 'abrindo');
+  t.envio(n as number, 'recusada', 'abrindo'); // repetida não conta
+  assert.deepEqual(fins, [['recusada', 'abrindo']]);
+  t.tela.mostrar(missao('M2', 'o2'));
+  assert.equal(t.texto.value, 'Use o workflow "Teste rápido".');
+  // e a que nem chegou a sair entra na caixa à vista, antes do que já se escreveu
+  t.tela.mostrar(missao());
+  t.tela.deixar('M1', 'pedido', 'fechado');
+  assert.equal(t.texto.value, 'pedido\nrascunho meu');
+  assert.match(t.ver('conversa-recado').join(), /está fechado/);
 });

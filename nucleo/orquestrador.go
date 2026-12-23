@@ -307,6 +307,7 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 	if frentes != "" {
 		b.WriteString("\n## Frentes\n" + frentes)
 	}
+	b.WriteString(n.workflowsNaAbertura(e))
 	b.WriteString("\n## Tasks\n")
 	if len(ts) == 0 {
 		b.WriteString("Nenhuma ainda.\n")

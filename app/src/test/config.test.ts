@@ -130,7 +130,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
 });
 
 const [c, p, limite, ajudantes] = runInThisContext(
-  `(function (window) {${['config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'config.js'].map(ler).join('\n')}
+  `(function (window) {${['config-ias.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
 return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes]; })`,
 )({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite, typeof ConfigAjudantes];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);

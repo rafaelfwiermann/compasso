@@ -29,6 +29,7 @@ import { Recomeco } from './recomeco';
 import { Servidor } from './servidor';
 import { tabela } from './tabela';
 import { limites } from './uso';
+import { workflows } from './workflows';
 
 const autoteste = process.argv.includes('--autoteste');
 let win: BrowserWindow | null = null;
@@ -383,6 +384,8 @@ async function iniciar(): Promise<void> {
     receber('memoria', pedido => void daMemoria(pedido));
     const daTabela = tabela(servidor, r => enviar('tabela', r));
     receber('tabela', pedido => void daTabela(pedido));
+    const dosWorkflows = workflows(servidor, (n, r) => enviar('workflows', n, r));
+    receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
   } else {
     try {
       claude = exigirClaude();
@@ -393,6 +396,7 @@ async function iniciar(): Promise<void> {
     receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
     receber('memoria', () => enviar('memoria', null));
     receber('tabela', () => enviar('tabela', null));
+    receber('workflows', n => enviar('workflows', n, null));
     const SO_COM_NUCLEO = 'Isto só funciona com o compasso aberto pelo "nucleo app".';
     receber('sessao-recomecar', () => enviar('erro', SO_COM_NUCLEO));
     receber('conversa-copiar', id => enviar('conversa-copiada', id, SO_COM_NUCLEO));

@@ -186,6 +186,9 @@ function perguntasAbertas(m: MissaoTela) {
   };
 }
 
+/** As que se respondem com um botão (pergunta-ok.ts): na lateral, cada uma tem o cartão dela, com o texto. */
+const perguntasDeBotao = (m: MissaoTela) => (m.perguntas ?? []).filter(p => !p.por && p.tipo);
+
 /**
  * As frentes da missão: as abertas, com quem pede o dono na frente, e as guardadas (paradas e concluídas). Etapa
  * cancelada não conta.
@@ -279,14 +282,24 @@ function montarLateral(
   aberta: (codigo: string) => boolean = () => true,
 ) {
   const em = (m: MissaoTela) => (m.codigo === vista ? '' : m.nome);
+  const comuns = (m: MissaoTela) => perguntasAbertas({ ...m, perguntas: (m.perguntas ?? []).filter(p => !p.tipo) });
   const soltos = avulsos.filter(a => !a.missao);
   const vivos = (lista: AvulsoTela[]) => lista.filter(a => a.vivo).length;
   return {
     // orquestrador que já está na lista por um diálogo leva as perguntas na mesma linha
     perguntas: missoes.flatMap(m => {
-      const p = perguntasAbertas(m);
+      const p = comuns(m);
       return p && !p.orq?.precisa ? [{ ...p, em: em(m) }] : [];
     }),
+    decisoes: missoes.flatMap(m =>
+      perguntasDeBotao(m).map(p => ({
+        ...perguntasAbertas({ ...m, perguntas: [p] })!,
+        quantas: p.tipo === 'pausa' ? 'pausa do workflow' : 'workflow para você ver',
+        p,
+        aberta: m.aberta,
+        em: em(m),
+      })),
+    ),
     precisam: missoes.flatMap(m =>
       m.agentes
         .filter(a => a.precisa)
@@ -294,7 +307,7 @@ function montarLateral(
           a,
           missao: m.codigo,
           em: em(m),
-          perguntas: orquestradorAtual(a) ? perguntasAbertas(m) : null,
+          perguntas: orquestradorAtual(a) ? comuns(m) : null,
         })),
     ),
     missoes: missoes.map(crua => {

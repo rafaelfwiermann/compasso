@@ -7,6 +7,7 @@ export class ErroHttp extends Error {
   constructor(
     readonly status: number,
     msg: string,
+    readonly corpo?: unknown, // o JSON inteiro da recusa, se veio um
   ) {
     super(msg);
   }
@@ -49,12 +50,14 @@ function lerTexto(res: http.IncomingMessage, erro: (e: Error) => void, fim: (txt
 /** A recusa: o "erro" do JSON do servidor, ou o texto puro. */
 function recusa(res: http.IncomingMessage, txt: string): ErroHttp {
   let msg = txt.trim();
+  let corpo: unknown;
   try {
-    msg = JSON.parse(txt).erro || msg;
+    corpo = JSON.parse(txt);
+    msg = (corpo as { erro?: string }).erro || msg;
   } catch {
     /* texto puro */
   }
-  return new ErroHttp(res.statusCode ?? 0, msg);
+  return new ErroHttp(res.statusCode ?? 0, msg, corpo);
 }
 
 /** Ninguém respondeu: conexão recusada, prazo, outro programa na porta, ou o servidor saindo (503). */

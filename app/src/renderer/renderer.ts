@@ -25,6 +25,8 @@ const telaMapa = document.getElementById('mapa')!;
 const botaoMapa = document.getElementById('ver-mapa')!;
 let inicioSozinho = false; // o Início abriu por falta do que mostrar: o primeiro terminal toma o lugar dele
 const pedirFechar = (id: string) => fechar.pedir(id); // o × do painel e o da lateral
+const pedirWorkflows = PedidosWorkflows.criar(ponte);
+PerguntaOk.ligar({ pedir: pedirWorkflows, avisar, verPassos: (missao, p) => config.verPergunta(missao, p) });
 const paineis = Paineis.criar(
   document.getElementById('paineis')!,
   (id, pedido) => {
@@ -185,6 +187,7 @@ const config = Configuracoes.criar(
   },
   aplicarAparencia,
   texto => avisar(texto, 8000, 'erro'),
+  { pedir: pedirWorkflows, usar: w => usarWorkflow.abrir(w) },
 );
 
 // A missão à vista tem duas caras: os terminais e a conversa com o orquestrador, com um painel ao lado.
@@ -251,6 +254,17 @@ let querVer = ''; // nome da missão criada, para ir a ela quando aparecer
 const conferirPedidos = () => ultimo && pedidos.estado(ultimo, id => !vivo(id));
 
 const missaoDe = (codigo: string) => ultimo?.missoes.find(m => m.codigo === codigo);
+const usarWorkflow = UsarWorkflow.criar({
+  missao: () => missaoDe(paineis.aVista()),
+  missaoDe,
+  abrirMissao: codigo => pedidos.pedir(codigo, () => ponte.abrirMissao(codigo)),
+  ver: codigo => {
+    config.ocultar();
+    ver(codigo);
+  },
+  conversa,
+  avisar,
+});
 // como o servidor casa o nome (núcleo, missaoPara): sem diferenciar maiúsculas, o código também vale, a última ganha
 const missaoChamada = (nome: string) =>
   [...(ultimo?.missoes ?? [])]
@@ -461,6 +475,7 @@ ponte.aoEstado(cru => {
   sincronizar();
   if (primeiro) paineis.repor(e.caminho); // depois de uma recarga, todos os painéis chegam antes do primeiro estado
   fila.atualizar();
+  usarWorkflow.tentar();
   falhas.desenhar();
   if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada
 });

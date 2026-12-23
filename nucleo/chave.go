@@ -73,6 +73,15 @@ var donoDaRota = map[string]string{
 	"POST /api/memoria/apagar":          "app",
 	"GET /api/uso":                      "app",
 	"POST /api/uso/ler":                 "app",
+	"GET /api/workflows":                "app",
+	"POST /api/workflows":               "app",
+	"GET /api/workflows/um":             "app",
+	"POST /api/workflows/apagar":        "app",
+	"GET /api/workflows/historico":      "app",
+	"POST /api/workflows/desfazer":      "app",
+	"GET /api/workflows/propostas":      "app",
+	"POST /api/workflows/proposta":      "app",
+	"POST /api/pergunta/ok":             "app",
 }
 
 // rotas: o mux da API, que não aceita rota sem dono.

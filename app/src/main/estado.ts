@@ -55,6 +55,8 @@ export interface Arvore {
           // o servidor antigo não manda
           so_dono?: boolean;
           nao_vista?: boolean;
+          tipo?: string;
+          workflow?: string;
         })[]
       | null;
   }[];
@@ -231,6 +233,9 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
             naoVista: !!p.nao_vista,
             resposta: cortar(p.resposta ?? '', MAX_PERGUNTA),
           }),
+          // um tipo que esta versão não conhece se responde na conversa, como a pergunta comum
+          ...((p.tipo === 'pausa' || p.tipo === 'workflow') && { tipo: p.tipo }),
+          ...(p.workflow && { workflow: cortar(p.workflow, 300) }),
         })),
       };
     }),

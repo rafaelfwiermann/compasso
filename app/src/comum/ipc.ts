@@ -4,6 +4,7 @@ import { imagensColadas, type ImagemColada } from './imagens';
 import { ACOES_PRIMEIRA, type AcaoPrimeira, type EstadoPrimeira } from './primeira';
 import { pedidoTabela, type PedidoTabela, type RespostaTabela } from './tabela';
 import type { UsoTela } from './uso';
+import { pedidoWorkflows, type PedidoWorkflows, type RespostaWorkflows } from './workflows';
 
 export type { Config } from './config';
 export type { AcaoPrimeira, CuidadoPasta, EstadoPrimeira } from './primeira';
@@ -67,6 +68,8 @@ export interface ParaMain {
   memoria: [pedido: 'ler' | 'tentar' | 'pasta'];
   /** Ler, salvar ou desfazer a tabela "Quem faz cada tarefa"; a resposta vem em 'tabela'. */
   tabela: [pedido: PedidoTabela];
+  /** n identifica o pedido na resposta, que vem em 'workflows'. */
+  workflows: [n: number, pedido: PedidoWorkflows];
   /** Ler já os limites das contas; a resposta vem em 'uso'. */
   'uso-ler': [];
 }
@@ -222,6 +225,8 @@ export interface PerguntaTela {
   soDono?: boolean; // nunca vence
   resposta?: string; // o que valeu, na decidida pelo prazo
   naoVista?: boolean; // decidida pelo prazo, e o dono ainda não falou com o orquestrador
+  tipo?: 'pausa' | 'workflow'; // responde-se com sim ou ainda não (pergunta-ok.ts); ausente: na conversa
+  workflow?: string; // o nome do que espera o ok do primeiro uso
 }
 export interface MissaoTela {
   codigo: string;
@@ -289,6 +294,7 @@ export interface ParaRenderer {
   /** A resposta de /api/memoria. null: servidor sem ela. modo '': não deu para saber, e o motivo diz por quê. */
   memoria: [estado: { modo: string; motivo: string } | null];
   tabela: [resposta: RespostaTabela | null]; // null: servidor sem ela
+  workflows: [n: number, resposta: RespostaWorkflows];
   /** Os limites das contas, a cada mudança. null: servidor sem eles. */
   uso: [uso: UsoTela | null];
 }
@@ -337,6 +343,8 @@ export interface Ponte {
   aoMemoria?(f: (...a: ParaRenderer['memoria']) => void): void;
   tabela?(...a: ParaMain['tabela']): void;
   aoTabela?(f: (...a: ParaRenderer['tabela']) => void): void;
+  workflows?(...a: ParaMain['workflows']): void;
+  aoWorkflows?(f: (...a: ParaRenderer['workflows']) => void): void;
   atualizarUso?(): void;
   aoUso?(f: (...a: ParaRenderer['uso']) => void): void;
   guardarImagens?(...a: ParaMain['imagens-guardar']): void;
@@ -573,6 +581,7 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     return [p];
   },
   tabela: a => [pedidoTabela(qtd(a, 1, 'tabela')[0])],
+  workflows: a => [inteiro(qtd(a, 2, 'workflows')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoWorkflows(a[1])],
   'uso-ler': a => {
     qtd(a, 0, 'uso-ler');
     return [];

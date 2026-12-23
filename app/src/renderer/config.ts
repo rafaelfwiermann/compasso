@@ -2,7 +2,6 @@
 // import), depois de tema.js, pecas.js e config-*.js; a tela inteira é montada aqui, os estilos estão em config.css.
 
 type ConfigServidor = import('../comum/ipc').Config;
-type IaTela = import('../comum/ipc').IaTela;
 
 /** Categoria nova: uma entrada em `categorias` e a página dela, com o mesmo id, em `paginas` (dentro de criar). */
 interface CategoriaConfig {
@@ -18,19 +17,7 @@ interface CategoriaConfig {
 
 const Configuracoes = {
   categorias: [
-    {
-      id: 'ias',
-      grupo: 'IAs e contas',
-      nome: 'Suas IAs',
-      curta: 'as que este computador tem',
-      icone: 'ia',
-      frase: 'Os programas de IA que o compasso procura neste computador.',
-      ajustes: [
-        ['Claude Code', 'anthropic versão caminho'],
-        ['Codex', 'openai gpt versão caminho'],
-        ['Antigravity', 'google gemini versão caminho'],
-      ],
-    },
+    ConfigIas.categoria,
     {
       id: 'orquestrador',
       grupo: 'Missões',
@@ -44,6 +31,7 @@ const Configuracoes = {
         ...PrazoPergunta.ajustes,
       ],
     },
+    ConfigWorkflows.categoria,
     ConfigAjudantes.categoria,
     ConfigTabela.categoria,
     ConfigLimite.categoria,
@@ -85,8 +73,13 @@ const Configuracoes = {
   },
 
   /** aoMostrar: a aba passou à frente (true) ou os terminais voltaram; o coberto já está ou deixou de estar inerte. aoAparencia: a paleta ou a letra mudaram. */
-  criar(aoMostrar: (avista: boolean) => void, aoAparencia: () => void, avisar: (texto: string) => void) {
-    const { h, icone, botao, botaoIcone, cabecalho, cartao, chave, etiqueta, linha, seletor } = Pecas;
+  criar(
+    aoMostrar: (avista: boolean) => void,
+    aoAparencia: () => void,
+    avisar: (texto: string) => void,
+    dosWorkflows: AcoesWorkflows,
+  ) {
+    const { h, icone, botaoIcone, cabecalho, cartao, chave, linha, seletor } = Pecas;
     const CHAVE = 'compasso.config'; // 'avista', 'aberta' (atrás dos terminais) ou '': volta depois da recarga
     const CHAVE_CATEGORIA = 'compasso.config.categoria'; // 'orquestrador' ou 'ias/codex'
     const INDISPONIVEL = 'Indisponível agora: feche e abra o compasso para usar.';
@@ -136,10 +129,11 @@ const Configuracoes = {
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
     const perguntas = PrazoPergunta.criar(gravar);
-    const tabela = ConfigTabela.criar(
-      some => (some && naTabela() ? ir('') : redesenhar(lista, desenharMenu)),
-      texto => (secao.hidden || !naTabela()) && avisar(texto),
-    );
+    const aoAparecer = (id: string) => (some: boolean) =>
+      some && atual() === id ? mostrarPagina('') : redesenhar(lista, desenharMenu);
+    const naFrente = (id: string) => () => !secao.hidden && atual() === id;
+    const tabela = ConfigTabela.criar(aoAparecer('tabela'), texto => !naFrente('tabela')() && avisar(texto));
+    const workflows = ConfigWorkflows.criar(dosWorkflows, aoAparecer('workflows'), avisar, naFrente('workflows'));
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
       bypass.disabled = !real;
@@ -207,129 +201,14 @@ const Configuracoes = {
       );
     };
 
-    // ---------- Suas IAs
-    const areaIas = h('div');
-    let ias: IaTela[] | null = null; // null: ainda não respondeu
-    let procurando = false;
-    let mudo: ReturnType<typeof setTimeout>;
-    function procurar() {
-      procurando = true;
-      clearTimeout(mudo);
-      // lado principal antigo não conhece o pedido: nada responde
-      mudo = setTimeout(() => {
-        procurando = false;
-        desenharIas();
-      }, 15000);
-      desenharIas();
-      ponte.lerIas?.();
-    }
-    const deNovo = () =>
-      botao(procurando ? 'Procurando…' : 'Procurar de novo', procurar, '', {
-        'data-k': 'procurar',
-        'aria-disabled': procurando && 'true',
-      });
-    const cartaoIa = (i: IaTela) =>
-      h(
-        'button',
-        {
-          type: 'button',
-          class: `config-ia ${i.instalada ? '' : 'fora'}`,
-          'data-k': i.chave,
-          'data-ajuste': i.nome,
-          onclick: () => ir(`ias/${i.chave}`),
-        },
-        icone(i.chave, 24),
-        h('b', null, i.nome),
-        i.instalada ? etiqueta('instalada', 'ok') : etiqueta('não instalada'),
-        h('span', { class: 'p-ajuda' }, i.instalada ? i.versao : 'não encontrada neste computador'),
-      );
-    const grupoIas = (nome: string, frase: string, lista: IaTela[]) =>
-      lista.length > 0 && [
-        h('div', { class: 'config-grupo' }, h('h2', null, nome), h('p', { class: 'p-ajuda' }, frase)),
-        h('div', { class: 'config-ias' }, lista.map(cartaoIa)),
-      ];
-
-    function desenharIas() {
-      const foco = areaIas.contains(document.activeElement)
-        ? (document.activeElement as HTMLElement).dataset.k
-        : undefined;
-      const c = Configuracoes.categorias[0];
-      const chaveIa = rota.split('/')[1];
-      const ia = ias?.find(i => i.chave === chaveIa);
-      const semResposta = !ias && !procurando;
-      const estado = h(
-        'p',
-        { class: 'config-estado', role: 'status' },
-        !ias && procurando && 'Procurando as IAs neste computador…',
-        semResposta && 'Nada respondeu: feche e abra o compasso para usar.',
-      );
-      if (ia) {
-        const migalha = (texto: string, para: string) =>
-          h('button', { type: 'button', 'data-k': para, onclick: () => ir(para) }, texto);
-        areaIas.replaceChildren(
-          h(
-            'nav',
-            { class: 'config-caminho', 'aria-label': 'Caminho' },
-            migalha('Configurações', Configuracoes.categorias[0].id),
-            ' › ',
-            migalha(c.nome, c.id),
-            ' › ',
-            h('span', { 'aria-current': 'page' }, ia.nome),
-          ),
-          cabecalho(
-            ia.nome,
-            ia.instalada ? 'Instalada neste computador.' : 'Não encontrada neste computador.',
-            deNovo(),
-          ),
-          // seções novas da IA (contas, limites: task 068) entram depois deste cartão
-          ...(ia.instalada
-            ? [
-                cartao(
-                  'Neste computador',
-                  {},
-                  [
-                    ['Versão', ia.versao],
-                    ['Onde está instalada', ia.caminho],
-                  ]
-                    .filter(([, v]) => v)
-                    .map(([n, v]) => linha(n, '', v)),
-                ),
-              ]
-            : []),
-        );
-      } else {
-        const todas = ias ?? [];
-        const ligadas = todas.filter(i => i.instalada);
-        areaIas.replaceChildren(
-          cabecalho(c.nome, c.frase, deNovo()),
-          estado,
-          ...[
-            ias && !ligadas.length && h('p', { class: 'config-estado' }, 'Nenhuma IA instalada neste computador.'),
-            grupoIas('Ligadas', 'Clique numa para ver onde está instalada.', ligadas),
-            grupoIas(
-              'Não instaladas',
-              'O compasso não as achou.',
-              todas.filter(i => !i.instalada),
-            ),
-          ]
-            .flat()
-            .filter(x => !!x),
-        );
-      }
-      if (foco) (areaIas.querySelector<HTMLElement>(`[data-k="${foco}"]`) ?? areaIas.querySelector('h1'))?.focus();
-    }
-    ponte.aoIas?.(lista => {
-      ias = lista;
-      procurando = false;
-      clearTimeout(mudo);
-      desenharIas();
-    });
+    const ias = ConfigIas.criar(ir, () => rota.split('/')[1]);
 
     // ---------- páginas
     const paginas: Record<string, () => Node[]> = {
-      ias: () => [areaIas],
+      ias: () => ias.pagina,
       orquestrador: () => [semConfig, cartao('Permissões', {}, linhaBypass), perguntas.opcao, cartaoAbrir],
       ajudantes: () => ajudantes.pagina,
+      workflows: () => workflows.pagina,
       tabela: () => tabela.pagina,
       limite: () => limite.pagina,
       memoria: () => memoria.pagina,
@@ -404,7 +283,7 @@ const Configuracoes = {
       h(
         'section',
         { class: 'config-pagina', 'aria-label': c.nome },
-        c.id !== 'ias' && cabecalho(c.nome, c.frase),
+        c.id !== 'ias' && c.id !== 'workflows' && cabecalho(c.nome, c.frase), // os dois têm páginas dentro
         ...paginas[c.id](),
       ),
     );
@@ -417,7 +296,11 @@ const Configuracoes = {
 
     let rota = window.sessionStorage.getItem(CHAVE_CATEGORIA) ?? '';
     const atual = () => rota.split('/')[0];
-    const naTabela = () => atual() === ConfigTabela.categoria.id;
+    const naTabela = () => atual() === 'tabela';
+    const nosWorkflows = () => atual() === 'workflows';
+    /** A página à vista tem algo por salvar: ela pergunta e, resolvido, faz `seguir`. */
+    const segurar = (seguir: () => void) =>
+      naTabela() ? tabela.segurar(seguir) : nosWorkflows() && workflows.segurar(seguir);
     const item = () => lista.querySelector<HTMLElement>('[aria-current]') ?? busca;
     function desenharMenu() {
       const achados = Configuracoes.buscar(busca.value);
@@ -451,12 +334,18 @@ const Configuracoes = {
     }
     /** ajuste: o que a busca achou, para onde vai o foco. */
     function ir(para: string, ajuste = '') {
-      if (naTabela() && para !== rota && tabela.segurar(() => ir(para, ajuste))) return;
+      // o clique no item dos workflows volta à lista deles
+      const fica = para === rota && !nosWorkflows();
+      if (!fica && segurar(() => ir(para, ajuste))) return;
+      if (para === 'workflows') workflows.inicio();
+      mostrarPagina(para, ajuste);
+    }
+    function mostrarPagina(para: string, ajuste = '') {
       const teveFoco = conteudo.contains(document.activeElement);
       rota = Configuracoes.buscar('').some(a => a.c.id === para.split('/')[0]) ? para : Configuracoes.categorias[0].id;
       window.sessionStorage.setItem(CHAVE_CATEGORIA, rota);
       areas.forEach((a, i) => (a.hidden = Configuracoes.categorias[i].id !== atual()));
-      desenharIas();
+      ias.desenhar();
       conteudo.scrollTop = 0;
       // o menu é redesenhado: quem estava nele volta ao item
       const noMenu = menu.contains(document.activeElement) || document.activeElement === document.body;
@@ -473,7 +362,7 @@ const Configuracoes = {
       } else if (teveFoco) titulos.querySelector('h1')?.focus();
       else if (noMenu && !secao.hidden) item().focus();
     }
-    ir(rota);
+    mostrarPagina(rota); // depois da recarga, a página fica onde estava
 
     function mostrar(avista: boolean) {
       secao.hidden = !avista;
@@ -487,7 +376,8 @@ const Configuracoes = {
     function ler() {
       ponte.lerConfig();
       tabela.ler();
-      procurar();
+      workflows.ler();
+      ias.procurar();
     }
     // o controle marcado ou o primeiro da página; sem nenhum ligado, o item dela no menu
     function focar() {
@@ -509,7 +399,7 @@ const Configuracoes = {
       else focar();
     }
     function sair() {
-      if (naTabela() && tabela.segurar(sair)) return;
+      if (segurar(sair)) return;
       aba.hidden = true;
       mostrar(false);
     }
@@ -560,6 +450,13 @@ const Configuracoes = {
 
     return {
       abrir,
+      /** Os passos do workflow de que a pergunta fala, com o que falta decidir. */
+      verPergunta(missao: string, p: PerguntaTela) {
+        ConfigWorkflows.categoria.oculta = false; // só um servidor que os tem faz esta pergunta
+        abrir();
+        const ver = () => (mostrarPagina('workflows'), workflows.verPergunta(missao, p));
+        if (!segurar(ver)) ver();
+      },
       /** F6: do menu para o conteúdo e de volta. */
       alternarFoco() {
         if (menu.contains(document.activeElement)) focar();
