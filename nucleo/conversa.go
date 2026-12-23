@@ -265,10 +265,14 @@ func itensFila(base itemConversa, bs []blocoConversa, operacao string) []itemCon
 func itensFala(base itemConversa, bs []blocoConversa, origem string, meta, digitada bool) []itemConversa {
 	texto, imagens := falaDe(bs)
 	nossa := strings.HasPrefix(texto, "Voce e o ") && strings.Contains(texto, chamadaInicial) // a pergunta inicial do ajudante
-	if nossa || origem != "" && origem != "human" {
+	abertura := reAbertura.MatchString(strings.TrimSpace(texto))                              // a pergunta inicial do orquestrador
+	if nossa || abertura || origem != "" && origem != "human" {
 		base.Tipo, base.Nome, base.Resumo = "aviso", origem, resumoAviso(texto)
-		if nossa {
+		if nossa || reCompasso.MatchString(texto) {
 			base.Nome = "compasso"
+		}
+		if abertura {
+			base.Nome, base.Resumo = "compasso", resumoAbertura(texto)
 		}
 		return []itemConversa{base}
 	}
@@ -318,15 +322,6 @@ func separarColado(texto string) (string, []string) {
 		return fmt.Sprintf("[Texto colado %d]", len(colado))
 	})
 	return texto, colado
-}
-
-func resumoAviso(texto string) string {
-	for _, re := range []*regexp.Regexp{reCompasso, reSumario} {
-		if m := re.FindStringSubmatch(texto); m != nil && strings.TrimSpace(m[1]) != "" {
-			return umaLinha(m[1], maxResumo)
-		}
-	}
-	return umaLinha(reMarcas.ReplaceAllString(texto, " "), maxResumo)
 }
 
 // resumoUso: o campo que melhor diz o que a ferramenta fez. A descrição vem antes do comando, que pode ter segredo.

@@ -85,7 +85,7 @@ const Configuracoes = {
   },
 
   /** aoMostrar: a aba passou à frente (true) ou os terminais voltaram; o coberto já está ou deixou de estar inerte. aoAparencia: a paleta ou a letra mudaram. */
-  criar(aoMostrar: (avista: boolean) => void, aoAparencia: () => void) {
+  criar(aoMostrar: (avista: boolean) => void, aoAparencia: () => void, avisar: (texto: string) => void) {
     const { h, icone, botao, botaoIcone, cabecalho, cartao, chave, etiqueta, linha, seletor } = Pecas;
     const CHAVE = 'compasso.config'; // 'avista', 'aberta' (atrás dos terminais) ou '': volta depois da recarga
     const CHAVE_CATEGORIA = 'compasso.config.categoria'; // 'orquestrador' ou 'ias/codex'
@@ -136,7 +136,10 @@ const Configuracoes = {
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
     const perguntas = PrazoPergunta.criar(gravar);
-    const tabela = ConfigTabela.criar(some => (some && naTabela() ? ir('') : redesenhar(lista, desenharMenu)));
+    const tabela = ConfigTabela.criar(
+      some => (some && naTabela() ? ir('') : redesenhar(lista, desenharMenu)),
+      texto => (secao.hidden || !naTabela()) && avisar(texto),
+    );
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
       bypass.disabled = !real;

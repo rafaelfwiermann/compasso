@@ -247,16 +247,20 @@ Peça ou tela nova só está pronta com os oito:
   cabe em ícone conhecido vai no "⋯" dele, em quatro grupos: Conversa (ou Texto, sem conversa gravada), Quem faz, Janela e
   Avançado. O que não se aplica não aparece.
 - **Terminais que fecharam** (`caidos.ts`): faixa de uma linha no alto dos terminais, só quando há o que reabrir e só da
-  missão à vista. Em `--superficie`, sem amarelo, e não pega o teclado. Aberta, a lista tem altura máxima e rola.
+  missão à vista. Em `--superficie`, sem amarelo, e não pega o teclado. Aberta, a lista tem altura máxima e rola. Com ela à
+  vista, o meio da tela não repete o caminho ("Missão fechada…").
 - **Busca no terminal** (`busca.ts`): flutua no canto do painel e não tira linha dele. As achadas têm contorno cinza e a da vez,
   branco (`BUSCA_CORES`, em `tema.ts`): amarelo ali pareceria chamado.
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.
 - **Página que se salva** (Quem faz cada tarefa): só quando um ajuste depende de outros e não dá para valer na hora. Uma barra
   no pé da página, que não some ao rolar, diz o que falta salvar, com Descartar e Salvar; sem isso nem um recado, ela não existe.
-  A linha nova ou mudada leva uma etiqueta neutra. A recusa abre a linha e fica no campo. Sair com algo por salvar pergunta.
+  A linha nova ou mudada leva uma etiqueta neutra. A recusa abre a linha e fica no campo. Sair com algo por salvar pergunta;
+  com o Salvar a caminho, não, e a recusa que chega depois vira aviso.
 - **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.
 - Cada tela tem um jeito visível de sair, mais o `Esc` em janela e menu.
 - Nome cortado tem o texto inteiro no `title`. Pergunta para o dono aparece inteira em algum lugar a um clique.
+- **Barra estreita com a aba das Configurações** (até 1000 px): o nome das abas não some. Cedem as barras dos limites, as
+  folgas, o lugar do seletor coberto e, até 840 px, o texto " precisa de você" (ficam ícone e número). Nenhum botão some.
 - Confira em 1920x1030, 1280x720 e 800x500.
 - **Ainda não:** Configurações tem três jeitos de fechar; em 800 de largura o detalhe do Mapa corta a árvore.
 

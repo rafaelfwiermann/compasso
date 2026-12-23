@@ -123,9 +123,13 @@ function desenharChamada() {
   const onde = p.missao.codigo === paineis.aVista() ? '' : ` em ${p.missao.nome}`;
   const pergunta = p.a.pergunta || nomeAgente(p.a);
   const quantos = novo('b', '');
-  quantos.append(icone('precisa', 12), `${p.total} ${p.total > 1 ? 'precisam' : 'precisa'} de você`);
+  const total = `${p.total} ${p.total > 1 ? 'precisam' : 'precisa'} de você`;
+  // o resto do texto cede o lugar ao nome das abas na janela estreita (config.css)
+  const resto = novo('span', 'chamada-resto', total.slice(String(p.total).length));
+  quantos.append(icone('precisa', 12), String(p.total), resto);
   chamada.replaceChildren(quantos, novo('span', '', `${p.a.codigo}${onde}: ${pergunta}`));
   chamada.title = `${p.total > 1 ? 'Ir para o próximo' : 'Ir para ele'}: ${pergunta}`;
+  chamada.setAttribute('aria-label', `${total}. ${chamada.title}`);
 }
 chamada.onclick = () => {
   const p = aSeguir();
@@ -169,15 +173,19 @@ function aplicarAparencia() {
   paineis.remedir(); // e com outra letra cabe outra quantidade de painéis
   pintarJanela();
 }
-const config = Configuracoes.criar(avista => {
-  desenharChamada();
-  (alternarLateral as HTMLButtonElement).disabled = avista; // a lateral está coberta
-  if (avista) return projeto.removeAttribute('aria-current');
-  projeto.setAttribute('aria-current', 'page');
-  if (salvo.frente) return focarFrente();
-  lerAvisos();
-  focarMissao();
-}, aplicarAparencia);
+const config = Configuracoes.criar(
+  avista => {
+    desenharChamada();
+    (alternarLateral as HTMLButtonElement).disabled = avista; // a lateral está coberta
+    if (avista) return projeto.removeAttribute('aria-current');
+    projeto.setAttribute('aria-current', 'page');
+    if (salvo.frente) return focarFrente();
+    lerAvisos();
+    focarMissao();
+  },
+  aplicarAparencia,
+  texto => avisar(texto, 8000, 'erro'),
+);
 
 // A missão à vista tem duas caras: os terminais e a conversa com o orquestrador, com um painel ao lado.
 const conversa = Conversa.criar(document.getElementById('conversa')!, ponte, { terminal: irAoTerminal, avisar });
@@ -425,7 +433,7 @@ ponte.aoEstado(cru => {
   vista.estado(e);
   menuMissao.estado(e);
   projeto.textContent = e.projeto;
-  projeto.title = `Voltar à missão\n${e.caminho}`;
+  projeto.title = `${e.projeto}: voltar à missão\n${e.caminho}`;
   projeto.setAttribute('aria-label', `${e.projeto}: voltar à missão`);
   document.getElementById('versao')!.textContent = e.versao ? `v${e.versao}` : '';
   if (!projeto.isConnected) document.getElementById('projetos')!.prepend(projeto);

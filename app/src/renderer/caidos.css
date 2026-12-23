@@ -60,3 +60,8 @@
   font-size: var(--letra-12);
   overflow-wrap: anywhere;
 }
+
+/* a faixa já traz o caminho de volta: a frase da missão fechada seria um segundo */
+.caidos:not([hidden]) ~ .paineis .paineis-vazio.fechada {
+  display: none;
+}
