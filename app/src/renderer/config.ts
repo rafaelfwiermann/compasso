@@ -34,10 +34,13 @@ const Configuracoes = {
       id: 'orquestrador',
       grupo: 'Missões',
       nome: 'Orquestrador',
-      curta: 'permissões',
+      curta: 'permissões e como a missão abre',
       icone: 'orquestrador',
       frase: 'Como o orquestrador de cada missão trabalha.',
-      ajustes: [['Trabalhar sem pedir permissão', 'bypass permissions']],
+      ajustes: [
+        ['Trabalhar sem pedir permissão', 'bypass permissions'],
+        ['Abrir a missão em', 'conversa terminais vista tela'],
+      ],
     },
     {
       id: 'terminal',
@@ -132,6 +135,21 @@ const Configuracoes = {
     );
     const bypass = linhaBypass.querySelector('input')!;
     const comPrazo = linhaPrazo.querySelector('input')!;
+    const abrirEm = Pecas.escolha<NonNullable<ConfigServidor['abrir_missao_em']>>(
+      [
+        { valor: 'terminais', titulo: 'Terminais (Padrão)', frase: 'O orquestrador e os ajudantes, em grade.' },
+        { valor: 'conversa', titulo: 'Conversa', frase: 'As mensagens do orquestrador, com um painel ao lado.' },
+        { valor: 'ultima', titulo: 'Como eu deixei', frase: 'Do jeito em que cada missão estava.' },
+      ],
+      'terminais',
+      v => gravar({ abrir_missao_em: v }),
+      'Abrir a missão em',
+    );
+    const cartaoAbrir = cartao(
+      'Abrir a missão em',
+      { frase: 'Vale na primeira vez que a missão aparece depois de abrir o compasso. Depois, Ctrl+Shift+T troca.' },
+      ajuste('Abrir a missão em', abrirEm),
+    );
     const minutos = h('input', { type: 'number', min: 1, max: 1440, step: 1, disabled: true });
     const semConfig = h('p', { class: 'config-estado', role: 'status' }, INDISPONIVEL);
     const depois = h('p', { class: 'p-ajuda', role: 'status' });
@@ -145,6 +163,12 @@ const Configuracoes = {
       bypass.checked = !!real?.bypass_orquestrador;
       comPrazo.disabled = !p.disponivel;
       comPrazo.checked = p.ligado;
+      // servidor antigo: a opção não faria nada, então não aparece
+      cartaoAbrir.hidden = !real?.abrir_missao_em;
+      for (const r of abrirEm.querySelectorAll('input')) {
+        r.disabled = cartaoAbrir.hidden;
+        r.checked = r.value === real?.abrir_missao_em;
+      }
       minutos.disabled = !p.ligado;
       minutos.value = p.minutos;
       minutos.removeAttribute('aria-invalid');
@@ -153,9 +177,18 @@ const Configuracoes = {
       depois.textContent = p.frase || (real ? INDISPONIVEL : '');
       semConfig.textContent = real ? '' : INDISPONIVEL;
     }
+    let semResposta: ReturnType<typeof setTimeout>;
     function gravar(m: Partial<ConfigServidor>) {
       pedido = true;
       ponte.mudarConfig(m);
+      clearTimeout(semResposta);
+      // lado principal antigo descarta o campo que não conhece, sem responder: o controle volta ao que vale
+      semResposta = setTimeout(() => {
+        if (!pedido) return;
+        pedido = false;
+        pintarConfig();
+        semConfig.textContent = INDISPONIVEL;
+      }, 16000); // o pedido ao servidor desiste em 15 s (main/servidor.ts)
     }
     minutos.onchange = () => {
       const s = Configuracoes.segundos(minutos.value);
@@ -325,6 +358,7 @@ const Configuracoes = {
       orquestrador: () => [
         semConfig,
         cartao('Permissões', {}, linhaBypass),
+        cartaoAbrir,
         // o prazo da pergunta (linhaPrazo e minutos) fica fora da página: o servidor ainda não usa esse valor
       ],
       terminal: () => [
@@ -467,7 +501,7 @@ const Configuracoes = {
     function mostrar(avista: boolean) {
       secao.hidden = !avista;
       // cobertos, sem foco nem leitor de tela, e com o mesmo tamanho: o pty não encolhe
-      for (const id of ['lateral', 'paineis', 'inicio', 'mapa']) el(id).inert = avista;
+      for (const id of ['lateral', 'conversa', 'lado', 'inicio', 'mapa']) el(id).inert = avista;
       if (avista) titulo.setAttribute('aria-current', 'page');
       else titulo.removeAttribute('aria-current');
       window.sessionStorage.setItem(CHAVE, aba.hidden ? '' : avista ? 'avista' : 'aberta');

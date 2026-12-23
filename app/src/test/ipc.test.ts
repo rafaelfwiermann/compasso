@@ -17,6 +17,8 @@ test('aceita mensagens bem formadas', () => {
     assert.deepEqual(validar('config-mudar', [{ pergunta_prazo_ligado: false, pergunta_prazo_s: s }]), [
       { pergunta_prazo_ligado: false, pergunta_prazo_s: s },
     ]);
+  for (const v of ['terminais', 'conversa', 'ultima'])
+    assert.deepEqual(validar('config-mudar', [{ abrir_missao_em: v }]), [{ abrir_missao_em: v }]);
   assert.deepEqual(validar('janela-cores', ['#000000', '#A3a3a3']), ['#000000', '#A3a3a3']);
 });
 
@@ -48,6 +50,11 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['config-mudar', [{ outro: true }], /configuracao invalida: outro/],
     ['config-mudar', [{ constructor: true }], /configuracao invalida: constructor/],
     ['config-mudar', [{ pergunta_prazo_ligado: 1 }], /configuracao invalida: pergunta_prazo_ligado/],
+    ...['mapa', '', null, ['conversa']].map((v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
+      'config-mudar',
+      [{ abrir_missao_em: v }],
+      /configuracao invalida: abrir_missao_em/,
+    ]),
     ...[9, 86401, 10.5, '60', null].map((v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
       'config-mudar',
       [{ pergunta_prazo_s: v }],

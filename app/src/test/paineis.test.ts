@@ -117,10 +117,45 @@ test('montar: quem saiu e é chamado de volta não toma o lugar de ninguém se a
 });
 
 test('montar sem orquestrador: só os ajudantes, e a vaga dele é de um deles', () => {
-  const m = montarGrade(livre(8), AREAS['1280x720'], true);
+  const m = montarGrade(depois(livre(8), ['semOrq', '']), AREAS['1280x720']);
   assert.deepEqual([m.ids, m.fora], [ate(6), ['a7', 'a8']]);
   assert.equal(m.arranjo.orq, 'o');
-  assert.deepEqual(montarGrade(livre(0), AREAS['1280x720'], true).ids, []);
+  assert.deepEqual(montarGrade(depois(livre(0), ['semOrq', '']), AREAS['1280x720']).ids, []);
+});
+
+test('sem orquestrador: ele não é o ativo, nem pelo Ctrl+Tab; a grade inteira volta igual', () => {
+  const AO_LADO = { largura: 430, altura: 600, letra: 13 };
+  const antes = montarGrade(depois(livre(5), ['mostrar', 'a5']), AREAS['1920x1030']).arranjo;
+  const lado = montarGrade(depois(antes, ['semOrq', '']), AO_LADO);
+  assert.ok(lado.ids.length < 5 && lado.ids.includes('a5') && !lado.fora.includes('o'));
+  const volta = Array.from({ length: 6 }, (_, i) => depois(lado.arranjo, ...Array(i).fill(['proximo', 1])).ativo);
+  assert.ok(volta.every(id => id && lado.ids.includes(id)));
+  // o que se fez ao lado não muda a grade
+  const mexido = depois(lado.arranjo, ['mostrar', 'a2'], ['ampliar', 'a2'], ['comOrq', '']);
+  assert.deepEqual([tela(mexido), mexido.ampliado], [tela(antes), undefined]);
+  assert.deepEqual(montarGrade(mexido, AREAS['1920x1030']).ids, ['o', ...ate(5)]);
+});
+
+test('sem orquestrador: com ele na frente, o ativo é um ajudante, e ele volta a ser o ativo', () => {
+  const lado = depois(livre(2), ['semOrq', '']);
+  assert.equal(lado.ativo, 'a1');
+  assert.equal(depois(livre(0), ['semOrq', '']).ativo, null);
+  assert.equal(depois(lado, ['comOrq', '']).ativo, 'o');
+  // quem fechou enquanto isso não volta, e quem chegou entra
+  const outro = depois(lado, ['remover', 'a1'], ['adicionar', 'a3'], ['comOrq', '']);
+  assert.deepEqual(tela(outro), { orq: 'o', vista: ['a2', 'a3'], ativo: 'o' });
+});
+
+test('sem orquestrador: pedir ou ampliar o orquestrador vale para quando a grade voltar', () => {
+  const lado = depois(livre(2), ['mostrar', 'a2'], ['semOrq', ''], ['mostrar', 'o']);
+  assert.deepEqual([lado.vista, lado.ativo], [['a1', 'a2'], 'a2']);
+  assert.equal(depois(lado, ['comOrq', '']).ativo, 'o');
+  const ampliado = depois(lado, ['ampliar', 'o'], ['comOrq', '']);
+  assert.deepEqual([ampliado.ativo, ampliado.ampliado], ['o', true]);
+  // recarga: a missão já abre ao lado da conversa, e as abas chegam depois
+  const recarga = depois(depois(vazio, ['semOrq', '']), ['adicionar', 'o'], ['adicionar', 'a1'], ['mostrar', 'o']);
+  assert.deepEqual([recarga.vista, recarga.ativo], [['a1'], 'a1']);
+  assert.deepEqual(tela(depois(recarga, ['comOrq', ''])), { orq: 'o', vista: ['a1'], ativo: 'o' });
 });
 
 test('com 5 rodando, clicar em qualquer um só muda o ativo', () => {
@@ -329,6 +364,28 @@ test('ampliado, só o ativo aparece; voltar repõe a grade; cada missão tem o s
   assert.deepEqual([estilos(), t.p.ampliados()], [antes, []]);
   assert.deepEqual(t.raiz.filhos, quadros); // nada mudou de lugar no DOM
   t.p.ampliar(null); // sem ativo
+});
+
+test('ao lado da conversa o orquestrador some da tela e a troca não conta como pedido do dono', () => {
+  const raiz = new Falso();
+  const avisos: [string | null, boolean][] = [];
+  const p = Tela.criar(raiz as unknown as HTMLElement, (id, pedido) => avisos.push([id, pedido]));
+  for (const id of ['o', 'a1']) p.adicionar(id, id, 'M1');
+  p.ampliar('o');
+  p.ver('M1', true);
+  assert.deepEqual(
+    raiz.filhos.map(q => q.hidden),
+    [true, false],
+  );
+  assert.deepEqual([avisos.at(-1), p.ampliados()], [['a1', false], ['o']]); // o ampliado da grade continua guardado
+  p.mostrar('a1');
+  assert.deepEqual(avisos.at(-1), ['a1', true]);
+  p.ver('M1');
+  assert.deepEqual(
+    raiz.filhos.map(q => q.hidden),
+    [false, true],
+  );
+  assert.deepEqual(avisos.at(-1), ['o', false]);
 });
 
 test('Ctrl+Tab fica na missão à vista', () => {

@@ -32,12 +32,13 @@ Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de
 | `--borda-forte`, `--borda-ativo`               | campo e painel ativo; cartão escolhido          | divisa                          |
 
 - Cor nova nasce nas três paletas, com um significado que nenhuma outra tem.
+- Código na conversa: na linha, fundo `--superficie-alta`, que ali não quer dizer "escolhido"; em bloco, caixa em `--superficie` com `--borda`.
 - Dentro do cabeçalho de quem chama, que é todo em `--aviso`, as variáveis de texto, ícone e foco viram `--fundo` (`paineis.css`). O que entrar ali usa as de sempre e já sai certo.
 - **Ainda não:** o recado de `avisar()` (`#aviso`) tem contorno de erro até para "copiado".
 
 ## Letra
 
-- `--fonte-tela` em tudo; `--fonte-titulo` só no título de página e de janela; `--fonte-mono` só no terminal, na amostra dele e em teclas (`kbd`).
+- `--fonte-tela` em tudo; `--fonte-titulo` só no título de página e de janela; `--fonte-mono` só no terminal, na amostra dele, em teclas (`kbd`) e em código dentro da conversa.
 - `--letra-12`: barra, lateral, cabeçalho do painel, etiqueta. `--letra-13`: botão, campo, ajuda. `--letra-14`: texto de página. `--letra-16`: título de seção e caixa de escrever. `--letra-20`: título de janela. `--letra-24`: título de página.
 - `--peso-normal` no texto, `--peso-medio` em rótulo e item, `--peso-forte` em nome, título e botão. A altura da linha é a que `pecas.css` já usa com aquele tamanho.
 - Número que muda ao vivo usa `tabular-nums`, para não empurrar o vizinho. Nada em caixa alta.
@@ -72,6 +73,7 @@ Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de
 | vários chamam                                                                                                              | quem espera há mais tempo                           |
 | pergunta aberta da missão                                                                                                  | o orquestrador dela; sem hora, é a primeira da fila |
 | o terminal não está à vista: outra missão, outro ampliado, linha "Fora da tela", ou Mapa, Início e Configurações na frente | o "precisa de você" da barra, que leva até ele      |
+| na conversa: o orquestrador, sempre; o ajudante, sem a aba Agentes na frente                                               | o "precisa de você" da barra, que leva até ele      |
 
 - Lateral recolhida não muda a regra. Ela gira de novo quando os terminais mudam de lugar ou de tamanho.
 - Ela não fala com o leitor de tela: quem diz é o chamado.
@@ -81,6 +83,7 @@ Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de
 - **Um lugar forte por chamado: onde o dono vai responder.** É o terminal de quem chama, com cabeçalho e moldura em `--aviso`. Vários chamando, cada terminal acende o seu.
 - Quando a agulha aponta para a barra, o lugar forte é o botão dela (`#chamada.forte`).
 - No resto fala baixo: na lateral e no botão da barra só o ícone é `--aviso`; o selo da missão é cinza, com o "?". Não crie outro lugar.
+- A exceção é a faixa acima da caixa da conversa, só para o orquestrador: diz a pergunta inteira e leva ao terminal, em `--aviso-fundo`, mais fraca que o botão da barra.
 - A frase é sempre "precisa de você": "1 precisa de você" na barra, com o código e a pergunta ao lado.
 
 ## Voz e nomes
@@ -112,6 +115,8 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 | ligar e desligar                       | `Pecas.chave`; vale na hora, sem botão de salvar                                               |
 | escolher 1 entre 2 a 4, com explicação | `Pecas.escolha`                                                                                |
 | escolher 1 numa lista                  | `Pecas.seletor`                                                                                |
+| trocar a cara da mesma tela (2 ou 3)   | `.lado-vistas` (`lado.css`): botões colados numa caixa, com `aria-pressed`                     |
+| abas dentro de uma tela                | `.lado-abas` (`lado.css`): `role="tab"`, setas trocam; o escolhido é o de sempre, sem laranja  |
 | escrever                               | `Pecas.campo`, com nome em cima, ajuda e erro embaixo                                          |
 | ajuste com nome e controle             | `Pecas.linha`, dentro de `Pecas.cartao`                                                        |
 | agrupar por assunto                    | `Pecas.cartao`; para uma coisa só, sem cartão                                                  |
@@ -121,7 +126,7 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 | decidir antes de seguir                | `Pecas.janela`; se não tem volta, `Pecas.confirmar`                                            |
 | recado que some                        | `avisar()` (`renderer.ts`); erro de um campo fica junto dele, em `.p-erro`                     |
 
-- Não há peça para linha de lista, aba, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.projeto` (`tema.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`lateral.ts`), e diga no PR que faltou a peça.
+- Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.projeto` (`tema.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`lateral.ts`), e diga no PR que faltou a peça.
 - Peça nova vai em arquivo próprio: `pecas.ts` está no teto de linhas.
 - **Ainda não:** a janela de fechar ajudante foi feita à mão no `index.html`; há três desenhos de abre-e-fecha.
 
@@ -141,7 +146,8 @@ Peça ou tela nova só está pronta com os oito:
 
 ## Telas
 
-- **Barra:** uma só, para o que vale no app inteiro. Ação de uma tela fica na tela.
+- **Barra:** uma só, para o que vale no app inteiro. Ação de uma tela fica na tela. A exceção é a missão à vista: "Conversa | Terminais" e o menu dela ficam na barra, porque uma segunda barra tiraria linha dos terminais.
+- **Conversa:** texto em até 820 px de largura. O dono num balão à direita; o orquestrador sem balão, para tabela e código terem a largura toda. O painel ao lado tem de 300 a 720 px, e a conversa continua legível com 300.
 - **Lateral:** quem precisa do dono, depois missões e agentes. Uma linha por item, duas para agente aberto.
 - **Painel:** cabeçalho de uma linha. Quando aperta, some o modelo, depois o tempo; situação, código e nome ficam.
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.

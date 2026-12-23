@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -19,9 +20,11 @@ type Config struct {
 	// pergunta sem resposta segue com a recomendada depois do prazo
 	PerguntaPrazoLigado bool `json:"pergunta_prazo_ligado"`
 	PerguntaPrazoS      int  `json:"pergunta_prazo_s"`
+	// como o app mostra a missão na primeira vez; ultima: do jeito em que o dono a deixou
+	AbrirMissaoEm string `json:"abrir_missao_em"`
 }
 
-var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60}
+var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais"}
 
 const prazoMinS, prazoMaxS = 10, 24 * 60 * 60
 
@@ -43,6 +46,13 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 			return fmt.Errorf("%s: esperava um número inteiro de segundos, de %d a %d", nome, prazoMinS, prazoMaxS)
 		}
 		c.PerguntaPrazoS = *v
+		return nil
+	case "abrir_missao_em":
+		var v string // null vira "", que também não serve
+		if err := json.Unmarshal(valor, &v); err != nil || !slices.Contains([]string{"terminais", "conversa", "ultima"}, v) {
+			return fmt.Errorf("%s: esperava terminais, conversa ou ultima", nome)
+		}
+		c.AbrirMissaoEm = v
 		return nil
 	}
 	return fmt.Errorf("%w: %s", errCampo, nome)

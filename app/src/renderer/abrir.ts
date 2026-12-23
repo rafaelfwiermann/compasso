@@ -245,6 +245,6 @@ const Abrir = (() => {
     return Pecas.h('div', { class: 'abrir-nova' }, principal, seta);
   }
 
-  return { botaoNova, janela, itens, ultima };
+  return { botaoNova, janela, itens, ultima, ESFORCO };
 })();
 Object.assign(window, { Abrir });

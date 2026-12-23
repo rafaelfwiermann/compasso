@@ -59,7 +59,19 @@ test('os três tons de texto têm contraste de 4,5:1 ou mais sobre os três fund
 });
 
 test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => {
-  const folhas = ['tema', 'lateral', 'paineis', 'avisos', 'pecas', 'config', 'abrir', 'inicio', 'mapa', 'conversa'];
+  const folhas = [
+    'tema',
+    'lateral',
+    'paineis',
+    'avisos',
+    'pecas',
+    'config',
+    'abrir',
+    'inicio',
+    'mapa',
+    'conversa',
+    'lado',
+  ];
   const usadas = folhas.flatMap(f => [...ler(`${f}.css`).matchAll(/var\(--([\w-]+)/g)]);
   // não mudam com a paleta, ou saem das cores dela: as dos blocos ":root {" de tema.css
   const fixas = [...ler('tema.css').matchAll(/^:root \{([^}]*)\}/gm)].flatMap(r =>
@@ -91,6 +103,7 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   assert.deepEqual(achados('bypass'), [['orquestrador', 'Trabalhar sem pedir permissão']]);
   assert.deepEqual(achados('permiss'), [['orquestrador', '']]); // já está na frase do menu (permissões)
   assert.deepEqual(achados('minutos'), []); // o prazo da pergunta está fora da tela
+  assert.deepEqual(achados('conversa'), [['orquestrador', 'Abrir a missão em']]);
   assert.deepEqual(achados('codex'), [['ias', 'Codex']]);
   assert.deepEqual(achados('fonte'), [['terminal', 'Tamanho da letra']]);
   assert.deepEqual(achados('cofre'), []);

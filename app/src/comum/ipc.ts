@@ -122,6 +122,8 @@ export interface Config {
   pergunta_prazo_ligado?: boolean;
   /** O prazo em segundos, de 10 a 86400. Opcional como o de cima. */
   pergunta_prazo_s?: number;
+  /** Como a missão aparece na primeira vez; ultima: como o dono a deixou. Opcional como os de cima. */
+  abrir_missao_em?: 'terminais' | 'conversa' | 'ultima';
 }
 
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado';
@@ -276,6 +278,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   bypass_orquestrador: v => typeof v === 'boolean',
   pergunta_prazo_ligado: v => typeof v === 'boolean',
   pergunta_prazo_s: v => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 86400,
+  abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {
