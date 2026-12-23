@@ -41,6 +41,9 @@ seguem em `%APPDATA%\compasso-app`). O atalho abre o último projeto usado: o `C
 janela e sai, e o nucleo abre o `Compasso.exe` de novo com o projeto. Com o compasso já aberto, a janela dele ganha o foco.
 Para abrir outro projeto: `Compasso.exe -projeto "<pasta>"` (também aceita `-missao` e `-porta`).
 
+A prova do instalador (instala, abre com um Claude de mentira, desinstala; no GitHub Actions, só a pedido), como rodar
+a parte que não instala e o roteiro do Windows Sandbox estão em `docs\instalador.md`; o roteiro fica em `instalador-prova\`.
+
 Ainda falta: a assinatura e a atualização.
 
 ### Primeira abertura
