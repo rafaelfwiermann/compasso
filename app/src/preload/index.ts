@@ -19,6 +19,7 @@ const ponte: Ponte = {
   criarMissao: (nome, objetivo) => enviar('missao-criar', nome, objetivo),
   reabrir: id => enviar('agente-reabrir', id),
   fechar: id => enviar('agente-fechar', id),
+  abrirAgora: id => enviar('agente-abrir-agora', id),
   lerConfig: () => enviar('config-ler'),
   mudarConfig: mudancas => enviar('config-mudar', mudancas),
   coresJanela: (fundo, simbolos) => enviar('janela-cores', fundo, simbolos),

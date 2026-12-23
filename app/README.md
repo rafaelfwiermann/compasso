@@ -35,6 +35,10 @@ Aberto pelo `nucleo app` a partir de um atalho, sem terminal, não fica janela p
 Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajudantes (à vista, os que couberem). Usar uma só é
 o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou cria a missão.
 
+Com a fila de ajudantes ligada (Configurações, Ajudantes), quem espera para abrir aparece na missão dele com o lugar e o
+motivo, e a missão conta "2 na fila". O clique não abre painel: mostra a espera, com "Abrir agora" e "Tirar da fila"
+(que pergunta antes). No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera.
+
 A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta), as missões e os agentes da
 missão à vista, os encerrados num grupo recolhido. Clicar numa missão ou agente mostra os terminais; num encerrado,
 reabre a conversa. A lateral pode ser recolhida.
@@ -163,6 +167,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
 | `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, imagem vira Alt+V; tamanho e saída                    |
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                      |
+| `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
 | `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |

@@ -299,6 +299,7 @@ const Mapa = {
             [
               texto(g.missao.aberta ? '' : 'fechada'),
               texto(`${r.abertos} ${r.abertos === 1 ? 'aberto' : 'abertos'}`),
+              texto(r.naFila ? `${r.naFila} na fila` : ''),
               ...(selo ? [icone(selo, 12, `sit-${selo}`), texto(PALAVRA[selo], `sit-${selo}`)] : []),
             ],
           ],
@@ -382,6 +383,7 @@ const Mapa = {
         const precisam = m.agentes.filter(a => a.precisa).map(a => irAte(a.id, `${a.codigo} ${nomeAgente(a)}`));
         const p = perguntasAbertas(m);
         if (p?.orq && !p.orq.precisa) precisam.push(irAte(p.orq.id, `${p.orq.codigo}: ${p.quantas}`));
+        const { naFila, abertos } = resumoMissao(m, acoes.vivo);
         const { abertas, guardadas } = montarFrentes(m.frentes);
         const frentes = [...abertas, ...guardadas].map(f =>
           h('li', null, `${f.codigo} ${f.nome}: ${f.feitas} de ${f.total} etapas feitas${f.parada ? ' (parada)' : ''}`),
@@ -389,7 +391,8 @@ const Mapa = {
         return [
           ...cabeca(`Missão ${m.codigo}${m.aberta ? '' : ', fechada'}`, m.nome),
           tabela(
-            ['Abertos', resumoMissao(m, acoes.vivo).abertos],
+            ['Abertos', abertos],
+            ...(naFila ? [['Na fila', naFila] as [string, number]] : []),
             ['Entregaram', ajudantes.filter(a => visual(a) === 'entregou').length],
             ['Falharam', ajudantes.filter(a => visual(a) === 'falhou').length],
           ),
@@ -410,6 +413,7 @@ const Mapa = {
         tabela(
           ['Tarefa', a.task ?? 'sem task'],
           ['Situação', PALAVRA[v]],
+          ...(v === 'fila' ? [['Espera', lugarFila(a)] as [string, string]] : []),
           ['Desde', a.desde ? tempoDe(a.desde, true) : 'não se sabe'],
           ['IA', h('span', { class: 'marca-nome' }, marcaComNome(IA_DO_AGENTE))],
           ['Modelo', [a.modelo, a.effort].filter(Boolean).join(' ') || 'não informado'],
@@ -422,7 +426,7 @@ const Mapa = {
         ...(anteriores.length
           ? [h('h3', null, 'Orquestradores anteriores'), rotulo(anteriores.map(x => x.codigo).join(', '))]
           : []),
-        acao(acoes.vivo(a.id) ? 'Ir para o painel' : 'Reabrir a conversa'),
+        acao(v === 'fila' ? 'Ver a espera' : acoes.vivo(a.id) ? 'Ir para o painel' : 'Reabrir a conversa'),
       ];
     }
 
@@ -468,6 +472,8 @@ const Mapa = {
             .map(x => x.textContent)
             .join(' ')
             .trim();
+        const espera = estado!.missoes.flatMap(m => m.agentes).find(a => a.id === p.id && visual(a) === 'fila');
+        if (espera) b.title += `\n${lugarFila(espera)}`;
         b.onclick = () => {
           b.focus({ preventScroll: true });
           selecionar(p.id);

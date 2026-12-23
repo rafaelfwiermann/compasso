@@ -782,6 +782,54 @@ test('blocked fechado por c-close não precisa do dono; aberto ou caído sozinho
   assert.deepEqual(dono([aj('encerrado')], t), [[true, 'r?', h(5), 'r?']]);
 });
 
+test('fila: o campo da árvore vai à tela só em quem está abrindo, com a hora de entrada', () => {
+  const desde = '2026-12-23T10:00:00-03:00';
+  const fila = { posicao: 2, motivo: 'processador', desde, demorou: true };
+  const [a1, a2, a3] = estadoTela(
+    {
+      ws: 'ab-cd',
+      nome: 'p',
+      caminho: 'c',
+      missoes: [
+        {
+          codigo: 'M1',
+          nome: 'm',
+          agentes: [
+            { ...ag(1, 'A1', 'abrindo', '001-a'), fila },
+            ag(2, 'A2', 'abrindo', '002-b'), // servidor antigo, ou fora da fila
+            { ...ag(3, 'A3', 'vivo', '003-c'), fila },
+          ],
+          tasks: [],
+        },
+      ],
+    },
+    1,
+  ).missoes[0].agentes;
+  assert.deepEqual(
+    [a1.situacao, a1.desde, a1.fila],
+    ['abrindo', desde, { posicao: 2, motivo: 'processador', demorou: true }],
+  );
+  assert.deepEqual([a2.desde, 'fila' in a2, 'fila' in a3], ['', false, false]);
+});
+
+test('fila: abrir agora vai ao servidor, a recusa vira mensagem e o evento na_fila relê a árvore', async () => {
+  const m = await montar(() => 200);
+  try {
+    await m.s.conectar();
+    assert.ok(await m.s.orquestrador(m.pasta, '', false));
+    await m.s.abrirAgora('abcd-2');
+    assert.deepEqual(m.pedidos.at(-1), { rota: '/api/ajudante/abrir-agora', corpo: { ws: 'ab-cd', agente: 2 } });
+    await m.s.abrirAgora('abcd-9');
+    assert.deepEqual(m.erros, ['recusado']);
+    await m.tratados();
+    const antes = m.buscas();
+    m.evento({ tipo: 'na_fila', ws: 'ab-cd', agente: 2 });
+    await esperar(() => m.buscas() > antes);
+  } finally {
+    await m.fim();
+  }
+});
+
 test('configurações: ida e volta em ordem, e a recusa vira mensagem para a tela', async () => {
   const m = await montar(() => 200);
   try {

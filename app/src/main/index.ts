@@ -217,6 +217,7 @@ async function iniciar(): Promise<void> {
     receber('missao-criar', (nome, objetivo) => void servidor!.criarMissao(nome, objetivo));
     receber('agente-reabrir', id => void servidor!.reabrir(id));
     receber('agente-fechar', id => void servidor!.fechar(id));
+    receber('agente-abrir-agora', id => void servidor!.abrirAgora(id));
     receber('config-ler', () => void servidor!.lerConfig());
     receber('config-mudar', mudancas => void servidor!.mudarConfig(mudancas));
   } else {

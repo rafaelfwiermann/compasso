@@ -58,6 +58,7 @@ const fechar = Fechar.criar({
     if (ativa === aba) ativa = undefined;
   },
 });
+const fila = Fila.criar({ ponte, estado: () => ultimo, tirar: pedirFechar, avisar });
 const lateral = Lateral.criar(
   document.getElementById('lateral')!,
   vivo,
@@ -317,6 +318,7 @@ function escolher(codigo: string, id: string | null) {
   const acao = decidirClique(agente, aba ? (aba.saiu === null ? 'vivo' : 'saiu') : null);
   if (acao === 'historico')
     return avisar(`${agente!.codigo} é um orquestrador anterior: fica na lista só como histórico.`);
+  if (acao === 'fila') return fila.mostrar(id!); // não há terminal: nada muda na tela
   ver(codigo);
   // quem chama se responde no terminal
   if (agente && vista.conversando() && orquestradorAtual(agente) && comPergunta(missaoDe(codigo)!, agente).precisa)
@@ -372,6 +374,7 @@ ponte.aoEstado(e => {
     inicioSozinho = true;
   }
   sincronizar();
+  fila.atualizar();
   if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada
 });
 

@@ -13,6 +13,8 @@ export interface ParaMain {
   'agente-reabrir': [id: string];
   /** Fecha o ajudante; o id é o do painel, que some quando a árvore o marcar fechado. */
   'agente-fechar': [id: string];
+  /** Abre quem está na fila, sem esperar a vez. Tirar da fila é o 'agente-fechar'. */
+  'agente-abrir-agora': [id: string];
   /** A resposta vem em 'config'. */
   'config-ler': [];
   /** Só os campos que mudaram; a resposta vem em 'config'. */
@@ -155,6 +157,13 @@ export interface AgenteTela {
   desde: string; // ISO: desde quando está na situação atual (ou esperando); '' se não se sabe
   resumo: string; // o da última entrega, só no último ajudante da task; cortado
   prova: ProvaTela | null; // da última entrega; null: não há prova
+  /** Só em quem espera para abrir (situacao 'abrindo'; desde: quando entrou). O servidor antigo não manda. */
+  fila?: FilaTela;
+}
+export interface FilaTela {
+  posicao: number; // conta todas as missões e projetos do servidor
+  motivo: string; // memoria, processador, medindo ou app; um novo aparece como "esperando a vez"
+  demorou: boolean; // passou do tempo do aviso
 }
 /** A prova da entrega, resumida. */
 export interface ProvaTela {
@@ -223,6 +232,7 @@ export interface Ponte {
   criarMissao(...a: ParaMain['missao-criar']): void;
   reabrir(...a: ParaMain['agente-reabrir']): void;
   fechar(...a: ParaMain['agente-fechar']): void;
+  abrirAgora?(...a: ParaMain['agente-abrir-agora']): void;
   lerConfig(): void;
   mudarConfig(...a: ParaMain['config-mudar']): void;
   coresJanela(...a: ParaMain['janela-cores']): void;
@@ -389,6 +399,10 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   },
   'agente-fechar': a => {
     const [i] = qtd(a, 1, 'agente-fechar');
+    return [id(i)];
+  },
+  'agente-abrir-agora': a => {
+    const [i] = qtd(a, 1, 'agente-abrir-agora');
     return [id(i)];
   },
   'config-ler': a => {

@@ -11,6 +11,7 @@ test('aceita mensagens bem formadas', () => {
   assert.deepEqual(validar('missao-criar', [' Tela nova ', 'linha 1\nlinha 2']), ['Tela nova', 'linha 1\nlinha 2']);
   assert.deepEqual(validar('agente-reabrir', ['abcd-3']), ['abcd-3']);
   assert.deepEqual(validar('agente-fechar', ['abcd-3']), ['abcd-3']);
+  assert.deepEqual(validar('agente-abrir-agora', ['abcd-3']), ['abcd-3']);
   assert.deepEqual(validar('config-ler', []), []);
   assert.deepEqual(validar('config-mudar', [{ bypass_orquestrador: false }]), [{ bypass_orquestrador: false }]);
   for (const s of [10, 1800, 86400])
@@ -50,6 +51,8 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['agente-reabrir', ['../x'], /id de sessao invalido/],
     ['agente-fechar', ['../x'], /id de sessao invalido/],
     ['agente-fechar', [], /esperava 1 argumentos/],
+    ['agente-abrir-agora', ['../x'], /id de sessao invalido/],
+    ['agente-abrir-agora', [], /esperava 1 argumentos/],
     ['config-ler', [1], /esperava 0 argumentos/],
     ['config-mudar', [], /esperava 1 argumentos/],
     ['config-mudar', [null], /configuracao invalida/],
