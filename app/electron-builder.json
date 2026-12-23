@@ -21,6 +21,7 @@
   "extraResources": [
     { "from": "../.compasso/instalador/montagem/nucleo.exe", "to": "nucleo/nucleo.exe" },
     { "from": "../nucleo/THIRD_PARTY_LICENSES", "to": "nucleo/THIRD_PARTY_LICENSES" },
+    { "from": "../nucleo/THIRD_PARTY_LICENSES_AI_MEMORY", "to": "nucleo/THIRD_PARTY_LICENSES_AI_MEMORY" },
     { "from": "../nucleo/bin/memoria", "to": "nucleo/memoria" }
   ],
   "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "recursos/icone.ico" },
