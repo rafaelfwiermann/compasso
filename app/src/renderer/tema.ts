@@ -15,6 +15,9 @@ const CHAVE_LETRA = 'compasso.letra';
 const TERMINAL_BASE: import('@xterm/xterm').ITerminalOptions = {
   fontFamily: "'Cascadia Mono', Consolas, monospace",
   lineHeight: 1.0, // acima de 1 abre frestas nas molduras do Claude Code
+  // sem isto, crescer com o cursor na última linha puxa linhas do histórico, e o ConPTY escreve por cima delas. Sem o
+  // buildNumber de propósito: só mudaria algo no Windows 10, onde desligaria a requebra das linhas ao mudar a largura
+  windowsPty: { backend: 'conpty' },
 };
 
 /** Cores do xterm.js de cada paleta; background é o mesmo de --fundo. */

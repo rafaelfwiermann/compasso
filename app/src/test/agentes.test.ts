@@ -7,11 +7,12 @@ import { runInThisContext } from 'node:vm';
 // agentes.js e avisos.js são scripts comuns: avaliados dentro de uma função, com um window de mentira.
 const fonte = ['agentes', 'avisos'].map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
 const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { montarLateral, resumoMissao, proximoQuePrecisa, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva }; })`,
+  `(function (window) {${fonte}\nreturn { montarLateral, resumoMissao, proximoQuePrecisa, comPergunta, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva }; })`,
 )({}) as {
   montarLateral: typeof montarLateral;
   resumoMissao: typeof resumoMissao;
   proximoQuePrecisa: typeof proximoQuePrecisa;
+  comPergunta: typeof comPergunta;
   tempo: typeof tempo;
   nomeAgente: typeof nomeAgente;
   visual: typeof visual;
@@ -141,6 +142,34 @@ test('próximo que precisa do dono: o seguinte ao ativo, em outra missão, e de 
   assert.deepEqual(seguinte('a2'), ['A3', 'M2', 3]);
   assert.deepEqual(seguinte('a3'), ['A1', 'M1', 3]);
   assert.equal(t.proximoQuePrecisa([missao('M1', agente('O1'))], 'o1'), null);
+});
+
+test('quem precisa: a fila vai do que espera há mais tempo ao mais novo, e a agulha fica com o primeiro', () => {
+  const missoes = [
+    missao('M1', agente('O1'), agente('A1', pergunta('nova', '2026-01-01T12:00:00Z'))),
+    // com fuso, como o servidor manda: 08:00-03:00 é 11:00Z
+    missao('M2', agente('A2', pergunta('meio', '2026-01-01T08:00:00-03:00')), agente('A3', pergunta())),
+  ];
+  const volta = ['o1', 'a3', 'a2', 'a1'].map(ativo => t.proximoQuePrecisa(missoes, ativo)!);
+  assert.deepEqual(
+    volta.map(p => p.a.codigo),
+    ['A3', 'A2', 'A1', 'A3'],
+  );
+  assert.ok(volta.every(p => p.primeiro.codigo === 'A3'));
+});
+
+test('pergunta aberta: quem chama é o orquestrador atual, sem a hora em que ele começou a trabalhar', () => {
+  const o1 = agente('O1', { desde: '2026-01-01T09:00:00Z' });
+  const m = { ...missao('M1', o1, agente('A1')), perguntas: [{ codigo: 'P1', texto: 'qual?', vence: '', por: '' }] };
+  const comP = m as MissaoTela;
+  const v = t.comPergunta(comP, o1);
+  assert.deepEqual([t.visual(v), v.pergunta, v.desde], ['precisa', 'qual?', '']);
+  assert.equal(t.comPergunta(comP, m.agentes[1]), m.agentes[1]);
+  assert.equal(t.comPergunta({ ...comP, perguntas: [] }, o1), o1);
+  const anterior = agente('O0', { anterior: true });
+  assert.equal(t.comPergunta({ ...comP, agentes: [anterior] }, anterior), anterior);
+  const dialogo = agente('O1', pergunta('posso?')); // o diálogo na tela tem hora e texto próprios
+  assert.equal(t.comPergunta({ ...comP, agentes: [dialogo] }, dialogo), dialogo);
 });
 
 test('tempo e nome', () => {

@@ -372,7 +372,7 @@ const Paineis = {
           el,
           cabeca,
           icone: situacao,
-          papel: criarEm(etiqueta, 'span', 'icone'),
+          papel: criarEm(etiqueta, 'span', 'icone agulha'),
           codigo: criarEm(etiqueta, 'b', ''),
           nome: criarEm(linha, 'span', 'nome'),
           situacao: criarEm(linha, 'span', 'etiqueta palavra'),
@@ -383,6 +383,8 @@ const Paineis = {
           corpo: criarEm(el, 'div', 'quadro-corpo'),
         };
         q.nome.textContent = cabeca.title = titulo;
+        q.papel.innerHTML = svg('orquestrador', 16);
+        q.papel.hidden = true;
         q.ampliar.innerHTML = svg('ampliar', 12) + svg('voltar', 12); // o CSS mostra um dos dois
         q.ampliar.setAttribute('type', 'button');
         q.ampliar.addEventListener('click', e => {
@@ -429,7 +431,7 @@ const Paineis = {
         }
         const v = visual(a);
         q.el.setAttribute('aria-label', `${a.codigo} ${a.task ?? a.papel}, ${PALAVRA[v]}`);
-        if (q.el.dataset.papel !== a.papel) q.papel.innerHTML = svg(a.papel, 11);
+        q.papel.hidden = !orquestradorAtual(a);
         q.el.dataset.papel = a.papel;
         q.codigo.textContent = a.codigo;
         q.fechar.title = `Fechar ${a.codigo}`;
@@ -466,6 +468,8 @@ const Paineis = {
       ampliar,
       /** ids dos ampliados, um por missão no máximo */
       ampliados: () => [...arranjos.values()].flatMap(a => (a.ampliado && a.ativo !== null ? [a.ativo] : [])),
+      /** o painel inteiro, mesmo escondido; null: não há */
+      quadro: (id: string) => quadros.get(id)?.el ?? null,
       /** código da missão à vista */
       aVista: () => aVista,
       /** Ctrl+Tab: percorre os painéis à vista */

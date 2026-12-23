@@ -612,9 +612,11 @@ type sinalHook struct {
 	} `json:"session_crons"`
 }
 
-const maxPergunta = 200 // letras
+// Em letras. A tela mostra a pergunta inteira (issue #55) e só corta o que um agente mandar de desmedido, porque a
+// árvore é lida a toda hora.
+const maxPergunta = 4000
 
-// pergunta: o texto curto do diálogo, numa linha.
+// pergunta: o texto do diálogo, com as quebras de linha dele.
 func (h sinalHook) pergunta() string {
 	var in struct {
 		Questions []struct {
@@ -641,7 +643,7 @@ func (h sinalHook) pergunta() string {
 			s += ": " + d
 		}
 	}
-	s = strings.Join(strings.Fields(s), " ")
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
 	if r := []rune(s); len(r) > maxPergunta {
 		s = string(r[:maxPergunta-1]) + "…"
 	}
@@ -890,8 +892,9 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	// diálogo aberto na tela (testado na 2.1.355, em bypass): PermissionRequest vem antes da pergunta, do plano e do pedido
 	// de permissão; o PreToolUse cobre a pergunta e o plano se isso mudar. Os demais dizem que não há mais o que esperar:
 	// o Esc só dá Interrupt, e a recusa com texto só dá Stop. O Notification fica de fora (o idle_prompt não é espera).
-	// http não muda a decisão do Claude Code, e o timeout curto é o quanto um servidor travado atrasa cada sinal.
-	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 1}
+	// http não muda a decisão do Claude Code. O timeout (em segundos) descarta o aviso de quem demora: com a máquina
+	// cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado, recusa na hora.
+	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 5}
 	hooks["PreToolUse"] = []any{map[string]any{"matcher": "AskUserQuestion|ExitPlanMode", "hooks": []any{aviso}}}
 	for _, ev := range []string{"PermissionRequest", "PostToolUse", "PostToolUseFailure", "Elicitation", "ElicitationResult",
 		"UserPromptSubmit", "Stop", "StopFailure", "SubagentStop", "Interrupt"} {

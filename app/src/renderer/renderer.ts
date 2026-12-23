@@ -7,6 +7,7 @@ declare const ponte: import('../comum/ipc').Ponte;
 
 interface Aba {
   term: import('@xterm/xterm').Terminal;
+  emenda: ReturnType<typeof criarEmenda>;
   saiu: number | null;
   tamanho: ResizeObserver;
   ajustar: () => void;
@@ -91,10 +92,13 @@ botaoConfig.onclick = () => config.abrir();
 
 // "Precisa de você" na barra: quantos esperam e a pergunta do próximo, que é para onde o clique vai.
 const chamada = document.getElementById('chamada')!;
-const aSeguir = () => proximoQuePrecisa(ultimo?.missoes ?? [], ativoId);
+// com outra tela na frente o dono não está em terminal nenhum: a fila começa do primeiro
+const aSeguir = () => proximoQuePrecisa(ultimo?.missoes ?? [], salvo.frente || config.avista() ? '' : ativoId);
+const bussola = Bussola.criar(document.getElementById('marca')!, chamada, document.getElementById('paineis')!);
 function desenharChamada() {
   const p = aSeguir();
   chamada.hidden = !p;
+  bussola.apontar(p && !config.avista() ? paineis.quadro(p.primeiro.id) : null); // as Configurações cobrem os terminais
   if (!p) return;
   const onde = p.missao.codigo === paineis.aVista() ? '' : ` em ${p.missao.nome}`;
   const pergunta = p.a.pergunta || nomeAgente(p.a);
@@ -137,6 +141,7 @@ function aplicarAparencia() {
   pintarJanela();
 }
 const config = Configuracoes.criar(avista => {
+  desenharChamada();
   (alternarLateral as HTMLButtonElement).disabled = avista; // a lateral está coberta
   if (avista) return projeto.removeAttribute('aria-current');
   projeto.setAttribute('aria-current', 'page');
@@ -184,6 +189,7 @@ function mostrar(frente: Frente) {
   telaMapa.hidden = frente !== 'mapa';
   document.getElementById('paineis')!.hidden = !!frente;
   botaoMapa.setAttribute('aria-pressed', String(frente === 'mapa'));
+  desenharChamada();
   salvar();
   if (frente) return focarFrente();
   if (config.avista()) return;
@@ -340,7 +346,7 @@ function aplicarEstado() {
   for (const m of ultimo?.missoes ?? [])
     for (const a of m.agentes) {
       if (a.fechado) remover(a.id);
-      else paineis.agente(a, m.codigo, m.nome);
+      else paineis.agente(comPergunta(m, a), m.codigo, m.nome);
     }
 }
 ponte.aoEstado(e => {
@@ -389,8 +395,9 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   term.unicode.activeVersion = '11';
   term.open(el);
   ligarCopia(term, el, () => avisar('copiado', 1500));
+  const emenda = criarEmenda(term);
   const tamanho = new ResizeObserver(() => ajustar());
-  const aba: Aba = { term, saiu: null, tamanho, ajustar: () => ajustar() };
+  const aba: Aba = { term, emenda, saiu: null, tamanho, ajustar: () => responder() };
   abas.set(ID, aba);
 
   // Ctrl+V: o xterm.js mandaria ^V cru ao PTY; devolvendo false o navegador faz o colar nativo (evento paste, com
@@ -418,22 +425,35 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   );
   term.onData(d => ponte.escrever(ID, d));
   term.onBinary(d => ponte.escrever(ID, d));
-  ponte.aoDados(ID, d => term.write(d));
+  ponte.aoDados(ID, d => {
+    if (!respondeu) responder();
+    void emenda.escrever(d);
+  });
   ponte.aoSair(ID, c => {
     aba.saiu = c;
-    term.write(`\r\n[processo saiu: ${c}]\r\n`);
+    void emenda.escrever(`\r\n[processo saiu: ${c}]\r\n`);
     paineis.saiu(ID);
     sincronizar(); // na lateral, quem já entregou passa para os encerrados
   });
 
   // Painel sem layout mede 0x0: so ajusta quando visivel, senao o PTY encolheria para 1 coluna.
-  let aberto = false;
+  let respondeu = false; // antes disso, na recarga, os painéis ainda estão chegando e a largura é outra a cada um
+  let mandado = ''; // o último tamanho pedido ao processo: a reposição muda o terminal sem passar por aqui
   const ajustar = () => {
-    if (!el.offsetParent) return;
-    const c = term.cols,
-      r = term.rows;
-    fit.fit();
-    if (aberto && (c !== term.cols || r !== term.rows)) ponte.redimensionar(ID, term.cols, term.rows);
+    if (!el.offsetParent || emenda.repondo()) return; // a reposição ajusta no fim
+    const cabe = fit.proposeDimensions();
+    if (!cabe || isNaN(cabe.cols) || isNaN(cabe.rows)) return;
+    const { cols, rows } = emenda.tamanho();
+    const mudou = cabe.cols !== cols || cabe.rows !== rows;
+    if (mudou) emenda.redimensionar(cabe.cols, cabe.rows);
+    const quer = `${cabe.cols}x${cabe.rows}`;
+    if (!respondeu || (!mudou && quer === mandado)) return;
+    mandado = quer;
+    ponte.redimensionar(ID, cabe.cols, cabe.rows);
+  };
+  const responder = () => {
+    respondeu = true;
+    ajustar();
   };
   tamanho.observe(el);
   aplicarEstado();
@@ -454,7 +474,7 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   requestAnimationFrame(() => {
     if (abas.get(ID) !== aba) return; // removido ou trocado antes do primeiro quadro
     ajustar();
-    aberto = true;
+    mandado = `${term.cols}x${term.rows}`;
     ponte.abrir(ID, term.cols, term.rows);
   });
 });

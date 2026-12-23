@@ -4,28 +4,29 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { aplicar, Tela, vigiar } from '../main/recarga';
+import { aplicar, Tela, Trecho, vigiar } from '../main/recarga';
 
 const pausa = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-// Pagina de mentira: o script de reposicao roda de verdade, sobre um xterm que so anota (write vazio nao conta).
+// Pagina de mentira: o script de reposicao roda de verdade, sobre uma emenda que so anota.
 function tela(limite?: number) {
   const msgs: unknown[][] = [];
   const anotar = (...m: unknown[]) => void msgs.push(m);
   const executar = async (script: string) => {
     const abas = {
       get: (id: string) => ({
-        term: {
-          write: (d: string, depois?: () => void) => {
-            if (d) anotar('pty-dados', id, d);
-            depois?.();
+        emenda: {
+          repor: async (trechos: Trecho[]) => {
+            for (const x of trechos) {
+              if (x.cols) anotar('resize', x.cols, x.rows);
+              if (x.dados) anotar('pty-dados', id, x.dados);
+            }
           },
-          resize: (c: number, r: number) => anotar('resize', c, r),
         },
         ajustar: () => {},
       }),
     };
-    new Function('abas', script)(abas);
+    await new Function('abas', `return ${script}`)(abas);
   };
   const t = new Tela(anotar as ConstructorParameters<typeof Tela>[0], executar, limite);
   const recarregar = () => {

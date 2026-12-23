@@ -12,7 +12,7 @@ import (
 )
 
 // hooksDe devolve a URL de cada hook http do settings.json apontada para o httptest, e confere o que os torna inofensivos:
-// http (falha não bloqueia nem decide) com timeout de 1 s (o máximo que um servidor travado segura a sessão).
+// http (falha não bloqueia nem decide) com timeout de 5 s (o máximo que um servidor travado segura a sessão).
 func hooksDe(b *bancada, settings string) map[string]string {
 	b.t.Helper()
 	var st struct {
@@ -37,7 +37,7 @@ func hooksDe(b *bancada, settings string) map[string]string {
 					}
 					continue
 				}
-				if h.Type != "http" || h.Timeout != 1 || (ev == "PreToolUse") != (g.Matcher == "AskUserQuestion|ExitPlanMode") {
+				if h.Type != "http" || h.Timeout != 5 || (ev == "PreToolUse") != (g.Matcher == "AskUserQuestion|ExitPlanMode") {
 					b.t.Fatalf("hook %s: %+v matcher %q", ev, h, g.Matcher)
 				}
 				urls[ev] = strings.Replace(h.URL, b.n.url(), b.srv.URL, 1)
@@ -132,11 +132,11 @@ func TestEspera(t *testing.T) {
 		ev    string
 		corpo map[string]any
 	}{
-		"(1 de 2) A?":                     {"PermissionRequest", map[string]any{"tool_name": "AskUserQuestion", "tool_input": map[string]any{"questions": []any{map[string]any{"question": "A?"}, map[string]any{"question": "B?"}}}}},
-		"aprovar o plano: # Plano 1. ler": {"PermissionRequest", map[string]any{"tool_name": "ExitPlanMode", "tool_input": map[string]any{"plan": "# Plano\n\n1. ler\n"}}},
-		"permissão para Bash: echo oi":    {"PermissionRequest", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "echo oi"}}},
-		"permissão para mcp__x__y":        {"PermissionRequest", map[string]any{"tool_name": "mcp__x__y", "tool_input": map[string]any{"command": 3}}},
-		"Qual o nome?":                    {"Elicitation", map[string]any{"message": "Qual o nome?"}},
+		"(1 de 2) A?":                        {"PermissionRequest", map[string]any{"tool_name": "AskUserQuestion", "tool_input": map[string]any{"questions": []any{map[string]any{"question": "A?"}, map[string]any{"question": "B?"}}}}},
+		"aprovar o plano: # Plano\n\n1. ler": {"PermissionRequest", map[string]any{"tool_name": "ExitPlanMode", "tool_input": map[string]any{"plan": "# Plano\n\n1. ler\n"}}},
+		"permissão para Bash: echo oi":       {"PermissionRequest", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "echo oi"}}},
+		"permissão para mcp__x__y":           {"PermissionRequest", map[string]any{"tool_name": "mcp__x__y", "tool_input": map[string]any{"command": 3}}},
+		"Qual o nome?":                       {"Elicitation", map[string]any{"message": "Qual o nome?"}},
 	} {
 		disparar(b, urls, h.ev, h.corpo)
 		marcado(quero)
@@ -159,8 +159,14 @@ func TestEspera(t *testing.T) {
 	disparar(b, urls, "SubagentStop", map[string]any{"agent_id": "sub"})
 	marcado("")
 
-	// texto grande: cortado por letra, sem partir caractere
-	disparar(b, urls, "PermissionRequest", perguntaDe(strings.Repeat("ç🎨", 500)))
+	// pergunta longa chega inteira, com as linhas dela
+	longa := strings.Repeat("ç🎨", 249) + "\r\n" + strings.Repeat("a", 501)
+	disparar(b, urls, "PermissionRequest", perguntaDe(longa))
+	marcado(strings.ReplaceAll(longa, "\r\n", "\n"))
+	deve(t, orq, "c-status", nil, "ç🎨ç…") // no c-status vai curta
+
+	// texto desmedido: cortado por letra, sem partir caractere
+	disparar(b, urls, "PermissionRequest", perguntaDe(strings.Repeat("ç🎨", maxPergunta)))
 	if p := b.agente(r.WS, r.Agente).Pergunta; utf8.RuneCountInString(p) != maxPergunta || !utf8.ValidString(p) || strings.ContainsRune(p, utf8.RuneError) || !strings.HasSuffix(p, "…") {
 		t.Fatalf("corte: %d %q", utf8.RuneCountInString(p), p)
 	}

@@ -320,7 +320,11 @@ const Mapa = {
       return {
         classe: `mapa-${a.papel} mapa-${p ? 'precisa' : v}`,
         linhas: [
-          [icone(a.papel, 14), texto(a.codigo, 'codigo'), texto(nomeAgente(a), 'nome')],
+          [
+            ...(orquestradorAtual(a) ? [icone('orquestrador', 14, 'agulha')] : []),
+            texto(a.codigo, 'codigo'),
+            texto(nomeAgente(a), 'nome'),
+          ],
           [
             icone(v, 12, `sit-${v}`),
             texto(PALAVRA[v], `sit-${v}`),
