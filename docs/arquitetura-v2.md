@@ -380,6 +380,22 @@ Desligada, todo ajudante abre na hora. A fila é uma só para todas as missões 
 - **Log:** evento `fila` (`entrou`, `abriu`, `demorou`, `saiu`) com memória livre, processador, recentes, trabalhando, motivo e
   segundos de espera. É com ele que se ajustam os números da regra.
 
+### 5.2 Limite de uso da conta (`nucleo\limite.go`)
+
+Quem espera o limite voltar e continua é o próprio Claude Code. O compasso liga a espera, reconhece a parada e barra quem já
+acabou; nada é escrito no terminal, e o texto pela metade do dono fica onde está. Medido no Claude Code 2.1.357.
+
+- **Ligar:** o `settings.json` de cada agente, nos dois papéis, leva `autoContinueAtUsageLimit` com o valor de
+  `limite_continuar` (Configurações; o padrão é ligado). Vence a configuração da pessoa, que não é tocada, e vale desde a
+  abertura do agente. Terminal avulso segue a da pessoa. Faltando mais de 24 horas, o Claude Code não espera.
+- **Reconhecer a parada do ajudante:** o `StopFailure` com `rate_limit`, ou o `Stop` com a nota `usageLimitNote: "wrap_up"` na
+  conversa sem uma `"release"` depois (o Claude Code manda encerrar o turno, e ele acaba sem erro). A hora da volta é o
+  `quotaLimits.resetsAt` do erro; a nota não a traz. São campos sem documentação: formato que não se entende dá o aviso comum
+  de parado. A conversa é lida quando a tolerância do aviso (2 min) vence, já gravada.
+- **Aviso ao orquestrador:** diz que foi o limite e se o ajudante continua sozinho ou espera alguém mandar.
+- **A volta** chega como `UserPromptSubmit` com um texto fixo do Claude Code. Não conta como fala do dono. Se a task já não
+  espera a entrega daquele ajudante e ele não foi reaberto, a resposta é `{"decision":"block"}`: nenhum pedido vai à API.
+
 ---
 
 ## 6. Ferramentas `c-*` e identidade
@@ -424,7 +440,7 @@ Desligada, todo ajudante abre na hora. A fila é uma só para todas as missões 
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |
 | `POST /interno/sessao?ws=&agente=` | hook http | SessionStart/SessionEnd |
-| `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado |
+| `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado. Responde 204, menos ao barrar a volta do limite (5.2) |
 | `GET /interno/aguardar?ws=&agente=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso |
 | `POST /interno/encerrar` | app ao fechar | passo 7 |
 | `POST /interno/recarregar` | `dev.ps1` (só canal dev) | seção 7 |

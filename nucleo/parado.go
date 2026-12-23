@@ -33,6 +33,8 @@ func (p *parada) desarmar() {
 	}
 }
 
+const motivoStop = "terminou o turno e ficou parado"
+
 var reTarefa = regexp.MustCompile(`<task-id>([^<]*)</task-id>`)
 
 // tarefaAcabou: o id da tarefa de fundo (comando ou subagente) cujo fim acordou o agente; "" = o prompt não é esse aviso.
@@ -45,7 +47,6 @@ func tarefaAcabou(prompt string) string {
 
 // errosFixos: os do StopFailure que não se resolvem sozinhos (avisa na hora).
 var errosFixos = map[string]string{
-	"rate_limit":             "limite de uso atingido",
 	"authentication_failed":  "falha de login",
 	"oauth_org_not_allowed":  "organização sem acesso",
 	"account_on_hold":        "conta suspensa",
@@ -60,6 +61,8 @@ func (n *Nucleo) erroTurno(tipo string) (string, time.Duration) {
 	switch tipo {
 	case "server_error":
 		return "erro no servidor da API", n.Tolerancia
+	case "rate_limit": // não é na hora: a volta do limite está na conversa, que atrasa em relação ao hook
+		return motivoLimite, n.Tolerancia
 	case "max_output_tokens":
 		return "resposta passou do tamanho máximo", n.Tolerancia
 	case "unknown", "":
@@ -92,12 +95,12 @@ func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, aber
 			p.agendados[c.Prompt] = true
 		}
 		if !recusou && len(p.fundo)+len(p.agendados) == 0 {
-			motivo, prazo = "terminou o turno e ficou parado", n.Tolerancia
+			motivo, prazo = motivoStop, n.Tolerancia
 		}
 	case "StopFailure":
 		motivo, prazo = n.erroTurno(h.Erro)
 		// o StopFailure não traz o segundo plano: vale o que se viu. Erro que passa sozinho espera a tarefa acordar o agente
-		if prazo > 0 && len(p.fundo) > 0 {
+		if prazo > 0 && motivo != motivoLimite && len(p.fundo) > 0 {
 			motivo = ""
 		}
 	case "Interrupt":
@@ -107,7 +110,7 @@ func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, aber
 		case strings.HasPrefix(texto, "<task-notification>"): // uma tarefa de fundo acordou o agente
 			delete(p.fundo, tarefaAcabou(texto))
 		// shortcut: o prompt agendado é comparado inteiro e o hook o corta em 1000 letras; um longo conta como do dono
-		case !p.agendados[h.Prompt] && !strings.Contains(texto, chamadaInicial):
+		case !p.agendados[h.Prompt] && !continuacaoLimite(texto) && !strings.Contains(texto, chamadaInicial):
 			p.conversa = true
 		}
 	case "PostToolUse":
@@ -144,6 +147,16 @@ func (n *Nucleo) armar(e *espaco, id int64, v *aberturaAgente, motivo string, pr
 
 // avisarParado: o prazo venceu. Confere de novo o que pode ter mudado e avisa o orquestrador.
 func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
+	n.trava.Lock()
+	vale, motivo := v.par.vez == vez, v.par.motivo
+	n.trava.Unlock()
+	if !vale {
+		return
+	}
+	texto := "parou sem entregar (" + motivo + ")"
+	if curto, doLimite := n.paradaLimite(e, id, motivo); doLimite != "" { // lê a conversa: fora das travas
+		motivo, texto = curto, doLimite
+	}
 	_, err := n.mudar(e, id, v, func() (RegAgente, error) {
 		a, err := e.reg.Agente(id)
 		if err != nil || a.Estado != "vivo" || a.FecharEm != "" || e.reaberto(a) { // reaberto é conversa com o dono
@@ -151,18 +164,17 @@ func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
 		}
 		n.trava.Lock()
 		vale := v.par.vez == vez && !v.par.conversa && v.pendencia().desde == ""
-		motivo := v.par.motivo
 		n.trava.Unlock()
 		if !vale {
 			return a, nil
 		}
-		avisou, err := e.reg.AvisarParado(id, motivo)
+		avisou, err := e.reg.AvisarParado(id, texto)
 		if err != nil || !avisou {
 			return a, err
 		}
 		n.trava.Lock()
 		if v.par.vez == vez {
-			v.par.avisada = true
+			v.par.avisada, v.par.motivo = true, motivo
 		}
 		n.trava.Unlock()
 		n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "parado", "agente": a.SessaoNome, "motivo": motivo})

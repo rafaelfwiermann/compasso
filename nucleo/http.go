@@ -64,10 +64,13 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		// o PostToolUse traz a saída inteira da ferramenta: o limite do ler não serve
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&h); err != nil {
 			n.eventoAgente(e, a, "espera", err)
+		} else if motivo := n.barrarContinuacao(e, a, h); motivo != "" {
+			responder(w, map[string]any{"decision": "block", "reason": motivo}, nil)
+			return
 		} else {
 			n.sinal(e, a, r.URL.Query().Get("ab"), h)
 		}
-		w.WriteHeader(http.StatusNoContent) // sem corpo: o hook não decide nada
+		w.WriteHeader(http.StatusNoContent) // sem corpo: fora a continuação barrada, o hook não decide nada
 	})
 	// 200 = aviso no corpo; 204 ou 503 = peça de novo; 410 = saia sem acordar
 	api.HandleFunc("GET /interno/aguardar", func(w http.ResponseWriter, r *http.Request) {

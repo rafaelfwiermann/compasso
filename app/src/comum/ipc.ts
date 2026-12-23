@@ -125,6 +125,8 @@ export interface Config {
   pergunta_prazo_s?: number;
   /** Como a missão aparece na primeira vez; ultima: como o dono a deixou. Opcional como os de cima. */
   abrir_missao_em?: 'terminais' | 'conversa' | 'ultima';
+  /** Quem parou pelo limite de uso continua sozinho quando ele volta; vale na próxima abertura. Opcional como os de cima. */
+  limite_continuar?: boolean;
 }
 
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado';
@@ -280,6 +282,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   pergunta_prazo_ligado: v => typeof v === 'boolean',
   pergunta_prazo_s: v => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 86400,
   abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
+  limite_continuar: v => typeof v === 'boolean',
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {
