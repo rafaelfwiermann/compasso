@@ -41,8 +41,24 @@ seguem em `%APPDATA%\compasso-app`). O atalho abre o último projeto usado: o `C
 janela e sai, e o nucleo abre o `Compasso.exe` de novo com o projeto. Com o compasso já aberto, a janela dele ganha o foco.
 Para abrir outro projeto: `Compasso.exe -projeto "<pasta>"` (também aceita `-missao` e `-porta`).
 
-Ainda falta: a tela de boas-vindas (sem projeto anterior, ou com a pasta dele apagada, sai só uma mensagem), a assinatura e a
-atualização.
+Ainda falta: a assinatura e a atualização.
+
+### Primeira abertura
+
+Sem projeto anterior, ou com a pasta dele apagada, aparece a tela "Vamos começar", com três linhas que se conferem sozinhas:
+
+- **Claude Code:** procura; se falta, instala pelo comando oficial da Anthropic, num terminal à vista e só depois do clique.
+  Abaixo da 2.1.139, oferece atualizar.
+- **Conta do Claude:** `claude auth status` diz se já entrou; o botão roda `claude auth login`. O compasso não lê nem guarda
+  senha, código ou e-mail.
+- **Pasta do projeto:** escolher uma ou usar a sugerida (`%USERPROFILE%\Compasso\Meu projeto`, criada no clique). Avisa se ela
+  está no OneDrive, ou se é o disco inteiro, a pasta do usuário ou do Windows.
+
+"Abrir o compasso" registra o projeto e segue na mesma janela. As perguntas do Claude (confiar na pasta e trabalhar sem pedir
+permissão) continuam sendo respondidas por você. Fechou no meio, a tela volta no ponto certo.
+
+Quem já tem projeto só a vê se faltar o Claude Code, se ele for antigo ou se a conta tiver saído ("Abrir assim mesmo" pula a
+conta). No código-fonte, ela abre com `nucleo app -projeto=`; o atalho criado por `-atalho-app` continua indo direto ao projeto.
 
 Dependência de desenvolvimento: `electron-builder` 26.18.0 (MIT), versão exata. Ele monta o instalador NSIS por usuário,
 com atalho e desinstalação, e copia o Electron e os módulos nativos; sem ele, tudo isso seria um script de empacotamento
@@ -69,10 +85,10 @@ nucleo instalar         [-projeto .] [-porta N] [-wt <arq> | -sem-wt] [-atalho <
 nucleo log              [-projeto .] [-task <id>] [-erros] [-n 50]
 ```
 
-`hook`, `aguardar` e `medir` são de uso interno.
+`hook`, `aguardar`, `medir` e `preparar` (o app o chama quando a pasta é escolhida) são de uso interno.
 
 O app é achado sozinho a partir da pasta do `nucleo.exe` (`..\app`, `..\..\app` ou `app`; no repositório, `nucleo\bin\` serve); em outro lugar, use `-app`.
-No programa instalado, ele acha o `Compasso.exe` duas pastas acima. `-projeto=`, vazio, abre o último projeto usado.
+No programa instalado, ele acha o `Compasso.exe` duas pastas acima. `-projeto=`, vazio, abre o último projeto usado; sem nenhum, a tela "Vamos começar".
 Se outro programa estiver na porta do compasso, nada abre, e a mensagem diz qual é.
 `nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. Fechar o app encerra tudo.
 Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e a saída vai para `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
