@@ -155,7 +155,7 @@ test('a pasta é a do servidor: agente pelo número, avulso pela missão; a orde
       ['v2', 2, ''],
     ],
   );
-  assert.match(respostas[0][1][0], /^"[^"]*\.png" "[^"]*-2\.png" $/);
+  assert.match(respostas[0][1][0], /^"[^"]*\.png" "[^"]*\.png" $/); // sem o "-2": o segundo do relógio pode virar entre as duas
   assert.match(respostas[1][1][0], /^'.*\.png' $/);
 
   for (const [erro, texto] of [
