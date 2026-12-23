@@ -21,12 +21,11 @@ var regEsquema2 string
 
 // ---------- cópia antes de migrar ----------
 
-// regCopiar guarda <banco>-v<versão>-<data>.db ao lado de um banco que já tem dados e vai subir para `ate`;
+// regCopiar guarda <banco>-v<versão>-<data>-<pid>.db ao lado de um banco que já tem dados e vai subir para `ate`;
 // ficam as 3 últimas. Roda fora de transação (o VACUUM INTO exige) e leva junto o que está no WAL.
-// shortcut: dois processos migrando o mesmo banco no mesmo instante podem deixar uma cópia a mais, já na versão
-// nova; upgrade: conferir o user_version da cópia.
+// O pid é porque dois processos podem migrar o mesmo banco no mesmo milissegundo.
 func regCopiar(db *sql.DB, caminho string, ate int) error {
-	var v int
+	var v, depois int
 	if err := db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		return err
 	}
@@ -34,10 +33,17 @@ func regCopiar(db *sql.DB, caminho string, ate int) error {
 		return nil
 	}
 	base := strings.TrimSuffix(caminho, ".db")
-	destino := fmt.Sprintf("%s-v%d-%s.db", base, v, time.Now().Format("20060102-150405.000"))
+	destino := fmt.Sprintf("%s-v%d-%s-%d.db", base, v, time.Now().Format("20060102-150405.000"), os.Getpid())
 	parcial := fmt.Sprintf("%s-copia-%d.parcial", base, os.Getpid()) // só vira cópia depois de completa
 	os.Remove(parcial)
 	_, err := db.Exec("VACUUM INTO ?", parcial)
+	if err == nil {
+		err = db.QueryRow("PRAGMA user_version").Scan(&depois)
+	}
+	if err == nil && depois != v { // outro processo migrou: a cópia boa é a dele, e esta pode já estar na versão nova
+		os.Remove(parcial)
+		return nil
+	}
 	if err == nil {
 		err = os.Rename(parcial, destino)
 	}
@@ -47,9 +53,9 @@ func regCopiar(db *sql.DB, caminho string, ate int) error {
 	}
 
 	// só apaga o que tem exatamente o nome que esta função dá
-	nossa := regexp.MustCompile(`^` + regexp.QuoteMeta(filepath.Base(base)) + `-v\d+-(\d{8}-\d{6}\.\d{3})\.db$`)
+	nossa := regexp.MustCompile(`^` + regexp.QuoteMeta(filepath.Base(base)) + `-v\d+-(\d{8}-\d{6}\.\d{3})(-\d+)?\.db$`)
 	arqs, _ := os.ReadDir(filepath.Dir(caminho))
-	var copias [][]string // {nome, data}
+	var copias [][]string // {nome, data, pid}
 	for _, a := range arqs {
 		if m := nossa.FindStringSubmatch(a.Name()); m != nil {
 			copias = append(copias, m)

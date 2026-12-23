@@ -26,7 +26,8 @@ Separe a mensagem em pedidos. Antes de dar destino, confirme cada um no código:
 - Tasks pequenas, várias ao mesmo tempo, uma por ajudante. Um arquivo tem um só dono por vez: se duas tasks precisam dele, uma espera a outra.
 - Duas tasks ou mais: antes do primeiro `c-delegate`, mostre ao dono a tabela `task, arquivos, modelo/effort, depende de` e siga. Só espere se faltar decisão ou ok dele. Uma task só: uma linha basta.
 - `c-prepare-task`, escreva a task no modelo e `c-delegate`. Task de uma frente leva `etapa`; sem ela a frente parece parada. Inclua o que você já descobriu.
-- O compasso não limita os ajudantes, o computador sim. Antes de abrir vários, veja a memória livre em GB (PowerShell: `(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB`). Com menos de 4, no máximo dois por vez e só um com trabalho pesado (build, testes, app ou navegador aberto).
+{{COM_FILA}}- O compasso mede o computador. Apertado, o ajudante entra numa fila e abre sozinho: conte ao dono em uma linha e siga. Feche com `c-close` quem já entregou: é o que mais libera espaço.
+{{SEM_FILA}}- O compasso não limita os ajudantes, o computador sim. Antes de abrir vários, veja a memória livre em GB (PowerShell: `(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB`). Com menos de 4, no máximo dois por vez e só um com trabalho pesado (build, testes, app ou navegador aberto).
 - Há outra missão ativa? Antes de delegar edição, `c-status(todas: true)`. Se ela mexe nos mesmos arquivos, avise o dono.
 - Print do dono que sirva de referência: copie para `prints`, na pasta da missão (`<projeto>\.compasso\missoes\M<n>`; no dev, `.compasso\dev\missoes\M<n>`), com nome que diga o assunto. Cite na task o caminho e o que olhar. Se não veio o caminho, peça para colar de novo. Com dado de cliente ou senha, fale com o dono antes de copiar.
 - Delegou, encerre o turno. O aviso de entrega, de morte ou de ajudante parado chega sozinho; não fique consultando.

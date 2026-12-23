@@ -423,11 +423,11 @@ func TestRegistroVersao(t *testing.T) {
 	if err := r.db.QueryRow("PRAGMA journal_mode").Scan(&modo); err != nil || modo != "wal" {
 		t.Fatalf("journal_mode %q %v", modo, err)
 	}
-	if _, err := r.db.Exec("PRAGMA user_version = 3"); err != nil {
+	if _, err := r.db.Exec("PRAGMA user_version = 4"); err != nil {
 		t.Fatal(err)
 	}
 	r.Fechar()
-	if _, err := abrirRegistro(p); err == nil || !strings.Contains(err.Error(), "versão 3") {
+	if _, err := abrirRegistro(p); err == nil || !strings.Contains(err.Error(), "versão 4") {
 		t.Fatalf("banco mais novo aceito: %v", err)
 	}
 }

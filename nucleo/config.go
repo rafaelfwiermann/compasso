@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -22,11 +23,22 @@ type Config struct {
 	PerguntaPrazoS      int  `json:"pergunta_prazo_s"`
 	// como o app mostra a missão na primeira vez; ultima: do jeito em que o dono a deixou
 	AbrirMissaoEm string `json:"abrir_missao_em"`
+	// fila de ajudantes (fila.go): com o computador apertado, o ajudante novo espera
+	FilaLigada         bool `json:"fila_ligada"`
+	FilaMemoriaPct     int  `json:"fila_memoria_pct"`     // do total do computador, o que deve sobrar livre
+	FilaProcessadorPct int  `json:"fila_processador_pct"` // 100: não olhar o processador
+	FilaAvisoS         int  `json:"fila_aviso_s"`         // espera a partir da qual o orquestrador é avisado
 }
 
-var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais"}
+var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
+	FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60}
 
-const prazoMinS, prazoMaxS = 10, 24 * 60 * 60
+const (
+	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
+	filaMemoriaMinPct, filaMemoriaMaxPct         = 5, 50
+	filaProcessadorMinPct, filaProcessadorMaxPct = 50, 100
+	filaAvisoMinS, filaAvisoMaxS                 = 60, 24 * 60 * 60
+)
 
 var (
 	errConfigEstragado = errors.New("não é um objeto JSON")
@@ -41,12 +53,15 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 	case "pergunta_prazo_ligado":
 		return ligaDesliga(&c.PerguntaPrazoLigado, nome, valor)
 	case "pergunta_prazo_s":
-		var v *int
-		if err := json.Unmarshal(valor, &v); err != nil || v == nil || *v < prazoMinS || *v > prazoMaxS {
-			return fmt.Errorf("%s: esperava um número inteiro de segundos, de %d a %d", nome, prazoMinS, prazoMaxS)
-		}
-		c.PerguntaPrazoS = *v
-		return nil
+		return inteiro(&c.PerguntaPrazoS, nome, " de segundos", prazoMinS, prazoMaxS, valor)
+	case "fila_ligada":
+		return ligaDesliga(&c.FilaLigada, nome, valor)
+	case "fila_memoria_pct":
+		return inteiro(&c.FilaMemoriaPct, nome, " de %", filaMemoriaMinPct, filaMemoriaMaxPct, valor)
+	case "fila_processador_pct":
+		return inteiro(&c.FilaProcessadorPct, nome, " de %", filaProcessadorMinPct, filaProcessadorMaxPct, valor)
+	case "fila_aviso_s":
+		return inteiro(&c.FilaAvisoS, nome, " de segundos", filaAvisoMinS, filaAvisoMaxS, valor)
 	case "abrir_missao_em":
 		var v string // null vira "", que também não serve
 		if err := json.Unmarshal(valor, &v); err != nil || !slices.Contains([]string{"terminais", "conversa", "ultima"}, v) {
@@ -62,6 +77,15 @@ func ligaDesliga(destino *bool, nome string, valor json.RawMessage) error {
 	var v *bool // ponteiro: null não é um valor
 	if err := json.Unmarshal(valor, &v); err != nil || v == nil {
 		return fmt.Errorf("%s: esperava true ou false", nome)
+	}
+	*destino = *v
+	return nil
+}
+
+func inteiro(destino *int, nome, unidade string, menor, maior int, valor json.RawMessage) error {
+	var v *int
+	if err := json.Unmarshal(valor, &v); err != nil || v == nil || *v < menor || *v > maior {
+		return fmt.Errorf("%s: esperava um número inteiro%s, de %d a %d", nome, unidade, menor, maior)
 	}
 	*destino = *v
 	return nil
@@ -86,20 +110,26 @@ func (n *Nucleo) camposConfig() (map[string]json.RawMessage, error) {
 	return m, nil
 }
 
-func (n *Nucleo) avisarConfig(err error) {
-	n.evento(n.Casa, map[string]any{"ev": "config", "arquivo": n.arqConfig(), "erro": err.Error()})
+// avisarConfig registra o problema uma vez, até ele mudar ou sumir (vazio): a fila lê o arquivo a cada 5 s.
+// Só com a travaConfig na mão.
+func (n *Nucleo) avisarConfig(problema string) {
+	if problema != "" && problema != n.configAvisado {
+		n.evento(n.Casa, map[string]any{"ev": "config", "arquivo": n.arqConfig(), "erro": problema})
+	}
+	n.configAvisado = problema
 }
 
-// montarConfig: os padrões com o que o arquivo traz de válido.
-func (n *Nucleo) montarConfig(campos map[string]json.RawMessage) Config {
+// montarConfig: os padrões com o que o arquivo traz de válido, e o que ele traz de inválido.
+func (n *Nucleo) montarConfig(campos map[string]json.RawMessage) (Config, string) {
 	c := configPadrao
-	for nome, v := range campos {
+	var ruins []string
+	for _, nome := range slices.Sorted(maps.Keys(campos)) { // em ordem: o mesmo arquivo dá o mesmo texto
 		// o campo desconhecido é de outra versão: fica no arquivo, sem aviso
-		if err := c.aplicar(nome, v); err != nil && !errors.Is(err, errCampo) {
-			n.avisarConfig(err)
+		if err := c.aplicar(nome, campos[nome]); err != nil && !errors.Is(err, errCampo) {
+			ruins = append(ruins, err.Error())
 		}
 	}
-	return c
+	return c, strings.Join(ruins, "; ")
 }
 
 // config nunca falha: arquivo ilegível vale os padrões, com registro no log.
@@ -107,10 +137,12 @@ func (n *Nucleo) config() Config {
 	n.travaConfig.Lock()
 	defer n.travaConfig.Unlock()
 	campos, err := n.camposConfig()
+	c, problema := n.montarConfig(campos)
 	if err != nil {
-		n.avisarConfig(err)
+		problema = err.Error()
 	}
-	return n.montarConfig(campos)
+	n.avisarConfig(problema)
+	return c
 }
 
 // mudarConfig grava só os campos recebidos, já validados. O arquivo estragado é guardado ao lado antes de ser trocado.
@@ -123,7 +155,7 @@ func (n *Nucleo) mudarConfig(mudancas map[string]json.RawMessage) (Config, error
 		if err := os.Rename(n.arqConfig(), guardado); err != nil {
 			return Config{}, err
 		}
-		n.avisarConfig(fmt.Errorf("%w; guardado em %s", errConfigEstragado, guardado))
+		n.avisarConfig(fmt.Sprintf("%s; guardado em %s", errConfigEstragado, guardado))
 		campos, err = map[string]json.RawMessage{}, nil
 	}
 	if err != nil {
@@ -133,7 +165,9 @@ func (n *Nucleo) mudarConfig(mudancas map[string]json.RawMessage) (Config, error
 	if err := gravarJSON(n.arqConfig(), campos); err != nil {
 		return Config{}, err
 	}
-	return n.montarConfig(campos), nil
+	depois, problema := n.montarConfig(campos)
+	n.avisarConfig(problema)
+	return depois, nil
 }
 
 func (n *Nucleo) lerConfigHTTP(w http.ResponseWriter, _ *http.Request) {

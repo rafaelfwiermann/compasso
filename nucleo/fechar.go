@@ -34,7 +34,10 @@ func (n *Nucleo) fechar(c chamador, a argsID) (string, error) {
 		return "", err
 	}
 	msg := fmt.Sprintf("fechando %s (task %s: %s).", aj.Codigo(), t.Codigo, t.Estado)
-	if depois.Estado != "vivo" && aj.Estado != "abrindo" {
+	switch {
+	case aj.NaFila():
+		msg = fmt.Sprintf("%s saiu da fila; não chegou a abrir (task %s).", aj.Codigo(), t.Codigo)
+	case depois.Estado != "vivo" && aj.Estado != "abrindo":
 		msg = fmt.Sprintf("%s já estava encerrado; o painel dele sai do app (task %s: %s).", aj.Codigo(), t.Codigo, t.Estado)
 	}
 	for _, x := range abertos {
@@ -44,8 +47,16 @@ func (n *Nucleo) fechar(c chamador, a argsID) (string, error) {
 }
 
 // pedirFechamento fecha um agente: vivo tem a árvore morta, abrindo tem a abertura cancelada e o que já acabou só perde o
-// painel. dono = o pedido veio da tela: muda só o texto do aviso. Devolve o agente como estava e como ficou.
+// painel. Quem está na fila sai dela. dono = o pedido veio da tela: muda só o texto do aviso. Devolve o agente como estava e
+// como ficou.
 func (n *Nucleo) pedirFechamento(e *espaco, id int64, dono bool) (antes, depois RegAgente, err error) {
+	aviso := saiuFechado
+	if dono {
+		aviso = saiuDono
+	}
+	if antes, depois, saiu, err := n.fecharNaFila(e, id, aviso); saiu || err != nil {
+		return antes, depois, err
+	}
 	v := n.abertura(e, id)
 	depois, err = n.mudar(e, id, v, func() (RegAgente, error) {
 		var err error
@@ -117,14 +128,11 @@ func (n *Nucleo) fecharAnteriores(e *espaco, t RegTask, atual int64) (abertos []
 	return abertos, nil
 }
 
-// encerrarApp: o app vai fechar e matar os terminais dele. Só volta com as transcrições copiadas.
+// encerrarApp: o app vai fechar e matar os terminais dele. Só volta com as transcrições copiadas. A fila sai antes: senão
+// ela andaria com o lugar dos que vão acabar.
 func (n *Nucleo) encerrarApp() (total int, err error) {
-	n.trava.Lock()
-	var es []*espaco
-	for _, e := range n.porID {
-		es = append(es, e)
-	}
-	n.trava.Unlock()
+	es := n.projetos()
+	err = n.esvaziarFilaDoApp(es)
 	var fins sync.WaitGroup
 	for _, e := range es {
 		vivos, e2 := e.reg.AgentesVivos()
