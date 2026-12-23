@@ -493,9 +493,7 @@ test('envio recusado: o texto e os colados voltam para a caixa, antes do que já
   t.escrever('outra');
   t.envio(t.enviados()[0][1] as number, 'recusada', 'digitado');
   assert.equal(t.texto.value, '[Texto colado 1] veja\noutra');
-  assert.deepEqual(t.ver('conversa-recado'), [
-    'Há texto no terminal que ainda não foi enviado. Envie por lá primeiro.Ir para o terminal',
-  ]);
+  assert.deepEqual(t.ver('conversa-recado'), [`${app.CaixaDaConversa.frase('recusada', 'digitado')}Ver no terminal`]);
   assert.equal(t.lista.children.length, 0);
   t.tecla('Enter');
   assert.deepEqual(t.enviados()[1][3], [{ texto: 'l\n'.repeat(5), colado: true }, { texto: ' veja\noutra' }]);
@@ -504,10 +502,21 @@ test('envio recusado: o texto e os colados voltam para a caixa, antes do que já
 
 test('todo motivo do contrato tem frase, e o desconhecido fica com a da situação', () => {
   const { frase } = app.CaixaDaConversa;
-  const recusas = ['vazia', 'comando-windows', 'imagem', 'pergunta', 'digitado', 'abrindo', 'fechado', 'servidor'];
+  const recusas = [
+    'vazia',
+    'comando-windows',
+    'imagem',
+    'pergunta',
+    'incerto',
+    'digitado',
+    'abrindo',
+    'fechado',
+    'servidor',
+  ];
   for (const m of [...recusas, 'servidor-antigo']) assert.notEqual(frase('recusada', m), frase('recusada', ''), m);
-  for (const m of ['comando', 'pergunta', 'digitado', 'servidor'])
+  for (const m of ['comando', 'pergunta', 'incerto', 'digitado', 'servidor'])
     assert.notEqual(frase('no-terminal', m), frase('no-terminal', ''));
+  assert.equal(frase('recusada', 'incerto'), 'Não sei se há uma pergunta aberta. Veja o terminal antes de enviar.');
   assert.equal(frase('recusada', 'novidade'), 'Não enviei a mensagem. Ela continua aqui.');
   assert.equal(frase('novidade', ''), 'Não confirmei o envio. Veja no terminal.');
 });
