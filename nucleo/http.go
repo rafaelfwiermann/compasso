@@ -1,0 +1,261 @@
+package main
+
+// API HTTP do servidor: as rotas /mcp, /interno/* (hooks e lançador) e /api/* (app), e como se lê o pedido e se responde.
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// Handler serve /mcp, /interno/* e /api/*. padrao é o projeto de quem não manda o header (vazio = recusa).
+func (n *Nucleo) Handler(padrao string) http.Handler {
+	s := n.servidorMCP(padrao)
+	mux := http.NewServeMux()
+	// o go-sdk já recusa Host que não é local, e navegador não manda application/json a outra origem sem preflight
+	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true}))
+
+	api := http.NewServeMux()
+	api.HandleFunc("POST /interno/ola", n.segurando(func(w http.ResponseWriter, r *http.Request) {
+		var p struct {
+			WS     string `json:"ws"`
+			Agente int64  `json:"agente"`
+			PID    int    `json:"pid"`
+		}
+		if !ler(w, r, &p) {
+			return
+		}
+		e, err := n.espacoID(p.WS)
+		var a RegAgente
+		if err == nil {
+			a, err = n.ola(e, p.Agente, p.PID)
+		}
+		responder(w, map[string]any{"agente": p.Agente, "sessao_nome": a.SessaoNome, "estado": a.Estado}, err)
+	}))
+	api.HandleFunc("POST /interno/sessao", func(w http.ResponseWriter, r *http.Request) {
+		var h sessaoHook
+		e, a, ok := n.agenteDaURL(w, r)
+		if !ok || !ler(w, r, &h) {
+			return
+		}
+		if err := n.sessao(e, a, h, r.Header.Get("X-Compasso-Inbox")); err != nil {
+			n.eventoAgente(e, a, "sessao", err)
+			responder(w, nil, err)
+			return
+		}
+		n.sinal(e, a, r.URL.Query().Get("ab"), sinalHook{Evento: h.Evento}) // /clear, --resume e fim fecham o diálogo
+		w.WriteHeader(http.StatusNoContent)
+	})
+	api.HandleFunc("POST /interno/espera", func(w http.ResponseWriter, r *http.Request) {
+		e, a, ok := n.agenteDaURL(w, r)
+		if !ok {
+			return
+		}
+		var h sinalHook
+		// o PostToolUse traz a saída inteira da ferramenta: o limite do ler não serve
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&h); err != nil {
+			n.eventoAgente(e, a, "espera", err)
+		} else {
+			n.sinal(e, a, r.URL.Query().Get("ab"), h)
+		}
+		w.WriteHeader(http.StatusNoContent) // sem corpo: o hook não decide nada
+	})
+	// 200 = aviso no corpo; 204 ou 503 = peça de novo; 410 = saia sem acordar
+	api.HandleFunc("GET /interno/aguardar", func(w http.ResponseWriter, r *http.Request) {
+		e, a, ok := n.agenteDaURL(w, r)
+		if !ok {
+			return
+		}
+		aviso, sair, err := n.aguardar(r.Context(), e, a)
+		switch {
+		case n.ctx.Err() != nil && aviso == "":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case err != nil:
+			responder(w, nil, err)
+		case sair:
+			w.WriteHeader(http.StatusGone)
+		case aviso == "":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = io.WriteString(w, "Aviso do compasso (não é erro):\n"+aviso)
+		}
+	})
+	api.HandleFunc("POST /interno/encerrar", func(w http.ResponseWriter, _ *http.Request) {
+		total, err := n.encerrarApp()
+		responder(w, map[string]any{"encerrados": total}, err)
+	})
+	api.HandleFunc("POST /api/orquestrador", n.segurando(func(w http.ResponseWriter, r *http.Request) {
+		var p pedidoOrq
+		if !ler(w, r, &p) {
+			return
+		}
+		v, err := n.orquestrador(p)
+		responder(w, v, err)
+	}))
+	api.HandleFunc("POST /api/ajudante/reabrir", n.segurando(func(w http.ResponseWriter, r *http.Request) {
+		var p struct {
+			WS     string `json:"ws"`
+			Agente int64  `json:"agente"`
+		}
+		if !ler(w, r, &p) {
+			return
+		}
+		e, err := n.espacoID(p.WS)
+		var a RegAgente
+		if err == nil {
+			a, err = n.reabrirAjudante(e, p.Agente)
+		}
+		responder(w, map[string]any{"agente": a.ID, "estado": a.Estado}, err)
+	}))
+	api.HandleFunc("POST /api/ajudante/fechar", n.segurando(func(w http.ResponseWriter, r *http.Request) {
+		var p struct {
+			WS     string `json:"ws"`
+			Agente int64  `json:"agente"`
+		}
+		if !ler(w, r, &p) {
+			return
+		}
+		e, err := n.espacoID(p.WS)
+		var a RegAgente
+		if err == nil {
+			a, err = n.fecharPeloDono(e, p.Agente)
+		}
+		responder(w, map[string]any{"agente": a.ID, "estado": a.Estado}, err)
+	}))
+	api.HandleFunc("GET /api/arvore", func(w http.ResponseWriter, r *http.Request) {
+		e, err := n.espacoID(r.URL.Query().Get("ws"))
+		if p := r.URL.Query().Get("projeto"); p != "" {
+			e, err = n.espaco(p)
+		}
+		var v arvore
+		if err == nil {
+			v, err = n.arvore(e)
+		}
+		responder(w, v, err)
+	})
+	api.HandleFunc("GET /api/eventos", n.eventos)
+	api.HandleFunc("GET /api/conversa", n.conversaHTTP)
+	api.HandleFunc("GET /api/config", n.lerConfigHTTP)
+	api.HandleFunc("POST /api/config", n.mudarConfigHTTP)
+	if n.Canal != "stable" {
+		api.HandleFunc("POST /interno/recarregar", n.recarregar)
+	}
+	api.HandleFunc("POST /api/renomear", func(w http.ResponseWriter, r *http.Request) {
+		var p struct {
+			WS     string `json:"ws"`
+			Missao string `json:"missao"` // só para O<n> e A<n>
+			argsRenomear
+		}
+		if !ler(w, r, &p) {
+			return
+		}
+		e, err := n.espacoID(p.WS)
+		nome := ""
+		if err == nil {
+			var m RegMissao
+			ms, _ := e.reg.Missoes()
+			for _, x := range ms {
+				if strings.EqualFold(p.Missao, fmt.Sprintf("M%d", x.Num)) {
+					m = x
+				}
+			}
+			nome, err = n.renomear(e, m, p.argsRenomear)
+		}
+		responder(w, map[string]any{"nome": nome}, err)
+	})
+	local := func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		if r.Header.Get("Origin") != "" || (host != "127.0.0.1" && host != "localhost") {
+			http.Error(w, "só para processos locais", http.StatusForbidden)
+			return
+		}
+		if n.global == nil {
+			http.Error(w, "servidor ainda não iniciado", http.StatusServiceUnavailable)
+			return
+		}
+		api.ServeHTTP(w, r)
+	}
+	mux.HandleFunc("/interno/", local)
+	mux.HandleFunc("/api/", local)
+	return mux
+}
+
+// segurando: o pedido que cria ou adota agente conta como vivo enquanto dura. 503 = o servidor está saindo: suba de novo.
+func (n *Nucleo) segurando(f http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		k := "pedido|" + uuid.NewString()
+		if !n.vida.Entrar(k) {
+			http.Error(w, "servidor saindo", http.StatusServiceUnavailable)
+			return
+		}
+		defer n.vida.Sair(k)
+		f(w, r)
+	}
+}
+
+func (n *Nucleo) agenteDaURL(w http.ResponseWriter, r *http.Request) (*espaco, RegAgente, bool) {
+	q := r.URL.Query()
+	id, err := strconv.ParseInt(q.Get("agente"), 10, 64)
+	if err != nil {
+		http.Error(w, "agente inválido", http.StatusBadRequest)
+		return nil, RegAgente{}, false
+	}
+	e, err := n.espacoID(q.Get("ws"))
+	var a RegAgente
+	if err == nil {
+		a, err = e.reg.Agente(id)
+	}
+	if err != nil {
+		responder(w, nil, err)
+		return nil, a, false
+	}
+	return e, a, true
+}
+
+func ler(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+		http.Error(w, "JSON inválido: "+err.Error(), http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+// recusado: o pedido não cabe no estado de agora (409).
+func recusado(formato string, args ...any) error {
+	return fmt.Errorf(formato+": %w", append(args, ErrRegTransicao)...)
+}
+
+// responder: 404 não achei, 410 duplicado (o processo será morto), 409 transição recusada, 400 o resto.
+func responder(w http.ResponseWriter, v any, err error) {
+	cod := http.StatusOK
+	switch {
+	case err == nil:
+	case errors.Is(err, sql.ErrNoRows):
+		cod = http.StatusNotFound
+	case errors.Is(err, errDuplicado):
+		cod = http.StatusGone
+	case errors.Is(err, ErrRegTransicao):
+		cod = http.StatusConflict
+	default:
+		cod = http.StatusBadRequest
+	}
+	if err != nil {
+		v = map[string]any{"erro": strings.ReplaceAll(err.Error(), ": "+ErrRegTransicao.Error(), "")} // o 409 já diz
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(cod)
+	_ = json.NewEncoder(w).Encode(v)
+}

@@ -1,0 +1,142 @@
+package main
+
+// Espaço: um projeto aberto no servidor, com o banco, o caminho e as pastas de missão, task e agente dele.
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type espaco struct {
+	RegWorkspace
+	reg *Registro
+	dir string // <projeto>\.compasso[\dev]
+	// em volta de cada mudança de estado de agente no registro, para ela valer só na abertura a que pertence
+	transicao sync.Mutex
+	nomes     sync.Mutex // ler os nomes de missão e gravar um: um de cada vez
+}
+
+type abrindoEspaco struct {
+	uma sync.Once
+	e   *espaco
+	err error
+}
+
+func (e *espaco) chave(agente int64) string { return e.ID + "|" + strconv.FormatInt(agente, 10) }
+
+func (e *espaco) dirMissao(m RegMissao) string {
+	return filepath.Join(e.dir, "missoes", fmt.Sprintf("M%d", m.Num))
+}
+
+func (e *espaco) dirTask(m RegMissao, t RegTask) string {
+	return filepath.Join(e.dirMissao(m), "tasks", t.Codigo)
+}
+
+func (e *espaco) dirAgente(a RegAgente) (string, error) {
+	m, err := e.reg.Missao(a.MissaoID)
+	if err != nil {
+		return "", err
+	}
+	if a.TaskID == 0 {
+		return filepath.Join(e.dirMissao(m), a.Codigo()), nil
+	}
+	t, err := e.reg.Task(a.TaskID)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(e.dirTask(m, t), a.Codigo()), nil
+}
+
+// espaco abre o projeto da pasta (uma vez por processo) e readota os agentes vivos dele.
+func (n *Nucleo) espaco(pasta string) (*espaco, error) {
+	if pasta == "" {
+		return nil, errors.New("sem projeto: o .mcp.json tem de mandar o header " + HeaderProjeto)
+	}
+	p, err := filepath.Abs(pasta)
+	if err != nil {
+		return nil, err
+	}
+	return n.abrirEspaco(p, func(reg *Registro) (RegWorkspace, error) { return n.global.AbrirWorkspace(p, reg) })
+}
+
+func (n *Nucleo) abrirEspaco(pasta string, registrar func(*Registro) (RegWorkspace, error)) (*espaco, error) {
+	if n.global == nil {
+		return nil, errors.New("servidor ainda não iniciado")
+	}
+	k := strings.ToLower(filepath.Clean(pasta))
+	n.trava.Lock()
+	ab := n.abertos[k]
+	if ab == nil {
+		ab = &abrindoEspaco{}
+		n.abertos[k] = ab
+	}
+	n.trava.Unlock()
+	ab.uma.Do(func() { ab.e, ab.err = n.carregar(pasta, registrar) })
+	if ab.err != nil { // a próxima chamada tenta de novo
+		n.trava.Lock()
+		if n.abertos[k] == ab {
+			delete(n.abertos, k)
+		}
+		n.trava.Unlock()
+	}
+	return ab.e, ab.err
+}
+
+func (n *Nucleo) carregar(pasta string, registrar func(*Registro) (RegWorkspace, error)) (*espaco, error) {
+	if st, err := os.Stat(pasta); err != nil || !st.IsDir() {
+		return nil, fmt.Errorf("pasta do projeto não existe: %s", pasta)
+	}
+	reg, err := abrirRegistro(filepath.Join(n.dados(pasta), "compasso.db"))
+	if err != nil {
+		return nil, err
+	}
+	w, err := registrar(reg)
+	if err == nil && n.AoAbrir != nil {
+		err = n.AoAbrir(pasta, reg)
+	}
+	if err != nil {
+		reg.Fechar()
+		return nil, err
+	}
+	if n.Canal != "stable" { // os dois canais numeram desde M1-O1: sem isso o nome de sessão se repetiria
+		w.Slug += "-" + n.Canal
+	}
+	e := &espaco{RegWorkspace: w, reg: reg, dir: n.dados(pasta)}
+	if err := n.reconciliar(e); err != nil {
+		reg.Fechar()
+		return nil, err
+	}
+	n.trava.Lock()
+	n.porID[e.ID] = e
+	n.trava.Unlock()
+	return e, nil
+}
+
+func (n *Nucleo) espacoID(id string) (*espaco, error) {
+	n.trava.Lock()
+	e := n.porID[id]
+	n.trava.Unlock()
+	if e != nil {
+		return e, nil
+	}
+	if n.global == nil {
+		return nil, errors.New("servidor ainda não iniciado")
+	}
+	todos, err := n.global.Workspaces(time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range todos {
+		if w.ID == id {
+			return n.espaco(w.Caminho)
+		}
+	}
+	return nil, fmt.Errorf("workspace %q: %w", id, sql.ErrNoRows)
+}

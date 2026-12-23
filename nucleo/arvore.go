@@ -1,0 +1,108 @@
+package main
+
+// A árvore de missões, tasks e agentes que a tela mostra (GET /api/arvore).
+
+import (
+	"fmt"
+)
+
+type arvoreAgente struct {
+	ID         int64  `json:"id"`
+	Codigo     string `json:"codigo"`
+	Nome       string `json:"nome"`
+	Papel      string `json:"papel"`
+	Estado     string `json:"estado"`
+	Motivo     string `json:"motivo,omitempty"`
+	Terminal   string `json:"terminal"`
+	Modelo     string `json:"modelo,omitempty"`
+	Effort     string `json:"effort,omitempty"`
+	SessaoNome string `json:"sessao_nome"`
+	PID        int    `json:"pid,omitempty"`
+	Pai        int64  `json:"pai,omitempty"`
+	Task       string `json:"task,omitempty"`
+	CriadoEm   string `json:"criado_em"`
+	FimEm      string `json:"fim_em,omitempty"`
+	// c-close: o app tira o painel quando o processo acabar
+	FechamentoPedido bool `json:"fechamento_pedido"`
+	Anterior         bool `json:"anterior"` // orquestrador que já foi substituído: histórico, não reabre
+	Reaberto         bool `json:"reaberto"` // vivo e continuando uma conversa encerrada
+	// parado numa pergunta, plano ou pedido de permissão na tela do terminal
+	Esperando      bool   `json:"esperando"`
+	Pergunta       string `json:"pergunta,omitempty"`
+	EsperandoDesde string `json:"esperando_desde,omitempty"`
+	AbertoEm       string `json:"aberto_em,omitempty"` // quando a abertura atual (ou a última) ficou viva; criado_em é o da 1ª
+}
+
+type arvoreTask struct {
+	Codigo string `json:"codigo"`
+	Nome   string `json:"nome"`
+	Pedido string `json:"pedido"`
+	Estado string `json:"estado"`
+	Motivo string `json:"motivo,omitempty"`
+	// a última entrega
+	Resumo     string       `json:"resumo,omitempty"`
+	EntregueEm string       `json:"entregue_em,omitempty"`
+	Prova      *arvoreProva `json:"prova,omitempty"`
+}
+
+type arvoreMissao struct {
+	Codigo    string           `json:"codigo"`
+	Nome      string           `json:"nome"`
+	Estado    string           `json:"estado"`
+	Agentes   []arvoreAgente   `json:"agentes"`
+	Tasks     []arvoreTask     `json:"tasks"`
+	Frentes   []arvoreFrente   `json:"frentes"`
+	Perguntas []arvorePergunta `json:"perguntas"`
+}
+
+type arvore struct {
+	WS      string         `json:"ws"`
+	Nome    string         `json:"nome"`
+	Caminho string         `json:"caminho"`
+	Missoes []arvoreMissao `json:"missoes"`
+}
+
+func (n *Nucleo) arvore(e *espaco) (arvore, error) {
+	v := arvore{WS: e.ID, Nome: e.Nome, Caminho: e.Caminho, Missoes: []arvoreMissao{}}
+	ms, err := e.reg.Missoes()
+	if err != nil {
+		return v, err
+	}
+	for _, m := range ms {
+		am := arvoreMissao{Codigo: fmt.Sprintf("M%d", m.Num), Nome: m.Nome, Estado: m.Estado, Agentes: []arvoreAgente{}, Tasks: []arvoreTask{}}
+		ts, err := e.reg.Tasks(m.ID)
+		if err != nil {
+			return v, err
+		}
+		codigo := map[int64]string{}
+		for _, t := range ts {
+			codigo[t.ID] = t.Codigo
+			at := arvoreTask{Codigo: t.Codigo, Nome: t.Nome, Pedido: t.Pedido, Estado: t.Estado, Motivo: t.Motivo}
+			ents, err := e.reg.Entregas(t.ID) // não marca como lida, ao contrário do LerEntrega
+			if err != nil {
+				return v, err
+			}
+			if len(ents) > 0 {
+				ent := ents[len(ents)-1]
+				at.Resumo, at.EntregueEm, at.Prova = ent.Resumo, ent.Em, provaNaArvore(ent.Prova)
+			}
+			am.Tasks = append(am.Tasks, at)
+		}
+		as, err := e.reg.Agentes(m.ID)
+		if err != nil {
+			return v, err
+		}
+		atual := orqAtual(as)
+		for _, a := range as {
+			p := n.pendente(e, a)
+			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
+				a.SessaoNome, a.PID, a.PaiID, codigo[a.TaskID], a.CriadoEm, a.FimEm, a.FecharEm != "",
+				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, a.VivoEm})
+		}
+		if am.Frentes, am.Perguntas, err = e.arvoreFrentes(m); err != nil {
+			return v, err
+		}
+		v.Missoes = append(v.Missoes, am)
+	}
+	return v, nil
+}
