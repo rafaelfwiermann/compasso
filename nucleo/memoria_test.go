@@ -444,7 +444,7 @@ func TestMemoriaPreparar(t *testing.T) {
 	c := novaCenaMemoria(t)
 	type resposta struct {
 		pasta string
-		e     estadoMemoria
+		e     situacaoMemoria
 	}
 	r := make(chan resposta, 1)
 	go func() { // espera a abertura

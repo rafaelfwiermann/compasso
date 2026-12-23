@@ -39,15 +39,15 @@ const (
 	memoriaFirme       = 10 * time.Minute // funcionou por este tempo: a conta de quedas recomeça
 )
 
-// estadoMemoria: Modo é "nossa", "do_dono", "desligada" ou "parada"; Motivo é o texto para a tela.
-type estadoMemoria struct {
+// situacaoMemoria: Modo é "nossa", "do_dono", "desligada" ou "parada"; Motivo é o texto para a tela.
+type situacaoMemoria struct {
 	Modo   string `json:"modo"`
 	Motivo string `json:"motivo"`
 }
 
 // vistaMemoria: o que os outros enxergam, trocado inteiro para ninguém esperar pela trava.
 type vistaMemoria struct {
-	estadoMemoria
+	situacaoMemoria
 	porta    int
 	assentou chan struct{} // só enquanto abre: fecha quando a abertura termina, bem ou mal
 }
@@ -97,7 +97,7 @@ func (n *Nucleo) novaMemoria() *memoria {
 }
 
 func (m *memoria) mostrar(modo, motivo string, abrindo bool) {
-	v := &vistaMemoria{estadoMemoria: estadoMemoria{modo, motivo}, porta: m.porta}
+	v := &vistaMemoria{situacaoMemoria: situacaoMemoria{modo, motivo}, porta: m.porta}
 	if abrindo {
 		v.assentou = make(chan struct{})
 	}
@@ -110,7 +110,7 @@ func (m *memoria) mostrar(modo, motivo string, abrindo bool) {
 
 // Ligar abre a memória se ainda não está ligada. Não abre nada quando a pessoa já usa o ai-memory neste projeto. Demora até
 // uns segundos (confere o exe, prepara a pasta): chame no trabalho de fundo.
-func (m *memoria) Ligar(projeto string) estadoMemoria {
+func (m *memoria) Ligar(projeto string) situacaoMemoria {
 	if e, fora := m.doDono(projeto); fora {
 		return e
 	}
@@ -120,26 +120,26 @@ func (m *memoria) Ligar(projeto string) estadoMemoria {
 		m.abrir()
 	}
 	m.trava.Unlock()
-	return m.vista.Load().estadoMemoria
+	return m.vista.Load().situacaoMemoria
 }
 
 // Estado para a tela e para decidir se liga um agente. "nossa" só sai com a memória respondendo agora: com ela muda, o
 // hook de início seguraria o agente por 5 s.
-func (m *memoria) Estado(projeto string) estadoMemoria {
+func (m *memoria) Estado(projeto string) situacaoMemoria {
 	if e, fora := m.doDono(projeto); fora {
 		return e
 	}
 	v := m.vista.Load()
 	if v.Modo == "nossa" && !memoriaResponde(v.porta) {
-		return estadoMemoria{"parada", "a memória não respondeu agora"}
+		return situacaoMemoria{"parada", "a memória não respondeu agora"}
 	}
-	return v.estadoMemoria
+	return v.situacaoMemoria
 }
 
 // Preparar deixa tudo pronto para abrir um agente do projeto: liga a memória, espera ela responder (até o ctx acabar) e
 // cria o projeto nela. pasta é o AI_MEMORY_HOME do agente. Só ligue a memória ao agente com Modo "nossa"; nos outros
 // casos o agente abre sem ela.
-func (m *memoria) Preparar(ctx context.Context, projeto, slug string) (pasta string, e estadoMemoria) {
+func (m *memoria) Preparar(ctx context.Context, projeto, slug string) (pasta string, e situacaoMemoria) {
 	if e = m.Ligar(projeto); e.Modo == "do_dono" {
 		return "", e
 	}
@@ -155,7 +155,7 @@ func (m *memoria) Preparar(ctx context.Context, projeto, slug string) (pasta str
 	pasta, err := m.criarProjeto(ctx, slug)
 	if err != nil {
 		m.evento(map[string]any{"acao": "projeto", "projeto": slug, "erro": err.Error()})
-		return "", estadoMemoria{"parada", err.Error()}
+		return "", situacaoMemoria{"parada", err.Error()}
 	}
 	return pasta, e
 }
@@ -193,12 +193,12 @@ func (m *memoria) Parar(recarga bool) {
 }
 
 // doDono: com o ai-memory da pessoa, ou sem conseguir saber, a memória do compasso não entra neste projeto.
-func (m *memoria) doDono(projeto string) (e estadoMemoria, fora bool) {
+func (m *memoria) doDono(projeto string) (e situacaoMemoria, fora bool) {
 	usa, motivo, err := memoriaDoDono(m.casa, m.pastaClaude, projeto)
 	if err != nil {
-		return estadoMemoria{"parada", err.Error()}, true
+		return situacaoMemoria{"parada", err.Error()}, true
 	}
-	return estadoMemoria{"do_dono", motivo}, usa
+	return situacaoMemoria{"do_dono", motivo}, usa
 }
 
 // ---------- abrir e vigiar (com a trava) ----------
