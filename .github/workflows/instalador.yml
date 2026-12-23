@@ -1,0 +1,46 @@
+name: prova do instalador
+
+# Só a pedido: o repositório é privado, e o minuto de Windows conta em dobro. Como disparar e o que a prova não prova:
+# docs\instalador.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prova:
+    name: Instalar, abrir e desinstalar
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: nucleo/go.mod
+          cache-dependency-path: nucleo/go.sum
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Montar o instalador
+        run: .\instalador.ps1
+      - name: Prova
+        timeout-minutes: 10
+        run: node instalador-prova\prova.mjs instalado ".compasso\instalador\Compasso Setup.exe" --saida "$env:RUNNER_TEMP\prova"
+      # só capturas e logs: o instalador não sai daqui, porque ainda não pode ser distribuído
+      - name: Guardar capturas e logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: prova
+          path: ${{ runner.temp }}\prova
+          retention-days: 5
+          if-no-files-found: ignore

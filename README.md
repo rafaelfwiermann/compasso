@@ -41,8 +41,27 @@ seguem em `%APPDATA%\compasso-app`). O atalho abre o último projeto usado: o `C
 janela e sai, e o nucleo abre o `Compasso.exe` de novo com o projeto. Com o compasso já aberto, a janela dele ganha o foco.
 Para abrir outro projeto: `Compasso.exe -projeto "<pasta>"` (também aceita `-missao` e `-porta`).
 
-Ainda falta: a tela de boas-vindas (sem projeto anterior, ou com a pasta dele apagada, sai só uma mensagem), a assinatura e a
-atualização.
+A prova do instalador (instala, abre com um Claude de mentira, desinstala; no GitHub Actions, só a pedido), como rodar
+a parte que não instala e o roteiro do Windows Sandbox estão em `docs\instalador.md`; o roteiro fica em `instalador-prova\`.
+
+Ainda falta: a assinatura e a atualização.
+
+### Primeira abertura
+
+Sem projeto anterior, ou com a pasta dele apagada, aparece a tela "Vamos começar", com três linhas que se conferem sozinhas:
+
+- **Claude Code:** procura; se falta, instala pelo comando oficial da Anthropic, num terminal à vista e só depois do clique.
+  Abaixo da 2.1.139, oferece atualizar.
+- **Conta do Claude:** `claude auth status` diz se já entrou; o botão roda `claude auth login`. O compasso não lê nem guarda
+  senha, código ou e-mail.
+- **Pasta do projeto:** escolher uma ou usar a sugerida (`%USERPROFILE%\Compasso\Meu projeto`, criada no clique). Avisa se ela
+  está no OneDrive, ou se é o disco inteiro, a pasta do usuário ou do Windows.
+
+"Abrir o compasso" registra o projeto e segue na mesma janela. As perguntas do Claude (confiar na pasta e trabalhar sem pedir
+permissão) continuam sendo respondidas por você. Fechou no meio, a tela volta no ponto certo.
+
+Quem já tem projeto só a vê se faltar o Claude Code, se ele for antigo ou se a conta tiver saído ("Abrir assim mesmo" pula a
+conta). No código-fonte, ela abre com `nucleo app -projeto=`; o atalho criado por `-atalho-app` continua indo direto ao projeto.
 
 Dependência de desenvolvimento: `electron-builder` 26.18.0 (MIT), versão exata. Ele monta o instalador NSIS por usuário,
 com atalho e desinstalação, e copia o Electron e os módulos nativos; sem ele, tudo isso seria um script de empacotamento
@@ -69,10 +88,10 @@ nucleo instalar         [-projeto .] [-porta N] [-wt <arq> | -sem-wt] [-atalho <
 nucleo log              [-projeto .] [-task <id>] [-erros] [-n 50]
 ```
 
-`hook`, `aguardar` e `medir` são de uso interno.
+`hook`, `aguardar`, `medir` e `preparar` (o app o chama quando a pasta é escolhida) são de uso interno.
 
 O app é achado sozinho a partir da pasta do `nucleo.exe` (`..\app`, `..\..\app` ou `app`; no repositório, `nucleo\bin\` serve); em outro lugar, use `-app`.
-No programa instalado, ele acha o `Compasso.exe` duas pastas acima. `-projeto=`, vazio, abre o último projeto usado.
+No programa instalado, ele acha o `Compasso.exe` duas pastas acima. `-projeto=`, vazio, abre o último projeto usado; sem nenhum, a tela "Vamos começar".
 Se outro programa estiver na porta do compasso, nada abre, e a mensagem diz qual é.
 `nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. Fechar o app encerra tudo.
 Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e a saída vai para `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
@@ -91,7 +110,7 @@ Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não 
 - **Frentes:** o orquestrador divide um assunto grande em frente (`F3`) e etapas (`F3.2`), e a lateral do app mostra em que pé cada uma está. Para isso ele usa a skill `planejar`, que junta as dúvidas numa lista só. Pedido pequeno, ou de várias tasks independentes, segue como task avulsa. Com duas tasks ou mais, ele mostra a divisão numa tabela antes de delegar. O `missao.md` da missão é gerado com tudo isso; anotações suas vão no fim dele, abaixo da marca.
 - **Prova:** o ajudante que muda arquivo diz, na entrega, o que conferiu, o que falhou e o que ficou sem conferir.
 - **Fila de ajudantes:** desligada por padrão. Ligada, em Configurações, "Ajudantes", o ajudante novo espera quando o computador está apertado e abre sozinho quando há espaço (sem ninguém trabalhando, um sempre abre). Lá se ajusta quanto deixar livre na memória (10%) e no processador (40%) e depois de quanto tempo de espera avisar o orquestrador (15 min).
-- **Limite da conta:** quem o compasso abriu e parou pelo limite de 5 horas continua sozinho quando ele volta, com a janela aberta. Quem já entregou não volta. Desliga em Configurações, "Limite de uso"; vale na próxima abertura de cada agente. O seu `~\.claude` não muda.
+- **Limite da conta:** quem o compasso abriu e parou pelo limite de 5 horas continua sozinho quando ele volta, com a janela aberta. Quem já entregou não volta. Se a espera for cancelada ou o Claude Code desistir dela, o orquestrador é avisado; o `c-status` mostra quem está parado e a hora da volta, quando conhecida. Desliga em Configurações, "Limite de uso"; vale na próxima abertura de cada agente. O seu `~\.claude` não muda.
 - **Ainda não existe:** concluir missão (recusando se houver ajudante trabalhando) e aviso quando duas missões mexem no mesmo arquivo.
 
 Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778] [-Fonte <pasta do go.mod>] [-Uma]`): ele vigia os `.go`, `.md` e `.sql`, recompila e troca o servidor dev sem derrubar as sessões.

@@ -99,6 +99,7 @@ type aberturaAgente struct {
 	conf     conferencia
 	par      parada
 	conversa turnoConversa
+	lim      limiteAgente
 }
 
 // Quem ainda abre tem chave própria: o prazo que vence junto com o olá não desconta o agente vivo.

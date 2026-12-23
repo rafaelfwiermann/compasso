@@ -1,0 +1,106 @@
+/* A tela "Vamos começar" (primeira.html e primeira.ts). Cores e medidas pelas variáveis de tema.css. */
+#primeira {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: var(--esp-24);
+}
+
+.primeira-coluna {
+  max-width: 720px;
+  margin: 0 auto;
+  animation: subir var(--tempo-entrada);
+}
+
+.primeira-linhas {
+  margin-block: 0;
+  list-style: none;
+}
+
+/* o desenho da situação numa coluna, e o resto alinhado ao nome */
+.primeira-linha {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--esp-4) var(--esp-10);
+  margin: 0;
+  padding-block: var(--esp-16);
+}
+
+.primeira-linha + .primeira-linha {
+  border-top: 1px solid;
+  border-image: var(--vinco) 1;
+  background: var(--vinco-luz);
+}
+
+.primeira-linha > :not(.icone, .primeira-nome) {
+  grid-column: 2;
+}
+
+.primeira-nome {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+}
+
+.primeira-nome h2 {
+  font: var(--peso-forte) var(--letra-14)/20px var(--fonte-tela);
+}
+
+.primeira-linha > p {
+  color: var(--texto-suave);
+}
+
+.primeira-linha > p.primeira-forte {
+  color: var(--texto);
+}
+
+.primeira-linha > p.p-erro {
+  color: var(--erro);
+}
+
+.primeira-linha > :is(p, .p-acoes):empty {
+  display: none;
+}
+
+.primeira-linha > .p-acoes {
+  margin-top: var(--esp-6);
+}
+
+.primeira-terminal {
+  height: 216px;
+  margin-top: var(--esp-8);
+  overflow: hidden;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-painel);
+  background: var(--fundo);
+}
+
+.primeira-terminal:focus-within {
+  border-color: var(--destaque);
+  box-shadow: var(--foco-campo);
+}
+
+/* o FitAddon desconta o padding do .xterm, não o do pai */
+.primeira-terminal .xterm {
+  height: 100%;
+  padding: var(--esp-4) 0 var(--esp-4) var(--esp-8);
+}
+
+/* o xterm.css pinta o fundo de preto e o scrollbar-width do tema mostraria a barra nativa dele */
+.primeira-terminal .xterm .xterm-viewport {
+  background-color: var(--fundo);
+  scrollbar-width: none;
+}
+
+.primeira-abrir {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-12);
+  margin-top: var(--esp-20);
+}
+
+.primeira-abrir > p:empty {
+  display: none;
+}

@@ -38,6 +38,11 @@ const ponte: Ponte = {
   enviarConversa: (n, id, partes) => enviar('conversa-enviar', n, id, partes),
   interromper: id => enviar('conversa-interromper', id),
   renomearMissao: (missao, nome) => enviar('missao-renomear', missao, nome),
+  lerPrimeira: () => enviar('primeira-ler'),
+  fazerPrimeira: acao => enviar('primeira-fazer', acao),
+  aoPrimeira: f => {
+    ouvir('primeira', f);
+  },
   aoConversa: f => {
     ouvir('conversa', f);
   },
