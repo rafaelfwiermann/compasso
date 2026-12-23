@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -22,11 +23,32 @@ const (
 	prazoFimMemoriaApp = 2 * time.Second
 )
 
-// as skills do ai-memory que cada papel leva; as outras tratam do que o compasso já faz ou deixa desligado
+// as skills do ai-memory que cada papel leva. Fora só a ai-memory-routing-install: ela escreve no CLAUDE.md do projeto e no
+// ~\.claude da pessoa.
 var skillsMemoria = map[string][]string{
-	"orquestrador": {"ai-memory-retrieval", "ai-memory-durable-pages"},
+	"orquestrador": {"ai-memory-retrieval", "ai-memory-durable-pages", "ai-memory-handoff", "ai-memory-messaging", "ai-memory-learning-maintenance"},
 	"ajudante":     {"ai-memory-retrieval"},
 }
+
+// as ferramentas da memória. O ajudante só lê, e o recado entre conversas não é para ele: quem o aceita o gasta.
+var (
+	leMemoria = []string{"query", "read_page", "recent"}
+	// o orquestrador tem todas, menos a install_self_routing, pelo mesmo motivo da skill dela
+	usaMemoria = append([]string{"write_page", "write_pages_batch", "patch_page", "delete_page", "restore_page", "resolve_write_target",
+		"handoff_begin", "handoff_list", "handoff_accept", "handoff_cancel", "message_send", "message_list", "message_pop", "message_cancel",
+		"read_session_observations", "explore", "briefing", "status", "feedback", "lint", "consolidate", "auto_improve", "forget_sweep"}, leMemoria...)
+	negaAjudante = []string{"write_page", "patch_page", "handoff_accept", "feedback", "message_pop", "message_send", "message_cancel"}
+)
+
+// hooksMemoria: os eventos que o instalador do ai-memory liga, com o nome de cada um lá. Ficam fora os três de ferramenta
+// (PreToolUse, PostToolUse e PostToolUseFailure), que gravariam o que elas mostram, e o SessionEnd, que quem manda é o
+// servidor (fimNaMemoria).
+var hooksMemoria = map[string]string{"SessionStart": "session-start", "UserPromptSubmit": "user-prompt-submit", "PreCompact": "pre-compact",
+	"Stop": "stop", "StopFailure": "stop", "Interrupt": "stop", "SubagentStart": "subagent-start", "SubagentStop": "subagent-stop"}
+
+// linhagem: a variável que prende o recado automático e a retomada à missão, para a conversa de uma não receber os de outra.
+// Com ela o programa também não importa a transcrição, que um .ai-memory.toml do projeto poderia pedir ([workstream]).
+func linhagem(missao int) string { return fmt.Sprintf("AI_MEMORY_LINEAGE=M%d", missao) }
 
 // ligacao: o que a memória soma ao comando de um agente. Vazia = ele abre sem ela.
 type ligacao struct{ args, env []string }
@@ -71,13 +93,17 @@ func (n *Nucleo) ligarMemoria(e *espaco, ab Abertura) (l ligacao, s situacaoMemo
 	case p := <-r:
 		if s = p.s; s.Modo == "nossa" {
 			arq := filepath.Join(ab.Dir, "memoria-mcp.json")
-			err := n.mem.gravarMCP(arq)
+			err := n.mem.gravarMCP(arq, ab.Agente.Papel)
 			if err == nil { // por último: é por ele que se sabe que o agente tem a memória
 				err = n.mem.somarAoSettings(filepath.Join(ab.Dir, "settings.json"), ab.Agente.Papel)
 			}
 			if err == nil {
 				n.copiaDoDia()
-				return ligacao{[]string{"--mcp-config", arq, "--plugin-dir", p.plugin}, []string{"AI_MEMORY_HOME=" + p.casa}}, s
+				env := []string{"AI_MEMORY_HOME=" + p.casa}
+				if ab.Agente.Papel == "orquestrador" {
+					env = append(env, linhagem(ab.Missao))
+				}
+				return ligacao{[]string{"--mcp-config", arq, "--plugin-dir", p.plugin}, env}, s
 			}
 			s = situacaoMemoria{"parada", err.Error()}
 		}
@@ -106,16 +132,18 @@ func (n *Nucleo) noPrazo(ctx context.Context, f func()) {
 
 // ---------- o que o agente recebe ----------
 
-// plugin devolve a pasta das skills do papel, para o --plugin-dir. Quem as escreve é o próprio programa, uma vez por versão.
+// plugin devolve a pasta das skills do papel, para o --plugin-dir. Quem as escreve é o próprio programa, uma vez por versão
+// dele ou quando falta alguma: um compasso mais novo pode levar mais skills.
 func (m *memoria) plugin(ctx context.Context, papel string) (string, error) {
 	m.plugins.Lock()
 	defer m.plugins.Unlock()
 	dir := filepath.Join(m.dados, "plugins", m.versao.Versao, papel)
 	marca := filepath.Join(dir, ".claude-plugin", "plugin.json")
-	if _, err := os.Stat(marca); err == nil {
+	todas, skills := filepath.Join(dir, "todas"), filepath.Join(dir, "skills")
+	falta := func(arq string) bool { _, err := os.Stat(arq); return err != nil }
+	if !falta(marca) && !slices.ContainsFunc(skillsMemoria[papel], func(s string) bool { return falta(filepath.Join(skills, s)) }) {
 		return dir, nil
 	}
-	todas, skills := filepath.Join(dir, "todas"), filepath.Join(dir, "skills")
 	err := errors.Join(os.RemoveAll(dir), os.MkdirAll(skills, 0o755)) // o que uma tentativa interrompida deixou
 	if err == nil {
 		err = m.rodar(ctx, m.dados, "install-skills", "--target-dir", todas)
@@ -137,8 +165,8 @@ func (m *memoria) plugin(ctx context.Context, papel string) (string, error) {
 	return dir, nil
 }
 
-func (m *memoria) gravarMCP(arq string) error {
-	p := m.Ponte()
+func (m *memoria) gravarMCP(arq, papel string) error {
+	p := m.Ponte(papel)
 	return gravarJSON(arq, map[string]any{"mcpServers": map[string]any{"ai-memory": map[string]any{"command": p[0], "args": p[1:]}}})
 }
 
@@ -154,24 +182,21 @@ func (m *memoria) somarAoSettings(arq, papel string) error {
 	if err := lerJSON(arq, &s); err != nil {
 		return err
 	}
-	libera := []string{"query", "read_page", "recent"}
-	var nega []string
+	libera, nega := leMemoria, negaAjudante
 	if papel == "orquestrador" {
-		libera = append(libera, "write_page", "patch_page")
+		libera, nega = usaMemoria, []string{"install_self_routing"}
 		hooks, _ := s["hooks"].(map[string]any)
 		if hooks == nil {
 			return fmt.Errorf("%s sem hooks", arq)
 		}
-		for ev, evento := range map[string]string{"SessionStart": "session-start", "UserPromptSubmit": "user-prompt-submit", "Stop": "stop"} {
+		for ev, evento := range hooksMemoria {
 			h := map[string]any{"type": "command", "command": m.exe, "args": append([]string{"--data-dir", m.dados}, m.argsHook(evento)...), "timeout": 10}
-			if ev != "SessionStart" { // o do começo traz texto para a conversa; os outros não seguram o turno
+			if ev != "SessionStart" && ev != "UserPromptSubmit" { // esses trazem texto para a conversa; os outros não seguram o turno
 				h["async"] = true
 			}
 			grupos, _ := hooks[ev].([]any)
 			hooks[ev] = append(grupos, map[string]any{"hooks": []any{h}})
 		}
-	} else {
-		nega = []string{"write_page", "patch_page", "handoff_accept", "feedback", "message_pop", "message_send", "message_cancel"}
 	}
 	perm, _ := s["permissions"].(map[string]any)
 	if perm == nil {
@@ -222,6 +247,10 @@ func (n *Nucleo) fimNaMemoria(e *espaco, id int64, sessao string) (avisar func(p
 		s, err = e.reg.UltimaSessao(id)
 		sessao = s.SessionID
 	}
+	var m RegMissao
+	if err == nil {
+		m, err = e.reg.Missao(a.MissaoID)
+	}
 	if err != nil || a.Papel != "orquestrador" || !e.comMemoria(a) { // sem sessão, não há conversa a encerrar
 		return func(time.Duration) {}
 	}
@@ -229,7 +258,7 @@ func (n *Nucleo) fimNaMemoria(e *espaco, id int64, sessao string) (avisar func(p
 		ctx, cancelar := context.WithTimeout(n.ctx, prazo)
 		defer cancelar()
 		n.noPrazo(ctx, func() {
-			if err := n.mem.FimDeSessao(ctx, e.Caminho, e.Slug, sessao); err != nil {
+			if err := n.mem.FimDeSessao(ctx, e.Caminho, e.Slug, sessao, m.Num); err != nil {
 				n.eventoAgente(e, a, "fim_na_memoria", err)
 			}
 		})
@@ -237,7 +266,7 @@ func (n *Nucleo) fimNaMemoria(e *espaco, id int64, sessao string) (avisar func(p
 }
 
 // FimDeSessao: com a memória fora do ar, o programa guarda o aviso na fila dele e o entrega quando ela voltar.
-func (m *memoria) FimDeSessao(ctx context.Context, projeto, slug, sessao string) error {
+func (m *memoria) FimDeSessao(ctx context.Context, projeto, slug, sessao string, missao int) error {
 	if !m.uso.TryRLock() {
 		return errMemoriaOcupada
 	}
@@ -252,7 +281,7 @@ func (m *memoria) FimDeSessao(ctx context.Context, projeto, slug, sessao string)
 	}
 	casa := filepath.Join(m.dados, "projetos", slug)
 	c := m.comando(ctx, casa, nil, m.argsHook("session-end")...)
-	c.Stdin, c.Env = strings.NewReader(string(entrada)), append(c.Env, "AI_MEMORY_HOME="+casa)
+	c.Stdin, c.Env = strings.NewReader(string(entrada)), append(c.Env, "AI_MEMORY_HOME="+casa, linhagem(missao))
 	return c.Run()
 }
 

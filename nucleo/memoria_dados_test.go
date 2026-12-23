@@ -405,7 +405,7 @@ func TestMemoriaTrocaRecusa(t *testing.T) {
 	if err := errors.Join(c.m.Copiar(false)); !errors.Is(err, errMemoriaOcupada) {
 		t.Fatal(err)
 	}
-	if err := c.m.FimDeSessao(context.Background(), c.projeto, "alfa", "s"); !errors.Is(err, errMemoriaOcupada) {
+	if err := c.m.FimDeSessao(context.Background(), c.projeto, "alfa", "s", 1); !errors.Is(err, errMemoriaOcupada) {
 		t.Fatal(err)
 	}
 	c.m.uso.Unlock()
@@ -609,7 +609,7 @@ func TestMemoriaRealDados(t *testing.T) {
 	home, _, _ := perfilFalso(t)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	n := NovoNucleo()
-	n.Casa = filepath.Join(home, "João da Silva 文")
+	n.Casa = filepath.Join(home, "文") // curto: com as preferências, o caminho das páginas passaria de 260 letras
 	var err error
 	if n.Exe, err = filepath.Abs(filepath.Join("bin", "nucleo.exe")); err != nil {
 		t.Fatal(err)
@@ -666,6 +666,7 @@ func TestMemoriaRealDados(t *testing.T) {
 		sessao := uuid.NewString()
 		hook(slug, "session-start", sessao, "")
 		hook(slug, "user-prompt-submit", sessao, "pedido "+palavra)
+		hook(slug, "user-prompt-submit", sessao, "em todos os projetos, sempre use "+palavra)
 		hook(slug, "stop", sessao, "")
 		hook(slug, "session-end", sessao, "")
 		for i := range 12 { // páginas grandes: é nelas que o banco deixa sobra no fim do arquivo
@@ -673,6 +674,12 @@ func TestMemoriaRealDados(t *testing.T) {
 		}
 		ate(t, "virar página de sessão", func() bool {
 			return slices.ContainsFunc(ondeEsta(t, m.dados, "pedido "+palavra), func(p string) bool { return strings.Contains(p, `\sessions\`) })
+		})
+		if s, err := rodar(slug, "", "profile", "rebuild"); err != nil { // sozinho, o programa só aprende minutos depois
+			t.Fatal(err, s)
+		}
+		ate(t, "aprender a preferência", func() bool {
+			return slices.ContainsFunc(ondeEsta(t, m.dados, palavra), func(p string) bool { return strings.Contains(p, `\profile\`) })
 		})
 	}
 	encher("alfa", palavraAlfa)
@@ -703,7 +710,10 @@ func TestMemoriaRealDados(t *testing.T) {
 		t.Fatal("o outro projeto não ficou inteiro")
 	}
 	ps, err := m.listar(ctx)
-	if err != nil || len(ps) != 1 || ps[0].Nome != "beta" || ps[0].Paginas != 14 || ps[0].Atividade == "" {
+	i := slices.IndexFunc(ps, func(p projetoMemoria) bool { return p.Nome == "beta" })
+	// o outro é o _global, das preferências: a do beta continua lá
+	if err != nil || len(ps) != 2 || i < 0 || ps[i].Paginas != 14 || ps[i].Atividade == "" ||
+		!slices.ContainsFunc(ondeEsta(t, m.dados, palavraBeta), func(p string) bool { return strings.Contains(p, `\profile\`) }) {
 		t.Fatal(ps, err)
 	}
 	encher("alfa", "goiaba9alfa") // abre e grava de novo, no mesmo nome
