@@ -36,19 +36,28 @@ type Config struct {
 	MemoriaLigada bool `json:"memoria_ligada"`
 	// imagem colada no terminal do app; arquivo: guardar e escrever o caminho (prints.go); area: o programa lê a área de transferência
 	ColarImagem string `json:"colar_imagem"`
+	// quanto já se usou do limite em cada IA (limites_ligar.go); desligada, nenhum programa é aberto para ler
+	UsoLigado   bool `json:"uso_ligado"`
+	UsoACadaMin int  `json:"uso_a_cada_min"` // com agente vivo
+	// a partir daqui o app avisa; não impede abrir ajudante
+	UsoTeto5hPct     int `json:"uso_teto_5h_pct"`
+	UsoTetoSemanaPct int `json:"uso_teto_semana_pct"`
 	// ajudante que pede permissão para um comando (permissao.go); esperar: a pergunta fica na tela até o dono responder
 	AjudantePermissao string `json:"ajudante_permissao"`
 }
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
-	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo", AjudantePermissao: "recusar"}
+	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo",
+	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar"}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
 	filaMemoriaMinPct, filaMemoriaMaxPct         = 5, 50
 	filaProcessadorMinPct, filaProcessadorMaxPct = 50, 100
 	filaAvisoMinS, filaAvisoMaxS                 = 60, 24 * 60 * 60
+	usoACadaMinMin, usoACadaMaxMin               = 5, 60
+	usoTetoMinPct, usoTetoMaxPct                 = 50, 100
 )
 
 var (
@@ -79,6 +88,14 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.LimiteAvisar, nome, valor)
 	case "memoria_ligada":
 		return ligaDesliga(&c.MemoriaLigada, nome, valor)
+	case "uso_ligado":
+		return ligaDesliga(&c.UsoLigado, nome, valor)
+	case "uso_a_cada_min":
+		return inteiro(&c.UsoACadaMin, nome, " de minutos", usoACadaMinMin, usoACadaMaxMin, valor)
+	case "uso_teto_5h_pct":
+		return inteiro(&c.UsoTeto5hPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
+	case "uso_teto_semana_pct":
+		return inteiro(&c.UsoTetoSemanaPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
 	case "abrir_missao_em":
 		return umDe(&c.AbrirMissaoEm, nome, valor, "terminais", "conversa", "ultima")
 	case "colar_imagem":
@@ -223,6 +240,12 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, mudou := mudancas["memoria_ligada"]; mudou {
 		n.acertarMemoria()
+	}
+	for nome := range mudancas {
+		if strings.HasPrefix(nome, "uso_") {
+			n.mudouUso(c.UsoLigado)
+			break
+		}
 	}
 	responder(w, c, nil)
 }

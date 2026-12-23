@@ -52,6 +52,10 @@ const ponte: Ponte = {
   aoMemoria: f => {
     ouvir('memoria', f);
   },
+  atualizarUso: () => enviar('uso-ler'),
+  aoUso: f => {
+    ouvir('uso', f);
+  },
   guardarImagens: (id, imagens) => enviar('imagens-guardar', id, imagens),
   aoImagens: f => {
     ouvir('imagens-guardadas', f);

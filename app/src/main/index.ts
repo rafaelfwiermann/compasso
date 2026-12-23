@@ -22,6 +22,7 @@ import { Primeira } from './primeira';
 import { envLimpo, Ptys } from './ptys';
 import { aplicar, scriptTrocarCss, Tela, vigiar } from './recarga';
 import { Servidor } from './servidor';
+import { limites } from './uso';
 
 const autoteste = process.argv.includes('--autoteste');
 let win: BrowserWindow | null = null;
@@ -293,7 +294,10 @@ async function iniciar(): Promise<void> {
         meus.estado(e);
       },
       config: c => enviar('config', c),
+      uso: () => void dosLimites.ler(),
     });
+    const dosLimites = limites(servidor, { uso: u => enviar('uso', u), erro: mensagem => enviar('erro', mensagem) });
+    receber('uso-ler', () => void dosLimites.atualizar());
     const ponte = new Conversa({ ptys, servidor, enviar });
     conversa = ponte;
     receber('conversa-ver', id => ponte.ver(id));

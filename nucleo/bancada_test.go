@@ -49,6 +49,7 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 	b.n.Ociosa = time.Hour
 	// nenhum teste depende da máquina: o computador é folgado, e a fila só é conferida quando o teste manda
 	b.n.Medir, b.n.Leitura = folgada, time.Hour
+	b.n.uso.leitor.instalado, b.n.OlhaUso = func(string) bool { return false }, time.Hour // nem abre as IAs dela
 	if ajustar != nil {
 		ajustar(b.n)
 	}

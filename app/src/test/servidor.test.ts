@@ -130,6 +130,7 @@ async function montar(
   const estados: EstadoTela[] = [];
   const falhas: FalhasTela[] = [];
   const configs: (Config | null)[] = [];
+  const usos: string[] = [];
   const ptys = new Ptys({
     dados: (id, d) => (saida[id] = (saida[id] ?? '') + d),
     saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`), s.saiu(id, codigo)),
@@ -162,6 +163,7 @@ async function montar(
     estado: e => estados.push(e),
     erro: m => erros.push(m),
     config: c => configs.push(c),
+    uso: () => usos.push('mudou'),
     falhas: new Falhas(f => falhas.push(f)),
     pausaMs: 20,
     reservaMs,
@@ -204,6 +206,7 @@ async function montar(
     estados,
     falhas,
     configs,
+    usos,
     arvore,
     buscas: () => buscas,
     cairSse: () => sse!.end(),
@@ -985,6 +988,21 @@ test('fechar o app com a reserva correndo não abre nada', async t => {
     assert.equal(r.correndo(RESERVA), 1);
     await m.s.encerrar();
     assert.deepEqual([r.correndo(RESERVA), m.pids, m.olas()], [0, [], []]);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('os limites das contas são lidos ao assinar, a cada evento "uso" e de novo quando a assinatura volta', async () => {
+  const m = await montar(() => 200);
+  try {
+    await m.s.conectar();
+    assert.equal(m.usos.length, 1);
+    m.evento({ tipo: 'uso', ws: '' });
+    await m.tratados();
+    assert.equal(m.usos.length, 2);
+    m.cairSse();
+    await esperar(() => m.usos.length === 3);
   } finally {
     await m.fim();
   }

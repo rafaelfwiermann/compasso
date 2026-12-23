@@ -512,19 +512,21 @@ const Configuracoes = {
         item()
       ).focus();
     }
-    function abrir() {
+    /** para: a página, e o ajuste dela que recebe o foco. */
+    function abrir(para = '', ajuste = '') {
       aba.hidden = false;
       if (secao.hidden) {
         mostrar(true);
         ler();
       }
-      focar();
+      if (para) ir(para, ajuste);
+      else focar();
     }
     function sair() {
       aba.hidden = true;
       mostrar(false);
     }
-    titulo.onclick = abrir;
+    titulo.onclick = () => abrir();
     fechar.onclick = sair;
 
     document.addEventListener(

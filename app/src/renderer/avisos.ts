@@ -89,10 +89,13 @@ const Avisos = {
   /** aoEscolher recebe o aviso clicado, já marcado como lido. O registro sobrevive à recarga da página, não ao app. */
   criar(sino: HTMLElement, caixa: HTMLElement, aoEscolher: (v: Aviso) => void) {
     const CHAVE = 'compasso.avisos';
+    const CHAVE_TETOS = 'compasso.avisos.tetos';
     let registro: RegistroAvisos | null = JSON.parse(window.sessionStorage.getItem(CHAVE) ?? 'null');
     let nomes = new Map<string, string>(); // das missões; vazio com uma só
     let desenhado = '';
     let avisarLimite = true; // até a configuração chegar
+    let configurado = false;
+    let uso: UsoTela | null = null;
     let ultimas: MissaoTela[] | undefined;
 
     function linha(v: Aviso) {
@@ -161,6 +164,16 @@ const Avisos = {
         ),
       );
     }
+    /** Quem passou do teto. Espera o primeiro estado, que diz o que já existia, e a configuração. */
+    function verTetos() {
+      if (!registro || !configurado || !uso) return;
+      // no localStorage: reabrir o app não repete o aviso da mesma janela
+      const antes = window.localStorage.getItem(CHAVE_TETOS) ?? '{}';
+      const r = juntarTeto(JSON.parse(antes), registro.lista, uso, { avisar: avisarLimite, agora: Date.now() });
+      registro.lista = arrumarLista(r.lista);
+      if (JSON.stringify(r.tetos) !== antes) window.localStorage.setItem(CHAVE_TETOS, JSON.stringify(r.tetos));
+      desenhar();
+    }
     function ler(quais: (v: Aviso) => boolean) {
       for (const v of registro?.lista ?? []) if (quais(v)) v.lido = true;
       desenhar();
@@ -173,6 +186,7 @@ const Avisos = {
         registro = avisosDoEstado(registro, missoes, avisarLimite);
         nomes = new Map(missoes.length > 1 ? missoes.map(m => [m.codigo, m.nome]) : []);
         desenhar();
+        verTetos();
       },
       /** O aviso da volta do limite sai um tempo depois dela, sem o estado mudar. */
       passarTempo() {
@@ -181,6 +195,12 @@ const Avisos = {
       /** Desligada a opção, o sino para de receber o limite; a situação continua nos agentes. */
       config(c: import('../comum/ipc').Config | null) {
         avisarLimite = c?.limite_avisar !== false;
+        configurado = true;
+        verTetos();
+      },
+      uso(u: UsoTela | null) {
+        uso = u;
+        verTetos();
       },
       /** O dono foi até o agente: os avisos dele estão lidos. O do limite é da conta, não de um agente. */
       lerAgente: (id: string) => ler(v => v.id === id && v.tipo !== 'limite'),

@@ -45,7 +45,8 @@ func TestConfig(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
 	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
 	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
-		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"memoria_ligada":true,"colar_imagem":"arquivo","ajudante_permissao":"recusar"}`
+		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"memoria_ligada":true,"colar_imagem":"arquivo",` +
+		`"uso_ligado":true,"uso_a_cada_min":5,"uso_teto_5h_pct":90,"uso_teto_semana_pct":90,"ajudante_permissao":"recusar"}`
 	const ligado, desligado = `{"bypass_orquestrador":true` + prazo, `{"bypass_orquestrador":false` + prazo
 	quer := func(cod int, corpo string, c int, texto string) {
 		t.Helper()
@@ -73,7 +74,8 @@ func TestConfig(t *testing.T) {
 	quer(cod, corpo, 200, ligado)
 	var m map[string]any
 	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais ajudante_permissao:recusar bypass_orquestrador:true colar_imagem:arquivo fila_aviso_s:900 fila_ligada:true "+
-		"fila_memoria_pct:10 fila_processador_pct:60 limite_avisar:true limite_continuar:true memoria_ligada:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1]]" {
+		"fila_memoria_pct:10 fila_processador_pct:60 limite_avisar:true limite_continuar:true memoria_ligada:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1] "+
+		"uso_a_cada_min:5 uso_ligado:true uso_teto_5h_pct:90 uso_teto_semana_pct:90]" {
 		t.Fatal(err, m)
 	}
 
@@ -111,6 +113,13 @@ func TestConfig(t *testing.T) {
 		`{"memoria_ligada":null}`:                 "memoria_ligada: esperava",
 		`{"colar_imagem":"sim"}`:                  "colar_imagem: esperava arquivo ou area",
 		`{"colar_imagem":null}`:                   "colar_imagem: esperava",
+		`{"uso_ligado":"sim"}`:                    "uso_ligado: esperava true ou false",
+		`{"uso_a_cada_min":4}`:                    "uso_a_cada_min: esperava um número inteiro de minutos, de 5 a 60",
+		`{"uso_a_cada_min":61}`:                   "uso_a_cada_min: esperava",
+		`{"uso_teto_5h_pct":49}`:                  "uso_teto_5h_pct: esperava um número inteiro de %, de 50 a 100",
+		`{"uso_teto_5h_pct":101}`:                 "uso_teto_5h_pct: esperava",
+		`{"uso_teto_semana_pct":49}`:              "uso_teto_semana_pct: esperava um número inteiro de %, de 50 a 100",
+		`{"uso_teto_semana_pct":90.5}`:            "uso_teto_semana_pct: esperava",
 		`{"ajudante_permissao":"sim"}`:            "ajudante_permissao: esperava recusar ou esperar",
 		`{"ajudante_permissao":null}`:             "ajudante_permissao: esperava",
 		`null`:                                    "esperava um objeto JSON",

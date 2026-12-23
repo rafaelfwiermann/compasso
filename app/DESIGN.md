@@ -23,9 +23,9 @@ Só por variável, e a mesma variável serve às três paletas: **Preto** (padr�
 
 | Variável                                       | Significa                                       | Não use para                     |
 | ---------------------------------------------- | ----------------------------------------------- | -------------------------------- |
-| `--aviso` e `--aviso-*`                        | o dono precisa agir; nada mais é amarelo        | atenção genérica, "em breve"     |
+| `--aviso` e `--aviso-*`                        | o dono precisa agir; o resto, só `--perto`      | atenção genérica, "em breve"     |
 | `--aviso-cheio`, `--aviso-letra`               | o amarelo que preenche e o que se lê nele       | ícone e letra, que são `--aviso` |
-| `--erro`, `--erro-fundo`                       | falhou, ou a ação não tem volta                 | recado neutro, fechar comum      |
+| `--erro`, `--erro-fundo`                       | falhou, não tem volta, ou a conta está no teto  | recado neutro, fechar comum      |
 | `--ok`                                         | terminou bem: entregou, instalada               | "trabalhando", que é `--texto`   |
 | `--destaque`                                   | foco do teclado e agulha (o resto, a decidir)   | botão, texto, enfeite            |
 | `--ajudante`                                   | código do agente; botão forte sob o mouse       | texto comum                      |
@@ -38,6 +38,8 @@ Só por variável, e a mesma variável serve às três paletas: **Preto** (padr�
 | `--borda-botao`, `--borda-forte`               | botão; campo                                    | divisa                           |
 | `--borda-ativo`                                | escolhido, terminal ativo e mouse em cima       | divisa                           |
 
+- `--medidor`, `--medidor-perto` e `--medidor-teto` enchem a linha do quadro dos limites, atrás do que se lê.
+- **Exceção ao amarelo, pedida pelo dono:** a conta perto do teto usa `--perto` (barrinhas, tempo, fio e palavra). Só letra e barra: nunca fundo cheio nem contorno no botão, que são do "precisa de você". No Claro é um amarelo escuro, para a letra ter contraste.
 - Cor nova nasce nas três paletas, com um significado que nenhuma outra tem.
 - Código na conversa: na linha, fundo `--superficie-alta`, que ali não quer dizer "escolhido"; em bloco, caixa em `--superficie` com `--borda`.
 - No Claro, `--aviso` é um âmbar escuro, para ícone e letra terem contraste; o amarelo de sempre fica em `--aviso-cheio`. No escuro os dois são iguais: use cada um no seu lugar e confira no Claro.
@@ -121,8 +123,9 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 | a chave liga                             | o miolo desliza                                            | `--tempo-entrada` |
 | alguém trabalha                          | o halo do ponto, na lateral, respira duas vezes e descansa | `--tempo-vida`    |
 | o pedido do clique não voltou            | um fio corre no botão até a resposta                       | `--tempo-espera`  |
+| os limites das contas estão sendo lidos  | o ícone de atualizar gira, só com o quadro aberto          | `--tempo-espera`  |
 
-- **Limites:** até 200 ms, uma vez só. As duas últimas linhas são as únicas exceções; só a espera se repete, e acaba com ela.
+- **Limites:** até 200 ms, uma vez só. As três últimas linhas são as únicas exceções; só a espera se repete, e acaba com ela.
 - **Nada sem fim com a tela parada.** O halo respirando sempre custava um quinto de um núcleo do processador.
 - **Em volta do terminal** só mudam cor e o fio do cabeçalho, e só quando a situação muda. Dentro dele, nada.
 - Só se anima `opacity`, `transform` e cor. Largura, altura, posição, desfoque e sombra, nunca: refazem a página ou pesam.
@@ -193,6 +196,7 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 | ações de um item                       | `Pecas.menu`                                                                                   |
 | decidir antes de seguir                | `Pecas.janela`; se não tem volta, `Pecas.confirmar`                                            |
 | o que não abriu, até resolver          | a caixinha no pé da lateral (`falhas.ts`), com o motivo e o botão que resolve                  |
+| o que se consulta de relance na barra  | um `popover` preso ao botão, como `#avisos` e `#uso-quadro`: Esc, clique fora e foco de volta  |
 | recado que some                        | `avisar()` (`renderer.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro` |
 
 - Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.projeto` (`tema.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`lateral.ts`), e diga no PR que faltou a peça.
@@ -216,6 +220,7 @@ Peça ou tela nova só está pronta com os oito:
 ## Telas
 
 - **Barra:** uma só, para o que vale no app inteiro. Ação de uma tela fica na tela. A exceção é a missão à vista: "Conversa | Terminais" e o menu dela ficam na barra, porque uma segunda barra tiraria linha dos terminais.
+- **Limites das contas, na barra:** discretos (`--texto-fraco`) até perto do teto. Encolhem antes de empurrar o vizinho, nesta ordem: o tempo, as barras; ficam os ícones, com um fio embaixo de quem está perto ou no teto. O lugar de "Conversa | Terminais" fica guardado quando ele some, para o botão não andar.
 - **Conversa:** texto em até 820 px de largura. O dono num balão à direita; o orquestrador sem balão, para tabela e código terem a largura toda. O painel ao lado tem de 300 a 720 px, e a conversa continua legível com 300.
 - **Lateral:** quem precisa do dono, depois missões e agentes. Uma linha por item, duas para agente aberto; quem está na
   fila ganha uma terceira, com o motivo, e leva o lugar onde os outros levam o tempo. Sem amarelo: ninguém precisa do dono.

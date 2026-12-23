@@ -1,5 +1,5 @@
-// Os avisos do limite da conta no sino: um por acontecimento (acabou, voltou), e não um por agente. Só funções puras.
-// Script comum (sem import), depois de agentes.js; quem chama é avisos.js.
+// Os avisos do limite da conta no sino: um por acontecimento (acabou, voltou), e não um por agente, e um por janela que
+// passa do teto. Só funções puras. Script comum (sem import), depois de agentes.js e uso.js; quem chama é avisos.js.
 
 /** Quem parou neste acontecimento; fica até o próximo, mesmo depois de voltar. */
 interface ParadoLimite {
@@ -125,4 +125,51 @@ function juntarLimite(
   }
   if (!e.parados.length && !e.voltaram.length) e.aberto = false; // fecharam todos: não há volta a esperar
   return { limite: e, lista: saida };
+}
+
+/** As janelas que já passaram do teto, até renovarem: "claude semana" e a volta de cada uma (ISO; '': não se sabe). */
+type TetosAvisados = Record<string, string>;
+
+/**
+ * Um aviso quando a conta passa do teto, uma vez por janela até ela renovar; o que se usou depois não repete. Vale a mesma
+ * conta da barra. avisar: a opção das Configurações; desligada, a janela conta como avisada do mesmo jeito. Pura.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem chama é o avisos.js
+function juntarTeto(
+  antes: TetosAvisados,
+  lista: Aviso[],
+  uso: UsoTela,
+  { avisar, agora }: { avisar: boolean; agora: number },
+): { tetos: TetosAvisados; lista: Aviso[] } {
+  const saida = [...lista];
+  // a folga: a hora da volta varia alguns segundos de uma leitura para outra
+  const tetos = Object.fromEntries(
+    Object.entries(antes).filter(([, volta]) => !volta || agora < Date.parse(volta) + OUTRA_JANELA),
+  );
+  for (const r of usoNaBarra(uso, agora) ?? []) {
+    if (!r.vale) continue; // número velho não avisa nem encerra
+    for (const j of r.conta) {
+      const chave = `${r.ia} ${j.nome}`;
+      const teto = tetoDaJanela(j, uso);
+      const era = tetos[chave];
+      if (j.usado < teto) {
+        // renovou antes da hora; subir o teto não conta como renovar
+        if (era !== undefined && (!era || Date.parse(j.volta) > Date.parse(era) + OUTRA_JANELA)) delete tetos[chave];
+        continue;
+      }
+      if (era !== undefined) continue;
+      tetos[chave] = j.volta;
+      if (!avisar) continue;
+      const volta = textoVolta(j.volta, agora);
+      saida.push({
+        ...{ chave: `teto ${chave} ${j.volta || agora}`, id: '', missao: '', codigo: '', nome: '', tipo: 'limite' },
+        titulo: `${MARCAS[r.ia].nome} no teto ${daJanela(j.nome)}`,
+        texto:
+          `${porcento(j.usado)} usado, com o teto em ${teto}%. ${volta && `O limite ${volta}. `}` +
+          'É só um aviso: os ajudantes continuam abrindo.',
+        ...{ desde: new Date(agora).toISOString(), lido: false, pendente: false },
+      });
+    }
+  }
+  return { tetos, lista: saida };
 }

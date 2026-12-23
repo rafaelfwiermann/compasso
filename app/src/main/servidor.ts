@@ -19,7 +19,7 @@ import {
   semSegredo,
   SERVIDOR,
 } from './falhas';
-import { ErroHttp, pedir, semResposta } from './pedido';
+import { ErroHttp, escutar, pedir, semResposta } from './pedido';
 import { envLimpo, Ptys } from './ptys';
 
 /** O que abrir: env são só os acréscimos ("NOME=valor"). */
@@ -73,6 +73,8 @@ interface Opcoes {
   erro(mensagem: string): void;
   /** Resposta a lerConfig e mudarConfig; null: o servidor não tem configurações. */
   config?(c: Config | null): void;
+  /** Os limites das contas podem ter mudado. */
+  uso?(): void;
   pausaMs?: number;
   /** Com o olá aceito e de pé por este tempo, o que tinha falhado conta como aberto. */
   firmeMs?: number;
@@ -521,32 +523,19 @@ export class Servidor {
 
   private assinar(): Promise<void> {
     return new Promise((ok, erro) => {
-      // http.get e não fetch: o fetch do node corta um corpo parado por 5 min
-      const req = http.get({ host: '127.0.0.1', port: this.o.porta, path: '/api/eventos', agent: false }, res => {
-        if (res.statusCode !== 200) {
-          res.resume();
-          return erro(new Error(`/api/eventos: HTTP ${res.statusCode}`));
-        }
-        let buf = '';
-        res.setEncoding('utf8');
-        res.on('data', (d: string) => {
-          buf += d;
-          for (let i = buf.indexOf('\n\n'); i >= 0; i = buf.indexOf('\n\n')) {
-            const bloco = buf.slice(0, i);
-            buf = buf.slice(i + 2);
-            if (bloco.startsWith('data: ')) this.evento(bloco.slice(6));
-          }
-        });
-        res.on('error', () => {});
-        res.on('close', () => {
+      this.eventos = escutar(this.o.porta, {
+        abriu: () => {
+          this.assinado = true;
+          this.o.uso?.(); // o que mudou sem a assinatura
+          ok();
+        },
+        erro,
+        evento: json => this.evento(json),
+        fechou: () => {
           this.assinado = false;
           void this.reassinar();
-        });
-        this.assinado = true;
-        ok();
+        },
       });
-      req.on('error', erro);
-      this.eventos = req;
     });
   }
 
@@ -588,6 +577,7 @@ export class Servidor {
         if (this.pendentes.has(id)) this.o.falhas.acabou(id);
         this.cancelar(id);
       }
+      if (e.tipo === 'uso') this.o.uso?.();
       if (e.ws === this.meu?.ws) void this.atualizar();
     } catch (err) {
       console.error(`[servidor] evento ilegível: ${(err as Error).message}`);

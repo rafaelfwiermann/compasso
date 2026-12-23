@@ -21,6 +21,7 @@
   --ok: #86c96a;
   --erro: #ff6492;
   --erro-fundo: #22070c;
+  --perto: #f5d90a; /* a conta perto do teto (uso.css): letra e barra, nunca fundo cheio */
   --aviso: #f2b84b; /* só "precisa de você": ícone, letra e contorno */
   --aviso-fundo: #1c1303;
   --aviso-fundo-alto: #2f2107;
@@ -69,6 +70,7 @@
   --ok: #8fd073;
   --erro: #ff8aab;
   --erro-fundo: #36161e;
+  --perto: #f5d90a; /* a conta perto do teto (uso.css): letra e barra, nunca fundo cheio */
   --aviso: #f2b84b;
   --aviso-fundo: #35290f;
   --aviso-fundo-alto: #493813;
@@ -113,6 +115,7 @@
   --ok: #28661b;
   --erro: #a21122;
   --erro-fundo: #fdeaec;
+  --perto: #705d00; /* a conta perto do teto (uso.css): letra e barra, nunca fundo cheio */
   --aviso: #855300;
   --aviso-fundo: #fdf0cf;
   --aviso-fundo-alto: #f8e2ae;
@@ -195,6 +198,10 @@
   --ok-borda: color-mix(in srgb, var(--ok) 45%, transparent);
   --ok-fundo: color-mix(in srgb, var(--ok) 12%, transparent);
   --erro-borda: color-mix(in srgb, var(--erro) 60%, transparent);
+  /* quanto já se usou, atrás do que se lê (uso.css) */
+  --medidor: color-mix(in srgb, var(--texto) 24%, var(--superficie-alta));
+  --medidor-perto: color-mix(in srgb, var(--perto) 20%, var(--superficie-alta));
+  --medidor-teto: color-mix(in srgb, var(--erro) 45%, var(--superficie-alta));
   --orquestrador-fundo: color-mix(in srgb, var(--destaque) 24%, transparent); /* a etiqueta de quem comanda */
   /* a luz vem de cima, com a cor e a força de cada paleta. Tecla: o que se aperta, mais alto que a página. Sulco: onde se escreve ou se encaixa, mais baixo */
   --relevo: linear-gradient(color-mix(in srgb, var(--luz) calc(3% * var(--luz-forca)), transparent), transparent);
