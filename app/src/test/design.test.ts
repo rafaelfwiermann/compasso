@@ -61,7 +61,7 @@ const TETOS: Tetos = {
     letra: '12px*2 13px*3 14px 16px 20px 24px',
     peso: '400*2 500 600*7',
     espaco: '2px*4 4px*5 5px 6px 7px*2 8px*7 10px*4 12px*8 14px 16px*3 20px*4 24px*3 32px*2',
-    cor: 'color-mix(in_srgb,_var(--erro)_22%,_var(--erro-fundo)) color-mix(in_srgb,_var(--fundo)_65%,_transparent)',
+    cor: 'color-mix(in_srgb,_var(--erro)_22%,_var(--erro-fundo))',
   },
   'tema.css': {
     letra: '10px 12px*2',

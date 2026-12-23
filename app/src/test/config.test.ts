@@ -8,17 +8,18 @@ import { runInThisContext } from 'node:vm';
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}`), 'utf8');
 const html = { dataset: {} as Record<string, string> };
 const guardado: Record<string, string> = { 'compasso.paleta': 'quente', 'compasso.letra': '15' };
-const [lerGuardado, temas, inicial] = runInThisContext(
-  `(function (window, document) {${ler('tema.js')}\nreturn [lerAparencia, TEMAS, aparencia]; })`,
+const [lerGuardado, temas, inicial, terminalDe] = runInThisContext(
+  `(function (window, document) {${ler('tema.js')}\nreturn [lerAparencia, TEMAS, aparencia, TERMINAL_DE]; })`,
 )({ localStorage: { getItem: (k: string) => guardado[k] ?? null } }, { documentElement: html }) as [
   typeof lerAparencia,
   typeof TEMAS,
   Aparencia,
+  typeof TERMINAL_DE,
 ];
 
-test('a paleta guardada vale já ao carregar o script', () => {
-  assert.deepEqual(inicial, { paleta: 'quente', letra: 15 });
-  assert.equal(html.dataset.cores, 'quente');
+test('a paleta guardada vale já ao carregar o script, e quem tinha a Quente abre no Grafite', () => {
+  assert.deepEqual(inicial, { paleta: 'grafite', letra: 15 });
+  assert.equal(html.dataset.cores, 'grafite');
 });
 
 test('guardado vazio, estragado ou fora da faixa volta ao padrão', () => {
@@ -33,28 +34,40 @@ test('guardado vazio, estragado ou fora da faixa volta ao padrão', () => {
     ['{}', '-14'],
   ])
     assert.deepEqual(lerGuardado(p, l), padrao, `${p} ${l}`);
-  assert.deepEqual(lerGuardado('vivo', '12'), { paleta: 'vivo', letra: 12 });
+  assert.deepEqual(lerGuardado('vivo', '12'), { paleta: 'grafite', letra: 12 });
+  assert.deepEqual(lerGuardado('grafite', '14'), { paleta: 'grafite', letra: 14 });
+  assert.deepEqual(lerGuardado('claro', '16'), { paleta: 'claro', letra: 16 });
   assert.deepEqual(lerGuardado('preto', '18'), { paleta: 'preto', letra: 18 });
 });
 
 const variaveis = (nome: string) => {
   const bloco = new RegExp(`\\[data-cores='${nome}'\\] \\{([^}]*)\\}`).exec(ler('tema.css'))![1];
-  return Object.fromEntries([...bloco.matchAll(/--([\w-]+): (#[0-9a-f]{6});/g)].map(m => [m[1], m[2]]));
+  return Object.fromEntries([...bloco.matchAll(/--([\w-]+): ([^;]+);/g)].map(m => [m[1], m[2]]));
 };
 
-test('os três tons de texto têm contraste de 4,5:1 ou mais sobre os três fundos, em toda paleta', () => {
+test('contraste em toda paleta: 4,5:1 no que se lê, 3:1 no contorno de controle e no foco', () => {
   const luz = (cor: string) =>
     [1, 3, 5]
       .map(i => parseInt(cor.slice(i, i + 2), 16) / 255)
       .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
       .reduce((soma, c, i) => soma + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const FUNDOS = ['fundo', 'superficie', 'superficie-alta', 'moldura', 'placa-cor'];
+  const pares: [minimo: number, frente: string[], fundos: string[]][] = [
+    [4.5, ['texto', 'texto-suave', 'texto-fraco', 'ok', 'erro', 'aviso'], FUNDOS],
+    [4.5, ['texto', 'erro'], ['erro-fundo']],
+    [4.5, ['texto', 'aviso-texto'], ['aviso-fundo', 'aviso-fundo-alto']],
+    [4.5, ['aviso-letra'], ['aviso-cheio']],
+    [3, ['borda-botao', 'borda-forte', 'borda-ativo', 'destaque'], FUNDOS],
+  ];
   for (const paleta of Object.keys(temas)) {
     const v = variaveis(paleta);
-    for (const texto of ['texto', 'texto-suave', 'texto-fraco'])
-      for (const fundo of ['fundo', 'superficie', 'superficie-alta']) {
-        const razao = (luz(v[texto]) + 0.05) / (luz(v[fundo]) + 0.05);
-        assert.ok(razao >= 4.5, `${paleta}: ${texto} sobre ${fundo} dá ${razao.toFixed(2)}`);
-      }
+    for (const [minimo, frentes, fundos] of pares)
+      for (const frente of frentes)
+        for (const fundo of fundos) {
+          const [a, b] = [luz(v[frente]), luz(v[fundo])].sort((x, y) => y - x);
+          const razao = (a + 0.05) / (b + 0.05);
+          assert.ok(razao >= minimo, `${paleta}: ${frente} sobre ${fundo} dá ${razao.toFixed(2)}`);
+        }
   }
 });
 
@@ -79,11 +92,12 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
   );
   const preto = variaveis('preto');
   for (const [, nome] of usadas) if (!fixas.includes(nome)) assert.ok(preto[nome], `--${nome} sem valor`);
-  assert.deepEqual(Object.keys(temas), ['preto', 'vivo', 'quente']);
+  assert.deepEqual(Object.keys(temas), ['preto', 'grafite', 'claro']);
   for (const [nome, tema] of Object.entries(temas)) {
     assert.deepEqual(Object.keys(variaveis(nome)), Object.keys(preto), nome);
     assert.deepEqual(Object.keys(tema), Object.keys(temas.preto), nome);
-    assert.equal(tema.background, variaveis(nome).fundo, nome);
+    assert.equal(tema.background, variaveis(nome).terminal, nome);
+    assert.equal(tema.background, variaveis(terminalDe[nome as keyof typeof TEMAS]).fundo, nome);
   }
 });
 

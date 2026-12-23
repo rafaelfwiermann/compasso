@@ -17,35 +17,42 @@ Regras para mexer na tela. Partem do visual atual, que é a base: a tarefa é po
 
 ## Cor
 
-Só por variável, e a mesma variável serve às três paletas. Nenhuma regra de CSS ou de código pergunta qual é a paleta.
+Só por variável, e a mesma variável serve às três paletas: **Preto** (padrão), **Grafite** (cinza-escuro neutro) e **Claro**. Nenhuma regra de CSS ou de código pergunta qual é a paleta: o que precisa mudar numa delas vira variável com valor nas três.
 
-| Variável                                       | Significa                                       | Não use para                    |
-| ---------------------------------------------- | ----------------------------------------------- | ------------------------------- |
-| `--aviso` e `--aviso-*`                        | o dono precisa agir; nada mais é amarelo        | atenção genérica, "em breve"    |
-| `--erro`, `--erro-fundo`                       | falhou, ou a ação não tem volta                 | recado neutro, fechar comum     |
-| `--ok`                                         | terminou bem: entregou, instalada               | "trabalhando", que é `--texto`  |
-| `--destaque`                                   | foco do teclado e agulha (o resto, a decidir)   | botão, texto, enfeite           |
-| `--ajudante`                                   | código do agente; botão forte sob o mouse       | texto comum                     |
-| `--texto`, `--texto-suave`, `--texto-fraco`    | o que se lê; apoio; ícone, rótulo e tempo       | um tom mais apagado que o fraco |
-| `--fundo`, `--superficie`, `--superficie-alta` | página; caixa sobre ela; o escolhido            | um quarto nível                 |
-| `--moldura`                                    | a barra, a lateral, o vão e a placa dos cartões | botão                           |
-| `--borda-suave`, `--borda`, `--borda-media`    | divisa dentro da caixa; caixa; cartão, etiqueta | contorno de campo ou de botão   |
-| `--borda-botao`, `--borda-forte`               | botão; campo                                    | divisa                          |
-| `--borda-ativo`                                | escolhido, terminal ativo e mouse em cima       | divisa                          |
+**Decisão do dono (22/12/2026):** "preto, grafite e claro", no lugar de Vivo e Quente. Quem tinha uma das duas guardada passa para o Grafite (`lerAparencia`, em `tema.ts`). No Claro, os terminais seguem pretos.
+
+| Variável                                       | Significa                                       | Não use para                     |
+| ---------------------------------------------- | ----------------------------------------------- | -------------------------------- |
+| `--aviso` e `--aviso-*`                        | o dono precisa agir; nada mais é amarelo        | atenção genérica, "em breve"     |
+| `--aviso-cheio`, `--aviso-letra`               | o amarelo que preenche e o que se lê nele       | ícone e letra, que são `--aviso` |
+| `--erro`, `--erro-fundo`                       | falhou, ou a ação não tem volta                 | recado neutro, fechar comum      |
+| `--ok`                                         | terminou bem: entregou, instalada               | "trabalhando", que é `--texto`   |
+| `--destaque`                                   | foco do teclado e agulha (o resto, a decidir)   | botão, texto, enfeite            |
+| `--ajudante`                                   | código do agente; botão forte sob o mouse       | texto comum                      |
+| `--texto`, `--texto-suave`, `--texto-fraco`    | o que se lê; apoio; ícone, rótulo e tempo       | um tom mais apagado que o fraco  |
+| `--fundo`, `--superficie`, `--superficie-alta` | página; caixa sobre ela; o escolhido            | um quarto nível                  |
+| `--moldura`                                    | a barra, a lateral e o vão                      | botão                            |
+| `--topo`, `--topo-ativo`                       | cabeçalho do terminal, e o do terminal ativo    | outro cabeçalho                  |
+| `--terminal`                                   | o fundo dos terminais, preto também no Claro    | página, que é `--fundo`          |
+| `--borda-suave`, `--borda`, `--borda-media`    | divisa dentro da caixa; caixa; cartão, etiqueta | contorno de campo ou de botão    |
+| `--borda-botao`, `--borda-forte`               | botão; campo                                    | divisa                           |
+| `--borda-ativo`                                | escolhido, terminal ativo e mouse em cima       | divisa                           |
 
 - Cor nova nasce nas três paletas, com um significado que nenhuma outra tem.
 - Código na conversa: na linha, fundo `--superficie-alta`, que ali não quer dizer "escolhido"; em bloco, caixa em `--superficie` com `--borda`.
-- Dentro do cabeçalho de quem chama, que é todo em `--aviso`, as variáveis de texto, ícone e foco viram `--fundo` (`paineis.css`). O que entrar ali usa as de sempre e já sai certo.
+- No Claro, `--aviso` é um âmbar escuro, para ícone e letra terem contraste; o amarelo de sempre fica em `--aviso-cheio`. No escuro os dois são iguais: use cada um no seu lugar e confira no Claro.
+- O que imita um terminal (a amostra da letra, as miniaturas das paletas) leva `data-cores` com `TERMINAL_DE[paleta]` (`tema.ts`) e usa as variáveis comuns.
+- Dentro do cabeçalho de quem chama, que é todo em `--aviso-cheio`, as variáveis de texto, ícone e foco viram `--aviso-letra` (`paineis.css`). O que entrar ali usa as de sempre e já sai certo.
 - O recado de `avisar()` (`#aviso`) não tem cor: é "copiado" ou uma informação. Quando o que o dono pediu não aconteceu, leva o tom `'erro'` e sai em `--erro`.
 
 ## Relevo
 
-A luz vem de cima, e a altura diz o que a coisa é. Tudo por variável, em `tema.css`:
+A luz vem de cima, e a altura diz o que a coisa é: nas três paletas, o mais alto é o mais claro. Tudo por variável, em `tema.css`. A cor e a força da luz (`--luz`, `--luz-forca`) e o peso das sombras (`--sombra-forca`) são de cada paleta; sombra nova usa os três:
 
-- **Tecla**, o que se aperta: `--tecla` com `--tecla-labio`, a base escura de 2px. Sob o mouse, `--tecla-sobre`. Apertada, a base some, o fundo escurece (`--tecla-funda`) e ela desce 1px (`--afunda`). A ação principal é a mesma tecla em marfim (`--forte-*`).
+- **Tecla**, o que se aperta: `--tecla` com `--tecla-labio`, a base escura de 2px. Sob o mouse, `--tecla-sobre`. Apertada, a base some, o fundo escurece (`--tecla-funda`) e ela desce 1px (`--afunda`). A ação principal é a mesma tecla em marfim, quase preta no Claro (`--forte-*`).
 - **Sulco**, onde se escreve ou se encaixa algo: `--fundo` com `--sulco`. É o campo, a chave e o trilho de "Conversa | Terminais"; o escolhido é uma tecla dentro dele.
 - **Escolhido** numa lista ou aba: `--tecla-alta`, sem a base, porque já está encaixado.
-- **Placa**, a caixa parada (`.p-caixa`, a lista de missões do Início): `--placa`, do mesmo material da moldura. Entre as linhas dela, um vinco (`--vinco` e `--vinco-luz`). O que se escolhe dentro dela fica em `--fundo`, encaixado.
+- **Placa**, a caixa parada (`.p-caixa`, a lista de missões do Início): `--placa`, um degrau acima da página (`--placa-cor`). Entre as linhas dela, um vinco (`--vinco` e `--vinco-luz`). O que se escolhe dentro dela fica em `--fundo`, encaixado.
 - **Cartão que se aperta** (Suas IAs, Mapa): `--superficie-alta` com a base de tecla e `--borda-botao`, e afunda como ela. A missão, no Mapa, um tom acima. No Mapa, o fio na base diz se entregou ou falhou, como no cabeçalho do terminal.
 - Degradê mais forte que `--relevo` parece alumínio velho: não use.
 - **Desligado** não tem relevo nenhum.
@@ -141,7 +148,7 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 
 ## Como o app chama você
 
-- **Um lugar forte por chamado: onde o dono vai responder.** É o terminal de quem chama, com cabeçalho e moldura em `--aviso`. Vários chamando, cada terminal acende o seu.
+- **Um lugar forte por chamado: onde o dono vai responder.** É o terminal de quem chama, com cabeçalho e moldura em `--aviso-cheio`. Vários chamando, cada terminal acende o seu.
 - Quando a agulha aponta para a barra, o lugar forte é o botão dela (`#chamada.forte`).
 - No resto fala baixo: na lateral e no botão da barra só o ícone é `--aviso`; o selo da missão é cinza, com o "?". Não crie outro lugar.
 - A exceção é a faixa acima da caixa da conversa, só para o orquestrador: diz a pergunta inteira e leva ao terminal, em `--aviso-fundo`, mais fraca que o botão da barra.
@@ -226,7 +233,7 @@ Peça ou tela nova só está pronta com os oito:
 
 ## Acessibilidade
 
-- Texto com contraste de 4,5:1 nas três paletas. `config.test.ts` confere os três tons de texto; cor nova sobre fundo novo, confira você.
+- Texto com contraste de 4,5:1 nas três paletas. `config.test.ts` confere texto, situações, contorno e foco sobre os fundos de sempre; cor nova sobre fundo novo, confira você.
 - Contorno que sozinho mostra onde clicar usa `--borda-forte` ou `--borda-botao`, os dois com 3:1 ou mais: os outros são fracos demais para isso.
 - Sobre o fundo do escolhido e do mouse, `--texto-fraco` não chega a 4,5:1: ali o tempo e a conta usam `--texto-suave`.
 - Nada só pela cor: situação tem desenho e palavra, nem que seja em `.oculto` para o leitor de tela.
@@ -238,7 +245,6 @@ Cores escritas em `tema.ts` (o xterm exige); terminal sem foco mais apagado e ci
 
 ## A decidir com o dono
 
-| Assunto               | Até lá                                                                                              |
-| --------------------- | --------------------------------------------------------------------------------------------------- |
-| Quanto laranja        | foco, agulha e etiqueta do orquestrador, aba à frente e bandeira da missão à vista; nenhum uso novo |
-| Diferença das paletas | as três como estão; não mexa nos valores delas                                                      |
+| Assunto        | Até lá                                                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| Quanto laranja | foco, agulha e etiqueta do orquestrador, aba à frente e bandeira da missão à vista; nenhum uso novo |

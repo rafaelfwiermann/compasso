@@ -157,7 +157,8 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
 
 - **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
 
-- **Paleta de cores**: Preto (padrão), Vivo ou Quente. Vale na hora, inclusive nos botões da janela, que ficam no tom da barra de cima.
+- **Paleta de cores**: Preto (padrão), Grafite ou Claro. Vale na hora, inclusive nos botões da janela, que ficam no tom da barra de cima.
+  No Claro, os terminais seguem pretos. Quem usava Vivo ou Quente, que saíram, fica no Grafite.
 - **Tamanho da letra dos terminais**: de 12 a 18 (padrão 13).
 - **Ao colar imagem** (página Terminal): guardar na missão e escrever o caminho (padrão), ou deixar o programa ler a área de
   transferência (`Alt+V`, como era). Vale na hora; arrastar guarda sempre. Com servidor antigo, a opção não aparece e vale o `Alt+V`.

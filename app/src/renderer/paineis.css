@@ -21,7 +21,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--fundo);
+  background: var(--terminal);
 }
 
 /* o contorno e o canto ficam por cima, para não tirar linha do terminal: a sombra sem desfoque cobre o que sobra fora
@@ -43,7 +43,7 @@
 }
 
 .quadro[data-situacao='precisa']::after {
-  border: 2px solid var(--aviso);
+  border: 2px solid var(--aviso-cheio);
 }
 
 .quadro-cabeca {
@@ -51,14 +51,14 @@
   position: relative;
   flex: none;
   height: var(--cabeca);
-  background: var(--superficie-alta);
+  background: var(--topo);
   box-shadow: inset 0 -1px var(--borda);
   color: var(--texto-suave);
   user-select: none;
 }
 
 .quadro.ativo .quadro-cabeca {
-  background: var(--relevo) var(--tecla);
+  background: var(--relevo) var(--topo-ativo);
   color: var(--texto);
 }
 
@@ -84,25 +84,25 @@
   transform: none;
 }
 
-/* quem chama: o lugar forte da tela. As cores de dentro viram a do fundo da página, inclusive a do foco */
+/* quem chama: o lugar forte da tela. As cores de dentro viram a que se lê sobre o amarelo, inclusive a do foco */
 .quadro[data-situacao='precisa'] .quadro-cabeca {
-  --texto: var(--fundo);
-  --texto-suave: var(--fundo);
-  --texto-fraco: var(--fundo);
-  --ajudante: var(--fundo);
-  --destaque: var(--fundo);
+  --texto: var(--aviso-letra);
+  --texto-suave: var(--aviso-letra);
+  --texto-fraco: var(--aviso-letra);
+  --ajudante: var(--aviso-letra);
+  --destaque: var(--aviso-letra);
   --marca-agulha: var(--aviso-apertado);
   --orquestrador-fundo: var(--aviso-sobre);
   --sobre: var(--aviso-sobre);
   --apertado: var(--aviso-apertado);
-  background: linear-gradient(transparent 40%, var(--aviso-sobre)) var(--aviso);
+  background: linear-gradient(transparent 40%, var(--aviso-sobre)) var(--aviso-cheio);
   box-shadow: none;
   color: var(--texto);
   transition: background-color var(--tempo-entrada); /* o chamado acende */
 }
 
 .quadro[data-situacao='precisa'] .quadro-cabeca .icone.sit-precisa {
-  color: var(--fundo);
+  color: var(--aviso-letra);
 }
 
 .quadro[data-situacao='falhou'] .quadro-cabeca {
@@ -169,8 +169,8 @@
   height: 18px;
   padding: 0 var(--esp-6);
   border-radius: var(--raio);
-  background: var(--fundo);
-  color: var(--aviso);
+  background: var(--aviso-letra);
+  color: var(--aviso-cheio);
 }
 
 .quadro:is(.ativo, [data-situacao='precisa'], [data-situacao='falhou']) :is(.tempo, .modelo) {

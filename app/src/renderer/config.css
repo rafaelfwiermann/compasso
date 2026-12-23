@@ -266,12 +266,13 @@
   border-top: 1px solid var(--borda-suave);
   border-radius: 0 0 var(--p-raio-cartao) var(--p-raio-cartao);
   background: var(--fundo);
+  color: var(--texto);
   font-family: var(--fonte-mono);
   line-height: 1.3;
   white-space: pre-wrap;
 }
 
-/* ---------- paletas: cada miniatura tem as variáveis da dela (data-cores) */
+/* ---------- paletas: cada miniatura tem as variáveis da dela, e os terminais, as da deles (data-cores) */
 .config-paletas {
   display: flex;
   flex-wrap: wrap;
