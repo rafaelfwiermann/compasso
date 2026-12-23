@@ -389,11 +389,15 @@ func (m *memoria) ApagarProjeto(projeto string, livre func() error) error {
 		if err != nil {
 			return err
 		}
+		var esquecidas []string
 		for _, p := range ps {
 			if p.Nome != projeto {
 				continue
 			}
 			tinha = true
+			if esquecidas, err = nova.esquecerPreferencias(ctx, p.Workspace+"/"+projeto); err != nil { // antes do purge, que é quem compacta
+				return err
+			}
 			if err := nova.rodar(ctx, nova.dados, "purge-project", "--workspace="+p.Workspace, "--project="+projeto, "--confirm", "--compact"); err != nil {
 				return fmt.Errorf("o ai-memory não apagou o projeto (%w). Detalhes em %s", err, filepath.Join(m.dados, "troca.log"))
 			}
@@ -402,7 +406,7 @@ func (m *memoria) ApagarProjeto(projeto string, livre func() error) error {
 			return fmt.Errorf("não achei o projeto %q na memória", projeto)
 		}
 		nova.Parar(false)
-		if err := regCompactar(nova.banco()); err != nil {
+		if err := errors.Join(regEsquecerPreferencias(nova.banco(), esquecidas), regCompactar(nova.banco())); err != nil {
 			return err
 		}
 		// ao abrir, o programa pôs as páginas no histórico antes de o projeto sair
@@ -413,6 +417,33 @@ func (m *memoria) ApagarProjeto(projeto string, livre func() error) error {
 		}
 		return nil
 	})
+}
+
+// esquecerPreferencias tira as preferências que o programa aprendeu no projeto (workspace/nome) e valem em todos: a página de
+// cada uma repete a frase do dono e o nome do projeto. A que também veio de outro projeto ele aprende de novo, sozinho.
+func (m *memoria) esquecerPreferencias(ctx context.Context, projeto string) (paginas []string, err error) {
+	wiki := filepath.Join(m.dados, "wiki")
+	err = andar(wiki, func(rel string) bool { return rel == ".git" }, func(rel string) error {
+		_, pagina, ok := strings.Cut(filepath.ToSlash(rel), "/profile/")
+		if !ok {
+			return nil
+		}
+		b, err := os.ReadFile(filepath.Join(wiki, rel))
+		if err != nil || !strings.Contains(string(b), "\n- project: "+projeto+"\n") {
+			return err
+		}
+		paginas = append(paginas, "profile/"+pagina)
+		return nil
+	})
+	for _, p := range paginas {
+		if err == nil {
+			err = m.rodar(ctx, m.dados, "profile", "forget", p)
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("não consegui tirar as preferências que vieram do projeto: %w", err)
+	}
+	return paginas, nil
 }
 
 // levar copia para a pasta nova o acesso (token e configuração), as pastas pedidas e a fila de espera, sem o que for do

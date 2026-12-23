@@ -14,10 +14,11 @@ const fonte = ['agentes', 'marcas', 'uso', 'avisos-limite', 'avisos', 'config-li
   .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
   .join('\n');
 const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { tempoAteRenovar, usoNaBarra, fraseUso, juntarTeto, ConfigLimite }; })`,
+  `(function (window) {${fonte}\nreturn { tempoAteRenovar, usoNaBarra, usoDaIa, fraseUso, juntarTeto, ConfigLimite }; })`,
 )({}) as {
   tempoAteRenovar: typeof tempoAteRenovar;
   usoNaBarra: typeof usoNaBarra;
+  usoDaIa: typeof usoDaIa;
   fraseUso: typeof fraseUso;
   juntarTeto: typeof juntarTeto;
   ConfigLimite: typeof ConfigLimite;
@@ -100,11 +101,29 @@ test('livre, perto (10 pontos) e no teto, pelo teto de cada janela', () => {
 test('número velho, sem leitura e janela que já renovou: apagado, com o motivo e sem alerta', () => {
   const velha = barra({ ...claude(cinco(99)), velha: true, semLeitura: 'Claude Code não está conectado' });
   assert.deepEqual([velha.vale, velha.nivel, velha.palavra], [false, 'livre', 'sem leitura']);
-  assert.match(t.fraseUso(velha, AGORA), /sem leitura, Claude Code não está conectado$/);
-  const nunca = barra({ ia: 'codex', semLeitura: 'ainda não li' });
+  assert.equal(t.fraseUso(velha, AGORA), 'Claude Code não está conectado');
+  const semLogin = barra({
+    ...claude(cinco(99)),
+    velha: true,
+    semLeitura: 'Sem login. Entre na sua conta',
+  });
+  assert.equal(t.fraseUso(semLogin, AGORA), 'Claude Code: Sem login. Entre na sua conta');
+  const nunca = barra({ ia: 'codex', semLeitura: 'Não lida' });
+  assert.equal(t.fraseUso(nunca, AGORA), 'Codex: Não lida');
   assert.deepEqual([nunca.vale, nunca.conta, nunca.apertada], [false, [], null]); // nenhum 0% inventado
   const renovou = barra(claude(cinco(99, daqui(HORA)), semana(50)), {}, AGORA + HORA);
   assert.deepEqual([renovou.vale, renovou.nivel, renovou.janelas.length], [false, 'livre', 1]);
+  assert.equal(renovou.motivo, 'O limite renovou. Lendo de novo em breve');
+});
+
+test('no menu de abrir: a janela mais perto do teto; sem leitura, desligado ou servidor antigo, nada', () => {
+  const u = recebe([claude(cinco(84), semana(50))]);
+  const d = t.usoDaIa(u, 'claude', AGORA)!;
+  assert.deepEqual([d.usado, d.falta, d.resumo.nivel], [84, '3h', 'perto']);
+  assert.equal(t.usoDaIa(u, 'codex', AGORA), null);
+  assert.equal(t.usoDaIa(recebe([{ ...claude(cinco(99)), velha: true }]), 'claude', AGORA), null);
+  assert.equal(t.usoDaIa(recebe([claude(cinco(10))], { ligado: false }), 'claude', AGORA), null);
+  assert.equal(t.usoDaIa(null, 'claude', AGORA), null);
 });
 
 test('sem IA instalada, desligado ou servidor antigo: nada na barra', () => {

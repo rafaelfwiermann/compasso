@@ -21,6 +21,7 @@
   --ok: #86c96a;
   --erro: #ff6492;
   --erro-fundo: #22070c;
+  --perto: #f5d90a; /* a conta perto do teto (uso.css): letra e barra, nunca fundo cheio */
   --aviso: #f2b84b; /* só "precisa de você": ícone, letra e contorno */
   --aviso-fundo: #1c1303;
   --aviso-fundo-alto: #2f2107;
@@ -69,6 +70,7 @@
   --ok: #8fd073;
   --erro: #ff8aab;
   --erro-fundo: #36161e;
+  --perto: #f5d90a; /* a conta perto do teto (uso.css): letra e barra, nunca fundo cheio */
   --aviso: #f2b84b;
   --aviso-fundo: #35290f;
   --aviso-fundo-alto: #493813;
@@ -113,6 +115,7 @@
   --ok: #28661b;
   --erro: #a21122;
   --erro-fundo: #fdeaec;
+  --perto: #705d00; /* a conta perto do teto (uso.css): letra e barra, nunca fundo cheio */
   --aviso: #855300;
   --aviso-fundo: #fdf0cf;
   --aviso-fundo-alto: #f8e2ae;
@@ -197,7 +200,8 @@
   --erro-borda: color-mix(in srgb, var(--erro) 60%, transparent);
   /* quanto já se usou, atrás do que se lê (uso.css) */
   --medidor: color-mix(in srgb, var(--texto) 24%, var(--superficie-alta));
-  --medidor-teto: color-mix(in srgb, var(--erro) 36%, var(--superficie-alta));
+  --medidor-perto: color-mix(in srgb, var(--perto) 20%, var(--superficie-alta));
+  --medidor-teto: color-mix(in srgb, var(--erro) 45%, var(--superficie-alta));
   --orquestrador-fundo: color-mix(in srgb, var(--destaque) 24%, transparent); /* a etiqueta de quem comanda */
   /* a luz vem de cima, com a cor e a força de cada paleta. Tecla: o que se aperta, mais alto que a página. Sulco: onde se escreve ou se encaixa, mais baixo */
   --relevo: linear-gradient(color-mix(in srgb, var(--luz) calc(3% * var(--luz-forca)), transparent), transparent);
@@ -422,8 +426,8 @@ button:disabled {
   box-shadow: var(--tecla-funda);
 }
 
-/* A barra: marca e abas à esquerda; mapa, atenção, versão, avisos e Configurações à direita. Onde não há botão, arrasta
-   a janela. O lado direito fica para os botões da janela; o lado principal antigo os faz com 28 px, e cabem também. */
+/* A barra: marca e abas à esquerda; o +, mapa, atenção, versão, avisos e Configurações à direita. Onde não há botão,
+   arrasta a janela. O lado direito fica para os botões da janela; o lado principal antigo os faz com 28 px, e cabem também. */
 #barra {
   flex: none;
   display: flex;
@@ -566,8 +570,26 @@ button:disabled {
   box-shadow: var(--tecla-funda);
 }
 
-#ver-mapa {
+/* a divisa e o +: daqui para a direita é o lado direito da barra */
+#novo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
   margin-left: auto;
+  padding-left: var(--esp-4);
+  border-left: 1px solid;
+  border-image: var(--fio-em-pe) 1;
+}
+
+/* com o menu aberto */
+#mais[aria-expanded='true'] {
+  background: var(--relevo) var(--superficie-alta);
+  box-shadow: var(--tecla-alta);
+  color: var(--texto);
+}
+
+#ver-mapa {
   padding: 0 10px 0 8px;
 }
 

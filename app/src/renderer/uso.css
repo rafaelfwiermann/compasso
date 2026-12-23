@@ -7,7 +7,6 @@
   align-items: center;
   gap: var(--esp-10);
   height: 28px;
-  margin-left: auto;
   padding: 0 var(--esp-8);
   border-radius: var(--p-raio);
   color: var(--texto-fraco);
@@ -28,17 +27,6 @@
 #barra:has(~ #uso-quadro:popover-open) #uso {
   background: var(--relevo) var(--superficie-alta);
   box-shadow: var(--tecla-alta);
-}
-
-/* com ele na barra, quem empurra o resto para a direita é ele */
-#uso:not([hidden]) ~ :is(#vista-missao, #ver-mapa) {
-  margin-left: 0;
-}
-
-/* o seletor da missão some no Início e no Mapa: o lugar dele fica, para o botão não andar */
-#uso:not([hidden]) + #vista-missao[hidden] {
-  display: flex !important;
-  visibility: hidden;
 }
 
 .uso-ia {
@@ -72,26 +60,57 @@
   min-width: 2px;
 }
 
-.uso-ia.perto {
-  color: var(--texto);
+:is(.uso-ia, .uso-menu).perto {
+  color: var(--perto);
   font-weight: var(--peso-forte);
 }
 
-.uso-ia.perto i {
-  background: var(--texto);
+:is(.uso-ia, .uso-menu).perto i {
+  background: var(--perto);
 }
 
-.uso-ia.teto {
+:is(.uso-ia, .uso-menu).teto {
   color: var(--erro);
   font-weight: var(--peso-forte);
 }
 
-.uso-ia.teto i {
+:is(.uso-ia, .uso-menu).teto i {
   background: var(--erro);
 }
 
 .uso-ia.apagada {
   opacity: 0.45;
+}
+
+/* ---------- no menu de abrir: em colunas, e texto suave porque o item com foco tem fundo */
+.uso-menu {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--esp-6);
+  padding: 0 var(--esp-4);
+  border-radius: var(--raio);
+  color: var(--texto-suave);
+  font-variant-numeric: tabular-nums;
+}
+
+/* no item com foco, o fundo do menu fica atrás dos números: sobre o do foco, o vermelho não chega a 4,5:1 */
+.p-menu-item:focus .uso-menu:not(:empty) {
+  background: var(--superficie-alta);
+}
+
+.uso-menu > b {
+  min-width: 4ch;
+  text-align: right;
+}
+
+.uso-menu > .uso-falta {
+  min-width: 5ch;
+}
+
+/* IA sem a seta dos modelos: guarda o lugar dela, para os números ficarem na mesma coluna */
+.p-menu-item:not([aria-haspopup]) .uso-menu:not(:empty) {
+  margin-right: var(--esp-24);
 }
 
 /* ---------- o quadro */
@@ -179,7 +198,7 @@
 }
 
 .perto > h3 > .uso-situacao {
-  color: var(--texto);
+  color: var(--perto);
   font-weight: var(--peso-forte);
 }
 
@@ -224,6 +243,10 @@
   background: var(--medidor);
 }
 
+.uso-lista li.perto > i {
+  background: var(--medidor-perto);
+}
+
 .uso-lista li.teto > i {
   background: var(--medidor-teto);
 }
@@ -249,6 +272,10 @@
   margin-left: auto;
   font-size: var(--letra-12);
   white-space: nowrap;
+}
+
+.uso-lista li.perto > .uso-palavra {
+  color: var(--perto);
 }
 
 .uso-lista b {
@@ -306,24 +333,40 @@
   }
 }
 
-/* o último aperto: a janela ainda se arrasta pela marca e pelos vãos */
-@media (max-width: 1100px) {
-  #barra:has(#uso:not([hidden])):has(#chamada:not([hidden])) #projetos {
+/* o último aperto, com ou sem os limites (o + fica sempre): a janela ainda se arrasta pela marca e pelos vãos */
+@media (max-width: 1240px) {
+  #barra:has(#chamada:not([hidden])) #projetos {
     margin-right: 0;
   }
+}
 
-  #uso:not([hidden]) ~ #chamada {
+@media (max-width: 1100px) {
+  #chamada {
     min-width: 140px;
   }
 
-  #uso:not([hidden]) ~ #chamada:not([hidden]) ~ #versao {
+  #chamada:not([hidden]) ~ #versao {
     display: none;
   }
 }
 
-/* sobra uma letra da pergunta: fica só "1 precisa de você", com ela inteira no título */
+/* sobra uma letra da pergunta: fica só "1 precisa de você", com ela inteira no título, e os vãos fecham */
 @media (max-width: 840px) {
-  #uso:not([hidden]) ~ #chamada > span {
+  #barra {
+    gap: var(--esp-2);
+  }
+
+  #chamada {
+    min-width: max-content;
+    margin: 0;
+    padding: 0;
+  }
+
+  #chamada b {
+    padding-right: var(--esp-8);
+  }
+
+  #chamada > span {
     display: none;
   }
 }

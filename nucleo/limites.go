@@ -62,7 +62,7 @@ type dadosUso struct {
 	usoPago *bool
 }
 
-// O texto de cada um continua o nome do programa ("Codex não está conectado...").
+// Para o código; o que quem usa lê sai de fraseSemLeitura.
 var (
 	errSemPrograma = errors.New("não está instalado (não achei o programa)")
 	errSemLogin    = errors.New("não está conectado: entre na conta pelo próprio programa")
@@ -243,16 +243,29 @@ func (l *LeitorLimites) Ultima(ia string) UsoIA {
 		u.Janelas = append(u.Janelas, j)
 	}
 	switch {
-	case errors.Is(e.erro, context.DeadlineExceeded):
-		u.SemLeitura = programasUso[ia].nome + " não respondeu no prazo (sem internet?)"
 	case e.erro != nil:
-		u.SemLeitura = programasUso[ia].nome + " " + e.erro.Error()
+		u.SemLeitura = fraseSemLeitura(programasUso[ia].nome, e.erro)
 	case e.quando.IsZero():
-		u.SemLeitura = "ainda não li"
+		u.SemLeitura = "Não lida"
 	case len(u.Janelas) == 0:
-		u.SemLeitura = "o limite voltou: falta ler de novo"
+		u.SemLeitura = "O limite renovou. Lendo de novo em breve"
 	}
 	return u
+}
+
+// fraseSemLeitura: por que não há leitura, sem ponto no fim (a tela põe).
+func fraseSemLeitura(nome string, err error) string {
+	switch {
+	case errors.Is(err, errFormato):
+		return "Sem leitura"
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, errSemConsulta):
+		return "Sem resposta. Tento de novo sozinho"
+	case errors.Is(err, errSemLogin):
+		return "Sem login. Entre na sua conta"
+	case errors.Is(err, errGastou):
+		return "Parei de ler: a leitura gastou tokens. Volta ao reabrir o compasso"
+	}
+	return nome + " " + err.Error()
 }
 
 // Parar encerra as leituras em andamento (e o que elas abriram) e espera acabarem. Depois dele, Ler não roda mais nada.

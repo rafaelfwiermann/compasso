@@ -55,7 +55,7 @@ const luz = (cor: string) => luzDe(canais(cor));
 
 test('no quadro dos limites, o texto passa de 4,5:1 sobre a parte cheia, em toda paleta', () => {
   const css = ler('tema.css');
-  for (const nome of ['medidor', 'medidor-teto']) {
+  for (const nome of ['medidor', 'medidor-perto', 'medidor-teto']) {
     const [, cor, parte, base] = new RegExp(
       `--${nome}: color-mix\\(in srgb, var\\(--([\\w-]+)\\) (\\d+)%, var\\(--([\\w-]+)\\)\\)`,
     ).exec(css)!;
@@ -65,6 +65,12 @@ test('no quadro dos limites, o texto passa de 4,5:1 sobre a parte cheia, em toda
       const cheio = luzDe(de.map((c, i) => c * peso + para[i] * (1 - peso)));
       const [a, b] = [luz(v.texto), cheio].sort((x, y) => y - x);
       assert.ok((a + 0.05) / (b + 0.05) >= 4.5, `${paleta}: ${nome} dá ${((a + 0.05) / (b + 0.05)).toFixed(2)}`);
+      if (nome !== 'medidor-perto') continue; // a palavra em amarelo também fica em cima
+      const [c2, d] = [luz(v.perto), cheio].sort((x, y) => y - x);
+      assert.ok(
+        (c2 + 0.05) / (d + 0.05) >= 4.5,
+        `${paleta}: perto sobre ${nome} dá ${((c2 + 0.05) / (d + 0.05)).toFixed(2)}`,
+      );
     }
   }
 });
@@ -72,7 +78,7 @@ test('no quadro dos limites, o texto passa de 4,5:1 sobre a parte cheia, em toda
 test('contraste em toda paleta: 4,5:1 no que se lê, 3:1 no contorno de controle e no foco', () => {
   const FUNDOS = ['fundo', 'superficie', 'superficie-alta', 'moldura', 'placa-cor'];
   const pares: [minimo: number, frente: string[], fundos: string[]][] = [
-    [4.5, ['texto', 'texto-suave', 'texto-fraco', 'ok', 'erro', 'aviso'], FUNDOS],
+    [4.5, ['texto', 'texto-suave', 'texto-fraco', 'ok', 'erro', 'aviso', 'perto'], FUNDOS],
     [4.5, ['texto', 'erro'], ['erro-fundo']],
     [4.5, ['texto', 'aviso-texto'], ['aviso-fundo', 'aviso-fundo-alto']],
     [4.5, ['aviso-letra'], ['aviso-cheio']],

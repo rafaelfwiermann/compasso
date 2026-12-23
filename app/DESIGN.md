@@ -23,7 +23,7 @@ Só por variável, e a mesma variável serve às três paletas: **Preto** (padr�
 
 | Variável                                       | Significa                                       | Não use para                     |
 | ---------------------------------------------- | ----------------------------------------------- | -------------------------------- |
-| `--aviso` e `--aviso-*`                        | o dono precisa agir; nada mais é amarelo        | atenção genérica, "em breve"     |
+| `--aviso` e `--aviso-*`                        | o dono precisa agir; o resto, só `--perto`      | atenção genérica, "em breve"     |
 | `--aviso-cheio`, `--aviso-letra`               | o amarelo que preenche e o que se lê nele       | ícone e letra, que são `--aviso` |
 | `--erro`, `--erro-fundo`                       | falhou, não tem volta, ou a conta está no teto  | recado neutro, fechar comum      |
 | `--ok`                                         | terminou bem: entregou, instalada               | "trabalhando", que é `--texto`   |
@@ -38,7 +38,8 @@ Só por variável, e a mesma variável serve às três paletas: **Preto** (padr�
 | `--borda-botao`, `--borda-forte`               | botão; campo                                    | divisa                           |
 | `--borda-ativo`                                | escolhido, terminal ativo e mouse em cima       | divisa                           |
 
-- `--medidor` e `--medidor-teto` enchem a linha do quadro dos limites, atrás do que se lê. Perto do teto não é amarelo: é `--texto` e letra forte.
+- `--medidor`, `--medidor-perto` e `--medidor-teto` enchem a linha do quadro dos limites, atrás do que se lê.
+- **Exceção ao amarelo, pedida pelo dono:** a conta perto do teto usa `--perto` (barrinhas, tempo, fio e palavra). Só letra e barra: nunca fundo cheio nem contorno no botão, que são do "precisa de você". No Claro é um amarelo escuro, para a letra ter contraste.
 - Cor nova nasce nas três paletas, com um significado que nenhuma outra tem.
 - Código na conversa: na linha, fundo `--superficie-alta`, que ali não quer dizer "escolhido"; em bloco, caixa em `--superficie` com `--borda`.
 - No Claro, `--aviso` é um âmbar escuro, para ícone e letra terem contraste; o amarelo de sempre fica em `--aviso-cheio`. No escuro os dois são iguais: use cada um no seu lugar e confira no Claro.
@@ -218,8 +219,9 @@ Peça ou tela nova só está pronta com os oito:
 
 ## Telas
 
-- **Barra:** uma só, para o que vale no app inteiro. Ação de uma tela fica na tela. A exceção é a missão à vista: "Conversa | Terminais" e o menu dela ficam na barra, porque uma segunda barra tiraria linha dos terminais.
-- **Limites das contas, na barra:** discretos (`--texto-fraco`) até perto do teto. Encolhem antes de empurrar o vizinho, nesta ordem: o tempo, as barras; ficam os ícones, com um fio embaixo de quem está perto ou no teto. O lugar de "Conversa | Terminais" fica guardado quando ele some, para o botão não andar.
+- **Barra:** uma só, para o que vale no app inteiro. O lado direito começa numa divisa (`--fio-em-pe`) e no **+**, que abre o mesmo menu da seta de "Nova missão" e não some nem anda. Ação de uma tela fica na tela. A exceção é a missão à vista: "Conversa | Terminais" e o menu dela ficam na barra, porque uma segunda barra tiraria linha dos terminais.
+- **Limites das contas, na barra:** discretos (`--texto-fraco`) até perto do teto. Encolhem antes de empurrar o vizinho, nesta ordem: o tempo, as barras; ficam os ícones, com um fio embaixo de quem está perto ou no teto. O lugar de "Conversa | Terminais" fica guardado quando ele some, para o + e o botão não andarem.
+- **Uso no menu de abrir:** ao lado de cada IA, no nível de cima, a janela mais perto do teto (barrinha, % e tempo), com as cores da barra; sem leitura, nada. Entra pela `nota` do item (`usoNoMenu`, `uso.ts`).
 - **Conversa:** texto em até 820 px de largura. O dono num balão à direita; o orquestrador sem balão, para tabela e código terem a largura toda. O painel ao lado tem de 300 a 720 px, e a conversa continua legível com 300.
 - **Lateral:** quem precisa do dono, depois missões e agentes. Uma linha por item, duas para agente aberto; quem está na
   fila ganha uma terceira, com o motivo, e leva o lugar onde os outros levam o tempo. Sem amarelo: ninguém precisa do dono.
