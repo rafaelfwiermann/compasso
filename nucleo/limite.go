@@ -262,6 +262,13 @@ func (l *limiteAgente) recuperada(agora time.Time) {
 	l.contado = true
 }
 
+// segura: acordá-lo agora só gastaria um pedido recusado: o Claude Code retoma sozinho, a hora da volta não chegou, ou
+// ele acabou de bater no limite e a hora ainda não foi lida na conversa. Sem hora depois disso, não dá para saber.
+func (l limiteAgente) segura(agora time.Time) bool {
+	semLer := l.situacao == limiteEsperando && l.volta.IsZero() && agora.Sub(l.desde) < 2*olharLimiteCada
+	return l.sozinho || l.volta.After(agora) || semLer
+}
+
 // igual: nada mudou para quem vê.
 func (l limiteAgente) igual(o limiteAgente) bool {
 	return l.situacao == o.situacao && l.sozinho == o.sozinho && l.volta.Equal(o.volta)
@@ -423,6 +430,14 @@ func (n *Nucleo) recuperarLimite(e *espaco, a RegAgente, v *aberturaAgente) {
 	defer n.trava.Unlock()
 	v.lim.recuperada(time.Now())
 	n.vigiarLimite(e, a.ID, v) // a conversa pode ainda não ter o que houve logo antes
+}
+
+// seguraAviso: o orquestrador espera o limite da conta, e o aviso espera com ele.
+func (n *Nucleo) seguraAviso(e *espaco, id int64) bool {
+	v := n.abertura(e, id)
+	n.trava.Lock()
+	defer n.trava.Unlock()
+	return v.lim.segura(time.Now())
 }
 
 // limiteAgora: a situação de quem está parado pelo limite e ainda tem o que fazer. false = não está.

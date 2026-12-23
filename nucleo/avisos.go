@@ -74,6 +74,8 @@ func (n *Nucleo) aguardar(ctx context.Context, e *espaco, a RegAgente, marca str
 	}()
 	prazo := time.NewTimer(n.EsperaAviso)
 	defer prazo.Stop()
+	olhada := func() {} // a próxima olhada de quem segura o aviso no limite
+	defer func() { olhada() }()
 	for {
 		if a, err = e.reg.Agente(a.ID); err != nil {
 			return "", false, err
@@ -84,9 +86,13 @@ func (n *Nucleo) aguardar(ctx context.Context, e *espaco, a RegAgente, marca str
 		if ctx.Err() != nil { // quem pediu já foi: não gastar o aviso com ele
 			return "", false, nil
 		}
-		if a.Papel == "ajudante" {
+		switch {
+		case a.Papel == "ajudante":
 			aviso, sair = n.recado(e, a, marca)
-		} else {
+		case n.seguraAviso(e, a.ID): // o aviso fica pendente. Olha de novo: a hora passa sem nenhum hook
+			olhada()
+			olhada = n.Depois(olharLimiteCada, eu.acordar)
+		default:
 			aviso, err = e.avisos(a.ID, "rewake")
 		}
 		if err != nil || sair || aviso != "" {
