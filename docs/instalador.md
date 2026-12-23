@@ -33,6 +33,46 @@ O Windows Update não atualiza essa cópia. Ao subir a versão do ai-memory, ou 
 quatro campos `vc_*` e `sha256_dll` pelos do catálogo, numa versão igual ou mais nova que a das ferramentas que compilaram o
 programa e fora de prévia.
 
+## Trazer o ai-memory mais novo
+
+A cada versão do compasso que for sair, traga a versão final mais nova do
+[ai-memory](https://github.com/akitaonrails/ai-memory/releases). É um assunto próprio: PR separado, na `main` antes de
+publicar. Rode numa cópia do repositório em que o compasso **não** esteja aberto, porque as provas trocam o
+`nucleo\bin\memoria`. Pede Node, Go, [cargo](https://rustup.rs), o Claude Code instalado (as provas usam uma API de mentira:
+não gastam mensagem) e internet.
+
+1. `node atualizar-memoria.mjs`: só mostra. Se a fixada já é a mais nova, acabou. Senão, mostra o que o `CHANGELOG.md` do
+   projeto diz das versões no meio (a primeira frase de cada item; o texto inteiro em
+   `.compasso\memoria-prova\<versão>\notas.md`), o que mudou nos dois programas (ferramentas do MCP, skills, eventos, opções do `config.toml` e ajuda) e o que há
+   para decidir. Avisa se a DLL do Visual C++ precisa ser mais nova.
+2. `cd app; npm ci; cd ..` e `node atualizar-memoria.mjs --trocar`: baixa, confere o sha256 com o do Release e as DLLs que o
+   exe pede, grava `nucleo\memoria-versao.json` (sem tocar nos campos `vc_*`) e roda as provas: cerca de 10 minutos. Se o
+   download ou uma conferência falhar, nada muda.
+3. Resolva o "decidir". Ferramenta ou skill nova, ou que sumiu, reprova os testes até entrar em `nucleo\memoria_ligar.go`,
+   liberada ou negada (os ajudantes abrem em bypass: o que não está em lista nenhuma roda sem perguntar). Opção nova fica
+   no padrão do programa; se o compasso precisa de outro, é em `nucleo\memoria.go`.
+4. Mudou algo? `node atualizar-memoria.mjs --provar` repete as provas.
+5. Olhe o `git diff` e siga com o PR. Diga no texto da versão que a memória de quem já usa é convertida ao abrir.
+
+As provas (registro de cada uma em `.compasso\memoria-prova\<versão>\`):
+
+| Prova | O que mostra |
+|---|---|
+| `go test` com `COMPASSO_MEMORIA_REAL=1` | o servidor com o programa real: abrir, projetos, senhas, cópia, restaurar, apagar, ferramentas e skills novas; e a lista de licenças |
+| `memoria-prova\banco.js` | a memória criada pela versão anterior abre na nova, com as páginas e as sessões; diz se dá para voltar |
+| `memoria-prova\vazamento.js` | nada do que as ferramentas mostram fica gravado, com o Claude Code real. A proteção contra importar a transcrição depende de um efeito do programa que não é promessa dele |
+| `memoria-prova\recado.js` e `fluxo.js` | recado entre conversas, preferências, skills e um projeto do começo ao fim, com o Claude Code real |
+
+**Antivírus:** o Defender já barrou um `nucleo.exe` recém-compilado (`Trojan:Win32/Bearfoos.A!ml`, um palpite por
+aprendizado de máquina), e a prova para em `compilar o servidor` com `contains a virus`. Não desligue o antivírus nem crie
+exceção às cegas: rode `--provar` mais tarde. Se continuar, mande o arquivo à Microsoft para análise
+(<https://www.microsoft.com/wdsi/filesubmission>).
+
+**Voltar:** antes de outra versão abrir o banco, o compasso faz uma cópia em `~\.compasso\memoria-copias`. Da 3.7.8 para a
+3.8.0, a anterior **não abre** o banco já convertido: voltar é restaurar a cópia, e se perde o que foi gravado depois dela.
+
+A rotina `publicar versão` avisa, sem reprovar, quando há versão mais nova que a fixada.
+
 ## Licenças de terceiros
 
 | Lista | O que cobre | No instalado |
@@ -119,7 +159,7 @@ A rotina `publicar versão` (`.github\workflows\publicar.yml`) roda a prova acim
 de Release, marcado como pré-lançamento, com o mesmo `.exe` que passou (`Compasso-Setup-<versão>.exe`) e o `.sha256` dele.
 Ninguém além de quem escreve no repositório vê o rascunho.
 
-Antes, na `main`: a versão nova em `app\package.json` e no lock (`npm version <versão> --no-git-tag-version`, em `app`) e o
+Antes, traga o ai-memory mais novo (acima). Depois, na `main`: a versão nova em `app\package.json` e no lock (`npm version <versão> --no-git-tag-version`, em `app`) e o
 texto dela em `docs\versoes\<versão>.md`. No texto, confira os itens guardados em comentário. Depois:
 
 ```powershell

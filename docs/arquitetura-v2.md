@@ -500,7 +500,7 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 - **Nada do que as ferramentas mostram é guardado.** Além dos hooks de ferramenta, dois caminhos levavam isso para lá: o aviso de
   tarefa em segundo plano, que chega como pedido e traz a resposta do subagente (sai no `extra_patterns`); e a importação da
   transcrição, que um `.ai-memory.toml` do projeto pode pedir (`[workstream] attach_direct_launches`) e que o programa não faz
-  quando há `AI_MEMORY_LINEAGE`. Ao trocar a versão do programa, prove de novo os dois.
+  quando há `AI_MEMORY_LINEAGE`. Ao trocar a versão do programa, prove de novo os dois (`atualizar-memoria.mjs`, `docs\instalador.md`).
 - **Recado entre conversas (handoff):** quem o aceita o gasta. O automático e a retomada só vão para a mesma linhagem, que é a missão. O escrito
   com `memory_handoff_begin` ignora a linhagem e vale para o projeto inteiro; por isso a abertura só avisa que há um
   (`claim_on_session_start = false`), sem o texto, e o `orquestrador.md` diz quando aceitar. O ajudante não tem como aceitá-lo.
