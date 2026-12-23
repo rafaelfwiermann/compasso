@@ -20,7 +20,8 @@
   "asarUnpack": ["**/node_modules/node-pty/**", "**/node_modules/node-pty-nativo/**"],
   "extraResources": [
     { "from": "../.compasso/instalador/montagem/nucleo.exe", "to": "nucleo/nucleo.exe" },
-    { "from": "../nucleo/THIRD_PARTY_LICENSES", "to": "nucleo/THIRD_PARTY_LICENSES" }
+    { "from": "../nucleo/THIRD_PARTY_LICENSES", "to": "nucleo/THIRD_PARTY_LICENSES" },
+    { "from": "../nucleo/bin/memoria", "to": "nucleo/memoria" }
   ],
   "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "recursos/icone.ico" },
   "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Compasso Setup.exe" },

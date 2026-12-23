@@ -68,6 +68,14 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 	return b
 }
 
+// semFila: a fila vem ligada; o teste que trata de outra coisa a desliga, para nenhum ajudante ficar esperando a vez.
+func (b *bancada) semFila() {
+	b.t.Helper()
+	if cod, corpo := b.mudar(`{"fila_ligada":false}`); cod != 200 {
+		b.t.Fatal(cod, corpo)
+	}
+}
+
 // parar como o serve faz: os agentes seguem vivos.
 func (b *bancada) parar() {
 	b.n.Soltar()

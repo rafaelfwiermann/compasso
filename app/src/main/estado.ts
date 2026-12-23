@@ -71,6 +71,14 @@ const PARADO_NO_LIMITE = new Map([
   ['parou', 'Ele desistiu de esperar o limite da conta. Quando o limite voltar, peça no terminal dele para continuar.'],
   ['cancelada', 'A espera do limite foi cancelada no terminal dele. Quando o limite voltar, peça lá para continuar.'],
 ]);
+// no ajudante quem manda seguir é o orquestrador (c-continue); no orquestrador e no reaberto, o dono
+const COM_ORQUESTRADOR = new Map([
+  ['parou', 'Ele desistiu de esperar o limite da conta. Quando o limite voltar, o orquestrador manda ele continuar.'],
+  [
+    'cancelada',
+    'A espera do limite foi cancelada no terminal dele. Quando o limite voltar, o orquestrador manda ele continuar.',
+  ],
+]);
 // esperando sem continuar sozinho (opção desligada ou mais de 24 h), e a situação que esta tela ainda não conhece
 const PARADO_SEM_VOLTA = 'Ele não continua sozinho depois do limite da conta. Veja o terminal dele.';
 
@@ -130,7 +138,12 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
         const limite = x.esperando ? undefined : x.limite;
         const preso = !!limite && !limite.sozinho;
         if (limite) desde = ''; // o servidor não diz desde quando parou
-        const doLimite = preso ? (PARADO_NO_LIMITE.get(limite.situacao) ?? PARADO_SEM_VOLTA) : '';
+        const comOrquestrador = x.papel === 'ajudante' && !x.reaberto;
+        const doLimite = preso
+          ? ((comOrquestrador ? COM_ORQUESTRADOR.get(limite.situacao) : undefined) ??
+            PARADO_NO_LIMITE.get(limite.situacao) ??
+            PARADO_SEM_VOLTA)
+          : '';
         return {
           ...(fila && { fila: { posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou } }),
           ...(x.nao_abriu && { naoAbriu: x.nao_abriu }),

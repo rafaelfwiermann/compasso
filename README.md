@@ -7,7 +7,7 @@ Quem registra tudo é o servidor local, em SQLite; o desenho está em `docs\arqu
 ## Compilar
 
 PC novo, do zero: siga `docs\outro-pc.md`. `preparar.ps1` confere os pré-requisitos e compila; `levar.ps1` junta num
-`.zip` os planos e prints das missões, que o git não leva. `memoria.ps1` baixa e confere o ai-memory na versão de `nucleo\memoria-versao.json` e deixa em `nucleo\bin\memoria` (o `preparar.ps1` já o chama).
+`.zip` os planos e prints das missões, que o git não leva. `memoria.ps1` baixa e confere o ai-memory e a DLL do Visual C++ que ele pede, nas versões de `nucleo\memoria-versao.json`, e deixa em `nucleo\bin\memoria` (o `preparar.ps1` e o `instalador.ps1` já o chamam).
 
 ```powershell
 cd nucleo
@@ -32,8 +32,12 @@ Gera `.compasso\instalador\Compasso Setup.exe` (Windows x64, por usuário, sem a
 e diz o caminho, o tamanho e o sha256. Pede Go, Node e npm; a primeira vez baixa o NSIS da internet. Roda `npm ci`, então
 feche o compasso aberto a partir desta pasta. Não executa o instalador nem instala nada.
 
+A memória entre conversas vai dentro: o `ai-memory.exe` e, ao lado dele, a `vcruntime140.dll` da Microsoft, para funcionar em
+Windows sem o Visual C++. Quem distribui o instalador precisa ter licença do Visual Studio (`docs\instalador.md`).
+
 O próprio script confere o pacote e sai com código 1, sem deixar o instalador, se faltar o `node-pty-nativo`, o patch do
-node-pty ou o `nucleo.exe`, ou se algum `.exe`, `.dll` ou `.node` pedir uma DLL que não vem no Windows nem no pacote.
+node-pty, o `nucleo.exe` ou um arquivo da memória (ou se o sha256 dele não for o fixado), ou se algum `.exe`, `.dll` ou `.node`
+pedir uma DLL que não vem no Windows nem no pacote.
 `-ConferirPacote <pasta win-unpacked>` repete só a conferência. O que entra no pacote está em `app\electron-builder.json`.
 
 O programa vai para `%LOCALAPPDATA%\Programs\Compasso`, e os dados da janela, para `%APPDATA%\Compasso` (no código-fonte
@@ -109,7 +113,7 @@ Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não 
 - **Conversa ou terminais:** `Ctrl+Shift+T`, ou o controle na barra, troca entre os terminais e a conversa com o orquestrador, sem reiniciar nada. Ao lado da conversa, um painel mostra a missão e os ajudantes. Como cada missão abre se escolhe nas Configurações.
 - **Frentes:** o orquestrador divide um assunto grande em frente (`F3`) e etapas (`F3.2`), e a lateral do app mostra em que pé cada uma está. Para isso ele usa a skill `planejar`, que junta as dúvidas numa lista só. Pedido pequeno, ou de várias tasks independentes, segue como task avulsa. Com duas tasks ou mais, ele mostra a divisão numa tabela antes de delegar. O `missao.md` da missão é gerado com tudo isso; anotações suas vão no fim dele, abaixo da marca.
 - **Prova:** o ajudante que muda arquivo diz, na entrega, o que conferiu, o que falhou e o que ficou sem conferir.
-- **Fila de ajudantes:** desligada por padrão. Ligada, em Configurações, "Ajudantes", o ajudante novo espera quando o computador está apertado e abre sozinho quando há espaço (sem ninguém trabalhando, um sempre abre). Lá se ajusta quanto deixar livre na memória (10%) e no processador (40%) e depois de quanto tempo de espera avisar o orquestrador (15 min).
+- **Fila de ajudantes:** ligada por padrão. Com o computador apertado, o ajudante novo espera e abre sozinho quando há espaço (sem ninguém trabalhando, um sempre abre). Em Configurações, "Ajudantes", se desliga e se ajusta quanto deixar livre na memória (10%) e no processador (40%) e depois de quanto tempo de espera avisar o orquestrador (15 min). No primeiro minuto depois que o compasso sobe, ainda não há média do processador, e o segundo ajudante espera por ela.
 - **Limite da conta:** quem o compasso abriu e parou pelo limite de 5 horas continua sozinho quando ele volta, com a janela aberta. Quem já entregou não volta. Se a espera for cancelada ou o Claude Code desistir dela, o orquestrador é avisado e o manda continuar depois da volta; o `c-status` mostra quem está parado e a hora da volta, quando conhecida. Na tela, ele aparece "esperando o limite", com a hora da volta; se não vai continuar sozinho, passa a "precisa de você", com o que fazer. O sino avisa uma vez quando o limite acaba e outra quando volta. Continuar e avisar se desligam em Configurações, "Limite de uso": o primeiro vale na próxima abertura de cada agente, o segundo na hora. O seu `~\.claude` não muda.
 - **Mandar continuar:** peça ao orquestrador, e ele acorda o ajudante parado de onde ele estava (`c-continue`), no app ou no Windows Terminal, sem mexer no que você deixou escrito no terminal. Quem está trabalhando, esperando uma resposta sua, conversando com você ou parado por um Esc seu não é acordado. Vale para ajudante aberto a partir desta versão.
 - **Histórico no terminal:** o orquestrador e os ajudantes abrem sempre no modo clássico do Claude Code, o que deixa rolar para cima, mesmo que você tenha escolhido tela cheia no seu Claude. A sua configuração não muda, e os terminais avulsos seguem a sua escolha (num usuário novo, o padrão do Claude é tela cheia: `/tui default` neles traz o histórico).

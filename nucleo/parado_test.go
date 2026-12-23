@@ -358,6 +358,7 @@ func TestStatusCurto(t *testing.T) {
 
 func TestDelegarRecusaModeloErrado(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	b.semFila()
 	r, orq := b.orq(pedidoOrq{Terminal: "wt"})
 	id := strings.Fields(deve(t, orq, "c-prepare-task", map[string]any{"pedido": "x"}, "id: "))[1]
 	pedir := func(cli, modelo, effort string) map[string]any {

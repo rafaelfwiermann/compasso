@@ -159,7 +159,7 @@ Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da v
 (falta um Enter, desistiu, espera cancelada ou opção desligada) precisa de você, com o motivo na lateral. No sino, um
 aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para juntar quem volta um a um.
 
-- **Fila de ajudantes** (página "Ajudantes"): desligada por padrão. Ligada, o ajudante novo espera com o computador apertado.
+- **Fila de ajudantes** (página "Ajudantes"): ligada por padrão. O ajudante novo espera com o computador apertado.
   Ajusta quanto deixar livre na memória (10%) e no processador (40%; 0% não olha) e o aviso de quem espera (15 min). Vale em
   até 5 segundos. Com servidor antigo, a opção não aparece.
 

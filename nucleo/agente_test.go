@@ -98,6 +98,7 @@ func TestMorteSemEntrega(t *testing.T) {
 // Abridor preso: c-delegate volta sem esperar por ele, e não há limite de ajudantes.
 func TestDezAjudantesAbridorLento(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	b.semFila()
 	r, orq := b.orq(pedidoOrq{})
 	b.preso = make(chan struct{})
 	var ids []string
@@ -125,6 +126,7 @@ func TestDezAjudantesAbridorLento(t *testing.T) {
 func TestReadota(t *testing.T) {
 	casa, projeto := t.TempDir(), t.TempDir()
 	b := novaBancada(t, casa, projeto, nil)
+	b.semFila()
 	r, orq := b.orq(pedidoOrq{})
 	vivo, morto := b.delegar(orq, "Continuar"), b.delegar(orq, "Sumir")
 	aVivo, aMorto := b.ate(r.WS, vivo, "vivo"), b.ate(r.WS, morto, "vivo")

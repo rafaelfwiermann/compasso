@@ -364,8 +364,8 @@ Os processos e as conexões:
 
 ### 5.1 Fila de ajudantes (`nucleo\fila.go` e `nucleo\fila_ajudantes.go`)
 
-Com `fila_ligada` nas Configurações (o padrão é desligada), o ajudante que não cabe no computador espera e abre sozinho.
-Desligada, todo ajudante abre na hora. A fila é uma só para todas as missões e projetos do servidor.
+Com `fila_ligada` nas Configurações (o padrão é ligada; quem gravou uma escolha fica com ela), o ajudante que não cabe no
+computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila é uma só para todas as missões e projetos do servidor.
 
 - **Regra** (`fila.go`, funções puras): abre se sobrar o mínimo de memória (`fila_memoria_pct`, % do total; padrão 10, de 5
   a 50) depois de reservar 0,8 GB para ele e para cada agente aberto há menos de 3 min, e se a média de 1 min do processador,
@@ -453,6 +453,8 @@ O servidor abre um ai-memory só do compasso (`memoria\ai-memory.exe`, ao lado d
 `~\.compasso\memoria` (dev: `~\.compasso\dev\memoria`), e o liga nos agentes que abre. Provado no Claude Code 2.1.357 com o
 ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 
+- **Programa e porta:** o instalador leva o `ai-memory.exe` com a `vcruntime140.dll` da Microsoft ao lado (`docs\instalador.md`).
+  A porta preferida é a do servidor mais 2 (stable 7779, dev 7780); ocupada, ele escolhe outra.
 - **Modo**, por projeto: `nossa`; `do_dono` (a pessoa já usa o ai-memory, e o compasso não acrescenta nada); `desligada`
   (`memoria_ligada`, nas Configurações; o padrão é ligada); `parada`, com o motivo. `do_dono` vale mesmo com a opção desligada.
 - **Ligar um agente** é somar ao comando já pronto, e só no modo `nossa`. Nos outros ele sai igual, sem uma letra a mais.

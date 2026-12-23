@@ -13,7 +13,8 @@ func medidaDe(decimosGB, processador int) Medida {
 // Os números são os medidos em 22/12.
 func TestRegraFila(t *testing.T) {
 	ligada := configPadrao
-	ligada.FilaLigada = true
+	desligada := ligada
+	desligada.FilaLigada = false
 	semProcessador := ligada
 	semProcessador.FilaProcessadorPct = 100
 	semTotal := medidaDe(5, 100)
@@ -44,7 +45,7 @@ func TestRegraFila(t *testing.T) {
 		{nome: "medindo e sem memória diz memória", m: apertadaMedindo, c: ligada, trabalhando: 1, motivo: motivoMemoria},
 		{nome: "medindo sem ninguém abre", m: medindo, c: ligada},
 		{nome: "medição falhou abre", m: falhou, c: ligada, trabalhando: 3},
-		{nome: "desligada abre", m: medidaDe(5, 100), c: configPadrao, recentes: 9, trabalhando: 9, esperando: 9},
+		{nome: "desligada abre", m: medidaDe(5, 100), c: desligada, recentes: 9, trabalhando: 9, esperando: 9},
 		{nome: "100 não olha o processador", m: medidaDe(76, 100), c: semProcessador, recentes: 1, trabalhando: 3},
 		{nome: "100 não espera a média", m: medindo, c: semProcessador, trabalhando: 3},
 		{nome: "sem o total é medida que falhou", m: semTotal, c: ligada, trabalhando: 3},
@@ -60,7 +61,6 @@ func TestRegraFila(t *testing.T) {
 // O mínimo é 10% do total mais 0,8 GB do ajudante novo: no byte exato abre.
 func TestRegraFilaLimiteDeMemoria(t *testing.T) {
 	c := configPadrao
-	c.FilaLigada = true
 	for _, total := range []uint64{8, 16, 32} {
 		limite := total*gb/10 + reservaAjudante
 		for _, x := range []struct {
@@ -79,7 +79,6 @@ func TestRegraFilaLimiteDeMemoria(t *testing.T) {
 // o primeiro abre sempre.
 func TestRegraFilaSequencia(t *testing.T) {
 	c := configPadrao
-	c.FilaLigada = true
 	for _, x := range []struct{ processador, jaTrabalhando, quer int }{
 		{0, 0, 5}, {15, 0, 4}, {45, 0, 2}, {46, 0, 1}, {61, 0, 1}, {100, 0, 1},
 		{45, 1, 2}, {46, 1, 1}, {61, 1, 0},
@@ -99,7 +98,6 @@ func TestRegraFilaSequencia(t *testing.T) {
 // 7,6 GB livres e 15%: abrem 4 seguidos, sem a medida mudar, e o 5º espera o processador.
 func TestRegraFilaRajada(t *testing.T) {
 	c := configPadrao
-	c.FilaLigada = true
 	abertos := 0
 	for ; abertos < 10; abertos++ {
 		if abrir, _ := regraFila(medidaDe(76, 15), c, abertos, abertos, 0); !abrir {

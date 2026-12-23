@@ -53,7 +53,9 @@ SOFTWARE.
 
 ========================================================================
 ai-memory: https://github.com/akitaonrails/ai-memory (versão em nucleo/memoria-versao.json)
-Programa que acompanha o compasso, baixado sem alteração por memoria.ps1.
+Programa que acompanha o compasso e vai no instalador, baixado sem alteração por memoria.ps1.
+As bibliotecas compiladas dentro dele têm licenças próprias. O projeto não publica a lista com os avisos; os nomes e as
+versões estão no Cargo.lock dele, e as licenças que ele aceita, no deny.toml.
 ========================================================================
 MIT License
 
@@ -76,3 +78,17 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+========================================================================
+Microsoft Visual C++ Runtime: vcruntime140.dll (versão em nucleo/memoria-versao.json)
+Arquivo sem alteração, do catálogo do Visual Studio, posto ao lado do ai-memory.exe, que o pede para abrir.
+========================================================================
+Copyright (c) Microsoft Corporation. Todos os direitos reservados.
+
+Este arquivo não é coberto pela licença MIT: é "Distributable Code" da Microsoft, distribuído sob os Microsoft Software
+License Terms do Visual Studio (https://visualstudio.microsoft.com/license-terms/), conforme a lista de
+redistribuíveis (https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution).
+
+Use-o só como parte deste programa. Não é permitido distribuí-lo em separado, modificá-lo, fazer engenharia reversa dele
+(salvo o que a lei permitir) nem remover avisos da Microsoft. A Microsoft não dá garantia sobre ele a quem usa este
+programa.

@@ -231,10 +231,14 @@ func TestMemoriaAbreEFecha(t *testing.T) {
 
 func TestMemoriaPortaECanal(t *testing.T) {
 	c := novaCenaMemoria(t)
-	for canal, porta := range map[string]int{"stable": 7779, "dev": 7780} {
-		c.n.Canal = canal
-		if m := c.n.novaMemoria(); m.porta != porta || m.dados != filepath.Join(c.n.dados(c.n.Casa), "memoria") {
-			t.Fatal(canal, m.porta, m.dados)
+	// a porta vai junto com a do servidor: os padrões dos dois canais e um segundo compasso, aberto com -porta
+	for _, k := range []struct {
+		canal              string
+		servidor, esperada int
+	}{{"stable", 7777, 7779}, {"dev", 7778, 7780}, {"stable", 50000, 50002}} {
+		c.n.Canal, c.n.Porta = k.canal, k.servidor
+		if m := c.n.novaMemoria(); m.porta != k.esperada || m.dados != filepath.Join(c.n.dados(c.n.Casa), "memoria") {
+			t.Fatal(k, m.porta, m.dados)
 		}
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", c.m.porta))

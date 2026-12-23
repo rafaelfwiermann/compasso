@@ -45,7 +45,7 @@ func TestConfig(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
 	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
 	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
-		`"fila_ligada":false,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"memoria_ligada":true}`
+		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"memoria_ligada":true}`
 	const ligado, desligado = `{"bypass_orquestrador":true` + prazo, `{"bypass_orquestrador":false` + prazo
 	quer := func(cod int, corpo string, c int, texto string) {
 		t.Helper()
@@ -72,7 +72,7 @@ func TestConfig(t *testing.T) {
 	cod, corpo = b.mudar(ligado)
 	quer(cod, corpo, 200, ligado)
 	var m map[string]any
-	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais bypass_orquestrador:true fila_aviso_s:900 fila_ligada:false "+
+	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais bypass_orquestrador:true fila_aviso_s:900 fila_ligada:true "+
 		"fila_memoria_pct:10 fila_processador_pct:60 limite_avisar:true limite_continuar:true memoria_ligada:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1]]" {
 		t.Fatal(err, m)
 	}
@@ -185,6 +185,21 @@ func TestConfigConcorrente(t *testing.T) {
 	m, err := b.n.camposConfig()
 	if err != nil || len(m) != 21 || b.n.config().BypassOrquestrador {
 		t.Fatal(err, len(m), m)
+	}
+}
+
+// A fila vem ligada: sem arquivo ou sem o campo, liga; quem gravou desligada continua com a escolha dele.
+func TestConfigFilaPadraoEEscolhaGravada(t *testing.T) {
+	n := NovoNucleo()
+	n.Casa = t.TempDir()
+	if !n.config().FilaLigada {
+		t.Fatal("sem arquivo")
+	}
+	for arquivo, ligada := range map[string]bool{`{"fila_memoria_pct":20}`: true, `{"fila_ligada":false}`: false} {
+		escreverArq(t, n.arqConfig(), arquivo)
+		if n.config().FilaLigada != ligada {
+			t.Fatalf("%s: quero %t", arquivo, ligada)
+		}
 	}
 }
 

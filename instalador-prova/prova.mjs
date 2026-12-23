@@ -273,6 +273,33 @@ async function abrirEConferir() {
     exigir(m?.agentes.some(a => a.papel === 'ajudante'), `o servidor não registrou o ajudante: ${papeis}`);
     exigir(m.tasks[0]?.resumo?.includes('ajudante de mentira'), `o servidor não registrou a entrega: ${JSON.stringify(m.tasks)}`);
   });
+  await conferir('a memória é a do compasso, e os dois agentes abrem com ela', async () => {
+    let v;
+    await ate('GET /api/memoria responder "nossa"', async () => {
+      v = await (await fetch(`http://127.0.0.1:${porta}/api/memoria`)).json();
+      return v.modo === 'nossa';
+    }).catch(x => {
+      throw new Error(`${x.message}; veio ${JSON.stringify(v)}`);
+    });
+    exigir(v.pasta === path.join(dados, 'memoria'), `os dados da memória estão em ${v.pasta}`);
+    for (const papel of ['orquestrador', 'ajudante'])
+      await noLog(`o ${papel} de mentira consultar a memória`, new RegExp(`\\[${papel}\\] MEMÓRIA OK`));
+  });
+  await conferir('a memória carrega a DLL do pacote, e não a do Windows', () => {
+    const pasta = path.join(inst, 'resources', 'nucleo', 'memoria').toLowerCase();
+    const abertos = meus().filter(p => p.Name === 'ai-memory.exe');
+    exigir(abertos.length, 'nenhum ai-memory.exe aberto');
+    const dlls = JSON.parse(
+      ps(
+        `ConvertTo-Json -Compress @(Get-Process -Id ${abertos.map(p => p.ProcessId)} | ForEach-Object { $_.Modules } | ` +
+          "Where-Object ModuleName -eq 'vcruntime140.dll' | ForEach-Object FileName)",
+      ),
+    );
+    exigir(dlls.length === abertos.length, `${abertos.length} ai-memory.exe e ${dlls.length} vcruntime140.dll carregadas`);
+    for (const f of [...abertos.map(p => p.ExecutablePath), ...dlls])
+      exigir(path.dirname(f).toLowerCase() === pasta, `veio de fora do pacote: ${f}`);
+    console.log(`       ${dlls[0]}`);
+  });
   await conferir('o orquestrador é acordado pelo aviso', async () => {
     await noLog('o aviso acordar o orquestrador e ele ler a entrega', /FIM DO ORQUESTRADOR/);
     const log = ler(logFalso);
@@ -292,6 +319,7 @@ async function abrirEConferir() {
   await conferir('fechar não deixa processo', async () => {
     const antes = meus();
     exigir(antes.length > 1, 'não achei os processos do compasso: esta conferência não vale');
+    exigir(antes.some(p => p.Name === 'ai-memory.exe'), 'a memória já não estava aberta: esta conferência não vale');
     // a janela é pega agora: dentro do setTimeout o require do depurador já não existe
     await noMain(`(w => void setTimeout(() => w.close(), 200))(${janelas}[0])`);
     ws.close(); // com o depurador ligado, o processo não sai
@@ -347,8 +375,9 @@ async function desinstalar() {
     await ate(`a pasta ${inst} sumir`, () => !fs.existsSync(inst));
     for (const a of atalhos()) exigir(!a.alvo, `ficou o atalho ${a.arquivo}`);
   });
-  await conferir('ficam ~\\.compasso e a pasta do projeto', () => {
+  await conferir('ficam ~\\.compasso, a memória e a pasta do projeto', () => {
     exigir(fs.existsSync(path.join(dados, 'lancador.json')), `sumiu ${dados}`);
+    exigir(fs.existsSync(path.join(dados, 'memoria', 'config.toml')), 'sumiram os dados da memória');
     exigir(fs.existsSync(path.join(projeto, '.compasso')), `sumiram os dados do compasso em ${projeto}`);
   });
 }
@@ -398,6 +427,13 @@ for (const [de, nome] of [
   [path.join(dados, 'app.log'), 'app.log'],
 ])
   if (fs.existsSync(de)) fs.copyFileSync(de, path.join(saida, nome));
+// os eventos do servidor: é neles que está por que um agente abriu sem a memória, ou por que ela caiu
+for (const [quem, pasta] of [
+  ['casa', dados],
+  ['projeto', path.join(projeto, '.compasso')],
+])
+  for (const f of fs.existsSync(pasta) ? fs.readdirSync(pasta, { recursive: true }) : [])
+    if (/eventos-[\d-]+\.jsonl$/.test(f)) fs.copyFileSync(path.join(pasta, f), path.join(saida, `${quem}-${path.basename(f)}`));
 const ruins = feitas.filter(c => c.motivo).length;
 const resumo = [
   `## Prova do instalador (${modo}): ${ruins ? `${ruins} conferência(s) falharam` : `as ${feitas.length} conferências passaram`}`,
