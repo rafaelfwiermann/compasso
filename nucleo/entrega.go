@@ -41,6 +41,7 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 	return c.cabecalho() + "\n\n" + fmt.Sprintf(`# Protocolo do ajudante (task %s)
 - Faça o que a task pede, do jeito mais direto; decida sozinho os detalhes.
 - Cuidado: não apague nem reescreva o que a task não pede; nada de git commit/push nem SVN de escrita; não mexa em .compasso\.
+- Pasta temporária: anote o caminho ao criar e apague por ele, escrito por extenso; rm com $(...), variável ou * trava.
 - Mexeu em código: rode o build e os testes que existirem.
 - Só pare (estado blocked) se faltar dado ou decisão que só o dono tem; diga o que precisa.
 %s- No fim: c-deliver(estado done|blocked|failed, resumo do que foi feito, detalhes). O compasso avisa o orquestrador; não mande SendMessage.

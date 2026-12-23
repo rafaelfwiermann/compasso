@@ -247,7 +247,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado, o menu da missão e a memória de como cada uma ficou |
 | `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
-| `…/config-ajudantes.ts`    | a página "Ajudantes": a fila e os ajustes dela                                               |
+| `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                        |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
 | `…/config-prazo.ts`        | o prazo da pergunta: o que se digita e o que a tela mostra                                   |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |

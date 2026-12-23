@@ -101,6 +101,7 @@ type aberturaAgente struct {
 	conversa turnoConversa
 	guarda   sync.Mutex // um por vez grava os diálogos (guardados.go); antes da trava
 	lim      limiteAgente
+	recusas  int              // permissões recusadas neste turno (permissao.go)
 	chamada  *pedidoContinuar // o c-continue que ele ainda não atendeu
 }
 

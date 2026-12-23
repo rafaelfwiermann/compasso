@@ -114,7 +114,12 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   );
   assert.deepEqual(achados(' APARENCIA '), [['aparencia', '']]);
   assert.deepEqual(achados('bypass'), [['orquestrador', 'Trabalhar sem pedir permissão']]);
-  assert.deepEqual(achados('permiss'), [['orquestrador', '']]); // já está na frase do menu (permissões)
+  // já está na frase do menu das duas
+  assert.deepEqual(achados('permiss'), [
+    ['orquestrador', ''],
+    ['ajudantes', ''],
+  ]);
+  assert.deepEqual(achados('refazer'), [['ajudantes', 'Quando um ajudante pede permissão para um comando']]);
   assert.deepEqual(achados('minutos'), []); // o prazo da pergunta está fora da tela
   assert.deepEqual(achados('conversa'), [
     ['orquestrador', 'Abrir a missão em'],

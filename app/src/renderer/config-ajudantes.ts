@@ -1,10 +1,11 @@
 // A página "Ajudantes" das Configurações (config.ts): a fila em que o ajudante novo espera quando o computador está
-// apertado. O dono pensa no que sobra livre; o servidor guarda o uso do processador (100 menos o livre) e a espera em
+// apertado, e o que fazer com quem pede permissão para um comando. O dono pensa no que sobra livre; o servidor guarda o uso do processador (100 menos o livre) e a espera em
 // segundos. Script comum (sem import), depois de pecas.js e antes de config.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
 const ConfigAjudantes = (() => {
   const CHAVE = 'Fila de ajudantes';
+  const PERMISSAO = 'Quando um ajudante pede permissão para um comando';
   /** Os três ajustes, nas unidades da tela. min e max são os do servidor, já convertidos. */
   const NUMEROS = [
     {
@@ -44,12 +45,13 @@ const ConfigAjudantes = (() => {
     id: 'ajudantes',
     grupo: 'Missões',
     nome: 'Ajudantes',
-    curta: 'fila com o computador apertado',
+    curta: 'fila e pedidos de permissão',
     icone: 'ajudantes',
-    frase: 'Quando um ajudante novo abre na hora e quando ele espera o computador ter espaço.',
+    frase: 'Quando um ajudante novo espera o computador ter espaço, e o que acontece quando ele pede permissão.',
     ajustes: [
       [CHAVE, 'lento travando computador apertado esperar'],
       ...NUMEROS.map((n): [string, string] => [n.titulo, n.palavras]),
+      [PERMISSAO, 'recusar refazer perigoso apagar parado'],
     ],
   };
 
@@ -78,7 +80,7 @@ const ConfigAjudantes = (() => {
   }
 
   function criar(gravar: (m: Partial<ConfigServidor>) => unknown, indisponivel: string) {
-    const { h, cartao, chave } = Pecas;
+    const { h, cartao, chave, escolha } = Pecas;
     const linha = chave(
       CHAVE,
       false,
@@ -114,6 +116,35 @@ const ConfigAjudantes = (() => {
       cartao('Fila', {}, linha, efeito),
       cartao('Quando o computador está apertado', {}, ...campos.map(x => x.linha)),
     ];
+    const permissoes = escolha<NonNullable<ConfigServidor['ajudante_permissao']>>(
+      [
+        {
+          valor: 'recusar',
+          titulo: 'Recusar e mandar refazer (Padrão)',
+          frase:
+            'O comando não roda, e o ajudante tenta de outro jeito sem parar. Depois de 3 recusas no mesmo turno, a ' +
+            'pergunta aparece para você.',
+        },
+        {
+          valor: 'esperar',
+          titulo: 'Esperar por mim',
+          frase: 'A pergunta fica no terminal dele, e o ajudante para até você responder.',
+        },
+      ],
+      'recusar',
+      v => gravar({ ajudante_permissao: v }),
+      PERMISSAO,
+    );
+    permissoes.dataset.ajuste = PERMISSAO;
+    const permissao = cartao(
+      PERMISSAO,
+      {
+        frase:
+          'O Claude Code ainda pergunta antes de alguns comandos, como apagar um alvo que só se descobre na hora. Vale na ' +
+          'hora. Perguntas, planos e o orquestrador não mudam.',
+      },
+      permissoes,
+    );
     const recado = h('p', { class: 'config-estado', role: 'status' });
 
     /** aviso: por que a última mudança não valeu. */
@@ -121,6 +152,12 @@ const ConfigAjudantes = (() => {
       const e = estado(c);
       valores = e.valores;
       for (const o of opcoes) o.hidden = !e.disponivel;
+      // servidor antigo: a opção não faria nada, então não aparece
+      permissao.hidden = !c?.ajudante_permissao;
+      for (const r of permissoes.querySelectorAll('input')) {
+        r.disabled = permissao.hidden;
+        r.checked = r.value === c?.ajudante_permissao;
+      }
       liga.disabled = !e.disponivel;
       liga.checked = e.ligado;
       campos.forEach(({ entrada, erro }, i) => {
@@ -133,7 +170,7 @@ const ConfigAjudantes = (() => {
       recado.textContent = aviso || (e.disponivel ? '' : indisponivel);
     }
     pintar(null, '');
-    return { pagina: [recado, ...opcoes], pintar };
+    return { pagina: [recado, ...opcoes, permissao], pintar };
   }
 
   return { categoria, digitado, estado, criar };

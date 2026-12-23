@@ -26,6 +26,8 @@ export interface Config {
   memoria_ligada?: boolean;
   /** Imagem colada no terminal: guardar e escrever o caminho, ou o programa lê a área de transferência. Opcional como os de cima. */
   colar_imagem?: 'arquivo' | 'area';
+  /** Ajudante que pede permissão para um comando: recusar e mandar refazer, ou esperar o dono. Opcional como os de cima. */
+  ajudante_permissao?: 'recusar' | 'esperar';
 }
 
 const entre = (min: number, max: number) => (v: unknown) =>
@@ -44,6 +46,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   fila_aviso_s: entre(60, 86400),
   memoria_ligada: v => typeof v === 'boolean',
   colar_imagem: v => v === 'arquivo' || v === 'area',
+  ajudante_permissao: v => v === 'recusar' || v === 'esperar',
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {

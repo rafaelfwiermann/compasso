@@ -36,11 +36,13 @@ type Config struct {
 	MemoriaLigada bool `json:"memoria_ligada"`
 	// imagem colada no terminal do app; arquivo: guardar e escrever o caminho (prints.go); area: o programa lê a área de transferência
 	ColarImagem string `json:"colar_imagem"`
+	// ajudante que pede permissão para um comando (permissao.go); esperar: a pergunta fica na tela até o dono responder
+	AjudantePermissao string `json:"ajudante_permissao"`
 }
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
-	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo"}
+	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo", AjudantePermissao: "recusar"}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
@@ -81,6 +83,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return umDe(&c.AbrirMissaoEm, nome, valor, "terminais", "conversa", "ultima")
 	case "colar_imagem":
 		return umDe(&c.ColarImagem, nome, valor, "arquivo", "area")
+	case "ajudante_permissao":
+		return umDe(&c.AjudantePermissao, nome, valor, "recusar", "esperar")
 	}
 	return fmt.Errorf("%w: %s", errCampo, nome)
 }

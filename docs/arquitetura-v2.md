@@ -544,7 +544,7 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |
 | `POST /interno/sessao?ws=&agente=` | hook http | SessionStart/SessionEnd |
-| `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado. Responde 204, menos ao barrar a volta do limite (5.2) |
+| `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado. Responde 204, menos ao barrar a volta do limite (5.2) e ao recusar a permissão de um ajudante (6.4) |
 | `GET /interno/aguardar?ws=&agente=&ab=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso ou, no ajudante, pelo `c-continue` (5.3) |
 | `POST /interno/encerrar` | app ao fechar | passo 7 |
 | `POST /interno/recarregar` | `dev.ps1` (só canal dev) | seção 7 |
@@ -572,6 +572,9 @@ principal ou um subagente. Um sinal só fecha o que ele prova que fechou. Medido
 | `SessionStart`, `SessionEnd` | — | os do principal |
 | transcrição: `call-started` | — | a permissão aprovada, antes de o comando acabar (nenhum hook avisa). Não existe para ferramenta que só lê nem para subagente: aí a faixa fica até ela acabar |
 | transcrição: resultado da ferramenta | — | o daquela ferramenta; com o lote inteiro respondido, todos os de quem pediu |
+
+**Permissão de ajudante** (`nucleo\permissao.go`): com `ajudante_permissao` em `recusar`, o `PermissionRequest` de Bash ou
+PowerShell de um ajudante é respondido com a recusa e não abre diálogo aqui. A quarta do mesmo turno segue a tabela.
 
 A transcrição só é olhada, a cada 1 s, enquanto há diálogo aberto ou logo depois de o servidor subir.
 
