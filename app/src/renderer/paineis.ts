@@ -1,6 +1,6 @@
-// Painéis em grade de até 4 colunas, o orquestrador no alto à esquerda, do mesmo tamanho dos outros; ou um só,
-// ampliado. Quantos ficam à vista sai do tamanho da área e da letra. Cada missão tem o próprio arranjo; só a que está à
-// vista aparece. Script comum (sem import), depois de agentes.js e pecas.js.
+// Painéis em grade, o orquestrador no alto à esquerda, do mesmo tamanho dos outros, ou fixado na lateral; ou um só,
+// ampliado. Quantos cabem e onde fica cada um é conta de grade.ts. Cada missão tem o próprio arranjo; só a que está à
+// vista aparece. Script comum (sem import), depois de agentes.js, pecas.js e grade.js.
 
 interface Arranjo {
   ids: string[]; // por ordem de chegada
@@ -15,9 +15,6 @@ interface Arranjo {
   semOrq?: boolean; // ao lado da conversa: só os ajudantes
   grade?: Pick<Arranjo, 'vista' | 'ativo' | 'ampliado' | 'vagas'>; // com semOrq: a grade inteira, para voltar igual
 }
-
-const MAX_COLUNAS = 4;
-const MAX_A_VISTA = 12; // painéis, contando o orquestrador
 
 /** Decide quem fica à vista e quem é o ativo. Pura: não toca no DOM nem no arranjo recebido. */
 function arranjarPaineis(
@@ -158,94 +155,6 @@ function reporArranjo(agora: Arranjo, antes: Arranjo): Arranjo {
   };
 }
 
-/** Quem roda e não coube na grade, por ordem de chegada. Pura. */
-const foraDaTela = (a: Arranjo) => a.ids.filter(id => id !== a.orq && !a.vista.includes(id) && !a.mortos.includes(id));
-
-interface Area {
-  largura: number; // px
-  altura: number; // px
-  letra: number; // a dos terminais
-}
-
-// px de um painel que não viram texto: barra de rolagem e recuo do xterm; cabeçalho e recuo. Fora: a linha e o fio dela.
-// shortcut: a célula vem do tamanho da letra (conferida com escala de 100%); noutra escala do Windows pode variar, e aí
-// medir a do xterm.
-const SOBRA_LARGURA = 20;
-const SOBRA_ALTURA = 30;
-const ALTURA_FORA = 27;
-
-/** Colunas para n painéis: entre as que deixam 50x12 de texto, a mais perto de 72x24; no empate, menos filas. Pura. */
-function colunasPara(n: number, { largura, altura, letra }: Area, maxColunas: number) {
-  const larguraLetra = letra * 0.5858; // Cascadia Mono; com 13, 7.615 x 15
-  const alturaLetra = Math.round(letra * 1.163);
-  let melhor = { colunas: 1, cabe: false, nota: -1 };
-  for (let c = 1; c <= Math.min(maxColunas, n); c++) {
-    const texto = Math.max(0, Math.floor(((largura - c + 1) / c - SOBRA_LARGURA) / larguraLetra));
-    const linhas = Math.max(0, Math.floor(((altura + 1) / Math.ceil(n / c) - 1 - SOBRA_ALTURA) / alturaLetra));
-    const cabe = texto >= 50 && linhas >= 12;
-    const nota = Math.min(texto / 72, 1) * Math.min(linhas / 24, 1);
-    if (+cabe > +melhor.cabe || (cabe === melhor.cabe && nota >= melhor.nota)) melhor = { colunas: c, cabe, nota };
-  }
-  return melhor;
-}
-
-/**
- * A grade de n painéis na área: colunas, filas, quantos ficam à vista e quantos caberiam (cabem). Se nem um cabe
- * legível, um fica assim mesmo. Pura.
- */
-function caberPaineis(n: number, area: Area, maxColunas = MAX_COLUNAS, maxAVista = MAX_A_VISTA) {
-  const semFora = { ...area, altura: area.altura - ALTURA_FORA };
-  const limite = (onde: Area) => {
-    let k = maxAVista;
-    while (k > 1 && !colunasPara(k, onde, maxColunas).cabe) k--;
-    return k;
-  };
-  let cabem = limite(area);
-  if (n > cabem) cabem = limite(semFora); // a linha "Fora da tela" come altura
-  const aVista = Math.min(n, cabem);
-  const { colunas } = colunasPara(aVista, n > aVista ? semFora : area, maxColunas);
-  return { colunas, filas: Math.ceil(aVista / colunas) || 1, aVista, cabem };
-}
-
-/**
- * Valores de grid-template e grid-column/row para n painéis em até `colunas`, por linha. A última fila incompleta divide
- * a largura toda. fora: há a linha "Fora da tela" embaixo. Pura.
- */
-function gradePaineis(n: number, colunas: number, fora = false) {
-  const porFila = Math.min(colunas, n) || 1;
-  const filas = Math.ceil(n / porFila) || 1;
-  const naUltima = n % porFila || porFila;
-  const trilhas = naUltima === porFila ? porFila : porFila * naUltima; // divide pelas duas
-  return {
-    colunas: `repeat(${trilhas}, minmax(0, 1fr))`,
-    linhas: `repeat(${filas}, minmax(0, 1fr))${fora ? ' auto' : ''}`,
-    celulas: Array.from({ length: n }, (_, i) => {
-      const ultima = i >= n - naUltima;
-      const vao = trilhas / (ultima ? naUltima : porFila);
-      const posicao = ultima ? i - (n - naUltima) : i % porFila;
-      return { coluna: `${1 + posicao * vao} / span ${vao}`, linha: String(Math.floor(i / porFila) + 1) };
-    }),
-  };
-}
-
-/**
- * Do arranjo e da área: quem fica à vista (ids, na ordem da grade, o orquestrador primeiro), o arranjo ajustado ao que
- * cabe e a grade. Pura.
- */
-function montarPaineis(a: Arranjo, area: Area, maxColunas = MAX_COLUNAS, maxAVista = MAX_A_VISTA) {
-  const orq = a.semOrq ? null : a.orq;
-  const doOrq = orq === null ? 0 : 1;
-  const n = doOrq + a.vista.length + foraDaTela(a).length;
-  const { cabem } = caberPaineis(n, area, maxColunas, maxAVista);
-  const arranjo = arranjarPaineis(a, 'vagas', cabem - doOrq);
-  const ids = orq === null ? arranjo.vista : [orq, ...arranjo.vista];
-  const fora = foraDaTela(arranjo);
-  const altura = area.altura - (fora.length ? ALTURA_FORA : 0);
-  // conta de novo com quem ficou: quem não pode sair passa do que cabe
-  const { colunas } = colunasPara(ids.length, { ...area, altura }, maxColunas);
-  return { arranjo, ids, fora, grade: gradePaineis(ids.length, colunas, fora.length > 0) };
-}
-
 const Paineis = {
   /**
    * aoFocar avisa o ativo da missão à vista (null: não há), para focar o terminal e marcar a lateral; pedido: o dono foi
@@ -271,6 +180,7 @@ const Paineis = {
       situacao: HTMLElement;
       modelo: HTMLElement;
       tempo: HTMLElement;
+      opcoes: HTMLElement;
       ampliar: HTMLElement;
       fechar: HTMLElement;
     }
@@ -279,6 +189,9 @@ const Paineis = {
     // o arranjo de cada missão, para a recarga; até repor() os painéis ainda estão chegando, e o guardado não se regrava
     const CHAVE = 'compasso.paineis';
     let porRepor: [string, Arranjo][] | null = JSON.parse(window.sessionStorage?.getItem(CHAVE) ?? '[]');
+    // a escolha do dono, para todas as missões, também depois de fechar o app; sem espaço, a grade comum aparece no lugar
+    const CHAVE_FIXAR = 'compasso.fixar-orquestrador';
+    let fixar = window.localStorage?.getItem(CHAVE_FIXAR) === '1';
     const vazio: Arranjo = { ids: [], mortos: [], orq: null, vista: [], ativo: null, foco: [] };
     const arranjo = (missao: string) => arranjos.get(missao) ?? vazio;
     let aVista = missaoInicial; // '': nenhuma ainda
@@ -286,16 +199,17 @@ const Paineis = {
     let tamanho = { largura: Infinity, altura: Infinity }; // até medir, cabe tudo
     raiz.classList.add('paineis');
 
+    const area = () => ({ ...tamanho, letra: typeof aparencia === 'undefined' ? 13 : aparencia.letra });
     function desenhar() {
       // escondida (Mapa, Início) a área mede 0: vale a última medida
       if (raiz.clientWidth) tamanho = { largura: raiz.clientWidth, altura: raiz.clientHeight };
-      const letra = typeof aparencia === 'undefined' ? 13 : aparencia.letra;
-      const m = montarPaineis(arranjo(aVista), { ...tamanho, letra });
+      const m = montarPaineis(arranjo(aVista), area(), fixar);
       const a = m.arranjo;
       if (arranjos.has(aVista)) arranjos.set(aVista, a);
       const ids = a.ampliado ? [a.ativo] : m.ids;
       const g = a.ampliado ? gradePaineis(1, 1) : m.grade;
       raiz.classList.toggle('ampliado', !!a.ampliado);
+      raiz.classList.toggle('fixado', m.fixado);
       raiz.style.gridTemplateColumns = g.colunas;
       raiz.style.gridTemplateRows = g.linhas;
       // só estilo: mover o elemento no DOM apagaria o estado do xterm
@@ -355,6 +269,32 @@ const Paineis = {
       if (!q) return;
       aplicar(q.missao, 'ampliar', id!);
       if (q.missao === aVista) avisar(true);
+    }
+    function itensOpcoes(id: string): ItemMenu[] {
+      const a = arranjo(quadros.get(id)!.missao);
+      const ampliado = !!a.ampliado && a.ativo === id;
+      const cabe = montarPaineis(a, area(), true).fixado;
+      return [
+        {
+          texto: fixar ? 'Soltar da lateral' : 'Fixar na lateral',
+          icone: 'fixar',
+          marcado: fixar,
+          nota: cabe ? undefined : 'falta espaço',
+          dica: cabe ? undefined : 'Fixado, ele vai para a lateral quando a janela tiver espaço para todos.',
+          fazer: () => {
+            fixar = !fixar;
+            window.localStorage?.setItem(CHAVE_FIXAR, fixar ? '1' : '');
+            desenhar();
+            avisar(true);
+          },
+        },
+        {
+          texto: ampliado ? 'Voltar à grade' : 'Ampliar',
+          icone: ampliado ? 'voltar' : 'ampliar',
+          nota: 'Ctrl+Shift+Enter',
+          fazer: () => ampliar(id),
+        },
+      ];
     }
     function situar(q: Quadro, v: Visual, palavra: string) {
       if (q.el.dataset.situacao !== v) {
@@ -438,6 +378,7 @@ const Paineis = {
           situacao: criarEm(linha, 'span', 'etiqueta palavra'),
           modelo: criarEm(linha, 'span', 'etiqueta modelo'),
           tempo: criarEm(linha, 'span', 'tempo'),
+          opcoes: criarEm(linha, 'button', 'botao-icone opcoes'),
           ampliar: criarEm(linha, 'button', 'botao-icone'),
           fechar: criarEm(linha, 'button', 'botao-icone fechar'),
           corpo: criarEm(el, 'div', 'quadro-corpo'),
@@ -445,6 +386,19 @@ const Paineis = {
         q.nome.textContent = cabeca.title = titulo;
         q.papel.innerHTML = svg('orquestrador', 16);
         q.papel.hidden = true;
+        q.opcoes.textContent = '⋯';
+        q.opcoes.title = 'Opções do terminal';
+        for (const [nome, valor] of [
+          ['type', 'button'],
+          ['aria-label', q.opcoes.title],
+          ['aria-haspopup', 'menu'],
+        ])
+          q.opcoes.setAttribute(nome, valor);
+        q.opcoes.hidden = true; // por ora só o orquestrador tem opções: agente() mostra
+        q.opcoes.addEventListener('click', e => {
+          e.stopPropagation(); // não torna ativo
+          Pecas.menu(q.opcoes, itensOpcoes(id));
+        });
         q.ampliar.innerHTML = svg('ampliar', 12) + svg('voltar', 12); // o CSS mostra um dos dois
         q.ampliar.setAttribute('type', 'button');
         q.ampliar.addEventListener('click', e => {
@@ -459,7 +413,7 @@ const Paineis = {
         });
         // só no cabeçalho: no terminal, duplo clique seleciona a palavra
         cabeca.addEventListener('dblclick', e => {
-          if (![q.ampliar, q.fechar].some(b => b.contains(e.target as Node))) ampliar(id);
+          if (![q.opcoes, q.ampliar, q.fechar].some(b => b.contains(e.target as Node))) ampliar(id);
         });
         quadros.set(id, q);
         if (/^v\d+$/.test(id)) {
@@ -493,7 +447,7 @@ const Paineis = {
         }
         const v = visual(a);
         q.el.setAttribute('aria-label', `${a.codigo} ${a.task ?? a.papel}, ${situacaoAgente(a)}`);
-        q.papel.hidden = !orquestradorAtual(a);
+        q.papel.hidden = q.opcoes.hidden = !orquestradorAtual(a);
         q.el.dataset.papel = a.papel;
         q.codigo.textContent = a.codigo;
         q.fechar.title = `Fechar ${a.codigo}`;

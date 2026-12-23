@@ -79,6 +79,12 @@ incompleta divide a largura toda. Ficam à vista os que couberem com pelo menos 
 máximo 12), e entre as grades possíveis vale a mais perto de 72x24. A conta usa o tamanho da área e da letra, e se refaz
 quando um dos dois muda. Quem não cabe segue rodando na linha "Fora da tela"; nunca sai o ativo nem quem precisa de você.
 
+O "⋯" no cabeçalho do orquestrador tem **Fixar na lateral**: ele ocupa a coluna da esquerda, de cima a baixo, e os
+ajudantes dividem o resto pela mesma conta, com a "Fora da tela" embaixo deles. A coluna tem a largura de uma coluna da
+grade com todos; com um ajudante, metade; sem nenhum, tudo. Vale para todas as missões e continua ao reabrir o app; vem solto. Se
+alguém ficasse com menos de 50 colunas por 12 linhas, a grade comum volta sozinha até haver espaço, e o menu diz "falta
+espaço". No mesmo menu, "Ampliar".
+
 ## Quando algo não abre
 
 Uma caixinha no pé da lateral diz o que não abriu, por quê e o que fazer, e fica até abrir ou você fechar. Vale para o
@@ -195,7 +201,7 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
   Ajusta quanto deixar livre na memória (10%) e no processador (40%; 0% não olha) e o aviso de quem espera (15 min). Vale em
   até 5 segundos. Com servidor antigo, a opção não aparece.
 
-Paleta e letra ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
+Paleta, letra e o orquestrador fixado ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
 
 ## Reorganizar a tela (F5)
 
@@ -264,7 +270,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
 | `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |
-| `src/renderer/paineis.*`   | painéis em grade: quantos cabem, onde cada um fica e quem sai da tela                        |
+| `src/renderer/paineis.*`   | os painéis na página: cabeçalho, menu do orquestrador, quem está à vista e quem sai da tela  |
+| `src/renderer/grade.ts`    | a conta da grade: quantos cabem e onde cada um fica, com o orquestrador fixado ou não        |
 | `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                   |
 | `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                 |
 | `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                               |
