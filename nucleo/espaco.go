@@ -24,6 +24,7 @@ type espaco struct {
 	nomes     sync.Mutex // ler os nomes de missão e gravar um: um de cada vez
 	// quem do projeto está na fila de ajudantes, por id, como a última conferência viu; o mapa guardado não muda mais
 	lugares atomic.Pointer[map[int64]lugarFila]
+	parados guardaLimite // quem parou pelo limite da conta (limite_volta.go)
 }
 
 type abrindoEspaco struct {
@@ -114,6 +115,7 @@ func (n *Nucleo) carregar(pasta string, registrar func(*Registro) (RegWorkspace,
 	}
 	w.Slug = n.slugNoCanal(w)
 	e := &espaco{RegWorkspace: w, reg: reg, dir: n.dados(pasta)}
+	n.lerParados(e)
 	if err := n.reconciliar(e); err != nil {
 		reg.Fechar()
 		return nil, err

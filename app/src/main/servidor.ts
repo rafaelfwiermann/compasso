@@ -578,6 +578,8 @@ export class Servidor {
         this.cancelar(id);
       }
       if (e.tipo === 'uso') this.o.uso?.();
+      // o menu do limite segura o recado que acorda o agente; um Esc o fecha sem escolher nada
+      if (e.tipo === 'fechar_menu') this.o.ptys.escrever(idPainel(e.ws, e.agente), '\x1b');
       if (e.ws === this.meu?.ws) void this.atualizar();
     } catch (err) {
       console.error(`[servidor] evento ilegível: ${(err as Error).message}`);

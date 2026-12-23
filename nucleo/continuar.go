@@ -46,17 +46,31 @@ func (n *Nucleo) continuar(c chamador, a argsContinuar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	v, cod := n.abertura(c.e, aj.ID), aj.Codigo()
-	n.olharLimite(c.e, aj.ID, v) // parado há poucos segundos, a situação pode não estar em dia
-	ch := &pedidoContinuar{texto: textoContinuar(t, recado), comecou: make(chan struct{})}
-	var limite limiteAgente
-	if _, err := n.mudar(c.e, aj.ID, v, func() (RegAgente, error) {
-		limite, err = n.chamar(c.e, aj.ID, t, v, ch)
-		return aj, err
-	}); err != nil {
+	limite, err := n.acordar(c.e, aj, t, textoContinuar(t, recado))
+	if err != nil {
 		return "", err
 	}
+	txt := fmt.Sprintf("%s voltou a trabalhar na task %s. O aviso da entrega chega sozinho.", aj.Codigo(), t.Codigo)
+	if limite.situacao != "" && limite.volta.IsZero() {
+		txt += " Não se sabe a hora em que o limite volta: se ainda não voltou, ele para de novo e você é avisado."
+	}
+	return txt, nil
+}
 
+// acordar entrega o texto ao ajudante parado e espera ele começar. Devolve como estava o limite dele; o erro, que começa pelo
+// código dele, diz por que não começou e o que fazer.
+func (n *Nucleo) acordar(e *espaco, aj RegAgente, t RegTask, texto string) (limite limiteAgente, err error) {
+	v, cod := n.abertura(e, aj.ID), aj.Codigo()
+	n.olharLimite(e, aj.ID, v) // parado há poucos segundos, a situação pode não estar em dia
+	ch := &pedidoContinuar{texto: texto, comecou: make(chan struct{})}
+	if _, err := n.mudar(e, aj.ID, v, func() (RegAgente, error) {
+		limite, err = n.chamar(e, aj.ID, t, v, ch)
+		return aj, err
+	}); err != nil {
+		return limite, err
+	}
+
+	defer n.Depois(menuSegura, func() { n.fecharMenu(e, aj, v) })()
 	venceu := make(chan struct{})
 	defer n.Depois(esperaAcordar, func() { close(venceu) })()
 	select {
@@ -73,25 +87,21 @@ func (n *Nucleo) continuar(c chamador, a argsContinuar) (string, error) {
 
 	switch {
 	case comecou && pegou:
-		txt := fmt.Sprintf("%s voltou a trabalhar na task %s. O aviso da entrega chega sozinho.", cod, t.Codigo)
-		if limite.situacao != "" && limite.volta.IsZero() {
-			txt += " Não se sabe a hora em que o limite volta: se ainda não voltou, ele para de novo e você é avisado."
-		}
-		return txt, nil
+		return limite, nil
 	case comecou:
-		return "", fmt.Errorf("%s voltou a trabalhar por outro motivo antes de o pedido chegar: o recado não foi enviado", cod)
+		return limite, fmt.Errorf("%s voltou a trabalhar por outro motivo antes de o pedido chegar: o recado não foi enviado", cod)
 	case n.ctx.Err() != nil && !pegou:
-		return "", fmt.Errorf("o servidor do compasso está reiniciando e o pedido não chegou ao %s: chame c-continue de novo", cod)
+		return limite, fmt.Errorf("o servidor do compasso está reiniciando e o pedido não chegou ao %s: chame c-continue de novo", cod)
 	case pegou:
-		return "", fmt.Errorf("%s recebeu o pedido, mas não começou a trabalhar: deve haver um menu aberto na tela dele. Peça ao dono para fechá-lo com Esc no terminal dele: o ajudante segue sozinho depois disso. Não mande de novo", cod)
+		return limite, fmt.Errorf("%s recebeu o pedido, mas não começou a trabalhar: deve haver um menu aberto na tela dele. Peça ao dono para fechá-lo com Esc no terminal dele: o ajudante segue sozinho depois disso. Não mande de novo", cod)
 	}
-	if aj, err = c.e.reg.Agente(aj.ID); err == nil {
-		err = c.e.recusaRegistro(aj, t) // morreu nesse meio tempo
+	if aj, err = e.reg.Agente(aj.ID); err == nil {
+		err = e.recusaRegistro(aj, t) // morreu nesse meio tempo
 	}
 	if err == nil {
 		err = fmt.Errorf("%s não respondeu e nada foi enviado. Tente de novo em um minuto; se repetir, %s", cod, falarComDono)
 	}
-	return "", err
+	return limite, err
 }
 
 // alvoContinuar: o ajudante (A3) ou o da task (005), da missão de quem chama.
@@ -154,7 +164,7 @@ func (n *Nucleo) chamar(e *espaco, id int64, t RegTask, v *aberturaAgente, ch *p
 	defer n.trava.Unlock()
 	v.par.interrompeu = v.par.interrompeu || interrompeu
 	v.par.conversa = v.par.conversa || interrompeu || falou
-	if motivo := v.recusaContinuar(acorda, time.Now()); motivo != "" {
+	if motivo := v.recusaContinuar(acorda, n.horaLimite()); motivo != "" {
 		return l, errors.New(a.Codigo() + " " + motivo)
 	}
 	v.chamada = ch

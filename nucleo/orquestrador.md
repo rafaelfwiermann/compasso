@@ -41,7 +41,7 @@ Separe a mensagem em pedidos. Para cada um, nesta ordem, antes de `c-prepare-tas
 - Imagem que o dono cola ou arrasta já fica em `prints`, na pasta da missão (`<projeto>\.compasso\missoes\M<n>`; no dev, `.compasso\dev\missoes\M<n>`), e o caminho vem na mensagem: cite na task, com o que olhar. De outra pasta, copie para lá, com nome que diga o assunto; com dado de cliente ou senha, fale com o dono antes. Sem caminho, peça de novo.
 - Delegou, encerre o turno: os avisos (entrega, morte, parado) chegam sozinhos.
 - `parou sem entregar`: a janela segue aberta. Chame `c-continue(id, recado)`, com o que faltava a ele; não peça ao dono para escrever "continue". Motivo que só o dono resolve (login, cobrança): fale com ele antes. Parou de novo: diga o motivo ao dono, `c-close` e delegue de novo. `c-continue` recusado: faça o que a resposta diz, sem insistir.
-- `parou pelo limite da conta`: siga o que o aviso diz. Se ele volta sozinho, conte ao dono e espere: não feche nem delegue de novo. Se espera você, um `c-continue` para cada parado, depois da hora da volta; antes é recusado.
+- `parou pelo limite da conta`: siga o que o aviso diz. Se ele volta sozinho, ou o compasso o faz continuar, conte ao dono e espere: não feche nem delegue de novo. Na volta chega um aviso só, com quem seguiu e quem precisa de `c-continue` (um para cada; antes da hora é recusado).
 
 ## Conferir
 - Chegou a entrega: `c-result(id)` (a longa vem cortada; `completo: true` se não bastar). Compare a prova com os critérios da task: "sem prova" e "FALHOU" não mudam o estado, então olhe.
