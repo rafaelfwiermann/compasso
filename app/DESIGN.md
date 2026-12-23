@@ -229,7 +229,8 @@ Peça ou tela nova só está pronta com os oito:
   é "precisa de você".
 - **O que não abriu** fica no pé da lateral, nunca sobre um terminal: ali não cobre a linha onde se digita nem tira coluna. Só
   o fio, o ícone e o título são em `--erro`: "precisa de você" continua mais forte. Recolhida, vira um selo com a conta.
-- **Painel:** cabeçalho de uma linha. Quando aperta, some o modelo, depois o tempo; situação, código e nome ficam.
+- **Painel:** cabeçalho de uma linha. Quando aperta, some o modelo, depois o tempo; situação, código e nome ficam. Ação do
+  terminal que não cabe em ícone conhecido vai no "⋯" dele, antes de ampliar; por ora, só no orquestrador.
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.
 - **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.
 - Cada tela tem um jeito visível de sair, mais o `Esc` em janela e menu.

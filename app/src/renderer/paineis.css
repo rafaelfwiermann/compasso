@@ -3,6 +3,7 @@
 .paineis {
   display: grid;
   gap: 1px;
+  reading-flow: grid-rows; /* o Tab segue o que se vê: o orquestrador reaberto é o último da página */
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -228,6 +229,7 @@
 
 /* quem não cabe na grade */
 #fora {
+  reading-order: -1; /* antes dos terminais, que seguram o Tab */
   grid-row: -2 / -1;
   grid-column: 1 / -1;
   display: flex;
@@ -240,6 +242,10 @@
   background: var(--moldura);
   color: var(--texto-suave);
   white-space: nowrap;
+}
+
+.paineis.fixado #fora {
+  grid-column: 2 / -1; /* o orquestrador vai de cima a baixo */
 }
 
 #fora .rotulo {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 
 // Scripts comuns, avaliados dentro de uma função: a grade de verdade diz onde fica cada terminal.
-const fonte = ['agentes', 'paineis', 'bussola']
+const fonte = ['agentes', 'grade', 'paineis', 'bussola']
   .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
   .join('\n');
 const [apontar, grade, criarCom] = runInThisContext(
