@@ -34,7 +34,7 @@ func TestEnxugarSoNoAjudante(t *testing.T) {
 		return s
 	}
 	orq, aj := settings("orquestrador"), settings("ajudante")
-	if x := chaves(orq); !slices.Equal(x, []string{"enabledMcpjsonServers", "hooks"}) {
+	if x := chaves(orq); !slices.Equal(x, []string{"autoContinueAtUsageLimit", "enabledMcpjsonServers", "hooks"}) {
 		t.Fatal("orquestrador:", x)
 	}
 	for k, v := range map[string]string{"autoMemoryEnabled": "false", "enableArtifact": "false", "disableClaudeAiConnectors": "true",

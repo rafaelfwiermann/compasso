@@ -45,7 +45,7 @@ func TestConfig(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
 	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
 	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
-		`"fila_ligada":false,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900}`
+		`"fila_ligada":false,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true}`
 	const ligado, desligado = `{"bypass_orquestrador":true` + prazo, `{"bypass_orquestrador":false` + prazo
 	quer := func(cod int, corpo string, c int, texto string) {
 		t.Helper()
@@ -73,7 +73,7 @@ func TestConfig(t *testing.T) {
 	quer(cod, corpo, 200, ligado)
 	var m map[string]any
 	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais bypass_orquestrador:true fila_aviso_s:900 fila_ligada:false "+
-		"fila_memoria_pct:10 fila_processador_pct:60 pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1]]" {
+		"fila_memoria_pct:10 fila_processador_pct:60 limite_continuar:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1]]" {
 		t.Fatal(err, m)
 	}
 
@@ -104,6 +104,8 @@ func TestConfig(t *testing.T) {
 		`{"fila_aviso_s":59}`:                     "fila_aviso_s: esperava um número inteiro de segundos, de 60 a 86400",
 		`{"fila_aviso_s":86401}`:                  "fila_aviso_s: esperava",
 		`{"fila_aviso_s":null}`:                   "fila_aviso_s: esperava",
+		`{"limite_continuar":"sim"}`:              "limite_continuar: esperava true ou false",
+		`{"limite_continuar":null}`:               "limite_continuar: esperava",
 		`null`:                                    "esperava um objeto JSON",
 		`[1]`:                                     "JSON inválido",
 		`{`:                                       "JSON inválido",

@@ -87,17 +87,16 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
   }
 });
 
-const { Configuracoes: c } = (() => {
-  const janela = {} as { Configuracoes: typeof Configuracoes };
-  runInThisContext(`(function (window) {${ler('config.js')}\n})`)(janela);
-  return janela;
-})();
+const [c, p, limite] = runInThisContext(
+  `(function (window) {${['config-prazo.js', 'config-limite.js', 'config.js'].map(ler).join('\n')}
+return [Configuracoes, PrazoPergunta, ConfigLimite]; })`,
+)({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
 
 test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem maiúscula', () => {
   assert.deepEqual(
     achados(''),
-    ['ias', 'orquestrador', 'terminal', 'aparencia'].map(id => [id, '']),
+    ['ias', 'orquestrador', 'limite', 'terminal', 'aparencia'].map(id => [id, '']),
   );
   assert.deepEqual(achados(' APARENCIA '), [['aparencia', '']]);
   assert.deepEqual(achados('bypass'), [['orquestrador', 'Trabalhar sem pedir permissão']]);
@@ -106,6 +105,8 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   assert.deepEqual(achados('conversa'), [['orquestrador', 'Abrir a missão em']]);
   assert.deepEqual(achados('codex'), [['ias', 'Codex']]);
   assert.deepEqual(achados('fonte'), [['terminal', 'Tamanho da letra']]);
+  assert.deepEqual(achados('limite'), [['limite', '']]);
+  assert.deepEqual(achados('semana'), [['limite', 'Continuar quando o limite voltar']]);
   assert.deepEqual(achados('cofre'), []);
 });
 
@@ -116,16 +117,16 @@ test('toda categoria tem os campos do menu e nenhuma repete o id', () => {
 });
 
 test('minutos viram segundos só de 1 a 1440, inteiros', () => {
-  assert.equal(c.segundos('1'), 60);
-  assert.equal(c.segundos(' 30 '), 1800);
-  assert.equal(c.segundos('1440'), 86400);
+  assert.equal(p.segundos('1'), 60);
+  assert.equal(p.segundos(' 30 '), 1800);
+  assert.equal(p.segundos('1440'), 86400);
   for (const ruim of ['', ' ', '0', '1441', '-5', '1.5', '1,5', '1e3', 'abc'])
-    assert.equal(c.segundos(ruim), null, ruim);
+    assert.equal(p.segundos(ruim), null, ruim);
 });
 
 test('config com os campos do prazo', () => {
   const com = (s: number, ligado = true) =>
-    c.prazo({ bypass_orquestrador: true, pergunta_prazo_ligado: ligado, pergunta_prazo_s: s });
+    p.prazo({ bypass_orquestrador: true, pergunta_prazo_ligado: ligado, pergunta_prazo_s: s });
   assert.deepEqual({ ...com(1800), frase: '' }, { disponivel: true, ligado: true, minutos: '30', frase: '' });
   assert.match(com(1800).frase, /em 30 minutos, o orquestrador segue/);
   assert.equal(com(90).minutos, '1.5'); // gravado por fora: a tela não arredonda para 2
@@ -136,5 +137,14 @@ test('config com os campos do prazo', () => {
 
 test('config sem os campos (servidor antigo) ou sem servidor desliga o prazo', () => {
   for (const config of [null, { bypass_orquestrador: true }])
-    assert.deepEqual(c.prazo(config), { disponivel: false, ligado: false, minutos: '', frase: '' });
+    assert.deepEqual(p.prazo(config), { disponivel: false, ligado: false, minutos: '', frase: '' });
+});
+
+test('continuar quando o limite voltar: ligado, desligado e servidor antigo', () => {
+  const com = (ligado: boolean) => limite.estado({ bypass_orquestrador: true, limite_continuar: ligado });
+  assert.deepEqual([com(true).disponivel, com(true).ligado], [true, true]);
+  assert.match(com(true).frase, /limite de 5 horas continua sozinho\. Se faltar mais de 24 horas/);
+  assert.deepEqual([com(false).disponivel, com(false).ligado], [true, false]);
+  assert.match(com(false).frase, /espera você ou o orquestrador mandar continuar/);
+  for (const config of [null, { bypass_orquestrador: true }]) assert.equal(limite.estado(config).disponivel, false);
 });

@@ -24,16 +24,38 @@ type cenaParado struct {
 	rel   *relogioFake // a tolerância só vence quando o teste manda
 }
 
-func novaCenaParado(t *testing.T) cenaParado {
+// config: o que mudar nas Configurações antes de o ajudante abrir.
+func novaCenaParado(t *testing.T, config ...string) cenaParado {
 	t.Helper()
 	rel := &relogioFake{}
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Tolerancia, n.Depois = toleranciaTeste, rel.depois })
+	for _, c := range config {
+		if cod, corpo := b.mudar(c); cod != 200 {
+			t.Fatal(cod, corpo)
+		}
+	}
 	r, orq := b.orq(pedidoOrq{Terminal: "wt"})
 	id := b.delegar(orq, "Contar linhas")
 	a := b.ate(r.WS, id, "vivo")
 	b.sessao(r.WS, a.ID, "aj-1", "startup")
 	c := cenaParado{b, r, orq, id, a, hooksDe(b, filepath.Join(b.projeto, ".compasso", "dev", "missoes", "M1", "tasks", id, "A1", "settings.json")), rel}
 	c.disparar("UserPromptSubmit", map[string]any{"prompt": "Voce e o A1. " + chamadaInicial + " do MCP compasso-dev."})
+	return c
+}
+
+// reabrir o ajudante encerrado, na mesma conversa: a cena volta com os hooks da abertura nova.
+func (c cenaParado) reabrir() cenaParado {
+	c.b.t.Helper()
+	evento := c.b.app()
+	if cod, corpo := c.b.post("/api/ajudante/reabrir", map[string]any{"ws": c.r.WS, "agente": c.a.ID}); cod != 200 {
+		c.b.t.Fatal(cod, corpo)
+	}
+	evento("abrir")
+	if cod, corpo := c.b.ola(c.r.WS, c.a.ID, c.b.processo(c.a.ID)); cod != 200 {
+		c.b.t.Fatal(cod, corpo)
+	}
+	c.b.sessao(c.r.WS, c.a.ID, "aj-1", "resume")
+	c.hooks = hooksDe(c.b, filepath.Join(c.b.projeto, ".compasso", "dev", "missoes", "M1", "tasks", c.id, "A1", "settings.json"))
 	return c
 }
 
@@ -69,13 +91,8 @@ func TestParadoAvisa(t *testing.T) {
 		fazer  func(cenaParado)
 	}{
 		"stop":              {"terminou o turno e ficou parado", func(c cenaParado) { c.disparar("Stop", fundo()) }},
-		"limite":            {"limite de uso atingido", func(c cenaParado) { c.disparar("StopFailure", map[string]any{"error": "rate_limit"}) }},
 		"tipo de erro novo": {"erro da API: coisa_nova", func(c cenaParado) { c.disparar("StopFailure", map[string]any{"error": "coisa_nova"}) }},
 		"servidor da api":   {"erro no servidor da API", func(c cenaParado) { c.disparar("StopFailure", map[string]any{"error": "server_error"}) }},
-		"limite com fundo aberto": {"limite de uso atingido", func(c cenaParado) {
-			c.disparar("PostToolUse", map[string]any{"tool_name": "Bash", "tool_response": map[string]any{"backgroundTaskId": "b1"}})
-			c.disparar("StopFailure", map[string]any{"error": "rate_limit"})
-		}},
 		"o fundo acabou": {"terminou o turno e ficou parado", func(c cenaParado) {
 			c.disparar("Stop", fundo("b1"))
 			c.disparar("UserPromptSubmit", map[string]any{"prompt": fimDaTarefa})
@@ -231,17 +248,8 @@ func TestParadoEncerradoEReaberto(t *testing.T) {
 	if _, err := d.b.reg(d.r.WS).avisos(d.r.Agente, "resposta"); err != nil {
 		t.Fatal(err)
 	}
-	evento := d.b.app()
-	if cod, corpo := d.b.post("/api/ajudante/reabrir", map[string]any{"ws": d.r.WS, "agente": d.a.ID}); cod != 200 {
-		t.Fatal(cod, corpo)
-	}
-	evento("abrir")
-	if cod, corpo := d.b.ola(d.r.WS, d.a.ID, d.b.processo(d.a.ID)); cod != 200 {
-		t.Fatal(cod, corpo)
-	}
-	d.b.sessao(d.r.WS, d.a.ID, "aj-1", "resume")
 	velhos := d.hooks
-	d.hooks = hooksDe(d.b, filepath.Join(d.b.projeto, ".compasso", "dev", "missoes", "M1", "tasks", d.id, "A1", "settings.json"))
+	d = d.reabrir()
 	d.disparar("Stop", fundo())
 	disparar(d.b, velhos, "StopFailure", map[string]any{"error": "rate_limit"})
 	if txt := d.avisos(); txt != "" {

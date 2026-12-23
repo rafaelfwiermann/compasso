@@ -28,10 +28,12 @@ type Config struct {
 	FilaMemoriaPct     int  `json:"fila_memoria_pct"`     // do total do computador, o que deve sobrar livre
 	FilaProcessadorPct int  `json:"fila_processador_pct"` // 100: não olhar o processador
 	FilaAvisoS         int  `json:"fila_aviso_s"`         // espera a partir da qual o orquestrador é avisado
+	// quem parou pelo limite de uso continua sozinho quando ele volta (limite.go); vale na próxima abertura de cada agente
+	LimiteContinuar bool `json:"limite_continuar"`
 }
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
-	FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60}
+	FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
@@ -62,6 +64,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return inteiro(&c.FilaProcessadorPct, nome, " de %", filaProcessadorMinPct, filaProcessadorMaxPct, valor)
 	case "fila_aviso_s":
 		return inteiro(&c.FilaAvisoS, nome, " de segundos", filaAvisoMinS, filaAvisoMaxS, valor)
+	case "limite_continuar":
+		return ligaDesliga(&c.LimiteContinuar, nome, valor)
 	case "abrir_missao_em":
 		var v string // null vira "", que também não serve
 		if err := json.Unmarshal(valor, &v); err != nil || !slices.Contains([]string{"terminais", "conversa", "ultima"}, v) {
