@@ -3,19 +3,34 @@
 #   powershell -ExecutionPolicy Bypass -File C:\compasso-dev\atualizar.ps1            baixa, monta, confere, troca e abre
 #   powershell -ExecutionPolicy Bypass -File C:\compasso-dev\atualizar.ps1 -Voltar    repoe a versao de antes da ultima
 #                                                    atualizacao, codigo inclusive; o banco so volta se mudou de formato
-# -Projeto, -Usuario e -Porta servem para rodar de outra pasta ou testar numa copia. -Vigiar e de uso interno.
+# -Projeto, -Usuario e -Porta servem para rodar de outra pasta ou testar numa copia. -Vigiar, -Etapa e -Registro sao de
+# uso interno.
 #
 # A versao nova e montada e conferida em .compasso\atualizando, sem tocar na atual. So no fim entra no lugar, por
 # renomeacao (rapida, e desfazer nao pede espaco em disco): o que sai vai para a copia, de onde o -Voltar traz de volta.
 # .compasso\atualizando.json existe enquanto ha algo a desfazer. Se este processo morrer (janela fechada, Ctrl+C), um
 # vigia escondido desfaz e abre a versao anterior; se o PC desligar, a proxima rodada desfaz antes de comecar.
+#
+# Quem monta e confere e o codigo da versao que chega; quem guarda, troca e desfaz e este, o de antes. O contrato entre os
+# dois nao pode mudar, porque quem chama e sempre uma versao mais velha:
+#   powershell -File .compasso\atualizando\atualizar.ps1 -Etapa <nome> -Registro <log>
+#     dependencias  deixa app\node_modules pronto, com a marca .compasso-dependencias. Pode ja vir o de hoje, copiado; so
+#                   troca o que esta em uso se a marca for outra
+#     montar        deixa nucleo.exe e app\dist prontos
+#     conferir      testa os dois; teste-servidor\projeto e teste-servidor\casa ja trazem uma copia dos bancos
+#     abriu         depois da troca: o app de -Projeto, -Usuario e -Porta (so ela os recebe) abriu de verdade?
+#   Deu certo: sai com 0. Senao, sai com outro codigo e escreve no stderr a frase que o dono vai ler. Passou do prazo, conta
+#   como falha. No fim de cada etapa, tudo o que ela abriu e encerrado.
+# Versao sem -Etapa (mais velha que isto): este script monta e confere do jeito dele.
 # Sem acentos de proposito: o PowerShell 5 le arquivo sem BOM como ANSI.
 param(
     [string]$Projeto = $PSScriptRoot,
     [string]$Usuario = "$env:USERPROFILE\.compasso\dev",
     [int]$Porta = 7778,
     [switch]$Voltar,
-    [int]$Vigiar
+    [int]$Vigiar,
+    [string]$Etapa,
+    [string]$Registro
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -28,10 +43,12 @@ $app = "$Projeto\app"
 $exe = "$Projeto\nucleo\bin\nucleo.exe"
 $electron = "$app\node_modules\electron\dist\electron.exe"
 $dados = "$Projeto\.compasso"
-$obra = "$dados\atualizando"          # a versao nova sendo montada; descartavel
+$obra = if ($Etapa) { $PSScriptRoot } else { "$dados\atualizando" }   # a versao nova sendo montada; descartavel
+$nova = "$obra\app"
+$exeNovo = "$obra\nucleo.exe"
 $marca = "$dados\atualizando.json"
 $instalada = "$dados\versao-instalada.txt"
-$log = "$dados\atualizar.log"
+$log = if ($Registro) { $Registro } else { "$dados\atualizar.log" }
 $banco = "$dados\dev\compasso.db"
 # o que se troca: nome na copia -> lugar no projeto
 $pecas = [ordered]@{ 'nucleo.exe' = $exe; 'dist' = "$app\dist"; 'node_modules' = "$app\node_modules" }
@@ -310,22 +327,25 @@ function Start-Escondido([string]$Arquivo, [string]$Linha, [string]$Pasta, $Ambi
     @{ Processo = $p; Erros = $p.StandardError.ReadToEndAsync() }
 }
 
-# O servidor novo abre uma copia dos bancos, numa porta livre, e mostra as missoes.
-function Test-Servidor([string]$Novo, [string]$Pasta) {
-    $projetoTeste = "$Pasta\projeto"
+# Copia os bancos para o teste do servidor. Fica com o script de antes: o codigo novo nao chega perto dos de verdade.
+function Copy-BancosTeste([string]$Pasta) {
     $casa = "$Pasta\casa"
-    New-Item -ItemType Directory -Force "$projetoTeste\.compasso\dev", "$casa\.compasso\dev" | Out-Null
-    $missoes = 0
-    if (Test-Path -LiteralPath $banco) {
-        Copy-Banco $banco "$projetoTeste\.compasso\dev"
-        $missoes = Invoke-Sql "$projetoTeste\.compasso\dev\compasso.db" 'SELECT count(*) FROM missao'
-    }
+    New-Item -ItemType Directory -Force "$Pasta\projeto\.compasso\dev", "$casa\.compasso\dev" | Out-Null
+    if (Test-Path -LiteralPath $banco) { Copy-Banco $banco "$Pasta\projeto\.compasso\dev" }
     if (Test-Path -LiteralPath "$Usuario\compasso.db") {
         Copy-Banco "$Usuario\compasso.db" "$casa\.compasso\dev"
         # sem isso o servidor de teste abriria, por estes caminhos, os bancos de verdade
         [void](Invoke-Sql "$casa\.compasso\dev\compasso.db" 'DELETE FROM workspace')
         if (Invoke-Sql "$casa\.compasso\dev\compasso.db" 'SELECT count(*) FROM workspace') { throw 'nao consegui isolar o banco de teste' }
     }
+}
+
+# O servidor novo abre a copia dos bancos, numa porta livre, e mostra as missoes.
+function Test-Servidor([string]$Novo, [string]$Pasta) {
+    $projetoTeste = "$Pasta\projeto"
+    $casa = "$Pasta\casa"
+    $bancoTeste = "$projetoTeste\.compasso\dev\compasso.db"
+    $missoes = if (Test-Path -LiteralPath $bancoTeste) { Invoke-Sql $bancoTeste 'SELECT count(*) FROM missao' } else { 0 }
     do {
         $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback, 0)
         $l.Start(); $livre = $l.LocalEndpoint.Port; $l.Stop()
@@ -409,6 +429,82 @@ function Get-MarcaDependencias([string]$Pasta) {
     ($arquivos | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash }) -join '-'
 }
 
+function Install-Dependencias {
+    $dependencias = Get-MarcaDependencias $nova
+    $marcaNova = "$nova\node_modules\.compasso-dependencias"
+    if ((Test-Path -LiteralPath $marcaNova) -and (Get-Content -LiteralPath $marcaNova -TotalCount 1) -eq $dependencias) {
+        Write-Log '  nada mudou nas dependencias: usando as de hoje'
+        return
+    }
+    Invoke-Programa $nova { npm.cmd ci --no-audit --no-fund } | Out-Null
+    Invoke-Programa $nova { npm.cmd run electron:baixar } | Out-Null
+    Set-Content -LiteralPath $marcaNova $dependencias   # so com tudo instalado
+}
+
+# ---------- etapas da versao nova ----------
+
+# O que cada etapa do contrato faz (comentario do alto), nesta versao.
+function Invoke-EtapaDaqui([string]$Nome) {
+    switch ($Nome) {
+        'dependencias' { Install-Dependencias }
+        'montar' {
+            Invoke-Programa "$obra\nucleo" { go build -buildvcs=false -o $exeNovo . } | Out-Null
+            Invoke-Programa $nova { npm.cmd run compilar } | Out-Null
+        }
+        'conferir' {
+            Test-Servidor $exeNovo "$obra\teste-servidor"
+            Test-App $nova "$obra\teste-app"
+        }
+        'abriu' { if (-not (Test-Abriu)) { throw 'a versao nova nao abriu' } }
+        default { throw "o atualizador da versao nova nao conhece a etapa $Nome" }
+    }
+}
+
+# Um job do Windows que encerra tudo o que esta nele quando e fechado, inclusive se este processo morrer.
+function New-Job {
+    if (-not ('Compasso.Job' -as [type])) {
+        Add-Type -Namespace Compasso -Name Job -MemberDefinition @'
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateJobObjectW(IntPtr seguranca, string nome);
+[DllImport("kernel32.dll")] public static extern bool SetInformationJobObject(IntPtr job, int classe, byte[] info, int tamanho);
+[DllImport("kernel32.dll")] public static extern bool AssignProcessToJobObject(IntPtr job, IntPtr processo);
+[DllImport("kernel32.dll")] public static extern bool TerminateJobObject(IntPtr job, uint codigo);
+[DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
+'@
+    }
+    $job = [Compasso.Job]::CreateJobObjectW([IntPtr]::Zero, [NullString]::Value)
+    $info = New-Object byte[] 144   # JOBOBJECT_EXTENDED_LIMIT_INFORMATION em 64 bits
+    $info[17] = 0x20                # LimitFlags (posicao 16) = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE (0x2000)
+    if (-not [Compasso.Job]::SetInformationJobObject($job, 9, $info, $info.Length)) { throw 'o Windows nao criou o grupo de processos da conferencia' }
+    $job
+}
+
+# Folgado para PC lento e internet ruim: serve para nao esperar para sempre.
+$prazos = @{ dependencias = 45; montar = 20; conferir = 5; abriu = 3 }   # minutos
+
+# Roda a etapa com o atualizar.ps1 da versao nova, ou com este se ela for de antes do contrato. Falha com a frase dela.
+function Invoke-Etapa([string]$Nome) {
+    $dela = "$obra\atualizar.ps1"
+    $parametros = if (Test-Path -LiteralPath $dela) { [Management.Automation.Language.Parser]::ParseFile($dela, [ref]$null, [ref]$null).ParamBlock.Parameters }
+    if (@($parametros | ForEach-Object { $_.Name.VariablePath.UserPath }) -notcontains 'Etapa') { Invoke-EtapaDaqui $Nome; return }
+
+    $linha = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$dela`" -Etapa $Nome -Registro `"$log`""
+    if ($Nome -eq 'abriu') { $linha += " -Projeto `"$Projeto`" -Usuario `"$Usuario`" -Porta $Porta" }
+    $job = New-Job
+    try {
+        $e = Start-Escondido "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" $linha $obra @{}
+        if (-not [Compasso.Job]::AssignProcessToJobObject($job, $e.Processo.Handle)) {
+            if (-not $e.Processo.HasExited) { $e.Processo.Kill(); throw 'o Windows nao deixou vigiar a conferencia da versao nova' }
+        }
+        $terminou = $e.Processo.WaitForExit($prazos[$Nome] * 60000)
+        [void][Compasso.Job]::TerminateJobObject($job, 1)   # o que ela deixou aberto tambem sai
+        $e.Processo.WaitForExit()
+        if (-not $terminou) { throw "a versao nova passou de $($prazos[$Nome]) minutos nesta etapa ($Nome) e foi encerrada" }
+        $frase = if ($e.Erros.Wait(5000)) { $e.Erros.Result.Trim() }
+        if ($e.Processo.ExitCode -ne 0) { throw $(if ($frase) { $frase } else { "a versao nova parou nesta etapa ($Nome) com codigo $($e.Processo.ExitCode)" }) }
+    }
+    finally { [void][Compasso.Job]::CloseHandle($job) }
+}
+
 # A atualizacao deu certo: a copia ganha o nome que o -Voltar procura, e nao ha mais o que desfazer.
 function Complete-Atualizacao([string]$Copia) {
     $commit = (Get-Content -LiteralPath "$Copia\versao.json" -Raw -Encoding UTF8 | ConvertFrom-Json).commitNovo
@@ -432,6 +528,13 @@ function Get-Trava {
     }
 }
 
+# ---------- uma etapa, chamada pelo script de antes (processo a parte) ----------
+
+if ($Etapa) {
+    try { Invoke-EtapaDaqui $Etapa; exit 0 }
+    catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }
+}
+
 # ---------- vigia (processo a parte) ----------
 
 if ($Vigiar) {
@@ -443,7 +546,8 @@ if ($Vigiar) {
         $m = Get-Content -LiteralPath $marca -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($m.abrindo) {
             # a janela preta foi fechada com a versao nova ja abrindo: se ela abriu, esta feito
-            if (Test-Abriu) { Complete-Atualizacao $m.copia; Write-Log 'VIGIA: a versao nova abriu; atualizacao concluida.'; exit 0 }
+            $abriu = try { Invoke-Etapa 'abriu'; $true } catch { Write-Log "VIGIA: $($_.Exception.Message)"; $false }
+            if ($abriu) { Complete-Atualizacao $m.copia; Write-Log 'VIGIA: a versao nova abriu; atualizacao concluida.'; exit 0 }
             Close-Compasso
         }
         Undo-Pendente
@@ -535,8 +639,6 @@ if ($Voltar) {
 # ---------- atualizar ----------
 
 $copia = "$dados\parcial-copia-$(Get-Date -Format yyyyMMdd-HHmmss)"   # so vira "copia-" quando a atualizacao da certo
-$nova = "$obra\app"
-$exeNovo = "$obra\nucleo.exe"
 $marcaDados = @{ acao = 'atualizar'; copia = $copia; trocando = $false; abrindo = $false }
 try {
     Save-Marca $marcaDados
@@ -593,31 +695,21 @@ try {
     Invoke-Passo 'Instalando as dependencias' {
         Remove-Pasta $obra
         New-Item -ItemType Directory -Force $obra | Out-Null
-        Invoke-Programa $Projeto { git archive --format=zip -o "$obra\codigo.zip" $depois app nucleo } | Out-Null
+        Invoke-Programa $Projeto { git archive --format=zip -o "$obra\codigo.zip" $depois } | Out-Null
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory("$obra\codigo.zip", $obra)
-        $dependencias = Get-MarcaDependencias $nova
         $marcaAtual = "$app\node_modules\.compasso-dependencias"
-        $script:instalar = -not ((Test-Path -LiteralPath $electron) -and (Test-Path -LiteralPath $marcaAtual) -and (Get-Content -LiteralPath $marcaAtual -TotalCount 1) -eq $dependencias)
-        if ($instalar) {
-            Invoke-Programa $nova { npm.cmd ci --no-audit --no-fund } | Out-Null
-            Invoke-Programa $nova { npm.cmd run electron:baixar } | Out-Null
-            Set-Content -LiteralPath "$nova\node_modules\.compasso-dependencias" $dependencias   # so com tudo instalado
-        }
-        else {
-            Write-Log '  nada mudou nas dependencias: usando as de hoje'
-            Copy-Pasta "$app\node_modules" "$nova\node_modules"
-        }
+        $atual = if ((Test-Path -LiteralPath $electron) -and (Test-Path -LiteralPath $marcaAtual)) { Get-Content -LiteralPath $marcaAtual -TotalCount 1 }
+        if ($atual) { Copy-Pasta "$app\node_modules" "$nova\node_modules" }   # a versao nova diz se ainda servem
+        Invoke-Etapa 'dependencias'
+        $script:instalar = -not $atual -or $atual -ne (Get-Content -LiteralPath "$nova\node_modules\.compasso-dependencias" -TotalCount 1 -ErrorAction SilentlyContinue)
     }
 
-    Invoke-Passo 'Montando a versao nova' {
-        Invoke-Programa "$obra\nucleo" { go build -buildvcs=false -o $exeNovo . } | Out-Null
-        Invoke-Programa $nova { npm.cmd run compilar } | Out-Null
-    }
+    Invoke-Passo 'Montando a versao nova' { Invoke-Etapa 'montar' }
 
     Invoke-Passo 'Testando a versao nova' {
-        Test-Servidor $exeNovo "$obra\teste-servidor"
-        Test-App $nova "$obra\teste-app"
+        Copy-BancosTeste "$obra\teste-servidor"
+        Invoke-Etapa 'conferir'
     }
 
     Invoke-Passo 'Trocando e abrindo' {
@@ -634,7 +726,7 @@ try {
         $marcaDados.abrindo = $true
         Save-Marca $marcaDados
         Open-Compasso
-        if (-not (Test-Abriu)) { throw 'a versao nova nao abriu' }
+        Invoke-Etapa 'abriu'
     }
 
     Complete-Atualizacao $copia
