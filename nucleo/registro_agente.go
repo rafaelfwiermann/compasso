@@ -54,8 +54,12 @@ func regVivo(q regQ, missaoID, taskID int64) (RegAgente, error) {
 func regNovo(tx *sql.Tx, missaoID, paiID, taskID int64, papel string, n RegNovoAgente) (RegAgente, error) {
 	var a RegAgente
 	var missao, num int
-	if err := tx.QueryRow("SELECT num FROM missao WHERE id = ?", missaoID).Scan(&missao); err != nil {
+	var estado string
+	if err := tx.QueryRow("SELECT num, estado FROM missao WHERE id = ?", missaoID).Scan(&missao, &estado); err != nil {
 		return a, fmt.Errorf("missão %d: %w", missaoID, err)
+	}
+	if estado == estadoArquivada {
+		return a, missaoArquivada(missao)
 	}
 	if err := tx.QueryRow("SELECT COALESCE(MAX(num),0)+1 FROM agente WHERE missao_id = ? AND papel = ?", missaoID, papel).Scan(&num); err != nil {
 		return a, err
@@ -130,9 +134,13 @@ func regReabrir(tx *sql.Tx, id int64, terminal string) (RegAgente, error) {
 		return a, regRecusa(a, "abrindo")
 	}
 	var missao, atual int
-	if err := tx.QueryRow("SELECT m.num, (SELECT COALESCE(MAX(num),0) FROM agente WHERE missao_id = m.id AND papel = 'orquestrador') FROM missao m WHERE m.id = ?",
-		a.MissaoID).Scan(&missao, &atual); err != nil {
+	var estado string
+	if err := tx.QueryRow("SELECT m.num, m.estado, (SELECT COALESCE(MAX(num),0) FROM agente WHERE missao_id = m.id AND papel = 'orquestrador') FROM missao m WHERE m.id = ?",
+		a.MissaoID).Scan(&missao, &estado, &atual); err != nil {
 		return a, err
+	}
+	if estado == estadoArquivada {
+		return a, missaoArquivada(missao)
 	}
 	if a.Papel == "orquestrador" && a.Num < atual {
 		return a, fmt.Errorf("%s é um orquestrador anterior da M%d e não reabre; o atual é o O%d: %w", a.Codigo(), missao, atual, ErrRegTransicao)
@@ -320,7 +328,11 @@ func (r *Registro) Ola(id int64, pid int, inicioProc int64) (RegAgente, error) {
 			if err != nil {
 				return err
 			}
-			if superado || a.FecharEm != "" {
+			m, err := regUma(tx, regCamposMissao, regColMissao+"WHERE id = ?", a.MissaoID)
+			if err != nil {
+				return err
+			}
+			if superado || a.FecharEm != "" || m.Estado == estadoArquivada {
 				_, err := tx.Exec("UPDATE agente SET estado = 'encerrado', motivo_fim = 'duplicado', pid = ?, inicio_proc = ?, fim_em = ? WHERE id = ?",
 					pid, inicioProc, agora(), id)
 				return err

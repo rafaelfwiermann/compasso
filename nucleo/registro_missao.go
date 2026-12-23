@@ -10,10 +10,18 @@ import (
 
 // ---------- missão ----------
 
-const regColMissao = "SELECT id, num, nome, objetivo, estado, criada_em FROM missao "
+// Arquivar é o único passo para encerrar uma missão: usa 'arquivada' e arquivada_em; 'concluida' e concluida_em seguem sem uso.
+const estadoArquivada = "arquivada"
+
+// missaoArquivada: a recusa de tudo que abriria alguém numa missão arquivada.
+func missaoArquivada(num int) error {
+	return recusado("a M%d está arquivada: desarquive antes", num)
+}
+
+const regColMissao = "SELECT id, num, nome, objetivo, estado, criada_em, COALESCE(arquivada_em,'') FROM missao "
 
 func regCamposMissao(m *RegMissao) []any {
-	return []any{&m.ID, &m.Num, &m.Nome, &m.Objetivo, &m.Estado, &m.CriadaEm}
+	return []any{&m.ID, &m.Num, &m.Nome, &m.Objetivo, &m.Estado, &m.CriadaEm, &m.ArquivadaEm}
 }
 
 func (r *Registro) CriarMissao(nome, objetivo string) (m RegMissao, err error) {
@@ -38,6 +46,33 @@ func (r *Registro) Missao(id int64) (RegMissao, error) {
 
 func (r *Registro) Missoes() ([]RegMissao, error) {
 	return regLinhas(r.db, regCamposMissao, regColMissao+"ORDER BY num")
+}
+
+// ArquivarMissao confere, na mesma transação, que ninguém da missão está de pé: daí em diante regNovo e regReabrir
+// recusam, e nada abre no meio.
+func (r *Registro) ArquivarMissao(id int64) error {
+	return regTx(r.db, func(tx *sql.Tx) error {
+		m, err := regUma(tx, regCamposMissao, regColMissao+"WHERE id = ?", id)
+		if err != nil {
+			return err
+		}
+		if m.Estado == estadoArquivada {
+			return recusado("a M%d já está arquivada", m.Num)
+		}
+		var dePe int
+		if err := tx.QueryRow("SELECT count(*) FROM agente WHERE missao_id = ? AND estado IN ('abrindo','vivo')", id).Scan(&dePe); err != nil {
+			return err
+		}
+		if dePe > 0 {
+			return recusado("alguém da M%d abriu agora: tente arquivar de novo", m.Num)
+		}
+		return regMudou(tx.Exec("UPDATE missao SET estado = ?, arquivada_em = ? WHERE id = ?", estadoArquivada, agora(), id))
+	})
+}
+
+// DesarquivarMissao devolve a missão como estava: arquivar não mudou mais nada dela. sql.ErrNoRows = não estava arquivada.
+func (r *Registro) DesarquivarMissao(id int64) error {
+	return regMudou(r.db.Exec("UPDATE missao SET estado = 'ativa', arquivada_em = NULL WHERE id = ? AND estado = ?", id, estadoArquivada))
 }
 
 // Renomear* mudam só o nome legível: num, codigo, sessao_nome e pastas não mudam.
