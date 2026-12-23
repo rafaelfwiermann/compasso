@@ -55,7 +55,7 @@ rascunho de Release, com o texto de `docs\versoes\<versão>.md`. Os comandos est
 
 Ainda falta: a assinatura e a atualização.
 
-**Assinatura, nunca chave paga:** agentes, avulsos e leituras de limite abrem sem as chaves, os tokens, os cabeçalhos e os endereços de API do ambiente do Windows (`ANTHROPIC_API_KEY` e afins; a lista está em `nucleo\cobranca.go`). O código do projeto que um agente roda também não as vê; o PowerShell avulso continua com elas. Chave posta no `settings.json` do Claude ou no `~\.codex\.env` ainda vale.
+**Assinatura, nunca chave paga:** agentes, avulsos e leituras de limite abrem sem as chaves, os tokens, os cabeçalhos e os endereços de API do ambiente do Windows (`ANTHROPIC_API_KEY` e afins; a lista está em `nucleo\cobranca.go`). O código do projeto que um agente roda também não as vê; o PowerShell avulso continua com elas. Chave, endereço ou `apiKeyHelper` postos num arquivo de configuração (o `settings.json` do Claude, da pessoa ou do projeto, o perfil em `%APPDATA%\Anthropic`, o `.env` e o `config.toml` do Codex) ainda valem; o servidor já diz quais são (`GET /api/cobranca`, sem nunca mostrar o valor), e a tela ainda não avisa.
 
 ### Primeira abertura
 

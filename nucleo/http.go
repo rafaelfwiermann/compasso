@@ -152,6 +152,7 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		api.HandleFunc("POST /api/memoria/"+rota, n.mudarMemoriaHTTP)
 	}
 	api.HandleFunc("GET /api/uso", n.usoHTTP)
+	api.HandleFunc("GET /api/cobranca", n.cobrancaHTTP)
 	api.HandleFunc("POST /api/uso/ler", n.lerUsoHTTP)
 	if n.Canal != "stable" {
 		api.HandleFunc("POST /interno/recarregar", n.recarregar)
