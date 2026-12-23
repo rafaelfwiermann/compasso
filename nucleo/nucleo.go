@@ -56,7 +56,12 @@ type Nucleo struct {
 	cancelar context.CancelFunc
 	fila     sync.WaitGroup // trabalho de fundo; o Parar espera
 
-	travaConfig sync.Mutex // ler e gravar o config.json: um de cada vez
+	travaConfig   sync.Mutex // ler e gravar o config.json: um de cada vez
+	configAvisado string     // o último problema do config.json que foi para o log
+
+	// Medir: a leitura de memória e processador (o teste troca). O laço guarda as leituras no medidor.
+	Medir   func() (Amostra, error)
+	medidor medidor
 
 	// Depois: o relógio dos prazos do olá e do parado (o teste troca); devolve a função que desarma.
 	Depois func(d time.Duration, f func()) (parar func())
@@ -80,7 +85,7 @@ func NovoNucleo() *Nucleo {
 	ctx, cancelar := context.WithCancel(context.Background())
 	return &Nucleo{Canal: "dev", Casa: casa, Porta: 7778, Exe: exe, Modo: "wt",
 		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute,
-		ctx: ctx, cancelar: cancelar,
+		ctx: ctx, cancelar: cancelar, Medir: lerWindows,
 		Depois: func(d time.Duration, f func()) func() {
 			t := time.AfterFunc(d, f)
 			return func() { t.Stop() }
@@ -170,6 +175,7 @@ func (n *Nucleo) Iniciar(sair func()) error {
 	}
 	n.vida.Sair("") // ninguém readotado: o prazo já conta
 	n.recarregou()
+	n.comecarMedida()
 	return nil
 }
 
