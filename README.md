@@ -19,6 +19,9 @@ npm install; npm run electron:baixar; npm run build
 
 Para atualizar o dev em uso, feche o app e dê dois cliques em `atualizar.cmd` (ou rode `atualizar.ps1`). Ele baixa a `main`,
 monta e testa a versão nova em `.compasso\atualizando`, troca e abre; se algo falhar, a versão anterior volta e abre.
+Quem monta e testa é o `atualizar.ps1` da versão que chega, chamado pelo de hoje, que guarda a cópia, troca e desfaz. Assim, uma
+versão que mude o jeito de montar ou testar passa numa atualização só. O contrato entre os dois está no alto do `atualizar.ps1`:
+os nomes, os parâmetros e as pastas dele não mudam, porque quem chama é sempre uma versão mais velha.
 `atualizar.ps1 -Voltar` repõe a anterior depois, código inclusive. O registro fica em `.compasso\atualizar.log`, e as 3 últimas
 cópias em `.compasso\copia-*` (as feitas pelo script antigo não são apagadas).
 
@@ -55,7 +58,7 @@ rascunho de Release, com o texto de `docs\versoes\<versão>.md`. Os comandos est
 
 Ainda falta: a assinatura e a atualização.
 
-**Assinatura, nunca chave paga:** agentes, avulsos e leituras de limite abrem sem as chaves, os tokens, os cabeçalhos e os endereços de API do ambiente do Windows (`ANTHROPIC_API_KEY` e afins; a lista está em `nucleo\cobranca.go`). O código do projeto que um agente roda também não as vê; o PowerShell avulso continua com elas. Chave posta no `settings.json` do Claude ou no `~\.codex\.env` ainda vale.
+**Assinatura, nunca chave paga:** agentes, avulsos e leituras de limite abrem sem as chaves, os tokens, os cabeçalhos e os endereços de API do ambiente do Windows (`ANTHROPIC_API_KEY` e afins; a lista está em `nucleo\cobranca.go`). O código do projeto que um agente roda também não as vê; o PowerShell avulso continua com elas. Chave, endereço ou `apiKeyHelper` postos num arquivo de configuração (o `settings.json` do Claude, da pessoa ou do projeto, o perfil em `%APPDATA%\Anthropic`, o `.env` e o `config.toml` do Codex) ainda valem; o servidor já diz quais são (`GET /api/cobranca`, sem nunca mostrar o valor), e a tela ainda não avisa.
 
 ### Primeira abertura
 
