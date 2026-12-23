@@ -82,7 +82,7 @@ func TestMemoriaReal(t *testing.T) {
 	// escreverPagina: a primeira coisa que um agente novo faz é consultar; depois escreve
 	escreverPagina := func(s, pagina, corpo string) {
 		t.Helper()
-		p := m.Ponte()
+		p := m.Ponte("orquestrador")
 		c := m.comando(ctx, pastas[s], nil)
 		c.Args, c.Stdout, c.Stderr = p, nil, nil
 		c.Env = append(c.Env, "AI_MEMORY_HOME="+casas[s], "CLAUDE_CODE_SESSION_ID="+uuid.NewString())
@@ -128,10 +128,13 @@ func TestMemoriaReal(t *testing.T) {
 	}
 
 	// senhas nos pedidos do dono
-	segredos := []string{"Pagina5521verde", "Tucano4471azul", "Jabuti9921x", "Abacate77", "Cotia3310"}
+	segredos := []string{"Pagina5521verde", "Tucano4471azul", "Jabuti9921x", "Abacate77", "Cotia3310", "Subagente8812", "Cortado8813", "Colega8814"}
 	inteiras := []string{"trocar a senha do usuário na tela de login", "trocar a senha e o email do cadastro"}
 	sessao := uuid.NewString()
-	for _, p := range append([]string{"a senha do banco é Tucano4471azul", `{"senha": "Jabuti9921x"}`, "senha: Abacate77", "a senha e Cotia3310"}, inteiras...) {
+	for _, p := range append([]string{"a senha do banco é Tucano4471azul", `{"senha": "Jabuti9921x"}`, "senha: Abacate77", "a senha e Cotia3310",
+		// a resposta de um subagente, que o Claude Code entrega como pedido; a segunda, cortada no meio
+		"<task-notification>\n<task-id>a1</task-id>\n<result>Subagente8812\nfim</result>\n</task-notification>",
+		"<task-notification>\n<task-id>a2</task-id>\n<result>Cortado8813", "<agent-message from=\"x\">\nColega8814\n</agent-message>"}, inteiras...) {
 		b, _ := json.Marshal(map[string]string{"session_id": sessao, "cwd": pastas[slugs[0]], "hook_event_name": "UserPromptSubmit", "prompt": p})
 		if s, err := rodarComo(slugs[0], string(b), "hook", "--event", "user-prompt-submit", "--agent", "claude-code"); err != nil {
 			t.Fatal(err, s)

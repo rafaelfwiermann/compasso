@@ -114,7 +114,9 @@ const ConfigMemoria = (() => {
 
     const guardado = linha(
       'O que fica guardado',
-      'Os seus pedidos ao orquestrador e as decisões que os agentes anotam. Fica só neste computador, em texto comum. ' +
+      'Os seus pedidos ao orquestrador, as decisões que os agentes anotam e os recados de uma conversa para a outra. ' +
+        'Preferências suas podem valer em todos os projetos. Arquivos lidos e saídas de comandos não são guardados. ' +
+        'Fica só neste computador, em texto comum. ' +
         'Uma senha digitada numa conversa pode ficar guardada, apesar do filtro. O que um agente consulta entra na ' +
         'conversa dele com o Claude.',
       botao('Abrir a pasta da memória', () => ponte.memoria?.('pasta')),

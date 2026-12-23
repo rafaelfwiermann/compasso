@@ -246,7 +246,7 @@ func (l *LeitorLimites) Ultima(ia string) UsoIA {
 	case e.erro != nil:
 		u.SemLeitura = fraseSemLeitura(programasUso[ia].nome, e.erro)
 	case e.quando.IsZero():
-		u.SemLeitura = "Ainda não li"
+		u.SemLeitura = "Não lida"
 	case len(u.Janelas) == 0:
 		u.SemLeitura = "O limite renovou. Lendo de novo em breve"
 	}
@@ -261,9 +261,9 @@ func fraseSemLeitura(nome string, err error) string {
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, errSemConsulta):
 		return "Sem resposta. Tento de novo sozinho"
 	case errors.Is(err, errSemLogin):
-		return nome + " sem login. Entre na sua conta"
+		return "Sem login. Entre na sua conta"
 	case errors.Is(err, errGastou):
-		return "Parei de ler o " + nome + ": a leitura gastou tokens. Volta ao reabrir o compasso"
+		return "Parei de ler: a leitura gastou tokens. Volta ao reabrir o compasso"
 	}
 	return nome + " " + err.Error()
 }

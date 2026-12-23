@@ -198,9 +198,14 @@ func (m *memoria) Preparar(ctx context.Context, projeto, slug string) (pasta str
 
 // Ponte: o servidor MCP do agente, aberto com AI_MEMORY_HOME na pasta que o Preparar devolveu. O --no-session-id é o que
 // impede a mistura de projetos: com ele vale a pasta de onde a ponte abriu. Sem ele, a sessão que não teve o início
-// capturado lê e escreve no último projeto usado por qualquer agente, mesmo com o projeto dela já criado.
-func (m *memoria) Ponte() []string {
-	return []string{m.exe, "--data-dir", m.dados, "mcp-bridge", "--no-session-id", "--profile", "core", "--server-url", m.url()}
+// capturado lê e escreve no último projeto usado por qualquer agente, mesmo com o projeto dela já criado. O orquestrador
+// tem todas as ferramentas; os outros, as 12 do dia a dia.
+func (m *memoria) Ponte(papel string) []string {
+	p := []string{m.exe, "--data-dir", m.dados, "mcp-bridge", "--no-session-id", "--server-url", m.url()}
+	if papel != "orquestrador" {
+		p = append(p, "--profile", "core")
+	}
+	return p
 }
 
 // url vai em tudo o que o agente roda do programa: sem ela, uma AI_MEMORY_SERVER_URL herdada do computador levaria os
@@ -473,26 +478,25 @@ func memoriaResponde(porta int) bool {
 	return r.StatusCode == http.StatusOK
 }
 
-// memoriaConfig: %d é a porta; o hook e a ponte dos agentes a leem daqui. Nada de modelo baixado, conversa antiga
-// importada nem texto de uma sessão entregue a outra. O extra_patterns tira senha escrita em português, que o filtro do
-// programa não conhece; o "e" sem acento só vale antes de algo com número, senão "trocar a senha e o email" sumiria.
+// memoriaConfig: %d é a porta; o hook e a ponte dos agentes a leem daqui. O que não está aqui fica no padrão do programa. As
+// diferenças: nada de modelo baixado sem avisar; nem de conversa antiga importada, que traria o que as ferramentas mostraram;
+// e o recado entre conversas é só anunciado, porque quem o recebe o gasta, e o escrito à mão vale para o projeto inteiro: iria
+// para a primeira missão que abrisse. No extra_patterns, o que o filtro do programa não conhece: senha escrita em português (o
+// "e" sem acento só vale antes de algo com número, senão "trocar a senha e o email" sumiria) e o que chega como se fosse um pedido
+// do dono, mas traz a resposta de um subagente: o aviso de tarefa em segundo plano (a etiqueta fica, que é por ela que o
+// programa sabe que não é um pedido) e a mensagem de outro agente.
 const memoriaConfig = `# Gravado pelo compasso a cada abertura: mudanças feitas aqui se perdem.
 bind = "127.0.0.1:%d"
 embedding_provider = "none"
 backfill_on_start = false
 
 [handoff]
-deliver_on_session_start = false
-create_on_session_end = false
-
-[recovery]
-deliver_on_session_start = false
-
-[profile]
-enabled = false
+claim_on_session_start = false
 
 [sanitize]
 extra_patterns = [
+  '(?s)<task-id>.*?(?:</task-notification>|\z)',
+  '(?s)<(?:agent|teammate|cross-session)-message\b.*?(?:</(?:agent|teammate|cross-session)-message>|\z)',
   '(?i)senha\w*[^\n]{0,40}?(?:\bé\b|=|:)[\s:="]*[^\s"]+',
   '(?i)senha\w*[^\n]{0,40}?\be\s+"?[^\s"]*\d[^\s"]*',
 ]
