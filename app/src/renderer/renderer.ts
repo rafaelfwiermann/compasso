@@ -7,6 +7,7 @@ declare const ponte: import('../comum/ipc').Ponte;
 
 interface Aba {
   term: import('@xterm/xterm').Terminal;
+  emenda: ReturnType<typeof criarEmenda>;
   saiu: number | null;
   tamanho: ResizeObserver;
   ajustar: () => void;
@@ -394,8 +395,9 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   term.unicode.activeVersion = '11';
   term.open(el);
   ligarCopia(term, el, () => avisar('copiado', 1500));
+  const emenda = criarEmenda(term);
   const tamanho = new ResizeObserver(() => ajustar());
-  const aba: Aba = { term, saiu: null, tamanho, ajustar: () => ajustar() };
+  const aba: Aba = { term, emenda, saiu: null, tamanho, ajustar: () => responder() };
   abas.set(ID, aba);
 
   // Ctrl+V: o xterm.js mandaria ^V cru ao PTY; devolvendo false o navegador faz o colar nativo (evento paste, com
@@ -423,22 +425,35 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   );
   term.onData(d => ponte.escrever(ID, d));
   term.onBinary(d => ponte.escrever(ID, d));
-  ponte.aoDados(ID, d => term.write(d));
+  ponte.aoDados(ID, d => {
+    if (!respondeu) responder();
+    void emenda.escrever(d);
+  });
   ponte.aoSair(ID, c => {
     aba.saiu = c;
-    term.write(`\r\n[processo saiu: ${c}]\r\n`);
+    void emenda.escrever(`\r\n[processo saiu: ${c}]\r\n`);
     paineis.saiu(ID);
     sincronizar(); // na lateral, quem já entregou passa para os encerrados
   });
 
   // Painel sem layout mede 0x0: so ajusta quando visivel, senao o PTY encolheria para 1 coluna.
-  let aberto = false;
+  let respondeu = false; // antes disso, na recarga, os painéis ainda estão chegando e a largura é outra a cada um
+  let mandado = ''; // o último tamanho pedido ao processo: a reposição muda o terminal sem passar por aqui
   const ajustar = () => {
-    if (!el.offsetParent) return;
-    const c = term.cols,
-      r = term.rows;
-    fit.fit();
-    if (aberto && (c !== term.cols || r !== term.rows)) ponte.redimensionar(ID, term.cols, term.rows);
+    if (!el.offsetParent || emenda.repondo()) return; // a reposição ajusta no fim
+    const cabe = fit.proposeDimensions();
+    if (!cabe || isNaN(cabe.cols) || isNaN(cabe.rows)) return;
+    const { cols, rows } = emenda.tamanho();
+    const mudou = cabe.cols !== cols || cabe.rows !== rows;
+    if (mudou) emenda.redimensionar(cabe.cols, cabe.rows);
+    const quer = `${cabe.cols}x${cabe.rows}`;
+    if (!respondeu || (!mudou && quer === mandado)) return;
+    mandado = quer;
+    ponte.redimensionar(ID, cabe.cols, cabe.rows);
+  };
+  const responder = () => {
+    respondeu = true;
+    ajustar();
   };
   tamanho.observe(el);
   aplicarEstado();
@@ -459,7 +474,7 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   requestAnimationFrame(() => {
     if (abas.get(ID) !== aba) return; // removido ou trocado antes do primeiro quadro
     ajustar();
-    aberto = true;
+    mandado = `${term.cols}x${term.rows}`;
     ponte.abrir(ID, term.cols, term.rows);
   });
 });
