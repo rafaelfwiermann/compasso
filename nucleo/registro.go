@@ -134,6 +134,30 @@ func regAbrir(caminho string, migracoes []string) (*sql.DB, error) {
 	return db, nil
 }
 
+// regCompactar regrava um banco fechado, de qualquer programa: o SQLite deixa no arquivo o texto das linhas apagadas.
+func regCompactar(caminho string) error {
+	return regEmOutro(caminho, "PRAGMA journal_mode=DELETE", "VACUUM") // sem o -wal, que também guardaria sobra
+}
+
+// regFoto grava em para uma cópia inteira de um banco, que pode estar aberto em outro programa.
+func regFoto(caminho, para string) error {
+	return regEmOutro(caminho, "VACUUM INTO '"+strings.ReplaceAll(para, "'", "''")+"'")
+}
+
+func regEmOutro(caminho string, comandos ...string) error {
+	db, err := sql.Open("sqlite", caminho+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	db.SetMaxOpenConns(1)
+	for _, c := range comandos {
+		if err == nil {
+			_, err = db.Exec(c)
+		}
+	}
+	return errors.Join(err, db.Close())
+}
+
 // regMigrar leva o banco até a versão len(migracoes); migracoes[i] sobe de i para i+1.
 func regMigrar(db *sql.DB, migracoes []string) error {
 	return regTx(db, func(tx *sql.Tx) error {

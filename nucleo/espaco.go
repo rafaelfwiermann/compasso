@@ -112,9 +112,7 @@ func (n *Nucleo) carregar(pasta string, registrar func(*Registro) (RegWorkspace,
 		reg.Fechar()
 		return nil, err
 	}
-	if n.Canal != "stable" { // os dois canais numeram desde M1-O1: sem isso o nome de sessão se repetiria
-		w.Slug += "-" + n.Canal
-	}
+	w.Slug = n.slugNoCanal(w)
 	e := &espaco{RegWorkspace: w, reg: reg, dir: n.dados(pasta)}
 	if err := n.reconciliar(e); err != nil {
 		reg.Fechar()
@@ -146,4 +144,12 @@ func (n *Nucleo) espacoID(id string) (*espaco, error) {
 		}
 	}
 	return nil, fmt.Errorf("workspace %q: %w", id, sql.ErrNoRows)
+}
+
+// slugNoCanal: os dois canais numeram desde M1-O1; sem o do dev marcado, o nome de sessão se repetiria.
+func (n *Nucleo) slugNoCanal(w RegWorkspace) string {
+	if n.Canal != "stable" {
+		return w.Slug + "-" + n.Canal
+	}
+	return w.Slug
 }
