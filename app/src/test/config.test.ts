@@ -88,7 +88,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
 });
 
 const [c, p, limite, ajudantes] = runInThisContext(
-  `(function (window) {${['config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config.js'].map(ler).join('\n')}
+  `(function (window) {${['config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'config.js'].map(ler).join('\n')}
 return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes]; })`,
 )({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite, typeof ConfigAjudantes];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
@@ -108,6 +108,9 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   ]);
   assert.deepEqual(achados('codex'), [['ias', 'Codex']]);
   assert.deepEqual(achados('fonte'), [['terminal', 'Tamanho da letra']]);
+  for (const palavra of ['print', 'imagem', 'arrastar', 'alt+v'])
+    assert.equal(achados(palavra)[0][0], 'terminal', palavra);
+  assert.deepEqual(achados('print'), [['terminal', 'Ao colar imagem']]);
   assert.deepEqual(achados('limite'), [['limite', '']]);
   assert.deepEqual(achados('semana'), [['limite', 'Continuar quando o limite voltar']]);
   assert.deepEqual(achados('fila'), [['ajudantes', '']]);
