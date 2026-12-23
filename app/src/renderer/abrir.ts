@@ -1,5 +1,5 @@
-// Botão "Nova missão" com o menu que abre um painel avulso, e a janela "Abrir um terminal". Script comum (sem import),
-// depois de agentes.js e pecas.js, antes de renderer.js.
+// Botão "Nova missão" e o + da barra, com o menu que abre um painel avulso, e a janela "Abrir um terminal". Script
+// comum (sem import), depois de agentes.js e pecas.js, antes de renderer.js.
 const Abrir = (() => {
   type Tipo = import('../comum/ipc').TipoAvulso;
   type Pedido = import('../comum/ipc').PedidoAvulso;
@@ -75,7 +75,7 @@ const Abrir = (() => {
     pedir({ tipo, modelo, effort, missao });
   }
 
-  /** Os itens do menu da seta. Pura: só chama o que recebeu quando um item é escolhido. */
+  /** Os itens do menu da seta e do +. Pura: só chama o que recebeu quando um item é escolhido. */
   function itens(
     lista: Ia[],
     novaMissao: () => void,
@@ -108,7 +108,8 @@ const Abrir = (() => {
       { texto: 'Nova missão', icone: 'mais', fazer: novaMissao },
       'divisa',
       { titulo: 'Abrir um terminal' },
-      ...instaladas(lista).map(ia),
+      // o uso da conta só aqui, no nível de cima
+      ...instaladas(lista).map(t => ({ ...ia(t), nota: () => usoNoMenu(t) })),
       { ...item('terminal', CATALOGO.terminal.nome), icone: 'terminal', nota: 'PowerShell' },
       { texto: 'Mais opções…', icone: 'ajustes', dica: 'IA, modelo, esforço e onde abrir', fazer: maisOpcoes },
     ];
@@ -201,9 +202,24 @@ const Abrir = (() => {
 
   /**
    * O botão do alto da lateral. O corpo leva ao Início (aoNovaMissao); a seta abre o menu. missao: a que está à vista
-   * no momento do clique ('' se nenhuma). Também liga o Ctrl+Shift+N, que repete a última escolha.
+   * no momento do clique ('' se nenhuma). mais: o + da barra, que abre o mesmo menu. Também liga o Ctrl+Shift+N, que
+   * repete a última escolha.
    */
-  function botaoNova(aoNovaMissao: () => void, pedir: Pedir, missao: () => string): HTMLElement {
+  function botaoNova(aoNovaMissao: () => void, pedir: Pedir, missao: () => string, mais: HTMLElement): HTMLElement {
+    const menu = (ancora: HTMLElement) => {
+      ponte.lerIas?.();
+      Pecas.menu(
+        ancora,
+        itens(
+          ias ?? [],
+          aoNovaMissao,
+          e => abrir(pedir, e, missao()),
+          () => janela(pedir, missao()),
+        ),
+      );
+    };
+    mais.append(Pecas.icone('mais', 16));
+    mais.onclick = () => menu(mais);
     const principal = Pecas.botao(
       Pecas.h('span', { class: 'abrir-texto' }, 'Nova missão'),
       aoNovaMissao,
@@ -211,23 +227,12 @@ const Abrir = (() => {
       { title: 'Nova missão', 'aria-label': 'Nova missão' },
       'mais',
     );
-    const seta: HTMLButtonElement = Pecas.botao(
-      Pecas.icone('abaixo'),
-      () => {
-        ponte.lerIas?.();
-        Pecas.menu(
-          seta,
-          itens(
-            ias ?? [],
-            aoNovaMissao,
-            e => abrir(pedir, e, missao()),
-            () => janela(pedir, missao()),
-          ),
-        );
-      },
-      'forte',
-      { class: 'abrir-seta', title: 'Abrir um terminal', 'aria-label': 'Abrir um terminal', 'aria-haspopup': 'menu' },
-    );
+    const seta: HTMLButtonElement = Pecas.botao(Pecas.icone('abaixo'), () => menu(seta), 'forte', {
+      class: 'abrir-seta',
+      title: 'Abrir um terminal',
+      'aria-label': 'Abrir um terminal',
+      'aria-haspopup': 'menu',
+    });
 
     // na captura e parando ali, para o xterm não mandar a tecla ao processo
     const tecla = (e: KeyboardEvent) => {

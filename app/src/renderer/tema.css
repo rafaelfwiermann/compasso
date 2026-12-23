@@ -426,8 +426,8 @@ button:disabled {
   box-shadow: var(--tecla-funda);
 }
 
-/* A barra: marca e abas à esquerda; mapa, atenção, versão, avisos e Configurações à direita. Onde não há botão, arrasta
-   a janela. O lado direito fica para os botões da janela; o lado principal antigo os faz com 28 px, e cabem também. */
+/* A barra: marca e abas à esquerda; o +, mapa, atenção, versão, avisos e Configurações à direita. Onde não há botão,
+   arrasta a janela. O lado direito fica para os botões da janela; o lado principal antigo os faz com 28 px, e cabem também. */
 #barra {
   flex: none;
   display: flex;
@@ -570,8 +570,26 @@ button:disabled {
   box-shadow: var(--tecla-funda);
 }
 
-#ver-mapa {
+/* a divisa e o +: daqui para a direita é o lado direito da barra */
+#novo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
   margin-left: auto;
+  padding-left: var(--esp-4);
+  border-left: 1px solid;
+  border-image: var(--fio-em-pe) 1;
+}
+
+/* com o menu aberto */
+#mais[aria-expanded='true'] {
+  background: var(--relevo) var(--superficie-alta);
+  box-shadow: var(--tecla-alta);
+  color: var(--texto);
+}
+
+#ver-mapa {
   padding: 0 10px 0 8px;
 }
 

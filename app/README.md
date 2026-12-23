@@ -56,14 +56,16 @@ desse terminal fica todo amarelo. Se ele não está à vista (outra missão, out
 Configurações na frente), a agulha aponta para o "N precisam de você" da barra, que acende e leva até ele. O orquestrador
 tem uma agulha pequena ao lado do código. Com "reduzir movimento" no Windows, a agulha muda sem girar.
 
-A barra de cima é uma só: a marca, o botão que recolhe a lateral, a aba do projeto, os limites das contas, "Conversa |
+A barra de cima é uma só: a marca, o botão que recolhe a lateral, a aba do projeto, uma divisa, o **+** ("Nova missão ou
+terminal": o mesmo menu da seta de "Nova missão", aberto logo abaixo dele), os limites das contas, "Conversa |
 Terminais" e o menu "⋯" da missão à vista, "Mapa", o "N precisam de você", a versão, os avisos e, por último,
 Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px de largura somem o nome da marca, a palavra
 "Mapa" e a versão; os limites encolhem antes (some o tempo, depois ficam só os ícones).
 
 **Limites das contas:** um botão com o ícone de cada IA instalada, duas barrinhas (5 horas em cima, semana embaixo) e quanto
 falta para renovar a janela mais perto do teto. A 10 pontos do teto a IA fica em amarelo; no teto, em vermelho. Número velho
-ou sem leitura fica apagado, com o motivo ao passar o mouse. O clique abre o quadro: cada janela com o % usado e a marca do
+ou sem leitura fica apagado, com o motivo ao passar o mouse. O menu do **+** e da seta mostra, ao lado de cada IA, a %
+e o tempo da janela mais perto do teto; sem leitura, nada. O teto não impede abrir. O clique abre o quadro: cada janela com o % usado e a marca do
 teto, o botão de atualizar e "Ajustar tetos". Limite de um modelo só aparece no quadro e não conta na barra nem no aviso, a não
 ser na IA que não tem outro (o Antigravity). Sem IA instalada, com a opção desligada ou com servidor antigo, o botão não existe.
 
@@ -121,7 +123,7 @@ Com o servidor ou o lado principal antigos, a missão abre em terminais, e a con
 
 - **Início** ("Nova missão" ou a aba do projeto): a caixa do pedido cria a missão, e o orquestrador começa por ele. Abaixo,
   as missões do projeto. Abre sozinho quando não há missão nem terminal.
-- **Terminais avulsos** (a seta ao lado de "Nova missão", ou "Eu abro os terminais" no Início): Claude, Codex, Antigravity
+- **Terminais avulsos** (o **+** da barra, a seta ao lado de "Nova missão", ou "Eu abro os terminais" no Início): Claude, Codex, Antigravity
   (só as instaladas) ou PowerShell, sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
   estiver vivo. Sobrevivem à recarga da tela, não a fechar o app.
 - **Mapa**: missões, orquestradores, ajudantes e avulsos em árvore, com o detalhe ao lado.
@@ -250,7 +252,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                   |
 | `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                 |
 | `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                               |
-| `src/renderer/abrir.*`     | botão "Nova missão", menu e janela "Abrir um terminal"                                       |
+| `src/renderer/abrir.*`     | botão "Nova missão", o + da barra, o menu dos dois e a janela "Abrir um terminal"            |
 | `src/renderer/inicio.*`    | o Início do projeto                                                                          |
 | `src/renderer/mapa.*`      | o Mapa                                                                                       |
 | `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega, a lista e a rolagem; estilos em `conversa.css`   |
