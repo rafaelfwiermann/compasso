@@ -32,6 +32,22 @@ func TestAncoraHelper(t *testing.T) {
 			}
 		}
 		os.Exit(0)
+	case "casca": // roda um comando como a CLI: por um shell
+		for fim := time.Now().Add(time.Minute); time.Now().Before(fim); time.Sleep(20 * time.Millisecond) {
+			if _, err := os.Stat(arq + ".ja"); err == nil {
+				linha := strings.Split(os.Getenv("ANCORA_CASCA"), "\n")
+				c := exec.Command(linha[0], linha[1:]...)
+				c.Env = append(os.Environ(), "ANCORA_HELPER=folha")
+				_ = c.Run()
+				time.Sleep(time.Until(fim))
+			}
+		}
+		os.Exit(0)
+	case "folha":
+		_ = os.WriteFile(arq+".tmp", []byte(strconv.Itoa(os.Getpid())), 0o600)
+		_ = os.Rename(arq+".tmp", arq)
+		time.Sleep(time.Minute)
+		os.Exit(0)
 	case "meio":
 		c := abrir("neto")
 		if c.Start() == nil {
