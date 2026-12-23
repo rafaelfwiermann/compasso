@@ -591,6 +591,12 @@ Só a F1 mexe em `go.mod`/`go.sum`. As chamadas Win32 (job, handle) usam `syscal
 - o abridor: `interface { Abrir(Comando, agente) }`;
 - o canal de eventos `Evento{Tipo, WS, Agente}`.
 
+A tabela guarda o plano original. Depois dele (issue #7), os arquivos grandes foram divididos por assunto em `nucleo\`:
+- `interno.go` saiu: `agente.go`, `sessao.go`, `espera.go`, `parado.go`, `avisos.go`, `eventos.go`, `orquestrador.go`, `arvore.go`, `http.go` e `cliente.go`;
+- `nucleo.go` ficou com o `Nucleo`, subir e parar: `espaco.go`, `ferramentas.go` (servidor MCP e quem chama), `delegar.go`, `comando.go`, `entrega.go`, `fechar.go`, `status.go`, `renomear.go` e `arquivos.go`;
+- `registro.go` ficou com os tipos e a base: `registro_global.go`, `registro_missao.go`, `registro_agente.go` e `registro_entrega.go`;
+- `painel.go` ficou com o abridor e o arrumador: `painel_layout.go` e `painel_janela.go`.
+
 | fatia | objetivo | arquivos (dono único) | depende de | pronto quando | modelo/effort |
 |---|---|---|---|---|---|
 | **F0** onda 1 | Testes reais S1–S9 em projeto temporário no scratchpad, sem tocar no stable | `C:\compasso-dev\docs\spikes-v2.md` (novo) | — | Cada S1–S9 com sim/não, a versão do Claude Code e a evidência (comando + saída) | sonnet / high |

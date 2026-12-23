@@ -24,7 +24,7 @@ Antes de mexer: `README.md` (comandos e pastas), `app\README.md` (o papel de cad
 | Regra do design (cor, letra, espaço, peças, textos da tela) | `app\DESIGN.md`; leia antes de mexer em `app\src\renderer` |
 
 - Um arquivo, um assunto. Assunto novo é arquivo novo, com um comentário no alto dizendo o que ele faz.
-- Arquivo com até 600 linhas no app e 800 no servidor; os testes automáticos cobram. Os que já passavam têm um teto próprio, que só pode **baixar**.
+- Arquivo com até 600 linhas no app e 800 no servidor; os testes automáticos cobram. No app, os que já passavam têm um teto próprio, que só pode **baixar**.
 - Função que não cabe na tela (cerca de 60 linhas) costuma ser duas.
 - Nomes em português, no vocabulário do projeto: missão, frente, etapa, task, orquestrador, ajudante, avulso, entrega. Não invente sinônimo.
 - Comentário diz o porquê, não o que a linha já mostra.

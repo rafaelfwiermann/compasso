@@ -1,0 +1,183 @@
+package main
+
+// c-status: a missão agora, em texto, com as tasks, o ajudante de cada uma e quem está esperando ou parado.
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+type argsStatus struct {
+	Todas      bool   `json:"todas,omitempty" jsonschema:"true: as tasks de todas as missões do projeto"`
+	Concluidas bool   `json:"concluidas,omitempty" jsonschema:"true: lista também as tasks concluídas (done)"`
+	Frente     string `json:"frente,omitempty" jsonschema:"F3: só essa frente, inteira"`
+}
+
+func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
+	if a.Frente != "" && c.m.ID != 0 {
+		txt, err := c.e.frenteInteira(c.m, a.Frente)
+		return c.cabecalho() + "\n\n" + txt, err
+	}
+	missoes := []RegMissao{c.m}
+	if a.Todas || c.a.ID == 0 {
+		var err error
+		if missoes, err = c.e.reg.Missoes(); err != nil {
+			return "", err
+		}
+	}
+	var b strings.Builder
+	b.WriteString(c.cabecalho() + "\n")
+	for _, m := range missoes {
+		ts, err := c.e.reg.Tasks(m.ID)
+		if err != nil {
+			return "", err
+		}
+		linhas, feitas, abertos := c.e.tarefas(ts, a.Concluidas)
+		tasks, porID := map[int64]string{}, map[int64]RegTask{}
+		for _, t := range ts {
+			tasks[t.ID], porID[t.ID] = " (task "+t.Codigo+")", t
+		}
+		as, err := c.e.reg.Agentes(m.ID)
+		if err != nil {
+			return "", err
+		}
+		var det strings.Builder
+		esperando, parados := 0, 0
+		for _, x := range as {
+			if p := n.pendente(c.e, x); p.desde != "" {
+				esperando++
+				fmt.Fprintf(&det, "esperando o dono: %s%s há %s, na tela dele: %s\n", x.Codigo(), tasks[x.TaskID], idade(p.desde), umaLinha(p.pergunta, 200))
+			}
+			if motivo, desde := n.paradoAgora(c.e, x); motivo != "" && porID[x.TaskID].Estado == "delegada" {
+				parados++
+				fmt.Fprintf(&det, "parado sem entregar: %s%s há %s (%s)\n", x.Codigo(), tasks[x.TaskID], idade(desde), motivo)
+			}
+		}
+		nao, err := c.e.reg.EntregasNaoLidas(m.ID)
+		if err != nil {
+			return "", err
+		}
+		for _, ent := range nao {
+			if t, ok := porID[ent.TaskID]; ok {
+				fmt.Fprintf(&det, "entrega não lida: %s nº %d (%s)\n", t.Codigo, ent.N, ent.Estado)
+			}
+		}
+		abertas := len(ts) - feitas
+		fmt.Fprintf(&b, "\nM%d %s — %d task(s): %d não concluída(s) · %d entrega(s) não lida(s) · %d esperando o dono · %d parado(s) · %d concluída(s)",
+			m.Num, m.Nome, len(ts), abertas, len(nao), esperando, parados, feitas)
+		if feitas > 0 && !a.Concluidas {
+			b.WriteString(" (c-status com concluidas: true lista)")
+		}
+		frentes, err := c.e.resumoFrentes(m)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString("\n" + frentes)
+		for _, l := range linhas {
+			b.WriteString(l + "\n")
+		}
+		if len(abertos) > 0 {
+			b.WriteString("concluídas com ajudante aberto: " + strings.Join(abertos, ", ") + "\n")
+		}
+		b.WriteString(det.String())
+	}
+	return b.String(), nil
+}
+
+// tarefas: as linhas das tasks, sem as concluídas (done) a não ser que peçam; quantas são e, das que ficaram de fora,
+// quais ainda têm o ajudante aberto (falta o c-close).
+func (e *espaco) tarefas(ts []RegTask, concluidas bool) (linhas []string, feitas int, abertos []string) {
+	for _, t := range ts {
+		if t.Estado == "done" {
+			feitas++
+			if !concluidas {
+				if a, err := e.ajudante(t); err == nil && (a.Estado == "vivo" || a.Estado == "abrindo") {
+					x := a.Codigo() + " (task " + t.Codigo
+					if e.reaberto(a) {
+						x += ", reaberto"
+					}
+					abertos = append(abertos, x+")")
+				}
+				continue
+			}
+		}
+		linhas = append(linhas, e.linhaTask(t))
+	}
+	return linhas, feitas, abertos
+}
+
+// ajudante da task: o que está de pé (pode ser um antigo, reaberto) ou o último. sql.ErrNoRows = nunca foi delegada.
+func (e *espaco) ajudante(t RegTask) (RegAgente, error) {
+	as, err := e.reg.Agentes(t.MissaoID)
+	if err != nil {
+		return RegAgente{}, err
+	}
+	for _, a := range as {
+		if a.TaskID == t.ID && (a.Estado == "vivo" || a.Estado == "abrindo") {
+			return a, nil
+		}
+	}
+	return e.reg.AjudanteDaTask(t.ID)
+}
+
+func (e *espaco) linhaTask(t RegTask) string {
+	s := t.Codigo + " | " + t.Estado
+	if t.Motivo != "" {
+		s += " (" + t.Motivo + ")"
+	}
+	if a, err := e.ajudante(t); err == nil {
+		s += fmt.Sprintf(" | %s %s/%s/%s %s", a.Codigo(), a.CLI, a.Modelo, a.Effort, a.Estado)
+		if e.reaberto(a) {
+			s += " (reaberto)"
+		}
+		switch a.Estado {
+		case "vivo":
+			s += " há " + idade(a.VivoEm) + e.semSessao(a)
+		case "abrindo":
+			s += " há " + idade(a.CriadoEm)
+		}
+	}
+	nome := t.Nome
+	if nome == "" {
+		nome = strings.Join(strings.Fields(t.Pedido), " ")
+	}
+	return s + " | " + nome
+}
+
+// semSessao avisa do terminal aberto em que nenhuma sessão do Claude Code está de pé.
+func (e *espaco) semSessao(a RegAgente) string {
+	ss, err := e.reg.Sessoes(a.ID)
+	if vivo, _ := time.Parse(time.RFC3339, a.VivoEm); err != nil || len(ss) == 0 || time.Since(vivo) < time.Minute {
+		return ""
+	}
+	if slices.ContainsFunc(ss, func(s RegSessao) bool { return s.Transcricao != "" && s.FechadaEm == "" }) {
+		return ""
+	}
+	return ", sem sessão do Claude"
+}
+
+func idade(ts string) string {
+	t, err := time.Parse(time.RFC3339, ts)
+	if err != nil {
+		return "?"
+	}
+	switch d := time.Since(t); {
+	case d < time.Minute:
+		return fmt.Sprintf("%d s", int(d.Seconds()))
+	case d < 2*time.Hour:
+		return fmt.Sprintf("%d min", int(d.Minutes()))
+	default:
+		return fmt.Sprintf("%d h", int(d.Hours()))
+	}
+}
+
+// reaberto: o agente está de pé e continua uma conversa que já tinha acabado.
+func (e *espaco) reaberto(a RegAgente) bool {
+	if a.Estado != "vivo" && a.Estado != "abrindo" {
+		return false
+	}
+	ss, err := e.reg.Sessoes(a.ID)
+	return err == nil && slices.ContainsFunc(ss, func(s RegSessao) bool { return s.Origem == "resume" })
+}

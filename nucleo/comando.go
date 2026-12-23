@@ -1,0 +1,208 @@
+package main
+
+// O comando que abre a sessão de um agente: o molde do clis.json, as opções do claude e o settings.json com os hooks.
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+)
+
+// cliPadrao: molde do claude, partido em argumentos por partir(). "worker-{id}" vira o nome da sessão (o texto é o mesmo
+// do núcleo antigo, para o clis.json migrado valer).
+var cliPadrao = map[string]string{
+	"claude": "claude --model {modelo} --effort {effort} --dangerously-skip-permissions -n worker-{id} {prompt}",
+}
+
+var (
+	reID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	reToken = regexp.MustCompile(`^[A-Za-z0-9._\[\]-]{1,40}$`)
+	// o que o --model do claude aceita (code.claude.com/docs/en/model-config): apelidos e ids completos, com [1m] opcional
+	reModelo = regexp.MustCompile(`^(haiku|sonnet|opus|fable|best|opusplan|default|claude-[a-z0-9.-]{1,60})(\[1m\])?$`)
+	esforcos = []string{"low", "medium", "high", "xhigh", "max"} // o --effort do claude só avisa e ignora os outros
+)
+
+// chamadaInicial vai na pergunta inicial do ajudante: é como o UserPromptSubmit dela se distingue de uma mensagem do dono.
+const chamadaInicial = "Chame a ferramenta c-my-task"
+
+// lerCLIs lê o clis.json da pasta; sem o arquivo, grava o padrão (o dono edita para trocar o molde).
+func lerCLIs(dir string) (map[string]string, error) {
+	c := map[string]string{}
+	caminho := filepath.Join(dir, "clis.json")
+	err := lerJSON(caminho, &c)
+	if errors.Is(err, os.ErrNotExist) {
+		return cliPadrao, gravarJSON(caminho, cliPadrao)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("clis.json ilegível: %w", err)
+	}
+	return c, nil
+}
+
+// partir separa o molde em argumentos: espaço divide, aspas simples ou duplas juntam, barra invertida é literal.
+// Um "&" na frente (a linha já foi PowerShell) sai.
+func partir(linha string) ([]string, error) {
+	var out []string
+	var b strings.Builder
+	var aspas rune
+	tem := false
+	for _, r := range linha + " " {
+		switch {
+		case aspas != 0 && r == aspas:
+			aspas = 0
+		case aspas != 0:
+			b.WriteRune(r)
+		case r == '\'' || r == '"':
+			aspas, tem = r, true
+		case r == ' ' || r == '\t':
+			if tem {
+				out = append(out, b.String())
+			}
+			b.Reset()
+			tem = false
+		default:
+			b.WriteRune(r)
+			tem = true
+		}
+	}
+	if aspas != 0 {
+		return nil, errors.New("aspas sem par no molde")
+	}
+	if len(out) > 0 && out[0] == "&" {
+		out = out[1:]
+	}
+	if len(out) == 0 {
+		return nil, errors.New("molde vazio")
+	}
+	return out, nil
+}
+
+func ehClaude(exe string) bool {
+	nome := strings.ToLower(filepath.Base(exe))
+	return strings.TrimSuffix(nome, filepath.Ext(nome)) == "claude"
+}
+
+// negadasClaude: o ajudante não commita nem dá push. A regra de deny vale mesmo com --dangerously-skip-permissions.
+// shortcut: casa só o comando começando por "git commit|push" (git -C x push, sh -c "git push" passam); upgrade: hook PreToolUse.
+const negadasClaude = "Bash(git commit),Bash(git commit *),Bash(git push),Bash(git push *)," +
+	"PowerShell(git commit),PowerShell(git commit *),PowerShell(git push),PowerShell(git push *)"
+
+// comBloqueio: no fim, depois do prompt (a opção aceita vários valores e engoliria o prompt se viesse antes).
+func comBloqueio(args []string) []string { return append(args, "--disallowedTools", negadasClaude) }
+
+// comandoAjudante grava o settings.json e monta o comando pelo molde do clis.json. retomar = session_id a continuar; aí
+// o molde vai sem a pergunta inicial.
+func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []string, retomar string) (Comando, error) {
+	aj := ab.Agente
+	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
+		return Comando{}, err
+	}
+	// sem aspas duplas: o PowerShell 5 as perde ao passar o argumento a um programa
+	prompt := fmt.Sprintf("Voce e o %s, ajudante da missao M%d no compasso (task %s). "+chamadaInicial+" do MCP %s e siga o que ela devolver. "+
+		"Ao terminar, chame c-deliver.", aj.Codigo(), ab.Missao, t.Codigo, n.nomeMCP())
+	troca := strings.NewReplacer("worker-{id}", aj.SessaoNome, "{sessao}", aj.SessaoNome, "{modelo}", aj.Modelo, "{effort}", aj.Effort,
+		"{id}", t.Codigo, "{prompt}", prompt)
+	var args []string
+	for _, p := range partes {
+		if retomar == "" || !strings.Contains(p, "{prompt}") {
+			args = append(args, troca.Replace(p))
+		}
+	}
+	exe, args := args[0], args[1:]
+	if ehClaude(exe) {
+		opcoes, err := n.sessaoClaude(e, ab, retomar, false)
+		if err != nil {
+			return Comando{}, err
+		}
+		args = comBloqueio(append(opcoes, args...))
+	}
+	return n.comando(e, aj, exe, args), nil
+}
+
+func (n *Nucleo) aberturaDe(e *espaco, m RegMissao, a RegAgente, dir string) Abertura {
+	return Abertura{Agente: a, WS: e.ID, Slug: e.Slug, Projeto: e.Caminho, Missao: m.Num, Dir: dir, URL: n.url()}
+}
+
+func (n *Nucleo) comando(e *espaco, a RegAgente, exe string, args []string) Comando {
+	return Comando{Exe: exe, Args: args, Cwd: e.Caminho,
+		Env: []string{"COMPASSO_URL=" + n.url(), "COMPASSO_WS=" + e.ID, "COMPASSO_AGENTE=" + strconv.FormatInt(a.ID, 10)}}
+}
+
+// sessaoClaude grava o settings.json (hooks) e a linha da sessão, e devolve as opções do claude. retomar = session_id a continuar.
+func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, retomar string, calado bool) ([]string, error) {
+	arq := filepath.Join(ab.Dir, "settings.json")
+	if err := gravarJSON(arq, n.settings(e, ab.Agente, calado)); err != nil {
+		return nil, err
+	}
+	s := RegSessao{AgenteID: ab.Agente.ID, SessionID: retomar, Origem: "resume"}
+	opcao := "--resume"
+	if retomar == "" {
+		s.SessionID, s.Origem, opcao = uuid.NewString(), "startup", "--session-id"
+	}
+	// Transcricao vazia = o SessionStart ainda não chegou
+	if err := e.reg.AbrirSessao(s); err != nil {
+		return nil, err
+	}
+	return []string{opcao, s.SessionID, "--settings", arq}, nil
+}
+
+// settings: os hooks do agente (vai no --settings, que soma com os do usuário). O SessionStart só aceita command; o Stop
+// é o que acorda o orquestrador, e o timeout enorme existe porque hook morto por tempo não acorda a sessão.
+// calado: a sessão volta sem pergunta inicial, e sem resposta não há Stop; quem espera os avisos é o SessionStart.
+func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
+	quem := fmt.Sprintf("?ws=%s&agente=%d&ab=%s", e.ID, a.ID, n.marcar(e, a.ID))
+	cmd := func(sub, rota string) string { // roda no bash: barra normal e aspas
+		return fmt.Sprintf(`"%s" %s "%s"`, filepath.ToSlash(n.Exe), sub, n.url()+rota+quem)
+	}
+	um := func(h map[string]any) []any { return []any{map[string]any{"hooks": []any{h}}} }
+	hooks := map[string]any{
+		"SessionStart": um(map[string]any{"type": "command", "command": cmd("hook", "/interno/sessao"), "timeout": 10}),
+		"SessionEnd":   um(map[string]any{"type": "http", "url": n.url() + "/interno/sessao" + quem, "timeout": 5}),
+	}
+	// diálogo aberto na tela (testado na 2.1.355, em bypass): PermissionRequest vem antes da pergunta, do plano e do pedido
+	// de permissão; o PreToolUse cobre a pergunta e o plano se isso mudar. Os demais dizem que não há mais o que esperar:
+	// o Esc só dá Interrupt, e a recusa com texto só dá Stop. O Notification fica de fora (o idle_prompt não é espera).
+	// http não muda a decisão do Claude Code. O timeout (em segundos) descarta o aviso de quem demora: com a máquina
+	// cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado, recusa na hora.
+	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 5}
+	hooks["PreToolUse"] = []any{map[string]any{"matcher": "AskUserQuestion|ExitPlanMode", "hooks": []any{aviso}}}
+	for _, ev := range []string{"PermissionRequest", "PostToolUse", "PostToolUseFailure", "Elicitation", "ElicitationResult",
+		"UserPromptSubmit", "Stop", "StopFailure", "SubagentStop", "Interrupt"} {
+		hooks[ev] = um(aviso)
+	}
+	if a.Papel == "orquestrador" {
+		espera := map[string]any{"type": "command", "command": cmd("aguardar", "/interno/aguardar"), "asyncRewake": true, "timeout": 604800}
+		hooks["Stop"] = []any{map[string]any{"hooks": []any{espera, aviso}}}
+		if calado {
+			hooks["SessionStart"] = append(hooks["SessionStart"].([]any), um(espera)...)
+		}
+	}
+	s := map[string]any{"hooks": hooks}
+	if a.Papel != "orquestrador" {
+		enxugar(s)
+	}
+	return s
+}
+
+// enxugar: o que o ajudante não usa e pesa na abertura. Vai junto dos hooks: um segundo --settings apagaria o primeiro.
+func enxugar(s map[string]any) {
+	s["autoMemoryEnabled"] = false
+	s["enableArtifact"] = false
+	s["disableClaudeAiConnectors"] = true
+	s["disableWorkflows"] = true
+	s["permissions"] = map[string]any{"deny": []string{"ScheduleWakeup", "ReportFindings", "ListAgents"}}
+	fora := map[string]string{}
+	for _, nome := range strings.Fields("update-config keybindings-help fewer-permission-prompts claude-approvals loop schedule eval-builder plugin-authoring init") {
+		fora[nome] = "off"
+	}
+	for _, nome := range strings.Fields("android-widget-builder iphone-widget-builder built-in-browser chrome-browser computer-use deep-research google-workspace skill-creator") {
+		fora["anthropic-skills:"+nome] = "off"
+	}
+	s["skillOverrides"] = fora
+}
