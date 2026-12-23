@@ -993,6 +993,21 @@ test('fechar o app com a reserva correndo não abre nada', async t => {
   }
 });
 
+test('"fechar_menu" manda um Esc só ao terminal daquele agente', async () => {
+  const m = await montar(() => 200);
+  const escritos: [string, string][] = [];
+  m.ptys.escrever = (id, d) => void escritos.push([id, d]);
+  try {
+    await m.s.conectar();
+    m.evento({ tipo: 'limite', ws: 'ab-cd', agente: 2 });
+    m.evento({ tipo: 'fechar_menu', ws: 'ab-cd', agente: 2 });
+    await m.tratados();
+    assert.deepEqual(escritos, [['abcd-2', '\x1b']]);
+  } finally {
+    await m.fim();
+  }
+});
+
 test('os limites das contas são lidos ao assinar, a cada evento "uso" e de novo quando a assinatura volta', async () => {
   const m = await montar(() => 200);
   try {

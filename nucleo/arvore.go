@@ -129,7 +129,7 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 			}
 			var limite *arvoreLimite
 			if l, ok := n.limiteAgora(e, a); ok {
-				limite = &arvoreLimite{Situacao: l.situacao, Sozinho: l.sozinho}
+				limite = &arvoreLimite{Situacao: l.situacao, Sozinho: l.sozinho || l.compasso}
 				if !l.volta.IsZero() {
 					limite.Volta = l.volta.Format(time.RFC3339)
 				}

@@ -83,22 +83,23 @@ func TestLerLimite(t *testing.T) {
 			leituraLimite{situacao: limiteParou, motivo: "o limite acabou várias vezes seguidas", em: depois, volta: volta}},
 		"cancelada, e um comando de fundo o acordou": {[]string{nota, fala(pouco), regTela(telaCancelada, pouco), regUser("", fimDaTarefa), fala(depois)},
 			parado(limiteCancelada, pouco, time.Time{})},
-		"continuou":                   {[]string{cota, regTela(telaArmada, pouco), regTela(telaVoltou, depois), regUser("", voltouNaHora)}, passou(depois)},
-		"continuou e acabou de novo":  {[]string{cota, regTela(telaVoltou, pouco), regCota(volta.Unix(), depois)}, parado(limiteEsperando, depois, volta)},
-		"trabalhou depois do erro":    {[]string{cota, regTela(telaArmada, pouco), fala(depois)}, passou(depois)},
-		"compactou depois da nota":    {[]string{nota, reg("user", map[string]any{"isCompactSummary": true}), fala(depois)}, passou(depois)},
-		"nota de outra janela":        {[]string{regNota("wrap_up", ha(6*time.Hour)), fala(depois)}, passou(depois)},
-		"nota velha e espera de pé":   {[]string{regNota("wrap_up", ha(6*time.Hour)), fala(ha(6 * time.Hour)), regTela(telaArmada, ha(6*time.Hour))}, armada(ha(6*time.Hour), time.Time{})},
-		"nota nova desconhecida":      {[]string{nota, regNota("outra", depois)}, nada},
-		"nota que virou objeto":       {[]string{nota, regNota(map[string]any{"tipo": "wrap_up"}, depois)}, nada},
-		"hora que virou texto":        {[]string{regCota("23:30", pouco)}, parado(limiteEsperando, pouco, time.Time{})},
-		"hora em milissegundos":       {[]string{regCota(volta.UnixMilli(), pouco)}, parado(limiteEsperando, pouco, time.Time{})},
-		"tela com outro texto":        {[]string{cota, regTela("Conversation recap", depois)}, parado(limiteEsperando, pouco, volta)},
-		"linha estragada":             {[]string{nota, `{"usageLimitNote":`}, parado(limiteEsperando, pouco, time.Time{})},
-		"o modelo citou o campo":      {[]string{regTexto(`"usageLimitNote":"wrap_up" e "error":"rate_limit"`)}, passou(hora(horaTeste))},
-		"o dono citou a tela":         {[]string{cota, regUser("human", telaCancelada)}, parado(limiteEsperando, pouco, volta)},
-		"subagente dentro do mesmo":   {[]string{strings.Replace(nota, `"isSidechain":false`, `"isSidechain":true`, 1)}, nada},
-		"nota sem hora não se aceita": {[]string{strings.Replace(nota, `"timestamp"`, `"outro"`, 1)}, nada},
+		"continuou":                                {[]string{cota, regTela(telaArmada, pouco), regTela(telaVoltou, depois), regUser("", voltouNaHora)}, passou(depois)},
+		"continuou e acabou de novo":               {[]string{cota, regTela(telaVoltou, pouco), regCota(volta.Unix(), depois)}, parado(limiteEsperando, depois, volta)},
+		"trabalhou depois do erro":                 {[]string{cota, regTela(telaArmada, pouco), fala(depois)}, passou(depois)},
+		"compactou depois da nota":                 {[]string{nota, reg("user", map[string]any{"isCompactSummary": true}), fala(depois)}, passou(depois)},
+		"nota de outra janela, e nada depois dela": {[]string{regNota("wrap_up", ha(6*time.Hour)), fala(ha(6*time.Hour - time.Minute))}, nada},
+		"nota de outra janela":                     {[]string{regNota("wrap_up", ha(6*time.Hour)), fala(depois)}, passou(depois)},
+		"nota velha e espera de pé":                {[]string{regNota("wrap_up", ha(6*time.Hour)), fala(ha(6 * time.Hour)), regTela(telaArmada, ha(6*time.Hour))}, armada(ha(6*time.Hour), time.Time{})},
+		"nota nova desconhecida":                   {[]string{nota, regNota("outra", depois)}, nada},
+		"nota que virou objeto":                    {[]string{nota, regNota(map[string]any{"tipo": "wrap_up"}, depois)}, nada},
+		"hora que virou texto":                     {[]string{regCota("23:30", pouco)}, parado(limiteEsperando, pouco, time.Time{})},
+		"hora em milissegundos":                    {[]string{regCota(volta.UnixMilli(), pouco)}, parado(limiteEsperando, pouco, time.Time{})},
+		"tela com outro texto":                     {[]string{cota, regTela("Conversation recap", depois)}, parado(limiteEsperando, pouco, volta)},
+		"linha estragada":                          {[]string{nota, `{"usageLimitNote":`}, parado(limiteEsperando, pouco, time.Time{})},
+		"o modelo citou o campo":                   {[]string{regTexto(`"usageLimitNote":"wrap_up" e "error":"rate_limit"`)}, passou(hora(horaTeste))},
+		"o dono citou a tela":                      {[]string{cota, regUser("human", telaCancelada)}, parado(limiteEsperando, pouco, volta)},
+		"subagente dentro do mesmo":                {[]string{strings.Replace(nota, `"isSidechain":false`, `"isSidechain":true`, 1)}, nada},
+		"nota sem hora não se aceita":              {[]string{strings.Replace(nota, `"timestamp"`, `"outro"`, 1)}, nada},
 	} {
 		txt := strings.Join(append(c.linhas, ""), "\n")
 		q, err := lerLimite(strings.NewReader(txt), int64(len(txt)), agora)
@@ -147,6 +148,10 @@ func TestDescreverLimite(t *testing.T) {
 			"parou pelo limite da conta e não continua sozinho: a espera foi cancelada no terminal dele. Ele espera você mandar continuar (c-continue). O limite volta às 23h30."},
 		{limiteAgente{situacao: limiteParou, motivo: "o login mudou"}, "o login mudou; espera você mandar continuar (c-continue)",
 			"parou pelo limite da conta e não continua sozinho: o login mudou. Ele espera você mandar continuar (c-continue)."},
+		{limiteAgente{situacao: limiteParou, compasso: true, volta: logo}, "o compasso o faz continuar quando o limite voltar, às 23h30",
+			"parou pelo limite da conta, que só volta às 23h30. O compasso o faz continuar depois disso. Não feche nem delegue de novo."},
+		{limiteAgente{situacao: limiteParou, compasso: true, volta: agora.Add(-20 * time.Minute)}, "o compasso o faz continuar em instantes; o limite voltou às 23h",
+			"parou pelo limite da conta, que voltou às 23h, e o compasso o faz continuar em instantes. Não feche nem delegue de novo."},
 		{limiteAgente{situacao: limiteParou}, "o Claude Code desistiu de esperar; espera você mandar continuar (c-continue)",
 			"parou pelo limite da conta e não continua sozinho: o Claude Code desistiu de esperar. Ele espera você mandar continuar (c-continue)."},
 	} {
@@ -172,7 +177,7 @@ func TestContinuacaoLimite(t *testing.T) {
 // conversa troca o que está escrito na conversa do ajudante.
 func (c cenaParado) conversa(linhas ...string) {
 	c.b.t.Helper()
-	escrever(c.b.t, filepath.Join(c.b.n.Casa, ".claude", "projects", "p", "aj-1.jsonl"), strings.Join(append(linhas, ""), "\n"))
+	escrever(c.b.t, filepath.Join(c.b.n.Casa, ".claude", "projects", "p", fmt.Sprintf("aj-%d.jsonl", c.a.Num)), strings.Join(append(linhas, ""), "\n"))
 }
 
 func (c cenaParado) ocupado() bool {
@@ -345,13 +350,18 @@ func (c cenaParado) reiniciar() cenaParado {
 	c.b.t.Helper()
 	c.b.parar()
 	rel := &relogioFake{}
-	b := novaBancada(c.b.t, c.b.n.Casa, c.b.projeto, func(n *Nucleo) { n.Tolerancia, n.Depois = toleranciaTeste, rel.depois })
+	b := novaBancada(c.b.t, c.b.n.Casa, c.b.projeto, func(n *Nucleo) {
+		n.Tolerancia, n.Depois = toleranciaTeste, rel.depois
+		if c.ajustar != nil {
+			c.ajustar(n)
+		}
+	})
 	if _, err := b.n.espaco(b.projeto); err != nil {
 		b.t.Fatal(err)
 	}
 	c.b, c.rel = b, rel
 	c.orq = conectar(b.t, b.srv.URL, b.projeto, fmt.Sprint(c.r.Agente))
-	c.hooks = hooksDe(b, filepath.Join(b.projeto, ".compasso", "dev", "missoes", "M1", "tasks", c.id, "A1", "settings.json"))
+	c.hooks = hooksDe(b, c.settingsAjudante())
 	return c
 }
 
@@ -612,7 +622,7 @@ func TestLimiteReinicioDepoisDaHora(t *testing.T) {
 		inicio, _ := time.Parse(time.RFC3339, a.VivoEm)
 		q := leituraLimite{situacao: limiteEsperando, armada: true, em: inicio, volta: volta}
 		var l limiteAgente
-		l.ler(q, true, inicio, time.Now())
+		l.ler(q, true, inicio)
 		l.recuperada(time.Now())
 		if got := fmt.Sprintf("%s %t", l.situacao, l.sozinho); got != x.quero || !l.contado {
 			t.Errorf("há %s: %q, quero %q", x.ha, got, x.quero)

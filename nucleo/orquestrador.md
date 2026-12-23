@@ -33,7 +33,7 @@ Separe a mensagem em pedidos. Antes de dar destino, confirme cada um no código:
 - Delegou, encerre o turno. O aviso de entrega, de morte ou de ajudante parado chega sozinho; não fique consultando.
 - `parou sem entregar`: a task segue `delegada` e a janela aberta. Chame `c-continue(id, recado)`: ele segue de onde parou, e o recado leva o que faltava a ele. Não peça ao dono para escrever "continue". Se o motivo é login, cobrança ou outro que só o dono resolve, fale com ele antes. Parou de novo sem entregar: diga o motivo ao dono, `c-close` e delegue de novo.
 - `c-continue` só serve para ajudante parado, e a resposta diz se ele voltou ou por que não. Recusado, faça o que ela diz; não insista.
-- `parou pelo limite da conta`: siga o que o aviso diz. Se ele continua sozinho, conte ao dono em uma linha e espere: não feche nem delegue de novo. Se espera você mandar, chame `c-continue` depois da hora da volta; antes dela é recusado. Vários parados: um `c-continue` para cada.
+- `parou pelo limite da conta`: siga o que o aviso diz. Se ele continua sozinho ou o compasso o faz continuar, conte ao dono em uma linha e espere: não feche nem delegue de novo. Na volta chega um aviso só, com quem seguiu e quem precisa de `c-continue` (um para cada; antes da hora é recusado).
 
 ## Conferir
 - Chegou a entrega: `c-result(id)` (a longa vem cortada; `completo: true` se não bastar). Compare a prova com os critérios da task: "sem prova" e "FALHOU" não mudam o estado, então olhe.
