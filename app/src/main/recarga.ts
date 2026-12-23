@@ -40,6 +40,7 @@ export class Tela {
   private abas = new Map<string, Aba>(); // na ordem de abertura: o orquestrador primeiro
   private estado?: EstadoTela;
   private falhas?: FalhasTela;
+  private uso?: ParaRenderer['uso'][0];
   private carregando = false;
   constructor(
     private mandar: Mandar,
@@ -52,6 +53,7 @@ export class Tela {
     let presa = false;
     if (canal === 'estado') this.estado = x as EstadoTela;
     else if (canal === 'falhas') this.falhas = x as FalhasTela;
+    else if (canal === 'uso') this.uso = x as ParaRenderer['uso'][0];
     else if (canal === 'aba-abrir')
       // id reaberto: entra no lugar da aba velha, sem a saída dela
       this.abas.set(x as string, {
@@ -119,6 +121,7 @@ export class Tela {
     for (const [id, a] of this.abas) if (!a.saiu) this.mandar('aba-abrir', id, a.titulo, a.missao);
     if (this.estado) this.mandar('estado', this.estado);
     if (this.falhas) this.mandar('falhas', this.falhas);
+    if (this.uso) this.mandar('uso', this.uso);
   }
 
   /** 'pty-abrir' da pagina. true: ja atendido, nao abrir processo. */

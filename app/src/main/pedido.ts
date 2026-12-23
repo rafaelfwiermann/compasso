@@ -1,4 +1,5 @@
-// Um pedido ao servidor núcleo, em JSON, e a recusa dele como erro. Sem estado: quem guarda é o servidor.ts.
+// Um pedido ao servidor núcleo, em JSON, e a recusa dele como erro; e a escuta dos eventos dele. Sem estado: quem guarda é
+// o servidor.ts.
 import * as http from 'http';
 
 export class ErroHttp extends Error {
@@ -57,4 +58,33 @@ export function pedir<T>(
     req.on('error', erro);
     req.end(corpo && JSON.stringify(corpo));
   });
+}
+
+/** Assina o /api/eventos. fechou só vem depois de abriu; antes dele, a falha é erro. */
+export function escutar(
+  porta: number,
+  o: { abriu(): void; erro(e: Error): void; evento(json: string): void; fechou(): void },
+): http.ClientRequest {
+  // http.get e não fetch: o fetch do node corta um corpo parado por 5 min
+  const req = http.get({ host: '127.0.0.1', port: porta, path: '/api/eventos', agent: false }, res => {
+    if (res.statusCode !== 200) {
+      res.resume();
+      return o.erro(new Error(`/api/eventos: HTTP ${res.statusCode}`));
+    }
+    let buf = '';
+    res.setEncoding('utf8');
+    res.on('data', (d: string) => {
+      buf += d;
+      for (let i = buf.indexOf('\n\n'); i >= 0; i = buf.indexOf('\n\n')) {
+        const bloco = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (bloco.startsWith('data: ')) o.evento(bloco.slice(6));
+      }
+    });
+    res.on('error', () => {});
+    res.on('close', o.fechou);
+    o.abriu();
+  });
+  req.on('error', o.erro);
+  return req;
 }

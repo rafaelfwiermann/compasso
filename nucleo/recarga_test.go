@@ -42,6 +42,7 @@ func TestRecarga(t *testing.T) {
 	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
+	escrever(t, filepath.Join(casa, ".compasso", "dev", "config.json"), `{"uso_ligado":false}`) // não abre as IAs da máquina
 	porta := portaLivre(t)
 	url := fmt.Sprintf("http://127.0.0.1:%d", porta)
 	srv := exec.Command(exe, "serve", "-porta", fmt.Sprint(porta))

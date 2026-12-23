@@ -1,6 +1,7 @@
 // Contrato do IPC entre main e renderer. O preload (sandbox) so importa tipos daqui; o main valida tudo que chega.
 import { mudancas, type Config } from './config';
 import { imagensColadas, type ImagemColada } from './imagens';
+import type { UsoTela } from './uso';
 
 export type { Config } from './config';
 
@@ -51,6 +52,8 @@ export interface ParaMain {
   'falha-fechar': [chave: string];
   /** Ler o estado, tentar de novo ou abrir a pasta que o servidor informar (main/memoria.ts). */
   memoria: [pedido: 'ler' | 'tentar' | 'pasta'];
+  /** Ler já os limites das contas; a resposta vem em 'uso'. */
+  'uso-ler': [];
 }
 
 const ACOES_PRIMEIRA = [
@@ -299,6 +302,8 @@ export interface ParaRenderer {
   falhas: [falhas: FalhasTela];
   /** A resposta de /api/memoria. null: servidor sem ela. modo '': não deu para saber, e o motivo diz por quê. */
   memoria: [estado: { modo: string; motivo: string } | null];
+  /** Os limites das contas, a cada mudança. null: servidor sem eles. */
+  uso: [uso: UsoTela | null];
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
@@ -335,6 +340,8 @@ export interface Ponte {
   aoEnvio?(f: (...a: ParaRenderer['conversa-envio']) => void): void;
   memoria?(...a: ParaMain['memoria']): void;
   aoMemoria?(f: (...a: ParaRenderer['memoria']) => void): void;
+  atualizarUso?(): void;
+  aoUso?(f: (...a: ParaRenderer['uso']) => void): void;
   guardarImagens?(...a: ParaMain['imagens-guardar']): void;
   aoImagens?(f: (...a: ParaRenderer['imagens-guardadas']) => void): void;
   /** Um ouvinte por chamada: a tela assina uma vez. */
@@ -546,6 +553,10 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     const [p] = qtd(a, 1, 'memoria');
     if (p !== 'ler' && p !== 'tentar' && p !== 'pasta') throw new Error(`pedido de memoria invalido: ${String(p)}`);
     return [p];
+  },
+  'uso-ler': a => {
+    qtd(a, 0, 'uso-ler');
+    return [];
   },
 };
 

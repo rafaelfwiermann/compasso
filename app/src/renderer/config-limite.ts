@@ -1,20 +1,64 @@
 // A página "Limite de uso" das Configurações (config.ts): se quem parou pelo limite da conta continua sozinho quando ele
-// volta. Script comum (sem import), depois de pecas.js e antes de config.js.
+// volta, e quanto já se usou de cada conta (a leitura e os tetos). Script comum (sem import), depois de pecas.js e antes de
+// config.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
 const ConfigLimite = (() => {
   const AJUSTE = 'Continuar quando o limite voltar';
   const AVISAR = 'Avisar quando o limite acabar e voltar';
+  const MOSTRAR = 'Mostrar os limites na barra de cima';
+  const TETO = 'Teto das 5 horas';
+  const PORCENTOS = Array.from({ length: 11 }, (_, i) => 50 + i * 5);
+  /** Os números, com as escolhas de cada um; padrao é o do servidor. */
+  const NUMEROS: {
+    campo: 'uso_a_cada_min' | 'uso_teto_5h_pct' | 'uso_teto_semana_pct';
+    titulo: string;
+    palavras: string;
+    ajuda: string;
+    unidade: string;
+    opcoes: number[];
+    padrao: number;
+  }[] = [
+    {
+      campo: 'uso_a_cada_min',
+      titulo: 'Ler a cada',
+      palavras: 'tempo intervalo atualizar',
+      ajuda: 'Com algum agente aberto. Sem nenhum, a cada 15 min ou mais.',
+      unidade: ' min',
+      opcoes: [5, 10, 15, 30, 60],
+      padrao: 5,
+    },
+    {
+      campo: 'uso_teto_5h_pct',
+      titulo: TETO,
+      palavras: 'porcentagem',
+      ajuda: 'O teto só avisa: não impede de abrir ajudante.',
+      unidade: '%',
+      opcoes: PORCENTOS,
+      padrao: 90,
+    },
+    {
+      campo: 'uso_teto_semana_pct',
+      titulo: 'Teto da semana',
+      palavras: 'porcentagem',
+      ajuda: 'O mesmo, para o limite da semana.',
+      unidade: '%',
+      opcoes: PORCENTOS,
+      padrao: 90,
+    },
+  ];
   const categoria: CategoriaConfig = {
     id: 'limite',
     grupo: 'Missões',
     nome: 'Limite de uso',
-    curta: 'continuar e avisar',
+    curta: 'quanto já usou, tetos e avisos',
     icone: 'limite',
-    frase: 'O que acontece quando o limite da sua conta do Claude acaba no meio do trabalho.',
+    frase: 'Quanto já se usou de cada conta, e o que acontece quando o limite do Claude acaba no meio do trabalho.',
     ajustes: [
       [AJUSTE, 'cinco horas semana acabou parou esperar sozinho retomar'],
       [AVISAR, 'aviso sino notificação voltou'],
+      [MOSTRAR, 'uso contas porcentagem leitura'],
+      ...NUMEROS.map((n): [string, string] => [n.titulo, n.palavras]),
     ],
   };
 
@@ -28,6 +72,11 @@ const ConfigLimite = (() => {
       frase: ligado
         ? 'Quem parou pelo limite de 5 horas continua sozinho. Se faltar mais de 24 horas, você é avisado.'
         : 'Quem parar pelo limite espera você ou o orquestrador mandar continuar.',
+      uso: c?.uso_ligado, // undefined: o servidor não tem a leitura
+      fraseUso: c?.uso_ligado
+        ? 'Lê o Claude Code, o Codex e o Antigravity instalados, com o login deles, sem gastar mensagem.'
+        : 'Desligado: nenhuma IA é lida, os limites saem da barra e o sino não avisa do teto.',
+      numeros: NUMEROS.map(n => c?.[n.campo] ?? n.padrao),
     };
   }
 
@@ -48,13 +97,33 @@ const ConfigLimite = (() => {
       AVISAR,
       false,
       v => gravar({ limite_avisar: v }),
-      'Um aviso no sino quando o limite acaba e outro quando volta. Desligado, os agentes continuam dizendo que ' +
-        'esperam o limite; só o aviso do sino some. Vale na hora.',
+      'Um aviso no sino quando o limite acaba, outro quando volta e um quando uma conta passa do teto. Desligado, os ' +
+        'agentes continuam dizendo que esperam o limite; só o aviso do sino some. Vale na hora.',
       { disabled: true },
     );
     linhaAvisar.dataset.ajuste = AVISAR;
     const avisar = linhaAvisar.querySelector('input')!;
     const opcao = cartao('Quando o limite acaba', {}, linha, efeito, linhaAvisar);
+    const linhaMostrar = chave(
+      MOSTRAR,
+      false,
+      v => gravar({ uso_ligado: v }),
+      'Quanto já se usou das 5 horas e da semana em cada IA. Vale na hora, como os ajustes abaixo. Padrão: ligado.',
+      { disabled: true },
+    );
+    linhaMostrar.dataset.ajuste = MOSTRAR;
+    const mostrar = linhaMostrar.querySelector('input')!;
+    const efeitoUso = h('p', { class: 'p-ajuda', role: 'status' });
+    const seletores = NUMEROS.map(n => {
+      const texto = (v: number) => [String(v), `${v}${n.unidade}`] as [string, string];
+      const s = Pecas.seletor(n.opcoes.map(texto), '', () => gravar({ [n.campo]: Number(s.value) }), {
+        disabled: true,
+      });
+      const linhaDele = Pecas.linha(n.titulo, `${n.ajuda} Padrão: ${texto(n.padrao)[1]}.`, s);
+      linhaDele.dataset.ajuste = n.titulo;
+      return { linhaDele, s, texto };
+    });
+    const cartaoUso = cartao('Quanto já usou', {}, linhaMostrar, efeitoUso, ...seletores.map(x => x.linhaDele));
     const recado = h('p', { class: 'config-estado', role: 'status' });
 
     /** aviso: por que a última mudança não valeu. */
@@ -65,11 +134,21 @@ const ConfigLimite = (() => {
       efeito.textContent = e.disponivel ? e.frase : '';
       linhaAvisar.hidden = avisar.disabled = e.avisar === undefined;
       avisar.checked = !!e.avisar;
+      cartaoUso.hidden = mostrar.disabled = e.uso === undefined;
+      mostrar.checked = !!e.uso;
+      efeitoUso.textContent = e.fraseUso;
+      seletores.forEach(({ s, texto }, i) => {
+        const [valor, nome] = texto(e.numeros[i]);
+        // gravado por fora da lista: entra nela, em vez de aparecer outro valor
+        if (![...s.options].some(o => o.value === valor)) s.append(h('option', { value: valor }, nome));
+        s.value = valor;
+        s.disabled = !e.uso;
+      });
       recado.textContent = aviso || (e.disponivel ? '' : indisponivel);
     }
     pintar(null, '');
-    return { pagina: [recado, opcao], pintar };
+    return { pagina: [recado, opcao, cartaoUso], pintar };
   }
 
-  return { categoria, estado, criar };
+  return { categoria, estado, criar, TETO };
 })();
