@@ -313,3 +313,13 @@ test('painel Missão: o orquestrador sem turno em curso está parado', () => {
   assert.match(com(true), /Orquestradorparado/);
   assert.match(com(), /Orquestradortrabalhando/);
 });
+
+test('a frase da missão fechada é marcada, e sai quando a faixa dos que fecharam está à vista', () => {
+  const j = janela();
+  j.estado([missao('M1', { aberta: false })]);
+  j.config({});
+  j.ver('M1');
+  assert.ok(j.nos.vazio.classes.has('fechada') && !j.nos.vazio.hidden);
+  const css = readFileSync(join(__dirname, '../renderer/caidos.css'), 'utf8');
+  assert.match(css, /\.caidos:not\(\[hidden\]\) ~ \.paineis \.paineis-vazio\.fechada \{\s*display: none;/);
+});

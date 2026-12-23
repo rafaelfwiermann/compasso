@@ -292,3 +292,11 @@ test('fila ligada, desligada e servidor antigo', () => {
       frase: '',
     });
 });
+
+test('na janela estreita a aba das Configurações não perde o nome: a barra cede o resto, e a dica o traz inteiro', () => {
+  const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}`), 'utf8');
+  assert.match(ler('index.html'), /class="projeto" title="Configurações">Configurações</);
+  const css = ler('config.css');
+  for (const cede of ['.uso-barras', '#projetos', '.projeto', '#vista-missao', '.chamada-resto'])
+    assert.ok(css.includes(`#aba-config:not([hidden])) ${cede}`) || css.includes(`[aria-current]) ${cede}`), cede);
+});

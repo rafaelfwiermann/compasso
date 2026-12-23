@@ -137,7 +137,7 @@ const guardado = (de: Map<string, string>) => ({
 });
 const local = new Map<string, string>();
 const sessao = new Map<string, string>();
-const janelas: { titulo: string; acoes: { texto: string; fazer: () => unknown }[] }[] = [];
+const janelas: { titulo: string; acoes: { texto: string; fazer: () => unknown }[]; open?: boolean }[] = [];
 let menu: { texto: string; fazer: () => void }[] = [];
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
@@ -145,8 +145,13 @@ const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.
 const montar = runInThisContext(`(function (window, document, ponte, janelas, aoMenu, setTimeout, clearTimeout) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
   ${['agentes', 'marcas', 'pecas', 'abrir', 'tabela-regras', 'config-tabela-linha', 'config-tabela'].map(ler).join('\n')}
-  Pecas.janela = (titulo, corpo, acoes) => janelas.push({ titulo, acoes });
-  Pecas.confirmar = (titulo, texto, acao, fazer) => janelas.push({ titulo, acoes: [{ texto: acao, fazer }] });
+  const abrirJanela = (titulo, acoes) => {
+    const j = { titulo, acoes, open: true, close: () => (j.open = false) };
+    janelas.push(j);
+    return j;
+  };
+  Pecas.janela = (titulo, corpo, acoes) => abrirJanela(titulo, acoes);
+  Pecas.confirmar = (titulo, texto, acao, fazer) => abrirJanela(titulo, [{ texto: acao, fazer }]);
   Pecas.menu = (ancora, itens) => aoMenu(itens);
   return ConfigTabela; })`);
 
@@ -191,7 +196,11 @@ function abrir({ ponteAntiga = false } = {}) {
     (f: () => void) => prazos.push(f),
     () => {},
   ) as typeof ConfigTabela;
-  const p = Config.criar(s => sumiu.push(s));
+  const falhas: string[] = [];
+  const p = Config.criar(
+    s => sumiu.push(s),
+    f => falhas.push(f),
+  );
   const raiz = p.pagina[0] as unknown as El;
   const visivel = (e: El): boolean => !e.hidden && (!e.pai || visivel(e.pai));
   const k = (chave: string) => raiz.todos().find(e => e.dataset.k === chave);
@@ -206,6 +215,7 @@ function abrir({ ponteAntiga = false } = {}) {
     p,
     pedidos,
     sumiu,
+    falhas,
     prazos,
     k,
     botao,
@@ -462,4 +472,36 @@ test('com 30 linhas não dá para criar mais, e a tela diz por quê', () => {
     menu.map(i => i.texto),
     ['Descer', 'Apagar a linha'],
   );
+});
+
+test('sair com o Salvar a caminho não pergunta; recusado, avisa, volta a perguntar e nada se perde', () => {
+  const t = comTabela(linha('a', 'A'));
+  t.menuDe('a', 'Duplicar');
+  t.apertar(t.botao('Salvar'));
+  let saiu = 0;
+  assert.equal(
+    t.p.segurar(() => saiu++),
+    false,
+  );
+  assert.equal(janelas.length, 0);
+  t.recusar('o disco está cheio');
+  assert.deepEqual(t.falhas, ['A tabela não foi salva: o disco está cheio']);
+  assert.deepEqual(t.nomes(), ['A', 'A (cópia)']);
+  assert.equal(
+    t.p.segurar(() => saiu++),
+    true,
+  );
+  assert.equal(saiu, 0);
+});
+
+test('a pergunta que perdeu o sentido se fecha sozinha e segue para onde se ia', () => {
+  const t = comTabela(linha('a', 'A'));
+  t.menuDe('a', 'Duplicar');
+  let saiu = 0;
+  t.p.segurar(() => saiu++);
+  t.p.ler();
+  t.responder(null); // o servidor voltou sem a tabela: não há mais o que salvar
+  assert.equal(janelas.at(-1)!.open, false);
+  t.prazos.at(-1)!();
+  assert.equal(saiu, 1);
 });

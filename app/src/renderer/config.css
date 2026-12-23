@@ -477,3 +477,41 @@
 .config-caminho [aria-current] {
   color: var(--texto);
 }
+
+/* ---------- janela estreita com a aba aberta: o nome das abas vem antes dos enfeites da barra, e nenhum botão some. Cedem,
+   nesta ordem: as barras dos limites e as folgas; o seletor da missão, coberto pelas Configurações; o "precisa de você" */
+@media (max-width: 1000px) {
+  #barra:has(#aba-config:not([hidden])) .uso-barras {
+    display: none;
+  }
+
+  #barra:has(#aba-config:not([hidden])) #uso {
+    gap: var(--esp-4);
+    padding: 0 var(--esp-4);
+  }
+
+  #barra:has(#aba-config:not([hidden])) .uso-ia:is(.perto, .teto) {
+    border-bottom: 2px solid currentcolor;
+  }
+
+  #barra:has(#aba-config:not([hidden])) #projetos {
+    min-width: 136px;
+    margin-right: 0;
+  }
+
+  #barra:has(#aba-config:not([hidden])) .projeto {
+    min-width: 52px;
+    padding: 0 var(--esp-8);
+  }
+
+  /* ele já está invisível: aqui o lugar dele também sai */
+  #barra:has(#aba-config [aria-current]) #vista-missao {
+    display: none !important;
+  }
+}
+
+@media (max-width: 840px) {
+  #barra:has(#aba-config:not([hidden])) .chamada-resto {
+    display: none;
+  }
+}

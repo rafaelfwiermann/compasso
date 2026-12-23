@@ -53,7 +53,8 @@ erro sozinho segue "falhou", e quem você ou o orquestrador fechou, "encerrado".
 avisa antes.
 
 No alto dos terminais da missão à vista, uma faixa diz quantos dela fecharam assim (o orquestrador também conta), com
-**Reabrir**, a lista (um Reabrir por terminal) e **Dispensar**, que vale até outro fechar. O "Reabrir" de todos traz um por
+**Reabrir**, a lista (um Reabrir por terminal) e **Dispensar**, que vale até outro fechar. Com a faixa à vista, o meio da tela não
+repete "Missão fechada". O "Reabrir" de todos traz um por
 vez e respeita a fila de ajudantes: quem não cabe agora fica na lista com o motivo (o de um só abre mesmo assim). Nada
 reabre sozinho.
 
@@ -172,6 +173,8 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
   frentes com etapas, perguntas abertas) e **Agentes** (os terminais dos ajudantes e avulsos, na mesma grade, sem o
   orquestrador). O botão no canto fecha e abre o painel. Ele começa aberto em Missão, que não mexe no tamanho dos terminais;
   em janela com menos de 1000 px, começa fechado.
+- **O que o compasso escreve** na conversa (a pergunta de abertura ou reabertura e os avisos das tarefas) aparece como recado do
+  compasso, em palavras, e não como mensagem sua.
 - **Pergunta e permissão** se respondem no terminal: "Responder no terminal", "Ver no terminal" e o "precisa de você" da barra
   levam ao orquestrador ampliado, e "Voltar à conversa" toma o lugar de "Conversa" na barra. Ajudante que chama aparece na aba
   Agentes.
@@ -282,7 +285,7 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
 
 - **Quem faz cada tarefa**: a tabela que diz com que modelo, esforço e skills nasce o ajudante de cada tipo de tarefa. Vem vazia,
   e "Usar um exemplo" preenche 3 linhas sem salvar. Ao contrário das outras páginas, nada vale na hora: a barra de baixo diz o que
-  falta salvar, e sair com algo por salvar pergunta. O que falta salvar fica num rascunho na tela (`localStorage`) e volta depois
+  falta salvar, e sair com algo por salvar pergunta (com o Salvar a caminho, não: se ele for recusado, aparece um aviso). O que falta salvar fica num rascunho na tela (`localStorage`) e volta depois
   do `F5` ou de fechar o app.
   - A recusa do servidor abre a linha e aparece no campo. Skill se digita pelo nome: o servidor não lista as que existem.
   - Se outra janela salvou antes, "Recarregar" traz a dela e mantém o que você mudou, campo a campo; a tela diz em quais linhas os

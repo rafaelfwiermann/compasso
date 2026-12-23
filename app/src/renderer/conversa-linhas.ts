@@ -179,7 +179,7 @@ const LinhasDaConversa = (() => {
           ? `Comando do Windows: ${item.texto ?? ''}`
           : `Comando ${item.nome ?? ''} ${item.texto ?? ''}`;
       const textos: Partial<Record<ItemConversa['tipo'], string>> = {
-        aviso: `${item.nome === 'peer' ? 'Outra sessão' : 'Aviso'}: ${item.resumo ?? ''}`,
+        aviso: `${{ peer: 'Outra sessão', compasso: 'Aviso do compasso' }[item.nome ?? ''] ?? 'Aviso'}: ${item.resumo ?? ''}`,
         resumo: 'Conversa resumida para continuar',
         interrompida: 'Trabalho interrompido',
         'nova-sessao': 'Nova sessão',
