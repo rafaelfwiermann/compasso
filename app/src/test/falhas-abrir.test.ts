@@ -308,7 +308,7 @@ test('avulso: sem o programa, um item por IA; instalado, o botão abre um; o que
     tirar: () => {},
     erro: () => {},
     modo: async () => SO_PADRAO,
-    env: { PATH: dir, LOCALAPPDATA: dir, SystemRoot: process.env.SystemRoot },
+    env: { PATH: dir, USERPROFILE: dir, LOCALAPPDATA: dir, SystemRoot: process.env.SystemRoot },
     firmeMs: 5,
   });
   ptys.saiu = (id, codigo) => avulsos.saiu(id, codigo);

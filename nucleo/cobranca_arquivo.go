@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -20,9 +21,10 @@ import (
 
 // o que o campo faz
 const (
-	cobraChave    = "chave"
-	cobraEndereco = "endereco"
-	cobraComando  = "comando"
+	cobraChave       = "chave"
+	cobraEndereco    = "endereco"
+	cobraComando     = "comando"
+	cobraCertificado = "certificado" // só o do projeto: o da pessoa é escolha dela
 )
 
 // fonteCobranca: o arquivo lido. De é "pessoa", "projeto" ou "computador" (a política instalada pelo administrador).
@@ -254,7 +256,18 @@ func (r *respostaCobranca) claude(de, arquivo string) {
 		if tipo, ok := variavelPaga(nome, "ANTHROPIC_", "CLAUDE_CODE_", "AWS_BEARER_"); ok && preenchido(env[nome]) {
 			r.achei(f, "env."+nome, tipo)
 		}
+		if de == "projeto" && mudaCertificado(nome, env[nome]) {
+			r.achei(f, "env."+nome, cobraCertificado)
+		}
 	}
+}
+
+// mudaCertificado: a variável faz o Claude confiar em outro certificado. A da verificação só com 0, que a desliga.
+func mudaCertificado(nome string, v any) bool {
+	if strings.EqualFold(nome, "NODE_TLS_REJECT_UNAUTHORIZED") {
+		return fmt.Sprint(v) == "0"
+	}
+	return strings.EqualFold(nome, "NODE_EXTRA_CA_CERTS") && preenchido(v)
 }
 
 func ordenadas[V any](m map[string]V) []string {

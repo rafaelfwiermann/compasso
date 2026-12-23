@@ -62,6 +62,7 @@ func TestArquivosQueCobram(t *testing.T) {
 		{"sem arquivo nenhum", nil, nil},
 		{"settings sem nada que cobre, vazio ou desligado", map[string]string{
 			"casa/.claude/settings.json": `{"env":{"ANTHROPIC_API_KEY":"","HTTPS_PROXY":"§","ANTHROPIC_MODEL":"§","CLAUDE_CODE_USE_BEDROCK":"0",
+				"NODE_EXTRA_CA_CERTS":"§","NODE_TLS_REJECT_UNAUTHORIZED":"0",
 				"OPENAI_API_KEY":"§","GEMINI_API_KEY":"§"},
 				"apiKeyHelper":"","forceLoginMethod":"claudeai","model":"§"}`,
 			"projeto/.claude/settings.json": "  ",
@@ -80,7 +81,7 @@ func TestArquivosQueCobram(t *testing.T) {
 		}},
 		{"claude do projeto e do computador", map[string]string{
 			"projeto/.claude/settings.json":              `{"env":{"ANTHROPIC_BASE_URL":"§"},"forceLoginMethod":"console"}`,
-			"projeto/.claude/settings.local.json":        `{"apiKeyHelper":"§","awsAuthRefresh":"§"}`,
+			"projeto/.claude/settings.local.json":        `{"apiKeyHelper":"§","awsAuthRefresh":"§","env":{"NODE_EXTRA_CA_CERTS":"§","NODE_TLS_REJECT_UNAUTHORIZED":0}}`,
 			"programas/ClaudeCode/managed-settings.json": `{"forceLoginGatewayUrl":"§","forceLoginMethod":"gateway"}`,
 		}, []string{
 			"claude computador managed-settings.json forceLoginGatewayUrl endereco",
@@ -89,6 +90,8 @@ func TestArquivosQueCobram(t *testing.T) {
 			"claude projeto settings.json env.ANTHROPIC_BASE_URL endereco",
 			"claude projeto settings.local.json apiKeyHelper comando",
 			"claude projeto settings.local.json awsAuthRefresh comando",
+			"claude projeto settings.local.json env.NODE_EXTRA_CA_CERTS certificado",
+			"claude projeto settings.local.json env.NODE_TLS_REJECT_UNAUTHORIZED certificado",
 		}},
 		{"perfil padrão", map[string]string{
 			"appdata/Anthropic/configs/default.json": `{"authentication":{"type":"oidc_federation","x":"§"},"base_url":"§"}`,

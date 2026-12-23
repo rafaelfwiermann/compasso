@@ -40,8 +40,43 @@ func TestSoAssinatura(t *testing.T) {
 	if campos["apiKeyHelper"] != "" || campos["customHeadersHelper"] != "" || campos["forceLoginMethod"] != "claudeai" {
 		t.Error(campos)
 	}
-	if i := slices.Index(argsUsoClaude, "--settings"); i < 0 || argsUsoClaude[i+1] != soAssinatura {
-		t.Error("a leitura de limites não força a assinatura:", argsUsoClaude)
+	// a leitura de limites leva tudo isso e os certificados da pessoa
+	casa, quer := t.TempDir(), map[string]any{}
+	t.Setenv("NODE_EXTRA_CA_CERTS", `C:\João e cia\ca.pem`)
+	forcarAssinatura(quer, casa)
+	args, err := argsLimitesClaude(casa)
+	i := slices.Index(args, "--settings")
+	if err != nil || i < 0 {
+		t.Fatal(args, err)
+	}
+	var leva map[string]any
+	if err := json.Unmarshal([]byte(args[i+1]), &leva); err != nil || !reflect.DeepEqual(leva, quer) ||
+		leva["env"].(map[string]any)["NODE_EXTRA_CA_CERTS"] != `C:\João e cia\ca.pem` {
+		t.Error(leva, err)
+	}
+}
+
+// Vale o certificado do settings.json da pessoa, senão o do Windows, senão nenhum.
+func TestCertificadosDaPessoa(t *testing.T) {
+	for _, c := range []struct{ arquivo, caWindows, verificarWindows, ca, verificar string }{
+		{"", "", "", "", ""},
+		{"", `C:\w.pem`, "0", `C:\w.pem`, "0"},
+		{`{"env":{"node_extra_ca_certs":"C:\\p.pem"}}`, `C:\w.pem`, "", `C:\p.pem`, ""},
+		{"\ufeff" + `{"env":{"NODE_EXTRA_CA_CERTS":"","NODE_TLS_REJECT_UNAUTHORIZED":0}}`, "w", "", "", "0"},
+		{`{"env":{"NODE_EXTRA_CA_CERTS":null}}`, "w", "", "w", ""},
+		{`{ quebrado`, "w", "0", "w", "0"},
+		{`{"env":"texto"}`, "w", "", "w", ""},
+	} {
+		casa := t.TempDir()
+		t.Setenv("NODE_EXTRA_CA_CERTS", c.caWindows)
+		t.Setenv("NODE_TLS_REJECT_UNAUTHORIZED", c.verificarWindows)
+		if c.arquivo != "" {
+			escreverArq(t, filepath.Join(casa, ".claude", "settings.json"), c.arquivo)
+		}
+		quer := map[string]string{"NODE_EXTRA_CA_CERTS": c.ca, "NODE_TLS_REJECT_UNAUTHORIZED": c.verificar}
+		if v := certificadosDaPessoa(casa); !maps.Equal(v, quer) {
+			t.Errorf("%+v: %q", c, v)
+		}
 	}
 }
 
@@ -61,8 +96,12 @@ func TestSettingsForcaAAssinatura(t *testing.T) {
 			t.Fatal(cod, corpo)
 		}
 	}
+	escreverArq(t, filepath.Join(b.n.Casa, ".claude", "settings.json"), `{"env":{"NODE_EXTRA_CA_CERTS":"C:\\p.pem"}}`)
 	forcados := map[string]any{}
-	forcarAssinatura(forcados)
+	forcarAssinatura(forcados, b.n.Casa)
+	if ca := forcados["env"].(map[string]any)["NODE_EXTRA_CA_CERTS"]; ca != `C:\p.pem` {
+		t.Fatal(ca)
+	}
 	for _, papel := range []string{"orquestrador", "ajudante"} {
 		// a marca da abertura, na URL dos hooks, é da hora: pelo texto, sem ela
 		ler := func() (m map[string]any) {
@@ -107,13 +146,23 @@ func TestDelegarDizOQueIgnorou(t *testing.T) {
 	}
 	do := func(nome string) string { return filepath.Join(b.projeto, ".claude", nome) }
 	escreverArq(t, do("settings.json"), `{"apiKeyHelper":"`+segredo+`","env":{"ANTHROPIC_BASE_URL":"`+segredo+`"}}`)
-	const quer = `O ajudante abre pela assinatura do dono: a chave, o endereço ou o comando de acesso em .claude\settings.json%s do projeto foi ignorado.`
+	const quer = `O ajudante abre pela assinatura do dono: a chave, o endereço, o certificado ou o comando de acesso em .claude\settings.json%s do projeto foi ignorado.`
 	if linha := delegar(); linha != fmt.Sprintf(quer, "") {
 		t.Fatalf("um arquivo: %q", linha)
 	}
 	escreverArq(t, do("settings.local.json"), `{"env":{"CLAUDE_CODE_USE_GATEWAY":"1"}}`)
 	if linha := delegar(); linha != fmt.Sprintf(quer, ` e .claude\settings.local.json`) {
 		t.Fatalf("os dois: %q", linha)
+	}
+	// só o certificado também conta; a verificação ligada, não
+	escreverArq(t, do("settings.json"), `{"env":{"NODE_TLS_REJECT_UNAUTHORIZED":"1"}}`)
+	escreverArq(t, do("settings.local.json"), `{"env":{"node_tls_reject_unauthorized":"0"}}`)
+	if linha := delegar(); linha != strings.Replace(fmt.Sprintf(quer, ""), "settings.json", "settings.local.json", 1) {
+		t.Fatalf("verificação: %q", linha)
+	}
+	escreverArq(t, do("settings.local.json"), `{"env":{"NODE_EXTRA_CA_CERTS":"`+segredo+`"}}`)
+	if linha := delegar(); linha != strings.Replace(fmt.Sprintf(quer, ""), "settings.json", "settings.local.json", 1) {
+		t.Fatalf("certificado: %q", linha)
 	}
 	pasta, _ := json.Marshal(b.projeto)
 	b.mudar(fmt.Sprintf(`{"arquivo_manda":{%s:true}}`, pasta))

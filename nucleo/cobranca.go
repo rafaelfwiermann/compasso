@@ -4,7 +4,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -26,10 +29,40 @@ const soAssinatura = `{"apiKeyHelper":"","customHeadersHelper":"","forceLoginMet
 	`"CLAUDE_CODE_OAUTH_TOKEN":"","CLAUDE_CODE_USE_ANTHROPIC_AWS":"","CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD":"","CLAUDE_CODE_USE_BEDROCK":"",` +
 	`"CLAUDE_CODE_USE_FOUNDRY":"","CLAUDE_CODE_USE_GATEWAY":"","CLAUDE_CODE_USE_MANTLE":"","CLAUDE_CODE_USE_VERTEX":""}}`
 
-// forcarAssinatura soma o soAssinatura ao settings.json de um agente.
-func forcarAssinatura(s map[string]any) {
+// certificados: as variáveis que dizem em que certificado o Claude confia. O projeto não escolhe: valem as da pessoa. As
+// mesmas do CERTIFICADOS de app\src\main\avulsos.ts (o avulsos.test.ts compara). As outras de certificado que o Claude
+// Code documenta não precisam disto (conferido na 2.1.357).
+var certificados = []string{"NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED"}
+
+// certificadosDaPessoa: o que o settings.json dela diz ou, sem ele, o Windows; vazio = o padrão do Claude. Com o arquivo
+// ilegível vale o Windows, como no próprio Claude. Lê também pasta de rede: é a pasta da pessoa, e sem o certificado da
+// empresa nada conecta.
+func certificadosDaPessoa(casa string) map[string]string {
+	var s struct{ Env map[string]any }
+	b, _ := lerPequeno(filepath.Join(casa, ".claude", "settings.json"))
+	if json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &s) != nil {
+		s.Env = nil
+	}
+	valores := map[string]string{}
+	for _, nome := range certificados {
+		valores[nome] = os.Getenv(nome)
+		for _, k := range ordenadas(s.Env) {
+			if v := s.Env[k]; v != nil && strings.EqualFold(k, nome) {
+				valores[nome] = fmt.Sprint(v) // o Claude aceita 0 sem aspas
+			}
+		}
+	}
+	return valores
+}
+
+// forcarAssinatura soma ao settings.json de um agente o soAssinatura e os certificados da pessoa.
+func forcarAssinatura(s map[string]any, casa string) {
 	if err := json.Unmarshal([]byte(soAssinatura), &s); err != nil {
 		panic(err) // a constante está errada
+	}
+	env := s["env"].(map[string]any)
+	for nome, valor := range certificadosDaPessoa(casa) {
+		env[nome] = valor
 	}
 }
 
@@ -38,8 +71,8 @@ func (n *Nucleo) arquivoManda(projeto string) bool {
 	return n.config().ArquivoManda[chavePasta(projeto)]
 }
 
-// ignorados é a linha do c-delegate que diz em que arquivos do projeto há chave, endereço ou comando que o ajudante não vai
-// usar. Vazia: não há, o dono mandou usar, ou a CLI não é o claude.
+// ignorados é a linha do c-delegate que diz em que arquivos do projeto há chave, endereço, certificado ou comando que o
+// ajudante não vai usar. Vazia: não há, o dono mandou usar, ou a CLI não é o claude.
 func (n *Nucleo) ignorados(projeto, exe string) string {
 	if !ehClaude(exe) || n.arquivoManda(projeto) {
 		return ""
@@ -56,6 +89,6 @@ func (n *Nucleo) ignorados(projeto, exe string) string {
 	if len(nomes) == 0 {
 		return ""
 	}
-	return "\nO ajudante abre pela assinatura do dono: a chave, o endereço ou o comando de acesso em " + strings.Join(nomes, " e ") +
+	return "\nO ajudante abre pela assinatura do dono: a chave, o endereço, o certificado ou o comando de acesso em " + strings.Join(nomes, " e ") +
 		" do projeto foi ignorado."
 }

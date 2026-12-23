@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
+	"slices"
 	"time"
 )
 
@@ -15,7 +16,14 @@ import (
 var argsUsoClaude = []string{
 	"-p", "/usage", "--output-format", "stream-json", "--verbose",
 	"--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--tools", "", "--model", "haiku",
-	"--settings", soAssinatura, // o limite é o da assinatura, seja qual for a escolha de cada projeto
+}
+
+// argsLimitesClaude: com o que força a assinatura, porque o limite é o dela, seja qual for a escolha de cada projeto.
+func argsLimitesClaude(casa string) ([]string, error) {
+	s := map[string]any{}
+	forcarAssinatura(s, casa)
+	b, err := json.Marshal(s)
+	return append(slices.Clone(argsUsoClaude), "--settings", string(b)), err
 }
 
 type tokensClaude struct {

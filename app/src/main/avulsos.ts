@@ -1,6 +1,7 @@
 // Painéis avulsos (Claude, Codex, Antigravity ou terminal), sem orquestrador, e quais dessas IAs a máquina tem. São só do
 // app: o servidor não os conhece. Sem Electron aqui: testado em node puro (test/avulsos.test.ts).
 import { execFile } from 'child_process';
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { AvulsoTela, EstadoTela, IaTela, PedidoAvulso, TipoAvulso } from '../comum/ipc';
@@ -119,6 +120,27 @@ async function exigirPrograma(tipo: TipoAvulso, env: Env): Promise<string> {
 export const SO_ASSINATURA =
   '{"apiKeyHelper":"","customHeadersHelper":"","forceLoginMethod":"claudeai","env":{"ANTHROPIC_API_KEY":"","ANTHROPIC_AUTH_TOKEN":"","ANTHROPIC_BASE_URL":"","ANTHROPIC_CUSTOM_HEADERS":"","ANTHROPIC_FEDERATION_RULE_ID":"","ANTHROPIC_IDENTITY_TOKEN":"","ANTHROPIC_IDENTITY_TOKEN_FILE":"","ANTHROPIC_PROFILE":"compasso-sem-perfil","CLAUDE_CODE_OAUTH_TOKEN":"","CLAUDE_CODE_USE_ANTHROPIC_AWS":"","CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD":"","CLAUDE_CODE_USE_BEDROCK":"","CLAUDE_CODE_USE_FOUNDRY":"","CLAUDE_CODE_USE_GATEWAY":"","CLAUDE_CODE_USE_MANTLE":"","CLAUDE_CODE_USE_VERTEX":""}}';
 
+/** As variáveis que dizem em que certificado o Claude confia: valem as da pessoa. As mesmas de nucleo\cobranca.go. */
+export const CERTIFICADOS = ['NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED'];
+
+/** O --settings de um Claude aberto pelo app: SO_ASSINATURA e os certificados da pessoa (a certificadosDaPessoa do Go). */
+export function soAssinatura(env: Env = process.env): string {
+  let daPessoa: Record<string, unknown> = {};
+  try {
+    const arquivo = path.join(env.USERPROFILE ?? os.homedir(), '.claude', 'settings.json');
+    daPessoa = JSON.parse(fs.readFileSync(arquivo, 'utf8').replace(/^\ufeff/, ''))?.env ?? {};
+  } catch {
+    // sem arquivo, ou ilegível: vale o Windows, como no próprio Claude
+  }
+  const s = JSON.parse(SO_ASSINATURA) as { env: Record<string, string> };
+  for (const nome of CERTIFICADOS) {
+    s.env[nome] = '';
+    for (const de of [env, daPessoa])
+      for (const [k, v] of Object.entries(de)) if (k.toUpperCase() === nome && v != null) s.env[nome] = String(v);
+  }
+  return JSON.stringify(s);
+}
+
 /** O que as Configurações dizem do Claude avulso. */
 export interface ModoAvulso {
   /** O modo de permissão do orquestrador. */
@@ -130,11 +152,11 @@ export interface ModoAvulso {
 export const SO_PADRAO: ModoAvulso = { bypass: false, arquivoManda: false };
 
 /** Os argumentos de cada CLI (conferidos no --help dela). aviso: o que foi pedido e ela não aceita. */
-export function argumentos(p: PedidoAvulso, modo: ModoAvulso): { args: string[]; aviso: string } {
+export function argumentos(p: PedidoAvulso, modo: ModoAvulso, env: Env): { args: string[]; aviso: string } {
   const par = (nome: string, valor: string) => (valor ? [nome, valor] : []);
   const args = {
     claude: () => [
-      ...(modo.arquivoManda ? [] : ['--settings', SO_ASSINATURA]),
+      ...(modo.arquivoManda ? [] : ['--settings', soAssinatura(env)]),
       ...(modo.bypass ? ['--dangerously-skip-permissions'] : []),
       ...par('--model', p.modelo),
       ...par('--effort', p.effort),
@@ -229,7 +251,7 @@ export class Avulsos {
     const modo = p.tipo === 'claude' ? await this.o.modo() : SO_PADRAO;
     if (this.fim) return; // o app fechando: um processo aberto agora sobraria
     if (velha !== falta) this.o.falhas.resolver(falta); // foi instalado desde então
-    const { args, aviso } = argumentos(p, modo);
+    const { args, aviso } = argumentos(p, modo, env);
     if (aviso) this.o.erro(aviso);
     const id = `v${++this.n}`;
     const titulo = `${NOMES[p.tipo]} ${this.n}`;
@@ -288,7 +310,7 @@ export class Avulsos {
     if (!sessao) throw new Error('Ele ainda não tem conversa para retomar: nada foi fechado.');
     const a = this.de(id)!;
     const abertura = this.aberturas.get(id)!;
-    const { args } = argumentos(abertura.pedido, await this.o.modo());
+    const { args } = argumentos(abertura.pedido, await this.o.modo(), this.o.env ?? process.env);
     const saida = this.o.ptys.saida(id);
     this.o.ptys.fechar(id);
     await saida;

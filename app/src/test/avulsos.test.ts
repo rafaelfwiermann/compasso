@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { EstadoTela, PedidoAvulso } from '../comum/ipc';
-import { argumentos, Avulsos, lerIas, SO_ASSINATURA, SO_PADRAO } from '../main/avulsos';
+import { argumentos, Avulsos, CERTIFICADOS, lerIas, SO_ASSINATURA, SO_PADRAO, soAssinatura } from '../main/avulsos';
 import { Falhas } from '../main/falhas';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
@@ -73,18 +73,21 @@ test('CLI no PATH mostra versao; a que nao responde no prazo fica sem versao e n
   assert.ok(Date.now() - antes < 15000);
 });
 
-test('argumentos de cada CLI', () => {
+test('argumentos de cada CLI', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { USERPROFILE: dir };
   const de = (tipo: PedidoAvulso['tipo'], bypass = false) =>
-    argumentos(pedido({ tipo, modelo: 'm', effort: 'high' }), { bypass, arquivoManda: false });
+    argumentos(pedido({ tipo, modelo: 'm', effort: 'high' }), { bypass, arquivoManda: false }, env);
   const claude = ['--dangerously-skip-permissions', '--model', 'm', '--effort', 'high'];
-  assert.deepEqual(de('claude', true).args, ['--settings', SO_ASSINATURA, ...claude]);
+  assert.deepEqual(de('claude', true).args, ['--settings', soAssinatura(env), ...claude]);
   // o dono mandou valer o que está nos arquivos do projeto: abre como antes
-  assert.deepEqual(argumentos(pedido({ tipo: 'claude' }), { bypass: false, arquivoManda: true }), {
+  assert.deepEqual(argumentos(pedido({ tipo: 'claude' }), { bypass: false, arquivoManda: true }, env), {
     args: [],
     aviso: '',
   });
   assert.deepEqual(de('codex', true).args, ['--no-daemon', '-m', 'm', '-c', 'model_reasoning_effort=high']);
-  assert.deepEqual(argumentos(pedido({ tipo: 'codex' }), SO_PADRAO).args, ['--no-daemon']);
+  assert.deepEqual(argumentos(pedido({ tipo: 'codex' }), SO_PADRAO, env).args, ['--no-daemon']);
   assert.deepEqual(de('antigravity', true).args, ['--no-server', '--model', 'm', '--effort', 'high']);
   assert.deepEqual(de('terminal').args, []);
   assert.match(de('terminal').aviso, /não aceita modelo nem effort/);
@@ -212,4 +215,33 @@ test('o que força a assinatura no avulso é o mesmo que o servidor põe nos age
   const go = fs.readFileSync(path.join(__dirname, '../../../nucleo/cobranca.go'), 'utf8');
   const bloco = /const soAssinatura = ((?:`[^`]*`[\s+]*)+)/.exec(go)?.[1] ?? '';
   assert.equal([...bloco.matchAll(/`([^`]*)`/g)].map(m => m[1]).join(''), SO_ASSINATURA);
+});
+
+test('certificado: vale o do settings.json da pessoa, senão o do Windows, senão nenhum', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, '.claude'));
+  const casos: [arquivo: string | undefined, windows: NodeJS.ProcessEnv, ca: string, verificar: string][] = [
+    [undefined, {}, '', ''],
+    [undefined, { NODE_EXTRA_CA_CERTS: 'C:\\João e cia\\ca.pem' }, 'C:\\João e cia\\ca.pem', ''],
+    ['{"env":{"node_extra_ca_certs":"C:\\\\p.pem"}}', { NODE_EXTRA_CA_CERTS: 'C:\\w.pem' }, 'C:\\p.pem', ''],
+    [
+      '\ufeff{"env":{"NODE_EXTRA_CA_CERTS":"","NODE_TLS_REJECT_UNAUTHORIZED":0}}',
+      { NODE_EXTRA_CA_CERTS: 'w' },
+      '',
+      '0',
+    ],
+    ['{"env":{"NODE_EXTRA_CA_CERTS":null}}', { node_extra_ca_certs: 'w' }, 'w', ''],
+    ['{ quebrado', { NODE_TLS_REJECT_UNAUTHORIZED: '0' }, '', '0'],
+  ];
+  const { env: fixo, ...resto } = JSON.parse(SO_ASSINATURA);
+  for (const [arquivo, windows, ca, verificar] of casos) {
+    if (arquivo) fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), arquivo);
+    assert.deepEqual(JSON.parse(soAssinatura({ USERPROFILE: dir, ...windows })), {
+      ...resto,
+      env: { ...fixo, NODE_EXTRA_CA_CERTS: ca, NODE_TLS_REJECT_UNAUTHORIZED: verificar },
+    });
+  }
+  const go = fs.readFileSync(path.join(__dirname, '../../../nucleo/cobranca.go'), 'utf8');
+  assert.deepEqual(JSON.parse(`[${/var certificados = \[\]string\{(.*)\}/.exec(go)?.[1]}]`), CERTIFICADOS);
 });
