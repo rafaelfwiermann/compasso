@@ -30,6 +30,12 @@ pacote), o instalador oficial (`%USERPROFILE%\.local\bin`) e o winget. O `prepar
 Aberto pelo `nucleo app` a partir de um atalho, sem terminal, não fica janela preta: a saída vai para
 `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
 
+Pelo `nucleo app`, a janela confere antes o Claude Code e a conta, em menos de meio segundo; se falta algo, ou se não há
+projeto, mostra a tela "Vamos começar" (o que ela faz está no README da raiz). É outra página, `primeira.html`, na mesma
+janela; pronta, dá lugar à de sempre. O terminal dela é o mesmo dos painéis, e `F6` leva o teclado dele aos botões e de volta.
+Para testar a instalação sem baixar nada, `COMPASSO_APP_INSTALADOR` troca o endereço do instalador, e só aceita
+`http://127.0.0.1:<porta>/<arquivo>`.
+
 ## Missões e lateral
 
 Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajudantes (à vista, os que couberem). Usar uma só é
@@ -152,6 +158,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `DESIGN.md`                | regras do design; `src/renderer/CLAUDE.md` as entrega sozinho a quem abre um arquivo da tela |
 | `src/main/index.ts`        | janela, ciclo de vida, escolha da pasta, recepção do IPC (só da nossa janela, validado)      |
 | `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
+| `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login      |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
@@ -165,6 +172,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
+| `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
 | `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, imagem vira Alt+V; tamanho e saída                    |
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                      |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
