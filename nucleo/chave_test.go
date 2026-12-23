@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -304,8 +305,52 @@ func TestChaveSoOndeDeve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if x := sd.String(); !strings.HasPrefix(x, "D:P") || strings.Count(x, "(") != 1 || !strings.Contains(x, u.User.Sid.String()) {
-		t.Error("permissão do arquivo da chave:", x)
+	if !soDoUsuario(sd, u.User.Sid) {
+		t.Error("permissão do arquivo da chave:", sd.String())
+	}
+}
+
+// soDoUsuario olha a entrada em si: no texto o Windows troca alguns SIDs por apelidos (o administrador local vira LA).
+func soDoUsuario(sd *windows.SECURITY_DESCRIPTOR, usuario *windows.SID) bool {
+	controle, _, err := sd.Control()
+	if err != nil || controle&windows.SE_DACL_PROTECTED == 0 {
+		return false
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil || dacl == nil || dacl.AceCount != 1 {
+		return false
+	}
+	var ace *windows.ACCESS_ALLOWED_ACE
+	if windows.GetAce(dacl, 0, &ace) != nil {
+		return false
+	}
+	const acessoTotal = 0x1f01ff // FILE_ALL_ACCESS, o "FA" do texto
+	return ace.Header.AceType == windows.ACCESS_ALLOWED_ACE_TYPE && ace.Header.AceFlags == 0 &&
+		ace.Mask == acessoTotal && (*windows.SID)(unsafe.Pointer(&ace.SidStart)).Equals(usuario)
+}
+
+func TestSoDoUsuario(t *testing.T) {
+	admin, err := windows.StringToSid("LA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for sddl, quer := range map[string]bool{
+		"D:P(A;;FA;;;LA)":                     true,
+		"D:P(A;;FA;;;" + admin.String() + ")": true,
+		"D:P(A;;FA;;;WD)":                     false, // outro usuário
+		"D:P(A;;FA;;;LA)(A;;FA;;;WD)":         false, // duas entradas
+		"D:(A;;FA;;;LA)":                      false, // herda da pasta
+		"D:P(A;ID;FA;;;LA)":                   false, // entrada herdada
+		"D:P(A;;FR;;;LA)":                     false, // só leitura
+		"D:P(D;;FA;;;LA)":                     false, // nega
+	} {
+		sd, err := windows.SecurityDescriptorFromString(sddl)
+		if err != nil {
+			t.Fatal(sddl, err)
+		}
+		if soDoUsuario(sd, admin) != quer {
+			t.Error(sddl, "quero", quer)
+		}
 	}
 }
 
