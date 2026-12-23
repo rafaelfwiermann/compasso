@@ -153,6 +153,8 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   ]);
   assert.deepEqual(achados('codex'), [['ias', 'Codex']]);
   assert.deepEqual(achados('fonte'), [['terminal', 'Tamanho da letra']]);
+  assert.deepEqual(achados('f5'), [['terminal', '']]); // já está no menu dela
+  assert.deepEqual(achados('recarregar'), [['terminal', 'F5 reorganiza a tela']]);
   for (const palavra of ['print', 'imagem', 'arrastar', 'alt+v'])
     assert.equal(achados(palavra)[0][0], 'terminal', palavra);
   assert.deepEqual(achados('print'), [['terminal', 'Ao colar imagem']]);

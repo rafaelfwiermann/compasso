@@ -111,7 +111,10 @@ function janela({ largura = 1280, renomear = true } = {}) {
       return foco;
     },
     querySelectorAll: () => [],
+    querySelector: () => (janelaAberta ? new No() : null), // o único que o lado.js procura é a janela aberta
   };
+  let janelaAberta = false;
+  let f5: (() => void) | undefined;
   const { Lado: L } = carregar({ innerWidth: largura, sessionStorage: sessao, localStorage: guardado }, documento);
   const passos: string[] = [];
   let ampliados: string[] = [];
@@ -122,6 +125,8 @@ function janela({ largura = 1280, renomear = true } = {}) {
       aoConfig: f => (aoConfig = f),
       aoErro: () => {},
       ...(renomear && { renomearMissao: () => {} }),
+      reorganizarTela: () => void passos.push('reorganizar'),
+      aoF5: f => (f5 = f),
     },
     {
       mostrar: m => passos.push(`mostrar ${m?.codigo}`),
@@ -143,7 +148,7 @@ function janela({ largura = 1280, renomear = true } = {}) {
       terminal: () => {},
       mapa: () => {},
       abrirTerminal: () => {},
-      avisar: () => {},
+      avisar: (_m, _ms, tom) => void (tom === 'erro' && passos.push('avisou')),
     },
   );
   let atual = 'M1';
@@ -155,6 +160,10 @@ function janela({ largura = 1280, renomear = true } = {}) {
     passos,
     estado,
     ampliar: (id: string) => (ampliados = [id]),
+    f5: (comJanela = false) => {
+      janelaAberta = comJanela;
+      f5!();
+    },
     ampliados: () => ampliados,
     config: (c: Partial<Config> | null) => aoConfig(c && ({ bypass_orquestrador: true, ...c } as Config)),
     ver: (codigo: string, frente = true) => {
@@ -316,4 +325,12 @@ test('painel Missão: o orquestrador sem turno em curso está parado', () => {
   };
   assert.match(com(true), /Orquestradorparado/);
   assert.match(com(), /Orquestradortrabalhando/);
+});
+
+test('F5 pede a recarga; com uma janela aberta avisa e não recarrega, para não perder o digitado', () => {
+  const j = pronta();
+  j.passos.length = 0;
+  j.f5(true);
+  j.f5();
+  assert.deepEqual(j.passos, ['avisou', 'reorganizar']);
 });

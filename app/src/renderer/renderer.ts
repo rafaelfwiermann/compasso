@@ -7,15 +7,13 @@ let ativa: Aba | undefined;
 let ativoId = '';
 let ultimo: import('../comum/ipc').EstadoTela | undefined; // pode chegar antes da aba de um agente
 
-// O que está na frente, a missão à vista, o ativo de cada uma e o ampliado voltam depois que a página recarrega.
+// O que está na frente e a missão à vista voltam depois que a página recarrega; os painéis, em paineis.ts.
 const CHAVE_TELA = 'compasso.tela';
 type Frente = '' | 'inicio' | 'mapa'; // '': a missão, como conversa ou terminais (lado.ts)
-const salvo: { frente: Frente; missao: string; ativos: Record<string, string>; ampliados: string[] } = {
-  ...{ frente: '' as const, missao: '', ativos: {}, ampliados: [] }, // o guardado pela tela anterior pode não ter todos
+const salvo: { frente: Frente; missao: string } = {
+  ...{ frente: '' as const, missao: '' }, // o guardado pela tela anterior pode não ter todos
   ...JSON.parse(window.sessionStorage.getItem(CHAVE_TELA) ?? '{}'),
 };
-const voltar = new Set(Object.values(salvo.ativos)); // ids que voltam a ser o ativo quando a aba deles chegar
-const voltarAmpliado = new Set(salvo.ampliados);
 const salvar = () => window.sessionStorage.setItem(CHAVE_TELA, JSON.stringify(salvo));
 
 const vivo = (id: string) => abas.get(id)?.saiu === null;
@@ -34,9 +32,6 @@ const paineis = Paineis.criar(
     ativoId = id ?? '';
     lerAvisos();
     desenharChamada();
-    if (id !== null && !vista.conversando()) salvo.ativos[paineis.aVista()] = id;
-    salvo.ampliados = paineis.ampliados();
-    salvar();
     // na conversa, um ajudante que chega ou sai não tira o teclado de quem escreve
     if (!vista.conversando() || (pedido && ativa)) ativa?.term.focus();
     else if (pedido) conversa.focar();
@@ -417,6 +412,7 @@ ponte.aoEstado(e => {
     inicioSozinho = true;
   }
   sincronizar();
+  if (primeiro) paineis.repor(); // depois de uma recarga, todos os painéis chegam antes do primeiro estado
   fila.atualizar();
   falhas.desenhar();
   if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada
@@ -431,10 +427,6 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   const abrir = Terminais.criar(ID, el, { ponte, abas, paineis, avisar, sincronizar, imagens });
   aplicarEstado();
   // o que o dono pediu para reabrir ganha o foco, se ele ainda está naquela missão; fora da vista nada muda
-  if (voltar.delete(ID)) {
-    paineis.ativar(ID);
-    if (voltarAmpliado.has(ID)) paineis.ampliar(ID);
-  }
   if (pedida && paineis.aVista() === missao) mostrarTerminal(ID);
   if (inicioSozinho) mostrar('');
   if (avulsoPedido && ehAvulso(ID)) {

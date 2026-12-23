@@ -49,10 +49,10 @@ const Configuracoes = {
       id: 'terminal',
       grupo: 'Aplicativo',
       nome: 'Terminal',
-      curta: 'letra e imagens coladas',
+      curta: 'letra, imagens coladas e F5',
       icone: 'terminal',
-      frase: 'A letra dos terminais e o que acontece ao colar uma imagem.',
-      ajustes: [['Tamanho da letra', 'fonte zoom'], ConfigImagem.ajuste],
+      frase: 'A letra dos terminais, o que acontece ao colar uma imagem e o F5.',
+      ajustes: [['Tamanho da letra', 'fonte zoom'], ...ConfigImagem.ajustes],
     },
     {
       id: 'aparencia',
@@ -360,6 +360,7 @@ const Configuracoes = {
           amostra,
         ),
         imagem.opcao,
+        imagem.teclado,
       ],
       aparencia: () => [
         cartao(

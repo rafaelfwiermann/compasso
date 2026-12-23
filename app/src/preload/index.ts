@@ -22,6 +22,10 @@ const ponte: Ponte = {
   abrirAgora: id => enviar('agente-abrir-agora', id),
   lerConfig: () => enviar('config-ler'),
   mudarConfig: mudancas => enviar('config-mudar', mudancas),
+  reorganizarTela: () => enviar('tela-reorganizar'),
+  aoF5: f => {
+    ouvir('f5', f);
+  },
   coresJanela: (fundo, simbolos) => enviar('janela-cores', fundo, simbolos),
   abrirAvulso: pedido => enviar('avulso-abrir', pedido),
   fecharAvulso: id => enviar('avulso-fechar', id),

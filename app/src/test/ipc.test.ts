@@ -28,6 +28,8 @@ test('aceita mensagens bem formadas', () => {
     assert.deepEqual(validar('config-mudar', [{ colar_imagem: v }]), [{ colar_imagem: v }]);
   for (const v of ['recusar', 'esperar'] as const)
     assert.deepEqual(validar('config-mudar', [{ ajudante_permissao: v }]), [{ ajudante_permissao: v }]);
+  assert.deepEqual(validar('config-mudar', [{ f5_reorganiza: false }]), [{ f5_reorganiza: false }]);
+  assert.deepEqual(validar('tela-reorganizar', []), []);
   const imagem = { nome: 'a.png', dados: new Uint8Array(1) };
   assert.deepEqual(validar('imagens-guardar', ['v1', [imagem]]), ['v1', [imagem]]);
   for (const [memoria, processador, aviso] of [
@@ -77,6 +79,8 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['config-mudar', [{ limite_avisar: 0 }], /configuracao invalida: limite_avisar/],
     ['config-mudar', [{ colar_imagem: 'sim' }], /configuracao invalida: colar_imagem/],
     ['config-mudar', [{ ajudante_permissao: true }], /configuracao invalida: ajudante_permissao/],
+    ['config-mudar', [{ f5_reorganiza: 'sim' }], /configuracao invalida: f5_reorganiza/],
+    ['tela-reorganizar', [1], /tela-reorganizar/],
     ['imagens-guardar', ['../x', [{ nome: 'a', dados: new Uint8Array(1) }]], /id de sessao invalido/],
     ['imagens-guardar', ['v1', [{ nome: 'a', dados: 'C:\\x.png' }]], /imagens invalidas/],
     ...['mapa', '', null, ['conversa']].map((v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
