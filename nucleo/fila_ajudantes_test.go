@@ -200,7 +200,8 @@ func (c *cenaFila) eventos() (out []string) {
 
 func TestMotivosFila(t *testing.T) {
 	ligada := configPadrao
-	ligada.FilaLigada = true
+	desligada := ligada
+	desligada.FilaLigada = false
 	for _, x := range []struct {
 		nome                  string
 		m                     Medida
@@ -217,7 +218,7 @@ func TestMotivosFila(t *testing.T) {
 		{"com o app", medidaDe(120, 10), ligada, 0, 1, []bool{true, false}, true, ","},
 		{"sem o app e apertado", medidaDe(23, 10), ligada, 0, 1, []bool{true, false, false}, false, "app,memoria,memoria"},
 		{"medição falhou", Medida{Erro: errors.New("x")}, ligada, 0, 9, make([]bool, 2), false, ","},
-		{"desligada", medidaDe(5, 100), configPadrao, 9, 9, make([]bool, 2), false, ","},
+		{"desligada", medidaDe(5, 100), desligada, 9, 9, make([]bool, 2), false, ","},
 	} {
 		if got := strings.Join(motivosFila(x.m, x.c, x.recentes, x.trabalhando, x.doApp, x.app), ","); got != x.quer {
 			t.Errorf("%s: %q, quero %q", x.nome, got, x.quer)
@@ -266,7 +267,7 @@ func TestPorqueEspera(t *testing.T) {
 
 // ---------- estados (seção 4 do plano) ----------
 
-// Desligada, que é o padrão, ou com espaço, a resposta é a mesma, letra por letra.
+// Desligada ou com espaço, a resposta é a mesma, letra por letra.
 func TestFilaComEspacoOuDesligada(t *testing.T) {
 	c := novaCenaFila(t, "wt")
 	for i, ligada := range []string{"false", "true"} {

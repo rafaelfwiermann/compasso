@@ -100,6 +100,7 @@ func TestReabrirOrquestrador(t *testing.T) {
 // Duas missões vivas: cada aviso no seu orquestrador; sem nome, abre a última usada, mesmo que ainda esteja abrindo.
 func TestDuasMissoes(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	b.semFila()
 	r1, o1 := b.orq(pedidoOrq{Missao: "Uma"})
 	b.sessao(r1.WS, r1.Agente, "m1", "startup")
 	r2, o2 := b.orq(pedidoOrq{Missao: "Duas"})

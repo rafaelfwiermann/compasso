@@ -227,6 +227,7 @@ func TestFluxoHTTP(t *testing.T) {
 // O app: pedido de abrir pelo SSE, e o encerrar do before-quit.
 func TestApp(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	b.semFila()
 	r, orq := b.orq(pedidoOrq{Terminal: "app"})
 	if a := b.ate(r.WS, b.delegar(orq, "Sem app"), "falhou"); a.MotivoFim != "nao_abriu" {
 		t.Fatalf("%+v", a)

@@ -89,18 +89,22 @@ test('continua sozinho: situação própria, sem amarelo, com e sem a hora', () 
 });
 
 test('não continua sozinho: entra no amarelo, com o motivo e o que fazer, em cada situação', () => {
-  const caso: [string, RegExp][] = [
-    ['esperando', /não continua sozinho.*Veja o terminal/],
-    ['falta-enter', /Aperte Enter no terminal dele/],
-    ['parou', /desistiu.*peça no terminal dele para continuar/],
-    ['cancelada', /cancelada.*peça lá para continuar/],
-    ['nova-no-servidor', /não continua sozinho.*Veja o terminal/],
+  // o ajudante quem manda seguir é o orquestrador; no orquestrador e no ajudante reaberto, o dono
+  const caso: [string, RegExp, RegExp][] = [
+    ['esperando', /não continua sozinho.*Veja o terminal/, /não continua sozinho.*Veja o terminal/],
+    ['falta-enter', /Aperte Enter no terminal dele/, /Aperte Enter no terminal dele/],
+    ['parou', /desistiu.*o orquestrador manda ele continuar/, /desistiu.*peça no terminal dele para continuar/],
+    ['cancelada', /cancelada.*o orquestrador manda ele continuar/, /cancelada.*peça lá para continuar/],
+    ['nova-no-servidor', /não continua sozinho.*Veja o terminal/, /não continua sozinho.*Veja o terminal/],
   ];
-  for (const [situacao, frase] of caso)
+  for (const [situacao, doAjudante, doDono] of caso)
     for (const volta of [VOLTA, undefined]) {
-      const [a] = um({ situacao, volta, sozinho: false })[0].agentes;
+      const limite = { situacao, volta, sozinho: false };
+      const [a] = um(limite)[0].agentes;
       assert.equal(t.visual(a), 'precisa', situacao);
-      assert.match(a.pergunta, frase, situacao);
+      assert.match(a.pergunta, doAjudante, situacao);
+      assert.match(um(limite, { reaberto: true })[0].agentes[0].pergunta, doDono, situacao);
+      assert.match(tela(['O1', { limite }])[0].agentes[0].pergunta, doDono, situacao);
     }
 });
 
