@@ -328,6 +328,11 @@ Os processos e as conexões:
 - Os hooks de comando vão como `command` (o `nucleo.exe`) + `args`: o Claude Code chama o exe sem shell, com ou sem
   Git Bash (exige a 2.1.139). O mesmo `--settings` leva `enabledMcpjsonServers`, para não perguntar pelo servidor do
   compasso quando a aprovação do `settings.local.json` não vale.
+- O ambiente de cada agente leva `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` (Claude Code 2.1.132 ou mais novo): em tela
+  cheia o terminal fica sem histórico, e é nela que um usuário novo cai. Vence o `tui` e o `CLAUDE_CODE_NO_FLICKER` da
+  pessoa; `"tui": "default"` no `--settings` perderia para o segundo (medido na 2.1.357). Dentro da sessão, o
+  `/tui fullscreen` recusa trocar. Terminal avulso segue o que a pessoa escolheu.
+  https://code.claude.com/docs/en/fullscreen e https://code.claude.com/docs/en/env-vars
 
 | passo | quem dispara | quem grava o quê | quem avisa quem |
 |---|---|---|---|
