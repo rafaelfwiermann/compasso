@@ -44,7 +44,8 @@ npm.cmd install -g @anthropic-ai/claude-code
 claude.cmd --version
 ```
 
-Deve aparecer algo como `2.1.356 (Claude Code)`.
+Deve aparecer algo como `2.1.356 (Claude Code)`. Precisa ser **2.1.139 ou mais novo**: abaixo disso os hooks do compasso não
+funcionam.
 
 > **Instale o Claude Code só por esse comando.** O app procura o arquivo `claude.cmd`, que só o `npm` cria. O
 > instalador do site e o `winget install Anthropic.ClaudeCode` instalam o Claude, mas o app não o encontra.

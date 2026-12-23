@@ -310,6 +310,9 @@ Os processos e as conexões:
   `/interno/aguardar`, em que o servidor segura o pedido até ter um aviso, por no máximo 10 min, e refaz. Com aviso:
   escreve o texto no stderr e sai com código 2, o que acorda a sessão. Conexão recusada: roda `nucleo subir` e refaz.
   O servidor guarda um aguardar por agente: o novo substitui o velho, que sai com 0.
+- Os hooks de comando vão como `command` (o `nucleo.exe`) + `args`: o Claude Code chama o exe sem shell, com ou sem
+  Git Bash (exige a 2.1.139). O mesmo `--settings` leva `enabledMcpjsonServers`, para não perguntar pelo servidor do
+  compasso quando a aprovação do `settings.local.json` não vale.
 
 | passo | quem dispara | quem grava o quê | quem avisa quem |
 |---|---|---|---|
@@ -593,6 +596,8 @@ podem não estar palavra por palavra. O que não estava na página está marcado
 | SessionEnd `reason` | clear, resume, logout, prompt_input_exit, other | https://code.claude.com/docs/en/hooks#sessionend |
 | campos comuns | `session_id`, `transcript_path`, `cwd`, `hook_event_name` (+ `agent_id`, `permission_mode`…) | https://code.claude.com/docs/en/hooks#common-input-fields |
 | orçamento do SessionEnd | 1,5 s ao sair, no `/clear` e no `/resume` (`CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS`); o caso de aba fechada ou kill **não está na documentação** | https://code.claude.com/docs/en/hooks#timeouts |
+| hook `command` com `args` | "A command hook runs as exec form when `args` is set": sem shell, `command` tem de ser um `.exe`; desde a 2.1.139 (CHANGELOG) | https://code.claude.com/docs/en/hooks#command-hook-fields, https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md |
+| `enabledMcpjsonServers` no `--settings` | vale mesmo em pasta não confiada; a do `settings.local.json` depende de o Claude Code rodar o Git | https://code.claude.com/docs/en/mcp |
 | hook `http` | POST do JSON do hook; `url`, `headers` com `$VAR`, `allowedEnvVars` | https://code.claude.com/docs/en/hooks#http-hook-fields |
 | `async` / `asyncRewake` | `asyncRewake`: "runs in the background and wakes Claude on exit code 2", com o stderr como lembrete do sistema; o `timeout` vale para ele | https://code.claude.com/docs/en/hooks#command-hook-fields, https://code.claude.com/docs/en/hooks#configure-an-async-hook |
 | onde ficam os hooks | user, project, local; "Hook entries merge across settings levels" | https://code.claude.com/docs/en/hooks#hook-locations |
