@@ -392,7 +392,7 @@ type RegPergunta struct {
 	Opcoes            RegOpcoes
 	Recomendada       string
 	SoDono            bool
-	CriadaEm, VenceEm string // VenceEm "" = não vence
+	CriadaEm, VenceEm string // VenceEm "" = não vence, ou o prazo não está correndo; respondida: quando venceu, se venceu
 	Segurada          bool
 	Resposta          string
 	Ok                *bool
@@ -405,6 +405,13 @@ func (p RegPergunta) Codigo() string { return fmt.Sprintf("P%d", p.Num) }
 
 // Aberta: ainda sem resposta.
 func (p RegPergunta) Aberta() bool { return p.RespondidaEm == "" }
+
+// NaoVista: o prazo decidiu, e o dono ainda não falou com o orquestrador depois disso.
+func (p RegPergunta) NaoVista() bool {
+	respondida, _ := time.Parse(time.RFC3339, p.RespondidaEm)
+	falou, _ := time.Parse(time.RFC3339, p.DonoFalouEm)
+	return p.Por == "prazo" && !falou.After(respondida)
+}
 
 type RegOpcoes []string
 
@@ -488,18 +495,63 @@ func (r *Registro) Perguntas(missaoID int64, abertas bool) ([]RegPergunta, error
 	return regLinhas(r.db, regCamposPergunta, regColPergunta+"WHERE missao_id = ?1 AND (?2 = 0 OR respondida_em IS NULL) ORDER BY num", missaoID, abertas)
 }
 
+// PerguntasComPrazo: as do projeto que podem vencer. Só do dono, sem recomendada ou segurada, nunca vence.
+func (r *Registro) PerguntasComPrazo() ([]RegPergunta, error) {
+	return regLinhas(r.db, regCamposPergunta, regColPergunta+
+		"WHERE respondida_em IS NULL AND segurada = 0 AND tipo = 'pergunta' AND so_dono = 0 AND recomendada <> '' ORDER BY id")
+}
+
+// GravarPrazo muda quando a pergunta vence; "" = o prazo não corre. Não mexe na que já foi respondida ou segurada.
+func (r *Registro) GravarPrazo(id int64, venceEm string) error {
+	_, err := r.db.Exec("UPDATE pergunta SET vence_em = ? WHERE id = ? AND respondida_em IS NULL AND segurada = 0", regNulo(venceEm), id)
+	return err
+}
+
+// DonoFalou anota a hora nas perguntas abertas da missão e nas que o prazo decidiu, que ele passa a ter visto.
+func (r *Registro) DonoFalou(missaoID int64, em time.Time) error {
+	_, err := r.db.Exec("UPDATE pergunta SET dono_falou_em = ? WHERE missao_id = ? AND (respondida_em IS NULL OR por = 'prazo')",
+		em.Format(time.RFC3339), missaoID)
+	return err
+}
+
+const venceu = " venceu" // o começo do aviso, depois do código
+
+// regCalarPrazo tira o aviso de que o prazo decidiu, se o orquestrador ainda não o leu: o dono já disse outra coisa.
+func regCalarPrazo(tx *sql.Tx, p RegPergunta) error {
+	_, err := tx.Exec("UPDATE mensagem SET entregue_em = ? WHERE missao_id = ? AND entregue_em IS NULL AND tipo = 'texto' AND instr(texto, ?) = 1",
+		agora(), p.MissaoID, p.Codigo()+venceu)
+	return err
+}
+
 // ResponderPergunta grava a resposta do dono (ok só em pausa e proposta). Responder de novo troca, inclusive o que o
-// prazo decidiu.
-func (r *Registro) ResponderPergunta(id int64, resposta string, ok *bool) (p RegPergunta, err error) {
+// prazo decidiu: aí o vence_em fica, e é ele que diz que o prazo tinha decidido antes.
+func (r *Registro) ResponderPergunta(id int64, resposta string, ok *bool) (RegPergunta, error) {
 	if resposta == "" && ok == nil {
-		return p, errors.New("resposta vazia")
+		return RegPergunta{}, errors.New("resposta vazia")
 	}
+	return r.mudarPergunta(id, func(tx *sql.Tx) error {
+		return regMudou(tx.Exec("UPDATE pergunta SET resposta = ?, ok = ?, por = 'dono', respondida_em = ?, "+
+			"vence_em = CASE WHEN respondida_em IS NOT NULL THEN vence_em END WHERE id = ?", resposta, ok, agora(), id))
+	})
+}
+
+// SegurarPergunta: o dono pediu para esperar. A que o prazo decidiu volta a ficar aberta; a que ele respondeu, não.
+func (r *Registro) SegurarPergunta(id int64) (RegPergunta, error) {
+	return r.mudarPergunta(id, func(tx *sql.Tx) error {
+		return regMudou(tx.Exec("UPDATE pergunta SET segurada = 1, vence_em = NULL, resposta = '', por = NULL, respondida_em = NULL "+
+			"WHERE id = ? AND COALESCE(por, '') <> 'dono'", id))
+	})
+}
+
+func (r *Registro) mudarPergunta(id int64, f func(*sql.Tx) error) (p RegPergunta, err error) {
 	err = regTx(r.db, func(tx *sql.Tx) error {
-		if err := regMudou(tx.Exec("UPDATE pergunta SET resposta = ?, ok = ?, por = 'dono', respondida_em = ? WHERE id = ?", resposta, ok, agora(), id)); err != nil {
+		if err := f(tx); err != nil {
 			return fmt.Errorf("pergunta %d: %w", id, err)
 		}
-		p, err = regPergunta(tx, id)
-		return err
+		if p, err = regPergunta(tx, id); err != nil {
+			return err
+		}
+		return regCalarPrazo(tx, p)
 	})
 	if err != nil {
 		p = RegPergunta{}
@@ -508,11 +560,11 @@ func (r *Registro) ResponderPergunta(id int64, resposta string, ok *bool) (p Reg
 }
 
 // VencerPergunta marca vencida: grava a recomendada por "prazo" e, na mesma transação, a mensagem ao orquestrador.
-// Só vale em pergunta aberta, não segurada e com o prazo já passado; senão ErrRegTransicao (o timer pode ignorar).
-func (r *Registro) VencerPergunta(id int64) (p RegPergunta, err error) {
+// Só vale em pergunta aberta, não segurada e com o prazo já passado em "em"; senão ErrRegTransicao (quem confere pode ignorar).
+func (r *Registro) VencerPergunta(id int64, em time.Time) (p RegPergunta, err error) {
 	err = regTx(r.db, func(tx *sql.Tx) error {
 		err := regMudou(tx.Exec("UPDATE pergunta SET resposta = recomendada, por = 'prazo', respondida_em = ?1 "+
-			"WHERE id = ?2 AND respondida_em IS NULL AND segurada = 0 AND julianday(vence_em) <= julianday(?1)", agora(), id))
+			"WHERE id = ?2 AND respondida_em IS NULL AND segurada = 0 AND julianday(vence_em) <= julianday(?1)", em.Format(time.RFC3339), id))
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("pergunta %d não está para vencer: %w", id, ErrRegTransicao)
 		} else if err != nil {
@@ -521,8 +573,10 @@ func (r *Registro) VencerPergunta(id int64) (p RegPergunta, err error) {
 		if p, err = regPergunta(tx, id); err != nil {
 			return err
 		}
-		return regMensagem(tx, RegMensagem{MissaoID: p.MissaoID, Tipo: "texto",
-			Texto: fmt.Sprintf("%s venceu, siga com: %s. Se o dono já respondeu na conversa, vale a resposta dele.", p.Codigo(), p.Resposta)})
+		return regMensagem(tx, RegMensagem{MissaoID: p.MissaoID, Tipo: "texto", Texto: fmt.Sprintf(
+			"%s%s sem resposta do dono (%s). Não é resposta dele: é o prazo que ele deixou ligado no compasso. Siga com a recomendada: %s. Comece a sua próxima mensagem ao dono dizendo o que foi decidido sem ele. "+
+				"Se ele já respondeu na conversa, vale a resposta dele: grave com c-ask.",
+			p.Codigo(), venceu, umaLinha(p.Texto, 200), p.Resposta)})
 	})
 	if err != nil {
 		p = RegPergunta{}

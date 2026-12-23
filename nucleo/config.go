@@ -246,6 +246,7 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 	if _, mudou := mudancas["memoria_ligada"]; mudou {
 		n.acertarMemoria()
 	}
+	n.conferirPerguntas() // o prazo delas pode ter mudado
 	for nome := range mudancas {
 		if strings.HasPrefix(nome, "uso_") {
 			n.mudouUso(c.UsoLigado)

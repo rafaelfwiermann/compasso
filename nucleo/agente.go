@@ -81,6 +81,7 @@ type aberturaAgente struct {
 	lim      limiteAgente
 	recusas  int              // permissões recusadas neste turno (permissao.go)
 	chamada  *pedidoContinuar // o c-continue que ele ainda não atendeu
+	ouvindo  bool             // orquestrador: o dono falou no turno em curso (pergunta.go)
 }
 
 // Quem ainda abre tem chave própria: o prazo que vence junto com o olá não desconta o agente vivo.

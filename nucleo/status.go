@@ -84,7 +84,7 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 		if feitas > 0 && !a.Concluidas {
 			b.WriteString(" (c-status com concluidas: true lista)")
 		}
-		frentes, err := c.e.resumoFrentes(m)
+		frentes, err := c.e.resumoFrentes(m, n.horaLimite())
 		if err != nil {
 			return "", err
 		}
