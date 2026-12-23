@@ -1,5 +1,5 @@
 diff --git a/node_modules/node-pty/lib/windowsPtyAgent.js b/node_modules/node-pty/lib/windowsPtyAgent.js
-index a358ffb..486b1b9 100644
+index a358ffb..db41e59 100644
 --- a/node_modules/node-pty/lib/windowsPtyAgent.js
 +++ b/node_modules/node-pty/lib/windowsPtyAgent.js
 @@ -39,7 +39,9 @@ var WindowsPtyAgent = /** @class */ (function () {
@@ -45,12 +45,16 @@ index a358ffb..486b1b9 100644
      WindowsPtyAgent.prototype._flushDataAndCleanUp = function () {
          var _this = this;
          if (this._useConptyDll) {
-@@ -243,6 +256,10 @@ var WindowsPtyAgent = /** @class */ (function () {
+@@ -241,8 +254,12 @@ var WindowsPtyAgent = /** @class */ (function () {
+             return;
+         }
          this._inSocket.readable = false;
-         this._outSocket.readable = false;
-         this._outSocket.destroy();
+-        this._outSocket.readable = false;
+-        this._outSocket.destroy();
 +        // compasso-app, trecho 1: na saida natural o native ja descartou o HPCON (sem ClosePseudoConsole); so o pipe de
 +        // entrada rompido encerra o conhost headless. O worker do conout tambem so era descartado no kill().
++        // O _outSocket nao e destruido aqui: o conhost ainda escreve ao encerrar, e o worker repassaria a um socket fechado
++        // (EPIPE sem tratamento na thread principal). Ele fecha com o conhost ou, no maximo 1 s depois, com o worker.
 +        this._inSocket.destroy();
 +        this._conoutSocketWorker.dispose();
      };
