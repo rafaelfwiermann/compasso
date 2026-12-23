@@ -12,7 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -65,6 +65,15 @@ type config struct {
 // nome próprio: o .compasso do usuário também guarda restos do harness antigo
 func arqUltimo() string { return filepath.Join(dirUsuario(), "lancador.json") }
 
+// ultimoProjeto: a pasta aberta por último, pelo app ou pelo modo terminal ("" = nenhuma).
+func ultimoProjeto() string {
+	var c config
+	if err := lerJSON(arqUltimo(), &c); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("%s ilegível: %v", arqUltimo(), err)
+	}
+	return c.Ultimo
+}
+
 // textoOrq: o prompt do orquestrador. A skill planejar não vai aqui: ele a carrega do plugin (gravarPlugin). fila = a fila
 // de ajudantes está ligada: das linhas marcadas, ficam as do caso.
 func textoOrq(exe string, fila bool) string {
@@ -83,18 +92,11 @@ func textoOrq(exe string, fila bool) string {
 
 // ---- servidor ----
 
-// shortcut: qualquer processo escutando na porta conta como o nucleo; conferir o initialize se outro programa usar a porta.
-func servidorVivo(porta int) bool {
-	c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", porta), 300*time.Millisecond)
-	if err == nil {
-		c.Close()
-	}
-	return err == nil
-}
-
-// subir: sobe "nucleo serve" em segundo plano, sem janela, se ninguém escuta na porta.
+// subir: sobe "nucleo serve" em segundo plano, sem janela, se ninguém escuta na porta. Porta de outro programa: erro.
 func subir(exe string, porta int) (string, error) {
-	if servidorVivo(porta) {
+	if vivo, err := servidorNoAr(porta); err != nil {
+		return "", err
+	} else if vivo {
 		return fmt.Sprintf("servidor já rodando em 127.0.0.1:%d", porta), nil
 	}
 	if err := os.MkdirAll(dirUsuario(), 0o755); err != nil {
@@ -123,7 +125,9 @@ func subir(exe string, porta int) (string, error) {
 		}
 	}
 	for fim := time.Now().Add(5 * time.Second); time.Now().Before(fim); time.Sleep(100 * time.Millisecond) {
-		if servidorVivo(porta) {
+		if vivo, err := servidorNoAr(porta); err != nil {
+			return "", err
+		} else if vivo {
 			return fmt.Sprintf("servidor iniciado em segundo plano em 127.0.0.1:%d (log: %s)", porta, logArq), nil
 		}
 	}
@@ -335,9 +339,7 @@ var escolherMissao = func(itens []string) (string, error) {
 // duploClique: nucleo.exe sem argumentos. Seletor de pasta (no último projeto usado) e depois o de missão; cancelar
 // qualquer um não abre nada.
 func duploClique(exe string, porta int) error {
-	var c config
-	_ = lerJSON(arqUltimo(), &c)
-	p, err := escolherPasta(c.Ultimo)
+	p, err := escolherPasta(ultimoProjeto())
 	if err != nil {
 		return err
 	}

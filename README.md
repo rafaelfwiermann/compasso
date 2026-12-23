@@ -22,6 +22,32 @@ monta e testa a versão nova em `.compasso\atualizando`, troca e abre; se algo f
 `atualizar.ps1 -Voltar` repõe a anterior depois, código inclusive. O registro fica em `.compasso\atualizar.log`, e as 3 últimas
 cópias em `.compasso\copia-*` (as feitas pelo script antigo não são apagadas).
 
+## Instalador
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\instalador.ps1
+```
+
+Gera `.compasso\instalador\Compasso Setup.exe` (Windows x64, por usuário, sem administrador), com o servidor no canal stable,
+e diz o caminho, o tamanho e o sha256. Pede Go, Node e npm; a primeira vez baixa o NSIS da internet. Roda `npm ci`, então
+feche o compasso aberto a partir desta pasta. Não executa o instalador nem instala nada.
+
+O próprio script confere o pacote e sai com código 1, sem deixar o instalador, se faltar o `node-pty-nativo`, o patch do
+node-pty ou o `nucleo.exe`, ou se algum `.exe`, `.dll` ou `.node` pedir uma DLL que não vem no Windows nem no pacote.
+`-ConferirPacote <pasta win-unpacked>` repete só a conferência. O que entra no pacote está em `app\electron-builder.json`.
+
+O programa vai para `%LOCALAPPDATA%\Programs\Compasso`, e os dados da janela, para `%APPDATA%\Compasso` (no código-fonte
+seguem em `%APPDATA%\compasso-app`). O atalho abre o último projeto usado: o `Compasso.exe` chama o `nucleo.exe app` sem
+janela e sai, e o nucleo abre o `Compasso.exe` de novo com o projeto. Com o compasso já aberto, a janela dele ganha o foco.
+Para abrir outro projeto: `Compasso.exe -projeto "<pasta>"` (também aceita `-missao` e `-porta`).
+
+Ainda falta: a tela de boas-vindas (sem projeto anterior, ou com a pasta dele apagada, sai só uma mensagem), a assinatura e a
+atualização.
+
+Dependência de desenvolvimento: `electron-builder` 26.18.0 (MIT), versão exata. Ele monta o instalador NSIS por usuário,
+com atalho e desinstalação, e copia o Electron e os módulos nativos; sem ele, tudo isso seria um script de empacotamento
+nosso para manter. Não vai dentro do app.
+
 ## Testes
 
 ```powershell
@@ -46,6 +72,8 @@ nucleo log              [-projeto .] [-task <id>] [-erros] [-n 50]
 `hook`, `aguardar` e `medir` são de uso interno.
 
 O app é achado sozinho a partir da pasta do `nucleo.exe` (`..\app`, `..\..\app` ou `app`; no repositório, `nucleo\bin\` serve); em outro lugar, use `-app`.
+No programa instalado, ele acha o `Compasso.exe` duas pastas acima. `-projeto=`, vazio, abre o último projeto usado.
+Se outro programa estiver na porta do compasso, nada abre, e a mensagem diz qual é.
 `nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. Fechar o app encerra tudo.
 Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e a saída vai para `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
 
