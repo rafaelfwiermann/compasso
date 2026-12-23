@@ -226,7 +226,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
 | `…/avisos-limite.ts`       | os avisos do limite da conta: quando nascem e o que dizem                                    |
 | `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |
-| `src/renderer/emenda.ts`   | ao mudar a altura, tira do histórico as linhas repetidas e repõe as que sumiriam             |
+| `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria      |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |
 
 ## Scripts
