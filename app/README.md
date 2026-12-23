@@ -109,7 +109,8 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Terminal e Aparê
 
 - **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
 
-- **Paleta de cores**: Preto (padrão), Vivo ou Quente. Vale na hora, inclusive nos botões da janela, que ficam no tom da barra de cima.
+- **Paleta de cores**: Preto (padrão), Grafite ou Claro. Vale na hora, inclusive nos botões da janela, que ficam no tom da barra de cima.
+  No Claro, os terminais seguem pretos. Quem usava Vivo ou Quente, que saíram, fica no Grafite.
 - **Tamanho da letra dos terminais**: de 12 a 18 (padrão 13).
 - **Trabalhar sem pedir permissão** (bypass permissions, só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
   o Claude Code já usa bypass como modo padrão, desligar não muda nada. Precisa do app aberto pelo `nucleo app`.

@@ -58,7 +58,7 @@ const Configuracoes = {
       curta: 'as cores',
       icone: 'aparencia',
       frase: 'As cores do compasso. Muda na hora.',
-      ajustes: [['Paleta de cores', 'tema preto vivo quente escuro']],
+      ajustes: [['Paleta de cores', 'tema preto grafite claro escuro']],
     },
   ] as CategoriaConfig[],
 
@@ -207,7 +207,7 @@ const Configuracoes = {
     );
     const amostra = h(
       'pre',
-      { class: 'config-terminal', 'aria-hidden': 'true' },
+      { class: 'config-terminal', 'data-cores': TERMINAL_DE[aparencia.paleta], 'aria-hidden': 'true' },
       '> corrija o teste que falhou\n  Li 12 arquivos, alterei 3. Os testes passam.',
     );
     amostra.style.fontSize = `${aparencia.letra}px`;
@@ -217,6 +217,7 @@ const Configuracoes = {
       window.localStorage.setItem(CHAVE_PALETA, aparencia.paleta);
       window.localStorage.setItem(CHAVE_LETRA, String(aparencia.letra));
       document.documentElement.dataset.cores = aparencia.paleta;
+      amostra.dataset.cores = TERMINAL_DE[aparencia.paleta];
       amostra.style.fontSize = `${aparencia.letra}px`;
       aoAparencia();
     }
@@ -226,11 +227,12 @@ const Configuracoes = {
       const radio = h('input', { type: 'radio', name: 'paleta', value: valor });
       radio.checked = valor === aparencia.paleta;
       radio.onchange = () => mudar({ paleta: valor });
-      const risco = () => h('span', null, h('i'), h('i'), h('i'));
+      const cores = [valor, TERMINAL_DE[valor], TERMINAL_DE[valor]]; // a lateral e dois terminais
+      const riscos = cores.map(c => h('span', { 'data-cores': c }, h('i'), h('i'), h('i')));
       return h(
         'label',
         { class: 'config-paleta' },
-        h('span', { class: 'config-mini', 'data-cores': valor, 'aria-hidden': 'true' }, risco(), risco(), risco()),
+        h('span', { class: 'config-mini', 'data-cores': valor, 'aria-hidden': 'true' }, riscos),
         h('span', null, radio, ` ${nome}`),
       );
     };
@@ -379,8 +381,8 @@ const Configuracoes = {
             { class: 'config-paletas', 'data-ajuste': 'Paleta de cores' },
             h('legend', { class: 'oculto' }, 'Paleta de cores'),
             paleta('preto', 'Preto (padrão)'),
-            paleta('vivo', 'Vivo'),
-            paleta('quente', 'Quente'),
+            paleta('grafite', 'Grafite'),
+            paleta('claro', 'Claro'),
           ),
         ),
       ],

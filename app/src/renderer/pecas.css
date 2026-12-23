@@ -527,7 +527,7 @@ select.p-seletor:disabled {
   animation: subir var(--tempo-entrada);
 }
 .p-janela::backdrop {
-  background: color-mix(in srgb, var(--fundo) 65%, transparent);
+  background: var(--veu);
   animation: surgir var(--tempo-entrada);
 }
 .p-janela > form {

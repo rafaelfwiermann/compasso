@@ -1,5 +1,5 @@
 /* Cores, base da página e barras de cima. Toda cor sai destas variáveis; os nomes são os do protótipo do cockpit.
-   São três paletas (tabela do 038), escolhidas nas Configurações: data-cores no <html> (tema.ts) e, nas amostras, no
+   São três paletas, escolhidas nas Configurações: data-cores no <html> (tema.ts) e, nas amostras, no
    próprio elemento. --moldura e --texto-suave também vão para os botões da janela (main/index.ts). */
 :root,
 [data-cores='preto'] {
@@ -21,73 +21,121 @@
   --ok: #86c96a;
   --erro: #ff6492;
   --erro-fundo: #22070c;
-  --aviso: #f2b84b; /* só "precisa de você" */
+  --aviso: #f2b84b; /* só "precisa de você": ícone, letra e contorno */
   --aviso-fundo: #1c1303;
   --aviso-fundo-alto: #2f2107;
   --aviso-borda: #544016;
   --aviso-texto: #ffd99a; /* a pergunta */
+  --aviso-cheio: #f2b84b; /* o amarelo que preenche: cabeçalho de quem chama e botão da barra */
+  --aviso-letra: #000000; /* o que se lê em cima dele */
   --marca-fundo: #1a1a1a;
-  --moldura: #131313; /* a barra, a lateral, o vão entre os terminais e a placa dos cartões */
+  --moldura: #131313; /* a barra, a lateral e o vão entre os terminais */
+  --placa-cor: #131313; /* a caixa parada: um degrau acima da página */
   --borda-botao: #666666;
   --marca-agulha: #f2f2f2;
+  --terminal: #000000; /* o fundo dos terminais: o --fundo da paleta deles (TERMINAL_DE, em tema.ts) */
+  --veu: color-mix(in srgb, var(--fundo) 65%, transparent); /* o que escurece a tela atrás da janela */
+  --luz: var(--texto); /* o fio claro no alto do que tem relevo, e a força dele */
+  --luz-forca: 1;
+  --sombra-forca: 1; /* quanto pesam as sombras: em fundo claro, bem menos */
+  --tecla: color-mix(
+    in srgb,
+    var(--texto) 5%,
+    var(--superficie-alta)
+  ); /* o que se aperta: sob o mouse acende, apertado escurece */
+  --tecla-sobre: color-mix(in srgb, var(--texto) 13%, var(--superficie-alta));
+  --tecla-apertada: var(--superficie);
+  --forte-labio: color-mix(in srgb, var(--texto) 64%, var(--fundo)); /* a base da tecla da ação principal */
+  --topo: var(--superficie-alta); /* o cabeçalho do terminal, e o do terminal ativo */
+  --topo-ativo: var(--tecla);
 }
 
-[data-cores='vivo'] {
-  --fundo: #000000;
-  --superficie: #0a0a0c;
-  --superficie-alta: #17171b;
-  --borda-suave: #1d1d22;
-  --borda: #2c2c33;
-  --borda-media: #3d3d46;
-  --borda-forte: #74747f;
-  --borda-ativo: #bcbcc8;
-  --texto: #ffffff;
-  --texto-suave: #b0b0ba;
-  --texto-fraco: #8f8f9a;
-  --destaque: #ff7a3d;
-  --destaque-alto: #ff9a68;
-  --ajudante: #eeeef4;
-  --ok: #2ee67a;
-  --erro: #ff619c;
-  --erro-fundo: #2b0512;
-  --aviso: #ffd000;
-  --aviso-fundo: #211a00;
-  --aviso-fundo-alto: #382c00;
-  --aviso-borda: #6b5600;
-  --aviso-texto: #ffe680;
-  --marca-fundo: #1a1a1e;
-  --moldura: #121217;
-  --borda-botao: #6b6b77;
-  --marca-agulha: #ffffff;
+[data-cores='grafite'] {
+  color-scheme: dark;
+  --fundo: #202020;
+  --superficie: #282828;
+  --superficie-alta: #363636;
+  --borda-suave: #343434;
+  --borda: #404040;
+  --borda-media: #525252;
+  --borda-forte: #8f8f8f;
+  --borda-ativo: #c6c6c6;
+  --texto: #eeeeee;
+  --texto-suave: #c2c2c2;
+  --texto-fraco: #adadad;
+  --destaque: #e08562;
+  --destaque-alto: #ee9d7e;
+  --ajudante: #d8d8d8;
+  --ok: #8fd073;
+  --erro: #ff8aab;
+  --erro-fundo: #36161e;
+  --aviso: #f2b84b;
+  --aviso-fundo: #35290f;
+  --aviso-fundo-alto: #493813;
+  --aviso-borda: #7a5e22;
+  --aviso-texto: #ffdfa8;
+  --aviso-cheio: #f2b84b;
+  --aviso-letra: #1a1a1a;
+  --marca-fundo: #343434;
+  --moldura: #2c2c2c;
+  --placa-cor: #2c2c2c;
+  --borda-botao: #868686;
+  --marca-agulha: #eeeeee;
+  --terminal: #202020;
+  --veu: rgb(0 0 0 / 55%);
+  --luz: var(--texto);
+  --luz-forca: 1;
+  --sombra-forca: 0.7;
+  --tecla: color-mix(in srgb, var(--texto) 5%, var(--superficie-alta));
+  --tecla-sobre: color-mix(in srgb, var(--texto) 13%, var(--superficie-alta));
+  --tecla-apertada: var(--superficie);
+  --forte-labio: color-mix(in srgb, var(--texto) 64%, var(--fundo));
+  --topo: var(--superficie-alta);
+  --topo-ativo: var(--tecla);
 }
 
-[data-cores='quente'] {
-  --fundo: #040201;
-  --superficie: #0f0a07;
-  --superficie-alta: #1d1510;
-  --borda-suave: #211812;
-  --borda: #31231b;
-  --borda-media: #43322a;
-  --borda-forte: #7d6859;
-  --borda-ativo: #bdb0a4;
-  --texto: #fbf3ea;
-  --texto-suave: #b3a293;
-  --texto-fraco: #94836f;
-  --destaque: #e8825a;
-  --destaque-alto: #f59b76;
-  --ajudante: #e3d3c2;
-  --ok: #9ccb72;
-  --erro: #ff6c93;
-  --erro-fundo: #260808;
-  --aviso: #f5b23e;
-  --aviso-fundo: #201203;
-  --aviso-fundo-alto: #341f07;
-  --aviso-borda: #5c3f14;
-  --aviso-texto: #ffd595;
-  --marca-fundo: #201813;
-  --moldura: #17100c;
-  --borda-botao: #766152;
-  --marca-agulha: #fbf3ea;
+[data-cores='claro'] {
+  color-scheme: light;
+  --fundo: #edecea;
+  --superficie: #f5f4f2;
+  --superficie-alta: #fcfbf9;
+  --borda-suave: #d8d6d2;
+  --borda: #cbc9c5;
+  --borda-media: #b7b5b0;
+  --borda-forte: #74726e;
+  --borda-ativo: #3f3d3a;
+  --texto: #1e1d1b;
+  --texto-suave: #4b4a47;
+  --texto-fraco: #605e5b;
+  --destaque: #ad4826;
+  --destaque-alto: #963c1e;
+  --ajudante: #3b3a38;
+  --ok: #28661b;
+  --erro: #a21122;
+  --erro-fundo: #fdeaec;
+  --aviso: #855300;
+  --aviso-fundo: #fdf0cf;
+  --aviso-fundo-alto: #f8e2ae;
+  --aviso-borda: #d3a94e;
+  --aviso-texto: #5a3a00;
+  --aviso-cheio: #f2b84b;
+  --aviso-letra: #1e1d1b;
+  --marca-fundo: #fcfbf9;
+  --moldura: #e0deda;
+  --placa-cor: #f5f4f2;
+  --borda-botao: #7b7975;
+  --marca-agulha: #1e1d1b;
+  --terminal: #000000;
+  --veu: rgb(0 0 0 / 40%);
+  --luz: #ffffff;
+  --luz-forca: 6;
+  --sombra-forca: 0.35;
+  --tecla: #f7f6f4;
+  --tecla-sobre: #ffffff;
+  --tecla-apertada: #d5d3cf;
+  --forte-labio: #000000;
+  --topo: #e4e2df;
+  --topo-ativo: #ffffff;
 }
 
 /* A escala: as medidas do design. Valor solto novo em outro lugar é reprovado por test/design.test.ts. */
@@ -140,48 +188,50 @@
   /* o mesmo, no que está escolhido e já tem fundo */
   --escolhido-sobre: color-mix(in srgb, var(--texto) 6%, var(--superficie-alta));
   --escolhido-apertado: color-mix(in srgb, var(--texto) 12%, var(--superficie-alta));
-  /* sobre --aviso: a etiqueta e o mouse no cabeçalho de quem chama */
-  --aviso-sobre: color-mix(in srgb, var(--fundo) 14%, transparent);
-  --aviso-apertado: color-mix(in srgb, var(--fundo) 28%, transparent);
+  /* sobre --aviso-cheio: a etiqueta e o mouse no cabeçalho de quem chama */
+  --aviso-sobre: color-mix(in srgb, var(--aviso-letra) 14%, transparent);
+  --aviso-apertado: color-mix(in srgb, var(--aviso-letra) 28%, transparent);
   /* contorno e fundo de etiqueta e botão com sentido; o fundo do erro é de cada paleta */
   --ok-borda: color-mix(in srgb, var(--ok) 45%, transparent);
   --ok-fundo: color-mix(in srgb, var(--ok) 12%, transparent);
   --erro-borda: color-mix(in srgb, var(--erro) 60%, transparent);
   --orquestrador-fundo: color-mix(in srgb, var(--destaque) 24%, transparent); /* a etiqueta de quem comanda */
-  /* a luz vem de cima. Tecla: o que se aperta, mais alto que a página. Sulco: onde se escreve ou se encaixa, mais baixo */
-  --relevo: linear-gradient(color-mix(in srgb, var(--texto) 3%, transparent), transparent);
-  --brilho: inset 0 1px color-mix(in srgb, var(--texto) 9%, transparent);
-  --tecla: color-mix(in srgb, var(--texto) 5%, var(--superficie-alta));
-  --tecla-sobre: color-mix(in srgb, var(--texto) 13%, var(--superficie-alta));
-  --tecla-apertada: var(--superficie);
-  --tecla-alta: inset 0 1px color-mix(in srgb, var(--texto) 14%, transparent), 0 1px 2px rgb(0 0 0 / 60%);
+  /* a luz vem de cima, com a cor e a força de cada paleta. Tecla: o que se aperta, mais alto que a página. Sulco: onde se escreve ou se encaixa, mais baixo */
+  --relevo: linear-gradient(color-mix(in srgb, var(--luz) calc(3% * var(--luz-forca)), transparent), transparent);
+  --brilho: inset 0 1px color-mix(in srgb, var(--luz) calc(9% * var(--luz-forca)), transparent);
+  --tecla-alta:
+    inset 0 1px color-mix(in srgb, var(--luz) calc(14% * var(--luz-forca)), transparent),
+    0 1px 2px rgb(0 0 0 / calc(60% * var(--sombra-forca)));
   --tecla-labio:
-    inset 0 1px color-mix(in srgb, var(--texto) 14%, transparent), inset 0 -2px rgb(0 0 0 / 38%),
-    0 1px 2px rgb(0 0 0 / 60%); /* a base da tecla; some ao apertar */
-  --tecla-funda: inset 0 2px 4px rgb(0 0 0 / 55%);
-  --sulco: inset 0 1px 3px rgb(0 0 0 / 80%), 0 1px color-mix(in srgb, var(--texto) 6%, transparent);
+    inset 0 1px color-mix(in srgb, var(--luz) calc(14% * var(--luz-forca)), transparent),
+    inset 0 -2px rgb(0 0 0 / calc(38% * var(--sombra-forca))), 0 1px 2px rgb(0 0 0 / calc(60% * var(--sombra-forca))); /* a base da tecla; some ao apertar */
+  --tecla-funda: inset 0 2px 4px rgb(0 0 0 / calc(55% * var(--sombra-forca)));
+  --sulco:
+    inset 0 1px 3px rgb(0 0 0 / calc(80% * var(--sombra-forca))),
+    0 1px color-mix(in srgb, var(--luz) calc(6% * var(--luz-forca)), transparent);
   /* a tecla clara, da ação principal */
   --forte: color-mix(in srgb, var(--texto) 93%, var(--fundo));
-  --forte-labio: color-mix(in srgb, var(--texto) 64%, var(--fundo));
-  --forte-alta: inset 0 -2px var(--forte-labio), 0 1px 3px rgb(0 0 0 / 70%);
+  --forte-alta: inset 0 -2px var(--forte-labio), 0 1px 3px rgb(0 0 0 / calc(70% * var(--sombra-forca)));
   --forte-sobre: inset 0 -2px var(--forte-labio), 0 0 0 3px color-mix(in srgb, var(--texto) 20%, transparent);
-  --forte-funda: inset 0 2px 4px color-mix(in srgb, var(--fundo) 45%, transparent);
+  --forte-funda: inset 0 2px 4px rgb(0 0 0 / 45%);
   --foco-campo: 0 0 0 1px var(--destaque), 0 0 0 4px color-mix(in srgb, var(--destaque) 26%, transparent);
   --afunda: translateY(1px); /* o que o dedo sente ao apertar; desenha de novo, sem refazer a página */
-  /* a caixa parada, do mesmo material da moldura; as linhas dela são separadas por um vinco: um risco escuro e a luz embaixo */
-  --placa: var(--relevo) 0 0 / 100% 48px no-repeat var(--moldura);
-  --vinco: linear-gradient(90deg, transparent, rgb(0 0 0 / 75%) 6% 94%, transparent);
+  /* a caixa parada; as linhas dela são separadas por um vinco: um risco escuro e a luz embaixo */
+  --placa: var(--relevo) 0 0 / 100% 48px no-repeat var(--placa-cor);
+  --vinco: linear-gradient(90deg, transparent, rgb(0 0 0 / calc(75% * var(--sombra-forca))) 6% 94%, transparent);
   --vinco-luz: linear-gradient(
       90deg,
       transparent,
-      color-mix(in srgb, var(--texto) 10%, transparent) 6% 94%,
+      color-mix(in srgb, var(--luz) calc(10% * var(--luz-forca)), transparent) 6% 94%,
       transparent
     )
     0 0 / 100% 1px no-repeat;
   /* a divisa que some nas pontas */
   --fio: linear-gradient(90deg, transparent, var(--borda) 12% 88%, transparent);
   --fio-em-pe: linear-gradient(transparent, var(--borda-media) 30% 70%, transparent);
-  --sombra: 0 0 0 1px rgb(0 0 0 / 60%), 0 2px 6px rgb(0 0 0 / 50%), 0 16px 32px rgb(0 0 0 / 60%);
+  --sombra:
+    0 0 0 1px rgb(0 0 0 / calc(60% * var(--sombra-forca))), 0 2px 6px rgb(0 0 0 / calc(50% * var(--sombra-forca))),
+    0 16px 32px rgb(0 0 0 / calc(60% * var(--sombra-forca)));
 }
 
 * {
@@ -564,7 +614,7 @@ button:disabled {
 
 /* o terminal de quem chama está fora da vista: o lugar forte é aqui (bussola.ts) */
 #chamada.forte {
-  border-color: var(--aviso);
+  border-color: var(--aviso-cheio);
   background: var(--aviso-fundo);
   color: var(--aviso-texto);
 }
@@ -594,8 +644,8 @@ button:disabled {
 
 #chamada.forte b {
   padding-right: var(--esp-8);
-  background: var(--aviso);
-  color: var(--fundo);
+  background: var(--aviso-cheio);
+  color: var(--aviso-letra);
 }
 
 #chamada.forte b .icone {
