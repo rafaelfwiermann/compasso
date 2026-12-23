@@ -51,6 +51,20 @@ const TERMINAL_PRETO: import('@xterm/xterm').ITheme = {
   brightWhite: '#ffffff',
 };
 
+/**
+ * O que a busca destaca (busca.ts), cinza para não disputar com o amarelo de quem chama. É mais contorno que fundo: a letra
+ * apagada do Claude Code sumiria num cinza mais claro. Os terminais são escuros nas três paletas.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o busca.js
+const BUSCA_CORES = {
+  matchBackground: '#2c2c2c',
+  matchBorder: '#7a7a7a',
+  matchOverviewRuler: '#7a7a7a',
+  activeMatchBackground: '#2c2c2c',
+  activeMatchBorder: '#ffffff',
+  activeMatchColorOverviewRuler: '#ffffff',
+};
+
 /** Cores do xterm.js de cada paleta; background é o mesmo de --terminal. */
 const TEMAS: Record<Paleta, import('@xterm/xterm').ITheme> = {
   preto: TERMINAL_PRETO,

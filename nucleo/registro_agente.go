@@ -176,6 +176,21 @@ func (r *Registro) Reabrir(id int64, terminal string) (a RegAgente, err error) {
 	return a, err
 }
 
+// Recomecar leva quem está vivo de volta a "abrindo", na mesma linha e com a task como está. Não passa por "encerrado": é o
+// mesmo ajudante, e não há entrega que faltou nem o que avisar. Depois vem o Ola, como ao reabrir.
+func (r *Registro) Recomecar(id int64) (RegAgente, error) {
+	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
+		if a.Estado != "vivo" || a.FecharEm != "" {
+			return regRecusa(a, "abrindo")
+		}
+		if _, err := tx.Exec("UPDATE sessao SET fechada_em = ?, motivo_fim = 'recomecou' WHERE agente_id = ? AND fechada_em IS NULL", agora(), id); err != nil {
+			return err
+		}
+		_, err := tx.Exec("UPDATE agente SET estado = 'abrindo', pid = NULL, inicio_proc = NULL, vivo_em = NULL WHERE id = ?", id)
+		return err
+	})
+}
+
 // AbrirOrquestrador reabre o orquestrador da missão (o de maior num) ou, se não há nenhum, cria o O1.
 // Reaberto, mantém cli, modelo e effort da linha: de n só vale o Terminal.
 func (r *Registro) AbrirOrquestrador(missaoID int64, n RegNovoAgente) (a RegAgente, err error) {

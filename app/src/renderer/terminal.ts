@@ -9,6 +9,7 @@ interface Aba {
   term: import('@xterm/xterm').Terminal;
   emenda: ReturnType<typeof criarEmenda>;
   saiu: number | null;
+  copiar: ReturnType<typeof ligarCopia>;
   tamanho: ResizeObserver;
   ajustar: () => void;
 }
@@ -44,10 +45,10 @@ const Terminais = {
     term.loadAddon(new Unicode11Addon.Unicode11Addon());
     term.unicode.activeVersion = '11';
     term.open(el);
-    ligarCopia(term, el, () => avisar('copiado', 1500));
+    const copiar = ligarCopia(term, el, () => avisar('copiado', 1500));
     const emenda = criarEmenda(term);
     const tamanho = new ResizeObserver(() => ajustar());
-    const aba: Aba = { term, emenda, saiu: null, tamanho, ajustar: () => responder() };
+    const aba: Aba = { term, emenda, saiu: null, copiar, tamanho, ajustar: () => responder() };
     abas.set(ID, aba);
 
     // Ctrl+V: o xterm.js mandaria ^V cru ao PTY; devolvendo false o navegador faz o colar nativo (evento paste, com

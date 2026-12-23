@@ -8,6 +8,7 @@ import { acharClaude, exigirClaude, FaltaPrograma, linhaDeComando } from './clau
 import { Falhas, motivoDaSaida, motivoDoErro, saiuNaHora, type Motivo } from './falhas';
 import { ehArquivo, noPath } from './noPath';
 import { envLimpo, Ptys } from './ptys';
+import { conversaAberta } from './sessaoClaude';
 
 type Env = NodeJS.ProcessEnv;
 type Ia = IaTela['chave'];
@@ -141,7 +142,7 @@ export function argumentos(p: PedidoAvulso, bypass: boolean): { args: string[]; 
 
 interface Opcoes {
   pasta: string;
-  ptys: Pick<Ptys, 'abrir' | 'fechar'>;
+  ptys: Pick<Ptys, 'abrir' | 'fechar' | 'saida'>;
   estado(e: EstadoTela): void;
   aba(id: string, titulo: string, missao: number): void;
   falhas: Falhas;
@@ -164,6 +165,7 @@ interface Abertura {
   chave: string;
   exe: string;
   desde: number;
+  pid?: number;
   firme?: NodeJS.Timeout;
 }
 
@@ -223,15 +225,27 @@ export class Avulsos {
       titulo,
       missao: p.missao,
       vivo: true,
+      modelo: p.modelo,
+      effort: p.effort,
     };
     this.lista.push(a);
-    const abertura: Abertura = { pedido: p, chave: velha ?? id, exe, desde: performance.now() };
+    const abertura: Abertura = { pedido: p, chave: velha ?? id, exe, desde: 0 };
     this.aberturas.set(id, abertura);
+    this.iniciar(a, abertura, args);
+  }
+
+  /** Abre o processo no painel do avulso, novo ou recomeçado. */
+  private iniciar(a: AvulsoTela, abertura: Abertura, args: string[]): void {
+    const { id, titulo } = a;
+    const { pedido: p, exe } = abertura;
+    const env = this.o.env ?? process.env;
+    abertura.desde = performance.now();
+    a.desde = new Date().toISOString();
     this.estado(this.base); // antes da aba: a tela já a encontra no estado
     this.o.aba(id, titulo, Number(p.missao.slice(1)));
     // sem esperar o 'pty-abrir' da tela: ele só ajusta o tamanho
     try {
-      this.o.ptys.abrir(id, exe, args, this.o.pasta, 80, 24, envLimpo(env));
+      abertura.pid = this.o.ptys.abrir(id, exe, args, this.o.pasta, 80, 24, envLimpo(env));
     } catch (e) {
       this.o.dados(id, `\r\n[falha ao abrir ${exe}: ${(e as Error).message}]\r\n`);
       this.o.saiu(id, -1);
@@ -241,6 +255,30 @@ export class Avulsos {
     }
     if (this.o.falhas.tem(abertura.chave))
       abertura.firme = setTimeout(() => this.o.falhas.resolver(abertura.chave), this.o.firmeMs ?? 3000);
+  }
+
+  /** A conversa do Claude no painel; '' se não há. undefined: o id não é de avulso. */
+  conversa(id: string): string | undefined {
+    const a = this.de(id);
+    const pid = this.aberturas.get(id)?.pid;
+    if (!a) return undefined;
+    return a.vivo && a.tipo === 'claude' && pid
+      ? conversaAberta(pid, Date.parse(a.desde!), this.o.env?.USERPROFILE)
+      : '';
+  }
+
+  /** Fecha e abre de novo na mesma conversa, no mesmo painel. O erro diz por que nada mudou. */
+  async recomecar(id: string): Promise<void> {
+    const sessao = this.conversa(id);
+    if (!sessao) throw new Error('Ele ainda não tem conversa para retomar: nada foi fechado.');
+    const a = this.de(id)!;
+    const abertura = this.aberturas.get(id)!;
+    const { args } = argumentos(abertura.pedido, await this.o.bypass());
+    const saida = this.o.ptys.saida(id);
+    this.o.ptys.fechar(id);
+    await saida;
+    if (this.fim || this.de(id) !== a) return; // fechado no meio
+    this.iniciar(a, abertura, ['--resume', sessao, ...args]);
   }
 
   /** id: o painel que ficou morto na tela, e que sai quando o dono tenta de novo. */

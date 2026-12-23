@@ -39,7 +39,9 @@ const paineis = Paineis.criar(
   salvo.missao,
   document.getElementById('fora')!,
   pedirFechar,
+  { itens: (id, janela) => opcoes.itens(id, janela), voltar: id => opcoes.voltar(id) },
 );
+const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar });
 const fechar = Fechar.criar({
   ponte,
   abas,
@@ -347,6 +349,7 @@ function soltarPedidos() {
 }
 ponte.aoErro(mensagem => {
   fechar.soltarTodos();
+  opcoes.soltarTodos();
   soltarPedidos();
   avisar(mensagem, 8000, 'erro');
 });
@@ -422,10 +425,12 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   const conhecida = ultimo?.missoes.find(m => m.agentes.some(a => a.id === ID));
   const missao = conhecida?.codigo ?? `M${numero}`;
   const pedida = [pedidos.aba(ID), pedidos.aba(missao)].includes(true);
+  const repor = opcoes.trocando(ID);
   fechar.remover(ID); // reaberto: o terminal antigo sai antes do novo entrar
   const el = paineis.adicionar(ID, titulo, missao);
   const abrir = Terminais.criar(ID, el, { ponte, abas, paineis, avisar, sincronizar, imagens });
   aplicarEstado();
+  repor?.();
   // o que o dono pediu para reabrir ganha o foco, se ele ainda está naquela missão; fora da vista nada muda
   if (pedida && paineis.aVista() === missao) mostrarTerminal(ID);
   if (inicioSozinho) mostrar('');
@@ -442,20 +447,23 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   });
 });
 
-// Ctrl+Shift+Enter amplia o painel ativo e volta; Ctrl+Shift+T troca entre a conversa e os terminais; F6 leva o teclado do
+// Ctrl+Shift+Enter amplia o painel ativo e volta; Ctrl+Shift+F busca nele; Ctrl+Shift+T troca entre a conversa e os terminais; F6 leva o teclado do
 // terminal (ou do Início e do Mapa) à lateral e de volta (nas Configurações, do menu ao conteúdo; na conversa, da caixa ao
-// painel e à lateral). O Claude Code não usa nenhum dos três. Na captura, para o xterm não os mandar ao processo.
+// painel e à lateral). O Claude Code não usa nenhum deles (o Ctrl+F anda o
+// cursor). Na captura, para o xterm não os mandar ao processo.
 document.addEventListener(
   'keydown',
   e => {
     const ampliar = e.ctrlKey && e.shiftKey && !e.altKey && e.key === 'Enter';
     const trocar = e.key === 'F6' && !e.ctrlKey && !e.altKey && !e.shiftKey;
     const alternar = e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyT';
-    if ((!ampliar && !trocar && !alternar) || document.querySelector('dialog[open]')) return;
+    const buscar = e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyF';
+    if ((!ampliar && !trocar && !alternar && !buscar) || document.querySelector('dialog[open]')) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat) return;
     if (alternar) vista.alternar();
+    else if (buscar) opcoes.buscar(terminalAVista());
     else if (config.avista()) {
       if (!ampliar) config.alternarFoco();
     } else if (salvo.frente) {

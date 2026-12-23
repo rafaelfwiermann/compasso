@@ -12,6 +12,8 @@ test('aceita mensagens bem formadas', () => {
   assert.deepEqual(validar('agente-reabrir', ['abcd-3']), ['abcd-3']);
   assert.deepEqual(validar('agente-fechar', ['abcd-3']), ['abcd-3']);
   assert.deepEqual(validar('agente-abrir-agora', ['abcd-3']), ['abcd-3']);
+  assert.deepEqual(validar('sessao-recomecar', ['v1']), ['v1']);
+  assert.deepEqual(validar('conversa-copiar', ['abcd-3', true]), ['abcd-3', true]);
   assert.deepEqual(validar('falha-tentar', ['missao:']), ['missao:']);
   assert.deepEqual(validar('falha-fechar', [`nova:${'x'.repeat(200)}`]), [`nova:${'x'.repeat(200)}`]);
   assert.deepEqual(validar('config-ler', []), []);
@@ -64,6 +66,10 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['agente-fechar', [], /esperava 1 argumentos/],
     ['agente-abrir-agora', ['../x'], /id de sessao invalido/],
     ['agente-abrir-agora', [], /esperava 1 argumentos/],
+    ['sessao-recomecar', ['../x'], /id de sessao invalido/],
+    ['sessao-recomecar', [], /esperava 1 argumentos/],
+    ['conversa-copiar', ['../x', true], /id de sessao invalido/],
+    ['conversa-copiar', ['abcd-3', 'sim'], /ferramentas invalido/],
     ['falha-tentar', [''], /chave de falha invalida/],
     ['falha-tentar', [7], /chave de falha invalida/],
     ['falha-fechar', ['x'.repeat(211)], /chave de falha invalida/],

@@ -79,7 +79,26 @@ incompleta divide a largura toda. Ficam à vista os que couberem com pelo menos 
 máximo 12), e entre as grades possíveis vale a mais perto de 72x24. A conta usa o tamanho da área e da letra, e se refaz
 quando um dos dois muda. Quem não cabe segue rodando na linha "Fora da tela"; nunca sai o ativo nem quem precisa de você.
 
-O "⋯" no cabeçalho do orquestrador tem **Fixar na lateral**: ele ocupa a coluna da esquerda, de cima a baixo, e os
+### O menu "⋯" de cada terminal
+
+Todo terminal tem, no cabeçalho, o "⋯" e, ao lado dele, a setinha ↵, que põe o cursor no terminal e desce a rolagem até o
+fim. O que não se aplica a um terminal não aparece no menu dele.
+
+- **Buscar neste terminal** (`Ctrl+Shift+F`): uma caixa no canto do painel, por cima do texto, com quantas vezes achou. Começa
+  da mais recente; `Enter` ou seta para cima vai à anterior, `Shift+Enter` ou seta para baixo à próxima, `Esc` fecha. Procura
+  no que o terminal guarda (5000 linhas). O `Ctrl+F` fica com o programa de dentro: no Claude Code ele anda o cursor.
+- **Copiar a conversa** (pedidos e respostas) e **Copiar com ferramentas** (também o que cada uma recebeu e mostrou): a
+  conversa inteira, da transcrição, não só o que está na tela. Nos agentes, mesmo encerrados, e no Claude avulso aberto. Nos
+  outros, **Copiar tudo**, que leva o texto do terminal.
+- **Detalhes**: IA, modelo e esforço da abertura, task, pasta e desde quando está aberto.
+- **Recomeçar a sessão**: fecha a IA e abre de novo na mesma conversa, no mesmo lugar, depois de perguntar. O ajudante segue
+  dono da task, o orquestrador não recebe aviso, e quem estava no meio do trabalho continua sozinho. O orquestrador e o
+  avulso esperam você. Sem conversa gravada para retomar, nada é fechado. Codex e Antigravity não têm o item: o app não sabe
+  qual conversa está aberta neles.
+
+Com o servidor ou o lado principal antigos, copiar a conversa e recomeçar somem ou pedem para fechar e abrir o compasso.
+
+O "⋯" do orquestrador tem também **Fixar na lateral**: ele ocupa a coluna da esquerda, de cima a baixo, e os
 ajudantes dividem o resto pela mesma conta, com a "Fora da tela" embaixo deles. A coluna tem a largura de uma coluna da
 grade com todos; com um ajudante, metade; sem nenhum, tudo. Vale para todas as missões e continua ao reabrir o app; vem solto. Se
 alguém ficasse com menos de 50 colunas por 12 linhas, a grade comum volta sozinha até haver espaço, e o menu diz "falta
@@ -141,6 +160,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | Ação                       | O que faz                                                                        |
 | -------------------------- | -------------------------------------------------------------------------------- |
 | `Ctrl+Shift+Enter`         | amplia o painel ativo e volta (também duplo clique no cabeçalho)                 |
+| `Ctrl+Shift+F`             | busca no terminal ativo                                                          |
 | `Ctrl+Shift+N`             | abre um terminal avulso com a última escolha                                     |
 | `Ctrl+Shift+T`             | troca entre a conversa e os terminais                                            |
 | `F6`                       | leva o teclado do terminal à lateral e volta; nas Configurações, menu e conteúdo |
@@ -252,6 +272,9 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
 | `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima         |
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                  |
+| `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                           |
+| `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador           |
+| `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página             |
 | `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                  |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
@@ -271,7 +294,9 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
 | `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |
-| `src/renderer/paineis.*`   | os painéis na página: cabeçalho, menu do orquestrador, quem está à vista e quem sai da tela  |
+| `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela       |
+| `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar           |
+| `src/renderer/busca.*`     | a caixa de buscar no terminal                                                                |
 | `src/renderer/grade.ts`    | a conta da grade: quantos cabem e onde cada um fica, com o orquestrador fixado ou não        |
 | `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                   |
 | `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                 |
@@ -291,7 +316,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto) |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
 | `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                          |
-| `src/renderer/copiar.ts`   | copiar ao selecionar nos terminais                                                           |
+| `src/renderer/copiar.ts`   | copiar nos terminais: ao selecionar, pelo teclado e o "Copiar tudo"                          |
 | `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria      |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |
 

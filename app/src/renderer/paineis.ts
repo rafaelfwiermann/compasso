@@ -159,7 +159,7 @@ const Paineis = {
   /**
    * aoFocar avisa o ativo da missão à vista (null: não há), para focar o terminal e marcar a lateral; pedido: o dono foi
    * até ele, ou o teclado estava num painel que sumiu. fora: onde vai a linha "Fora da tela", já dentro da raiz.
-   * aoFechar: o × de um ajudante foi clicado.
+   * aoFechar: o × de um ajudante foi clicado. opcoes: monta o menu "⋯" em volta dos itens da janela, e a setinha ao lado.
    */
   criar(
     raiz: HTMLElement,
@@ -167,6 +167,7 @@ const Paineis = {
     missaoInicial = '',
     fora?: HTMLElement,
     aoFechar?: (id: string) => void,
+    opcoes?: { itens(id: string, janela: ItemMenu[]): ItemMenu[]; voltar(id: string): void },
   ) {
     interface Quadro {
       missao: string;
@@ -180,6 +181,7 @@ const Paineis = {
       situacao: HTMLElement;
       modelo: HTMLElement;
       tempo: HTMLElement;
+      voltar: HTMLElement;
       opcoes: HTMLElement;
       ampliar: HTMLElement;
       fechar: HTMLElement;
@@ -270,11 +272,11 @@ const Paineis = {
       aplicar(q.missao, 'ampliar', id!);
       if (q.missao === aVista) avisar(true);
     }
-    function itensOpcoes(id: string): ItemMenu[] {
+    function itensJanela(id: string): ItemMenu[] {
       const a = arranjo(quadros.get(id)!.missao);
       const ampliado = !!a.ampliado && a.ativo === id;
       const cabe = montarPaineis(a, area(), true).fixado;
-      return [
+      const itens: ItemMenu[] = [
         {
           texto: fixar ? 'Soltar da lateral' : 'Fixar na lateral',
           icone: 'fixar',
@@ -295,6 +297,17 @@ const Paineis = {
           fazer: () => ampliar(id),
         },
       ];
+      return id === a.orq ? itens : itens.slice(1); // só o orquestrador vai para a lateral
+    }
+    function nomearBotoes(q: Quadro, quem: string) {
+      for (const [b, nome] of [
+        [q.voltar, `Voltar ao terminal ${quem}`],
+        [q.opcoes, `Opções do terminal ${quem}`],
+        [q.fechar, `Fechar ${quem}`],
+      ] as const) {
+        b.title = nome;
+        b.setAttribute('aria-label', nome);
+      }
     }
     function situar(q: Quadro, v: Visual, palavra: string) {
       if (q.el.dataset.situacao !== v) {
@@ -378,26 +391,29 @@ const Paineis = {
           situacao: criarEm(linha, 'span', 'etiqueta palavra'),
           modelo: criarEm(linha, 'span', 'etiqueta modelo'),
           tempo: criarEm(linha, 'span', 'tempo'),
+          voltar: criarEm(linha, 'button', 'botao-icone voltar'),
           opcoes: criarEm(linha, 'button', 'botao-icone opcoes'),
-          ampliar: criarEm(linha, 'button', 'botao-icone'),
+          ampliar: criarEm(linha, 'button', 'botao-icone ampliar'),
           fechar: criarEm(linha, 'button', 'botao-icone fechar'),
           corpo: criarEm(el, 'div', 'quadro-corpo'),
         };
         q.nome.textContent = cabeca.title = titulo;
         q.papel.innerHTML = svg('orquestrador', 16);
         q.papel.hidden = true;
+        q.voltar.innerHTML = svg('aoTerminal', 12);
+        q.voltar.setAttribute('type', 'button');
+        q.voltar.addEventListener('click', e => {
+          e.stopPropagation();
+          opcoes?.voltar(id);
+        });
         q.opcoes.textContent = '⋯';
-        q.opcoes.title = 'Opções do terminal';
-        for (const [nome, valor] of [
-          ['type', 'button'],
-          ['aria-label', q.opcoes.title],
-          ['aria-haspopup', 'menu'],
-        ])
-          q.opcoes.setAttribute(nome, valor);
-        q.opcoes.hidden = true; // por ora só o orquestrador tem opções: agente() mostra
+        q.opcoes.setAttribute('type', 'button');
+        q.opcoes.setAttribute('aria-haspopup', 'menu');
+        nomearBotoes(q, titulo);
         q.opcoes.addEventListener('click', e => {
           e.stopPropagation(); // não torna ativo
-          Pecas.menu(q.opcoes, itensOpcoes(id));
+          const janela = itensJanela(id);
+          Pecas.menu(q.opcoes, opcoes?.itens(id, janela) ?? janela);
         });
         q.ampliar.innerHTML = svg('ampliar', 12) + svg('voltar', 12); // o CSS mostra um dos dois
         q.ampliar.setAttribute('type', 'button');
@@ -413,7 +429,7 @@ const Paineis = {
         });
         // só no cabeçalho: no terminal, duplo clique seleciona a palavra
         cabeca.addEventListener('dblclick', e => {
-          if (![q.opcoes, q.ampliar, q.fechar].some(b => b.contains(e.target as Node))) ampliar(id);
+          if (![q.voltar, q.opcoes, q.ampliar, q.fechar].some(b => b.contains(e.target as Node))) ampliar(id);
         });
         quadros.set(id, q);
         if (/^v\d+$/.test(id)) {
@@ -421,8 +437,6 @@ const Paineis = {
           el.dataset.papel = 'avulso';
           const ia = iaDoTitulo(titulo);
           if (ia) q.nome.before(Pecas.icone(ia, 14)); // o nome dela já está no título
-          q.fechar.title = `Fechar ${titulo}`;
-          q.fechar.setAttribute('aria-label', q.fechar.title);
           situar(q, 'trabalhando', '');
         }
         aVista ||= missao;
@@ -447,11 +461,10 @@ const Paineis = {
         }
         const v = visual(a);
         q.el.setAttribute('aria-label', `${a.codigo} ${a.task ?? a.papel}, ${situacaoAgente(a)}`);
-        q.papel.hidden = q.opcoes.hidden = !orquestradorAtual(a);
+        q.papel.hidden = !orquestradorAtual(a);
         q.el.dataset.papel = a.papel;
         q.codigo.textContent = a.codigo;
-        q.fechar.title = `Fechar ${a.codigo}`;
-        q.fechar.setAttribute('aria-label', q.fechar.title);
+        nomearBotoes(q, a.codigo);
         q.nome.textContent = a.task ? nomeAgente(a) : nomeMissao || a.papel;
         q.cabeca.title = [a.task ?? a.papel, MARCAS[IA_DO_AGENTE].nome, a.modelo, a.effort].filter(Boolean).join(', ');
         if (a.limite) q.cabeca.title += `\n${situacaoAgente(a)}`; // apertado, o cabeçalho esconde a hora
@@ -480,6 +493,17 @@ const Paineis = {
       ver,
       mostrar,
       ampliar,
+      /** Quem recomeça sai e entra de novo: a função devolvida o põe onde estava, ativo e ampliado como antes. */
+      guardarLugar(id: string): () => void {
+        const missao = quadros.get(id)?.missao ?? aVista;
+        const a = arranjo(missao);
+        const antes = { ...a, mortos: a.mortos.filter(x => x !== id) };
+        return () => {
+          arranjos.set(missao, reporArranjo(arranjo(missao), antes));
+          desenhar();
+          avisar();
+        };
+      },
       /** ids dos ampliados na grade inteira, um por missão no máximo */
       ampliados: () =>
         [...arranjos.values()].map(a => a.grade ?? a).flatMap(a => (a.ampliado && a.ativo !== null ? [a.ativo] : [])),

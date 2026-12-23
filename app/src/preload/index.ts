@@ -20,6 +20,11 @@ const ponte: Ponte = {
   reabrir: id => enviar('agente-reabrir', id),
   fechar: id => enviar('agente-fechar', id),
   abrirAgora: id => enviar('agente-abrir-agora', id),
+  recomecar: id => enviar('sessao-recomecar', id),
+  copiarConversa: (id, ferramentas) => enviar('conversa-copiar', id, ferramentas),
+  aoCopiada: f => {
+    ouvir('conversa-copiada', f);
+  },
   lerConfig: () => enviar('config-ler'),
   mudarConfig: mudancas => enviar('config-mudar', mudancas),
   reorganizarTela: () => enviar('tela-reorganizar'),
