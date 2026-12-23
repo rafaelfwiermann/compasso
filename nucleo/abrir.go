@@ -65,9 +65,20 @@ type config struct {
 // nome próprio: o .compasso do usuário também guarda restos do harness antigo
 func arqUltimo() string { return filepath.Join(dirUsuario(), "lancador.json") }
 
-// textoOrq: o prompt do orquestrador. A skill planejar não vai aqui: ele a carrega do plugin (gravarPlugin).
-func textoOrq(exe string) string {
-	return strings.NewReplacer("{{NUCLEO}}", q(exe), "{{MCP}}", nomeServidor()).Replace(orqMD)
+// textoOrq: o prompt do orquestrador. A skill planejar não vai aqui: ele a carrega do plugin (gravarPlugin). fila = a fila
+// de ajudantes está ligada: das linhas marcadas, ficam as do caso.
+func textoOrq(exe string, fila bool) string {
+	fica, sai := "{{SEM_FILA}}", "{{COM_FILA}}"
+	if fila {
+		fica, sai = sai, fica
+	}
+	var md strings.Builder
+	for linha := range strings.Lines(orqMD) {
+		if !strings.HasPrefix(linha, sai) {
+			md.WriteString(strings.TrimPrefix(linha, fica))
+		}
+	}
+	return strings.NewReplacer("{{NUCLEO}}", q(exe), "{{MCP}}", nomeServidor()).Replace(md.String())
 }
 
 // ---- servidor ----

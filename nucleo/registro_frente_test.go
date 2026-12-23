@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -50,6 +51,41 @@ func regFormato(t *testing.T, db *sql.DB) []string {
 		"SELECT name || ' ' || COALESCE(sql,'') FROM sqlite_master UNION ALL SELECT 'versao ' || user_version FROM pragma_user_version ORDER BY 1"))(t)
 }
 
+// Outro processo migra enquanto este copia: ou a cópia é da versão que o nome diz, ou não fica. Ela é o que o dono põe de
+// volta para usar a versão anterior.
+func TestMigracaoCopiaBateComONome(t *testing.T) {
+	p, db := regV1(t)
+	outro := regOk(sql.Open("sqlite", p+"?_pragma=busy_timeout(5000)"))(t)
+	defer outro.Close()
+	fim := make(chan struct{})
+	var subindo sync.WaitGroup
+	subindo.Go(func() {
+		for v := 2; ; v++ {
+			select {
+			case <-fim:
+				return
+			default:
+				if _, err := outro.Exec(fmt.Sprintf("PRAGMA user_version = %d", v)); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		}
+	})
+	defer subindo.Wait()
+	defer close(fim)
+	for range 30 {
+		if err := regCopiar(db, p, math.MaxInt32); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range regCopiasDe(t, p) {
+			if v, _ := regVersao(t, c); !strings.HasPrefix(filepath.Base(c), fmt.Sprintf("compasso-v%d-", v)) {
+				t.Fatalf("%s está na versão %d", filepath.Base(c), v)
+			}
+		}
+	}
+}
+
 func TestMigracaoCopiaEFormato(t *testing.T) {
 	p, _ := regV1(t)
 	r := regOk(abrirRegistro(p))(t)
@@ -58,7 +94,9 @@ func TestMigracaoCopiaEFormato(t *testing.T) {
 		t.Fatalf("missões depois de migrar: %d", n)
 	}
 	copias := regCopiasDe(t, p)
-	if len(copias) != 1 || !strings.HasPrefix(filepath.Base(copias[0]), "compasso-v1-"+time.Now().Format("20060102")) {
+	// o pid no nome: dois processos podem copiar no mesmo milissegundo
+	if len(copias) != 1 || !strings.HasPrefix(filepath.Base(copias[0]), "compasso-v1-"+time.Now().Format("20060102")) ||
+		!strings.HasSuffix(copias[0], fmt.Sprintf("-%d.db", os.Getpid())) {
 		t.Fatalf("cópias: %v", copias)
 	}
 	if v, n := regVersao(t, copias[0]); v != 1 || n != 1 {
