@@ -7,6 +7,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,14 +19,25 @@ import (
 )
 
 type pedidoApp struct {
-	Projeto, Missao string
-	App             string // pasta do app Electron (app\)
+	Projeto, Missao string // Projeto vazio: o último usado
+	App             string // pasta do app: a do código-fonte (app\) ou a do programa instalado
 	DoZero          bool
 }
 
-// dirApp acha o app\ a partir da pasta do exe: ao lado dela (nucleo\ e app\, como no stable), dois níveis acima
+// exeInstalado: o programa que o instalador põe na pasta, no lugar do electron.exe (productName do electron-builder.json).
+const exeInstalado = "Compasso.exe"
+
+func appInstalado(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, exeInstalado))
+	return err == nil
+}
+
+// dirApp acha o app. Instalado, o nucleo.exe fica em resources\nucleo\. No código-fonte, acha o app\ a partir da pasta do exe: ao lado dela (nucleo\ e app\, como no stable), dois níveis acima
 // (nucleo\bin\, o dev) ou dentro dela.
 func dirApp(exe string) (string, error) {
+	if d := filepath.Join(filepath.Dir(exe), `..\..`); appInstalado(d) {
+		return d, nil
+	}
 	var vistas []string
 	for _, rel := range []string{`..\app`, `..\..\app`, `app`} {
 		d := filepath.Join(filepath.Dir(exe), rel)
@@ -37,7 +49,7 @@ func dirApp(exe string) (string, error) {
 	return "", fmt.Errorf("não achei o app (a pasta com o package.json). Procurei em: %s. Deixe o nucleo.exe em nucleo\\bin do repositório, ou abra com nucleo app -app <pasta do app>", strings.Join(vistas, "; "))
 }
 
-// comandoApp confere as pastas e monta a linha do Electron.
+// comandoApp confere as pastas e monta a linha do Electron, ou a do programa instalado, que já traz o app dentro.
 func comandoApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
 	pasta, err := filepath.Abs(p.Projeto)
 	if err != nil {
@@ -55,13 +67,16 @@ func comandoApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	electron := filepath.Join(app, "node_modules", "electron", "dist", "electron.exe")
-	for _, f := range []string{electron, filepath.Join(app, "dist", "main", "index.js")} {
-		if _, err := os.Stat(f); err != nil {
-			return nil, fmt.Errorf("falta %s: em %s rode npm install, npm run electron:baixar e npm run build (ou passe -app <pasta>)", f, app)
+	electron, args := filepath.Join(app, exeInstalado), []string(nil)
+	if !appInstalado(app) {
+		electron, args = filepath.Join(app, "node_modules", "electron", "dist", "electron.exe"), []string{app}
+		for _, f := range []string{electron, filepath.Join(app, "dist", "main", "index.js")} {
+			if _, err := os.Stat(f); err != nil {
+				return nil, fmt.Errorf("falta %s: em %s rode npm install, npm run electron:baixar e npm run build (ou passe -app <pasta>)", f, app)
+			}
 		}
 	}
-	args := []string{app, "--nucleo", exe, "--porta", strconv.Itoa(porta), "--pasta", pasta}
+	args = append(args, "--nucleo", exe, "--porta", strconv.Itoa(porta), "--pasta", pasta)
 	if p.Missao != "" {
 		args = append(args, "--missao", p.Missao)
 	}
@@ -147,25 +162,62 @@ func textoErro(err error, logArq string, desde int64) string {
 	return s + "\n\nLog: " + logArq
 }
 
-// caixaErro: a caixa de mensagem do Windows; só volta quando o dono a fecha.
-func caixaErro(texto string) {
+const iconeErro, iconeAviso = 0x10, 0x40 // MB_ICONERROR, MB_ICONINFORMATION
+
+// caixa: a caixa de mensagem do Windows; só volta quando o dono a fecha. Variável para o teste trocar.
+var caixa = func(texto string, icone uintptr) {
 	t, _ := syscall.UTF16PtrFromString(strings.ReplaceAll(texto, "\x00", ""))
 	titulo, _ := syscall.UTF16PtrFromString("compasso")
-	pCaixa.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(titulo)), 0x10|0x10000) // ICONERROR | SETFOREGROUND
+	pCaixa.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(titulo)), icone|0x10000) // SETFOREGROUND
+}
+
+// semProjeto: não há o que abrir (sumido: a pasta do último projeto, que não existe mais; "" = nunca houve um).
+// shortcut: só avisa e sai sem erro; trocar pela tela de boas-vindas quando ela existir.
+func semProjeto(exe, sumido string) {
+	texto := "O compasso ainda não abriu nenhum projeto neste computador."
+	if sumido != "" {
+		texto = "A pasta do último projeto não existe mais:\n" + sumido
+	}
+	texto += "\n\nPara abrir um projeto, aperte Windows+R e rode, com a pasta dele no fim:\n\"" + exe + "\" app -projeto \"C:\\pasta do projeto\""
+	fmt.Println(texto)
+	caixa(texto, iconeAviso)
 }
 
 // abrirApp: o "nucleo app". O orquestrador, quem pede é o próprio app (POST /api/orquestrador, terminal=app).
 func abrirApp(exe string, porta int, p pedidoApp) error {
-	c, err := comandoApp(exe, porta, p)
-	if err != nil {
+	c, err := prepararApp(exe, porta, p)
+	if err != nil || c == nil {
 		return err
 	}
+	return rodarApp(c)
+}
+
+// prepararApp confere tudo, registra o projeto e devolve o que abrir. nil sem erro: não há projeto, e o dono já foi avisado.
+func prepararApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
+	if p.Projeto == "" {
+		p.Projeto = ultimoProjeto()
+		if st, err := os.Stat(p.Projeto); err != nil || !st.IsDir() {
+			semProjeto(exe, p.Projeto)
+			return nil, nil
+		}
+	}
+	c, err := comandoApp(exe, porta, p)
+	if err != nil {
+		return nil, err
+	}
+	// antes da janela e de gravar no projeto: com a porta de outro programa, nada abriria
+	if _, err := servidorNoAr(porta); err != nil {
+		return nil, err
+	}
 	pasta, _ := filepath.Abs(p.Projeto)
+	if err := gravarJSON(arqUltimo(), config{Ultimo: pasta}); err != nil {
+		log.Print("não guardei o último projeto: ", err) // abre do mesmo jeito
+	}
 	if !instalado(pasta, porta) {
 		if _, err := instalar(optsInstalar{Projeto: pasta, Porta: porta, Exe: exe, SemWT: true}); err != nil {
-			return err
+			return nil, err
 		}
 		fmt.Println("MCP " + nomeServidor() + " registrado em " + pasta)
 	}
-	return rodarApp(c)
+	return c, nil
 }

@@ -1,5 +1,6 @@
 // Janela e ciclo de vida: uma aba por sessao do Claude Code. Com --nucleo (quem passa e o "nucleo app") o app hospeda o
 // servidor e os agentes; sem ele, um painel so com o Claude Code numa pasta escolhida.
+// Instalado e sem --nucleo, e o atalho do dono: so chama o nucleo (atalho.ts).
 // Uso: electron . [--pasta <dir>] [--autoteste] | --nucleo <exe> --porta <n> --pasta <dir> [--missao <m>] [--retomar] [--do-zero]
 import { execFile } from 'child_process';
 import { app, BrowserWindow, dialog, ipcMain, IpcMainEvent, Menu } from 'electron';
@@ -7,6 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
+import { argsNucleo, chamarNucleo } from './atalho';
 import { Avulsos, lerIas } from './avulsos';
 import { Conversa } from './conversa';
 import { aplicarIcone } from './icone';
@@ -31,10 +33,10 @@ if (nucleo) {
   app.setPath('userData', path.join(app.getPath('userData'), `porta-${porta}`));
   if (!app.requestSingleInstanceLock()) {
     console.error(`compasso: ja ha um app aberto na porta ${porta}`);
-    app.exit(1);
+    app.exit(0); // nao e erro: a janela aberta recebe o foco
   }
   app.on('second-instance', () => {
-    win?.restore();
+    if (win?.isMinimized()) win.restore(); // sem a pergunta, o restore tiraria a janela do maximizado
     win?.focus();
   });
 }
@@ -306,10 +308,19 @@ async function iniciar(): Promise<void> {
   }
 }
 
-app.whenReady().then(iniciar, (e: Error) => {
-  console.error(e);
-  app.exit(1);
-});
+if (app.isPackaged && !nucleo)
+  void chamarNucleo(path.join(process.resourcesPath, 'nucleo', 'nucleo.exe'), argsNucleo(process.argv)).then(
+    () => app.exit(0),
+    (e: Error) => {
+      dialog.showErrorBox('compasso', e.message);
+      app.exit(1);
+    },
+  );
+else
+  app.whenReady().then(iniciar, (e: Error) => {
+    console.error(e);
+    app.exit(1);
+  });
 // Sair so depois que as sessoes sairem: com sessao node-pty viva ou recem-morta o processo do Electron nao termina.
 let sessoesFechadas = false;
 app.on('before-quit', e => {
