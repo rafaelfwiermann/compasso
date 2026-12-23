@@ -30,10 +30,13 @@ type Config struct {
 	FilaAvisoS         int  `json:"fila_aviso_s"`         // espera a partir da qual o orquestrador é avisado
 	// quem parou pelo limite de uso continua sozinho quando ele volta (limite.go); vale na próxima abertura de cada agente
 	LimiteContinuar bool `json:"limite_continuar"`
+	// o app avisa no sino quando o limite acaba e quando volta
+	LimiteAvisar bool `json:"limite_avisar"`
 }
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
-	FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true}
+	FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
+	LimiteAvisar: true}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
@@ -66,6 +69,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return inteiro(&c.FilaAvisoS, nome, " de segundos", filaAvisoMinS, filaAvisoMaxS, valor)
 	case "limite_continuar":
 		return ligaDesliga(&c.LimiteContinuar, nome, valor)
+	case "limite_avisar":
+		return ligaDesliga(&c.LimiteAvisar, nome, valor)
 	case "abrir_missao_em":
 		var v string // null vira "", que também não serve
 		if err := json.Unmarshal(valor, &v); err != nil || !slices.Contains([]string{"terminais", "conversa", "ultima"}, v) {

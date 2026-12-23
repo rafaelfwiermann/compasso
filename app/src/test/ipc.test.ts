@@ -12,6 +12,8 @@ test('aceita mensagens bem formadas', () => {
   assert.deepEqual(validar('agente-reabrir', ['abcd-3']), ['abcd-3']);
   assert.deepEqual(validar('agente-fechar', ['abcd-3']), ['abcd-3']);
   assert.deepEqual(validar('agente-abrir-agora', ['abcd-3']), ['abcd-3']);
+  assert.deepEqual(validar('falha-tentar', ['missao:']), ['missao:']);
+  assert.deepEqual(validar('falha-fechar', [`nova:${'x'.repeat(200)}`]), [`nova:${'x'.repeat(200)}`]);
   assert.deepEqual(validar('config-ler', []), []);
   assert.deepEqual(validar('config-mudar', [{ bypass_orquestrador: false }]), [{ bypass_orquestrador: false }]);
   for (const s of [10, 1800, 86400])
@@ -21,6 +23,7 @@ test('aceita mensagens bem formadas', () => {
   for (const v of ['terminais', 'conversa', 'ultima'])
     assert.deepEqual(validar('config-mudar', [{ abrir_missao_em: v }]), [{ abrir_missao_em: v }]);
   assert.deepEqual(validar('config-mudar', [{ limite_continuar: false }]), [{ limite_continuar: false }]);
+  assert.deepEqual(validar('config-mudar', [{ limite_avisar: false }]), [{ limite_avisar: false }]);
   for (const [memoria, processador, aviso] of [
     [5, 50, 60],
     [50, 100, 86400],
@@ -53,6 +56,9 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['agente-fechar', [], /esperava 1 argumentos/],
     ['agente-abrir-agora', ['../x'], /id de sessao invalido/],
     ['agente-abrir-agora', [], /esperava 1 argumentos/],
+    ['falha-tentar', [''], /chave de falha invalida/],
+    ['falha-tentar', [7], /chave de falha invalida/],
+    ['falha-fechar', ['x'.repeat(211)], /chave de falha invalida/],
     ['config-ler', [1], /esperava 0 argumentos/],
     ['config-mudar', [], /esperava 1 argumentos/],
     ['config-mudar', [null], /configuracao invalida/],
@@ -62,6 +68,7 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['config-mudar', [{ constructor: true }], /configuracao invalida: constructor/],
     ['config-mudar', [{ pergunta_prazo_ligado: 1 }], /configuracao invalida: pergunta_prazo_ligado/],
     ['config-mudar', [{ limite_continuar: 'sim' }], /configuracao invalida: limite_continuar/],
+    ['config-mudar', [{ limite_avisar: 0 }], /configuracao invalida: limite_avisar/],
     ...['mapa', '', null, ['conversa']].map((v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
       'config-mudar',
       [{ abrir_missao_em: v }],

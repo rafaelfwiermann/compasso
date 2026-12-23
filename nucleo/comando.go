@@ -28,6 +28,9 @@ var (
 	esforcos = []string{"low", "medium", "high", "xhigh", "max"} // o --effort do claude só avisa e ignora os outros
 )
 
+// rotaAguardar também diz, no settings.json de um agente já aberto, que ele tem como ser acordado.
+const rotaAguardar = "/interno/aguardar"
+
 // chamadaInicial vai na pergunta inicial do ajudante: é como o UserPromptSubmit dela se distingue de uma mensagem do dono.
 const chamadaInicial = "Chame a ferramenta c-my-task"
 
@@ -152,8 +155,9 @@ func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, retomar string, calado boo
 	return []string{opcao, s.SessionID, "--settings", arq}, nil
 }
 
-// settings: os hooks do agente (vai no --settings, que soma com os do usuário). O SessionStart só aceita command; o Stop
-// é o que acorda o orquestrador, e o timeout enorme existe porque hook morto por tempo não acorda a sessão.
+// settings: os hooks do agente (vai no --settings, que soma com os do usuário). O SessionStart só aceita command; o
+// aguardar do fim do turno é o que acorda o agente parado, e o timeout enorme existe porque hook morto por tempo não acorda a
+// sessão.
 // calado: a sessão volta sem pergunta inicial, e sem resposta não há Stop; quem espera os avisos é o SessionStart.
 func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	quem := fmt.Sprintf("?ws=%s&agente=%d&ab=%s", e.ID, a.ID, n.marcar(e, a.ID))
@@ -182,13 +186,13 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 		"UserPromptSubmit", "Stop", "StopFailure", "SubagentStop", "Interrupt"} {
 		hooks[ev] = um(aviso)
 	}
-	if a.Papel == "orquestrador" {
-		espera := cmd("aguardar", "/interno/aguardar", 604800)
-		espera["asyncRewake"] = true
-		hooks["Stop"] = []any{map[string]any{"hooks": []any{espera, aviso}}}
-		if calado {
-			hooks["SessionStart"] = append(hooks["SessionStart"].([]any), um(espera)...)
-		}
+	espera := cmd("aguardar", rotaAguardar, 604800)
+	espera["asyncRewake"] = true
+	fimDoTurno := []any{map[string]any{"hooks": []any{espera, aviso}}}
+	// o turno que acaba em erro também: quem foi acordado já gastou o aguardar, e sem outro ninguém o acorda de novo
+	hooks["Stop"], hooks["StopFailure"] = fimDoTurno, fimDoTurno
+	if a.Papel != "ajudante" && calado {
+		hooks["SessionStart"] = append(hooks["SessionStart"].([]any), um(espera)...)
 	}
 	// o servidor do canal também aqui: a aprovação do settings.local.json do projeto depende de o Claude Code rodar o Git
 	s := map[string]any{"hooks": hooks, "enabledMcpjsonServers": []string{n.nomeMCP()},

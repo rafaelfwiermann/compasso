@@ -319,10 +319,12 @@ Os processos e as conexões:
 - **Servidor** (`nucleo serve`): único por canal e por máquina.
 - **Abridor**: no WT, o adaptador de wt do servidor; no app, o próprio app, avisado por SSE em `/api/eventos`.
 - **Processo-âncora** de cada agente: o powershell do `run.ps1` no wt; o `claude.exe` no pty do app.
-- **`nucleo aguardar`**: hook `Stop` do orquestrador com `asyncRewake: true`. Faz uma espera longa em
+- **`nucleo aguardar`**: hooks `Stop` e `StopFailure` do orquestrador e do ajudante (5.3), com `asyncRewake: true`. O do erro é
+  o que mantém acordável quem um aviso acordou e cujo turno falhou. Faz uma espera longa em
   `/interno/aguardar`, em que o servidor segura o pedido até ter um aviso, por no máximo 10 min, e refaz. Com aviso:
   escreve o texto no stderr e sai com código 2, o que acorda a sessão. Conexão recusada: roda `nucleo subir` e refaz.
-  O servidor guarda um aguardar por agente: o novo substitui o velho, que sai com 0.
+  O servidor guarda um aguardar por agente: o novo substitui o velho, que sai com 0. Cada um ocupa de 11 a 29 MB de RAM (47 MB
+  reservados).
 - Os hooks de comando vão como `command` (o `nucleo.exe`) + `args`: o Claude Code chama o exe sem shell, com ou sem
   Git Bash (exige a 2.1.139). O mesmo `--settings` leva `enabledMcpjsonServers`, para não perguntar pelo servidor do
   compasso quando a aprovação do `settings.local.json` não vale.
@@ -406,11 +408,37 @@ acabou; nada é escrito no terminal, e o texto pela metade do dono fica onde est
 - **A conversa é relida** 5 s depois de cada `Stop` e, enquanto ele estiver parado pelo limite, a cada 5 s. O servidor que sobe
   refaz a situação por ela. O Enter que falta não fica escrito lá: com a hora da volta vencida há mais de 30 min e a espera
   ainda de pé, o servidor que sobe conclui que é ele.
-- **Aviso ao orquestrador:** o de parado (2 min) diz que foi o limite e se o ajudante continua sozinho ou espera alguém mandar.
+- **Aviso ao orquestrador:** o de parado (2 min) diz que foi o limite e se o ajudante continua sozinho ou espera um `c-continue` (5.3).
   Se ele ia continuar sozinho e não vai mais, sai outro, com o motivo e o que fazer. A volta não gera aviso. O que o servidor
   acha ao subir também não.
+- **Orquestrador no limite:** o `aguardar` dele deixa o aviso pendente enquanto o Claude Code for continuar sozinho, a hora da
+  volta não chegar ou ainda não tiver sido lida na conversa (10 s), e olha de novo a cada 5 s. Acordá-lo antes só gastaria
+  um pedido recusado. Os demais erros não seguram: cada aviso novo o acorda uma vez. O aviso de um turno que falhou fica na
+  conversa do Claude Code, e vai no pedido seguinte: não é mandado de novo.
 - **A volta** chega como `Notification` `quota_auto_resume_fired` e `UserPromptSubmit` com um texto fixo do Claude Code. Não conta como fala do dono. Se a task já não
   espera a entrega daquele ajudante e ele não foi reaberto, a resposta é `{"decision":"block"}`: nenhum pedido vai à API.
+
+### 5.3 Mandar um ajudante continuar (`nucleo\continuar.go`)
+
+`c-continue` acorda um ajudante parado sem escrever no terminal, onde um menu aberto perderia o texto e o Enter escolheria uma
+opção. Medido no Claude Code 2.1.357.
+
+- **Caminho:** o `aguardar` que o hook de fim de turno deixou esperando leva o texto, sai com 2 e o Claude Code acorda a sessão.
+  O texto diz que é do orquestrador. Chega como `<task-notification>`: não conta como fala do dono, e o texto pela metade fica
+  na caixa.
+- **O recado** fica em memória, na abertura do ajudante, e não na tabela `mensagem`: não há o que sobrar para outra abertura,
+  outro ajudante ou outro servidor. A ferramenta só responde quando um hook mostra que ele voltou a trabalhar, ou em 15 s, e
+  diz o que houve. O que ninguém levou até lá é descartado.
+- **Uma vez só:** com um pedido ainda não atendido, o segundo é recusado.
+- **Recusa**, com o motivo e o que fazer: na fila, abrindo, fechado, reaberto, sem sessão do Claude Code ou já entregou;
+  pergunta, plano ou permissão aberta; trabalhando, ele ou um subagente dele; conversando com o dono ou interrompido por ele
+  com Esc; esperando o limite que volta sozinho, ou que ainda não voltou; aberto sem o hook, por versão anterior.
+- **O limite vence a conversa:** se a última parada foi o limite, ele é acordado mesmo que o dono tenha falado com ele antes.
+- **Menu do limite aberto** (a espera desligada e o erro de limite): nenhum hook o mostra. O recado fica na fila do Claude Code
+  e chega quando o menu fecha; a ferramenta diz isso.
+- **Servidor reiniciado:** o `aguardar` se liga de novo sozinho. Enquanto a `trava` é `incerto` (6.4), o pedido é recusado por
+  uns segundos. O Esc e a conversa do dono são achados na transcrição.
+- A URL do `aguardar` leva a marca da abertura (`ab`): o processo que sobrou de outra recebe 410 e sai.
 
 ---
 
@@ -436,11 +464,12 @@ acabou; nada é escrito no terminal, e o texto pela metade do dono fica onde est
 | `c-step` | orquestrador | `etapa, estado` (feita, cancelada ou aberta), `nota?`; feita com task sem entrega ou prova que falhou pede `nota` | a etapa e quantas da frente estão feitas | `etapa.estado`, `nota` |
 | `c-deliver` | ajudante | `estado, resumo, detalhes?, id?`; `arquivos?, provas?: [{rodou, resultado, passou}], nao_conferi?`: done com arquivos e sem prova é recusado uma vez por ajudante, depois passa com ressalva | "Entregue (done). O orquestrador é avisado pelo compasso." | passo 3; a prova em `entrega.prova` |
 | `c-result` | orquestrador | `id, n?` (padrão: a última) | entrega-n.md | passo 3a |
+| `c-continue` | orquestrador | `id` (005 ou A3), `recado?` (até 2000 letras) | "A3 voltou a trabalhar na task 005-slug…", ou por que não | nada (5.3) |
 | `c-close` | orquestrador | `id` | "fechando A3"; na fila, "A3 saiu da fila; não chegou a abrir" | passo 4 |
 | `c-rename` (nova) | orquestrador | `alvo` (M1, O2, A3 ou 005), `nome` | nome legível novo | coluna `nome` |
 
 - Toda resposta de ferramenta do orquestrador termina com os avisos pendentes ("⚠ 005 sem_entrega: A3 saiu sem c-deliver").
-- Nenhuma ferramenta espera processo, layout ou sleep: todas respondem em milissegundos. É bem abaixo do limite de 60 s por pedido HTTP do Claude Code (`MCP_TIMEOUT`).
+- Nenhuma ferramenta espera processo, layout ou sleep: todas respondem em milissegundos, menos o `c-continue`, que espera até 15 s pelo ajudante acordar. É bem abaixo do limite de 60 s por pedido HTTP do Claude Code (`MCP_TIMEOUT`).
 - O protocolo do ajudante perde o passo do SendMessage, se a S1 confirmar (D1). Também perde o "não mexa em .nucleo\", que vira "não mexa em .compasso\".
 
 ### 6.3 API interna (127.0.0.1; recusa pedido com `Origin` e `Host` diferente de 127.0.0.1:<porta>)
@@ -457,7 +486,7 @@ acabou; nada é escrito no terminal, e o texto pela metade do dono fica onde est
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |
 | `POST /interno/sessao?ws=&agente=` | hook http | SessionStart/SessionEnd |
 | `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado. Responde 204, menos ao barrar a volta do limite (5.2) |
-| `GET /interno/aguardar?ws=&agente=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso |
+| `GET /interno/aguardar?ws=&agente=&ab=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso ou, no ajudante, pelo `c-continue` (5.3) |
 | `POST /interno/encerrar` | app ao fechar | passo 7 |
 | `POST /interno/recarregar` | `dev.ps1` (só canal dev) | seção 7 |
 

@@ -9,7 +9,17 @@ type ProvaTela = import('../comum/ipc').ProvaTela;
 type AvulsoTela = import('../comum/ipc').AvulsoTela;
 
 /** Situação como a tela mostra, da mais urgente para a menos. */
-const URGENCIA = ['precisa', 'falhou', 'trabalhando', 'abrindo', 'fila', 'entregou', 'encerrado'] as const;
+const URGENCIA = [
+  'precisa',
+  'falhou',
+  'trabalhando',
+  'abrindo',
+  'fila',
+  'limite',
+  'entregou',
+  'nao-abriu',
+  'encerrado',
+] as const;
 type Visual = (typeof URGENCIA)[number];
 const PALAVRA: Record<Visual, string> = {
   precisa: 'precisa de você',
@@ -17,14 +27,18 @@ const PALAVRA: Record<Visual, string> = {
   trabalhando: 'trabalhando',
   abrindo: 'abrindo',
   fila: 'na fila',
+  limite: 'esperando o limite',
   entregou: 'entregou',
+  'nao-abriu': 'não abriu',
   encerrado: 'encerrado',
 };
 
 /** "Precisa de você" vem de `precisa`: quem travou e foi reaberto segue 'travou' na árvore, mas já está conversando. */
 function visual(a: AgenteTela): Visual {
   if (a.precisa) return 'precisa';
+  if (a.naoAbriu) return 'nao-abriu';
   if (a.fila && a.situacao === 'abrindo') return 'fila';
+  if (a.limite?.sozinho) return 'limite';
   if (a.situacao === 'travou') return a.fechado ? 'encerrado' : 'trabalhando';
   return a.situacao;
 }
@@ -41,6 +55,15 @@ const motivoFila = (a: AgenteTela) => MOTIVOS.get(a.fila!.motivo) ?? 'esperando 
 /** "2º na fila, esperando memória". */
 const lugarFila = (a: AgenteTela) => `${posicaoFila(a)}, ${motivoFila(a)}`;
 
+const SAIDAS = new Map([
+  ['dono', 'tirado da fila por você'],
+  ['orquestrador', 'o orquestrador tirou da fila'],
+  ['app', 'o app foi fechado'],
+  ['parou', 'o compasso parou'],
+]);
+// só para quem não abriu
+const motivoSaida = (a: AgenteTela) => SAIDAS.get(a.naoAbriu!) ?? 'saiu da fila';
+
 /**
  * O × do painel fecha no clique só quem já acabou. Reaberto de pé pergunta sempre: a árvore segue dizendo 'entregou'
  * enquanto ele responde de novo. vivo: a tela tem o processo dele de pé.
@@ -54,6 +77,22 @@ function fechaSemPerguntar(a: AgenteTela, vivo: boolean): boolean {
 function estaEncerrado(a: AgenteTela, vivo: boolean): boolean {
   if (a.precisa) return false;
   return a.anterior || a.fechado || a.situacao === 'encerrado' || (a.situacao === 'entregou' && !vivo);
+}
+
+/** "volta às 23h30", "volta em 27/12 às 10h"; '' se não se sabe ou se a hora já passou. */
+function textoVolta(volta: string, agora = Date.now()): string {
+  const d = new Date(volta);
+  if (Number.isNaN(d.getTime()) || d.getTime() <= agora) return '';
+  const dois = (n: number) => String(n).padStart(2, '0');
+  const hora = `às ${dois(d.getHours())}h${d.getMinutes() ? dois(d.getMinutes()) : ''}`;
+  const outroDia = d.toDateString() !== new Date(agora).toDateString();
+  return `volta ${outroDia ? `em ${dois(d.getDate())}/${dois(d.getMonth() + 1)} ` : ''}${hora}`;
+}
+
+/** A situação em palavras, com a hora em que o limite volta: para título, leitor de tela e listas. */
+function situacaoAgente(a: AgenteTela): string {
+  const volta = a.limite ? textoVolta(a.limite.volta) : '';
+  return volta ? `${PALAVRA[visual(a)]}, ${volta}` : PALAVRA[visual(a)];
 }
 
 const nomeAgente = (a: AgenteTela) => (a.task ? a.task.replace(/^\d+-/, '').replaceAll('-', ' ') : a.papel);
@@ -281,6 +320,7 @@ const TRACOS = {
   precisa: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   falhou: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   entregou: '<path d="M20 6 9 17l-5-5"/>',
+  'nao-abriu': '<circle cx="12" cy="12" r="10"/><line x1="9" x2="15" y1="15" y2="9"/>',
   encerrado: '<path d="M5 12h14"/>',
 };
 type Traco = keyof typeof TRACOS;
@@ -290,7 +330,8 @@ type Traco = keyof typeof TRACOS;
  * têm o traço mais forte: são lidos pela forma, em 12 px.
  */
 function grossura(nome: string, lado: number): number {
-  if ((URGENCIA as readonly string[]).includes(nome)) return 2.25;
+  // 'limite' também é o ícone da página dele, nas Configurações: lá vale o traço dos outros
+  if ((URGENCIA as readonly string[]).includes(nome) && !(nome === 'limite' && lado > 14)) return 2.25;
   return lado <= 12 ? 2 : lado >= 20 ? 1.5 : 1.75;
 }
 const desenho = (nome: string, traco: string, lado: number) =>
@@ -313,8 +354,14 @@ function novo<K extends keyof HTMLElementTagNameMap>(tag: K, classe: string, tex
 
 /** Liga o elemento ao horário: pintarTempos() atualiza só o texto dele, sem redesenhar nada em volta. */
 function porTempo(el: HTMLElement, desde: string): void {
+  delete el.dataset.volta;
   el.dataset.desde = desde;
   el.textContent = textoTempo(el);
+}
+/** E para a hora em que o limite volta. */
+function porVolta(el: HTMLElement, volta: string): void {
+  el.dataset.volta = volta;
+  el.textContent = textoVolta(volta);
 }
 /** O mesmo para o que vence. */
 function porPrazo(el: HTMLElement, vence: string): void {
@@ -323,11 +370,12 @@ function porPrazo(el: HTMLElement, vence: string): void {
 }
 function textoTempo(el: HTMLElement): string {
   if (el.dataset.vence) return falta(el.dataset.vence);
+  if (el.dataset.volta) return textoVolta(el.dataset.volta);
   const t = tempo(el.dataset.desde!);
   return el.dataset.ha && t && t !== 'agora' ? `há ${t}` : t;
 }
 function pintarTempos(): void {
-  for (const el of document.querySelectorAll<HTMLElement>('[data-desde], [data-vence]')) {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-desde], [data-vence], [data-volta]')) {
     const t = textoTempo(el);
     if (el.textContent !== t) el.textContent = t;
   }

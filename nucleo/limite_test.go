@@ -133,22 +133,22 @@ func TestDescreverLimite(t *testing.T) {
 			"parou pelo limite da conta, que voltou às 23h, e continua sozinho em instantes. Não feche nem delegue de novo."},
 		{espera(true, agora.Add(100*time.Minute)), "continua sozinho em 23/12 às 01h",
 			"parou pelo limite da conta e continua sozinho quando ele voltar, em 23/12 às 01h. Não feche nem delegue de novo."},
-		{espera(false, time.Time{}), "espera alguém mandar continuar",
-			"parou pelo limite da conta e espera alguém mandar continuar no terminal dele."},
-		{espera(false, logo), "espera alguém mandar continuar; o limite volta às 23h30",
-			"parou pelo limite da conta e espera alguém mandar continuar no terminal dele. O limite volta às 23h30."},
-		{espera(false, agora.Add(-20*time.Minute)), "espera alguém mandar continuar; o limite voltou às 23h",
-			"parou pelo limite da conta e espera alguém mandar continuar no terminal dele. O limite voltou às 23h."},
-		{espera(false, agora.Add(4*24*time.Hour+40*time.Minute)), "espera alguém mandar continuar; o limite volta em 27/12 às 00h",
-			"parou pelo limite da conta, que só volta em 27/12 às 00h. Faltando mais de 24 horas ele não continua sozinho: espera alguém mandar continuar no terminal dele."},
-		{limiteAgente{situacao: limiteEnter}, "o limite voltou; falta um Enter no terminal dele",
-			"parou pelo limite da conta e não continuou sozinho: o limite voltou com o computador dormindo. Peça ao dono para apertar Enter no terminal dele. Não feche nem delegue de novo."},
-		{limiteAgente{situacao: limiteCancelada, volta: logo}, "a espera foi cancelada no terminal dele; espera alguém mandar continuar; o limite volta às 23h30",
-			"parou pelo limite da conta e não continua sozinho: a espera foi cancelada no terminal dele. Ele espera alguém mandar continuar no terminal dele. O limite volta às 23h30."},
-		{limiteAgente{situacao: limiteParou, motivo: "o login mudou"}, "o login mudou; espera alguém mandar continuar",
-			"parou pelo limite da conta e não continua sozinho: o login mudou. Ele espera alguém mandar continuar no terminal dele."},
-		{limiteAgente{situacao: limiteParou}, "o Claude Code desistiu de esperar; espera alguém mandar continuar",
-			"parou pelo limite da conta e não continua sozinho: o Claude Code desistiu de esperar. Ele espera alguém mandar continuar no terminal dele."},
+		{espera(false, time.Time{}), "espera você mandar continuar (c-continue)",
+			"parou pelo limite da conta e espera você mandar continuar (c-continue)."},
+		{espera(false, logo), "espera você mandar continuar (c-continue); o limite volta às 23h30",
+			"parou pelo limite da conta e espera você mandar continuar (c-continue). O limite volta às 23h30."},
+		{espera(false, agora.Add(-20*time.Minute)), "espera você mandar continuar (c-continue); o limite voltou às 23h",
+			"parou pelo limite da conta e espera você mandar continuar (c-continue). O limite voltou às 23h."},
+		{espera(false, agora.Add(4*24*time.Hour+40*time.Minute)), "espera você mandar continuar (c-continue); o limite volta em 27/12 às 00h",
+			"parou pelo limite da conta, que só volta em 27/12 às 00h. Faltando mais de 24 horas ele não continua sozinho: espera você mandar continuar (c-continue)."},
+		{limiteAgente{situacao: limiteEnter}, "o limite voltou; espera você mandar continuar (c-continue)",
+			"parou pelo limite da conta e não continuou sozinho: o limite voltou com o computador dormindo. Chame c-continue para ele seguir. Não feche nem delegue de novo."},
+		{limiteAgente{situacao: limiteCancelada, volta: logo}, "a espera foi cancelada no terminal dele; espera você mandar continuar (c-continue); o limite volta às 23h30",
+			"parou pelo limite da conta e não continua sozinho: a espera foi cancelada no terminal dele. Ele espera você mandar continuar (c-continue). O limite volta às 23h30."},
+		{limiteAgente{situacao: limiteParou, motivo: "o login mudou"}, "o login mudou; espera você mandar continuar (c-continue)",
+			"parou pelo limite da conta e não continua sozinho: o login mudou. Ele espera você mandar continuar (c-continue)."},
+		{limiteAgente{situacao: limiteParou}, "o Claude Code desistiu de esperar; espera você mandar continuar (c-continue)",
+			"parou pelo limite da conta e não continua sozinho: o Claude Code desistiu de esperar. Ele espera você mandar continuar (c-continue)."},
 	} {
 		if curto, texto := c.l.descrever(agora); curto != c.curto || texto != c.texto {
 			t.Errorf("%q\n%q", curto, texto)
@@ -204,9 +204,9 @@ func TestParadoPeloLimite(t *testing.T) {
 			erro(c)
 		}, "A1 parou pelo limite da conta e continua sozinho", "continua sozinho"},
 		"semana": {nil, []string{regCota(volta.Unix(), em)}, erro,
-			"A1 parou pelo limite da conta, que só volta " + horaVolta(volta, time.Now()) + ". Faltando mais de 24 horas", "espera alguém mandar continuar"},
+			"A1 parou pelo limite da conta, que só volta " + horaVolta(volta, time.Now()) + ". Faltando mais de 24 horas", "espera você mandar continuar (c-continue)"},
 		"desligada": {[]string{desligada}, []string{regNota("wrap_up", em)}, stop,
-			"A1 parou pelo limite da conta e espera alguém mandar continuar no terminal dele.", "(espera alguém mandar continuar)"},
+			"A1 parou pelo limite da conta e espera você mandar continuar (c-continue).", "(espera você mandar continuar (c-continue))"},
 		// desligar depois de aberto não muda o que o Claude Code dele vai fazer
 		"desligada depois de abrir": {nil, nil, func(c cenaParado) { c.b.mudar(desligada); erro(c) }, "continua sozinho quando ele voltar", "continua sozinho"},
 		"voltou e parou por outra razão": {nil, []string{regNota("wrap_up", em), regNota("release", em), regTexto("fiz metade")}, stop,
@@ -397,7 +397,7 @@ func TestLimiteNaArvore(t *testing.T) {
 	if txt := c.avisos(); strings.Count(txt, "A1 parou pelo limite da conta e não continua sozinho: a espera foi cancelada") != 1 {
 		t.Fatal(txt)
 	}
-	deve(t, c.orq, "c-status", nil, "(a espera foi cancelada no terminal dele; espera alguém mandar continuar; o limite volta ")
+	deve(t, c.orq, "c-status", nil, "(a espera foi cancelada no terminal dele; espera você mandar continuar (c-continue); o limite volta ")
 	c.olhar()
 	if txt := c.avisos(); txt != "" {
 		t.Fatal("repetiu:", txt)
@@ -444,7 +444,7 @@ func TestLimiteNotificado(t *testing.T) {
 		c.notificar(avisoEnter, "x")
 		c.notificar(avisoEnter, "x")
 		c.quero("falta-enter false")
-		if txt := c.avisos(); strings.Count(txt, "parado — ") != 1 || !strings.Contains(txt, "Peça ao dono para apertar Enter no terminal dele.") {
+		if txt := c.avisos(); strings.Count(txt, "parado — ") != 1 || !strings.Contains(txt, "Chame c-continue para ele seguir.") {
 			t.Fatal(txt)
 		}
 		c.olhar() // a conversa ainda diz que ele espera

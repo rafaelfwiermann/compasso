@@ -1,7 +1,7 @@
 // Onde está o Claude Code e como abrir o que se achou, para o orquestrador, os ajudantes, os avulsos e a lista de IAs.
 // O preparar.ps1 procura na mesma ordem: mudou aqui, mude lá. Testado em node puro (test/claude.test.ts).
-import * as fs from 'fs';
 import * as path from 'path';
+import { ehArquivo, noPath } from './noPath';
 
 type Env = NodeJS.ProcessEnv;
 
@@ -20,26 +20,6 @@ export interface Achado {
   procurado: string[];
 }
 
-function ehArquivo(f: string): boolean {
-  try {
-    return fs.statSync(f).isFile();
-  } catch {
-    return false;
-  }
-}
-
-// Olha as pastas em vez de usar o where.exe: a saída dele vem na página de código do console e estraga o acento.
-function noPath(env: Env): string {
-  const chave = Object.keys(env).find(k => k.toUpperCase() === 'PATH') ?? '';
-  for (const item of (env[chave] ?? '').split(';')) {
-    const pasta = item.replace(/"/g, '').trim();
-    if (!path.isAbsolute(pasta)) continue; // relativa dependeria da pasta atual, onde pode haver um claude plantado
-    const achado = ['exe', 'cmd', 'bat'].map(x => path.join(pasta, `claude.${x}`)).find(ehArquivo);
-    if (achado) return achado;
-  }
-  return '';
-}
-
 /** COMPASSO_APP_CLAUDE; o primeiro claude do PATH; o instalador oficial; o winget. */
 export function acharClaude(env: Env = process.env): Achado {
   const fixo = env.COMPASSO_APP_CLAUDE;
@@ -48,7 +28,7 @@ export function acharClaude(env: Env = process.env): Achado {
     if (ehArquivo(fixo)) return { caminho: fixo, procurado: [] };
     return { caminho: '', procurado: [`COMPASSO_APP_CLAUDE=${fixo} (não existe)`] };
   }
-  const doPath = noPath(env);
+  const doPath = noPath(env, ['claude.exe', 'claude.cmd', 'claude.bat']).find(ehArquivo);
   if (doPath) {
     const exe = path.join(path.dirname(doPath), DO_NPM); // o .exe do npm dispensa o cmd.exe no meio
     return { caminho: /\.(cmd|bat)$/i.test(doPath) && ehArquivo(exe) ? exe : doPath, procurado: [] };
@@ -69,10 +49,32 @@ export function faltaClaude({ procurado }: Achado): string {
   return `Não achei o Claude Code.\r\n${saida}\r\nProcurei em: ${procurado.join('; ')}`;
 }
 
+/** O programa não está no computador. variavel: a do Windows que aponta para o nada. */
+export class FaltaPrograma extends Error {
+  constructor(
+    readonly programa: string,
+    detalhe: string,
+    readonly variavel = '',
+  ) {
+    super(detalhe);
+  }
+}
+
 export function exigirClaude(env: Env = process.env): string {
   const achado = acharClaude(env);
-  if (!achado.caminho) throw new Error(faltaClaude(achado));
+  if (!achado.caminho)
+    throw new FaltaPrograma('Claude Code', faltaClaude(achado), env.COMPASSO_APP_CLAUDE && 'COMPASSO_APP_CLAUDE');
   return achado.caminho;
+}
+
+// O que o servidor manda abrir: claude pelo nome vira o que o acharClaude achar (o pty não resolve extensão, e o "claude" sem ela no npm é um script de sh).
+export function acharExe(exe: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (path.isAbsolute(exe)) return exe;
+  if (/^claude(\.exe|\.cmd)?$/i.test(exe)) return exigirClaude(env);
+  // shortcut: outra CLI só se houver um .exe no PATH; abrir o .cmd dela pede testar os argumentos dela
+  const [achado] = noPath(env, [/\.exe$/i.test(exe) ? exe : `${exe}.exe`]);
+  if (!achado) throw new FaltaPrograma(exe, `${exe}: não há .exe no PATH`);
+  return achado;
 }
 
 /**

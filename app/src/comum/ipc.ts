@@ -39,6 +39,10 @@ export interface ParaMain {
   /** A tela "Vamos começar" carregou; a resposta vem em 'primeira'. */
   'primeira-ler': [];
   'primeira-fazer': [acao: AcaoPrimeira];
+  /** O botão de um item de 'falhas'. */
+  'falha-tentar': [chave: string];
+  /** O dono fechou o item. */
+  'falha-fechar': [chave: string];
 }
 
 const ACOES_PRIMEIRA = [
@@ -177,6 +181,8 @@ export interface Config {
   abrir_missao_em?: 'terminais' | 'conversa' | 'ultima';
   /** Quem parou pelo limite de uso continua sozinho quando ele volta; vale na próxima abertura. Opcional como os de cima. */
   limite_continuar?: boolean;
+  /** Avisar no sino quando o limite acaba e quando volta. Opcional como os de cima. */
+  limite_avisar?: boolean;
   /** Com o computador apertado, o ajudante novo espera numa fila. Opcional como os de cima, e os três seguintes. */
   fila_ligada?: boolean;
   /** Quanto da memória deve sobrar livre, em %, de 5 a 50. */
@@ -207,6 +213,18 @@ export interface AgenteTela {
   prova: ProvaTela | null; // da última entrega; null: não há prova
   /** Só em quem espera para abrir (situacao 'abrindo'; desde: quando entrou). O servidor antigo não manda. */
   fila?: FilaTela;
+  /** Só em quem está parado pelo limite da conta. O servidor antigo não manda. */
+  limite?: LimiteTela;
+  /**
+   * Só em quem saiu da fila sem abrir (situacao 'encerrado'): dono, orquestrador, app ou parou. O servidor antigo não
+   * manda, e ele aparece como 'falhou'.
+   */
+  naoAbriu?: string;
+}
+export interface LimiteTela {
+  situacao: string; // esperando, falta-enter, parou ou cancelada
+  volta: string; // ISO; '': não se sabe
+  sozinho: boolean; // continua sem o dono
 }
 export interface FilaTela {
   posicao: number; // conta todas as missões e projetos do servidor
@@ -255,6 +273,25 @@ export interface EstadoTela {
   versao?: string;
 }
 
+/** Algo que não abriu (main/falhas.ts); fica até abrir ou o dono fechar. */
+export interface FalhaTela {
+  /** Id do painel; 'servidor'; 'missao:M2' ('missao:' na partida); 'nova:<nome>'; 'avulso:<tipo>'. */
+  chave: string;
+  nome: string; // o que se sabe sem o estado
+  missao: string; // M2; '' se não se sabe
+  motivo: string; // o que houve e o que fazer
+  detalhe: string; // técnico, sem segredo
+  /** do-zero: a conversa sumiu, e o orquestrador só abre com uma nova. orquestrador: só ele resolve, delegando de novo. */
+  acao: 'tentar' | 'do-zero' | 'orquestrador';
+  tentando: boolean;
+  vez: number; // aumenta a cada falha nova da mesma coisa
+}
+export interface FalhasTela {
+  itens: FalhaTela[];
+  /** Só na partida do app. nome e chave: o que está abrindo agora. */
+  andamento: { feitos: number; total: number; chave: string; nome: string } | null;
+}
+
 /** Mensagens main -> renderer (webContents.send). */
 export interface ParaRenderer {
   /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
@@ -270,6 +307,8 @@ export interface ParaRenderer {
   conversa: [id: string, pagina: PaginaConversa];
   'conversa-envio': [n: number, situacao: SituacaoEnvio, motivo: MotivoEnvio];
   primeira: [estado: EstadoPrimeira];
+  /** A lista inteira, a cada mudança. */
+  falhas: [falhas: FalhasTela];
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
@@ -299,6 +338,9 @@ export interface Ponte {
   lerPrimeira?(): void;
   fazerPrimeira?(...a: ParaMain['primeira-fazer']): void;
   aoPrimeira?(f: (...a: ParaRenderer['primeira']) => void): void;
+  tentarFalha?(...a: ParaMain['falha-tentar']): void;
+  fecharFalha?(...a: ParaMain['falha-fechar']): void;
+  aoFalhas?(f: (...a: ParaRenderer['falhas']) => void): void;
   aoConversa?(f: (...a: ParaRenderer['conversa']) => void): void;
   aoEnvio?(f: (...a: ParaRenderer['conversa-envio']) => void): void;
   /** Um ouvinte por chamada: a tela assina uma vez. */
@@ -355,6 +397,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   pergunta_prazo_s: entre(10, 86400),
   abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
   limite_continuar: v => typeof v === 'boolean',
+  limite_avisar: v => typeof v === 'boolean',
   fila_ligada: v => typeof v === 'boolean',
   fila_memoria_pct: entre(5, 50),
   fila_processador_pct: entre(50, 100),
@@ -417,6 +460,12 @@ function partesEnvio(v: unknown): ParteEnvio[] {
   if (!Array.isArray(v) || !v.length || v.length > 100 || !v.every(boa)) throw new Error('partes invalidas');
   if ((v as ParteEnvio[]).reduce((t, p) => t + p.texto.length, 0) > MAX_MENSAGEM) throw new Error('mensagem longa');
   return v as ParteEnvio[];
+}
+
+// "nova:" mais um nome de missão é a maior
+function chaveFalha(v: unknown): string {
+  if (typeof v !== 'string' || !v || v.length > 210) throw new Error('chave de falha invalida');
+  return v;
 }
 
 function qtd(a: unknown[], n: number, canal: string): unknown[] {
@@ -518,6 +567,14 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     const [acao] = qtd(a, 1, 'primeira-fazer');
     if (!(ACOES_PRIMEIRA as readonly unknown[]).includes(acao)) throw new Error(`acao invalida: ${String(acao)}`);
     return [acao as AcaoPrimeira];
+  },
+  'falha-tentar': a => {
+    const [c] = qtd(a, 1, 'falha-tentar');
+    return [chaveFalha(c)];
+  },
+  'falha-fechar': a => {
+    const [c] = qtd(a, 1, 'falha-fechar');
+    return [chaveFalha(c)];
   },
 };
 

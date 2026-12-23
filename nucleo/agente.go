@@ -100,6 +100,7 @@ type aberturaAgente struct {
 	par      parada
 	conversa turnoConversa
 	lim      limiteAgente
+	chamada  *pedidoContinuar // o c-continue que ele ainda não atendeu
 }
 
 // Quem ainda abre tem chave própria: o prazo que vence junto com o olá não desconta o agente vivo.

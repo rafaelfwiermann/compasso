@@ -38,12 +38,8 @@ temporários e com as janelas numa área de trabalho separada do Windows. Pede N
 node instalador-prova\prova.mjs abrir .compasso\instalador\win-unpacked
 ```
 
-`--saida <pasta>` diz onde ficam as capturas, os logs e o `resumo.md`. A parte que instala e desinstala recusa rodar fora
-do GitHub Actions.
-
-`--acento` usa usuário e pastas com acento e **hoje falha**: o Claude Code manda o caminho do projeto em latin1 no header
-`X-Nucleo-Projeto`, o servidor o lê como UTF-8 e responde que a pasta não existe. Enquanto isso não for consertado, o
-compasso não funciona em pasta (ou usuário do Windows) com acento, e a prova roda sem acento por padrão.
+O usuário e as pastas temporários têm acento, porque é aí que um caminho costuma se estragar. `--saida <pasta>` diz onde
+ficam as capturas, os logs e o `resumo.md`. A parte que instala e desinstala recusa rodar fora do GitHub Actions.
 
 ## O que ela não prova
 

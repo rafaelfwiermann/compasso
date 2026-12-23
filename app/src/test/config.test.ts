@@ -154,6 +154,9 @@ test('continuar quando o limite voltar: ligado, desligado e servidor antigo', ()
   assert.deepEqual([com(false).disponivel, com(false).ligado], [true, false]);
   assert.match(com(false).frase, /espera você ou o orquestrador mandar continuar/);
   for (const config of [null, { bypass_orquestrador: true }]) assert.equal(limite.estado(config).disponivel, false);
+  // o aviso no sino é outra opção, que o servidor antigo pode não ter
+  assert.equal(com(true).avisar, undefined);
+  assert.equal(limite.estado({ bypass_orquestrador: true, limite_avisar: false }).avisar, false);
 });
 
 const fila = {

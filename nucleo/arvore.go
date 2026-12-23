@@ -52,6 +52,8 @@ type arvoreAgente struct {
 	Fila *arvoreFila `json:"fila,omitempty"`
 	// só em quem está parado pelo limite
 	Limite *arvoreLimite `json:"limite,omitempty"`
+	// só em quem saiu da fila sem abrir (dono, orquestrador, app ou parou); o estado segue "falhou", que é o de uma tela antiga
+	NaoAbriu string `json:"nao_abriu,omitempty"`
 }
 
 type arvoreTask struct {
@@ -127,9 +129,13 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 					limite.Volta = l.volta.Format(time.RFC3339)
 				}
 			}
+			naoAbriu, err := e.naoAbriu(a)
+			if err != nil {
+				return v, err
+			}
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
 				a.SessaoNome, a.PID, a.PaiID, codigo[a.TaskID], a.CriadoEm, a.FimEm, a.FecharEm != "",
-				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, fila, limite})
+				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, fila, limite, naoAbriu})
 		}
 		if am.Frentes, am.Perguntas, err = e.arvoreFrentes(m); err != nil {
 			return v, err

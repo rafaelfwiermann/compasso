@@ -262,6 +262,13 @@ func (l *limiteAgente) recuperada(agora time.Time) {
 	l.contado = true
 }
 
+// segura: acordá-lo agora só gastaria um pedido recusado: o Claude Code retoma sozinho, a hora da volta não chegou, ou
+// ele acabou de bater no limite e a hora ainda não foi lida na conversa. Sem hora depois disso, não dá para saber.
+func (l limiteAgente) segura(agora time.Time) bool {
+	semLer := l.situacao == limiteEsperando && l.volta.IsZero() && agora.Sub(l.desde) < 2*olharLimiteCada
+	return l.sozinho || l.volta.After(agora) || semLer
+}
+
 // igual: nada mudou para quem vê.
 func (l limiteAgente) igual(o limiteAgente) bool {
 	return l.situacao == o.situacao && l.sozinho == o.sozinho && l.volta.Equal(o.volta)
@@ -425,6 +432,14 @@ func (n *Nucleo) recuperarLimite(e *espaco, a RegAgente, v *aberturaAgente) {
 	n.vigiarLimite(e, a.ID, v) // a conversa pode ainda não ter o que houve logo antes
 }
 
+// seguraAviso: o orquestrador espera o limite da conta, e o aviso espera com ele.
+func (n *Nucleo) seguraAviso(e *espaco, id int64) bool {
+	v := n.abertura(e, id)
+	n.trava.Lock()
+	defer n.trava.Unlock()
+	return v.lim.segura(time.Now())
+}
+
 // limiteAgora: a situação de quem está parado pelo limite e ainda tem o que fazer. false = não está.
 func (n *Nucleo) limiteAgora(e *espaco, a RegAgente) (limiteAgente, bool) {
 	if a.Estado != "vivo" {
@@ -445,7 +460,7 @@ func (n *Nucleo) limiteAgora(e *espaco, a RegAgente) (limiteAgente, bool) {
 
 // descrever: a situação em poucas palavras (c-status) e o texto do aviso, que vem depois do código do ajudante.
 func (l limiteAgente) descrever(agora time.Time) (curto, texto string) {
-	const parou, mandar = "parou pelo limite da conta", "espera alguém mandar continuar"
+	const parou, mandar = "parou pelo limite da conta", "espera você mandar continuar (c-continue)"
 	volta := ""
 	if !l.volta.IsZero() {
 		verbo := "volta "
@@ -454,8 +469,8 @@ func (l limiteAgente) descrever(agora time.Time) (curto, texto string) {
 		}
 		volta = verbo + horaVolta(l.volta, agora)
 	}
-	noTerminal := func(por string) (string, string) {
-		curto, texto = por+"; "+mandar, fmt.Sprintf("%s e não continua sozinho: %s. Ele %s no terminal dele.", parou, por, mandar)
+	esperaMandar := func(por string) (string, string) {
+		curto, texto = por+"; "+mandar, fmt.Sprintf("%s e não continua sozinho: %s. Ele %s.", parou, por, mandar)
 		if volta != "" {
 			curto, texto = curto+"; o limite "+volta, texto+" O limite "+volta+"."
 		}
@@ -471,16 +486,16 @@ func (l limiteAgente) descrever(agora time.Time) (curto, texto string) {
 		}
 		return curto, texto + ". Não feche nem delegue de novo."
 	case l.situacao == limiteEnter:
-		return "o limite voltou; falta um Enter no terminal dele", parou + " e não continuou sozinho: o limite voltou com o computador dormindo. " +
-			"Peça ao dono para apertar Enter no terminal dele. Não feche nem delegue de novo."
+		return "o limite voltou; " + mandar, parou + " e não continuou sozinho: o limite voltou com o computador dormindo. " +
+			"Chame c-continue para ele seguir. Não feche nem delegue de novo."
 	case l.situacao == limiteCancelada:
-		return noTerminal("a espera foi cancelada no terminal dele")
+		return esperaMandar("a espera foi cancelada no terminal dele")
 	case l.situacao == limiteParou:
-		return noTerminal(cmp.Or(l.motivo, "o Claude Code desistiu de esperar"))
+		return esperaMandar(cmp.Or(l.motivo, "o Claude Code desistiu de esperar"))
 	case l.volta.Sub(agora) > esperaMaxima: // a hora zero é passado
-		return mandar + "; o limite " + volta, fmt.Sprintf("%s, que só %s. Faltando mais de 24 horas ele não continua sozinho: %s no terminal dele.", parou, volta, mandar)
+		return mandar + "; o limite " + volta, fmt.Sprintf("%s, que só %s. Faltando mais de 24 horas ele não continua sozinho: %s.", parou, volta, mandar)
 	}
-	curto, texto = mandar, parou+" e "+mandar+" no terminal dele."
+	curto, texto = mandar, parou+" e "+mandar+"."
 	if volta != "" {
 		curto, texto = curto+"; o limite "+volta, texto+" O limite "+volta+"."
 	}

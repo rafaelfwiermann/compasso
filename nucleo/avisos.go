@@ -1,6 +1,6 @@
 package main
 
-// Avisos ao orquestrador: as mensagens pendentes e a espera por elas (GET /interno/aguardar).
+// Avisos ao orquestrador: as mensagens pendentes. E a espera que acorda um agente parado (GET /interno/aguardar).
 
 import (
 	"context"
@@ -29,6 +29,13 @@ type espera struct {
 	fora   chan struct{} // fechado quando outro aguardar do mesmo agente toma o lugar
 }
 
+func (s *espera) acordar() {
+	select {
+	case s.sinal <- struct{}{}:
+	default:
+	}
+}
+
 // avisar refaz o missao.md e acorda quem espera aviso da missão. A mensagem já está no registro: sem ninguém esperando, fica pendente.
 func (n *Nucleo) avisar(e *espaco, missao int64) {
 	n.atualizarMissao(e, missao)
@@ -36,20 +43,23 @@ func (n *Nucleo) avisar(e *espaco, missao int64) {
 	defer n.trava.Unlock()
 	for k, s := range n.esperas {
 		if s.missao == missao && strings.HasPrefix(k, e.ID+"|") {
-			select {
-			case s.sinal <- struct{}{}:
-			default:
-			}
+			s.acordar()
 		}
 	}
 }
 
-// aguardar segura até haver aviso. sair = o hook deve terminar sem acordar ninguém (agente encerrado, ou outro aguardar
-// tomou o lugar); os dois vazios = acabou a espera, peça de novo.
-func (n *Nucleo) aguardar(ctx context.Context, e *espaco, a RegAgente) (aviso string, sair bool, err error) {
+// aguardar segura até haver aviso ou, no ajudante, recado do orquestrador (continuar.go). marca é a da abertura que o
+// pediu. sair = o hook deve terminar sem acordar ninguém (agente encerrado ou reaberto, ou outro aguardar tomou o lugar); os
+// dois vazios = acabou a espera, peça de novo.
+func (n *Nucleo) aguardar(ctx context.Context, e *espaco, a RegAgente, marca string) (aviso string, sair bool, err error) {
 	k := e.chave(a.ID)
 	eu := &espera{missao: a.MissaoID, sinal: make(chan struct{}, 1), fora: make(chan struct{})}
+	v := n.abertura(e, a.ID)
 	n.trava.Lock()
+	if a.Papel == "ajudante" && marca != v.marca { // sobrou de outra abertura: não toma o lugar do desta
+		n.trava.Unlock()
+		return "", true, nil
+	}
 	if velho := n.esperas[k]; velho != nil {
 		close(velho.fora)
 	}
@@ -64,6 +74,8 @@ func (n *Nucleo) aguardar(ctx context.Context, e *espaco, a RegAgente) (aviso st
 	}()
 	prazo := time.NewTimer(n.EsperaAviso)
 	defer prazo.Stop()
+	olhada := func() {} // a próxima olhada de quem segura o aviso no limite
+	defer func() { olhada() }()
 	for {
 		if a, err = e.reg.Agente(a.ID); err != nil {
 			return "", false, err
@@ -74,8 +86,17 @@ func (n *Nucleo) aguardar(ctx context.Context, e *espaco, a RegAgente) (aviso st
 		if ctx.Err() != nil { // quem pediu já foi: não gastar o aviso com ele
 			return "", false, nil
 		}
-		if aviso, err = e.avisos(a.ID, "rewake"); err != nil || aviso != "" {
-			return aviso, false, err
+		switch {
+		case a.Papel == "ajudante":
+			aviso, sair = n.recado(e, a, marca)
+		case n.seguraAviso(e, a.ID): // o aviso fica pendente. Olha de novo: a hora passa sem nenhum hook
+			olhada()
+			olhada = n.Depois(olharLimiteCada, eu.acordar)
+		default:
+			aviso, err = e.avisos(a.ID, "rewake")
+		}
+		if err != nil || sair || aviso != "" {
+			return aviso, sair, err
 		}
 		select {
 		case <-eu.sinal:

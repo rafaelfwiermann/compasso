@@ -142,8 +142,11 @@ func (e *espaco) linhaTask(t RegTask) string {
 	}
 	if a, err := e.ajudante(t); err == nil {
 		situacao := a.Estado
-		if a.NaFila() {
+		switch {
+		case a.NaFila():
 			situacao = "na fila"
+		case a.SaiuSemAbrir():
+			situacao = "não abriu"
 		}
 		s += fmt.Sprintf(" | %s %s/%s/%s %s", a.Codigo(), a.CLI, a.Modelo, a.Effort, situacao)
 		if e.reaberto(a) {

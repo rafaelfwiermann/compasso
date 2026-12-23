@@ -14,6 +14,7 @@ import { argsNucleo, chamarNucleo } from './atalho';
 import { Avulsos, lerIas } from './avulsos';
 import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
+import { Falhas } from './falhas';
 import { aplicarIcone } from './icone';
 import { Primeira } from './primeira';
 import { envLimpo, Ptys } from './ptys';
@@ -105,7 +106,8 @@ const ptys = new Ptys({
   },
   saiu: (id, c) => {
     enviar('pty-saiu', id, c);
-    avulsos?.saiu(id);
+    avulsos?.saiu(id, c);
+    servidor?.saiu(id, c);
     void primeira?.saiu(id);
   },
   tamanho: (id, cols, rows) => tela.tamanho(id, cols, rows),
@@ -253,9 +255,13 @@ async function iniciar(): Promise<void> {
     if (win.isDestroyed()) return; // fechada durante a conferência: o app já está saindo
   }
   let claude = '';
+  const falhas = new Falhas(f => enviar('falhas', f));
+  receber('falha-tentar', chave => void falhas.tentar(chave));
+  receber('falha-fechar', chave => falhas.fechar(chave));
   const meus = new Avulsos({
     pasta,
     ptys,
+    falhas,
     estado: e => enviar('estado', { ...e, versao: app.getVersion() }),
     aba: (id, titulo, missao) => enviar('aba-abrir', id, titulo, missao),
     dados: (id, d) => enviar('pty-dados', id, d),
@@ -272,6 +278,7 @@ async function iniciar(): Promise<void> {
     servidor = new Servidor({
       porta,
       ptys,
+      falhas,
       subir: () => chamar(nucleo, 'subir'),
       aba: (id, titulo, missao) => enviar('aba-abrir', id, titulo, missao),
       erro: mensagem => {
@@ -284,21 +291,6 @@ async function iniciar(): Promise<void> {
         meus.estado(e);
       },
       config: c => enviar('config', c),
-      confirmarDoZero: async orquestrador => {
-        const r = await dialog.showMessageBox(win!, {
-          type: 'question',
-          title: 'compasso',
-          message: `A conversa anterior do ${orquestrador} não foi encontrada.`,
-          detail:
-            'Começar do zero abre o orquestrador com uma conversa nova, sem a memória da anterior. ' +
-            'As tasks e entregas continuam guardadas.',
-          buttons: ['Começar do zero', 'Cancelar'],
-          defaultId: 1, // Enter sem ler não começa do zero
-          cancelId: 1,
-          noLink: true,
-        });
-        return r.response === 0;
-      },
     });
     const ponte = new Conversa({ ptys, servidor, enviar });
     conversa = ponte;
@@ -339,22 +331,9 @@ async function iniciar(): Promise<void> {
   // sem await aqui: o autoteste espera o did-finish-load, que ja teria passado
   const carregou = pagina('index.html');
   if (servidor) {
-    try {
-      await carregou;
-      await servidor.conectar();
-    } catch (e) {
-      dialog.showErrorBox('compasso', (e as Error).message);
-      return app.quit();
-    }
-    try {
-      const [retomar, doZero] = ['--retomar', '--do-zero'].map(f => process.argv.includes(f));
-      if (await servidor.orquestrador(pasta, opcao('--missao') ?? '', retomar, doZero)) return;
-    } catch (e) {
-      dialog.showErrorBox('compasso', (e as Error).message);
-    }
-    // o orquestrador não abriu: a janela só fecha se o servidor não der nem a árvore
-    if (!(await servidor.mostrarProjeto())) app.quit();
-    return;
+    await carregou;
+    const [retomar, doZero] = ['--retomar', '--do-zero'].map(f => process.argv.includes(f));
+    return servidor.partir(pasta, opcao('--missao') ?? '', retomar, doZero); // o que falhar fica na caixinha
   }
   void carregou.then(() => {
     enviar('aba-abrir', 'p1', 'claude', 0);
