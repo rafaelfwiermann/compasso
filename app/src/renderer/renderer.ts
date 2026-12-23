@@ -19,7 +19,7 @@ let ultimo: import('../comum/ipc').EstadoTela | undefined; // pode chegar antes 
 
 // O que está na frente, a missão à vista, o ativo de cada uma e o ampliado voltam depois que a página recarrega.
 const CHAVE_TELA = 'compasso.tela';
-type Frente = '' | 'inicio' | 'mapa'; // '': os terminais
+type Frente = '' | 'inicio' | 'mapa'; // '': a missão, como conversa ou terminais (lado.ts)
 const salvo: { frente: Frente; missao: string; ativos: Record<string, string>; ampliados: string[] } = {
   ...{ frente: '' as const, missao: '', ativos: {}, ampliados: [] }, // o guardado pela tela anterior pode não ter todos
   ...JSON.parse(window.sessionStorage.getItem(CHAVE_TELA) ?? '{}'),
@@ -38,16 +38,17 @@ const botaoMapa = document.getElementById('ver-mapa')!;
 let inicioSozinho = false; // o Início abriu por falta do que mostrar: o primeiro terminal toma o lugar dele
 const paineis = Paineis.criar(
   document.getElementById('paineis')!,
-  id => {
+  (id, pedido) => {
     ativa = id === null ? undefined : abas.get(id);
     ativoId = id ?? '';
-    lateral.selecionar(ativoId);
-    if (!config.avista() && !salvo.frente) avisos.lerAgente(ativoId); // com outra tela na frente o dono não o viu
+    lerAvisos();
     desenharChamada();
-    if (id !== null) salvo.ativos[paineis.aVista()] = id;
+    if (id !== null && !vista.conversando()) salvo.ativos[paineis.aVista()] = id;
     salvo.ampliados = paineis.ampliados();
     salvar();
-    ativa?.term.focus();
+    // na conversa, um ajudante que chega ou sai não tira o teclado de quem escreve
+    if (!vista.conversando() || (pedido && ativa)) ativa?.term.focus();
+    else if (pedido) conversa.focar();
   },
   salvo.missao,
   document.getElementById('fora')!,
@@ -57,7 +58,7 @@ const lateral = Lateral.criar(
   document.getElementById('lateral')!,
   vivo,
   escolher,
-  id => paineis.ampliar(id),
+  id => (vista.conversando() && id === orquestradorAVista()?.id ? irAoTerminal(id) : paineis.ampliar(id)),
   pedirFechar,
 );
 
@@ -72,7 +73,7 @@ rotularLateral();
 alternarLateral.onclick = () => {
   lateral.alternar();
   rotularLateral();
-  ativa?.term.focus();
+  focarMissao();
 };
 
 // Por enquanto ha uma aba so: a do projeto aberto.
@@ -92,8 +93,9 @@ botaoConfig.onclick = () => config.abrir();
 
 // "Precisa de você" na barra: quantos esperam e a pergunta do próximo, que é para onde o clique vai.
 const chamada = document.getElementById('chamada')!;
-// com outra tela na frente o dono não está em terminal nenhum: a fila começa do primeiro
-const aSeguir = () => proximoQuePrecisa(ultimo?.missoes ?? [], salvo.frente || config.avista() ? '' : ativoId);
+// O terminal em que o dono está; sem nenhum (outra tela, ou a conversa sem a aba Agentes), a fila começa do primeiro.
+const terminalAVista = () => (salvo.frente || config.avista() || !vista.comTerminais() ? '' : ativoId);
+const aSeguir = () => proximoQuePrecisa(ultimo?.missoes ?? [], terminalAVista());
 const bussola = Bussola.criar(document.getElementById('marca')!, chamada, document.getElementById('paineis')!);
 function desenharChamada() {
   const p = aSeguir();
@@ -120,7 +122,7 @@ const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => 
   if (!missaoDe(v.missao)) return;
   config.ocultar();
   ver(v.missao);
-  if (abas.has(v.id)) paineis.mostrar(v.id);
+  if (abas.has(v.id)) mostrarTerminal(v.id);
   avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele na lateral.`);
 });
 
@@ -146,9 +148,58 @@ const config = Configuracoes.criar(avista => {
   if (avista) return projeto.removeAttribute('aria-current');
   projeto.setAttribute('aria-current', 'page');
   if (salvo.frente) return focarFrente();
-  avisos.lerAgente(ativoId);
-  ativa?.term.focus();
+  lerAvisos();
+  focarMissao();
 }, aplicarAparencia);
+
+// A missão à vista tem duas caras: os terminais e a conversa com o orquestrador, com um painel ao lado.
+const conversa = Conversa.criar(document.getElementById('conversa')!, ponte, { terminal: irAoTerminal, avisar });
+const vista = Lado.criar(ponte, conversa, paineis, {
+  vivo,
+  mudou: foco => {
+    arrumar();
+    lerAvisos();
+    desenharChamada();
+    if (foco && !config.avista()) focarMissao();
+  },
+  escolher,
+  terminal: irAoTerminal,
+  mapa: codigo => {
+    mostrar('mapa');
+    mapa.desenhar(ultimo!);
+    telaMapa.querySelector<HTMLElement>(`[data-k="m:${codigo}"]`)?.focus();
+  },
+  abrirTerminal: () => Abrir.janela(pedirAvulso, missaoAVista()),
+  avisar,
+});
+const arrumar = (codigo = paineis.aVista()) => vista.aplicar(codigo, !salvo.frente);
+const orquestradorAVista = () => missaoDe(paineis.aVista())?.agentes.find(orquestradorAtual);
+function focarMissao() {
+  if (vista.conversando()) conversa.focar();
+  else ativa?.term.focus();
+}
+/** O que está à vista fica lido e marcado na lateral; na conversa sem terminais, quem está na frente é o orquestrador. */
+function lerAvisos() {
+  const orq = vista.conversando() ? (orquestradorAVista()?.id ?? '') : '';
+  lateral.selecionar(vista.comTerminais() ? ativoId : orq);
+  if (salvo.frente || config.avista()) return;
+  avisos.lerAgente(terminalAVista());
+  avisos.lerAgente(orq);
+}
+/** O terminal, na tela; com a conversa na frente, o do ajudante aparece na aba Agentes. */
+function mostrarTerminal(id: string) {
+  const orq = id === orquestradorAVista()?.id;
+  if (vista.conversando() && orq) return conversa.focar();
+  if (vista.conversando()) vista.mostrarAgentes();
+  paineis.mostrar(id);
+  // o dono veio da conversa para responder a ele
+  if (orq && vista.saltou() && !paineis.ampliados().includes(id)) paineis.ampliar(id);
+}
+/** Da conversa ao terminal do orquestrador, ampliado; encerrado, reabre. */
+function irAoTerminal(id: string) {
+  vista.saltar();
+  escolher(paineis.aVista(), id);
+}
 
 const pedidos = criarPedidos(); // em lateral.js
 let querVer = ''; // nome da missão criada, para ir a ela quando aparecer
@@ -182,19 +233,19 @@ const inicio = Inicio.criar(telaInicio, {
 const mapa = Mapa.criar(telaMapa, { vivo, ir: escolher, irAvulso: verAvulso });
 
 /** Só troca o que está na frente; nada abre nem fecha. */
-function mostrar(frente: Frente) {
+function mostrar(frente: Frente, codigo = paineis.aVista()) {
   inicioSozinho = false;
   salvo.frente = frente;
   telaInicio.hidden = frente !== 'inicio';
   telaMapa.hidden = frente !== 'mapa';
-  document.getElementById('paineis')!.hidden = !!frente;
+  arrumar(codigo);
   botaoMapa.setAttribute('aria-pressed', String(frente === 'mapa'));
   desenharChamada();
   salvar();
   if (frente) return focarFrente();
   if (config.avista()) return;
-  avisos.lerAgente(ativoId);
-  ativa?.term.focus();
+  lerAvisos();
+  focarMissao();
 }
 function focarFrente() {
   if (salvo.frente === 'inicio') inicio.focar();
@@ -206,7 +257,7 @@ function irAoInicio() {
 }
 
 // Terminais avulsos (Claude, Codex, Antigravity, PowerShell): sem orquestrador; 'M0' é a grade dos sem missão.
-const REABRIR = 'Nada aconteceu: feche e abra o compasso para usar este botão.';
+const { REABRIR } = Lado;
 const missaoAVista = () => missaoDe(paineis.aVista())?.codigo ?? '';
 let avulsoPedido = false; // o próximo que chegar é o que o dono pediu: vai até ele
 function pedirAvulso(p: import('../comum/ipc').PedidoAvulso) {
@@ -218,7 +269,7 @@ function pedirAvulso(p: import('../comum/ipc').PedidoAvulso) {
 }
 function verAvulso(id: string, missao = avulsoDe(id)?.missao) {
   ver(missao || 'M0');
-  if (abas.has(id)) return paineis.mostrar(id);
+  if (abas.has(id)) return mostrarTerminal(id);
   avisar(`${avulsoDe(id)?.titulo ?? id} já saiu e não tem mais o que mostrar. O × tira ele da lista.`);
 }
 const botaoNova = Abrir.botaoNova(irAoInicio, pedirAvulso, missaoAVista);
@@ -228,6 +279,7 @@ mostrar(salvo.frente);
 
 // Depois de trocar de missão ou de estado: lateral, texto de missão fechada e o que volta após recarregar.
 function sincronizar() {
+  arrumar();
   salvo.missao = paineis.aVista();
   lateral.desenhar(ultimo?.missoes ?? [], salvo.missao, ultimo?.avulsos);
   desenharChamada();
@@ -235,12 +287,10 @@ function sincronizar() {
     inicio.desenhar(ultimo);
     mapa.desenhar(ultimo);
   }
-  document.getElementById('vazio')!.hidden = missaoDe(salvo.missao)?.aberta !== false;
   salvar();
 }
 function ver(codigo: string) {
-  mostrar('');
-  paineis.ver(codigo);
+  mostrar('', codigo);
   sincronizar();
 }
 
@@ -264,8 +314,11 @@ function escolher(codigo: string, id: string | null) {
   if (acao === 'historico')
     return avisar(`${agente!.codigo} é um orquestrador anterior: fica na lista só como histórico.`);
   ver(codigo);
+  // quem chama se responde no terminal
+  if (agente && vista.conversando() && orquestradorAtual(agente) && comPergunta(missaoDe(codigo)!, agente).precisa)
+    return irAoTerminal(agente.id);
   if (aba) {
-    paineis.mostrar(id!);
+    mostrarTerminal(id!);
     sincronizar();
   }
   if (acao === 'abrirMissao') pedidos.pedir(codigo, () => ponte.abrirMissao(codigo));
@@ -350,7 +403,9 @@ function aplicarEstado() {
     }
 }
 ponte.aoEstado(e => {
+  const primeiro = !ultimo;
   ultimo = e;
+  vista.estado(e);
   projeto.textContent = e.projeto;
   projeto.title = e.caminho;
   document.getElementById('versao')!.textContent = e.versao ? `v${e.versao}` : '';
@@ -363,16 +418,16 @@ ponte.aoEstado(e => {
   if (criada) {
     pedidos.soltar(querVer);
     querVer = '';
-    mostrar('');
-    paineis.ver(criada.codigo);
+    mostrar('', criada.codigo);
   } else if (!semMissao && !missaoDe(paineis.aVista()) && e.missoes.length)
-    paineis.ver((e.missoes.find(m => m.atual) ?? e.missoes[0]).codigo);
+    arrumar((e.missoes.find(m => m.atual) ?? e.missoes[0]).codigo);
   // sem missão nem terminal, os painéis não têm o que mostrar
   if (!salvo.frente && !e.missoes.length && !e.avulsos?.length && !abas.size) {
     mostrar('inicio');
     inicioSozinho = true;
   }
   sincronizar();
+  if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada
 });
 
 ponte.aoAbrirAba((ID, titulo, numero) => {
@@ -462,7 +517,7 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
     paineis.ativar(ID);
     if (voltarAmpliado.has(ID)) paineis.ampliar(ID);
   }
-  if (pedida && paineis.aVista() === missao) paineis.mostrar(ID);
+  if (pedida && paineis.aVista() === missao) mostrarTerminal(ID);
   if (inicioSozinho) mostrar('');
   if (avulsoPedido && ehAvulso(ID)) {
     avulsoPedido = false;
@@ -473,31 +528,39 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   // fora da tela abre em 80x24 (o padrao do xterm) e o ResizeObserver ajusta quando aparecer
   requestAnimationFrame(() => {
     if (abas.get(ID) !== aba) return; // removido ou trocado antes do primeiro quadro
-    ajustar();
+    // atrás da conversa, abre no tamanho que terá na grade: mudar a largura depois repetiria linhas no Claude Code
+    if (missao === paineis.aVista() && !vista.comTerminais() && !salvo.frente) vista.medirSemConversa(ajustar);
+    else ajustar();
     mandado = `${term.cols}x${term.rows}`;
     ponte.abrir(ID, term.cols, term.rows);
   });
 });
 
-// Ctrl+Shift+Enter amplia o painel ativo e volta; F6 leva o teclado do terminal (ou do Início e do Mapa) à lateral e
-// de volta (nas Configurações, do menu delas ao conteúdo). O Claude Code não
-// usa nenhum dos dois. Na captura, para o xterm não os mandar ao processo.
+// Ctrl+Shift+Enter amplia o painel ativo e volta; Ctrl+Shift+T troca entre a conversa e os terminais; F6 leva o teclado do
+// terminal (ou do Início e do Mapa) à lateral e de volta (nas Configurações, do menu ao conteúdo; na conversa, da caixa ao
+// painel e à lateral). O Claude Code não usa nenhum dos três. Na captura, para o xterm não os mandar ao processo.
 document.addEventListener(
   'keydown',
   e => {
     const ampliar = e.ctrlKey && e.shiftKey && !e.altKey && e.key === 'Enter';
     const trocar = e.key === 'F6' && !e.ctrlKey && !e.altKey && !e.shiftKey;
-    if ((!ampliar && !trocar) || document.querySelector('dialog[open]')) return;
+    const alternar = e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyT';
+    if ((!ampliar && !trocar && !alternar) || document.querySelector('dialog[open]')) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat) return;
-    if (config.avista()) {
+    if (alternar) vista.alternar();
+    else if (config.avista()) {
       if (!ampliar) config.alternarFoco();
     } else if (salvo.frente) {
       if (ampliar) return;
       const tela = salvo.frente === 'inicio' ? telaInicio : telaMapa;
       if (tela.contains(document.activeElement)) lateral.focar();
       else focarFrente();
+    } else if (vista.conversando()) {
+      const noTerminal = ativa?.term.element?.contains(document.activeElement);
+      if (ampliar) return noTerminal && paineis.ampliar(ativoId);
+      if (!vista.proximoFoco()) lateral.focar();
     } else if (ampliar) paineis.ampliar(ativoId);
     else if (ativa?.term.element?.contains(document.activeElement)) lateral.focar();
     else ativa?.term.focus();

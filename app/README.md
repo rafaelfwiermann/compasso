@@ -42,7 +42,8 @@ desse terminal fica todo amarelo. Se ele não está à vista (outra missão, out
 Configurações na frente), a agulha aponta para o "N precisam de você" da barra, que acende e leva até ele. O orquestrador
 tem uma agulha pequena ao lado do código. Com "reduzir movimento" no Windows, a agulha muda sem girar.
 
-A barra de cima é uma só: a marca, o botão que recolhe a lateral, a aba do projeto, "Mapa", o "N precisam de você", a
+A barra de cima é uma só: a marca, o botão que recolhe a lateral, a aba do projeto, "Conversa | Terminais" e o menu "⋯" da
+missão à vista, "Mapa", o "N precisam de você", a
 versão, os avisos e, por último, Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px de largura
 somem o nome da marca, a palavra "Mapa" e a versão.
 
@@ -52,6 +53,26 @@ Os terminais formam uma grade de até 4 colunas, todos do mesmo tamanho, o orque
 incompleta divide a largura toda. Ficam à vista os que couberem com pelo menos 50 colunas por 12 linhas de texto (no
 máximo 12), e entre as grades possíveis vale a mais perto de 72x24. A conta usa o tamanho da área e da letra, e se refaz
 quando um dos dois muda. Quem não cabe segue rodando na linha "Fora da tela"; nunca sai o ativo nem quem precisa de você.
+
+## Conversa e terminais
+
+A missão à vista tem duas caras, trocadas pelo controle **Conversa | Terminais** da barra ou por `Ctrl+Shift+T`. É a mesma
+sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
+
+- **Conversa**: as mensagens do orquestrador e a caixa de escrever. Ao lado, um painel com as abas **Missão** (orquestrador,
+  frentes com etapas, perguntas abertas) e **Agentes** (os terminais dos ajudantes e avulsos, na mesma grade, sem o
+  orquestrador). O botão no canto fecha e abre o painel. Ele começa aberto em Missão, que não mexe no tamanho dos terminais;
+  em janela com menos de 1000 px, começa fechado.
+- **Pergunta e permissão** se respondem no terminal: "Responder no terminal", "Ver no terminal" e o "precisa de você" da barra
+  levam ao orquestrador ampliado, e "Voltar à conversa" toma o lugar de "Conversa" na barra. Ajudante que chama aparece na aba
+  Agentes.
+- **O que fica guardado**: vista e aba, por missão. Na recarga, tudo volta. Ao abrir o app, vale "Abrir a missão em", nas
+  Configurações; a aba do painel é sempre a última.
+- **Tamanhos**: atrás da conversa o orquestrador não muda de tamanho, nem abre em outro. Os ajudantes mudam de largura ao
+  entrar na aba Agentes e ao sair dela.
+- **Menu "⋯"**: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear e Copiar código.
+
+Com o servidor ou o lado principal antigos, a missão abre em terminais, e a conversa diz para fechar e abrir o compasso.
 
 ## Início, Mapa e terminais avulsos
 
@@ -70,7 +91,9 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | -------------------------- | -------------------------------------------------------------------------------- |
 | `Ctrl+Shift+Enter`         | amplia o painel ativo e volta (também duplo clique no cabeçalho)                 |
 | `Ctrl+Shift+N`             | abre um terminal avulso com a última escolha                                     |
+| `Ctrl+Shift+T`             | troca entre a conversa e os terminais                                            |
 | `F6`                       | leva o teclado do terminal à lateral e volta; nas Configurações, menu e conteúdo |
+| `F6` na conversa           | da caixa ao painel ao lado, à lateral e de volta                                 |
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
 | `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
@@ -88,7 +111,10 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Terminal e Aparê
 - **Trabalhar sem pedir permissão** (bypass permissions, só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
   o Claude Code já usa bypass como modo padrão, desligar não muda nada. Precisa do app aberto pelo `nucleo app`.
 
-Paleta e letra ficam no `localStorage` da tela; o bypass, no `config.json` do servidor.
+- **Abrir a missão em**: Terminais (padrão), Conversa ou Como eu deixei. Vale na primeira vez que a missão aparece depois de
+  abrir o app. Com servidor antigo, a opção não aparece.
+
+Paleta e letra ficam no `localStorage` da tela; o bypass e "Abrir a missão em", no `config.json` do servidor.
 
 ## Atualizar ao vivo
 
@@ -131,6 +157,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega, a lista e a rolagem; estilos em `conversa.css`   |
 | `…/conversa-linhas.ts`     | quais são as linhas da conversa e como cada uma aparece                                      |
 | `…/conversa-caixa.ts`      | a caixa de escrever: rascunho, textos colados e as frases de cada situação de envio          |
+| `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado, o menu da missão e a memória de como cada uma ficou |
 | `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |

@@ -2,7 +2,10 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
     <title>compasso</title>
     <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css" />
     <link rel="stylesheet" href="tema.css" />
@@ -10,6 +13,8 @@
     <link rel="stylesheet" href="paineis.css" />
     <link rel="stylesheet" href="avisos.css" />
     <link rel="stylesheet" href="pecas.css" />
+    <link rel="stylesheet" href="conversa.css" />
+    <link rel="stylesheet" href="lado.css" />
     <link rel="stylesheet" href="config.css" />
     <link rel="stylesheet" href="abrir.css" />
     <link rel="stylesheet" href="inicio.css" />
@@ -53,6 +58,7 @@
           </button>
         </span>
       </nav>
+      <div id="vista-missao" hidden></div>
       <button id="ver-mapa" class="barra-botao" type="button" title="Mapa" aria-label="Mapa" aria-pressed="false">
         <span class="texto">Mapa</span>
       </button>
@@ -70,12 +76,16 @@
     <main id="corpo">
       <nav id="lateral" aria-label="Missões e agentes"></nav>
       <section id="inicio" aria-label="Início do projeto" hidden></section>
-      <section id="paineis" aria-label="Terminais">
-        <div id="fora" hidden></div>
-        <p id="vazio" class="paineis-vazio" hidden>
-          Missão fechada. Clique no orquestrador dela, na lateral, para continuar.
-        </p>
-      </section>
+      <section id="conversa" aria-label="Conversa com o orquestrador" hidden></section>
+      <!-- com a conversa, o painel ao lado dela; sem ela, só a caixa em volta dos terminais, que nunca mudam de lugar -->
+      <div id="lado">
+        <header id="lado-topo" hidden></header>
+        <div id="lado-missao" class="p-tela" role="tabpanel" hidden></div>
+        <section id="paineis" aria-label="Terminais">
+          <div id="fora" hidden></div>
+          <p id="vazio" class="paineis-vazio" hidden></p>
+        </section>
+      </div>
       <section id="mapa" aria-label="Mapa do projeto" hidden></section>
       <section id="config" class="p-tela" aria-label="Configurações" hidden></section>
     </main>
@@ -108,6 +118,11 @@
     <script src="inicio.js"></script>
     <script src="mapa.js"></script>
     <script src="bussola.js"></script>
+    <script src="marcacao.js"></script>
+    <script src="conversa-caixa.js"></script>
+    <script src="conversa-linhas.js"></script>
+    <script src="conversa.js"></script>
+    <script src="lado.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

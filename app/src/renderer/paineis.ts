@@ -12,6 +12,8 @@ interface Arranjo {
   marcas?: Record<string, 'precisa' | 'pronto' | 'livre'>; // quem não sai da tela e quem sai primeiro
   ampliado?: boolean; // só o ativo na tela
   vagas?: number; // ajudantes que cabem à vista (montarPaineis)
+  semOrq?: boolean; // ao lado da conversa: só os ajudantes
+  grade?: Pick<Arranjo, 'vista' | 'ativo' | 'ampliado' | 'vagas'>; // com semOrq: a grade inteira, para voltar igual
 }
 
 const MAX_COLUNAS = 4;
@@ -32,19 +34,29 @@ function arranjarPaineis(
     | 'precisa'
     | 'pronto'
     | 'livre'
-    | 'vagas',
-  alvo: string | number, // id do painel; em 'proximo', o passo; em 'vagas', quantos ajudantes cabem
+    | 'vagas'
+    | 'semOrq'
+    | 'comOrq',
+  // id do painel; em 'proximo', o passo; em 'vagas', quantos ajudantes cabem; em 'semOrq' e 'comOrq', nada
+  alvo: string | number,
 ): Arranjo {
   const id = String(alvo);
-  if (acao !== 'proximo' && acao !== 'vagas' && a.ids.includes(id) === (acao === 'adicionar')) return a;
+  const semAlvo = ['proximo', 'vagas', 'semOrq', 'comOrq'].includes(acao);
+  if (!semAlvo && a.ids.includes(id) === (acao === 'adicionar')) return a;
+  // escondido pela conversa, o que se pede do orquestrador vale para quando a grade inteira voltar
+  if (a.semOrq && id === a.orq && (acao === 'mostrar' || acao === 'ampliar')) {
+    const ampliado = acao === 'ampliar' ? !(a.grade?.ampliado && a.grade.ativo === id) : a.grade?.ampliado;
+    return { ...a, grade: { vista: [], ...a.grade, ativo: id, ampliado } };
+  }
   const r = { ...a, ids: [...a.ids], mortos: [...a.mortos], vista: [...a.vista], foco: [...a.foco] };
-  const aVista = () => (r.orq === null ? r.vista : [r.orq, ...r.vista]);
+  const semOrq = () => r.orq === null || !!r.semOrq;
+  const aVista = () => (semOrq() ? r.vista : [r.orq!, ...r.vista]);
   const espera = (x: string) => x !== r.orq && !r.mortos.includes(x) && !r.vista.includes(x);
   const ativar = (x: string | null) => {
     r.ativo = x;
     if (x !== null) r.foco = [...r.foco.filter(f => f !== x), x];
   };
-  const vagas = () => r.vagas ?? MAX_A_VISTA - (r.orq === null ? 0 : 1);
+  const vagas = () => r.vagas ?? MAX_A_VISTA - (semOrq() ? 0 : 1);
   // nunca o ativo nem quem precisa do dono; primeiro quem já entregou, depois o há mais tempo sem uso (-1: nunca focado)
   const quemSai = (entre: string[]) =>
     entre
@@ -104,6 +116,15 @@ function arranjarPaineis(
       if (sai === undefined) break; // só sobrou quem não pode sair: a grade aperta
       r.vista.splice(r.vista.indexOf(sai), 1);
     }
+  } else if (acao === 'semOrq' && !r.semOrq) {
+    r.grade = { vista: a.vista, ativo: a.ativo, ampliado: a.ampliado, vagas: a.vagas };
+    Object.assign(r, { semOrq: true, ampliado: false, vagas: undefined });
+  } else if (acao === 'comOrq' && r.semOrq) {
+    const g = r.grade!;
+    const ficou = g.ativo !== null && r.ids.includes(g.ativo);
+    r.vista = g.vista.filter(x => x !== r.orq && r.ids.includes(x) && !r.mortos.includes(x));
+    Object.assign(r, { semOrq: false, grade: undefined, ampliado: ficou && g.ampliado, vagas: g.vagas });
+    ativar(ficou ? g.ativo : r.orq);
   }
 
   for (const x of r.ids) if (r.vista.length < vagas() && espera(x)) r.vista.push(x);
@@ -186,10 +207,10 @@ function gradePaineis(n: number, colunas: number, fora = false) {
 
 /**
  * Do arranjo e da área: quem fica à vista (ids, na ordem da grade, o orquestrador primeiro), o arranjo ajustado ao que
- * cabe e a grade. semOrq: só os ajudantes (a aba Agentes da conversa). Pura.
+ * cabe e a grade. Pura.
  */
-function montarPaineis(a: Arranjo, area: Area, semOrq = false, maxColunas = MAX_COLUNAS, maxAVista = MAX_A_VISTA) {
-  const orq = semOrq ? null : a.orq;
+function montarPaineis(a: Arranjo, area: Area, maxColunas = MAX_COLUNAS, maxAVista = MAX_A_VISTA) {
+  const orq = a.semOrq ? null : a.orq;
   const doOrq = orq === null ? 0 : 1;
   const n = doOrq + a.vista.length + foraDaTela(a).length;
   const { cabem } = caberPaineis(n, area, maxColunas, maxAVista);
@@ -204,12 +225,13 @@ function montarPaineis(a: Arranjo, area: Area, semOrq = false, maxColunas = MAX_
 
 const Paineis = {
   /**
-   * aoFocar avisa o ativo da missão à vista (null: não há), para focar o terminal e marcar a lateral. fora: onde vai a
-   * linha "Fora da tela", já dentro da raiz. aoFechar: o × de um ajudante foi clicado.
+   * aoFocar avisa o ativo da missão à vista (null: não há), para focar o terminal e marcar a lateral; pedido: o dono foi
+   * até ele, ou o teclado estava num painel que sumiu. fora: onde vai a linha "Fora da tela", já dentro da raiz.
+   * aoFechar: o × de um ajudante foi clicado.
    */
   criar(
     raiz: HTMLElement,
-    aoFocar: (id: string | null) => void,
+    aoFocar: (id: string | null, pedido: boolean) => void,
     missaoInicial = '',
     fora?: HTMLElement,
     aoFechar?: (id: string) => void,
@@ -267,7 +289,7 @@ const Paineis = {
     function remedir() {
       const comFoco = [...quadros.values()].find(q => q.el.contains(document.activeElement));
       desenhar();
-      if (comFoco?.el.hidden) avisar(); // o quadro que se escondeu levaria o teclado junto
+      if (comFoco?.el.hidden) avisar(true); // o quadro que se escondeu levaria o teclado junto
     }
     if (window.ResizeObserver) new window.ResizeObserver(remedir).observe(raiz);
     function desenharFora(el: HTMLElement, ids: string[]) {
@@ -305,7 +327,7 @@ const Paineis = {
       const q = quadros.get(id ?? '');
       if (!q) return;
       aplicar(q.missao, 'ampliar', id!);
-      if (q.missao === aVista) avisar();
+      if (q.missao === aVista) avisar(true);
     }
     function situar(q: Quadro, v: Visual, palavra: string) {
       if (q.el.dataset.situacao !== v) {
@@ -323,13 +345,15 @@ const Paineis = {
       desenhar();
       return missao === aVista && arranjo(missao).ativo !== antes.ativo;
     }
-    function avisar() {
-      aoFocar(arranjo(aVista).ativo);
+    function avisar(pedido = false) {
+      aoFocar(arranjo(aVista).ativo, pedido);
     }
-    /** troca a missão da tela, sem abrir nem fechar nada */
-    function ver(missao: string) {
-      if (missao === aVista) return;
+    /** troca a missão da tela, sem abrir nem fechar nada. semOrq: só os ajudantes, ao lado da conversa */
+    function ver(missao: string, semOrq = false) {
+      const a = arranjo(missao);
+      if (missao === aVista && !!a.semOrq === semOrq) return;
       aVista = missao;
+      arranjos.set(missao, arranjarPaineis(a, semOrq ? 'semOrq' : 'comOrq', ''));
       desenhar();
       avisar();
     }
@@ -340,7 +364,7 @@ const Paineis = {
       aplicar(q.missao, 'mostrar', id);
       aVista = q.missao;
       desenhar();
-      avisar(); // mesmo já ativo: o clique na lateral ou no cabeçalho tirou o foco do terminal
+      avisar(true); // mesmo já ativo: o clique na lateral ou no cabeçalho tirou o foco do terminal
     }
     /** tira o painel de vez; id sem painel é ignorado */
     function remover(id: string) {
@@ -349,7 +373,7 @@ const Paineis = {
       quadros.delete(id);
       const tinhaFoco = q.el.contains(document.activeElement); // fechado pelo ×: o teclado não fica no nada
       q.el.remove();
-      if (aplicar(q.missao, 'remover', id) || tinhaFoco) avisar();
+      if (aplicar(q.missao, 'remover', id) || tinhaFoco) avisar(tinhaFoco);
     }
 
     return {
@@ -413,10 +437,10 @@ const Paineis = {
         el.addEventListener('click', () => mostrar(id));
         // no corpo, e não no quadro: o botão do cabeçalho recebe o foco do Tab sem perdê-lo para o terminal
         q.corpo.addEventListener('focusin', () => {
-          if (aplicar(q.missao, 'mostrar', id)) avisar();
+          if (aplicar(q.missao, 'mostrar', id)) avisar(true);
         });
         // o aviso do primeiro espera quem chamou montar o terminal no corpo devolvido
-        if (aplicar(missao, 'adicionar', id)) queueMicrotask(() => arranjo(aVista).ativo === id && aoFocar(id));
+        if (aplicar(missao, 'adicionar', id)) queueMicrotask(() => arranjo(aVista).ativo === id && aoFocar(id, false));
         return q.corpo;
       },
       /** atualiza cabeçalho, papel e missão; id sem painel é ignorado */
@@ -454,7 +478,7 @@ const Paineis = {
         if (!['precisa', 'falhou'].includes(q.el.dataset.situacao!)) situar(q, 'encerrado', 'saiu');
         const tinhaFoco = q.el.contains(document.activeElement);
         // o quadro que se esconde leva o foco junto (o × clicado), antes mesmo de ser removido
-        if (aplicar(q.missao, 'saiu', id) || (tinhaFoco && q.el.hidden)) avisar();
+        if (aplicar(q.missao, 'saiu', id) || (tinhaFoco && q.el.hidden)) avisar(tinhaFoco);
       },
       remover,
       remedir,
@@ -466,8 +490,9 @@ const Paineis = {
         if (q && aplicar(q.missao, 'mostrar', id)) avisar();
       },
       ampliar,
-      /** ids dos ampliados, um por missão no máximo */
-      ampliados: () => [...arranjos.values()].flatMap(a => (a.ampliado && a.ativo !== null ? [a.ativo] : [])),
+      /** ids dos ampliados na grade inteira, um por missão no máximo */
+      ampliados: () =>
+        [...arranjos.values()].map(a => a.grade ?? a).flatMap(a => (a.ampliado && a.ativo !== null ? [a.ativo] : [])),
       /** o painel inteiro, mesmo escondido; null: não há */
       quadro: (id: string) => quadros.get(id)?.el ?? null,
       /** código da missão à vista */
@@ -475,7 +500,7 @@ const Paineis = {
       /** Ctrl+Tab: percorre os painéis à vista */
       proximo(passo: 1 | -1): void {
         aplicar(aVista, 'proximo', passo);
-        avisar();
+        avisar(true);
       },
     };
   },
