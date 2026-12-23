@@ -73,12 +73,12 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		w.WriteHeader(http.StatusNoContent) // sem corpo: fora a continuação barrada, o hook não decide nada
 	})
 	// 200 = aviso no corpo; 204 ou 503 = peça de novo; 410 = saia sem acordar
-	api.HandleFunc("GET /interno/aguardar", func(w http.ResponseWriter, r *http.Request) {
+	api.HandleFunc("GET "+rotaAguardar, func(w http.ResponseWriter, r *http.Request) {
 		e, a, ok := n.agenteDaURL(w, r)
 		if !ok {
 			return
 		}
-		aviso, sair, err := n.aguardar(r.Context(), e, a)
+		aviso, sair, err := n.aguardar(r.Context(), e, a, r.URL.Query().Get("ab"))
 		switch {
 		case n.ctx.Err() != nil && aviso == "":
 			w.WriteHeader(http.StatusServiceUnavailable)

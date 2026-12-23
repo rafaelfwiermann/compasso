@@ -125,7 +125,12 @@ func TestParadoAvisa(t *testing.T) {
 			t.Parallel()
 			c := novaCenaParado(t)
 			caso.fazer(c)
-			quero := "⚠ [orq:001] parado — A1 parou sem entregar (" + caso.motivo + ")\n"
+			quero := "⚠ [orq:001] parado — A1 parou sem entregar (" + caso.motivo + "). "
+			if strings.Contains(caso.motivo, "coisa_nova") {
+				quero += "Resolvido isso, chame c-continue para ele seguir.\n"
+			} else {
+				quero += "Para ele seguir, chame c-continue.\n"
+			}
 			if txt := c.avisos(); txt != quero {
 				t.Fatalf("aviso: %q, quero %q", txt, quero)
 			}
