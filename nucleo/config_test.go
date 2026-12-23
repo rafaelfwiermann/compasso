@@ -39,7 +39,7 @@ func (b *bancada) mudar(corpo string) (int, string) {
 func TestConfig(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
 	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
-	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800}`
+	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais"}`
 	const ligado, desligado = `{"bypass_orquestrador":true` + prazo, `{"bypass_orquestrador":false` + prazo
 	quer := func(cod int, corpo string, c int, texto string) {
 		t.Helper()
@@ -66,7 +66,7 @@ func TestConfig(t *testing.T) {
 	cod, corpo = b.mudar(ligado)
 	quer(cod, corpo, 200, ligado)
 	var m map[string]any
-	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[bypass_orquestrador:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1]]" {
+	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais bypass_orquestrador:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1]]" {
 		t.Fatal(err, m)
 	}
 
@@ -84,6 +84,10 @@ func TestConfig(t *testing.T) {
 		`{"pergunta_prazo_s":10.5}`:               "pergunta_prazo_s: esperava",
 		`{"pergunta_prazo_s":"60"}`:               "pergunta_prazo_s: esperava",
 		`{"pergunta_prazo_s":null}`:               "pergunta_prazo_s: esperava",
+		`{"abrir_missao_em":"mapa"}`:              "abrir_missao_em: esperava terminais, conversa ou ultima",
+		`{"abrir_missao_em":""}`:                  "abrir_missao_em: esperava",
+		`{"abrir_missao_em":null}`:                "abrir_missao_em: esperava",
+		`{"abrir_missao_em":1}`:                   "abrir_missao_em: esperava",
 		`null`:                                    "esperava um objeto JSON",
 		`[1]`:                                     "JSON inválido",
 		`{`:                                       "JSON inválido",
@@ -108,6 +112,16 @@ func TestConfig(t *testing.T) {
 		}
 	}
 	escrever(t, arq, `{"pergunta_prazo_s":5}`)
+	lido(ligado)
+
+	// como a missão abre: os três valores; outro no arquivo, o padrão
+	for _, v := range []string{"conversa", "ultima", "terminais"} {
+		cod, corpo = b.mudar(fmt.Sprintf(`{"abrir_missao_em":%q}`, v))
+		if c := b.n.config(); cod != 200 || c.AbrirMissaoEm != v {
+			t.Fatal(cod, corpo, c)
+		}
+	}
+	escrever(t, arq, `{"abrir_missao_em":"mapa"}`)
 	lido(ligado)
 
 	// estragado: padrões, o arquivo fica como estava; ao gravar, é guardado ao lado

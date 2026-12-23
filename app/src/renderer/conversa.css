@@ -271,6 +271,7 @@
 
 .conversa-pergunta {
   display: flex;
+  flex-wrap: wrap; /* ao lado do painel falta largura: o botão desce, e a pergunta continua legível */
   align-items: flex-start;
   gap: var(--esp-10);
   margin-bottom: var(--esp-8);
@@ -286,7 +287,7 @@
 }
 
 .conversa-pergunta > div {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
   max-height: 30vh;
   overflow: auto;
@@ -303,6 +304,7 @@
 
 .conversa-pergunta > .p-botao {
   align-self: center;
+  margin-left: auto;
   border-color: var(--aviso-borda);
 }
 

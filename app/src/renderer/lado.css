@@ -1,0 +1,235 @@
+/* O controle Conversa | Terminais, o menu da missão e o painel ao lado da conversa (lado.ts). */
+#vista-missao {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-4);
+  margin-left: auto;
+}
+
+/* com ele na barra, quem empurra o resto para a direita é ele */
+#vista-missao:not([hidden]) ~ #ver-mapa {
+  margin-left: 0;
+}
+
+/* as Configurações cobrem a missão */
+#barra:has(#aba-config [aria-current]) #vista-missao {
+  visibility: hidden;
+}
+
+#vista-missao > .barra-botao {
+  font-size: var(--letra-16);
+}
+
+/* escolher um entre dois, com os dois à vista */
+.lado-vistas {
+  display: flex;
+  gap: var(--esp-2);
+  height: 28px;
+  padding: var(--esp-2);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio);
+}
+
+.lado-vistas button {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--esp-8);
+  border-radius: var(--raio);
+  color: var(--texto-suave);
+  font-weight: var(--peso-medio);
+  white-space: nowrap;
+}
+
+:is(.lado-vistas, .lado-abas) button:hover {
+  color: var(--texto);
+}
+
+:is(.lado-vistas [aria-pressed='true'], .lado-abas [aria-selected='true']) {
+  background: var(--superficie-alta);
+  color: var(--texto);
+}
+
+:is(.lado-vistas [aria-pressed='true'], .lado-abas [aria-selected='true']):hover {
+  background: var(--escolhido-sobre);
+}
+
+:is(.lado-vistas [aria-pressed='true'], .lado-abas [aria-selected='true']):active {
+  background: var(--escolhido-apertado);
+}
+
+/* só nos terminais, quando o dono veio da conversa */
+.lado-vistas button:not(.salto) > :is(.lado-volta, .lado-voltar),
+.lado-vistas button.salto > .lado-nome {
+  display: none;
+}
+
+.lado-vistas button.salto {
+  color: var(--texto);
+}
+
+.lado-volta {
+  margin-right: var(--esp-4);
+}
+
+@media (max-width: 1000px) {
+  .lado-vistas button.salto > .lado-voltar {
+    display: none;
+  }
+
+  .lado-vistas button.salto > .lado-nome {
+    display: inline;
+  }
+}
+
+/* ---------- o painel: nos terminais, só a caixa em volta deles */
+#lado {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+#lado.ao-lado {
+  flex: 0 0 clamp(300px, 34%, 720px);
+  border-left: 1px solid var(--borda);
+}
+
+#lado.fechado {
+  flex-basis: auto;
+  border-left: 0;
+}
+
+#lado-topo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  padding: var(--esp-4) var(--esp-8);
+}
+
+#lado:not(.fechado) > #lado-topo {
+  border-bottom: 1px solid var(--borda);
+}
+
+.lado-abas {
+  display: flex;
+  gap: var(--esp-4);
+}
+
+.lado-abas button {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+  height: 28px;
+  padding: 0 var(--esp-10);
+  border-radius: var(--p-raio);
+  color: var(--texto-suave);
+  font-weight: var(--peso-medio);
+}
+
+/* o desenho da lateral, do outro lado */
+.lado-alternar {
+  margin-left: auto;
+}
+
+.lado-alternar .icone {
+  transform: scaleX(-1);
+}
+
+/* ---------- aba Missão */
+#lado-missao {
+  flex: 1;
+  min-height: 0;
+  padding: var(--esp-16);
+  overflow: hidden auto;
+}
+
+#lado-missao > section + section {
+  margin-top: var(--esp-16);
+  padding-top: var(--esp-16);
+  border-top: 1px solid var(--borda-suave);
+}
+
+#lado-missao h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+  margin-bottom: var(--esp-8);
+  font-size: var(--letra-14);
+  font-weight: var(--peso-forte);
+}
+
+#lado-missao :is(h3, p, li) {
+  font-size: var(--letra-13);
+}
+
+.lado-nada {
+  color: var(--texto-suave);
+}
+
+.lado-orquestrador > p {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+}
+
+.lado-orquestrador > .p-botao {
+  margin-top: var(--esp-10);
+}
+
+.lado-frente + .lado-frente {
+  margin-top: var(--esp-10);
+}
+
+.lado-frente h3 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-8);
+  font-weight: var(--peso-medio);
+}
+
+.lado-frente h3 > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.lado-frente.guardada h3 {
+  color: var(--texto-suave);
+}
+
+.lado-frente ol {
+  margin: var(--esp-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lado-frente li > * {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-6);
+  width: 100%;
+  padding: var(--esp-2) var(--esp-6);
+  border-radius: var(--p-raio);
+  color: var(--texto-suave);
+}
+
+.lado-frente li > button {
+  color: var(--texto);
+}
+
+.lado-etapa {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lado-etapa.cancelada {
+  text-decoration: line-through;
+}
+
+.lado-pergunta + .lado-pergunta {
+  margin-top: var(--esp-8);
+}
