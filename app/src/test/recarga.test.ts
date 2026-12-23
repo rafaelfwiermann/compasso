@@ -46,16 +46,33 @@ function projeto(): string {
   return d;
 }
 
-test('rajada de mudancas vira uma entrega so; temporario de editor e ignorado', async () => {
+test('rajada de mudancas vira uma entrega so; temporario de editor e ignorado', async t => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vigia-'));
   const lotes: string[][] = [];
+  // o vigia de verdade, que avisa o teste quando o evento de cada gravação chegou; o relógio do agrupamento é falso
+  let chegou: (nome: string) => void = () => {};
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- o modulo que o recarga.ts le, nao a copia do import
+  const disco: typeof fs = require('fs');
+  const vigiaReal = disco.watch;
+  t.mock.method(disco, 'watch', (dir: string, o: fs.WatchOptions, ouvir: (e: string, nome: string) => void) =>
+    vigiaReal(dir, o, (e, nome) => {
+      ouvir(e, String(nome));
+      chegou(String(nome));
+    }),
+  );
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const parar = vigiar([d], a => lotes.push(a.map(f => path.basename(f)).sort()), 300);
   try {
     for (const n of ['a.css', 'b.ts', 'a.css', 'c.tmp', 'b.ts']) {
+      const evento = new Promise<void>(ok => (chegou = nome => void (nome === n && ok())));
       fs.writeFileSync(path.join(d, n), n);
-      await pausa(20);
+      await evento;
+      t.mock.timers.tick(299); // cada mudança recomeça a espera: nada sai no meio da rajada
     }
-    await pausa(800);
+    await new Promise(setImmediate);
+    assert.deepEqual(lotes, []);
+    t.mock.timers.tick(300);
+    await new Promise(setImmediate);
     assert.deepEqual(lotes, [['a.css', 'b.ts']]);
   } finally {
     parar();
