@@ -32,6 +32,7 @@ func init() {
 	dados, args := os.Args[2], os.Args[3:]
 	tem := func(nome string) bool { _, err := os.Stat(filepath.Join(dados, nome)); return err == nil }
 	anotar := func(arq, texto string) {
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(dados, arq)), 0o755)
 		f, _ := os.OpenFile(filepath.Join(dados, arq), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 		_, _ = f.WriteString(texto + "\n")
 		_ = f.Close()
@@ -44,10 +45,27 @@ func init() {
 		_ = os.WriteFile(filepath.Join(dados, "config.toml"), []byte("# [auth]\nbind = \"127.0.0.1:1\"\n[auth]\n# o arquivo\nbearer_token_file = \"auth-tokens/default\"\n\n[outro]\nx = 1\n"), 0o600)
 	case "read-page", "write-page":
 		cwd, _ := os.Getwd()
-		pagina := "pagina-" + filepath.Base(cwd)
+		pagina := filepath.Join("wiki", "pagina-"+filepath.Base(cwd))
 		if args[0] == "write-page" {
 			anotar(pagina, "x")
 		} else if !tem(pagina) {
+			os.Exit(1)
+		}
+	case "list-projects":
+		ps := []map[string]any{{"workspace_name": "default", "project_name": "scratch", "page_count": 0, "last_updated": nil}}
+		as, _ := os.ReadDir(filepath.Join(dados, "wiki"))
+		for _, a := range as {
+			if nome, ok := strings.CutPrefix(a.Name(), "pagina-"); ok {
+				ps = append(ps, map[string]any{"workspace_name": "default", "project_name": nome, "page_count": 2, "last_updated": "2026-12-23T08:42:44Z"})
+			}
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(ps)
+	case "purge-project":
+		if os.Remove(filepath.Join(dados, "wiki", "pagina-"+strings.TrimPrefix(args[2], "--project="))) != nil {
+			os.Exit(1)
+		}
+	case "restore":
+		if desempacotar(args[2], dados) != nil {
 			os.Exit(1)
 		}
 	case "install-skills":
@@ -64,7 +82,7 @@ func init() {
 				anotar("ambiente.txt", v)
 			}
 		}
-		if tem("cai") {
+		if tem("cai") || tem(filepath.Join("wiki", "cai")) {
 			fmt.Fprintln(os.Stderr, "Error: caí", tokenFalso)
 			os.Exit(3)
 		}

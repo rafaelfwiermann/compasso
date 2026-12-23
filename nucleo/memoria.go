@@ -69,7 +69,11 @@ type memoria struct {
 	permitida         func() bool     // a configuração deixa, e o servidor não está saindo
 
 	vista   atomic.Pointer[vistaMemoria]
-	plugins sync.Mutex // dois agentes podem abrir ao mesmo tempo, e as pastas das skills são as mesmas (memoria_ligar.go)
+	uso     sync.RWMutex // só com Try. Dividido por quem liga um agente ou copia; trocar a pasta (memoria_dados.go) o quer inteiro
+	plugins sync.Mutex   // dois agentes podem abrir ao mesmo tempo, e as pastas das skills são as mesmas (memoria_ligar.go)
+
+	copiando   sync.Mutex // uma cópia por vez
+	avisoCopia atomic.Pointer[string]
 
 	trava    sync.Mutex // abrir, vigiar e parar, um por vez; pode demorar segundos. Protege os campos abaixo
 	ligada   bool
@@ -129,7 +133,13 @@ func (m *memoria) Ligar(projeto string) situacaoMemoria {
 func (m *memoria) Retomar() {
 	m.trava.Lock()
 	defer m.trava.Unlock()
-	if _, viva := m.deixadaAberta(); viva && !m.ligada {
+	_, viva := m.deixadaAberta()
+	if m.proc == nil && !viva { // mesmo com a memória desligada, o que o dono mandou apagar termina de sair
+		if err := m.terminarTroca(); err != nil {
+			m.evento(map[string]any{"acao": "troca", "erro": err.Error()})
+		}
+	}
+	if viva && !m.ligada {
 		m.ligada, m.quedas = true, 0
 		m.abrir()
 	}
@@ -378,6 +388,14 @@ func (m *memoria) readotar() bool {
 func (m *memoria) subir() error {
 	if err := m.conferirExe(); err != nil {
 		return err
+	}
+	if err := m.terminarTroca(); err != nil {
+		return err
+	}
+	// antes de outra versão do programa mexer no banco: a velha não abre o que a nova já converteu. Falhou, abre assim mesmo
+	var antes memoriaAberta
+	if lerJSON(m.arqAberta(), &antes) == nil && antes.Versao != m.versao.Versao {
+		_ = m.copiar(false, true) // o erro foi para o log e para a tela
 	}
 	porta, err := portaMemoria(m.porta)
 	if err != nil {

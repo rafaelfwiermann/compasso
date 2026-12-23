@@ -34,11 +34,13 @@ type Config struct {
 	LimiteAvisar bool `json:"limite_avisar"`
 	// memória entre conversas (memoria.go); vale para os agentes abertos depois. Não mexe no ai-memory da própria pessoa
 	MemoriaLigada bool `json:"memoria_ligada"`
+	// imagem colada no terminal do app; arquivo: guardar e escrever o caminho (prints.go); area: o programa lê a área de transferência
+	ColarImagem string `json:"colar_imagem"`
 }
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
-	LimiteAvisar: true, MemoriaLigada: true}
+	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo"}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
@@ -76,12 +78,9 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 	case "memoria_ligada":
 		return ligaDesliga(&c.MemoriaLigada, nome, valor)
 	case "abrir_missao_em":
-		var v string // null vira "", que também não serve
-		if err := json.Unmarshal(valor, &v); err != nil || !slices.Contains([]string{"terminais", "conversa", "ultima"}, v) {
-			return fmt.Errorf("%s: esperava terminais, conversa ou ultima", nome)
-		}
-		c.AbrirMissaoEm = v
-		return nil
+		return umDe(&c.AbrirMissaoEm, nome, valor, "terminais", "conversa", "ultima")
+	case "colar_imagem":
+		return umDe(&c.ColarImagem, nome, valor, "arquivo", "area")
 	}
 	return fmt.Errorf("%w: %s", errCampo, nome)
 }
@@ -92,6 +91,16 @@ func ligaDesliga(destino *bool, nome string, valor json.RawMessage) error {
 		return fmt.Errorf("%s: esperava true ou false", nome)
 	}
 	*destino = *v
+	return nil
+}
+
+func umDe(destino *string, nome string, valor json.RawMessage, opcoes ...string) error {
+	var v string // null vira "", que também não serve
+	if err := json.Unmarshal(valor, &v); err != nil || !slices.Contains(opcoes, v) {
+		ultima := len(opcoes) - 1
+		return fmt.Errorf("%s: esperava %s ou %s", nome, strings.Join(opcoes[:ultima], ", "), opcoes[ultima])
+	}
+	*destino = v
 	return nil
 }
 
