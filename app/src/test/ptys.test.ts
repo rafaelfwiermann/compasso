@@ -4,6 +4,7 @@ import * as assert from 'node:assert/strict';
 import cp, { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import type { Socket } from 'net';
+import * as pty from 'node-pty';
 import * as os from 'os';
 import * as path from 'path';
 import { envLimpo, Ptys } from '../main/ptys';
@@ -121,6 +122,21 @@ test('trecho 4 do patch: o "saiu" do terminal fechado espera o processo terminar
   assert.equal(saiuAntes, false, semTrecho(4));
   assert.equal(s.codigo.t4, real, semTrecho(4));
   assert.equal(existe(pid), false);
+});
+
+// Ptys usa sempre o padrao do node-pty; o winpty (Windows abaixo da build 18309) so da para forcar por fora.
+test('trecho 4 do patch: no winpty o "saiu" tambem chega, com o codigo real', async () => {
+  const p = pty.spawn(process.execPath, ['-e', 'process.exit(3)'], { useConpty: false, env: envLimpo() });
+  let codigo: number | undefined;
+  p.onExit(e => (codigo = e.exitCode));
+  for (const fim = Date.now() + 8000; codigo === undefined && Date.now() < fim;)
+    await new Promise(r => setTimeout(r, 50));
+  // no winpty o kill() solta o agente, mas nao o worker do conout nem o pipe de entrada: o teste nao terminaria
+  const { _agent } = p as unknown as { _agent: { inSocket: Socket; _conoutSocketWorker: { dispose(): void } } };
+  p.kill();
+  _agent.inSocket.destroy();
+  _agent._conoutSocketWorker.dispose();
+  assert.equal(codigo, 3, semTrecho(4));
 });
 
 test('avisa o tamanho ao abrir e ao mudar; painel oculto e sessao inexistente nao avisam', async () => {

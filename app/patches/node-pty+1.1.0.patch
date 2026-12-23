@@ -1,5 +1,5 @@
 diff --git a/node_modules/node-pty/lib/windowsPtyAgent.js b/node_modules/node-pty/lib/windowsPtyAgent.js
-index a358ffb..05a8823 100644
+index a358ffb..486b1b9 100644
 --- a/node_modules/node-pty/lib/windowsPtyAgent.js
 +++ b/node_modules/node-pty/lib/windowsPtyAgent.js
 @@ -39,7 +39,9 @@ var WindowsPtyAgent = /** @class */ (function () {
@@ -23,7 +23,7 @@ index a358ffb..05a8823 100644
              }, 5000);
          });
      };
-@@ -221,11 +224,20 @@ var WindowsPtyAgent = /** @class */ (function () {
+@@ -221,11 +224,21 @@ var WindowsPtyAgent = /** @class */ (function () {
      WindowsPtyAgent.prototype._$onProcessExit = function (exitCode) {
          var _this = this;
          this._exitCode = exitCode;
@@ -34,9 +34,10 @@ index a358ffb..05a8823 100644
              this._outSocket.on('data', function () { return _this._flushDataAndCleanUp(); });
          }
      };
-+    // compasso-app, trecho 4: chama f quando o processo terminou (na hora, se ja terminou)
++    // compasso-app, trecho 4: chama f quando o processo terminou (na hora, se ja terminou).
++    // No winpty o native nao avisa o fim (_exitCode fica vazio): chama na hora, como o node-pty original.
 +    WindowsPtyAgent.prototype.aoTerminar = function (f) {
-+        if (this._exitCode !== undefined)
++        if (!this._useConpty || this._exitCode !== undefined)
 +            f();
 +        else
 +            this._avisarFim = f;
@@ -44,7 +45,7 @@ index a358ffb..05a8823 100644
      WindowsPtyAgent.prototype._flushDataAndCleanUp = function () {
          var _this = this;
          if (this._useConptyDll) {
-@@ -243,6 +255,10 @@ var WindowsPtyAgent = /** @class */ (function () {
+@@ -243,6 +256,10 @@ var WindowsPtyAgent = /** @class */ (function () {
          this._inSocket.readable = false;
          this._outSocket.readable = false;
          this._outSocket.destroy();
