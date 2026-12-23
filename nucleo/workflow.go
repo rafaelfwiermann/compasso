@@ -1,7 +1,7 @@
 package main
 
 // Workflow: a receita de um trabalho que se repete, em YAML (formato 2). Aqui é ler e validar o texto, sem disco;
-// as pastas, as versões e as propostas estão em workflow_pastas.go.
+// as pastas, as versões e as propostas estão em workflow_pastas.go, e o texto feito dos campos, em workflow_campos.go.
 
 import (
 	"bytes"
@@ -21,28 +21,28 @@ type Workflow struct {
 	Formato   int                `yaml:"formato" json:"formato"`
 	Nome      string             `yaml:"nome" json:"nome"`
 	Entrega   string             `yaml:"entrega" json:"entrega"`
-	Perguntas []PerguntaWorkflow `yaml:"perguntas" json:"perguntas"`
+	Perguntas []PerguntaWorkflow `yaml:"perguntas,omitempty" json:"perguntas"`
 	Passos    []PassoWorkflow    `yaml:"passos" json:"passos"`
 }
 
 type PerguntaWorkflow struct {
-	Pergunta string `yaml:"pergunta" json:"pergunta"`
-	Padrao   string `yaml:"padrao" json:"padrao"`
+	Pergunta string `yaml:"pergunta,omitempty" json:"pergunta"`
+	Padrao   string `yaml:"padrao,omitempty" json:"padrao"`
 }
 
 type PassoWorkflow struct {
-	Nome     string   `yaml:"nome" json:"nome"`
-	Area     string   `yaml:"area" json:"area"`
-	Quem     string   `yaml:"quem" json:"quem"`           // vazio = ajudante
-	Junto    bool     `yaml:"junto" json:"junto"`         // ao mesmo tempo que o passo anterior
-	ParaCada string   `yaml:"para_cada" json:"para_cada"` // um ajudante por item
-	Modelo   string   `yaml:"modelo" json:"modelo"`       // vazio = o orquestrador escolhe
-	Effort   string   `yaml:"effort" json:"effort"`
-	Skills   []string `yaml:"skills" json:"skills"`
-	Faz      string   `yaml:"faz" json:"faz"`
-	Entrega  string   `yaml:"entrega" json:"entrega"`
-	Pronto   []string `yaml:"pronto" json:"pronto"`
-	Pausa    string   `yaml:"pausa" json:"pausa"` // a pergunta que o dono lê; vazio = não para
+	Nome     string   `yaml:"nome,omitempty" json:"nome"`
+	Area     string   `yaml:"area,omitempty" json:"area"`
+	Quem     string   `yaml:"quem,omitempty" json:"quem"`           // vazio = ajudante
+	Junto    bool     `yaml:"junto,omitempty" json:"junto"`         // ao mesmo tempo que o passo anterior
+	ParaCada string   `yaml:"para_cada,omitempty" json:"para_cada"` // um ajudante por item
+	Modelo   string   `yaml:"modelo,omitempty" json:"modelo"`       // vazio = o orquestrador escolhe
+	Effort   string   `yaml:"effort,omitempty" json:"effort"`
+	Skills   []string `yaml:"skills,omitempty" json:"skills"`
+	Faz      string   `yaml:"faz,omitempty" json:"faz"`
+	Entrega  string   `yaml:"entrega,omitempty" json:"entrega"`
+	Pronto   []string `yaml:"pronto,omitempty" json:"pronto"`
+	Pausa    string   `yaml:"pausa,omitempty" json:"pausa"` // a pergunta que o dono lê; vazio = não para
 }
 
 // Problema: um erro ou aviso, com o lugar. Zero ou "" = o problema não tem aquele lugar.

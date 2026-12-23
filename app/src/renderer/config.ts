@@ -137,10 +137,10 @@ const Configuracoes = {
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
     const perguntas = PrazoPergunta.criar(gravar);
-    const tabela = ConfigTabela.criar(some => (some && naTabela() ? ir('') : redesenhar(lista, desenharMenu)));
-    const workflows = ConfigWorkflows.criar(dosWorkflows, some =>
-      some && atual() === ConfigWorkflows.categoria.id ? ir('') : redesenhar(lista, desenharMenu),
-    );
+    const aoAparecer = (id: string) => (some: boolean) =>
+      some && atual() === id ? mostrarPagina('') : redesenhar(lista, desenharMenu);
+    const tabela = ConfigTabela.criar(aoAparecer('tabela'));
+    const workflows = ConfigWorkflows.criar(dosWorkflows, aoAparecer('workflows'));
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
       bypass.disabled = !real;
@@ -419,7 +419,11 @@ const Configuracoes = {
 
     let rota = window.sessionStorage.getItem(CHAVE_CATEGORIA) ?? '';
     const atual = () => rota.split('/')[0];
-    const naTabela = () => atual() === ConfigTabela.categoria.id;
+    const naTabela = () => atual() === 'tabela';
+    const nosWorkflows = () => atual() === 'workflows';
+    /** A página à vista tem algo por salvar: ela pergunta e, resolvido, faz `seguir`. */
+    const segurar = (seguir: () => void) =>
+      naTabela() ? tabela.segurar(seguir) : nosWorkflows() && workflows.segurar(seguir);
     const item = () => lista.querySelector<HTMLElement>('[aria-current]') ?? busca;
     function desenharMenu() {
       const achados = Configuracoes.buscar(busca.value);
@@ -453,9 +457,14 @@ const Configuracoes = {
     }
     /** ajuste: o que a busca achou, para onde vai o foco. */
     function ir(para: string, ajuste = '') {
-      if (naTabela() && para !== rota && tabela.segurar(() => ir(para, ajuste))) return;
+      // o clique no item dos workflows volta à lista deles
+      const fica = para === rota && !nosWorkflows();
+      if (!fica && segurar(() => ir(para, ajuste))) return;
+      if (para === 'workflows') workflows.inicio();
+      mostrarPagina(para, ajuste);
+    }
+    function mostrarPagina(para: string, ajuste = '') {
       const teveFoco = conteudo.contains(document.activeElement);
-      if (para === ConfigWorkflows.categoria.id) workflows.inicio();
       rota = Configuracoes.buscar('').some(a => a.c.id === para.split('/')[0]) ? para : Configuracoes.categorias[0].id;
       window.sessionStorage.setItem(CHAVE_CATEGORIA, rota);
       areas.forEach((a, i) => (a.hidden = Configuracoes.categorias[i].id !== atual()));
@@ -476,7 +485,7 @@ const Configuracoes = {
       } else if (teveFoco) titulos.querySelector('h1')?.focus();
       else if (noMenu && !secao.hidden) item().focus();
     }
-    ir(rota);
+    mostrarPagina(rota); // depois da recarga, a página fica onde estava
 
     function mostrar(avista: boolean) {
       secao.hidden = !avista;
@@ -513,7 +522,7 @@ const Configuracoes = {
       else focar();
     }
     function sair() {
-      if (naTabela() && tabela.segurar(sair)) return;
+      if (segurar(sair)) return;
       aba.hidden = true;
       mostrar(false);
     }
@@ -567,8 +576,9 @@ const Configuracoes = {
       /** Os passos do workflow de que a pergunta fala, com o que falta decidir. */
       verPergunta(missao: string, p: PerguntaTela) {
         ConfigWorkflows.categoria.oculta = false; // só um servidor que os tem faz esta pergunta
-        abrir(ConfigWorkflows.categoria.id);
-        workflows.verPergunta(missao, p);
+        abrir();
+        const ver = () => (mostrarPagina('workflows'), workflows.verPergunta(missao, p));
+        if (!segurar(ver)) ver();
       },
       /** F6: do menu para o conteúdo e de volta. */
       alternarFoco() {

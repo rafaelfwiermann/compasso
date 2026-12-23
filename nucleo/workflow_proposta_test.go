@@ -73,6 +73,11 @@ func TestWorkflowPropostaDoAjudante(t *testing.T) {
 	recusa(t, aj, "c-plan", map[string]any{"workflow": "Teste rápido"}, "ferramenta de orquestrador")
 	plTem(t, c.aviso(c.r.WS, c.r.Agente), "A1 propôs um workflow; ainda não vale.", `Guardar o workflow novo "Rotina"`, `c-workflow("Rotina")`)
 	recusa(t, c.s, "c-ask", okDe("P1", true, ""), "ainda não escreveu")
+	var l listaPropostas
+	c.ler("/api/workflows/propostas?ws="+c.r.WS, &l)
+	if len(l.Itens) != 1 || l.Itens[0].Quem != "A1" {
+		t.Fatalf("%+v", l)
+	}
 	recusa(t, conectar(t, c.srv.URL, c.projeto, ""), "c-workflow", nil, "esta sessão não foi aberta pelo compasso")
 }
 
@@ -91,6 +96,9 @@ func TestWorkflowDoProjetoPedeOPrimeiroUso(t *testing.T) {
 	usar := map[string]any{"workflow": "Rotina"}
 	recusa(t, c.s, "c-plan", usar, "a frente não foi criada: este workflow veio com o projeto e espera o ok do dono na P1")
 	recusa(t, c.s, "c-plan", usar, "na P1") // não abre outra
+	if _, ps, err := c.reg(c.r.WS).arvoreFrentes(RegMissao{ID: c.p(1).MissaoID, Num: 1}); err != nil || len(ps) != 1 || ps[0].Workflow != "Rotina" || ps[0].Tipo != "workflow" {
+		t.Fatalf("%+v %v", ps, err) // a tela sabe de qual workflow é a pergunta
+	}
 	recusa(t, c.s, "c-ask", okDe("P1", true, ""), "ainda não escreveu")
 	c.dono("pode")
 	c.ask(okDe("P1", true, ""), `Aprovado neste computador: chame c-plan(workflow: "Rotina") de novo`)
@@ -244,7 +252,7 @@ func TestRotasDoOkDoDono(t *testing.T) {
 	c.wf(map[string]any{"texto": wfUm("Rotina", "um")}, "P4")
 	var l listaPropostas
 	c.ler("/api/workflows/propostas"+ws, &l)
-	if len(l.Itens) != 1 || l.Itens[0].Pergunta != "P4" || l.Itens[0].Missao != "M1" || l.Itens[0].VersaoAtual != "" || l.Itens[0].Versao == "" {
+	if len(l.Itens) != 1 || l.Itens[0].Pergunta != "P4" || l.Itens[0].Missao != "M1" || l.Itens[0].Quem != "O1" || l.Itens[0].VersaoAtual != "" || l.Itens[0].Versao == "" {
 		t.Fatalf("%+v", l)
 	}
 	decide := func(versao, atual string, v any, cod int, contem string) {

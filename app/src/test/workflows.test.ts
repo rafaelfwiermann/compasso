@@ -39,11 +39,15 @@ const wf = (nome: string, passos: PassoTela[], mais: Partial<WorkflowTela> = {})
   ...mais,
 });
 
+const CAMPOS = { nome: 'J', entrega: 'x', perguntas: [{ pergunta: 'Qual?', padrao: '' }], passos: [passo('Um')] };
+
 test('pedido da tela: só o que o servidor entende passa, e o erro não repete o conteúdo', () => {
   const alvo = { origem: 'dono', nome: 'Jornal' } as const;
   const bons: PedidoWorkflows[] = [
     { tipo: 'ler' },
     { tipo: 'historico', ...alvo },
+    { tipo: 'gravar', ...alvo, nome: '', versao: '', workflow: CAMPOS },
+    { tipo: 'gravar', ...alvo, versao: 'a1', texto: 'nome: x\n' },
     { tipo: 'apagar', ...alvo, versao: 'a1' },
     { tipo: 'desfazer', ...alvo, versao: '', id: '00000001' },
     { tipo: 'proposta', ...alvo, versao: 'a1', versaoAtual: '', ok: false, resposta: 'falta a capa' },
@@ -53,6 +57,13 @@ test('pedido da tela: só o que o servidor entende passa, e o erro não repete o
   const ruins: unknown[] = [
     null,
     { tipo: 'gravar' },
+    { tipo: 'gravar', ...alvo, versao: 'a1' },
+    { tipo: 'gravar', ...alvo, versao: 'x!', texto: 'a' },
+    { tipo: 'gravar', origem: 'compasso', nome: 'Teste rápido', versao: 'a1', texto: 'a' },
+    { tipo: 'gravar', ...alvo, versao: 'a1', texto: 'segredo'.repeat(30000) },
+    { tipo: 'gravar', ...alvo, versao: 'a1', workflow: { ...CAMPOS, passos: [{ ...passo('Um'), junto: 'sim' }] } },
+    { tipo: 'gravar', ...alvo, versao: 'a1', workflow: { ...CAMPOS, passos: [{ ...passo('Um'), pronto: [1] }] } },
+    { tipo: 'gravar', ...alvo, versao: 'a1', workflow: { ...CAMPOS, perguntas: [{ pergunta: 'segredo' }] } },
     { tipo: 'apagar', ...alvo, versao: '../x' },
     { tipo: 'apagar', origem: 'compasso', nome: 'Teste rápido', versao: 'a1' },
     { tipo: 'desfazer', ...alvo, versao: '', id: '../1' },
@@ -115,7 +126,8 @@ test('cada pedido vai à rota dele, com o projeto', async () => {
   const alvo = { origem: 'projeto', nome: 'Ação & reação' } as const;
   const lido = await pedir({ tipo: 'ler' });
   assert.deepEqual(lido.chamadas, [['/api/workflows?ws=ab-cd'], ['/api/workflows/propostas?ws=ab-cd']]);
-  assert.deepEqual(lido.r, { lista: { itens: [], propostas: [], falha: '' } });
+  // o servidor antigo não manda os dois últimos
+  assert.deepEqual(lido.r, { lista: { itens: [], propostas: [], falha: '', apagados: [], editor: false } });
   const h = await pedir({ tipo: 'historico', ...alvo }, () => []);
   const url = new URL(`http://x${h.chamadas[0][0]}`);
   assert.deepEqual([url.pathname, url.searchParams.get('nome')], ['/api/workflows/historico', alvo.nome]);
@@ -132,6 +144,49 @@ test('cada pedido vai à rota dele, com o projeto', async () => {
   assert.deepEqual(d.r, { feito: true });
 });
 
+test('gravar: leva os campos ou o texto, e devolve o nome ou o lugar de cada erro', async () => {
+  const alvo = { origem: 'dono', nome: 'J', versao: 'a1' } as const;
+  const ok = await pedir({ tipo: 'gravar', ...alvo, workflow: CAMPOS }, () => ({ nome: 'J', versao: 'b2' }));
+  assert.deepEqual(ok.chamadas, [['/api/workflows?ws=ab-cd', { ...alvo, workflow: CAMPOS }]]);
+  assert.deepEqual(ok.r, { gravado: 'J' });
+  const t2 = await pedir({ tipo: 'gravar', ...alvo, texto: '# nota\n' }, () => ({ nome: 'J' }));
+  assert.deepEqual(t2.chamadas, [['/api/workflows?ws=ab-cd', { ...alvo, texto: '# nota\n' }]]);
+  const corpo = { erro: 'x', problemas: [{ passo: 2, campo: 'faz', texto: 'no máximo 1500 letras' }] };
+  const ruim = await pedir({ tipo: 'gravar', ...alvo, texto: '' }, () => Promise.reject(new ErroHttp(400, 'x', corpo)));
+  assert.deepEqual(ruim.r, {
+    ...{ erro: 'x', mudou: false },
+    problemas: [{ linha: 0, pergunta: 0, passo: 2, campo: 'faz', texto: 'no máximo 1500 letras' }],
+  });
+});
+
+test('o que o formulário perderia vem dito: comentário, letra invisível e lista grande demais', () => {
+  const w = { nome: 'J', entrega: 'x', perguntas: [], passos: [{ nome: 'Um', faz: 'a\nb', pronto: ['x'] }] };
+  const um = (mais: object, workflow: object = w) =>
+    listaRecebida({ itens: [{ nome: 'J', origem: 'dono', texto: 'a\r\nb', workflow, ...mais }] }, { itens: [] })
+      .itens[0];
+  assert.deepEqual([um({}).comentarios, um({}).cortado], [undefined, undefined]); // a volta de carro é só fim de linha
+  assert.equal(um({ comentarios: true }).comentarios, true);
+  assert.equal(um({ texto: 'a\u200bb' }).cortado, true);
+  assert.equal(um({}, { ...w, passos: [{ nome: 'Um', pronto: Array(60).fill('x') }] }).cortado, true);
+  // o maior texto que o servidor aceita entra inteiro, mesmo com letras de duas unidades
+  const faz = '😀'.repeat(1500);
+  const cheio = um({}, { ...w, passos: [{ nome: 'Um', faz }] });
+  assert.deepEqual([cheio.passos[0].faz === faz, cheio.cortado], [true, undefined]);
+});
+
+test('apagados e quem propôs: só o que se entende passa', () => {
+  const bom = { nome: 'A', origem: 'dono', id: '00000001', quando: '2026-12-20T10:00:00Z' };
+  const l = listaRecebida(
+    { itens: [], editor: true, apagados: [bom, { ...bom, id: '../1' }, { ...bom, origem: 'compasso' }, 7] },
+    { itens: ['A3', 'O1; x', undefined].map(quem => ({ nome: 'P', origem: 'dono', quem })) },
+  );
+  assert.deepEqual([l.apagados, l.editor], [[bom], true]);
+  assert.deepEqual(
+    l.propostas.map(p => p.quem),
+    ['A3', undefined, undefined],
+  );
+});
+
 test('servidor antigo responde null; a recusa traz a frase dele, e o 409 diz que mudou', async () => {
   const com = (e: Error) => pedir({ tipo: 'ler' }, () => Promise.reject(e)).then(x => x.r);
   assert.equal(await com(new ErroHttp(404, '404 page not found')), null);
@@ -144,7 +199,7 @@ test('servidor antigo responde null; a recusa traz a frase dele, e o 409 diz que
 });
 
 const orq = { id: 1, codigo: 'O1', papel: 'orquestrador', estado: 'vivo' } as const;
-const daArvore = (...perguntas: { codigo: string; tipo?: string }[]): MissaoTela =>
+const daArvore = (...perguntas: { codigo: string; tipo?: string; workflow?: string }[]): MissaoTela =>
   estadoTela(
     {
       ...{ ws: 'ab', nome: 'p', caminho: 'c' },
@@ -164,6 +219,7 @@ test('a pausa ganha o cartão dela, sem contar duas vezes; servidor antigo e tip
     m.perguntas.map(p => p.tipo),
     ['pausa', undefined, undefined],
   );
+  assert.equal(daArvore({ codigo: 'P4', tipo: 'workflow', workflow: 'Regas' }).perguntas[0].workflow, 'Regas');
   const v = t.montarLateral([m], 'M1', () => true);
   assert.deepEqual(
     v.decisoes.map(d => [d.p.codigo, d.quantas, d.espera, d.orq?.codigo, d.aberta, d.em]),
@@ -233,7 +289,10 @@ test('o pedido leva o nome, o que o dono quer e as respostas pelo número; nada 
 test('a pergunta do primeiro uso acha o workflow dela pelo nome, e só um que o dono ainda não aprovou', () => {
   const w = wf('O "melhor"', [], { origem: 'projeto', novo: true });
   const texto = 'Usar o workflow "O \\"melhor\\"", que veio com a pasta do projeto (x)? É a primeira vez';
-  assert.equal(t.R.doPrimeiroUso(texto, w), true);
-  assert.equal(t.R.doPrimeiroUso(texto, { ...w, nome: 'O' }), false);
-  assert.equal(t.R.doPrimeiroUso(texto, { ...w, novo: false }), false);
+  for (const p of [{ texto }, { texto: 'outra frase', workflow: 'O "melhor"' }]) {
+    assert.equal(t.R.doPrimeiroUso(p, w), true); // sem o nome (servidor antigo), sai do texto
+    assert.equal(t.R.doPrimeiroUso(p, { ...w, nome: 'O' }), false);
+    assert.equal(t.R.doPrimeiroUso(p, { ...w, novo: false }), false);
+  }
+  assert.equal(t.R.doPrimeiroUso({ texto, workflow: 'Outro' }, w), false); // com o nome, vale ele
 });

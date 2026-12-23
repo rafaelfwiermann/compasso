@@ -11,9 +11,29 @@ import (
 
 // O alvo da pergunta de tipo workflow: o que o sim do dono faz.
 //
-//	proposta|<origem>|<chave>|<versão que ele leu>|<versão do workflow que ela muda, ou vazio>
+//	proposta|<origem>|<chave>|<versão que ele leu>|<versão do workflow que ela muda, ou vazio>|<quem propôs: A3>
 //	usar|<soma do texto>|<nome>
+//
+// A proposta gravada antes de haver o último pedaço não o tem.
 const alvoProposta, alvoUsar = "proposta|", "usar|"
+
+// quemPropos: o código do agente (O1, A3); "" se a pergunta não é de uma proposta ou é das antigas.
+func (p RegPergunta) quemPropos() string {
+	if partes := strings.Split(p.Alvo, "|"); strings.HasPrefix(p.Alvo, alvoProposta) && len(partes) == 6 {
+		return partes[5]
+	}
+	return ""
+}
+
+// primeiroUsoDe: o nome do workflow que espera o ok do primeiro uso; "" se a pergunta é outra.
+func (p RegPergunta) primeiroUsoDe() string {
+	resto, ok := strings.CutPrefix(p.Alvo, alvoUsar)
+	if !ok || p.Tipo != "workflow" {
+		return ""
+	}
+	_, nome, _ := strings.Cut(resto, "|")
+	return nome
+}
 
 var deQuem = map[string]string{origemCompasso: "do compasso", origemDono: "do dono", origemProjeto: "do projeto"}
 
@@ -171,7 +191,7 @@ func (n *Nucleo) proporWorkflow(c chamador, texto []byte, m Maquina) (string, er
 	if prop.VersaoAtual != "" {
 		verbo = "Mudar o workflow"
 	}
-	p, err := n.perguntarWorkflow(c, alvo+prop.Versao+"|"+prop.VersaoAtual, fmt.Sprintf("%s %q (%s)?", verbo, w.Nome, deQuem[origem]), w, ps.Avisos)
+	p, err := n.perguntarWorkflow(c, alvo+prop.Versao+"|"+prop.VersaoAtual+"|"+c.a.Codigo(), fmt.Sprintf("%s %q (%s)?", verbo, w.Nome, deQuem[origem]), w, ps.Avisos)
 	if err != nil {
 		return "", fmt.Errorf("a proposta foi guardada, mas a pergunta ao dono não abriu; mande de novo: %w", err)
 	}
@@ -276,14 +296,13 @@ func (n *Nucleo) decidir(e *espaco, p RegPergunta, ok bool, resposta string, pel
 	switch {
 	case p.Tipo == "pausa":
 		efeito, err = e.efeitoDaPausa(p, ok)
-	case strings.HasPrefix(p.Alvo, alvoProposta) && len(partes) == 5:
+	case strings.HasPrefix(p.Alvo, alvoProposta) && len(partes) >= 5:
 		err = n.decidirProposta(partes[1], e.Caminho, partes[2], partes[3], partes[4], ok)
 		efeito = efeitoDaProposta(ok)
 	case strings.HasPrefix(p.Alvo, alvoUsar):
-		_, nome, _ := strings.Cut(strings.TrimPrefix(p.Alvo, alvoUsar), "|")
 		efeito = "Não use este workflow"
 		if ok {
-			efeito = fmt.Sprintf("Aprovado neste computador: chame c-plan(workflow: %q) de novo", nome)
+			efeito = fmt.Sprintf("Aprovado neste computador: chame c-plan(workflow: %q) de novo", p.primeiroUsoDe())
 			travaWorkflow.Lock()
 			err = n.aprovar(partes[1])
 			travaWorkflow.Unlock()

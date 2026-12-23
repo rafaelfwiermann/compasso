@@ -45,6 +45,8 @@ type ItemWorkflow struct {
 	Problemas Problemas `json:"problemas"`
 	Encoberto string    `json:"encoberto,omitempty"` // a origem que vale no lugar deste, de mesmo nome
 	Novo      bool      `json:"novo,omitempty"`      // veio com o projeto, e o dono ainda não o aprovou neste computador
+	// o arquivo tem comentário escrito à mão, que o formulário da tela não guarda
+	Comentarios bool `json:"comentarios,omitempty"`
 }
 
 // ItemProposta: o texto de um agente à espera do dono. VersaoAtual é a do workflow que ela mudaria; "" = é um novo.
@@ -175,7 +177,7 @@ func lerPasta(origem, dir string, pasta fs.FS, temSkill func(string) bool) ([]It
 			item.Workflow = arrumarWorkflow(Workflow{})
 			item.Problemas = Problemas{Erros: []Problema{{Texto: err.Error()}}, Avisos: []Problema{}}
 		} else {
-			item.Versao, item.Texto = versaoTexto(b), string(b)
+			item.Versao, item.Texto, item.Comentarios = versaoTexto(b), string(b), temComentario(b)
 			item.Workflow, item.Problemas = lerWorkflow(b, temSkill)
 			if item.Workflow.Nome != "" {
 				item.Nome = item.Workflow.Nome
@@ -323,7 +325,7 @@ func (n *Nucleo) substituirWorkflow(origem, projeto, chave, versaoLida string, t
 	}
 	if versao != versaoLida {
 		if !existe {
-			return ItemWorkflow{}, fmt.Errorf("%w. Se você trocou o nome, grave como um workflow novo e apague o antigo", errWorkflowMudou)
+			return ItemWorkflow{}, fmt.Errorf("%w. Ele foi apagado ou trocou de nome", errWorkflowMudou)
 		}
 		return ItemWorkflow{}, errWorkflowMudou
 	}
@@ -354,7 +356,7 @@ func (n *Nucleo) gravarWorkflow(origem, projeto, versaoLida string, texto []byte
 	defer travaWorkflow.Unlock()
 	if versaoLida == "" {
 		if err := n.nomeLivre(projeto, chave, ""); err != nil {
-			return ItemWorkflow{}, err
+			return ItemWorkflow{}, noCampoNome(err)
 		}
 	}
 	return n.substituirWorkflow(origem, projeto, chave, versaoLida, texto)

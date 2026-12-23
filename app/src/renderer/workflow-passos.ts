@@ -97,8 +97,8 @@ const WorkflowPassos = (() => {
     );
   }
 
-  /** O que muda, com o antes e o agora. A pausa que sai vem primeiro. */
-  const mudancas = (lista: MudancaWorkflow[]) =>
+  /** O que muda, com o antes e o agora (ou outros nomes para os dois lados). A pausa que sai vem primeiro. */
+  const mudancas = (lista: MudancaWorkflow[], [antes, agora] = ['Antes', 'Agora']) =>
     h(
       'ul',
       { class: 'wf-mudancas' },
@@ -111,7 +111,7 @@ const WorkflowPassos = (() => {
             { class: m.seguranca ? 'p-erro' : '' },
             m.seguranca ? `${m.onde}: você deixa de ser consultado` : m.onde,
           ),
-          m.antes !== undefined && h('dl', null, dado('Antes', m.antes), dado('Agora', m.agora)),
+          m.antes !== undefined && h('dl', null, dado(antes, m.antes), dado(agora, m.agora)),
         ),
       ),
     );

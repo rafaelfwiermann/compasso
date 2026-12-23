@@ -1,6 +1,6 @@
 // A página "Workflows" das Configurações (config.ts): a lista, um workflow aberto, a proposta de um agente, o histórico e
-// apagar. O desenho dos passos está em workflow-passos.ts, e as contas, em workflow-regras.ts. Quem confere e guarda é o
-// servidor. Script comum (sem import), depois deles e de pergunta-ok.js.
+// apagar. O desenho dos passos está em workflow-passos.ts; criar e editar, em workflow-editor.ts; e as contas, em
+// workflow-regras.ts. Quem confere e guarda é o servidor. Script comum (sem import), depois deles e de pergunta-ok.js.
 
 type PropostaTela = import('../comum/workflows').PropostaTela;
 interface AcoesWorkflows {
@@ -14,7 +14,10 @@ const ConfigWorkflows = (() => {
   type Copia = import('../comum/workflows').CopiaWorkflowTela;
   type Alvo = { origem: 'dono' | 'projeto'; nome: string };
   /** O que está na página. A proposta e o item se acham de novo a cada leitura, pela origem e pelo nome. */
-  type Vista = { tela: 'lista' } | { tela: 'item' | 'proposta'; origem: WorkflowTela['origem']; nome: string };
+  type Vista =
+    | { tela: 'lista' }
+    | { tela: 'editor' }
+    | { tela: 'item' | 'proposta'; origem: WorkflowTela['origem']; nome: string };
 
   const ID = 'workflows';
   const CHAVE = 'compasso.config.workflow'; // o que estava aberto: volta depois da recarga
@@ -30,7 +33,7 @@ const ConfigWorkflows = (() => {
       'Um trabalho que se repete, escrito em passos. O orquestrador segue a ordem, entrega cada passo a um ajudante e ' +
       'espera o seu ok nas pausas.',
     oculta: true, // até o servidor mostrar que os tem
-    ajustes: [[LISTA, 'passos pausa proposta aprovar recusar usar receita teste rápido yaml']],
+    ajustes: [[LISTA, 'passos pausa proposta aprovar recusar usar criar novo editar receita teste rápido yaml']],
   };
 
   /** aoAparecer: a categoria passou a existir (false) ou sumiu (true). */
@@ -38,7 +41,6 @@ const ConfigWorkflows = (() => {
     const { h, icone, botao, cabecalho, cartao, etiqueta } = Pecas;
     let lista: import('../comum/workflows').ListaWorkflows | null = null;
     let missoes: MissaoTela[] = [];
-    let vista: Vista = lerVista();
     let leitura = 0; // só a última vale
     let lendo = false;
     let ocupado = ''; // o pedido em curso
@@ -46,9 +48,22 @@ const ConfigWorkflows = (() => {
     let recado: { texto: string; acao?: HTMLElement } | null = null;
     let copias: Copia[] | null = null; // null: o histórico está fechado
     let verArquivo = false;
-    let procurada: { missao: string; codigo: string; texto: string } | null = null; // de verPergunta, até a leitura chegar
+    let procurada: { missao: string; p: PerguntaTela } | null = null; // de verPergunta, até a leitura chegar
 
-    const mesmo = (w: WorkflowTela) => vista.tela !== 'lista' && w.origem === vista.origem && w.nome === vista.nome;
+    const editor = WorkflowEditor.criar({
+      pedir,
+      itens: () => lista?.itens ?? [],
+      reler: async () => ((await ler()) ? lista!.itens : null),
+      mostrar: () => irPara({ tela: 'editor' }, false),
+      salvou(origem, nome) {
+        irPara({ tela: 'item', origem, nome });
+        recado = { texto: 'Salvo. Vale na próxima vez que ele for usado.' };
+        void ler();
+      },
+    });
+    let vista: Vista = lerVista();
+
+    const mesmo = (w: WorkflowTela) => 'nome' in vista && w.origem === vista.origem && w.nome === vista.nome;
     const item = () => (vista.tela === 'item' ? lista?.itens.find(mesmo) : undefined);
     const proposta = () => (vista.tela === 'proposta' ? lista?.propostas.find(mesmo) : undefined);
     const alvoDe = (w: WorkflowTela) => ({ origem: w.origem, nome: w.nome }) as Alvo;
@@ -57,6 +72,7 @@ const ConfigWorkflows = (() => {
     function lerVista(): Vista {
       try {
         const v = JSON.parse(window.sessionStorage.getItem(CHAVE) ?? '');
+        if (v.tela === 'editor' && editor.tem()) return { tela: 'editor' };
         if ((v.tela === 'item' || v.tela === 'proposta') && typeof v.nome === 'string') return v;
       } catch {
         /* nada guardado: a lista */
@@ -77,12 +93,22 @@ const ConfigWorkflows = (() => {
     const abrir = (w: WorkflowTela, tela: 'item' | 'proposta' = 'item') =>
       irPara({ tela, origem: w.origem, nome: w.nome });
 
+    /** Com algo por salvar no editor, pergunta antes de sair e devolve true; depois da resposta, faz `ir`. */
+    function segurar(ir: () => void): boolean {
+      if (vista.tela !== 'editor') return false;
+      const largar = () => irPara({ tela: 'lista' }, false);
+      if (editor.segurar(() => (largar(), ir()))) return true;
+      largar();
+      return false;
+    }
+
     // ---------- pedidos
-    async function ler() {
+    /** Devolve se leu. */
+    async function ler(): Promise<boolean> {
       const vez = ++leitura;
       lendo = true;
       const r = await pedir({ tipo: 'ler' });
-      if (vez !== leitura) return;
+      if (vez !== leitura) return !!r && 'lista' in r;
       lendo = false;
       const some = !r;
       if (r && 'lista' in r) {
@@ -93,19 +119,20 @@ const ConfigWorkflows = (() => {
       categoria.oculta = some;
       desenhar();
       if (mudou || some) aoAparecer(some);
+      return !!r && 'lista' in r;
     }
     /** O que estava aberto pode ter saído, e a pergunta clicada na lateral diz qual abrir. */
     function achar() {
       if (procurada) {
-        const { missao, codigo, texto } = procurada;
+        const { missao, p } = procurada;
         procurada = null;
-        const p = lista!.propostas.find(x => x.missao === missao && x.pergunta === codigo);
-        const w = lista!.itens.find(x => R.doPrimeiroUso(texto, x));
-        if (p) return abrir(p, 'proposta');
+        const dela = lista!.propostas.find(x => x.missao === missao && x.pergunta === p.codigo);
+        const w = lista!.itens.find(x => R.doPrimeiroUso(p, x));
+        if (dela) return abrir(dela, 'proposta');
         if (w) return abrir(w);
         irPara({ tela: 'lista' });
-        erro = `A ${codigo} fala de um workflow que já foi decidido, mudou ou saiu. Veja a lista.`;
-      } else if (vista.tela !== 'lista' && !item() && !proposta()) {
+        erro = `A ${p.codigo} fala de um workflow que já foi decidido, mudou ou saiu. Veja a lista.`;
+      } else if ('nome' in vista && !item() && !proposta()) {
         const antes = { recado, erro };
         const { nome, tela } = vista;
         irPara({ tela: 'lista' });
@@ -267,8 +294,13 @@ const ConfigWorkflows = (() => {
       const g = R.grupos(l.itens);
       const vazia = !l.propostas.length && !l.itens.some(doDono);
       return [
-        cabecalho(categoria.nome, categoria.frase),
+        cabecalho(
+          categoria.nome,
+          categoria.frase,
+          l.editor && botao('Novo workflow', editor.novo, 'forte', { 'data-k': 'novo' }, 'mais'),
+        ),
         avisos(l.falha),
+        l.editor && editor.aviso(desenhar),
         grupo('Esperando o seu ok', 'Um agente propôs. Só passa a valer se você aprovar.', l.propostas, 'proposta'),
         vazia &&
           h(
@@ -278,23 +310,46 @@ const ConfigWorkflows = (() => {
             h(
               'p',
               { class: 'p-ajuda' },
-              'Tem um trabalho que se repete? Peça ao orquestrador para criar um workflow dele: a proposta aparece aqui ' +
-                'para você aprovar. Para ver como funciona, use o "Teste rápido".',
+              `Tem um trabalho que se repete? ${l.editor ? 'Crie um em "Novo workflow". Ou peça' : 'Peça'} ao orquestrador para ` +
+                'criar um workflow dele: a proposta aparece aqui para você aprovar. Para ver como funciona, use o "Teste rápido".',
             ),
           ),
-        grupo('Seus', 'Os que você aprovou. Valem em todos os projetos.', g.dono),
+        grupo('Seus', 'Os que você criou ou aprovou. Valem em todos os projetos.', g.dono),
         grupo('Do projeto', 'Vieram com a pasta do projeto. O primeiro uso pede o seu ok.', g.projeto),
-        grupo('Do compasso', 'Já vêm prontos e não mudam.', g.compasso),
+        grupo(
+          'Do compasso',
+          l.editor ? 'Já vêm prontos. Para mudar um, duplique.' : 'Já vêm prontos e não mudam.',
+          g.compasso,
+        ),
         grupo('Com erro', 'Não dá para usar enquanto o arquivo não for corrigido.', g.comErro),
+        apagados(l.apagados ?? []),
       ];
     }
 
+    const apagados = (as: NonNullable<typeof lista>['apagados'] & object) =>
+      as.length > 0 &&
+      cartao(
+        'Apagados',
+        { frase: 'Os últimos que saíram, e os que trocaram de nome.' },
+        as.map(({ nome, origem, id, quando }) =>
+          Pecas.linha(
+            nome,
+            `${R.ONDE[origem]} · saiu ${TabelaRegras.quando(quando)}`,
+            botao('Trazer de volta', () => !ocupado && void voltarPara({ origem, nome }, '', id), '', {
+              'data-k': `apagado ${origem}:${nome}`,
+              'aria-label': `Trazer ${nome} de volta`,
+            }),
+          ),
+        ),
+      );
+
     // ---------- um aberto
+    const voltar = () => irPara({ tela: 'lista' });
     const caminho = (nome: string) =>
       h(
         'nav',
         { class: 'config-caminho', 'aria-label': 'Caminho' },
-        h('button', { type: 'button', 'data-k': 'voltar', onclick: () => irPara({ tela: 'lista' }) }, categoria.nome),
+        h('button', { type: 'button', 'data-k': 'voltar', onclick: () => segurar(voltar) || voltar() }, categoria.nome),
         ' › ',
         h('span', { 'aria-current': 'page' }, nome),
       );
@@ -325,7 +380,7 @@ const ConfigWorkflows = (() => {
     /** A pergunta do primeiro uso deste workflow, em qualquer missão. */
     function primeiroUso(w: WorkflowTela) {
       for (const m of missoes)
-        for (const p of perguntasDeBotao(m)) if (p.tipo === 'workflow' && R.doPrimeiroUso(p.texto, w)) return { m, p };
+        for (const p of perguntasDeBotao(m)) if (p.tipo === 'workflow' && R.doPrimeiroUso(p, w)) return { m, p };
       return null;
     }
 
@@ -337,6 +392,7 @@ const ConfigWorkflows = (() => {
         cabecalho(
           w.nome,
           `${R.ONDE[w.origem]}${ruim ? '' : ` · ${R.resumo(w)}`}`,
+          lista!.editor && editar(w),
           !ruim && !w.encoberto && !uso && botao('Usar', () => usar(w), 'forte', { 'data-k': 'usar' }, 'usar'),
         ),
         avisos(),
@@ -375,6 +431,16 @@ const ConfigWorkflows = (() => {
       ];
     }
 
+    /** O com erro não abre no formulário: corrige-se no texto. */
+    const editar = (w: WorkflowTela) => {
+      const ruim = w.erros.length > 0;
+      const abre = () => (ruim ? editor.editarTexto(w) : editor.editar(w));
+      return [
+        doDono(w) && w.versao && botao(ruim ? 'Editar o texto' : 'Editar', abre, '', { 'data-k': 'editar' }, 'editar'),
+        !ruim && botao('Duplicar', () => editor.duplicar(w), '', { 'data-k': 'duplicar' }, 'duplicar'),
+      ];
+    };
+
     const telaHistorico = (w: WorkflowTela, cs: Copia[]) =>
       cartao(
         'Histórico',
@@ -405,9 +471,10 @@ const ConfigWorkflows = (() => {
     function telaProposta(p: PropostaTela): FilhoPeca {
       const antes = lista!.itens.find(w => w.origem === p.origem && w.versao === p.versaoAtual);
       const missao = missoes.find(m => m.codigo === p.missao);
+      const agente = !p.quem ? 'Um agente' : `O ${p.quem[0] === 'O' ? 'orquestrador' : 'ajudante'} ${p.quem}`;
       const quem = missao
-        ? `Um agente da missão "${missao.nome}" propôs`
-        : 'Um agente propôs, em outro projeto ou missão';
+        ? `${agente} da missão "${missao.nome}" propôs`
+        : `${agente} propôs, em outro projeto ou missão`;
       const muda = antes && WorkflowPassos.mudancas(R.mudancas(antes, p));
       const props = (k: string) => ({ 'data-k': k, 'aria-disabled': ocupado === 'proposta' && 'true' });
       return [
@@ -473,10 +540,13 @@ const ConfigWorkflows = (() => {
             ? h('p', { class: 'config-estado' }, 'Lendo os workflows…')
             : botao('Tentar de novo', reler, '', { 'data-k': 'tentar' }),
         ];
+      if (vista.tela === 'editor') return [caminho(editor.titulo()), editor.pagina];
       const [w, p] = [item(), proposta()];
       return w ? telaItem(w) : p ? telaProposta(p) : telaLista(lista);
     }
     function desenhar() {
+      // uma leitura no meio da edição não pode tirar o cursor de onde o dono digita
+      if (vista.tela === 'editor' && lista && pagina.contains(editor.pagina)) return;
       const corpo = h('div', { class: 'wf', 'data-ajuste': LISTA }, conteudo());
       redesenhar(pagina, () => pagina.replaceChildren(...corpo.childNodes));
     }
@@ -498,7 +568,10 @@ const ConfigWorkflows = (() => {
       assunto = agora;
       if (!primeiro && lista) void ler();
     }
-    ponte.aoEstado(e => estado(e.missoes));
+    ponte.aoEstado(e => {
+      editor.projeto(e.caminho);
+      estado(e.missoes);
+    });
 
     pagina.dataset.ajuste = LISTA;
     // a página que estava aberta antes da recarga não some enquanto o servidor não responde
@@ -510,9 +583,10 @@ const ConfigWorkflows = (() => {
       /** O clique no menu das Configurações volta à lista. */
       inicio: () => vista.tela !== 'lista' && irPara({ tela: 'lista' }, false),
       verPergunta(missao: string, p: PerguntaTela) {
-        procurada = { missao, codigo: p.codigo, texto: p.texto };
+        procurada = { missao, p };
         void ler();
       },
+      segurar,
     };
   }
 

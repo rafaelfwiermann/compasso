@@ -1,135 +1,27 @@
 // A página dos workflows, os botões da pausa e o "Usar", com um DOM de mentira e um servidor de mentira.
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
-import { validar, type AgenteTela, type MissaoTela, type PerguntaTela } from '../comum/ipc';
-import type { PassoTela, PedidoWorkflows, PropostaTela, RespostaWorkflows, WorkflowTela } from '../comum/workflows';
-import { documento, El, focar, guardado } from './dom-falso';
+import type { MissaoTela } from '../comum/ipc';
+import { documento, type El } from './dom-falso';
+import {
+  abrir,
+  avisos,
+  janelas,
+  limpar,
+  lista,
+  missao,
+  orquestrador,
+  passar,
+  passo,
+  pergunta,
+  prazos,
+  proposta,
+  sessao,
+  TESTE,
+  wf,
+} from './workflows-falso';
 
-interface JanelaFalsa {
-  titulo: string;
-  el: El;
-  aberta: boolean;
-  acoes: { texto: string; fazer: () => unknown }[];
-}
-const sessao = new Map<string, string>();
-const janelas: JanelaFalsa[] = [];
-const avisos: string[] = [];
-const prazos: { f: () => void; ms: number }[] = [];
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const SCRIPTS = ['agentes', 'marcas', 'pecas', 'workflows-pedidos', 'workflow-regras', 'pergunta-ok', 'abrir'].concat([
-  'tabela-regras',
-  'workflow-passos',
-  'config-workflows',
-  'conversa-caixa',
-  'usar-workflow',
-]);
-/** Os scripts de verdade; só a janela, que é do navegador, vira uma lista. */
-const montar = runInThisContext(`(function (window, document, ponte, novaJanela, setTimeout, clearTimeout) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${SCRIPTS.map(ler).join('\n')}
-  Pecas.janela = (titulo, corpo, acoes) => novaJanela(titulo, Pecas.h('dialog', null, corpo, Pecas.h('button', { type: 'submit' }, acoes[0]?.texto)), acoes);
-  Pecas.confirmar = (titulo, texto, acao, fazer) => novaJanela(titulo, Pecas.h('dialog', null, texto), [{ texto: acao, fazer }]);
-  return { ConfigWorkflows, PerguntaOk, PedidosWorkflows, UsarWorkflow }; })`);
-type Scripts = {
-  ConfigWorkflows: typeof ConfigWorkflows;
-  PerguntaOk: typeof PerguntaOk;
-  PedidosWorkflows: typeof PedidosWorkflows;
-  UsarWorkflow: typeof UsarWorkflow;
-};
-function novaJanela(titulo: string, el: El, acoes: JanelaFalsa['acoes']) {
-  const j: JanelaFalsa = { titulo, el, acoes, aberta: true };
-  el.close = () => (j.aberta = false);
-  janelas.push(j);
-  return el;
-}
-
-const passo = (nome: string, mais: Partial<PassoTela> = {}): PassoTela => ({
-  ...{ nome, area: 'analise', quem: '', junto: false, para_cada: '', modelo: 'haiku', effort: 'low', skills: [] },
-  ...{ faz: 'Escrever.', entrega: '', pronto: ['tem 3 frases'], pausa: '' },
-  ...mais,
-});
-const wf = (nome: string, mais: Partial<WorkflowTela> = {}): WorkflowTela => ({
-  ...{ nome, origem: 'dono', versao: 'a1', texto: `nome: ${nome}`, entrega: 'Um texto.', perguntas: [] },
-  ...{ passos: [passo('Um', { pausa: 'Posso?' })], erros: [], avisos: [], encoberto: '', novo: false },
-  ...mais,
-});
-const TESTE = wf('Teste rápido', { origem: 'compasso' });
-const orquestrador = (mais: Partial<AgenteTela> = {}) =>
-  ({
-    ...{ id: 'ab-1', codigo: 'O1', papel: 'orquestrador', situacao: 'trabalhando', precisa: false },
-    ...{ anterior: false, fechado: false },
-    ...mais,
-  }) as AgenteTela;
-const missao = (perguntas: PerguntaTela[] = [], mais: Partial<MissaoTela> = {}): MissaoTela => ({
-  ...{ codigo: 'M1', nome: 'Horta', atual: true, aberta: true, agentes: [orquestrador()], frentes: [], perguntas },
-  ...mais,
-});
-const pergunta = (codigo: string, tipo: 'pausa' | 'workflow', texto = 'Posso juntar?'): PerguntaTela => ({
-  ...{ codigo, texto, vence: '', por: '', soDono: true, tipo },
-});
-
-const passar = () => new Promise(r => setImmediate(r)); // as promessas já resolvidas andam
-beforeEach(() => {
-  sessao.clear();
-  janelas.length = avisos.length = prazos.length = 0;
-  documento.body.replaceChildren();
-  focar(null);
-});
-
-/** servidor: a resposta a cada pedido; o que a tela manda passa pela validação de verdade. */
-function abrir(servidor: (p: PedidoWorkflows) => RespostaWorkflows | undefined, { ponteAntiga = false } = {}) {
-  const pedidos: PedidoWorkflows[] = [];
-  const usados: string[] = [];
-  const sumiu: boolean[] = [];
-  let responder: (n: number, r: RespostaWorkflows) => void = () => {};
-  let aoEstado: (e: { missoes: MissaoTela[] }) => void = () => {};
-  const ponte = {
-    aoEstado: (f: typeof aoEstado) => void (aoEstado = f),
-    ...(!ponteAntiga && {
-      workflows: (n: number, p: PedidoWorkflows) => {
-        const [, valido] = validar('workflows', [n, JSON.parse(JSON.stringify(p))]);
-        pedidos.push(valido);
-        const r = servidor(valido);
-        if (r !== undefined) responder(n, r);
-      },
-      aoWorkflows: (f: typeof responder) => void (responder = f),
-    }),
-  };
-  const janela = { sessionStorage: guardado(sessao), localStorage: guardado(new Map()) };
-  const relogio = (f: () => void, ms = 0) => (ms ? prazos.push({ f, ms }) : setImmediate(f));
-  const s = montar(janela, documento, ponte, novaJanela, relogio, () => {}) as Scripts;
-  const pedir = s.PedidosWorkflows.criar(ponte as never);
-  s.PerguntaOk.ligar({ pedir, avisar: m => void avisos.push(m), verPassos: () => {} });
-  const pagina = s.ConfigWorkflows.criar({ pedir, usar: w => void usados.push(w.nome) }, x => sumiu.push(x));
-  const raiz = pagina.pagina[0] as unknown as El;
-  documento.body.append(raiz);
-  const botao = (nome: string, de = raiz) =>
-    de.todos().find(e => e.tag === 'button' && (e.getAttribute('aria-label') === nome || e.textContent === nome));
-  return {
-    ...{ s, pagina, raiz, pedidos, usados, sumiu, botao, categoria: s.ConfigWorkflows.categoria },
-    estado: (m: MissaoTela) => aoEstado({ missoes: [m] }),
-    clicar: async (nome: string, de = raiz, detail = 1) => {
-      const b = botao(nome, de);
-      assert.ok(b, `sem o botão ${nome}: ${de.textContent}`);
-      (b.onclick as (e: object) => void)({ detail });
-      await passar();
-    },
-    ler: async () => {
-      pagina.ler();
-      await passar();
-    },
-  };
-}
-const lista = (itens: WorkflowTela[], propostas: PropostaTela[] = []) => ({ lista: { itens, propostas, falha: '' } });
-const proposta = (mais: Partial<PropostaTela> = {}): PropostaTela => ({
-  ...wf('Jornal', { versao: 'b2', passos: [passo('Um'), passo('Gravar', { area: 'registro' })] }),
-  ...{ versaoAtual: 'a1', missao: 'M1', pergunta: 'P4' },
-  avisos: [{ linha: 0, pergunta: 0, passo: 2, texto: 'grava sem o seu ok' }],
-  ...mais,
-});
+beforeEach(limpar);
 
 test('servidor antigo, lado principal antigo ou preload antigo: a categoria não aparece', async () => {
   const antigo = abrir(() => null);
@@ -225,7 +117,7 @@ test('proposta: diz quem, o que muda e o aviso; aprovar manda o que foi lido e a
   await passar();
   const texto = t.raiz.textContent;
   for (const parte of [
-    'Um agente da missão "Horta" propôs uma mudança',
+    'O ajudante A3 da missão "Horta" propôs uma mudança',
     'Passo 2: grava sem o seu ok',
     '"Um", pausa: você deixa de ser consultado',
     'Passo novo: "Gravar"',

@@ -123,7 +123,7 @@ func TestWorkflowVersaoHistoricoEDesfazer(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = n.gravarWorkflow(origemDono, p, atual.Versao, wfTexto("Outro nome", "x"))
-	recusaCom(t, err, "Se você trocou o nome")
+	recusaCom(t, err, "Ele foi apagado ou trocou de nome")
 	_, err = n.gravarWorkflow(origemDono, p, atual.Versao, []byte("nome: Rotina\n"))
 	var e erroWorkflow
 	if !errors.As(err, &e) || len(e) == 0 {

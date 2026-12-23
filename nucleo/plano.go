@@ -1,6 +1,7 @@
 package main
 
-// Frentes: situação de cada etapa, o que a árvore, o c-status e o briefing mostram, o c-plan e o missao.md gerado.
+// Frentes: situação de cada etapa, o que o c-status e o briefing mostram, o c-plan e o missao.md gerado. O que o app
+// recebe delas está em plano_arvore.go.
 
 import (
 	"cmp"
@@ -187,70 +188,6 @@ func quandoCurto(ts string) string {
 		return ts
 	}
 	return t.Format("02/01 15:04")
-}
-
-// ---------- árvore ----------
-
-type arvoreEtapa struct {
-	Codigo   string `json:"codigo"`
-	Nome     string `json:"nome"`
-	Situacao string `json:"situacao"`
-	Agente   int64  `json:"agente,omitempty"`
-}
-
-type arvoreFrente struct {
-	Codigo string        `json:"codigo"`
-	Nome   string        `json:"nome"`
-	Parada bool          `json:"parada"`
-	Etapas []arvoreEtapa `json:"etapas"`
-}
-
-type arvorePergunta struct {
-	Codigo   string `json:"codigo"`
-	Texto    string `json:"texto"`
-	VenceEm  string `json:"vence_em,omitempty"`
-	Por      string `json:"por"`
-	SoDono   bool   `json:"so_dono"`             // vai sempre: é por ele que a tela sabe que os dois de baixo existem
-	Resposta string `json:"resposta,omitempty"`  // o que valeu, na decidida pelo prazo
-	NaoVista bool   `json:"nao_vista,omitempty"` // o prazo decidiu, e o dono ainda não falou com o orquestrador
-	Tipo     string `json:"tipo,omitempty"`      // pausa ou workflow (POST /api/pergunta/ok); vazio = pergunta comum
-}
-
-// arvoreFrentes: as frentes e, das perguntas, as abertas e as decididas pelo prazo (o app avisa estas).
-func (e *espaco) arvoreFrentes(m RegMissao) ([]arvoreFrente, []arvorePergunta, error) {
-	q, err := e.quadro(m)
-	if err != nil {
-		return nil, nil, err
-	}
-	fs, ps := q.arvore()
-	return fs, ps, nil
-}
-
-func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
-	fs, ps := []arvoreFrente{}, []arvorePergunta{}
-	for _, f := range q.Frentes {
-		af := arvoreFrente{Codigo: f.Codigo(), Nome: f.Nome, Parada: f.Parada, Etapas: []arvoreEtapa{}}
-		for _, et := range f.Etapas {
-			s, t := situacaoEtapa(et, q.Perguntas)
-			af.Etapas = append(af.Etapas, arvoreEtapa{et.Codigo(), et.Nome, s, q.agente(t).ID})
-		}
-		fs = append(fs, af)
-	}
-	for _, p := range q.Perguntas {
-		if p.Aberta() || p.Por == "prazo" {
-			ap := arvorePergunta{Codigo: p.Codigo(), Texto: p.Texto, Por: p.Por, SoDono: p.SoDono, NaoVista: p.NaoVista()}
-			if p.Aberta() {
-				ap.VenceEm = p.VenceEm
-			} else {
-				ap.Resposta = p.Resposta
-			}
-			if p.Tipo != "pergunta" {
-				ap.Tipo = p.Tipo
-			}
-			ps = append(ps, ap)
-		}
-	}
-	return fs, ps
 }
 
 // ---------- resumo (c-status e briefing) ----------

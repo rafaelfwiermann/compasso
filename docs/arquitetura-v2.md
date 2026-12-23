@@ -568,8 +568,7 @@ O `c-ask` grava a pergunta e volta na hora. A cada leitura da medida (5 s), o se
 ### 5.6 Workflows (`nucleo\workflow*.go`)
 
 Um workflow é a receita de um trabalho que se repete: perguntas, passos, o que prova cada um e onde parar para o ok do dono.
-O orquestrador usa (`c-workflow`, `c-plan`), e o dono vê, manda usar e aprova na tela (`app\README.md`); criar e editar por
-formulário ainda não existe (issue #26).
+O orquestrador usa (`c-workflow`, `c-plan`), e o dono vê, cria, edita, manda usar e aprova na tela (`app\README.md`).
 
 ```yaml
 formato: 2                     # o 1 é do motor antigo, e é recusado com essa explicação
@@ -606,7 +605,10 @@ passos:                        # de 1 a 12
   compasso, e a lista avisa; um estragado continua valendo pelo nome e mostra os erros.
 - **Gravar:** o texto vai como veio (comentários e ordem ficam), inteiro num temporário e depois renomeado. A versão é o
   hash do texto: mudou desde a leitura, recusa. A anterior vai para `historico\<nome>\`, as 20 últimas; apagar também
-  guarda cópia, e dela se volta. Um formulário que um dia gere o YAML a partir dos campos perderá os comentários.
+  guarda cópia, e dela se volta. O que só existe no histórico é a lista dos apagados.
+- **Formulário** (`nucleo\workflow_campos.go`): a tela manda os campos, e o servidor escreve o YAML, lê de volta e só grava se
+  der os mesmos campos. O erro vai com o passo e o campo, sem o exemplo em YAML. Os comentários se perdem, e por isso a lista
+  diz quem os tem (`comentarios`). Trocar o nome grava o novo e só depois leva o antigo para o histórico dele.
 - **Proposta:** o texto de um agente fica em `propostas\<nome>.yaml` e não entra na lista dos que valem. Outra de mesmo
   nome substitui, e a pergunta da anterior é retirada: o ok vale para o texto que o dono leu.
 - **Arquivo do projeto é entrada de fora:** até 64 KB e 50 por pasta; sem âncora nem repetição de YAML; arquivo ou pasta
@@ -689,15 +691,15 @@ aberta, a resposta lembra dela. O passo do orquestrador não tem como ser barrad
 | `POST /api/tabela?ws=` | app | `{versao, padrao, linhas}`, com a `versao` lida; responde como o `GET`. 400: "linha 2 (Título): campo: motivo", e nada é gravado; 409: mudou desde a leitura, releia; 500: o disco |
 | `GET /api/tabela/historico` | app | `[{id, quando, versao, linhas}]`, da mais nova à mais velha, até 20 |
 | `POST /api/tabela/desfazer?ws=` | app | `{versao, id}`: volta à cópia do histórico, e a atual vai para ele; responde e recusa como o `POST /api/tabela` |
-| `GET /api/workflows?ws=` | app | `{itens, erro?}` (`nucleo\workflow_http.go`): do projeto, do dono e do compasso, com `{nome, origem, arquivo?, versao, texto, workflow, problemas: {erros, avisos}, encoberto?, novo?}`. `encoberto` é a origem que vale no lugar; `novo`, do projeto e ainda sem o ok do dono neste computador; `erro`, pasta que não se leu. Sem `ws`, só os do dono e os do compasso |
+| `GET /api/workflows?ws=` | app | `{itens, apagados, editor, erro?}` (`nucleo\workflow_http.go`): do projeto, do dono e do compasso, com `{nome, origem, arquivo?, versao, texto, workflow, problemas: {erros, avisos}, encoberto?, novo?, comentarios?}`. `apagados`: até 20 `{nome, origem, id, quando}`, os que só estão no histórico. `editor` é sempre `true`: por ele a tela sabe que pode gravar pelos campos. `encoberto` é a origem que vale no lugar; `novo`, do projeto e ainda sem o ok do dono neste computador; `erro`, pasta que não se leu. Sem `ws`, só os do dono e os do compasso |
 | `GET /api/workflows/um?ws=&nome=&origem=` | app | um item como os de cima; sem `origem`, o que vale |
-| `POST /api/workflows?ws=` | app | `{origem: "dono" ou "projeto", versao, texto}`; `versao` é a lida, vazia ao criar. Responde o item. 400: `{erro, problemas: [{linha?, pergunta?, passo?, campo?, texto}]}`; 409: mudou desde a leitura; 500: o disco |
+| `POST /api/workflows?ws=` | app | `{origem: "dono" ou "projeto", nome?, versao, texto ou workflow}`; `workflow` são os campos, como em `itens`; `versao` é a lida, vazia ao criar; `nome` é o lido, e se o novo é outro o workflow troca de nome. Responde o item. 400: `{erro, problemas: [{linha?, pergunta?, passo?, campo?, texto}]}`; 409: mudou desde a leitura; 500: o disco |
 | `POST /api/workflows/apagar?ws=` | app | `{origem, nome, versao}`; vai para o histórico |
 | `GET /api/workflows/historico?ws=&origem=&nome=` | app | `[{id, quando, texto}]`, da mais nova à mais velha, até 20 |
 | `POST /api/workflows/desfazer?ws=` | app | `{origem, nome, versao, id}`; `versao` vazia se ele foi apagado |
-| `GET /api/workflows/propostas?ws=` | app | `{itens, erro?}`: o item, mais `versao_atual` (a do que ela muda; vazia = é novo) e `missao` e `pergunta`, se nasceu neste projeto |
+| `GET /api/workflows/propostas?ws=` | app | `{itens, erro?}`: o item, mais `versao_atual` (a do que ela muda; vazia = é novo) e `missao`, `pergunta` e `quem` (O1, A3), se nasceu neste projeto |
 | `POST /api/workflows/proposta?ws=` | app | `{origem, nome, versao, versao_atual, ok, resposta?}`: aprova ou recusa a que o dono leu e responde a pergunta dela. 409: já decidida, trocada, ou o workflow mudou depois |
-| `POST /api/pergunta/ok` | app | `{ws, missao: "M1", codigo: "P7", ok, resposta?}`: o sim ou o não da pausa, da proposta e do primeiro uso; acorda o orquestrador. 409: não espera mais resposta. Na árvore, essas perguntas têm `tipo` (`pausa` ou `workflow`) |
+| `POST /api/pergunta/ok` | app | `{ws, missao: "M1", codigo: "P7", ok, resposta?}`: o sim ou o não da pausa, da proposta e do primeiro uso; acorda o orquestrador. 409: não espera mais resposta. Na árvore, essas perguntas têm `tipo` (`pausa` ou `workflow`), e a do primeiro uso, `workflow`, o nome dele |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /api/missao/arquivar` | app, CLI | `{ws, missao: "M2" ou o nome, arquivar: true ou false}` → `{missao, estado}`; recusa com 409 e a frase do porquê. Publica o evento `missao`. A árvore continua trazendo todas as missões, e a arquivada tem `estado: "arquivada"` e o campo opcional `arquivada_em` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}` |

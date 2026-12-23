@@ -262,6 +262,11 @@ Peça ou tela nova só está pronta com os oito:
   amarelo, porque ali ninguém chama. O amarelo só entra no que o dono decide naquela tela: o aviso antes de aprovar e o
   primeiro uso. A decisão fica numa barra no pé, como na página que se salva, e a recusa do servidor aparece nela. A pausa que
   some numa proposta vem primeiro, em `--erro`.
+- **Editor de workflow** (`workflow-editor.ts`): é uma página que se salva, com a barra sempre à vista. Cada passo é uma placa que
+  abre e fecha; fechada, mostra o número, o nome e as etiquetas neutras "junto com o anterior" e "para e pergunta". As setas de
+  subir e descer ficam à vista, porque se usam várias vezes seguidas; duplicar e tirar vão no "⋯". O que quase nunca muda fica
+  em "Mais opções", que fechado resume o que há dentro. A recusa abre o passo e põe o teclado no primeiro campo errado. Nenhum
+  YAML aparece ali; ele só existe em "Editar o texto" e "Ver o arquivo".
 - **Texto de fora** (workflow do projeto, proposta de agente): só como texto, com as quebras dele, sem link nem formatação.
 - **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.
 - Cada tela tem um jeito visível de sair, mais o `Esc` em janela e menu.

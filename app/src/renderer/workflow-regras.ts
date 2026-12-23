@@ -2,6 +2,7 @@
 // pedido ao orquestrador. Script comum (sem import), depois de agentes.js.
 type WorkflowTela = import('../comum/workflows').WorkflowTela;
 type PassoTela = import('../comum/workflows').PassoTela;
+type CamposWorkflow = import('../comum/workflows').CamposWorkflow;
 
 /** Uma diferença entre o que vale e o que foi proposto. seguranca: o dono perde uma pausa. */
 interface MudancaWorkflow {
@@ -93,7 +94,7 @@ const WorkflowRegras = (() => {
   ];
 
   /** O que a proposta muda no que vale hoje. Os passos se casam pelo nome, que não se repete. */
-  function mudancas(antes: WorkflowTela, agora: WorkflowTela): MudancaWorkflow[] {
+  function mudancas(antes: CamposWorkflow, agora: CamposWorkflow): MudancaWorkflow[] {
     const chave = (p: PassoTela) => p.nome.trim().toLowerCase();
     const velhos = new Map(antes.passos.map(p => [chave(p), p]));
     const novos = new Set(agora.passos.map(chave));
@@ -101,7 +102,7 @@ const WorkflowRegras = (() => {
     const comparar = (onde: string, a: string, b: string, seguranca = false) => {
       if (a !== b) saida.push({ onde, antes: a || 'nada', agora: b || 'nada', ...(seguranca && { seguranca }) });
     };
-    const perguntas = (w: WorkflowTela) =>
+    const perguntas = (w: CamposWorkflow) =>
       w.perguntas.map(q => (q.padrao ? `${q.pergunta} (padrão: ${q.padrao})` : q.pergunta)).join(' · ');
     comparar('O que você recebe', antes.entrega, agora.entrega);
     comparar('Perguntas', perguntas(antes), perguntas(agora));
@@ -139,10 +140,12 @@ const WorkflowRegras = (() => {
       .join('\n');
   }
 
-  // shortcut: a árvore não diz de qual workflow é a pergunta do primeiro uso, e ele sai do começo do texto dela
-  // (pedirPrimeiroUso, nucleo/workflow_proposta.go); trocar quando ela trouxer a origem e o nome
-  const doPrimeiroUso = (texto: string, w: WorkflowTela) =>
-    w.novo && texto.startsWith(`Usar o workflow ${JSON.stringify(w.nome)}, que veio com a pasta do projeto`);
+  /** A pergunta do primeiro uso é deste workflow? O servidor antigo não diz o nome, e ele sai do começo do texto dela. */
+  const doPrimeiroUso = (p: { texto: string; workflow?: string }, w: WorkflowTela) =>
+    w.novo &&
+    (p.workflow !== undefined
+      ? p.workflow === w.nome
+      : p.texto.startsWith(`Usar o workflow ${JSON.stringify(w.nome)}, que veio com a pasta do projeto`));
 
   return {
     MAX_PEDIDO,

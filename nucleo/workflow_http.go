@@ -12,14 +12,17 @@ import (
 )
 
 type listaWorkflows struct {
-	Itens []ItemWorkflow `json:"itens"`
-	Erro  string         `json:"erro,omitempty"` // pasta que não deu para ler; o que foi lido vem junto
+	Itens    []ItemWorkflow    `json:"itens"`
+	Apagados []WorkflowApagado `json:"apagados"`
+	Editor   bool              `json:"editor"`         // sempre true: por ele a tela sabe que pode gravar pelos campos
+	Erro     string            `json:"erro,omitempty"` // pasta que não deu para ler; o que foi lido vem junto
 }
 
 type propostaHTTP struct {
 	ItemProposta
 	Missao   string `json:"missao,omitempty"`   // M1; vazia se a pergunta está em outro projeto
 	Pergunta string `json:"pergunta,omitempty"` // P12
+	Quem     string `json:"quem,omitempty"`     // quem propôs: O1, A3; vazio se a pergunta está em outro projeto ou é antiga
 }
 
 type listaPropostas struct {
@@ -71,7 +74,8 @@ func (n *Nucleo) listarWorkflowsHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	itens, falha := n.listarWorkflows(projeto, m.Skill)
-	responder(w, listaWorkflows{itens, oQueFalhou(falha)}, nil)
+	apagados, falhaApagados := n.workflowsApagados(projeto)
+	responder(w, listaWorkflows{itens, apagados, true, oQueFalhou(errors.Join(falha, falhaApagados))}, nil)
 }
 
 // umWorkflowHTTP: ?nome= e, para ver um encoberto, &origem=.
@@ -94,14 +98,16 @@ func (n *Nucleo) umWorkflowHTTP(w http.ResponseWriter, r *http.Request) {
 
 // pedidoWorkflow: o corpo dos POST. Cada rota usa os campos dela.
 type pedidoWorkflow struct {
-	Origem      string `json:"origem"` // dono ou projeto
-	Nome        string `json:"nome"`
-	Versao      string `json:"versao"` // a que o app leu; vazia ao gravar = criar
-	Texto       string `json:"texto"`
-	ID          string `json:"id"`           // desfazer: a cópia do histórico
-	VersaoAtual string `json:"versao_atual"` // proposta: a do workflow que ela muda, como o app a leu
-	Ok          *bool  `json:"ok"`           // proposta
-	Resposta    string `json:"resposta"`     // proposta
+	Origem string `json:"origem"` // dono ou projeto
+	Nome   string `json:"nome"`   // ao gravar, o que o app leu: se o do texto é outro, muda o nome; vazio = o do texto
+	Versao string `json:"versao"` // a que o app leu; vazia ao gravar = criar
+	Texto  string `json:"texto"`
+	// gravar: os campos do formulário, no lugar do texto
+	Workflow    *Workflow `json:"workflow"`
+	ID          string    `json:"id"`           // desfazer: a cópia do histórico
+	VersaoAtual string    `json:"versao_atual"` // proposta: a do workflow que ela muda, como o app a leu
+	Ok          *bool     `json:"ok"`           // proposta
+	Resposta    string    `json:"resposta"`     // proposta
 }
 
 // mudarWorkflow lê o pedido, roda f e avisa a tela.
@@ -121,7 +127,7 @@ func (n *Nucleo) mudarWorkflow(w http.ResponseWriter, r *http.Request, f func(e 
 
 func (n *Nucleo) gravarWorkflowHTTP(w http.ResponseWriter, r *http.Request) {
 	n.mudarWorkflow(w, r, func(_ *espaco, projeto string, p pedidoWorkflow) (any, error) {
-		return n.gravarWorkflow(p.Origem, projeto, p.Versao, []byte(p.Texto))
+		return n.salvarDaTela(projeto, p)
 	})
 }
 
@@ -170,7 +176,7 @@ func (n *Nucleo) propostasHTTP(w http.ResponseWriter, r *http.Request) {
 			if len(ps) > 0 {
 				ms, err := e.reg.Missao(ps[0].MissaoID)
 				falha = errors.Join(falha, err)
-				x.Missao, x.Pergunta = fmt.Sprintf("M%d", ms.Num), ps[0].Codigo()
+				x.Missao, x.Pergunta, x.Quem = fmt.Sprintf("M%d", ms.Num), ps[0].Codigo(), ps[0].quemPropos()
 			}
 		}
 		v.Itens = append(v.Itens, x)

@@ -1,5 +1,12 @@
-// Os workflows, do lado do app: lê, apaga, desfaz e responde às propostas e às pausas no servidor. Sem Electron aqui.
-import { copiasDoWorkflow, listaRecebida, type PedidoWorkflows, type RespostaWorkflows } from '../comum/workflows';
+// Os workflows, do lado do app: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor. Sem Electron aqui.
+import {
+  copiasDoWorkflow,
+  listaRecebida,
+  nomeGravado,
+  problemas,
+  type PedidoWorkflows,
+  type RespostaWorkflows,
+} from '../comum/workflows';
 import { SEM_RESPOSTA, semSegredo } from './falhas';
 import { ErroHttp, semResposta, servidorAntigo } from './pedido';
 import type { Servidor } from './servidor';
@@ -26,6 +33,11 @@ export function workflows(
       const { origem, nome } = p;
       return { copias: copiasDoWorkflow(await servidor.pedir(rota('/historico', { origem, nome }), undefined, 10000)) };
     }
+    if (p.tipo === 'gravar') {
+      const { origem, nome, versao } = p;
+      const corpo = { origem, nome, versao, ...('texto' in p ? { texto: p.texto } : { workflow: p.workflow }) };
+      return { gravado: nomeGravado(await servidor.pedir(rota(''), corpo, 15000)) };
+    }
     if (p.tipo === 'pergunta') {
       const { missao, codigo, ok, resposta } = p;
       await servidor.pedir('/api/pergunta/ok', { ws, missao, codigo, ok, resposta }, 15000);
@@ -40,6 +52,12 @@ export function workflows(
     return { feito: true };
   }
 
+  /** Onde está cada erro do texto que se quis gravar, se o servidor disse. */
+  const lugares = (e: unknown) => {
+    const ps = e instanceof ErroHttp ? problemas((e.corpo as { problemas?: unknown } | undefined)?.problemas) : [];
+    return ps.length > 0 && { problemas: ps };
+  };
+
   return async (n: number, p: PedidoWorkflows) => {
     let r: RespostaWorkflows;
     try {
@@ -51,6 +69,7 @@ export function workflows(
         : {
             erro: semResposta(erro) ? SEM_RESPOSTA : semSegredo(erro.message),
             mudou: erro instanceof ErroHttp && erro.status === 409,
+            ...lugares(e),
           };
     }
     responder(n, r);

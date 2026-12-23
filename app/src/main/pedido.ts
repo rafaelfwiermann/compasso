@@ -6,6 +6,7 @@ export class ErroHttp extends Error {
   constructor(
     readonly status: number,
     msg: string,
+    readonly corpo?: unknown, // o JSON inteiro da recusa, se veio um
   ) {
     super(msg);
   }
@@ -47,12 +48,14 @@ export function pedir<T>(
           try {
             if (res.statusCode === 200) return ok(JSON.parse(txt) as T);
             let msg = txt.trim();
+            let recusa: unknown;
             try {
-              msg = JSON.parse(txt).erro || msg;
+              recusa = JSON.parse(txt);
+              msg = (recusa as { erro?: string }).erro || msg;
             } catch {
               /* texto puro */
             }
-            erro(new ErroHttp(res.statusCode ?? 0, msg));
+            erro(new ErroHttp(res.statusCode ?? 0, msg, recusa));
           } catch (e) {
             erro(e as Error);
           }

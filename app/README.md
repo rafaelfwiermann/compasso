@@ -294,7 +294,7 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
   - Conta, agente e outra CLI, escritos no arquivo, não aparecem e são mantidos. Com servidor antigo, a categoria não aparece.
 
 - **Workflows**: as propostas que esperam o seu ok, os Seus, os do projeto e os do compasso; os com erro ficam no fim, com a
-  frase e sem "Usar". Criar e editar ainda é pela conversa ou no arquivo. Com servidor antigo, a categoria não aparece.
+  frase e sem "Usar". Com servidor antigo, a categoria não aparece.
   - Aberto, mostra as perguntas, os passos em ordem (os que andam juntos, lado a lado), as pausas e o que você recebe no fim. O
     texto fica em "Ver o arquivo".
   - "Usar" pergunta o que você quer e manda ao orquestrador da missão à vista, pelo mesmo caminho da caixa da Conversa. Do
@@ -302,7 +302,18 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
     (também na recarga da tela). O que não for enviado fica na caixa da Conversa.
   - A proposta mostra o que muda, e a pausa que sai vem primeiro. Se algo mudou depois da leitura, nada é gravado, e a tela lê
     de novo.
-  - Seus e os do projeto têm Histórico e Apagar, que se desfaz logo em seguida.
+  - Seus e os do projeto têm Histórico e Apagar. Os últimos 20 apagados, e os nomes trocados, ficam no fim da lista, com "Trazer
+    de volta".
+  - "Novo workflow", "Duplicar" e "Editar" abrem o formulário; o do compasso só se duplica. Novo e cópia vão para Seus. O
+    servidor gera o YAML e confere com o mesmo validador; cada erro aparece no campo dele, com o passo aberto. Os passos sobem,
+    descem, se duplicam e saem (até 12); tirar um com pausa avisa que ela sai junto.
+  - O que não foi salvo é um rascunho só do app (`localStorage`), que volta na recarga e depois de fechar. Um por vez; o de um
+    workflow do projeto só continua com aquele projeto aberto. Sair com algo por salvar pergunta.
+  - Se o arquivo mudou por fora, nada é gravado: a janela mostra a diferença e oferece gravar por cima (a outra vai para o
+    histórico) ou salvar como cópia.
+  - "Editar o texto" abre o YAML numa caixa, com a mesma conferência. É o que mantém os comentários escritos à mão: o formulário
+    não os guarda, e avisa antes de salvar. Também é por ela que se conserta o que está com erro.
+  - Com um servidor que não grava pelos campos, só somem criar, duplicar, editar e os apagados.
 
 Paleta, letra, o orquestrador fixado, a ordem dos terminais, a largura da lateral e as missões fechadas ficam no `localStorage` da
 tela; o resto, no `config.json` do servidor.
@@ -351,7 +362,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar    |
 | `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar  |
 | `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico          |
-| `src/main/workflows.ts`    | os workflows: lê, apaga, desfaz e responde às propostas e às pausas no servidor              |
+| `src/main/workflows.ts`    | os workflows: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor       |
 | `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                    |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
@@ -414,6 +425,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/workflow-passos.ts`     | o desenho dos passos e do que muda, o mesmo para ver e para aprovar                          |
 | `…/workflow-regras.ts`     | as contas dela: os grupos, o que muda numa proposta e o texto do pedido                      |
 | `…/workflows-pedidos.ts`   | os pedidos ao lado principal, cada um com a resposta dele                                    |
+| `…/workflow-editor*`       | criar, copiar e editar: a página (`.ts`), um passo, as outras partes e as contas dela        |
 | `…/usar-workflow.ts`       | o "Usar": a janela e a entrega ao orquestrador, aberto ou fechado                            |
 | `…/pergunta-ok.*`          | "Pode seguir" e "Ainda não": a pausa, a proposta e o primeiro uso                            |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
