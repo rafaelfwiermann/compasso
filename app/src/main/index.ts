@@ -10,9 +10,10 @@ import * as path from 'path';
 import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
 import { argsNucleo, chamarNucleo } from './atalho';
 import { Avulsos, lerIas } from './avulsos';
+import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
 import { aplicarIcone } from './icone';
-import { acharClaude, envLimpo, Ptys } from './ptys';
+import { envLimpo, Ptys } from './ptys';
 import { aplicar, scriptTrocarCss, Tela, vigiar } from './recarga';
 import { Servidor } from './servidor';
 
@@ -220,7 +221,7 @@ async function iniciar(): Promise<void> {
     receber('config-mudar', mudancas => void servidor!.mudarConfig(mudancas));
   } else {
     try {
-      claude = acharClaude();
+      claude = exigirClaude();
     } catch (e) {
       dialog.showErrorBox('compasso', (e as Error).message);
       return app.quit();
