@@ -224,9 +224,19 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 		s["permissions"] = map[string]any{"deny": []string{"Agent"}}
 	} else {
 		enxugar(s)
+		// a skill que a delegação escolheu volta, mesmo sendo das que saem
+		fora := s["skillOverrides"].(map[string]string)
+		for _, nome := range e.skillsDe(a) {
+			if fora[nome] != "" {
+				fora[nome] = "on"
+			}
+		}
 	}
 	return s
 }
+
+// skillsEnxugadas: as que vêm dentro do Claude Code e o ajudante não usa.
+const skillsEnxugadas = "update-config keybindings-help fewer-permission-prompts claude-approvals loop schedule eval-builder plugin-authoring init"
 
 // enxugar: o que o ajudante não usa e pesa na abertura. Vai junto dos hooks: um segundo --settings apagaria o primeiro.
 func enxugar(s map[string]any) {
@@ -236,7 +246,7 @@ func enxugar(s map[string]any) {
 	s["disableWorkflows"] = true
 	s["permissions"] = map[string]any{"deny": []string{"ScheduleWakeup", "ReportFindings", "ListAgents"}}
 	fora := map[string]string{}
-	for _, nome := range strings.Fields("update-config keybindings-help fewer-permission-prompts claude-approvals loop schedule eval-builder plugin-authoring init") {
+	for _, nome := range strings.Fields(skillsEnxugadas) {
 		fora[nome] = "off"
 	}
 	for _, nome := range strings.Fields("android-widget-builder iphone-widget-builder built-in-browser chrome-browser computer-use deep-research google-workspace skill-creator") {

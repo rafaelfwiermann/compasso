@@ -488,6 +488,32 @@ type Resolvido struct {
 	Avisos []string          `json:"avisos"`
 }
 
+func (r *Resolvido) somarSkills(de string, skills []string, m Maquina) {
+	for _, s := range skills {
+		switch {
+		case falta(m.Skill, s):
+			r.Avisos = append(r.Avisos, fmt.Sprintf("a skill %s (%s) não está nesta máquina; o ajudante abre sem ela", s, de))
+		case !slices.Contains(r.Skills, s):
+			r.Skills, r.De["skill:"+s] = append(r.Skills, s), de
+		}
+	}
+}
+
+// semUso tira o que a tabela já guarda e o compasso ainda não sabe aplicar, e diz que ficou de fora.
+// shortcut: conta e agente não abrem ninguém; upgrade: tirar daqui o campo que passar a ir no comando do ajudante.
+func (r *Resolvido) semUso() {
+	for _, c := range []struct {
+		nome  string
+		valor *string
+	}{{"conta", &r.Conta}, {"agente", &r.Agente}} {
+		if *c.valor != "" {
+			r.Avisos = append(r.Avisos, fmt.Sprintf("%s (%s) foi ignorado: o compasso ainda não sabe usar esse campo", c.nome, *c.valor))
+			*c.valor = ""
+			delete(r.De, c.nome)
+		}
+	}
+}
+
 // resolver decide com o que o ajudante nasce. Modelo, effort, conta e agente são de uma CLI: quem é de outra não os dá.
 func resolver(t Tabela, p PedidoTabela, m Maquina) (Resolvido, error) {
 	r := Resolvido{De: map[string]string{}, Avisos: []string{}}
@@ -569,14 +595,7 @@ func resolver(t Tabela, p PedidoTabela, m Maquina) (Resolvido, error) {
 	}
 	r.De["cli"] = camadas[slices.IndexFunc(camadas, func(c camada) bool { return c.e.CLI == r.CLI })].de
 	for _, c := range camadas {
-		for _, s := range c.e.Skills {
-			switch {
-			case falta(m.Skill, s):
-				r.Avisos = append(r.Avisos, fmt.Sprintf("a skill %s (%s) não está nesta máquina; o ajudante abre sem ela", s, c.de))
-			case !slices.Contains(r.Skills, s):
-				r.Skills, r.De["skill:"+s] = append(r.Skills, s), c.de
-			}
-		}
+		r.somarSkills(c.de, c.e.Skills, m)
 		if c.cli != "" && c.cli != r.CLI {
 			continue
 		}
@@ -621,6 +640,7 @@ func avisosDaTabela(t Tabela, m Maquina) map[string][]string {
 		if err != nil {
 			r.Avisos = append(r.Avisos, err.Error())
 		}
+		r.semUso()
 		if len(r.Avisos) > 0 {
 			out[id] = r.Avisos
 		}

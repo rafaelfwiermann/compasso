@@ -9,11 +9,17 @@ export interface Eventos {
   tamanho?(id: string, cols: number, rows: number): void;
 }
 
-// Os filhos nao herdam o papel de quem abriu o app (senao o claude embutido se acha worker/filho).
-export function envLimpo(base: NodeJS.ProcessEnv = process.env): Record<string, string> {
+const PAPEL = /^(CLAUDE|COMPASSO|AI_AGENT|HARNESS_HOME|ELECTRON_)/i;
+/** O que troca a assinatura por cobrança. A mesma expressão de nucleo\cobranca.go. */
+export const COBRANCA =
+  /^(ANTHROPIC_([A-Z]+_)*(API_KEY|AUTH_TOKEN|BASE_URL)|ANTHROPIC_(CONFIG_DIR|CUSTOM_HEADERS|PROFILE|FEDERATION_RULE_ID|IDENTITY_TOKEN(_FILE)?)|AWS_BEARER_TOKEN_BEDROCK|OPENAI_(API_KEY|BASE_URL|FEDERATION_RULE_ID|IDENTITY_TOKEN_FILE)|CODEX_(API_KEY|ACCESS_TOKEN)|GEMINI_API_KEY|GOOGLE_(API_KEY|GEMINI_BASE_URL|VERTEX_BASE_URL|GENAI_USE_(VERTEXAI|ENTERPRISE))|AGY_(ADC_AUTH|LLM_GATEWAY_(API_KEY|URL)))$/i;
+
+// Os filhos nao herdam o papel de quem abriu o app (senao o claude embutido se acha worker/filho) nem o que cobraria
+// por uso. comChaves: só o terminal do dono, que fica com as chaves dele.
+export function envLimpo(base: NodeJS.ProcessEnv = process.env, comChaves = false): Record<string, string> {
   const e: Record<string, string> = {};
   for (const [k, v] of Object.entries(base))
-    if (v !== undefined && !/^(CLAUDE|COMPASSO|AI_AGENT|HARNESS_HOME|ELECTRON_)/i.test(k)) e[k] = v;
+    if (v !== undefined && !PAPEL.test(k) && (comChaves || !COBRANCA.test(k))) e[k] = v;
   e.TERM = 'xterm-256color';
   e.COLORTERM = 'truecolor';
   return e;
