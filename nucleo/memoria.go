@@ -88,12 +88,10 @@ func (n *Nucleo) novaMemoria() *memoria {
 		exe:   filepath.Join(filepath.Dir(n.Exe), "memoria", "ai-memory.exe"),
 		dados: filepath.Join(n.dados(n.Casa), "memoria"),
 		casa:  n.Casa, pastaClaude: os.Getenv("CLAUDE_CONFIG_DIR"),
-		porta: 7780, depois: n.Depois, agora: time.Now, desarmar: func() {},
+		// junto com a do servidor (7779 no stable, 7780 no dev): um segundo compasso, aberto com -porta, não toma a do primeiro
+		porta: n.Porta + 2, depois: n.Depois, agora: time.Now, desarmar: func() {},
 		evento: func(ev map[string]any) { ev["ev"] = "memoria"; n.evento(n.Casa, ev) },
 		ctx:    n.ctx, permitida: func() bool { return n.ctx.Err() == nil && n.config().MemoriaLigada },
-	}
-	if n.Canal == "stable" {
-		m.porta = 7779
 	}
 	_ = json.Unmarshal(memoriaVersaoJSON, &m.versao) // embutido no build; sem o sha nenhum exe confere
 	m.mostrar("desligada", "", false)
