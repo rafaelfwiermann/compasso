@@ -177,3 +177,31 @@ test('ids v1, v2; estado junta missoes e avulsos; sair sozinho; fechar; recarga'
   await avulsos.abrir(pedido()); // o app fechando: nada abre
   assert.equal(resumo().length, 1);
 });
+
+test('chave paga do Windows: os agentes avulsos abrem sem ela; o terminal do dono, com ela', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ias-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const exe of ['claude.exe', 'codex.exe', 'agy.exe']) fs.writeFileSync(path.join(dir, exe), '');
+  const chaves = { ANTHROPIC_API_KEY: 'inventada', OPENAI_API_KEY: 'inventada', GEMINI_API_KEY: 'inventada' };
+  const abertos: string[][] = [];
+  const avulsos = new Avulsos({
+    pasta: dir,
+    ptys: {
+      abrir: (_id, _cmd, _args, _cwd, _cols, _rows, env = {}) =>
+        abertos.push(Object.keys(chaves).filter(k => k in env)),
+      fechar: () => {},
+      saida: () => undefined,
+    },
+    estado: () => {},
+    aba: () => {},
+    falhas: new Falhas(() => {}),
+    dados: () => {},
+    saiu: () => {},
+    tirar: () => {},
+    erro: () => {},
+    bypass: async () => false,
+    env: { ...ambiente(dir), USERPROFILE: dir, ...chaves },
+  });
+  for (const tipo of ['claude', 'codex', 'antigravity', 'terminal'] as const) await avulsos.abrir(pedido({ tipo }));
+  assert.deepEqual(abertos, [[], [], [], Object.keys(chaves)]);
+});

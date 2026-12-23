@@ -10,7 +10,7 @@ import * as pty from 'node-pty';
 import * as os from 'os';
 import * as path from 'path';
 import type { Worker } from 'worker_threads';
-import { envLimpo, Ptys } from '../main/ptys';
+import { COBRANCA, envLimpo, Ptys } from '../main/ptys';
 
 // internos do node-pty, sem tipos publicados
 interface Conout {
@@ -316,4 +316,25 @@ test('envLimpo tira o papel de quem abriu o app e liga truecolor', () => {
     compasso_x: 'y',
   });
   assert.deepEqual(e, { PATH: 'x', TERM: 'xterm-256color', COLORTERM: 'truecolor' });
+});
+
+test('envLimpo tira o que cobraria por uso e deixa o proxy e o modelo; o terminal fica com tudo', () => {
+  const cobram = [
+    ...['ANTHROPIC_API_KEY', 'Anthropic_Auth_Token', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_FOUNDRY_API_KEY'],
+    ...['ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_PROFILE', 'ANTHROPIC_IDENTITY_TOKEN_FILE', 'AWS_BEARER_TOKEN_BEDROCK'],
+    ...['OPENAI_API_KEY', 'OPENAI_BASE_URL', 'CODEX_API_KEY', 'CODEX_ACCESS_TOKEN', 'OPENAI_FEDERATION_RULE_ID'],
+    ...['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'GOOGLE_GENAI_USE_VERTEXAI', 'AGY_ADC_AUTH'],
+  ];
+  const ficam = [
+    ...['HTTPS_PROXY', 'NO_PROXY', 'NODE_EXTRA_CA_CERTS', 'ANTHROPIC_MODEL', 'CODEX_HOME', 'GITHUB_TOKEN'],
+    ...['GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_PROJECT', 'AWS_PROFILE', 'MINHA_OPENAI_API_KEY'],
+  ];
+  const base = Object.fromEntries([...cobram, ...ficam].map(k => [k, 'inventada']));
+  assert.deepEqual(Object.keys(envLimpo(base)), [...ficam, 'TERM', 'COLORTERM']);
+  assert.deepEqual(Object.keys(envLimpo(base, true)), [...cobram, ...ficam, 'TERM', 'COLORTERM']);
+});
+
+test('a expressão do que cobra é a mesma no app e no servidor', () => {
+  const go = fs.readFileSync(path.join(__dirname, '../../../nucleo/cobranca.go'), 'utf8');
+  assert.equal(/const semCobranca = `([^`]+)`/.exec(go)?.[1], COBRANCA.source);
 });
