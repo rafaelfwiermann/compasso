@@ -17,12 +17,15 @@ type argsPreparar struct {
 	Pedido string `json:"pedido" jsonschema:"o pedido do dono, em uma ou poucas frases"`
 }
 type argsDelegar struct {
-	ID     string `json:"id" jsonschema:"id devolvido por c-prepare-task"`
-	Task   string `json:"task" jsonschema:"o task.md completo, no modelo devolvido por c-prepare-task"`
-	CLI    string `json:"cli" jsonschema:"chave do clis.json (ex.: claude)"`
-	Modelo string `json:"modelo" jsonschema:"ex.: haiku, sonnet, opus"`
-	Effort string `json:"effort" jsonschema:"low, medium, high, xhigh ou max"`
-	Etapa  string `json:"etapa,omitempty" jsonschema:"F3.2: a etapa a que a task pertence; vazio: avulsa ou, se redelegada, a mesma"`
+	ID     string   `json:"id" jsonschema:"id devolvido por c-prepare-task"`
+	Task   string   `json:"task" jsonschema:"o task.md completo, no modelo devolvido por c-prepare-task"`
+	Linha  string   `json:"linha,omitempty" jsonschema:"a da tabela, se o c-prepare-task a listou; sem ela, cli, modelo e effort são obrigatórios"`
+	CLI    string   `json:"cli,omitempty" jsonschema:"chave do clis.json (ex.: claude)"`
+	Modelo string   `json:"modelo,omitempty" jsonschema:"ex.: haiku, sonnet, opus"`
+	Effort string   `json:"effort,omitempty" jsonschema:"low, medium, high, xhigh ou max"`
+	Porque string   `json:"porque,omitempty" jsonschema:"o motivo, se trocar algo da linha"`
+	Skills []string `json:"skills,omitempty" jsonschema:"para o ajudante carregar, além das da linha"`
+	Etapa  string   `json:"etapa,omitempty" jsonschema:"F3.2: a etapa a que a task pertence; vazio: avulsa ou, se redelegada, a mesma"`
 }
 
 func (n *Nucleo) preparar(c chamador, a argsPreparar) (string, error) {
@@ -42,9 +45,13 @@ func (n *Nucleo) preparar(c chamador, a argsPreparar) (string, error) {
 	if n.config().FilaLigada {
 		aperto = "Com o computador apertado, o ajudante espera numa fila e abre sozinho."
 	}
+	campos, linhas := "cli, modelo, effort", listaLinhas(n.tabela(c.e.Caminho))
+	if linhas != "" {
+		campos = "linha"
+	}
 	return fmt.Sprintf("id: %s\n\nEscreva a task no modelo abaixo (troque cada parêntese pelo conteúdo; caminhos completos) e chame "+
-		"c-delegate(id, task, cli, modelo, effort; etapa, se for de uma frente). CLIs: %s. %s\n\n%s",
-		t.Codigo, nomesCLI(moldes), aperto, strings.ReplaceAll(modeloTask, "{{ID}}", t.Codigo)), nil
+		"c-delegate(id, task, %s; etapa, se for de uma frente). CLIs: %s. %s\n%s\n%s",
+		t.Codigo, campos, nomesCLI(moldes), aperto, linhas, strings.ReplaceAll(modeloTask, "{{ID}}", t.Codigo)), nil
 }
 
 func nomesCLI(moldes map[string]string) string {
@@ -92,17 +99,21 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	partes, err := moldeDe(c.e.dir, a.CLI)
+	r, tab, err := n.escolher(c.e, a)
+	if err != nil {
+		return "", err
+	}
+	partes, err := moldeDe(c.e.dir, r.CLI)
 	if err != nil {
 		return "", err
 	}
 	switch claude := ehClaude(partes[0]); {
-	case claude && !reModelo.MatchString(a.Modelo):
-		return "", fmt.Errorf("modelo %q não existe. Use haiku, sonnet, opus, fable, best, opusplan ou default (com [1m] no fim, se quiser), ou um id completo claude-...", a.Modelo)
-	case claude && !slices.Contains(esforcos, a.Effort):
-		return "", fmt.Errorf("effort %q não existe. Use %s", a.Effort, strings.Join(esforcos, ", "))
-	case !reToken.MatchString(a.Modelo) || !reToken.MatchString(a.Effort):
-		return "", fmt.Errorf("modelo %q ou effort %q inválido", a.Modelo, a.Effort)
+	case claude && !reModelo.MatchString(r.Modelo):
+		return "", fmt.Errorf("modelo %q não existe. Use haiku, sonnet, opus, fable, best, opusplan ou default (com [1m] no fim, se quiser), ou um id completo claude-...", r.Modelo)
+	case claude && !slices.Contains(esforcos, r.Effort):
+		return "", fmt.Errorf("effort %q não existe. Use %s", r.Effort, strings.Join(esforcos, ", "))
+	case !reToken.MatchString(r.Modelo) || !reToken.MatchString(r.Effort):
+		return "", fmt.Errorf("modelo %q ou effort %q inválido", r.Modelo, r.Effort)
 	}
 	et, err := c.e.etapaDaTask(c.m, t, a.Etapa)
 	if err != nil {
@@ -114,23 +125,27 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err := c.e.jaNaFila(t); err != nil {
 		return "", err
 	}
-	novo := RegNovoAgente{Slug: c.e.Slug, Terminal: c.a.Terminal, CLI: a.CLI, Modelo: a.Modelo, Effort: a.Effort}
-	gravar := func() error { // só com a delegação aceita: recusada, a task fica onde estava
+	novo := RegNovoAgente{Slug: c.e.Slug, Terminal: c.a.Terminal, CLI: r.CLI, Modelo: r.Modelo, Effort: r.Effort}
+	gravar := func(aj RegAgente) error { // só com a delegação aceita: recusada, a task fica onde estava
 		if et.ID != t.EtapaID {
 			if err := c.e.reg.LigarTask(t.ID, et.ID); err != nil {
 				return err
 			}
 		}
-		return gravarTask(c.e.dirTask(c.m, t), a.Task)
+		if err := gravarTask(c.e.dirTask(c.m, t), a.Task); err != nil {
+			return err
+		}
+		return n.guardarEscolha(c, t, aj, r)
 	}
 	if n.config().FilaLigada {
-		return n.delegarNaFila(c, t, novo, gravar)
+		txt, err := n.delegarNaFila(c, t, novo, gravar)
+		return txt + recibo(r, tab), err
 	}
 	aj, v, err := n.abrirAgente(c.e, func() (RegAgente, error) { return c.e.reg.Delegar(t.ID, c.a.ID, novo) })
 	if err != nil {
 		return "", err
 	}
-	err = gravar()
+	err = gravar(aj)
 	n.atualizarMissao(c.e, c.m.ID)
 	if err != nil {
 		n.falhou(c.e, aj.ID, v, "nao_abriu")
@@ -139,7 +154,7 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err := n.lancar(c.e, c.m, t, aj, v, partes); err != nil {
 		return "", err
 	}
-	return textoAbrindo(aj, t), nil
+	return textoAbrindo(aj, t) + recibo(r, tab), nil
 }
 
 func textoAbrindo(aj RegAgente, t RegTask) string {
