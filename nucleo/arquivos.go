@@ -4,8 +4,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -58,4 +61,45 @@ func slug(texto, padrao string) string {
 		s = padrao
 	}
 	return s
+}
+
+// Histórico numerado (00000001.ext): o da tabela e o de cada workflow.
+const maxCopias = 20
+
+var reCopia = regexp.MustCompile(`^[0-9]{8}$`)
+
+// copiasNumeradas: os ids das cópias de uma pasta, do mais velho ao mais novo.
+func copiasNumeradas(dir, ext string) ([]string, error) {
+	itens, err := os.ReadDir(dir) // já vem em ordem de nome
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	var ids []string
+	for _, x := range itens {
+		if id, ok := strings.CutSuffix(x.Name(), ext); ok && reCopia.MatchString(id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+// guardarNumerada grava a próxima cópia e apaga as que passam de maxCopias.
+func guardarNumerada(dir, ext string, b []byte) error {
+	ids, err := copiasNumeradas(dir, ext)
+	if err != nil {
+		return err
+	}
+	num := 0
+	if len(ids) > 0 {
+		fmt.Sscanf(ids[len(ids)-1], "%d", &num)
+	}
+	id := fmt.Sprintf("%08d", num+1)
+	if err := gravarAtomico(filepath.Join(dir, id+ext), string(b)); err != nil {
+		return err
+	}
+	ids = append(ids, id)
+	for _, velho := range ids[:max(0, len(ids)-maxCopias)] {
+		os.Remove(filepath.Join(dir, velho+ext)) // o que não sair agora sai na próxima
+	}
+	return nil
 }

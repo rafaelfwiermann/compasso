@@ -544,6 +544,52 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 - **Agente aberto com a memória ligada:** as três recusam (409) e dizem quais fechar. Agente que abre durante a troca abre sem ela.
 - **Não alcança:** as conversas do próprio Claude (`~\.claude\projects`), os arquivos das missões e a recuperação de disco.
 
+### 5.5 Workflows (`nucleo\workflow.go` e `nucleo\workflow_pastas.go`)
+
+Um workflow é a receita de um trabalho que se repete: perguntas, passos, o que prova cada um e onde parar para o ok do dono.
+Por enquanto o servidor só lê, valida, guarda e desfaz: **nenhuma ferramenta, rota ou tela usa ainda** (issue #26).
+
+```yaml
+formato: 2                     # o 1 é do motor antigo, e é recusado com essa explicação
+nome: Publicar o relatório     # até 60 letras; maiúscula, acento e pontuação não diferenciam
+entrega: O relatório no ar.    # até 300
+perguntas:                     # opcional, até 5
+  - pergunta: Qual mês entra?
+    padrao: O último fechado.  # opcional: vale se o dono não responder
+passos:                        # de 1 a 12
+  - nome: Somar as vendas      # até 80, sem repetir
+    area: analise              # analise, banco, codigo, tela, conferencia ou registro
+    quem: ajudante             # opcional: ajudante (padrão) ou orquestrador; conferencia é sempre ajudante
+    modelo: sonnet             # opcional, só de ajudante; vazio = o orquestrador escolhe
+    effort: medium             # opcional, só de ajudante
+    skills: [planejar]         # opcional, até 10; a que não existe na máquina vira aviso
+    faz: Somar o mês.          # opcional, até 1500, o único que pode ter várias linhas
+    entrega: O total.          # opcional, até 300
+    pronto:                    # obrigatório; cada item se confere ("funcionar bem" é recusado)
+      - o total bate com a planilha
+    pausa: Posso publicar?     # opcional: a pergunta que o dono lê; precisa ter ?
+  - nome: Fazer o gráfico
+    area: tela
+    junto: false               # true = ao mesmo tempo que o passo anterior; não vale depois de uma pausa
+    para_cada: cada mês        # opcional, só de ajudante: um por item
+    pronto: [o gráfico abre]
+```
+
+- **Erro que ensina:** cada problema (`Problema`) diz linha, pergunta ou passo, campo, o que está errado e um exemplo do certo;
+  campo desconhecido sugere o parecido; arquivo do motor antigo é dito como tal. Aviso (nenhuma pausa, skill que falta,
+  pergunta que fala em senha) não impede de gravar.
+- **Três origens:** os que vêm no `nucleo.exe` (`nucleo\workflows\`, só o "Teste rápido", que ninguém muda), os do dono
+  (`~\.compasso\workflows\`, no dev `~\.compasso\dev\workflows\`) e os do projeto (idem, dentro dele). Criar com um nome
+  que já existe é recusado. Repetido por arquivo colado na pasta, vale o do projeto, depois o do dono, depois o do
+  compasso, e a lista avisa; um estragado continua valendo pelo nome e mostra os erros.
+- **Gravar:** o texto vai como veio (comentários e ordem ficam), inteiro num temporário e depois renomeado. A versão é o
+  hash do texto: mudou desde a leitura, recusa. A anterior vai para `historico\<nome>\`, as 20 últimas; apagar também
+  guarda cópia, e dela se volta. Um formulário que um dia gere o YAML a partir dos campos perderá os comentários.
+- **Proposta:** o texto de um agente fica em `propostas\<nome>.yaml` e não entra na lista dos que valem. Outra de mesmo
+  nome substitui.
+- **Arquivo do projeto é entrada de fora:** até 64 KB e 50 por pasta; sem âncora nem repetição de YAML; arquivo ou pasta
+  que seja link ou junção não é lido nem gravado.
+
 ## 6. Ferramentas `c-*` e identidade
 
 ### 6.1 Como cada agente sabe quem é e a que missão pertence
