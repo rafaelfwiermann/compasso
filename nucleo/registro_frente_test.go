@@ -359,23 +359,23 @@ func TestPergunta(t *testing.T) {
 		criar(RegPergunta{Recomendada: "sim", VenceEm: futuro}),
 	}
 	for _, p := range nunca {
-		_, err := r.VencerPergunta(p.ID)
+		_, err := r.VencerPergunta(p.ID, time.Now())
 		regInvalida(t, err)
 	}
 	if _, err := r.db.Exec("UPDATE pergunta SET segurada = 1 WHERE id = ?", p1.ID); err != nil {
 		t.Fatal(err)
 	}
-	_, err := r.VencerPergunta(p1.ID)
+	_, err := r.VencerPergunta(p1.ID, time.Now())
 	regInvalida(t, err)
 	regOk(r.db.Exec("UPDATE pergunta SET segurada = 0 WHERE id = ?", p1.ID))(t)
 
-	v := regOk(r.VencerPergunta(p1.ID))(t)
+	v := regOk(r.VencerPergunta(p1.ID, time.Now()))(t)
 	if v.Resposta != "sim" || v.Por != "prazo" || v.Aberta() {
 		t.Fatalf("vencida: %+v", v)
 	}
-	_, err = r.VencerPergunta(p1.ID)
+	_, err = r.VencerPergunta(p1.ID, time.Now())
 	regInvalida(t, err)
-	if ms := regOk(r.Pendentes(o.ID))(t); len(ms) != 1 || ms[0].Tipo != "texto" || !strings.HasPrefix(ms[0].Texto, "P1 venceu, siga com: sim.") {
+	if ms := regOk(r.Pendentes(o.ID))(t); len(ms) != 1 || ms[0].Tipo != "texto" || !strings.HasPrefix(ms[0].Texto, "P1 venceu sem resposta do dono (qual?). Não é resposta dele: é o prazo que ele deixou ligado no compasso. Siga com a recomendada: sim.") {
 		t.Fatalf("aviso: %+v", ms)
 	}
 
