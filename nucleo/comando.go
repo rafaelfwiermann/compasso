@@ -28,6 +28,9 @@ var (
 	esforcos = []string{"low", "medium", "high", "xhigh", "max"} // o --effort do claude só avisa e ignora os outros
 )
 
+// rotaAguardar também diz, no settings.json de um agente já aberto, que ele tem como ser acordado.
+const rotaAguardar = "/interno/aguardar"
+
 // chamadaInicial vai na pergunta inicial do ajudante: é como o UserPromptSubmit dela se distingue de uma mensagem do dono.
 const chamadaInicial = "Chame a ferramenta c-my-task"
 
@@ -152,8 +155,9 @@ func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, retomar string, calado boo
 	return []string{opcao, s.SessionID, "--settings", arq}, nil
 }
 
-// settings: os hooks do agente (vai no --settings, que soma com os do usuário). O SessionStart só aceita command; o Stop
-// é o que acorda o orquestrador, e o timeout enorme existe porque hook morto por tempo não acorda a sessão.
+// settings: os hooks do agente (vai no --settings, que soma com os do usuário). O SessionStart só aceita command; o
+// aguardar do fim do turno é o que acorda o agente parado, e o timeout enorme existe porque hook morto por tempo não acorda a
+// sessão.
 // calado: a sessão volta sem pergunta inicial, e sem resposta não há Stop; quem espera os avisos é o SessionStart.
 func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	quem := fmt.Sprintf("?ws=%s&agente=%d&ab=%s", e.ID, a.ID, n.marcar(e, a.ID))
@@ -169,23 +173,27 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	}
 	// diálogo aberto na tela (testado na 2.1.355, em bypass): PermissionRequest vem antes da pergunta, do plano e do pedido
 	// de permissão; o PreToolUse dá o id da pergunta e do plano. O que cada um dos demais fecha está em dialogos.sinal: o
-	// Esc só dá Interrupt, e a recusa com texto só dá PostToolBatch. O Notification fica de fora (o idle_prompt não é espera).
+	// Esc só dá Interrupt, e a recusa com texto só dá PostToolBatch. Do Notification só vêm os do limite de uso (o idle_prompt
+	// não é espera).
 	// A resposta só decide algo na volta do limite de uso (limite.go). O timeout (em segundos) descarta o aviso de quem
 	// demora: com a máquina cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado,
 	// recusa na hora.
 	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 5}
-	hooks["PreToolUse"] = []any{map[string]any{"matcher": "AskUserQuestion|ExitPlanMode", "hooks": []any{aviso}}}
+	so := func(filtro string) []any { return []any{map[string]any{"matcher": filtro, "hooks": []any{aviso}}} }
+	hooks["PreToolUse"] = so("AskUserQuestion|ExitPlanMode")
+	hooks["Notification"] = so(avisoVoltou + "|" + avisoEnter + "|" + avisoDesistiu)
 	for _, ev := range []string{"PermissionRequest", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "Elicitation", "ElicitationResult",
 		"UserPromptSubmit", "Stop", "StopFailure", "SubagentStop", "Interrupt"} {
 		hooks[ev] = um(aviso)
 	}
-	if a.Papel == "orquestrador" {
-		espera := cmd("aguardar", "/interno/aguardar", 604800)
-		espera["asyncRewake"] = true
-		hooks["Stop"] = []any{map[string]any{"hooks": []any{espera, aviso}}}
-		if calado {
-			hooks["SessionStart"] = append(hooks["SessionStart"].([]any), um(espera)...)
-		}
+	espera := cmd("aguardar", rotaAguardar, 604800)
+	espera["asyncRewake"] = true
+	fimDoTurno := []any{map[string]any{"hooks": []any{espera, aviso}}}
+	hooks["Stop"] = fimDoTurno
+	if a.Papel == "ajudante" { // o c-continue serve também para quem parou por erro
+		hooks["StopFailure"] = fimDoTurno
+	} else if calado {
+		hooks["SessionStart"] = append(hooks["SessionStart"].([]any), um(espera)...)
 	}
 	// o servidor do canal também aqui: a aprovação do settings.local.json do projeto depende de o Claude Code rodar o Git
 	s := map[string]any{"hooks": hooks, "enabledMcpjsonServers": []string{n.nomeMCP()},

@@ -31,14 +31,19 @@ const CLIS: Record<Ia, { cmd: string; nome: string; npm?: string; fora?: string 
   antigravity: { cmd: 'agy', nome: 'Antigravity', fora: 'agy/bin/agy.exe' }, // %LOCALAPPDATA%
 };
 
-/** A saída do programa; '' se falhar ou passar do prazo. */
-function rodar(exe: string, args: string[], env: Env, prazoMs: number): Promise<string> {
+/** Roda sem janela e espera. codigo null: não abriu, ou passou do prazo. */
+export function rodar(
+  exe: string,
+  args: string[],
+  env: Env,
+  prazoMs: number,
+): Promise<{ codigo: number | null; saida: string }> {
   return new Promise(ok => {
-    const t = setTimeout(() => ok(''), prazoMs + 1000); // só se um neto segurar o stdout: antes, o execFile mata
-    const fim = (saida: string) => {
+    const fim = (codigo: number | null, saida = '') => {
       clearTimeout(t);
-      ok(saida);
+      ok({ codigo, saida });
     };
+    const t = setTimeout(() => fim(null), prazoMs + 1000); // só se um neto segurar o stdout: antes, o execFile mata
     try {
       const c = linhaDeComando(exe, args, env);
       const linhaPronta = typeof c.args === 'string';
@@ -50,18 +55,26 @@ function rodar(exe: string, args: string[], env: Env, prazoMs: number): Promise<
         cwd: os.tmpdir(),
       };
       // shortcut: no prazo morre só o cmd.exe de um .cmd preso; o filho dele sai com o job do "nucleo app"
-      execFile(c.exe, ([] as string[]).concat(c.args), opcoes, (e, saida) => fim(e ? '' : saida));
+      execFile(c.exe, ([] as string[]).concat(c.args), opcoes, (e, saida) =>
+        fim(!e ? 0 : typeof e.code === 'number' && !e.killed ? e.code : null, saida),
+      );
     } catch {
-      fim('');
+      fim(null);
     }
   });
+}
+
+/** A versão que o programa diz ter; '' se ele não responde. */
+export async function lerVersao(exe: string, env: Env = process.env, prazoMs = PRAZO): Promise<string> {
+  const { codigo, saida } = await rodar(exe, ['--version'], envLimpo(env), prazoMs);
+  return (codigo === 0 && /\d+(\.\d+)+[\w.-]*/.exec(saida)?.[0]) || '';
 }
 
 // "$PATH:" = só o PATH; sem isso o where.exe procura antes na pasta atual.
 async function noPath(nome: string, env: Env, prazoMs: number): Promise<string[]> {
   const where = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'where.exe');
-  const saida = await rodar(where, [`$PATH:${nome}`], env, prazoMs);
-  return saida
+  const { codigo, saida } = await rodar(where, [`$PATH:${nome}`], env, prazoMs);
+  return (codigo === 0 ? saida : '')
     .split(/\r?\n/)
     .map(l => l.trim())
     .filter(Boolean);
@@ -86,8 +99,7 @@ export function lerIas(env: Env = process.env, prazoMs = PRAZO): Promise<IaTela[
   return Promise.all(
     (Object.keys(CLIS) as Ia[]).map(async chave => {
       const caminho = await acharIa(chave, env, prazoMs);
-      const saida = caminho ? await rodar(caminho, ['--version'], envLimpo(env), prazoMs) : '';
-      const versao = /\d+(\.\d+)+[\w.-]*/.exec(saida)?.[0] ?? '';
+      const versao = caminho ? await lerVersao(caminho, env, prazoMs) : '';
       return {
         chave,
         nome: CLIS[chave].nome,

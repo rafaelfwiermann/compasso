@@ -19,6 +19,7 @@ const ponte: Ponte = {
   criarMissao: (nome, objetivo) => enviar('missao-criar', nome, objetivo),
   reabrir: id => enviar('agente-reabrir', id),
   fechar: id => enviar('agente-fechar', id),
+  abrirAgora: id => enviar('agente-abrir-agora', id),
   lerConfig: () => enviar('config-ler'),
   mudarConfig: mudancas => enviar('config-mudar', mudancas),
   coresJanela: (fundo, simbolos) => enviar('janela-cores', fundo, simbolos),
@@ -37,6 +38,11 @@ const ponte: Ponte = {
   enviarConversa: (n, id, partes) => enviar('conversa-enviar', n, id, partes),
   interromper: id => enviar('conversa-interromper', id),
   renomearMissao: (missao, nome) => enviar('missao-renomear', missao, nome),
+  lerPrimeira: () => enviar('primeira-ler'),
+  fazerPrimeira: acao => enviar('primeira-fazer', acao),
+  aoPrimeira: f => {
+    ouvir('primeira', f);
+  },
   aoConversa: f => {
     ouvir('conversa', f);
   },

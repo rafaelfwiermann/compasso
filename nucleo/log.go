@@ -90,7 +90,7 @@ func argsParaLog(a any) (args map[string]any, id string) {
 	id, _ = m["id"].(string)
 	delete(m, "id")
 	for k, v := range m {
-		if s, ok := v.(string); ok && (len(s) > 200 || k == "task" || k == "resumo" || k == "detalhes") {
+		if s, ok := v.(string); ok && (len(s) > 200 || k == "task" || k == "resumo" || k == "detalhes" || k == "recado") {
 			delete(m, k)
 			m[k+"_len"] = len(s)
 		} else if l, ok := v.([]any); ok {

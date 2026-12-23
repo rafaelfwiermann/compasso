@@ -30,10 +30,20 @@ pacote), o instalador oficial (`%USERPROFILE%\.local\bin`) e o winget. O `prepar
 Aberto pelo `nucleo app` a partir de um atalho, sem terminal, não fica janela preta: a saída vai para
 `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
 
+Pelo `nucleo app`, a janela confere antes o Claude Code e a conta, em menos de meio segundo; se falta algo, ou se não há
+projeto, mostra a tela "Vamos começar" (o que ela faz está no README da raiz). É outra página, `primeira.html`, na mesma
+janela; pronta, dá lugar à de sempre. O terminal dela é o mesmo dos painéis, e `F6` leva o teclado dele aos botões e de volta.
+Para testar a instalação sem baixar nada, `COMPASSO_APP_INSTALADOR` troca o endereço do instalador, e só aceita
+`http://127.0.0.1:<porta>/<arquivo>`.
+
 ## Missões e lateral
 
 Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajudantes (à vista, os que couberem). Usar uma só é
 o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou cria a missão.
+
+Com a fila de ajudantes ligada (Configurações, Ajudantes), quem espera para abrir aparece na missão dele com o lugar e o
+motivo, e a missão conta "2 na fila". O clique não abre painel: mostra a espera, com "Abrir agora" e "Tirar da fila"
+(que pergunta antes). No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera.
 
 A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta), as missões e os agentes da
 missão à vista, os encerrados num grupo recolhido. Clicar numa missão ou agente mostra os terminais; num encerrado,
@@ -122,6 +132,10 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
 - **Continuar quando o limite voltar** (orquestrador e ajudantes): ligado por padrão. Quem parou pelo limite de 5 horas da
   conta continua sozinho. Vale na próxima abertura de cada agente. Com servidor antigo, a opção não aparece.
 
+- **Fila de ajudantes** (página "Ajudantes"): desligada por padrão. Ligada, o ajudante novo espera com o computador apertado.
+  Ajusta quanto deixar livre na memória (10%) e no processador (40%; 0% não olha) e o aviso de quem espera (15 min). Vale em
+  até 5 segundos. Com servidor antigo, a opção não aparece.
+
 Paleta e letra ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
 
 ## Atualizar ao vivo
@@ -144,6 +158,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `DESIGN.md`                | regras do design; `src/renderer/CLAUDE.md` as entrega sozinho a quem abre um arquivo da tela |
 | `src/main/index.ts`        | janela, ciclo de vida, escolha da pasta, recepção do IPC (só da nossa janela, validado)      |
 | `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
+| `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login      |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
@@ -157,8 +172,10 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
+| `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
 | `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, imagem vira Alt+V; tamanho e saída                    |
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                      |
+| `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
 | `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |
@@ -175,6 +192,7 @@ repõe no máximo os últimos 2 Mi de caracteres, nos mesmos tamanhos de termina
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado, o menu da missão e a memória de como cada uma ficou |
 | `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
+| `…/config-ajudantes.ts`    | a página "Ajudantes": a fila e os ajustes dela                                               |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
 | `…/config-prazo.ts`        | o prazo da pergunta: o que se digita e o que a tela mostra                                   |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |

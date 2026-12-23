@@ -142,8 +142,14 @@ func main() {
 			}
 			log.Print(err)
 			if texto != "" {
-				caixa(texto, iconeErro)
+				caixaErro(texto)
 			}
+			os.Exit(1)
+		}
+	case "preparar": // o app chama quando a pessoa escolhe a pasta na tela de boas-vindas
+		_ = fs.Parse(os.Args[2:])
+		if err := prepararProjeto(exe, *porta, *projeto); err != nil {
+			fmt.Fprintln(os.Stderr, err) // vai para a tela: sem a data do log
 			os.Exit(1)
 		}
 	case "instalar":
@@ -247,7 +253,7 @@ type optsInstalar struct {
 // entradaMCP: o servidor no .mcp.json. O Claude Code expande ${VAR:-} com o ambiente de quem abriu a sessão.
 func entradaMCP(projeto string, porta int) map[string]any {
 	return map[string]any{"type": "http", "url": fmt.Sprintf("http://127.0.0.1:%d/mcp", porta),
-		"headers": map[string]string{HeaderProjeto: projeto, HeaderAgente: "${COMPASSO_AGENTE:-}", HeaderWS: "${COMPASSO_WS:-}"}}
+		"headers": map[string]string{HeaderProjeto: caminhoNoHeader(projeto), HeaderAgente: "${COMPASSO_AGENTE:-}", HeaderWS: "${COMPASSO_WS:-}"}}
 }
 
 func instalar(o optsInstalar) (string, error) {

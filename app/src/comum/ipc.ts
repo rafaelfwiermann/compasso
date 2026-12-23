@@ -13,6 +13,8 @@ export interface ParaMain {
   'agente-reabrir': [id: string];
   /** Fecha o ajudante; o id é o do painel, que some quando a árvore o marcar fechado. */
   'agente-fechar': [id: string];
+  /** Abre quem está na fila, sem esperar a vez. Tirar da fila é o 'agente-fechar'. */
+  'agente-abrir-agora': [id: string];
   /** A resposta vem em 'config'. */
   'config-ler': [];
   /** Só os campos que mudaram; a resposta vem em 'config'. */
@@ -34,6 +36,54 @@ export interface ParaMain {
   'conversa-enviar': [n: number, id: string, partes: ParteEnvio[]];
   'conversa-interromper': [id: string];
   'missao-renomear': [missao: string, nome: string];
+  /** A tela "Vamos começar" carregou; a resposta vem em 'primeira'. */
+  'primeira-ler': [];
+  'primeira-fazer': [acao: AcaoPrimeira];
+}
+
+const ACOES_PRIMEIRA = [
+  'procurar', // o Claude Code, de novo
+  'instalar',
+  'atualizar',
+  'pagina', // a página oficial, no navegador
+  'entrar',
+  'conferir', // a conta, de novo
+  'cancelar', // o que está rodando no terminal
+  'escolher',
+  'sugerida',
+  'abrir',
+  'pular', // abrir sem a conta conferida
+] as const;
+/** Os botões da tela "Vamos começar". O caminho da pasta nunca vem da tela. */
+export type AcaoPrimeira = (typeof ACOES_PRIMEIRA)[number];
+
+/** Por que a pasta pede cuidado: não impede, avisa. */
+export type CuidadoPasta = 'onedrive' | 'raiz' | 'usuario' | 'windows';
+/** A tela "Vamos começar" (main/primeira.ts): o que falta para abrir o primeiro projeto. */
+export interface EstadoPrimeira {
+  /** false: já há projeto, e só o Claude Code ou a conta trouxeram a pessoa de volta. */
+  novo: boolean;
+  /** A versão do Claude Code a partir da qual o compasso funciona. */
+  minimo: string;
+  claude: {
+    /** variavel: COMPASSO_APP_CLAUDE aponta para o nada; mudo: está lá e não diz a versão. */
+    situacao:
+      'procurando' | 'falta' | 'variavel' | 'mudo' | 'antiga' | 'instalando' | 'atualizando' | 'falhou' | 'pronto';
+    versao: string; // '' se não se sabe
+    /** denovo: a pessoa mandou procurar e nada mudou; rede: o site não respondeu; saida: o motivo está no terminal. */
+    motivo: '' | 'denovo' | 'rede' | 'saida';
+  };
+  /** espera: só se confere com o Claude Code pronto; duvida: ele não respondeu. */
+  conta: 'espera' | 'conferindo' | 'fora' | 'entrando' | 'falhou' | 'duvida' | 'pronto';
+  pasta: { caminho: string; cuidados: CuidadoPasta[]; erro: string };
+  sugerida: { caminho: string; existe: boolean };
+  /** A pasta do último projeto, se ela não existe mais. */
+  sumida: string;
+  /** De quem é o terminal à vista. */
+  terminal: '' | 'claude' | 'conta';
+  abrir: 'falta' | 'pronto' | 'abrindo';
+  /** Por que a pasta escolhida não abriu. */
+  erro: string;
 }
 
 /** Pedaço da mensagem. colado: texto que o dono colou; o Claude o recebe marcado como colado. */
@@ -127,6 +177,14 @@ export interface Config {
   abrir_missao_em?: 'terminais' | 'conversa' | 'ultima';
   /** Quem parou pelo limite de uso continua sozinho quando ele volta; vale na próxima abertura. Opcional como os de cima. */
   limite_continuar?: boolean;
+  /** Com o computador apertado, o ajudante novo espera numa fila. Opcional como os de cima, e os três seguintes. */
+  fila_ligada?: boolean;
+  /** Quanto da memória deve sobrar livre, em %, de 5 a 50. */
+  fila_memoria_pct?: number;
+  /** Uso do processador a partir do qual se espera, em %, de 50 a 100; 100: não olhar o processador. */
+  fila_processador_pct?: number;
+  /** Espera, em segundos, a partir da qual o orquestrador é avisado; de 60 a 86400. */
+  fila_aviso_s?: number;
 }
 
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado';
@@ -147,6 +205,13 @@ export interface AgenteTela {
   desde: string; // ISO: desde quando está na situação atual (ou esperando); '' se não se sabe
   resumo: string; // o da última entrega, só no último ajudante da task; cortado
   prova: ProvaTela | null; // da última entrega; null: não há prova
+  /** Só em quem espera para abrir (situacao 'abrindo'; desde: quando entrou). O servidor antigo não manda. */
+  fila?: FilaTela;
+}
+export interface FilaTela {
+  posicao: number; // conta todas as missões e projetos do servidor
+  motivo: string; // memoria, processador, medindo ou app; um novo aparece como "esperando a vez"
+  demorou: boolean; // passou do tempo do aviso
 }
 /** A prova da entrega, resumida. */
 export interface ProvaTela {
@@ -204,6 +269,7 @@ export interface ParaRenderer {
   ias: [ias: IaTela[]];
   conversa: [id: string, pagina: PaginaConversa];
   'conversa-envio': [n: number, situacao: SituacaoEnvio, motivo: MotivoEnvio];
+  primeira: [estado: EstadoPrimeira];
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
@@ -215,6 +281,7 @@ export interface Ponte {
   criarMissao(...a: ParaMain['missao-criar']): void;
   reabrir(...a: ParaMain['agente-reabrir']): void;
   fechar(...a: ParaMain['agente-fechar']): void;
+  abrirAgora?(...a: ParaMain['agente-abrir-agora']): void;
   lerConfig(): void;
   mudarConfig(...a: ParaMain['config-mudar']): void;
   coresJanela(...a: ParaMain['janela-cores']): void;
@@ -229,6 +296,9 @@ export interface Ponte {
   enviarConversa?(...a: ParaMain['conversa-enviar']): void;
   interromper?(...a: ParaMain['conversa-interromper']): void;
   renomearMissao?(...a: ParaMain['missao-renomear']): void;
+  lerPrimeira?(): void;
+  fazerPrimeira?(...a: ParaMain['primeira-fazer']): void;
+  aoPrimeira?(f: (...a: ParaRenderer['primeira']) => void): void;
   aoConversa?(f: (...a: ParaRenderer['conversa']) => void): void;
   aoEnvio?(f: (...a: ParaRenderer['conversa-envio']) => void): void;
   /** Um ouvinte por chamada: a tela assina uma vez. */
@@ -276,17 +346,26 @@ function objetivo(v: unknown): string {
   return v;
 }
 
+const entre = (min: number, max: number) => (v: unknown) =>
+  Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 // um validador por campo: configuração nova entra aqui
 const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   bypass_orquestrador: v => typeof v === 'boolean',
   pergunta_prazo_ligado: v => typeof v === 'boolean',
-  pergunta_prazo_s: v => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 86400,
+  pergunta_prazo_s: entre(10, 86400),
   abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
   limite_continuar: v => typeof v === 'boolean',
+  fila_ligada: v => typeof v === 'boolean',
+  fila_memoria_pct: entre(5, 50),
+  fila_processador_pct: entre(50, 100),
+  fila_aviso_s: entre(60, 86400),
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {
   pergunta_prazo_s: 'o prazo da pergunta vai de 10 segundos a 24 horas, em segundos inteiros',
+  fila_memoria_pct: 'a memória que deve sobrar livre vai de 5% a 50%, em número inteiro',
+  fila_processador_pct: 'o uso do processador vai de 50% a 100% (de 0% a 50% livre), em número inteiro',
+  fila_aviso_s: 'o aviso de espera vai de 1 minuto a 24 horas, em segundos inteiros',
 };
 function mudancas(v: unknown): Partial<Config> {
   if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error('configuracao invalida (esperado um objeto)');
@@ -374,6 +453,10 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     const [i] = qtd(a, 1, 'agente-fechar');
     return [id(i)];
   },
+  'agente-abrir-agora': a => {
+    const [i] = qtd(a, 1, 'agente-abrir-agora');
+    return [id(i)];
+  },
   'config-ler': a => {
     qtd(a, 0, 'config-ler');
     return [];
@@ -426,6 +509,15 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'missao-renomear': a => {
     const [m, n] = qtd(a, 2, 'missao-renomear');
     return [missao(m), nomeMissao(n)];
+  },
+  'primeira-ler': a => {
+    qtd(a, 0, 'primeira-ler');
+    return [];
+  },
+  'primeira-fazer': a => {
+    const [acao] = qtd(a, 1, 'primeira-fazer');
+    if (!(ACOES_PRIMEIRA as readonly unknown[]).includes(acao)) throw new Error(`acao invalida: ${String(acao)}`);
+    return [acao as AcaoPrimeira];
   },
 };
 
