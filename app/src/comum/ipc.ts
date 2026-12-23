@@ -94,6 +94,8 @@ export interface ItemConversa {
   nome?: string;
   resumo?: string;
   erro?: boolean;
+  /** No uso-fim: recusada porque ainda não é a hora (espera o dono ou a vez do passo). Não é falha. */
+  espera?: boolean;
 }
 export interface PaginaConversa {
   /** inicio: troca tudo; novos: vão no fim; antigos: vão no começo; situacao: sem itens, só ocupado e aviso mudaram. */

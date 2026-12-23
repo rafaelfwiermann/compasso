@@ -253,7 +253,7 @@ func (n *Nucleo) pedirPrimeiroUso(c chamador, it ItemWorkflow) error {
 			return err
 		}
 	}
-	return fmt.Errorf("a frente não foi criada: este workflow veio com o projeto e espera o ok do dono na %s. %s", p.Codigo(), mostrarAoDono(p))
+	return fmt.Errorf(aindaNao+"a frente não foi criada: este workflow veio com o projeto e espera o ok do dono na %s. %s", p.Codigo(), mostrarAoDono(p))
 }
 
 // ---------- o sim ou o não do dono ----------
@@ -263,7 +263,7 @@ func donoFalouDepois(p RegPergunta) error {
 	if p.DonoFalouEm != "" {
 		return nil
 	}
-	return fmt.Errorf("%s espera o dono, e ele ainda não escreveu nada nesta conversa depois que ela abriu. Aviso do compasso não é resposta dele. Mostre a pergunta e encerre o turno: %q", p.Codigo(), p.Texto)
+	return fmt.Errorf(aindaNao+"%s espera o dono, e ele ainda não escreveu nada nesta conversa depois que ela abriu. Aviso do compasso não é resposta dele. Mostre a pergunta e encerre o turno: %q", p.Codigo(), p.Texto)
 }
 
 // conferirOk: a resposta do c-ask cabe no tipo da pergunta?

@@ -681,7 +681,7 @@ aberta, a resposta lembra dela. O passo do orquestrador não tem como ser barrad
 Todo pedido traz uma chave no `X-Compasso-Chave`. O dono de cada rota está em `donoDaRota` (`nucleo\chave.go`), e o servidor não
 sobe com rota fora dela. Chave que não é a do dono: 401.
 
-- **app:** a chave do servidor, para o app e a linha de comando. Fica em `~\.compasso\[dev\]servidor-<porta>.chave`, que só o usuário do Windows abre, e é trocada a cada partida. Quem chama a lê a cada pedido e, no 401, lê de novo e repete uma vez: o servidor que está subindo aceita a ligação antes de trocá-la.
+- **app:** a chave do servidor, para o app e a linha de comando. Fica em `~\.compasso\[dev\]servidor-<porta>.chave`, que só o usuário do Windows abre, e é trocada a cada partida. O `serve` a grava antes de ouvir a porta, e não a troca se já há quem a ouça (uma trava em `servidor-<porta>.chave.trava` vale de uma coisa à outra). Quem chama a lê a cada pedido e, no 401, lê de novo e repete uma vez: o servidor pode reiniciar entre a leitura e o pedido.
 - **agente:** a chave do agente que está na URL, e só sobre ele mesmo.
 
 São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /interno/aguardar`. Todas as outras de `/api/` e `/interno/` são do **app**.

@@ -300,3 +300,9 @@ test('na janela estreita a aba das Configurações não perde o nome: a barra ce
   for (const cede of ['.uso-barras', '#projetos', '.projeto', '#vista-missao', '.chamada-resto'])
     assert.ok(css.includes(`#aba-config:not([hidden])) ${cede}`) || css.includes(`[aria-current]) ${cede}`), cede);
 });
+
+test('na barra cheia o texto da pergunta cede antes do nome das abas', () => {
+  const css = readFileSync(join(__dirname, '../renderer/tema.css'), 'utf8');
+  // base zero: qualquer flex-shrink tira das abas uma fração de ponto, e o nome ganha reticências
+  assert.match(/#chamada \{[^}]*/.exec(css)![0], /flex: 1 1 0;/);
+});

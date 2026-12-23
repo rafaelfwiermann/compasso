@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -69,6 +70,9 @@ func TestItensDaLinha(t *testing.T) {
 	fim := func(erro bool) string {
 		return regUser("", []any{map[string]any{"type": "tool_result", "tool_use_id": "toolu_1", "is_error": erro, "content": "SEGREDO"}})
 	}
+	recusado := func(conteudo any) string {
+		return regUser("", []any{map[string]any{"type": "tool_result", "tool_use_id": "toolu_1", "is_error": true, "content": conteudo}})
+	}
 	for nome, c := range map[string]struct {
 		linha string
 		quero []itemConversa
@@ -87,6 +91,9 @@ func TestItensDaLinha(t *testing.T) {
 		"pergunta":         {uso("AskUserQuestion", map[string]any{"questions": []any{map[string]any{"question": "Qual banco?"}}}), []itemConversa{{ID: "toolu_1", Tipo: "uso", Nome: "AskUserQuestion", Resumo: "Qual banco?"}}},
 		"resultado":        {fim(false), []itemConversa{{ID: "toolu_1", Tipo: "uso-fim"}}},
 		"resultado erro":   {fim(true), []itemConversa{{ID: "toolu_1", Tipo: "uso-fim", Erro: true}}},
+		// o agente recebe como erro, e a conversa não mostra como falha
+		"ainda não":        {recusado(donoFalouDepois(RegPergunta{Num: 3}).Error()), []itemConversa{{ID: "toolu_1", Tipo: "uso-fim", Espera: true}}},
+		"ainda não, lista": {recusado([]any{txt(aindaNao + "F1.2 espera F1.1")}), []itemConversa{{ID: "toolu_1", Tipo: "uso-fim", Espera: true}}},
 		"na fila":          {regFila("enqueue", "e os testes"), []itemConversa{{ID: "s:0", Tipo: "fila", Texto: "e os testes"}}},
 		"fila sem texto":   {regFila("enqueue", ""), nil},
 		"fila automática":  {regFila("enqueue", "<task-notification>x"), nil},
@@ -506,6 +513,40 @@ func TestConversaGrande(t *testing.T) {
 		t.Logf("%s: %d MB, %d itens em %v", nome, b.Len()>>20, len(itens), levou)
 		if levou > 10*time.Second {
 			t.Errorf("%s: %v", nome, levou)
+		}
+	}
+}
+
+// Os avisos como o compasso os escreve, e o que o dono lê na conversa: sem nome de ferramenta nem ordem para o agente.
+func TestAvisoSemNomeInterno(t *testing.T) {
+	agora := time.Date(2026, 12, 23, 10, 0, 0, 0, time.Local)
+	avisos := map[string]string{
+		"⚠ [orq:001] done — Somei.\n  → leia com c-result(\"001-somar\")":                                         "⚠ Tarefa 1 feita: Somei.",
+		"⚠ [orq:002] sem_entrega — A2 foi fechado (c-close) sem c-deliver":                                        "⚠ Tarefa 2 acabou sem entregar: A2 foi fechado sem entregar",
+		"⚠ [orq:002] falhou_abrir — A2 não abriu (c-close)":                                                       "A2 não abriu",
+		"⚠ [orq:003] parado — A3 parou sem entregar (caiu). Para ele seguir, chame c-continue.":                   "A3 parou sem entregar (caiu).",
+		"⚠ [orq:003] parado — A3 parou sem entregar (login). Resolvido isso, chame c-continue para ele seguir.":   "A3 parou sem entregar (login).",
+		"⚠ " + fmt.Sprintf(saiuFechado, "A4"):                                                                     "⚠ A4 saiu da fila",
+		"⚠ " + fmt.Sprintf(saiuDono, "A4"):                                                                        "⚠ A4 foi tirado da fila por você antes de abrir",
+		"⚠ " + fmt.Sprintf(saiuApp, "A4"):                                                                         "⚠ A4 estava na fila e não abriu: o app foi fechado.",
+		"⚠ A5 espera há 2 min para abrir. Já entregaram e seguem abertos: A1. O c-close deles libera espaço.":     "Fechar os painéis deles libera espaço.",
+		"O limite da conta voltou; siga de onde parou. Precisam de você (c-continue): A1.":                        "O limite da conta voltou. Esperam o orquestrador mandar continuar: A1.",
+		"O limite da conta voltou. O compasso faz continuar, um de cada vez: A2. Não chame c-continue para eles.": "um de cada vez: A2.",
+		"⚠ P4: o dono respondeu pelo app, e disse ainda não (\"falta o total\"). F1.1 reabriu com o que ele disse: ajuste e feche de novo com c-step, e a pausa volta.": "⚠ P4: você respondeu “ainda não” (\"falta o total\").",
+		"⚠ P5" + venceu + " sem resposta do dono (Qual cor (a do topo)?). Não é resposta dele: é o prazo que ele deixou ligado no compasso. Siga com a recomendada: Azul. " +
+			"Comece a sua próxima mensagem ao dono dizendo o que foi decidido sem ele. Se ele já respondeu na conversa, vale a resposta dele: grave com c-ask.": "⚠ P5 venceu sem a sua resposta (Qual cor (a do topo)?). Vale a recomendada: Azul.",
+		"⚠ A6 propôs um workflow; ainda não vale. " + mostrarAoDono(RegPergunta{Num: 2, Texto: "Criar o workflow?\n1. Somar"}) + " O texto inteiro: c-workflow(\"Rotina\").": "⚠ A6 propôs um workflow; ainda não vale sem o seu ok.",
+	}
+	for _, l := range []limiteAgente{{sozinho: true}, {compasso: true}, {situacao: limiteEnter}, {situacao: limiteCancelada}, {situacao: limiteParou},
+		{compasso: true, volta: agora.Add(time.Hour)}, {volta: agora.Add(48 * time.Hour)}, {}} {
+		_, texto := l.descrever(agora)
+		avisos["⚠ A7 "+texto] = "A7 "
+	}
+	interno := regexp.MustCompile(`\bc-[a-z]|(?i)não feche|delegue|chame |siga com|mostre ao`)
+	for aviso, quero := range avisos {
+		deu := resumoAviso("Aviso do compasso (não é erro):\n" + aviso)
+		if !strings.Contains(deu, quero) || interno.MatchString(deu) {
+			t.Errorf("%q\n deu   %q\n quero %q", aviso, deu, quero)
 		}
 	}
 }

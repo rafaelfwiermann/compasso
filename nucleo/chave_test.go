@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,7 +15,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -458,5 +461,89 @@ func TestMCPSoLeitura(t *testing.T) {
 	}
 	if err := mandarChaveNoMCP(p); err != nil || lerArq(t, arq) != certo {
 		t.Fatal("já certo, reclamou ou regravou:", err)
+	}
+}
+
+// servidorDaPorta: um Nucleo com pasta própria, numa porta que o sistema sorteou, com a chave de outra partida no arquivo.
+func servidorDaPorta(t *testing.T) (n *Nucleo, arq string) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n = NovoNucleo()
+	n.Casa, n.Porta = t.TempDir(), ln.Addr().(*net.TCPAddr).Port
+	n.Medir, n.Leitura, n.Ociosa = folgada, time.Hour, time.Hour
+	n.uso.leitor.instalado, n.OlhaUso = func(string) bool { return false }, time.Hour
+	ln.Close()
+	arq = arqChave(n.dados(n.Casa), n.Porta)
+	if err := os.MkdirAll(filepath.Dir(arq), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(arq, []byte("velha"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return n, arq
+}
+
+func TestOuvirJaComAChaveNova(t *testing.T) {
+	n, arq := servidorDaPorta(t)
+	ln, err := n.ouvir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	nova := lerArq(t, arq)
+	if !confere(nova, n.resumoChave) || confere("velha", n.resumoChave) {
+		t.Fatal("ao ouvir a porta, o arquivo já tem a chave deste servidor, e a velha não vale")
+	}
+	// o app pode ter lido a chave assim que a porta abriu: o Iniciar não a troca de novo
+	if err := n.Iniciar(func() {}); err != nil {
+		t.Fatal(err)
+	}
+	defer n.Parar("erro")
+	if lerArq(t, arq) != nova {
+		t.Fatal("o Iniciar trocou a chave depois de a porta estar ouvindo")
+	}
+}
+
+func TestPortaOcupadaNaoTrocaAChave(t *testing.T) {
+	n, arq := servidorDaPorta(t)
+	outro, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", n.Porta))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer outro.Close()
+	if ln, err := n.ouvir(); err == nil {
+		ln.Close()
+		t.Fatal("ouviu uma porta ocupada")
+	}
+	if lerArq(t, arq) != "velha" {
+		t.Fatal("trocou a chave de quem já estava na porta")
+	}
+}
+
+// Dois "serve" na mesma hora (o app e um hook): quem ganha a porta é o dono da chave do arquivo.
+func TestDoisOuvirAoMesmoTempo(t *testing.T) {
+	a, arq := servidorDaPorta(t)
+	b := NovoNucleo()
+	b.Casa, b.Porta = a.Casa, a.Porta
+	for range 30 {
+		a.resumoChave, b.resumoChave = "", ""
+		ns := []*Nucleo{a, b}
+		lns := make([]net.Listener, 2)
+		var espera sync.WaitGroup
+		for i, n := range ns {
+			espera.Go(func() { lns[i], _ = n.ouvir() })
+		}
+		espera.Wait()
+		ganhou := slices.IndexFunc(lns, func(l net.Listener) bool { return l != nil })
+		if ganhou < 0 || (lns[0] != nil) == (lns[1] != nil) {
+			t.Fatal("um, e só um, ganha a porta:", lns)
+		}
+		if !confere(lerArq(t, arq), ns[ganhou].resumoChave) {
+			t.Fatal("a chave do arquivo é a de quem perdeu a porta")
+		}
+		lns[ganhou].Close()
 	}
 }

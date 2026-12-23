@@ -13,6 +13,10 @@ import (
 	"strings"
 )
 
+// aindaNao começa a recusa que é caminho normal: esperar o dono ou a vez do passo. Para o agente segue sendo erro (não foi
+// feito); a conversa não a mostra como falha (conversa.go).
+const aindaNao = "Ainda não: "
+
 // passoEmUso é o etapa.passo: a cópia do passo, que não muda se o arquivo mudar.
 type passoEmUso struct {
 	PassoWorkflow
@@ -113,7 +117,7 @@ func responderWorkflow(w Workflow, respostas []string) (rs []respostaWorkflow, e
 		rs = append(rs, r)
 	}
 	if len(faltam) > 0 {
-		return nil, fmt.Errorf("falta resposta, e estas perguntas não têm padrão. Pergunte ao dono, todas de uma vez, e chame de novo com respostas na ordem:\n%s", strings.Join(faltam, "\n"))
+		return nil, fmt.Errorf(aindaNao+"falta resposta, e estas perguntas não têm padrão. Pergunte ao dono, todas de uma vez, e chame de novo com respostas na ordem:\n%s", strings.Join(faltam, "\n"))
 	}
 	return rs, nil
 }
@@ -215,7 +219,7 @@ func (q quadro) conferirPasso(et RegEtapa, estado, nota string) error {
 		return nil
 	}
 	if s := q.espera(f, et); s != "" {
-		return errors.New(s)
+		return errors.New(aindaNao + s)
 	}
 	if et.Passo == "" { // incluída pelo c-plan: só a ordem
 		return nil
@@ -224,7 +228,7 @@ func (q quadro) conferirPasso(et RegEtapa, estado, nota string) error {
 	if p.Pausa != "" { // a pergunta ao dono fala do que o grupo todo fez
 		for _, x := range f.Etapas {
 			if x.ID != et.ID && x.Estado == "aberta" && juntos(x.passo(), p) {
-				return fmt.Errorf("%s para e espera o dono por todos os que andam juntos: feche antes %s %s", et.Codigo(), x.Codigo(), x.Nome)
+				return fmt.Errorf(aindaNao+"%s para e espera o dono por todos os que andam juntos: feche antes %s %s", et.Codigo(), x.Codigo(), x.Nome)
 			}
 		}
 	}
@@ -279,7 +283,7 @@ func (c chamador) passoDaTask(t RegTask, et RegEtapa) (p PassoWorkflow, anexo, l
 	}
 	f := q.daEtapa(et)
 	if s := q.espera(f, et); s != "" {
-		return p, "", "", errors.New(s)
+		return p, "", "", errors.New(aindaNao + s)
 	}
 	if et.Passo == "" {
 		return p, "", "", nil

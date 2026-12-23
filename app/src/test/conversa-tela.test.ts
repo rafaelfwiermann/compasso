@@ -329,6 +329,17 @@ test('cada tipo de item aparece do seu jeito', () => {
   assert.match(acoes.textContent, /Bash Roda os testes falhouc-delegate/);
 });
 
+test('recusa porque ainda não é a hora não é falha, e a ação não passa por feita', () => {
+  const t = conectada([item('uso', { id: 'u1', nome: 'mcp__compasso-dev__c-plan' })]);
+  t.pagina('novos', [item('uso-fim', { id: 'u1', espera: true })]);
+  assert.deepEqual(t.ver('conversa-falha'), []);
+  const [acoes] = t.classe('conversa-abre');
+  assert.match(acoes.textContent, /1 açãoc-plan1 ainda não feita/);
+  acoes.open = true;
+  (acoes.ontoggle as () => void)();
+  assert.match(acoes.textContent, /c-plan {2}ainda não feita/);
+});
+
 test('ações abertas continuam abertas, e com o foco, quando chega mais uma', () => {
   const t = conectada([item('uso', { id: 'u1', nome: 'Read' })]);
   const [d] = t.classe('conversa-abre');

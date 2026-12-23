@@ -174,7 +174,8 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
   orquestrador). O botão no canto fecha e abre o painel. Ele começa aberto em Missão, que não mexe no tamanho dos terminais;
   em janela com menos de 1000 px, começa fechado.
 - **O que o compasso escreve** na conversa (a pergunta de abertura ou reabertura e os avisos das tarefas) aparece como recado do
-  compasso, em palavras, e não como mensagem sua.
+  compasso, em palavras, sem nome de ferramenta, e não como mensagem sua. O que o compasso recusa porque ainda não é a hora
+  (esperar o seu ok, a vez de um passo) aparece na ação como "ainda não feita", e não como falha.
 - **Pergunta e permissão** se respondem no terminal: "Responder no terminal", "Ver no terminal" e o "precisa de você" da barra
   levam ao orquestrador ampliado, e "Voltar à conversa" toma o lugar de "Conversa" na barra. Ajudante que chama aparece na aba
   Agentes.

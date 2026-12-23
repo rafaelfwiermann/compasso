@@ -139,7 +139,7 @@ func TestWorkflowDoComecoAoFim(t *testing.T) {
 		"Pode andar agora: F1.1 Somar; F1.2 Listar.")
 
 	// a ordem: a F1.3 espera, e os que andam juntos não esperam um ao outro
-	recusa(t, c.s, "c-delegate", c.pedido("F1.3", nil), "F1.3 espera F1.1 Somar, que vem antes no workflow e ainda não fechou (a fazer)")
+	recusa(t, c.s, "c-delegate", c.pedido("F1.3", nil), "Ainda não: F1.3 espera F1.1 Somar, que vem antes no workflow e ainda não fechou (a fazer)")
 	c.stepRecusa("F1.3", "feita", "x", "F1.3 espera F1.1")
 	c.stepRecusa("F1.3", "cancelada", "x", "F1.3 espera F1.1")
 	id2, _, a2 := c.delega("F1.2", nil)
@@ -161,8 +161,8 @@ func TestWorkflowDoComecoAoFim(t *testing.T) {
 	c.step("F1.2", "feita", `Pausa P1 aberta: mostre a pergunta ao dono e encerre o turno: "O total e a lista estão certos?". Com a resposta dele: c-ask(respostas: [{codigo: "P1", ok: true ou false`)
 
 	// a pausa: quem tenta pular é parado, e o prazo não a decide
-	recusa(t, c.s, "c-delegate", c.pedido("F1.3", nil), `F1.3 espera o ok do dono na P1: "O total e a lista estão certos?". Mostre a pergunta na conversa e encerre o turno`)
-	c.stepRecusa("F1.3", "cancelada", "x", "F1.3 espera o ok do dono na P1")
+	recusa(t, c.s, "c-delegate", c.pedido("F1.3", nil), `Ainda não: F1.3 espera o ok do dono na P1: "O total e a lista estão certos?". Mostre a pergunta na conversa e encerre o turno`)
+	c.stepRecusa("F1.3", "cancelada", "x", "Ainda não: F1.3 espera o ok do dono na P1")
 	c.passar(1000e9)
 	c.passar(50e9)
 	c.quer(1, "parada")
@@ -175,7 +175,7 @@ func TestWorkflowDoComecoAoFim(t *testing.T) {
 	plTem(t, deve(t, c.s, "c-status", nil, "F1 Somar as vendas (2 de 3) · F1.2 Listar: esperando você\n"), "pergunta aberta P1 (não vence, só o dono decide)")
 
 	// só a fala do dono, depois de abrir, deixa o c-ask responder
-	recusa(t, c.s, "c-ask", okDe("P1", true, ""), "ele ainda não escreveu nada nesta conversa depois que ela abriu")
+	recusa(t, c.s, "c-ask", okDe("P1", true, ""), "Ainda não: P1 espera o dono, e ele ainda não escreveu nada nesta conversa depois que ela abriu")
 	for _, x := range []string{"<task-notification>\n<task-id>x</task-id>", "Aviso do compasso (não é erro):\n⚠ [orq:003] done", "Voce e o O1 da missao M1. Esta conversa foi reaberta."} {
 		c.dono(x)
 	}

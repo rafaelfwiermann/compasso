@@ -273,8 +273,10 @@ Peça ou tela nova só está pronta com os oito:
 - **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.
 - Cada tela tem um jeito visível de sair, mais o `Esc` em janela e menu.
 - Nome cortado tem o texto inteiro no `title`. Pergunta para o dono aparece inteira em algum lugar a um clique.
-- **Barra estreita com a aba das Configurações** (até 1000 px): o nome das abas não some. Cedem as barras dos limites, as
-  folgas, o lugar do seletor coberto e, até 840 px, o texto " precisa de você" (ficam ícone e número). Nenhum botão some.
+- **Barra com a aba das Configurações:** o nome das abas não some. O texto da pergunta cede primeiro (em qualquer barra).
+  Depois, até 1500 px com pergunta aberta, as barras dos limites; até 1240 px, também o nome na marca, a versão e o texto
+  "Mapa"; até 1000 px, as folgas e o lugar do seletor coberto. Com a aba atrás e o seletor à vista, até 1000 px a pergunta
+  vira só a conta; até 840 px, some " precisa de você" (ficam ícone e número). Nenhum botão some.
 - Confira em 1920x1030, 1280x720 e 800x500.
 - **Ainda não:** Configurações tem três jeitos de fechar; em 800 de largura o detalhe do Mapa corta a árvore.
 

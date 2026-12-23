@@ -27,7 +27,8 @@ function lerChave(arquivo = ''): string {
   }
 }
 
-/** O servidor que está subindo aceita a ligação antes de trocar a chave: recusado, tenta mais uma vez se ela mudou. */
+/** O servidor pode trocar a chave entre a leitura e o pedido (o de versão anterior só a gravava depois de ouvir a porta):
+ *  recusado, tenta mais uma vez se ela mudou. */
 export async function comChave<T>(d: Destino, f: (chave: string) => Promise<T>): Promise<T> {
   const chave = lerChave(d.chave);
   try {

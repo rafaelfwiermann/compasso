@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -152,6 +153,29 @@ func (n *Nucleo) trocarChave() error {
 	n.resumoChave = resumoDe(chave)
 	n.trava.Unlock()
 	return nil
+}
+
+// ouvir abre a porta já com a chave nova gravada: quem conseguir ligar lê a chave certa. Com alguém na porta a chave não é
+// trocada (é a dele). A trava vale até a porta estar ouvindo, para um segundo servidor não trocar a chave de quem a ganhou.
+func (n *Nucleo) ouvir() (net.Listener, error) {
+	dir := n.dados(n.Casa)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	trava, err := os.OpenFile(arqChave(dir, n.Porta)+".trava", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("travar a chave do servidor: %w", err)
+	}
+	defer trava.Close() // fechar solta, também se o processo morrer
+	if err := windows.LockFileEx(windows.Handle(trava.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &windows.Overlapped{}); err != nil {
+		return nil, fmt.Errorf("travar a chave do servidor: %w", err)
+	}
+	if donoDaPorta(n.Porta) == 0 {
+		if err := n.trocarChave(); err != nil {
+			return nil, err
+		}
+	}
+	return net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", n.Porta))
 }
 
 // gravarSoMeu grava um arquivo que só o usuário atual do Windows abre. A permissão nasce com ele: nunca há um instante com a

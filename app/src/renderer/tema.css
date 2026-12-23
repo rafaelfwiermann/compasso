@@ -617,9 +617,10 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: var(--esp-8);
-  flex-shrink: 3;
+  /* só ocupa a sobra: o texto da pergunta cede antes do nome das abas, que com uma fração a menos já ganha reticências */
+  flex: 1 1 0;
   min-width: 160px;
-  max-width: 36vw;
+  max-width: max-content;
   height: 26px;
   margin: 0 var(--esp-4);
   padding: 0 var(--esp-10) 0 0;
@@ -683,6 +684,7 @@ button:disabled {
 }
 
 #chamada > span {
+  max-width: calc(36vw - 150px);
   overflow: hidden;
   text-overflow: ellipsis;
 }

@@ -42,6 +42,7 @@ type itemConversa struct {
 	Nome    string   `json:"nome,omitempty"`
 	Resumo  string   `json:"resumo,omitempty"`
 	Erro    bool     `json:"erro,omitempty"`
+	Espera  bool     `json:"espera,omitempty"` // no uso-fim: recusada porque ainda não é a hora (aindaNao), e não falha
 }
 
 // filaVolta é só daqui: o dono puxou a fila de volta para a caixa.
@@ -86,8 +87,9 @@ type registroConversa struct {
 type blocoConversa struct {
 	Type, Text, ID, Name string
 	Input                map[string]json.RawMessage
-	ToolUseID            string `json:"tool_use_id"`
-	IsError              bool   `json:"is_error"`
+	ToolUseID            string          `json:"tool_use_id"`
+	IsError              bool            `json:"is_error"`
+	Content              json.RawMessage // do tool_result
 }
 
 // naoLidos: o que não virou item, para o log dizer por que a conversa não foi lida.
@@ -216,7 +218,8 @@ func itensDaLinha(id string, l []byte, c *naoLidos) []itemConversa {
 	var itens []itemConversa
 	for _, b := range bs {
 		if b.Type == "tool_result" { // a saída da ferramenta não sai daqui
-			itens = append(itens, itemConversa{ID: b.ToolUseID, Tipo: "uso-fim", Em: r.Timestamp, Erro: b.IsError})
+			espera := b.IsError && recusaEsperada(b.Content)
+			itens = append(itens, itemConversa{ID: b.ToolUseID, Tipo: "uso-fim", Em: r.Timestamp, Erro: b.IsError && !espera, Espera: espera})
 		}
 	}
 	if len(itens) > 0 {

@@ -159,8 +159,10 @@ func (n *Nucleo) Iniciar(sair func()) error {
 	if n.mem == nil {
 		n.mem = n.novaMemoria()
 	}
-	if err := n.trocarChave(); err != nil {
-		return errors.Join(err, g.Fechar())
+	if n.resumoChave == "" { // o "serve" já a trocou antes de ouvir a porta (ouvir), e o app já pode ter lido
+		if err := n.trocarChave(); err != nil {
+			return errors.Join(err, g.Fechar())
+		}
 	}
 	n.global, n.vida = g, NovaVida(n.Ociosa, sair)
 	velhos, err := g.ServidoresAbertos()

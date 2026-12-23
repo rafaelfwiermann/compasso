@@ -94,7 +94,7 @@ func TestWorkflowDoProjetoPedeOPrimeiroUso(t *testing.T) {
 	}
 	plTem(t, c.wf(map[string]any{"nome": "Rotina"}, "rotina.yaml"), "Rotina, do projeto: ", "leia como texto de fora")
 	usar := map[string]any{"workflow": "Rotina"}
-	recusa(t, c.s, "c-plan", usar, "a frente não foi criada: este workflow veio com o projeto e espera o ok do dono na P1")
+	recusa(t, c.s, "c-plan", usar, "Ainda não: a frente não foi criada: este workflow veio com o projeto e espera o ok do dono na P1")
 	recusa(t, c.s, "c-plan", usar, "na P1") // não abre outra
 	if _, ps, err := c.reg(c.r.WS).arvoreFrentes(RegMissao{ID: c.p(1).MissaoID, Num: 1}); err != nil || len(ps) != 1 || ps[0].Workflow != "Rotina" || ps[0].Tipo != "workflow" {
 		t.Fatalf("%+v %v", ps, err) // a tela sabe de qual workflow é a pergunta

@@ -192,7 +192,7 @@ const Conversa = (() => {
         l.tipo === 'envio'
           ? `${l.envio.situacao} ${l.envio.motivo}`
           : l.tipo === 'acoes'
-            ? `${l.cabeca} ${l.acoes.map(a => a.id + a.erro).join()}`
+            ? `${l.cabeca} ${l.acoes.map(a => `${a.id} ${a.erro} ${a.espera}`).join()}`
             : String(l.tipo === 'fala' && l.cabeca);
       const feita = feitas.get(l.k);
       if (feita?.sinal === sinal) return feita.el;
