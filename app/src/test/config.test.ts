@@ -88,7 +88,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
 });
 
 const [c, p, limite, ajudantes] = runInThisContext(
-  `(function (window) {${['config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config.js'].map(ler).join('\n')}
+  `(function (window) {${['config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config.js'].map(ler).join('\n')}
 return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes]; })`,
 )({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite, typeof ConfigAjudantes];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
@@ -96,19 +96,29 @@ const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
 test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem maiúscula', () => {
   assert.deepEqual(
     achados(''),
-    ['ias', 'orquestrador', 'ajudantes', 'limite', 'terminal', 'aparencia'].map(id => [id, '']),
+    ['ias', 'orquestrador', 'ajudantes', 'limite', 'memoria', 'terminal', 'aparencia'].map(id => [id, '']),
   );
   assert.deepEqual(achados(' APARENCIA '), [['aparencia', '']]);
   assert.deepEqual(achados('bypass'), [['orquestrador', 'Trabalhar sem pedir permissão']]);
   assert.deepEqual(achados('permiss'), [['orquestrador', '']]); // já está na frase do menu (permissões)
   assert.deepEqual(achados('minutos'), []); // o prazo da pergunta está fora da tela
-  assert.deepEqual(achados('conversa'), [['orquestrador', 'Abrir a missão em']]);
+  assert.deepEqual(achados('conversa'), [
+    ['orquestrador', 'Abrir a missão em'],
+    ['memoria', ''],
+  ]);
   assert.deepEqual(achados('codex'), [['ias', 'Codex']]);
   assert.deepEqual(achados('fonte'), [['terminal', 'Tamanho da letra']]);
   assert.deepEqual(achados('limite'), [['limite', '']]);
   assert.deepEqual(achados('semana'), [['limite', 'Continuar quando o limite voltar']]);
   assert.deepEqual(achados('fila'), [['ajudantes', '']]);
-  assert.deepEqual(achados('memória'), [['ajudantes', 'Deixar livre na memória']]);
+  assert.deepEqual(achados('memória'), [
+    ['ajudantes', 'Deixar livre na memória'],
+    ['memoria', ''],
+  ]);
+  for (const palavra of ['lembrar', 'esquecer', 'ai-memory', 'histórico'])
+    assert.deepEqual(achados(palavra), [['memoria', 'Memória entre conversas']], palavra);
+  for (const palavra of ['privacidade', 'senha'])
+    assert.deepEqual(achados(palavra), [['memoria', 'Privacidade']], palavra);
   assert.deepEqual(achados('RAM'), [['ajudantes', 'Deixar livre na memória']]);
   assert.deepEqual(achados('processador'), [['ajudantes', 'Deixar livre no processador']]);
   assert.deepEqual(achados('cpu'), [['ajudantes', 'Deixar livre no processador']]);

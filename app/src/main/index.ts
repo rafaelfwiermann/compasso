@@ -16,6 +16,7 @@ import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
 import { Falhas } from './falhas';
 import { aplicarIcone } from './icone';
+import { memoria } from './memoria';
 import { Primeira } from './primeira';
 import { envLimpo, Ptys } from './ptys';
 import { aplicar, scriptTrocarCss, Tela, vigiar } from './recarga';
@@ -308,6 +309,12 @@ async function iniciar(): Promise<void> {
     receber('agente-abrir-agora', id => void servidor!.abrirAgora(id));
     receber('config-ler', () => void servidor!.lerConfig());
     receber('config-mudar', mudancas => void servidor!.mudarConfig(mudancas));
+    const daMemoria = memoria(servidor, {
+      estado: e => enviar('memoria', e),
+      abrir: pasta => shell.openPath(pasta),
+      erro: mensagem => enviar('erro', mensagem),
+    });
+    receber('memoria', pedido => void daMemoria(pedido));
   } else {
     try {
       claude = exigirClaude();
@@ -316,6 +323,7 @@ async function iniciar(): Promise<void> {
       return app.quit();
     }
     receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
+    receber('memoria', () => enviar('memoria', null));
     abrirPty = (id, cols, rows) => {
       if (Avulsos.dono(id)) return;
       try {
