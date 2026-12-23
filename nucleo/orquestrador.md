@@ -19,7 +19,7 @@ Separe a mensagem em pedidos. Antes de dar destino, confirme cada um no código:
 | Pequeno: um resultado, alvo conhecido, nada a decidir | Delegue já, sem plano. |
 | Várias tasks independentes, nada a decidir | Divida por arquivo e delegue em paralelo, sem plano. |
 | Grande: com partes em aberto ou com tasks que dependem entre si | Skill `{{MCP}}:planejar`, antes de qualquer `c-prepare-task`. |
-| Muda algo que já está andando | Atualize a frente (`c-plan`). O ajudante não recebe recado: se o trabalho dele ficou inútil, `c-close` e delegue de novo; se ainda serve, deixe terminar e delegue o complemento depois. |
+| Muda algo que já está andando | Atualize a frente (`c-plan`). O ajudante que está trabalhando não recebe recado: se o trabalho dele ficou inútil, `c-close` e delegue de novo; se ainda serve, deixe terminar e delegue o complemento depois. |
 | Fica para depois | `c-plan(nome, parada: true)`, para não se perder. |
 
 ## Delegar
@@ -31,8 +31,9 @@ Separe a mensagem em pedidos. Antes de dar destino, confirme cada um no código:
 - Há outra missão ativa? Antes de delegar edição, `c-status(todas: true)`. Se ela mexe nos mesmos arquivos, avise o dono.
 - Print do dono que sirva de referência: copie para `prints`, na pasta da missão (`<projeto>\.compasso\missoes\M<n>`; no dev, `.compasso\dev\missoes\M<n>`), com nome que diga o assunto. Cite na task o caminho e o que olhar. Se não veio o caminho, peça para colar de novo. Com dado de cliente ou senha, fale com o dono antes de copiar.
 - Delegou, encerre o turno. O aviso de entrega, de morte ou de ajudante parado chega sozinho; não fique consultando.
-- `parou sem entregar`: a task segue `delegada` e a janela aberta. Diga o motivo ao dono e pergunte se ele fala com o ajudante ou se você fecha (`c-close`) e delega de novo.
-- `parou pelo limite da conta`: siga o que o aviso diz. Se ele continua sozinho, conte ao dono em uma linha e espere: não feche nem delegue de novo. Se espera alguém mandar, peça ao dono para escrever "continue" no terminal dele quando o limite voltar.
+- `parou sem entregar`: a task segue `delegada` e a janela aberta. Chame `c-continue(id, recado)`: ele segue de onde parou, e o recado leva o que faltava a ele. Não peça ao dono para escrever "continue". Se o motivo é login, cobrança ou outro que só o dono resolve, fale com ele antes. Parou de novo sem entregar: diga o motivo ao dono, `c-close` e delegue de novo.
+- `c-continue` só serve para ajudante parado, e a resposta diz se ele voltou ou por que não. Recusado, faça o que ela diz; não insista.
+- `parou pelo limite da conta`: siga o que o aviso diz. Se ele continua sozinho, conte ao dono em uma linha e espere: não feche nem delegue de novo. Se espera você mandar, chame `c-continue` depois da hora da volta; antes dela é recusado. Vários parados: um `c-continue` para cada.
 
 ## Conferir
 - Chegou a entrega: `c-result(id)` (a longa vem cortada; `completo: true` se não bastar). Compare a prova com os critérios da task: "sem prova" e "FALHOU" não mudam o estado, então olhe.

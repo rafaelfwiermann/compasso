@@ -42,7 +42,8 @@ type sinalHook struct {
 	Erro     string          `json:"error"`         // StopFailure: o tipo do erro
 	Resposta json.RawMessage `json:"tool_response"` // PostToolUse
 	Fundo    []struct {      // Stop: o que segue rodando em segundo plano; nil = o hook não disse
-		ID string `json:"id"`
+		ID   string `json:"id"`
+		Tipo string `json:"type"`
 	} `json:"background_tasks"`
 	Final     json.RawMessage `json:"last_assistant_message"` // Stop: a resposta final do turno
 	Agendados []struct {      // Stop: o que vai acordar a sessão sozinho
@@ -232,6 +233,7 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) {
 		return
 	}
 	v.conversa.sinal(h, d.desde)
+	v.comecou(h)
 	antes, aberto, limite := v.pendencia(), v.dialogos.doPrincipal(), v.lim
 	v.pronto = true // nenhum hook sai antes de o dono passar pelos avisos de abertura
 	v.dialogos = v.dialogos.sinal(h, d)

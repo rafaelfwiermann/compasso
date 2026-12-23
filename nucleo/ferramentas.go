@@ -121,6 +121,7 @@ func (n *Nucleo) servidorMCP(padrao string) *mcp.Server {
 	ferramenta(n, s, padrao, "c-step", "orquestrador", "Orquestrador: dá uma etapa como feita, cancela ou reabre.", n.passo)
 	ferramenta(n, s, padrao, "c-result", "orquestrador", "Orquestrador: lê a entrega da task e a prova; a longa vem cortada.", n.resultado)
 	ferramenta(n, s, padrao, "c-close", "orquestrador", "Orquestrador: fecha o ajudante da task (mata a árvore do processo).", n.fechar)
+	ferramenta(n, s, padrao, "c-continue", "orquestrador", "Orquestrador: manda um ajudante parado continuar de onde parou, com um recado se precisar; quem está trabalhando não recebe.", n.continuar)
 	ferramenta(n, s, padrao, "c-status", "", "A missão agora: frentes, tasks não concluídas com o ajudante de cada uma, quem espera o dono, quem parou sem entregar, entregas não lidas e avisos.", n.status)
 	ferramenta(n, s, padrao, "c-rename", "orquestrador", "Orquestrador: muda o nome legível de uma missão (M1), orquestrador (O2), ajudante (A3) ou task (005).",
 		func(c chamador, a argsRenomear) (string, error) { return n.renomear(c.e, c.m, a) })
