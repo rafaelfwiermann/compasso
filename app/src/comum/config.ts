@@ -33,6 +33,8 @@ export interface Config {
   /** % usado a partir do qual a tela avisa, de 50 a 100; não impede abrir ajudante. */
   uso_teto_5h_pct?: number;
   uso_teto_semana_pct?: number;
+  /** Ajudante que pede permissão para um comando: recusar e mandar refazer, ou esperar o dono. Opcional como os de cima. */
+  ajudante_permissao?: 'recusar' | 'esperar';
 }
 
 const entre = (min: number, max: number) => (v: unknown) =>
@@ -55,6 +57,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   uso_a_cada_min: entre(5, 60),
   uso_teto_5h_pct: entre(50, 100),
   uso_teto_semana_pct: entre(50, 100),
+  ajudante_permissao: v => v === 'recusar' || v === 'esperar',
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {

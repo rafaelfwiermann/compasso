@@ -67,10 +67,11 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		} else if motivo := n.barrarContinuacao(e, a, h); motivo != "" {
 			responder(w, map[string]any{"decision": "block", "reason": motivo}, nil)
 			return
-		} else {
-			n.sinal(e, a, r.URL.Query().Get("ab"), h)
+		} else if n.sinal(e, a, r.URL.Query().Get("ab"), h) {
+			responder(w, respostaRecusa(), nil)
+			return
 		}
-		w.WriteHeader(http.StatusNoContent) // sem corpo: fora a continuação barrada, o hook não decide nada
+		w.WriteHeader(http.StatusNoContent) // sem corpo: fora a continuação barrada e a permissão recusada, o hook não decide nada
 	})
 	// 200 = aviso no corpo; 204 ou 503 = peça de novo; 410 = saia sem acordar
 	api.HandleFunc("GET "+rotaAguardar, func(w http.ResponseWriter, r *http.Request) {

@@ -637,7 +637,7 @@ func TestFilaParadoOuPerguntandoNaoSegura(t *testing.T) {
 		_, a2 := c.entrar("Dois")
 		c.conferirFila()
 		c.quer("A2 1 memoria")
-		disparar(c.bancada, hooks, evento, map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "x"}})
+		disparar(c.bancada, hooks, evento, perguntaDe("Qual cor?"))
 		c.rel.vencerAte(c.n, c.n.Tolerancia)
 		c.conferirFila()
 		c.quer("")

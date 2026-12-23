@@ -42,12 +42,14 @@ type Config struct {
 	// a partir daqui o app avisa; não impede abrir ajudante
 	UsoTeto5hPct     int `json:"uso_teto_5h_pct"`
 	UsoTetoSemanaPct int `json:"uso_teto_semana_pct"`
+	// ajudante que pede permissão para um comando (permissao.go); esperar: a pergunta fica na tela até o dono responder
+	AjudantePermissao string `json:"ajudante_permissao"`
 }
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
 	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo",
-	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90}
+	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar"}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
@@ -98,6 +100,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return umDe(&c.AbrirMissaoEm, nome, valor, "terminais", "conversa", "ultima")
 	case "colar_imagem":
 		return umDe(&c.ColarImagem, nome, valor, "arquivo", "area")
+	case "ajudante_permissao":
+		return umDe(&c.AjudantePermissao, nome, valor, "recusar", "esperar")
 	}
 	return fmt.Errorf("%w: %s", errCampo, nome)
 }
