@@ -4,8 +4,9 @@ import * as http from 'http';
 import * as path from 'path';
 import type { Config, EstadoTela } from '../comum/ipc';
 import { temArquivar } from './arquivar';
-import { ModoAvulso, SO_PADRAO } from './avulsos';
+import type { ModoAvulso } from './avulsos';
 import { acharExe } from './claude';
+import { ConfigServidor } from './config';
 import { Arvore, estadoTela, idPainel } from './estado';
 import {
   Falha,
@@ -100,11 +101,18 @@ export class Servidor {
   private fechando = false;
   private meu?: { ws: string; missao: number }; // do último orquestrador que este app abriu
   private projeto = '';
-  private filaConfig: Promise<void> = Promise.resolve();
+  private config: ConfigServidor;
   private mudou = false;
   private buscando = false;
   private enviado = ''; // último EstadoTela mandado, em JSON
-  constructor(private o: Opcoes) {}
+  constructor(private o: Opcoes) {
+    this.config = new ConfigServidor({
+      pedir: (...a) => this.pedir(...a),
+      projeto: () => this.projeto,
+      chegou: c => o.config?.(c),
+      erro: e => this.recado(e),
+    });
+  }
 
   /**
    * Sobe o servidor e assina os eventos. Só com a assinatura de pé um c-delegate com terminal=app é aceito. Uma tentativa
@@ -222,47 +230,27 @@ export class Servidor {
   readonly ws = () => this.meu?.ws ?? '';
 
   lerConfig(): Promise<void> {
-    return this.pedirConfig();
+    return this.config.pedir();
   }
 
   mudarConfig(mudancas: Partial<Config>): Promise<void> {
-    return this.pedirConfig(mudancas);
+    return this.config.pedir(mudancas);
   }
 
-  /** Como abrir o Claude avulso. Sem resposta (ou servidor antigo): sem bypass e só pela assinatura. */
-  async modoAvulso(): Promise<ModoAvulso> {
-    try {
-      const c = await this.pedir<Config>('/api/config', undefined, 5000);
-      const pasta = path.resolve(this.projeto).toLowerCase(); // a chavePasta do servidor
-      return { bypass: c.bypass_orquestrador === true, arquivoManda: c.arquivo_manda?.[pasta] === true };
-    } catch (e) {
-      console.error(`[servidor] config: ${(e as Error).message}`);
-      return SO_PADRAO;
-    }
-  }
-
-  // Em fila: dois cliques seguidos chegam ao servidor na ordem, e a última resposta é a que vale.
-  private pedirConfig(mudancas?: Partial<Config>): Promise<void> {
-    this.filaConfig = this.filaConfig.then(() =>
-      this.ouErro(async () => {
-        let c: Config | null = null;
-        try {
-          c = await this.pedir<Config>('/api/config', mudancas, 15000);
-        } catch (e) {
-          if (!(e instanceof ErroHttp && e.status === 404)) throw e; // 404: servidor antigo, sem a rota
-        }
-        this.o.config?.(c);
-      }),
-    );
-    return this.filaConfig;
+  modoAvulso(): Promise<ModoAvulso> {
+    return this.config.modoAvulso();
   }
 
   private async ouErro(f: () => Promise<void>): Promise<void> {
     try {
       await f();
     } catch (e) {
-      this.o.erro(semResposta(e as Error) ? SEM_RESPOSTA : (e as Error).message);
+      this.recado(e as Error);
     }
+  }
+
+  private recado(e: Error): void {
+    this.o.erro(semResposta(e) ? SEM_RESPOSTA : e.message);
   }
 
   private async abrirOrquestrador(pedido: object): Promise<void> {

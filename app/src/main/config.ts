@@ -1,0 +1,52 @@
+// As configurações do servidor, do lado do app: ler e mudar a pedido da tela, e o que elas dizem do Claude avulso.
+// Sem Electron aqui.
+import * as path from 'path';
+import type { Config } from '../comum/ipc';
+import { ModoAvulso, SO_PADRAO } from './avulsos';
+import { ErroHttp } from './pedido';
+import type { Servidor } from './servidor';
+
+interface Opcoes {
+  pedir: Servidor['pedir'];
+  /** A pasta do projeto aberto. */
+  projeto(): string;
+  /** null: o servidor não tem configurações. */
+  chegou(c: Config | null): void;
+  erro(e: Error): void;
+}
+
+export class ConfigServidor {
+  private fila: Promise<void> = Promise.resolve();
+  constructor(private o: Opcoes) {}
+
+  // Em fila: dois cliques seguidos chegam ao servidor na ordem, e a última resposta é a que vale.
+  /** Sem mudanças, só lê. */
+  pedir(mudancas?: Partial<Config>): Promise<void> {
+    this.fila = this.fila.then(async () => {
+      try {
+        let c: Config | null = null;
+        try {
+          c = await this.o.pedir<Config>('/api/config', mudancas, 15000);
+        } catch (e) {
+          if (!(e instanceof ErroHttp && e.status === 404)) throw e; // 404: servidor antigo, sem a rota
+        }
+        this.o.chegou(c);
+      } catch (e) {
+        this.o.erro(e as Error);
+      }
+    });
+    return this.fila;
+  }
+
+  /** Como abrir o Claude avulso. Sem resposta (ou servidor antigo): sem bypass e só pela assinatura. */
+  async modoAvulso(): Promise<ModoAvulso> {
+    try {
+      const c = await this.o.pedir<Config>('/api/config', undefined, 5000);
+      const pasta = path.resolve(this.o.projeto()).toLowerCase(); // a chavePasta do servidor
+      return { bypass: c.bypass_orquestrador === true, arquivoManda: c.arquivo_manda?.[pasta] === true };
+    } catch (e) {
+      console.error(`[servidor] config: ${(e as Error).message}`);
+      return SO_PADRAO;
+    }
+  }
+}

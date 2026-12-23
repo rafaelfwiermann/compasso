@@ -79,7 +79,8 @@ test('a escuta dos eventos também tenta com a chave nova', async t => {
   const m = await montar(t, 'velha', { trocar: 'nova' });
   const { s, itens } = doApp(m.destino);
   await s.conectar();
-  assert.deepEqual(m.vieram, ['/api/eventos velha', '/api/eventos nova']);
+  assert.deepEqual(m.vieram.slice(0, 2), ['/api/eventos velha', '/api/eventos nova']);
+  assert.ok(m.vieram.slice(2).every(v => v.endsWith(' nova'))); // o que se pergunta depois de ligar
   assert.deepEqual(itens(), []);
   await s.encerrar(200);
 });
