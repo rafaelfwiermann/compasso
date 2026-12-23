@@ -322,7 +322,8 @@ func TestScriptPS1(t *testing.T) {
 
 			mu.Lock()
 			defer mu.Unlock()
-			if len(olas) != len(caso.codigos) || !regexp.MustCompile(`^/interno/ola \{"ws":"w-1","agente":3,"pid":\d+\}$`).MatchString(olas[0]) {
+			if len(olas) != len(caso.codigos) || !regexp.MustCompile(`^/interno/ola \{"ws":"w-1","agente":3,"pid":\d+,"vez":0\}$`).MatchString(olas[0]) ||
+				!strings.HasSuffix(olas[len(olas)-1], fmt.Sprintf(`"vez":%d}`, len(olas)-1)) { // cada tentativa diz a sua
 				t.Fatalf("olás: %v\n%s", olas, out)
 			}
 			b, _ := os.ReadFile(subiu)

@@ -96,7 +96,7 @@ func (b *bancada) chave(ws, agente string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if !confere(b.chaves[v], resumo()) && a.Estado != "encerrado" {
-		if b.chaves[v], err = b.n.darChave(e, a); err != nil {
+		if b.chaves[v], err = b.n.darChave(e, a, 0); err != nil {
 			b.t.Error(err)
 		}
 	}

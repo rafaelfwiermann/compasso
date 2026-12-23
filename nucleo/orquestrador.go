@@ -158,7 +158,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	}
 	cmd := liga.no(n.comando(e, a, exe, args))
 	if p.Terminal == "app" { // no wt, quem a recebe é o abrir.ps1, na resposta do olá
-		chave, err := n.darChave(e, a)
+		chave, err := n.darChave(e, a, 0)
 		if err != nil {
 			return r, err
 		}

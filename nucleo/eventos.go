@@ -63,7 +63,7 @@ func (n *Nucleo) abrirNoApp(c Comando, ab Abertura) error {
 	if err != nil {
 		return err
 	}
-	chave, err := n.darChave(e, ab.Agente) // fora do comando.json, que fica em disco
+	chave, err := n.darChave(e, ab.Agente, 0) // fora do comando.json, que fica em disco
 	if err != nil {
 		return err
 	}

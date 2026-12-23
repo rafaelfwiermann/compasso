@@ -35,6 +35,7 @@ func (n *Nucleo) Handler() http.Handler {
 			WS     string `json:"ws"`
 			Agente int64  `json:"agente"`
 			PID    int    `json:"pid"`
+			Vez    int    `json:"vez"` // a tentativa do script do terminal; o antigo não a manda
 		}
 		if !ler(w, r, &p) {
 			return
@@ -46,7 +47,7 @@ func (n *Nucleo) Handler() http.Handler {
 		}
 		v := map[string]any{"agente": p.Agente, "sessao_nome": a.SessaoNome, "estado": a.Estado}
 		if err == nil && a.Terminal == "wt" { // o run.ps1 fica em disco: a chave só pode chegar a ele por aqui
-			v["chave"], err = n.darChave(e, a)
+			v["chave"], err = n.darChave(e, a, p.Vez)
 		}
 		responder(w, v, err)
 	}))

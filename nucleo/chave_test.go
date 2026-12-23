@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -347,5 +348,70 @@ func TestHooksMandamAChave(t *testing.T) {
 	}
 	if _, err := aguardarCliente(context.Background(), s.URL, nil); err != nil || n != 2 {
 		t.Fatal(err, n)
+	}
+}
+
+// O script do terminal desiste de um olá em 30 s e manda outro; o primeiro, se terminar depois, não troca a chave.
+func TestOlaAtrasadoNaoTrocaAChave(t *testing.T) {
+	b, r, a1, _ := cenaChave(t)
+	ola := func(vez int) (chave string) {
+		cod, corpo := b.post("/interno/ola", map[string]any{"ws": r.WS, "agente": a1.ID, "pid": a1.PID, "vez": vez})
+		var x struct {
+			Chave string `json:"chave"`
+		}
+		if err := json.Unmarshal([]byte(corpo), &x); cod != 200 || err != nil {
+			t.Fatal("olá:", cod, corpo)
+		}
+		return x.Chave
+	}
+	recebida := ola(1)
+	if atrasada := ola(0); recebida == "" || atrasada != "" {
+		t.Fatalf("quem perdeu a vez recebeu chave (%v) ou a da vez não recebeu (%v)", atrasada != "", recebida == "")
+	}
+	h := headers{b.projeto, r.WS, fmt.Sprint(a1.ID), recebida}
+	deve(t, conectarCom(t, b.srv.URL, semChave{h}), "c-my-task", nil, "# 001-primeira")
+}
+
+// O .mcp.json só leitura (lock do SVN): o recado diz o arquivo e o que fazer, sem sobra; já certo, nada é gravado.
+func TestMCPSoLeitura(t *testing.T) {
+	p := t.TempDir()
+	arq := filepath.Join(p, ".mcp.json")
+	antigo := `{"mcpServers":{"compasso-dev":{"type":"http","headers":{}}}}`
+	escrever(t, arq, antigo)
+	trancar := func() {
+		t.Helper()
+		if err := os.Chmod(arq, 0o444); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { _ = os.Chmod(arq, 0o644) }) // senão a pasta temporária não sai
+	trancar()
+	o := optsInstalar{Projeto: p, Porta: 7999, SemWT: true}
+	_, erroInstalar := instalar(o)
+	for _, err := range []error{mandarChaveNoMCP(p), erroInstalar} {
+		if err == nil || !strings.Contains(err.Error(), arq) || !strings.Contains(err.Error(), "somente leitura") || !strings.Contains(err.Error(), "svn lock") {
+			t.Fatal("recado:", err)
+		}
+	}
+	if st, err := os.Stat(arq); err != nil || st.Mode().Perm()&0o200 != 0 || lerArq(t, arq) != antigo {
+		t.Fatal("mexeu no arquivo só leitura:", err)
+	}
+	if sobra, _ := filepath.Glob(arq + "*"); len(sobra) != 1 {
+		t.Fatal("sobrou:", sobra)
+	}
+
+	if err := os.Chmod(arq, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := instalar(o); err != nil {
+		t.Fatal(err)
+	}
+	certo := lerArq(t, arq)
+	trancar()
+	if _, err := instalar(o); err != nil {
+		t.Fatal("já certo, reclamou:", err)
+	}
+	if err := mandarChaveNoMCP(p); err != nil || lerArq(t, arq) != certo {
+		t.Fatal("já certo, reclamou ou regravou:", err)
 	}
 }

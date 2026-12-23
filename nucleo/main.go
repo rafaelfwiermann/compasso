@@ -280,6 +280,25 @@ func mandarChaveNoMCP(projeto string) error {
 		return nil
 	}
 	h[HeaderChave] = chaveNoMCP
+	return gravarMCP(arq, cfg)
+}
+
+var errMCPSoLeitura = errors.New("está somente leitura, e o compasso precisa gravar nele. Se o projeto é SVN, trave o arquivo (svn lock); senão, desmarque \"Somente leitura\" nas propriedades dele. Depois tente de novo")
+
+// gravarMCP grava o .mcp.json, que pode estar no controle de versão: igual ao do disco, fica como está. O só leitura o compasso
+// não tira: no SVN, é o que protege o lock de outra pessoa.
+func gravarMCP(arq string, cfg map[string]any) error {
+	atual := map[string]any{}
+	if lerJSON(arq, &atual) == nil {
+		a, errA := json.Marshal(atual)
+		b, errB := json.Marshal(cfg)
+		if errA == nil && errB == nil && bytes.Equal(a, b) {
+			return nil
+		}
+	}
+	if st, err := os.Stat(arq); err == nil && st.Mode().Perm()&0o200 == 0 {
+		return fmt.Errorf("o arquivo %s %w", arq, errMCPSoLeitura)
+	}
 	return gravarJSON(arq, cfg)
 }
 
@@ -301,7 +320,7 @@ func instalar(o optsInstalar) (string, error) {
 	}
 	srv[nomeServidor()] = entradaMCP(p, o.Porta)
 	cfg["mcpServers"] = srv
-	if err := gravarJSON(mcpArq, cfg); err != nil {
+	if err := gravarMCP(mcpArq, cfg); err != nil {
 		return "", err
 	}
 	msgs = append(msgs, "MCP "+nomeServidor()+" registrado em "+mcpArq)

@@ -30,7 +30,7 @@ const (
 )
 
 var (
-	errForaDoCompasso = errors.New("Este MCP só funciona dentro do compasso: abra a sessão pelo app.")
+	errForaDoCompasso = errors.New("Estas ferramentas são só dos agentes que este compasso abriu.")
 	errSemChave       = errors.New("Pedido recusado: ele veio sem a chave do compasso que está aberto. Feche e abra o compasso.")
 )
 
@@ -190,8 +190,9 @@ func (e *espaco) arqAcesso(a RegAgente) (string, error) {
 	return filepath.Join(dir, "acesso.json"), err
 }
 
-// darChave sorteia a chave da abertura atual do agente e a devolve; a anterior deixa de valer.
-func (n *Nucleo) darChave(e *espaco, a RegAgente) (string, error) {
+// darChave sorteia a chave da abertura atual do agente e a devolve; a anterior deixa de valer. vez é a tentativa do olá do
+// terminal (0 nos outros casos): o que o script já desistiu de esperar, e só agora terminou, não troca a que ele recebeu.
+func (n *Nucleo) darChave(e *espaco, a RegAgente, vez int) (string, error) {
 	if err := mandarChaveNoMCP(e.Caminho); err != nil {
 		return "", err
 	}
@@ -202,6 +203,10 @@ func (n *Nucleo) darChave(e *espaco, a RegAgente) (string, error) {
 	chave, v := novaChave(), n.abertura(e, a.ID)
 	v.guarda.Lock() // a do arquivo é a mesma da memória
 	defer v.guarda.Unlock()
+	if vez < v.vez {
+		return "", nil
+	}
+	v.vez = vez
 	n.trava.Lock()
 	v.acesso = acesso{Marca: v.marca, Resumo: resumoDe(chave)}
 	guardar := v.acesso

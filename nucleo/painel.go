@@ -368,13 +368,13 @@ func scriptPS1(c Comando, ab Abertura, exe, porta, arqChave string) string {
 	}
 	fmt.Fprintf(&b, "Set-Location -LiteralPath '%s'\r\n", q(c.Cwd))
 	fmt.Fprintf(&b, "$arq = '%s'\r\n", q(arqChave))
-	fmt.Fprintf(&b, `$ola = '{"ws":"%s","agente":%d,"pid":' + $PID + '}'
+	fmt.Fprintf(&b, `$ola = '{"ws":"%s","agente":%d,"pid":' + $PID + ',"vez":'
 $vivo = $false
 for ($i = 0; $i -lt 30 -and -not $vivo; $i++) {
   try {
     $h = @{}
     if (Test-Path -LiteralPath $arq) { $h['`+HeaderChave+`'] = [IO.File]::ReadAllText($arq) }
-    $r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri '%s/interno/ola' -Headers $h -ContentType 'application/json' -Body $ola -TimeoutSec 30
+    $r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri '%s/interno/ola' -Headers $h -ContentType 'application/json' -Body ($ola + $i + '}') -TimeoutSec 30
     $env:`+envChave+` = ($r.Content | ConvertFrom-Json).chave
     $vivo = $true
   } catch {
