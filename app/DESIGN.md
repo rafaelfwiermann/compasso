@@ -80,7 +80,7 @@ A luz vem de cima, e a altura diz o que a coisa é: nas três paletas, o mais al
 ## Ícone
 
 - `Pecas.icone(nome, lado)`: 12 em situação, seta que abre e botão do cabeçalho, 14 na lateral e em linha, 16 em botão, 20 em cartão de escolha, 24 em destaque. Não use outro lado. A grossura do traço sai do lado (`grossura`), para todos ficarem perto de 1 px.
-- Todos os desenhos moram em `TRACOS` (`agentes.ts`). Desenho novo é do Lucide, copiado sem mudar, e diz uma coisa só: `fechar` fecha e `falhou` é situação, `engrenagem` é Configurações e `ajustes` são mais opções, `ampliar` é o painel e `ajustar` é caber na tela.
+- Todos os desenhos moram em `TRACOS` (`agentes.ts`). Desenho novo é do Lucide, copiado sem mudar, e diz uma coisa só: `fechar` fecha e `falhou` é situação, `engrenagem` é Configurações e `ajustes` são mais opções, `ampliar` é o painel e `ajustar` é caber na tela, `atualizar` lê de novo e `recomecar` reabre a sessão.
 - Ícone sozinho só quando o gesto é conhecido (fechar, ampliar, avisos, Configurações). No resto, leva palavra.
 - Cada situação tem um desenho próprio, com a cor da classe `sit-*`. Não crie outro.
 
@@ -229,8 +229,12 @@ Peça ou tela nova só está pronta com os oito:
   é "precisa de você".
 - **O que não abriu** fica no pé da lateral, nunca sobre um terminal: ali não cobre a linha onde se digita nem tira coluna. Só
   o fio, o ícone e o título são em `--erro`: "precisa de você" continua mais forte. Recolhida, vira um selo com a conta.
-- **Painel:** cabeçalho de uma linha. Quando aperta, some o modelo, depois o tempo; situação, código e nome ficam. Ação do
-  terminal que não cabe em ícone conhecido vai no "⋯" dele, antes de ampliar; por ora, só no orquestrador.
+- **Painel:** cabeçalho de uma linha. Quando aperta, some o modelo e, ao lado de uma palavra como "precisa de você", a
+  setinha ↵; depois o tempo e a setinha em todos; por último o "⋯". Situação, código e nome ficam. Ação do terminal que não
+  cabe em ícone conhecido vai no "⋯" dele, em quatro grupos: Conversa (ou Texto, sem conversa gravada), Quem faz, Janela e
+  Avançado. O que não se aplica não aparece.
+- **Busca no terminal** (`busca.ts`): flutua no canto do painel e não tira linha dele. As achadas têm contorno cinza e a da vez,
+  branco (`BUSCA_CORES`, em `tema.ts`): amarelo ali pareceria chamado.
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.
 - **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.
 - Cada tela tem um jeito visível de sair, mais o `Esc` em janela e menu.
@@ -244,6 +248,8 @@ Peça ou tela nova só está pronta com os oito:
 - Contorno que sozinho mostra onde clicar usa `--borda-forte` ou `--borda-botao`, os dois com 3:1 ou mais: os outros são fracos demais para isso.
 - Sobre o fundo do escolhido e do mouse, `--texto-fraco` não chega a 4,5:1: ali o tempo e a conta usam `--texto-suave`.
 - Nada só pela cor: situação tem desenho e palavra, nem que seja em `.oculto` para o leitor de tela.
+- O terminal segura o Tab, que é do programa de dentro. Por isso o ativo é o primeiro na ordem do Tab (`reading-order`, em
+  `paineis.css`): `F6` e Tab chegam aos botões dele.
 - Tudo se faz pelo teclado. O escolhido leva `aria-current`, o que abre leva `aria-expanded`. Lista que se redesenha usa `redesenhar()` e `data-k`, para o foco não sumir.
 
 ## De propósito, não "conserte"

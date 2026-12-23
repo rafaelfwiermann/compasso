@@ -482,6 +482,41 @@ test('reabrir um id remove o painel antigo', () => {
   assert.ok(!t.raiz.filhos.includes(velho));
 });
 
+test('recomeçar troca o terminal sem mudar lugar, ativo nem ampliado; quem só reabre vai para o fim', () => {
+  const trocar = (t: ReturnType<typeof montar>, id: string) => {
+    const repor = t.p.guardarLugar(id);
+    t.abrir('M1', id);
+    // como na tela: a árvore diz o papel antes de repor
+    const papel = id === 'o' ? 'orquestrador' : 'ajudante';
+    t.p.agente({ id, papel, codigo: id, situacao: 'trabalhando' } as Parameters<typeof t.p.agente>[0], 'M1');
+    repor();
+  };
+  const montado = () => {
+    const t = montar();
+    t.abrir('M1', 'o', 'a1', 'a2', 'a3');
+    t.p.mostrar('a1');
+    return t;
+  };
+  // na grade, o lugar é o estilo: o elemento novo é sempre o último do DOM
+  const lugares = (t: ReturnType<typeof montar>) =>
+    Object.fromEntries(t.ids().map((id, i) => [id, [t.raiz.filhos[i].hidden, t.raiz.filhos[i].style.gridColumn]]));
+  for (const id of ['a1', 'a2', 'o']) {
+    const t = montado();
+    const antes = lugares(t);
+    trocar(t, id);
+    assert.deepEqual([lugares(t), t.ativos()], [antes, ['a1']], id);
+  }
+  const t = montado();
+  t.p.ampliar('a1');
+  trocar(t, 'a1');
+  assert.deepEqual([t.aVista(), t.ativos(), t.focos.at(-1)], [['a1'], ['a1'], 'a1']);
+  t.p.ampliar('a1');
+  t.p.saiu('o'); // o processo velho do orquestrador já saiu quando o novo chega
+  trocar(t, 'o');
+  t.p.saiu('a3');
+  assert.deepEqual([t.aVista().sort(), t.ativos()], [['a1', 'a2', 'o'], ['a1']]);
+});
+
 test('ampliado, só o ativo aparece; voltar repõe a grade; cada missão tem o seu', () => {
   const t = montar();
   t.abrir('M1', 'o', 'a1', 'a2');

@@ -46,9 +46,21 @@ function lerOsc52(dado: string): string | null {
   }
 }
 
-/** Liga o copiar num terminal ja aberto em el. aoCopiar so e chamado quando o texto foi mesmo para a area. */
+/** Todo o texto do terminal, com o historico; '' se nao ha nenhum. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem chama é o opcoes.js
+function textoDoTerminal(term: Pick<import('@xterm/xterm').Terminal, 'selectAll' | 'getSelection' | 'clearSelection'>) {
+  term.selectAll(); // o xterm ja junta as linhas quebradas pela largura
+  const texto = limparCopia(term.getSelection()).trimEnd();
+  term.clearSelection();
+  return texto;
+}
+
+/**
+ * Liga o copiar num terminal ja aberto em el. aoCopiar so e chamado quando o texto foi mesmo para a area. Devolve o copiar,
+ * para o menu do terminal: false se nao foi.
+ */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem chama é o renderer.js
-function ligarCopia(term: import('@xterm/xterm').Terminal, el: HTMLElement, aoCopiar: () => void): void {
+function ligarCopia(term: import('@xterm/xterm').Terminal, el: HTMLElement, aoCopiar: () => void) {
   let copiadoEm = -Infinity;
   const copiar = async (texto: string): Promise<boolean> => {
     copiadoEm = performance.now(); // ja na tentativa: falhando, o Ctrl+C seguinte tambem nao pode interromper
@@ -103,4 +115,5 @@ function ligarCopia(term: import('@xterm/xterm').Terminal, el: HTMLElement, aoCo
     if (texto !== null) void copiar(texto);
     return true;
   });
+  return copiar;
 }

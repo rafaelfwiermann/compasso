@@ -61,6 +61,10 @@ function recusa(res: http.IncomingMessage, txt: string): ErroHttp {
 export const semResposta = (e: Error) =>
   e instanceof ErroHttp ? e.status === 503 : 'code' in e || /^(Timeout|Abort|Syntax)Error$/.test(e.name);
 
+/** O 404 do próprio Go: a rota não existe. O de agente desconhecido traz outra mensagem. */
+export const servidorAntigo = (e: unknown) =>
+  (e as { status?: number }).status === 404 && /page not found/.test((e as Error).message);
+
 /** Sem corpo é GET; com corpo, POST em JSON. A recusa do servidor vem num erro com status. */
 export function pedir<T>(
   destino: Destino,

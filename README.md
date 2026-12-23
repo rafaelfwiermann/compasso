@@ -83,6 +83,10 @@ cd nucleo; gofmt -l .; go vet ./...; go test ./...
 cd ..\app;  npm run build; npm test
 ```
 
+Ao preparar uma versão, `node atualizar-memoria.mjs` mostra se há ai-memory mais novo que o fixado e o que muda; com
+`--trocar`, troca e roda as provas de `memoria-prova\`, com o ai-memory e o Claude Code reais e uma API de mentira
+(`docs\instalador.md`).
+
 O GitHub roda os mesmos comandos em cada pull request e em cada push na `main` (`.github\workflows\testes.yml`, Windows).
 
 ## Comandos
@@ -137,6 +141,7 @@ Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778]
 ## Pastas
 
 - `nucleo\` (servidor e comandos; um arquivo por assunto, dito no alto de cada um), `app\` (janela), `docs\` (desenho e testes reais).
+- `memoria-prova\` — as provas que rodam a cada troca de versão do ai-memory (`atualizar-memoria.mjs`).
 - `<projeto>\.compasso\` — registro do projeto (`compasso.db`), eventos por mês, `clis.json` e `missoes\M<n>\`. O dev usa a subpasta `dev\`.
 - `~\.compasso\` — banco global, logs, a memória entre conversas em `memoria\` e as cópias dela em `memoria-copias\`, o `nucleo.exe` stable em `nucleo\` e o canal dev em `dev\`.
 - `skills-opcionais\` — skills para copiar em `~\.claude\skills`, com `orquestra\lib\harness-env.ps1` ao lado dos scripts (e trocando `{{SKILLS_DIR}}` no `SKILL.md`, onde houver). `jev` e `browser-jev` usam `HARNESS_HOME`, apontando para uma pasta que tenha `orquestra\lib\typesafe.ps1`.

@@ -15,6 +15,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -220,4 +221,82 @@ func TestMemoriaReal(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// Ao trocar a versão do programa (atualizar-memoria.mjs): os ajudantes abrem em bypass, onde o que não está em lista
+// nenhuma roda sem perguntar. Ferramenta ou skill nova, ou que sumiu, reprova até alguém decidir em memoria_ligar.go.
+func TestMemoriaRealNovidades(t *testing.T) {
+	if os.Getenv("COMPASSO_MEMORIA_REAL") != "1" {
+		t.Skip("só com COMPASSO_MEMORIA_REAL=1")
+	}
+	ctx, cancelar := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancelar()
+	home, _, _ := perfilFalso(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	n := NovoNucleo()
+	n.Casa = home
+	var err error
+	if n.Exe, err = filepath.Abs(filepath.Join("bin", "nucleo.exe")); err != nil {
+		t.Fatal(err)
+	}
+	m := n.novaMemoria()
+	m.porta = portaLivre(t)
+	m.evento = func(ev map[string]any) { t.Log(ev) }
+	defer m.Parar(false)
+	casa, e := m.Preparar(ctx, home, "novidades")
+	if e.Modo != "nossa" {
+		t.Fatal(e)
+	}
+
+	// oferecidas: as ferramentas que o agente do papel enxerga, sem o "memory_"
+	oferecidas := func(papel string) []string {
+		t.Helper()
+		c := m.comando(ctx, casa, nil)
+		c.Args, c.Stdout, c.Stderr = m.Ponte(papel), nil, nil
+		c.Env = append(c.Env, "AI_MEMORY_HOME="+casa)
+		ses, err := mcp.NewClient(&mcp.Implementation{Name: "teste", Version: "1"}, nil).Connect(ctx, &mcp.CommandTransport{Command: c}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ses.Close()
+		var nomes []string
+		for f, err := range ses.Tools(ctx, nil) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			nomes = append(nomes, strings.TrimPrefix(f.Name, "memory_"))
+		}
+		return nomes
+	}
+	conferir := func(oque string, tem, decididas, precisa []string) {
+		t.Helper()
+		for _, x := range tem {
+			if !slices.Contains(decididas, x) {
+				t.Errorf("%s: %q é nova: libere ou negue em memoria_ligar.go", oque, x)
+			}
+		}
+		for _, x := range precisa {
+			if !slices.Contains(tem, x) {
+				t.Errorf("%s: %q sumiu do programa e o compasso ainda a libera", oque, x)
+			}
+		}
+	}
+	negaOrquestrador := []string{"install_self_routing"}
+	conferir("ferramenta do orquestrador", oferecidas("orquestrador"), slices.Concat(usaMemoria, negaOrquestrador), usaMemoria)
+	// as duas listas de leitura do perfil core ficam sem regra: não gastam nem mudam nada
+	conferir("ferramenta do ajudante", oferecidas("ajudante"), slices.Concat(leMemoria, negaAjudante, []string{"handoff_list", "message_list"}), leMemoria)
+
+	pasta := filepath.Join(home, "skills")
+	if err := m.rodar(ctx, m.dados, "install-skills", "--target-dir", pasta); err != nil {
+		t.Fatal(err)
+	}
+	es, err := os.ReadDir(pasta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var skills []string
+	for _, s := range es {
+		skills = append(skills, s.Name())
+	}
+	conferir("skill", skills, slices.Concat(skillsMemoria["orquestrador"], []string{"ai-memory-routing-install"}), skillsMemoria["orquestrador"])
 }

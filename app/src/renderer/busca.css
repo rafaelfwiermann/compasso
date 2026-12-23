@@ -1,0 +1,36 @@
+/* A busca no terminal (busca.ts): flutua no canto do painel, por cima do texto, para não tirar linha dele. */
+.busca {
+  position: absolute;
+  top: calc(var(--cabeca) + var(--esp-6));
+  right: var(--esp-20); /* fora da barra de rolagem do terminal */
+  z-index: var(--camada-painel);
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  max-width: calc(100% - var(--esp-24) - var(--esp-6));
+  padding: var(--esp-4);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie-alta);
+  box-shadow: var(--sombra), var(--brilho);
+  user-select: none;
+  animation: descer var(--tempo-entrada);
+}
+
+.busca input {
+  flex: 1 1 200px;
+  width: 200px;
+  min-width: 60px;
+}
+
+.busca-conta {
+  flex: none;
+  padding: 0 var(--esp-6);
+  color: var(--texto-suave);
+  font: var(--letra-12)/16px var(--fonte-tela);
+  font-variant-numeric: tabular-nums;
+}
+
+.busca-conta:empty {
+  display: none;
+}

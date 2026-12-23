@@ -5,7 +5,7 @@
 // Uso: electron . [--pasta <dir>] [--autoteste]
 //      | --nucleo <exe> --porta <n> [--chave <arquivo>] [--pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
 import { execFile } from 'child_process';
-import { app, BrowserWindow, dialog, ipcMain, IpcMainEvent, Menu, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, IpcMainEvent, Menu, shell } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -14,6 +14,7 @@ import { argsNucleo, chamarNucleo } from './atalho';
 import { Avulsos, lerIas } from './avulsos';
 import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
+import { copiador } from './copia';
 import { Falhas } from './falhas';
 import { aplicarIcone } from './icone';
 import { imagens } from './imagens';
@@ -21,6 +22,7 @@ import { memoria } from './memoria';
 import { Primeira } from './primeira';
 import { envLimpo, Ptys } from './ptys';
 import { aplicar, ehF5, f5Ligado, scriptTrocarCss, Tela, vigiar } from './recarga';
+import { Recomeco } from './recomeco';
 import { Servidor } from './servidor';
 import { limites } from './uso';
 
@@ -29,6 +31,7 @@ let win: BrowserWindow | null = null;
 let servidor: Servidor | null = null;
 let avulsos: Avulsos | null = null;
 let conversa: Conversa | null = null;
+let recomeco: Recomeco | null = null;
 let primeira: Primeira | null = null;
 
 const opcao = (nome: string): string | undefined => {
@@ -107,16 +110,19 @@ function ligarRecarga(janela: BrowserWindow): void {
     }),
   );
 }
+function caiu(id: string, c: number): void {
+  enviar('pty-saiu', id, c);
+  avulsos?.saiu(id, c);
+  servidor?.saiu(id, c);
+  void primeira?.saiu(id);
+}
 const ptys = new Ptys({
   dados: (id, d) => {
     conversa?.mostrou(id, d);
     enviar('pty-dados', id, d);
   },
   saiu: (id, c) => {
-    enviar('pty-saiu', id, c);
-    avulsos?.saiu(id, c);
-    servidor?.saiu(id, c);
-    void primeira?.saiu(id);
+    if (!recomeco?.saiu(id, c)) caiu(id, c);
   },
   tamanho: (id, cols, rows) => tela.tamanho(id, cols, rows),
 });
@@ -299,6 +305,7 @@ async function iniciar(): Promise<void> {
       aviso: (id, texto) => enviar('pty-dados', id, `\r\n[${texto}]\r\n`),
       estado: e => {
         conversa?.estado(e);
+        recomeco?.estado(e);
         meus.estado(e);
       },
       config: c => {
@@ -317,6 +324,27 @@ async function iniciar(): Promise<void> {
     receber('conversa-enviar', (n, id, partes) => void ponte.enviar(n, id, partes));
     receber('conversa-interromper', id => void ponte.interromper(id));
     receber('missao-renomear', (missao, nome) => void ponte.renomear(missao, nome));
+    const daSessao = new Recomeco({
+      servidor,
+      avulsos: meus,
+      ptys,
+      caiu,
+      mostrarSaida: (id, c) => enviar('pty-saiu', id, c),
+      erro: mensagem => enviar('erro', mensagem),
+    });
+    recomeco = daSessao;
+    receber('sessao-recomecar', id => void daSessao.pedir(id));
+    const copiar = copiador({
+      servidor,
+      avulso: id => meus.conversa(id),
+      escrever: async texto => {
+        await clipboard.writeText(texto);
+        const lido = await clipboard.readText(); // com a área ocupada, o Windows pode não reclamar
+        return lido.replace(/\r/g, '') === texto.replace(/\r/g, '');
+      },
+      responder: (...a) => enviar('conversa-copiada', ...a),
+    });
+    receber('conversa-copiar', (id, ferramentas) => void copiar(id, ferramentas));
     abrirPty = (id, cols, rows) => void servidor!.abrirPty(id, cols, rows);
     receber('missao-abrir', missao => void servidor!.abrirMissao(missao));
     receber('missao-criar', (nome, objetivo) => void servidor!.criarMissao(nome, objetivo));
@@ -346,6 +374,9 @@ async function iniciar(): Promise<void> {
     }
     receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
     receber('memoria', () => enviar('memoria', null));
+    const SO_COM_NUCLEO = 'Isto só funciona com o compasso aberto pelo "nucleo app".';
+    receber('sessao-recomecar', () => enviar('erro', SO_COM_NUCLEO));
+    receber('conversa-copiar', id => enviar('conversa-copiada', id, SO_COM_NUCLEO));
     abrirPty = (id, cols, rows) => {
       if (Avulsos.dono(id)) return;
       try {

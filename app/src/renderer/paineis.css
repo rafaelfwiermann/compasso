@@ -39,6 +39,11 @@
   transition: border-color var(--tempo-entrada);
 }
 
+/* cada terminal segura o Tab: sem isto, só com o teclado não se chegaria aos botões de quem vem depois do primeiro */
+.quadro.ativo {
+  reading-order: -1;
+}
+
 .quadro.ativo::after {
   border-color: var(--borda-ativo);
 }
@@ -178,22 +183,29 @@
   color: var(--texto-suave);
 }
 
-/* painel estreito: sai o modelo, depois o tempo; o nome fica */
+/* painel estreito: sai o modelo e, ao lado de uma palavra como "precisa de você", a setinha; depois o tempo; o "⋯" por
+   último. O nome fica */
 @container (max-width: 420px) {
-  .quadro-linha .modelo {
+  .quadro-linha :is(.modelo, .palavra:not(:empty) ~ .voltar) {
     display: none;
   }
 }
 
 @container (max-width: 340px) {
-  .quadro-linha .tempo {
+  .quadro-linha :is(.tempo, .voltar) {
+    display: none;
+  }
+}
+
+@container (max-width: 240px) {
+  .quadro-linha .opcoes {
     display: none;
   }
 }
 
 /* o botão tem os dois ícones: ampliar e voltar */
-.paineis:not(.ampliado) .quadro-linha .botao-icone:not(.fechar) svg:last-child,
-.paineis.ampliado .quadro-linha .botao-icone:not(.fechar) svg:first-child {
+.paineis:not(.ampliado) .quadro-linha .ampliar svg:last-child,
+.paineis.ampliado .quadro-linha .ampliar svg:first-child {
   display: none;
 }
 
@@ -204,6 +216,7 @@
 
 .quadro-corpo {
   flex: 1;
+  isolation: isolate; /* as camadas do xterm (os destaques da busca) ficam dentro dele, sob a caixa e a moldura */
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -229,7 +242,7 @@
 
 /* quem não cabe na grade */
 #fora {
-  reading-order: -1; /* antes dos terminais, que seguram o Tab */
+  reading-order: -2; /* antes dos terminais, que seguram o Tab */
   grid-row: -2 / -1;
   grid-column: 1 / -1;
   display: flex;

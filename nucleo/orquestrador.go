@@ -123,7 +123,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err != nil {
 		return r, err
 	}
-	args, err := n.sessaoClaude(e, ab, retomar, pergunta == "")
+	args, err := n.sessaoClaude(e, ab, retomada{sessao: retomar, origem: "resume"}, pergunta == "")
 	if err != nil {
 		return r, err
 	}
