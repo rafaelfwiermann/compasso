@@ -1348,6 +1348,8 @@ func (e *espaco) ultimaUsada(ms []RegMissao) (ultima RegMissao, err error) {
 
 func (n *Nucleo) missaoPara(e *espaco, p pedidoOrq) (RegMissao, error) {
 	nome := strings.Join(strings.Fields(p.Missao), " ")
+	e.nomes.Lock()
+	defer e.nomes.Unlock()
 	ms, err := e.reg.Missoes()
 	if err != nil {
 		return RegMissao{}, err
@@ -1359,7 +1361,7 @@ func (n *Nucleo) missaoPara(e *espaco, p pedidoOrq) (RegMissao, error) {
 	}
 	for i := len(ms) - 1; i >= 0; i-- {
 		m := ms[i]
-		if strings.EqualFold(nome, fmt.Sprintf("M%d", m.Num)) || (nome != "" && strings.EqualFold(nome, m.Nome)) {
+		if missaoAtende(m, nome) {
 			return m, nil
 		}
 	}
