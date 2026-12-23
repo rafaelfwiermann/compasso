@@ -170,6 +170,7 @@ type espaco struct {
 	dir string // <projeto>\.compasso[\dev]
 	// em volta de cada mudança de estado de agente no registro, para ela valer só na abertura a que pertence
 	transicao sync.Mutex
+	nomes     sync.Mutex // ler os nomes de missão e gravar um: um de cada vez
 }
 
 type abrindoEspaco struct {
@@ -1038,13 +1039,15 @@ func (n *Nucleo) renomear(e *espaco, m RegMissao, a argsRenomear) (string, error
 	novo := ""
 	switch alvo[1] {
 	case "M":
+		e.nomes.Lock()
+		defer e.nomes.Unlock()
 		ms, err := e.reg.Missoes()
 		if err != nil {
 			return "", err
 		}
 		for _, x := range ms {
 			if x.Num == num {
-				if err := e.reg.RenomearMissao(x.ID, nome); err != nil {
+				if err := e.renomearMissao(x, ms, nome); err != nil {
 					return "", err
 				}
 				m = x
