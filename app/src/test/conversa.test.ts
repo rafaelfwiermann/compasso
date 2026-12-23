@@ -45,6 +45,7 @@ class RelogioFalso {
 class AgenteFalso {
   estado = 'vivo';
   esperando = false;
+  trava?: string; // o servidor antigo não manda
   ocupado = false;
   confirma = true;
   recebida = { n: 0, inicio: '' };
@@ -125,7 +126,9 @@ function montar() {
     m.pedidos.push(rota);
     if (m.falha) throw m.falha;
     if (rota.startsWith('/api/arvore'))
-      return { missoes: [{ agentes: agentes.map(({ id, estado, esperando }) => ({ id, estado, esperando })) }] };
+      return {
+        missoes: [{ agentes: agentes.map(({ id, estado, esperando, trava }) => ({ id, estado, esperando, trava })) }],
+      };
     const q = new URL(rota, 'http://x').searchParams;
     const x = agentes.find(y => String(y.id) === q.get('agente'))!;
     const depois = q.get('depois');
@@ -305,6 +308,47 @@ test('respostas automáticas do terminal não contam como digitação', async ()
   assert.equal(await mandar(m, 'oi'), '1 recusada digitado');
 });
 
+test('digitado e apagado, ou tecla que não deixa texto: envia', async () => {
+  const m = montar();
+  for (const t of ['a', '\x7f', '\x1b[Z', '\x1b[B']) m.c.digitou('ab-1', t);
+  assert.equal(await mandar(m, 'oi'), '1 enviada');
+  // o Enter do terminal foi confirmado depois de o dono já ter digitado e apagado outra coisa
+  for (const t of ['b', '\r', 'c', '\x7f']) m.c.digitou('ab-1', t);
+  assert.equal(await mandar(m, 'oi'), '1 recusada digitado');
+  m.a.item('dono', 'b');
+  assert.equal(await mandar(m, 'oi'), '1 enviada');
+});
+
+test('no modo vim, digitado e apagado não solta', async () => {
+  const m = montar();
+  m.c.mostrou('ab-1', '\x1b[40;3H-- INSERT -- manual');
+  for (const t of ['k', '\x7f']) m.c.digitou('ab-1', t);
+  assert.equal(await mandar(m, 'oi'), '1 recusada digitado');
+});
+
+test('Esc antes da resposta devolve a mensagem para a caixa: recusa; com a interrupção gravada, envia', async () => {
+  const m = montar();
+  m.a.item('dono', 'faz isso');
+  m.c.digitou('ab-1', '\x1b');
+  assert.equal(await mandar(m, 'oi'), '1 recusada digitado');
+  assert.deepEqual(m.a.escritas, []);
+  m.a.item('interrompida', '');
+  assert.equal(await mandar(m, 'oi'), '1 enviada');
+});
+
+test('interromper pela conversa antes da resposta: o próximo envio não se junta à mensagem devolvida', async () => {
+  for (const gravou of [false, true]) {
+    const m = montar();
+    m.a.item('dono', 'faz isso');
+    m.a.ocupado = true;
+    void m.c.interromper('ab-1');
+    await m.relogio.avancar(500);
+    m.a.ocupado = false;
+    if (gravou) m.a.item('interrompida', '');
+    assert.equal(await mandar(m, 'oi'), gravou ? '1 enviada' : '1 recusada digitado');
+  }
+});
+
 test('responder a pergunta no terminal não prende a caixa; escrever depois da resposta, sim', async () => {
   const m = montar();
   m.c.estado(perguntando(true));
@@ -360,6 +404,46 @@ test('tecla do dono entre colar e o Enter: não dá Enter', async () => {
   await fim;
   assert.equal(m.a.enters, 0);
   assert.deepEqual(m.envios, ['1 no-terminal digitado']);
+});
+
+test('entre colar e o Enter, até a tecla que não deixa texto segura o Enter', async () => {
+  const m = montar();
+  const fim = m.c.enviar(1, 'ab-1', digitada('sim'));
+  await m.relogio.avancar(200);
+  m.c.digitou('ab-1', '\x1b[B');
+  await m.relogio.avancar(12000);
+  await fim;
+  assert.equal(m.a.enters, 0);
+  assert.deepEqual(m.envios, ['1 no-terminal digitado']);
+});
+
+test('trava do servidor: recusa sem escrever; sem ela, como antes', async () => {
+  const m = montar();
+  for (const trava of ['abrindo', 'incerto']) {
+    m.a.trava = trava;
+    assert.equal(await mandar(m, 'oi'), `1 recusada ${trava}`);
+  }
+  assert.deepEqual(m.a.escritas, []);
+  m.a.esperando = true;
+  assert.equal(await mandar(m, 'oi'), '1 recusada pergunta', 'a certeza vale mais');
+  m.a.esperando = false;
+  m.a.trava = undefined;
+  assert.equal(await mandar(m, 'oi'), '1 enviada');
+});
+
+test('trava que aparece entre colar e o Enter: não dá Enter', async () => {
+  for (const trava of ['abrindo', 'incerto']) {
+    const m = montar();
+    const fim = m.c.enviar(1, 'ab-1', digitada('sim'));
+    await m.relogio.avancar(200);
+    m.a.trava = trava;
+    await m.relogio.avancar(12000);
+    await fim;
+    assert.equal(m.a.enters, 0);
+    assert.deepEqual(m.envios, [`1 no-terminal ${trava}`]);
+    m.a.trava = undefined;
+    assert.equal(await mandar(m, 'outra'), '1 recusada digitado', 'a primeira ainda está na caixa');
+  }
 });
 
 test('processo que sai no meio: sem Enter, nem no processo que abrir no lugar', async () => {
@@ -515,6 +599,11 @@ test('interromper com pergunta aberta não manda Esc e diz por quê', async () =
   await m.c.interromper('ab-1');
   assert.deepEqual(m.a.escritas, []);
   assert.match(m.erros[0], /pergunta aberta/);
+  m.a.esperando = false;
+  m.a.trava = 'incerto';
+  await m.c.interromper('ab-1');
+  assert.deepEqual(m.a.escritas, []);
+  assert.match(m.erros[1], /não sei se há uma pergunta aberta/);
 });
 
 // ---------- a ponte da conversa ----------

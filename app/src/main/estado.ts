@@ -28,6 +28,8 @@ export interface Arvore {
       pergunta?: string;
       esperando_desde?: string;
       aberto_em?: string;
+      /** abrindo: o Claude ainda não está pronto; incerto: o servidor não sabe se há pergunta aberta. */
+      trava?: 'abrindo' | 'incerto';
     }[];
     tasks: { codigo: string; estado: string; resumo?: string; entregue_em?: string; prova?: ProvaTela }[];
     // o servidor antigo não manda; em Go, lista vazia pode vir null
