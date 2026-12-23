@@ -12,7 +12,7 @@ import * as path from 'path';
 import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
 import { arquivador } from './arquivar';
 import { argsNucleo, chamarNucleo } from './atalho';
-import { Avulsos, lerIas } from './avulsos';
+import { Avulsos, lerIas, SO_PADRAO, soAssinatura } from './avulsos';
 import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
 import { copiador } from './copia';
@@ -290,7 +290,7 @@ async function iniciar(): Promise<void> {
     saiu: (id, c) => enviar('pty-saiu', id, c),
     tirar: id => tela.tirar(id),
     erro: mensagem => enviar('erro', mensagem),
-    bypass: async () => (await servidor?.bypass()) ?? false,
+    modo: async () => (await servidor?.modoAvulso()) ?? SO_PADRAO,
   });
   avulsos = meus;
   receber('avulso-abrir', pedido => void meus.abrir(pedido));
@@ -399,7 +399,7 @@ async function iniciar(): Promise<void> {
     abrirPty = (id, cols, rows) => {
       if (Avulsos.dono(id)) return;
       try {
-        ptys.abrir(id, claude, [], pasta, cols, rows);
+        ptys.abrir(id, claude, ['--settings', soAssinatura()], pasta, cols, rows);
       } catch (e) {
         enviar('pty-dados', id, `\r\n[falha ao abrir ${claude}: ${(e as Error).message}]\r\n`);
         enviar('pty-saiu', id, -1);

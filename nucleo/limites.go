@@ -307,8 +307,18 @@ func rodarLeitura(ctx context.Context, ia string) (dadosUso, error) {
 	if exe == "" {
 		return dadosUso{}, errSemPrograma
 	}
+	args := p.args
+	if ia == usoClaude {
+		casa, err := os.UserHomeDir()
+		if err == nil {
+			args, err = argsLimitesClaude(casa)
+		}
+		if err != nil {
+			return dadosUso{}, fmt.Errorf("não abriu: %w", err)
+		}
+	}
 	// pasta neutra: nenhum CLAUDE.md, hook ou MCP de projeto
-	return conversar(ctx, exe, p.args, envLeitura(os.Environ()), os.TempDir(), p.fala)
+	return conversar(ctx, exe, args, envLeitura(os.Environ()), os.TempDir(), p.fala)
 }
 
 // conversar abre o programa num job próprio, entrega a entrada e a saída dele a fala e, na volta (ou quando ctx acaba),

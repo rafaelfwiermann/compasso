@@ -75,11 +75,14 @@ func (n *Nucleo) espaco(pasta string) (*espaco, error) {
 	return n.abrirEspaco(p, func(reg *Registro) (RegWorkspace, error) { return n.global.AbrirWorkspace(p, reg) })
 }
 
+// chavePasta: a mesma pasta escrita com outras maiúsculas, ou com barra no fim, é a mesma.
+func chavePasta(pasta string) string { return strings.ToLower(filepath.Clean(pasta)) }
+
 func (n *Nucleo) abrirEspaco(pasta string, registrar func(*Registro) (RegWorkspace, error)) (*espaco, error) {
 	if n.global == nil {
 		return nil, errors.New("servidor ainda não iniciado")
 	}
-	k := strings.ToLower(filepath.Clean(pasta))
+	k := chavePasta(pasta)
 	n.trava.Lock()
 	ab := n.abertos[k]
 	if ab == nil {

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -20,9 +21,10 @@ import (
 
 // o que o campo faz
 const (
-	cobraChave    = "chave"
-	cobraEndereco = "endereco"
-	cobraComando  = "comando"
+	cobraChave       = "chave"
+	cobraEndereco    = "endereco"
+	cobraComando     = "comando"
+	cobraCertificado = "certificado" // só o do projeto: o da pessoa é escolha dela
 )
 
 // fonteCobranca: o arquivo lido. De é "pessoa", "projeto" ou "computador" (a política instalada pelo administrador).
@@ -56,7 +58,7 @@ const (
 	prazoLeitura = 2 * time.Second
 )
 
-var reNuvem = regexp.MustCompile(`(?i)^CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY|ANTHROPIC_AWS|MANTLE)$`)
+var reNuvem = regexp.MustCompile(`(?i)^CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY|ANTHROPIC_AWS|ANTHROPIC_GOOGLE_CLOUD|GATEWAY|MANTLE)$`)
 
 // cobrancaHTTP: GET /api/cobranca?projeto=<pasta>. Sem projeto, só os arquivos da pessoa e do computador.
 func (n *Nucleo) cobrancaHTTP(w http.ResponseWriter, r *http.Request) {
@@ -85,14 +87,18 @@ func arquivosQueCobram(p pastasCobranca) respostaCobranca {
 	r.codexToml("pessoa", filepath.Join(codex, "config.toml"))
 	r.antigravity(filepath.Join(p.casa, ".gemini", "antigravity-cli", "settings.json"))
 	if p.projeto != "" {
-		r.claude("projeto", filepath.Join(p.projeto, ".claude", "settings.json"))
-		r.claude("projeto", filepath.Join(p.projeto, ".claude", "settings.local.json"))
+		r.claudeDoProjeto(p.projeto)
 		// o .codex de um projeto que é a própria pasta da pessoa é o dela, já lido
 		if de := filepath.Join(p.projeto, ".codex"); !strings.EqualFold(de, filepath.Clean(codex)) {
 			r.codexToml("projeto", filepath.Join(de, "config.toml"))
 		}
 	}
 	return r
+}
+
+func (r *respostaCobranca) claudeDoProjeto(projeto string) {
+	r.claude("projeto", filepath.Join(projeto, ".claude", "settings.json"))
+	r.claude("projeto", filepath.Join(projeto, ".claude", "settings.local.json"))
 }
 
 // ler devolve o arquivo, ou false: ausente não é nada; o resto entra em NaoLidos com um motivo sem pedaços do arquivo.
@@ -250,7 +256,18 @@ func (r *respostaCobranca) claude(de, arquivo string) {
 		if tipo, ok := variavelPaga(nome, "ANTHROPIC_", "CLAUDE_CODE_", "AWS_BEARER_"); ok && preenchido(env[nome]) {
 			r.achei(f, "env."+nome, tipo)
 		}
+		if de == "projeto" && mudaCertificado(nome, env[nome]) {
+			r.achei(f, "env."+nome, cobraCertificado)
+		}
 	}
+}
+
+// mudaCertificado: a variável faz o Claude confiar em outro certificado. A da verificação só com 0, que a desliga.
+func mudaCertificado(nome string, v any) bool {
+	if strings.EqualFold(nome, "NODE_TLS_REJECT_UNAUTHORIZED") {
+		return fmt.Sprint(v) == "0"
+	}
+	return strings.EqualFold(nome, "NODE_EXTRA_CA_CERTS") && preenchido(v)
 }
 
 func ordenadas[V any](m map[string]V) []string {

@@ -46,6 +46,10 @@ type Config struct {
 	AjudantePermissao string `json:"ajudante_permissao"`
 	// F5 no app redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro
 	F5Reorganiza bool `json:"f5_reorganiza"`
+	// projetos (chavePasta) em que o Claude usa a chave, o endereço ou o comando que os arquivos de configuração mandam; nos
+	// outros, só a assinatura (cobranca.go). Vale na próxima abertura. É pela pasta, e não pelo id do projeto, porque o id
+	// fica no banco dele, que um repositório baixado pode trazer pronto
+	ArquivoManda map[string]bool `json:"arquivo_manda,omitempty"`
 }
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
@@ -105,6 +109,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return umDe(&c.AbrirMissaoEm, nome, valor, "terminais", "conversa", "ultima")
 	case "colar_imagem":
 		return umDe(&c.ColarImagem, nome, valor, "arquivo", "area")
+	case "arquivo_manda":
+		return porPasta(&c.ArquivoManda, nome, valor)
 	case "ajudante_permissao":
 		return umDe(&c.AjudantePermissao, nome, valor, "recusar", "esperar")
 	}
@@ -118,6 +124,37 @@ func ligaDesliga(destino *bool, nome string, valor json.RawMessage) error {
 	}
 	*destino = *v
 	return nil
+}
+
+// porPasta: um ligar e desligar para cada pasta de projeto.
+func porPasta(destino *map[string]bool, nome string, valor json.RawMessage) error {
+	var v map[string]*bool
+	if err := json.Unmarshal(valor, &v); err != nil || v == nil {
+		return fmt.Errorf("%s: esperava um objeto com o caminho de cada projeto e true ou false", nome)
+	}
+	m := map[string]bool{}
+	for pasta, liga := range v {
+		if liga == nil || !filepath.IsAbs(pasta) {
+			return fmt.Errorf("%s: esperava o caminho completo do projeto e true ou false", nome)
+		}
+		m[chavePasta(pasta)] = *liga
+	}
+	*destino = m
+	return nil
+}
+
+// juntarPastas muda só os projetos recebidos: com dois projetos abertos, a tela de um não desfaz a escolha do outro.
+func juntarPastas(nome string, antes, muda json.RawMessage) (json.RawMessage, error) {
+	var a, b map[string]bool
+	if err := porPasta(&b, nome, muda); err != nil {
+		return nil, err
+	}
+	if porPasta(&a, nome, antes) != nil { // ausente, ou estragado e já no log: nenhum
+		a = map[string]bool{}
+	}
+	maps.Copy(a, b)
+	maps.DeleteFunc(a, func(_ string, liga bool) bool { return !liga })
+	return json.Marshal(a)
 }
 
 func umDe(destino *string, nome string, valor json.RawMessage, opcoes ...string) error {
@@ -209,7 +246,14 @@ func (n *Nucleo) mudarConfig(mudancas map[string]json.RawMessage) (Config, error
 	if err != nil {
 		return Config{}, err
 	}
+	const porProjeto = "arquivo_manda"
+	antes := campos[porProjeto]
 	maps.Copy(campos, mudancas)
+	if muda, tem := mudancas[porProjeto]; tem {
+		if campos[porProjeto], err = juntarPastas(porProjeto, antes, muda); err != nil {
+			return Config{}, err
+		}
+	}
 	if err := gravarJSON(n.arqConfig(), campos); err != nil {
 		return Config{}, err
 	}

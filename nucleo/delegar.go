@@ -137,9 +137,10 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 		}
 		return n.guardarEscolha(c, t, aj, r)
 	}
+	fim := recibo(r, tab) + n.ignorados(c.e.Caminho, partes[0])
 	if n.config().FilaLigada {
 		txt, err := n.delegarNaFila(c, t, novo, gravar)
-		return txt + recibo(r, tab), err
+		return txt + fim, err
 	}
 	aj, v, err := n.abrirAgente(c.e, func() (RegAgente, error) { return c.e.reg.Delegar(t.ID, c.a.ID, novo) })
 	if err != nil {
@@ -154,7 +155,7 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err := n.lancar(c.e, c.m, t, aj, v, partes); err != nil {
 		return "", err
 	}
-	return textoAbrindo(aj, t) + recibo(r, tab), nil
+	return textoAbrindo(aj, t) + fim, nil
 }
 
 func textoAbrindo(aj RegAgente, t RegTask) string {

@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { AvulsoTela, EstadoTela } from '../comum/ipc';
-import { Avulsos } from '../main/avulsos';
+import { Avulsos, soAssinatura } from '../main/avulsos';
 import { copiador } from '../main/copia';
 import { Falhas } from '../main/falhas';
 import { ErroHttp } from '../main/pedido';
@@ -141,7 +141,7 @@ test('avulso: fecha e abre com --resume no mesmo painel; sem conversa, nada fech
     saiu: () => {},
     tirar: () => {},
     erro: () => {},
-    bypass: async () => true,
+    modo: async () => ({ bypass: true, arquivoManda: false }),
     env: { ...process.env, COMPASSO_APP_CLAUDE: exe, USERPROFILE: casa },
   });
   const p = { tipo: 'claude', modelo: 'haiku', effort: 'low', missao: 'M1' } as const;
@@ -150,7 +150,7 @@ test('avulso: fecha e abre com --resume no mesmo painel; sem conversa, nada fech
   assert.equal(a.conversa('v1'), 'abc-1');
   feito.length = 0;
   await a.recomecar('v1');
-  const args = '--dangerously-skip-permissions --model haiku --effort low';
+  const args = `--settings ${soAssinatura({ ...process.env, USERPROFILE: casa })} --dangerously-skip-permissions --model haiku --effort low`;
   assert.deepEqual(feito, ['fechar v1', 'aba v1', `abrir v1 --resume abc-1 ${args}`]);
   assert.deepEqual([ultimo.length, ultimo[0].vivo], [1, true]);
 

@@ -27,6 +27,8 @@ test('aceita mensagens bem formadas', () => {
     assert.deepEqual(validar('config-mudar', [{ abrir_missao_em: v }]), [{ abrir_missao_em: v }]);
   assert.deepEqual(validar('config-mudar', [{ limite_continuar: false }]), [{ limite_continuar: false }]);
   assert.deepEqual(validar('config-mudar', [{ limite_avisar: false }]), [{ limite_avisar: false }]);
+  const porPasta = { arquivo_manda: { 'C:\\João e cia\\p': true, '\\\\servidor\\p': false } };
+  assert.deepEqual(validar('config-mudar', [porPasta]), [porPasta]);
   for (const v of ['arquivo', 'area'] as const)
     assert.deepEqual(validar('config-mudar', [{ colar_imagem: v }]), [{ colar_imagem: v }]);
   for (const v of ['recusar', 'esperar'] as const)
@@ -90,6 +92,13 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['config-mudar', [{ colar_imagem: 'sim' }], /configuracao invalida: colar_imagem/],
     ['config-mudar', [{ ajudante_permissao: true }], /configuracao invalida: ajudante_permissao/],
     ['config-mudar', [{ f5_reorganiza: 'sim' }], /configuracao invalida: f5_reorganiza/],
+    ...[true, null, ['C:\\p'], { p: true }, { 'C:\\p': 1 }].map(
+      (v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
+        'config-mudar',
+        [{ arquivo_manda: v }],
+        /configuracao invalida: a escolha por projeto/,
+      ],
+    ),
     ['tela-reorganizar', [1], /tela-reorganizar/],
     ['imagens-guardar', ['../x', [{ nome: 'a', dados: new Uint8Array(1) }]], /id de sessao invalido/],
     ['imagens-guardar', ['v1', [{ nome: 'a', dados: 'C:\\x.png' }]], /imagens invalidas/],

@@ -218,6 +218,9 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	// o servidor do canal também aqui: a aprovação do settings.local.json do projeto depende de o Claude Code rodar o Git
 	s := map[string]any{"hooks": hooks, "enabledMcpjsonServers": []string{n.nomeMCP()},
 		"autoContinueAtUsageLimit": n.config().LimiteContinuar} // vence a configuração da pessoa, ligada ou desligada
+	if !n.arquivoManda(e.Caminho) {
+		forcarAssinatura(s, n.Casa)
+	}
 	if a.Papel == "orquestrador" {
 		// ele delega pelo c-delegate, onde o dono vê: sem subagente nem workflow (o deny tira a ferramenta da lista; visto na 2.1.357)
 		s["disableWorkflows"] = true
