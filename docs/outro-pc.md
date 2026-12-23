@@ -47,8 +47,10 @@ claude.cmd --version
 Deve aparecer algo como `2.1.356 (Claude Code)`. Precisa ser **2.1.139 ou mais novo**: abaixo disso os hooks do compasso não
 funcionam.
 
-> **Instale o Claude Code só por esse comando.** O app procura o arquivo `claude.cmd`, que só o `npm` cria. O
-> instalador do site e o `winget install Anthropic.ClaudeCode` instalam o Claude, mas o app não o encontra.
+Se o Claude Code já veio pelo instalador do site (`irm https://claude.ai/install.ps1 | iex`) ou pelo
+`winget install -e --id Anthropic.ClaudeCode`, não precisa instalar de novo: o app acha os três, estejam ou não no PATH.
+Ele procura nesta ordem: a variável `COMPASSO_APP_CLAUDE`, o primeiro `claude` do PATH, a pasta do instalador do site
+(`%USERPROFILE%\.local\bin`) e a do winget. O `winget` não atualiza o Claude sozinho.
 
 Opcionais: PowerShell 7 (`winget install -e --id Microsoft.PowerShell`) e Windows Terminal (só para usar o compasso
 fora do app). Não é preciso Visual Studio.
@@ -90,6 +92,9 @@ Agora entre no Claude, **dentro da pasta do projeto** (uma vez):
 ```powershell
 claude.cmd
 ```
+
+Se o Claude veio pelo instalador do site e o PowerShell não achar o comando, use `& "$HOME\.local\bin\claude.exe"`; pelo
+winget, `claude`.
 
 Escolha o tema, faça o login no navegador e responda que **confia na pasta**. Depois saia com `/exit`.
 
@@ -184,7 +189,7 @@ arquivo do projeto alterado. Para desfazer depois, feche o app e rode o mesmo co
 |---|---|
 | "a execução de scripts foi desabilitada neste sistema" | Use os comandos como estão aqui: `powershell -ExecutionPolicy Bypass -File …`, `npm.cmd` e `claude.cmd` |
 | `preparar.ps1` diz que falta um programa que você acabou de instalar | Feche o PowerShell e abra outro. Se só o atalho não achar, saia do Windows e entre de novo |
-| Falha citando `claude.cmd` ou `claude.exe` | `where.exe claude.cmd` deve mostrar um caminho. Se não, repita o `npm.cmd install -g …` do passo 1 |
+| "Não achei o Claude Code" | A mensagem lista onde o app procurou. Instale por um dos comandos do passo 1; se a lista citar `COMPASSO_APP_CLAUDE`, corrija ou apague essa variável |
 | Porta em uso, ou "ja ha um app aberto na porta" | Feche o outro compasso. Se for outro programa (`Get-NetTCPConnection -LocalPort 7778 -State Listen`), troque a porta: crie o atalho de novo, com `-porta 7790` no fim do comando da seção 3 (e `-Porta 7790` no `atualizar.ps1`) |
 | O atalho não abre nada | Leia o fim de `$HOME\.compasso\dev\app.log` |
 | `não achei o app` | O `nucleo.exe` saiu de `nucleo\bin` ou falta a pasta `app`. Rode o `preparar.ps1` e use o `nucleo.exe` que ele compila |
