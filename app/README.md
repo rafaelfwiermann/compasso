@@ -193,8 +193,9 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
   hora. Ajusta de quanto em quanto tempo ler (5 min) e os tetos das 5 horas e da semana (90%), que só avisam. Com servidor
   antigo, o cartão não aparece.
 
-Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Quem não continua
-(falta um Enter, desistiu, espera cancelada ou opção desligada) precisa de você, com o motivo na lateral. No sino, um
+Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Vale também para
+quem o compasso vai acordar na volta. Quem ninguém faz continuar (espera cancelada, opção desligada, sem a hora da volta, ou meia
+hora depois dela sem a leitura provar que voltou) precisa de você, com o motivo na lateral. No sino, um
 aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para juntar quem volta um a um.
 
 - **Fila de ajudantes** (página "Ajudantes"): ligada por padrão. O ajudante novo espera com o computador apertado.

@@ -118,6 +118,18 @@ func regCamposMensagem(m *RegMensagem) []any {
 // CriarMensagem usa MissaoID, DeID, ParaID, Tipo, TaskID e Texto.
 func (r *Registro) CriarMensagem(m RegMensagem) error { return regMensagem(r.db, m) }
 
+// AvisarVolta manda ao orquestrador da missão o aviso da volta do limite. Os de parada pelo limite que ele ainda não leu
+// saem: contradiriam este.
+func (r *Registro) AvisarVolta(missaoID int64, texto string) error {
+	return regTx(r.db, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE mensagem SET entregue_em = ? WHERE missao_id = ? AND entregue_em IS NULL AND tipo = 'texto' AND instr(texto, ?) > 0",
+			agora(), missaoID, parouLimite); err != nil {
+			return err
+		}
+		return regMensagem(tx, RegMensagem{MissaoID: missaoID, Tipo: "texto", Texto: texto})
+	})
+}
+
 // Para o agente: as endereçadas a ele e, se for orquestrador, as "ao orquestrador" da missão.
 func regPendentes(q regQ, agenteID int64) ([]RegMensagem, error) {
 	return regLinhas(q, regCamposMensagem, `SELECT m.id, m.missao_id, COALESCE(m.de_id,0), COALESCE(m.para_id,0), m.tipo, COALESCE(m.task_id,0), m.texto,

@@ -52,8 +52,8 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 			}
 			if l, ok := n.limiteAgora(c.e, x); ok {
 				parados++
-				curto, _ := l.descrever(time.Now())
-				fmt.Fprintf(&det, "parado pelo limite da conta: %s%s há %s (%s)\n", x.Codigo(), tasks[x.TaskID], duracao(time.Since(l.desde)), curto)
+				curto, _ := l.descrever(n.horaLimite())
+				fmt.Fprintf(&det, "parado pelo limite da conta: %s%s há %s (%s)\n", x.Codigo(), tasks[x.TaskID], duracao(n.horaLimite().Sub(l.desde)), curto)
 			} else if motivo, desde := n.paradoAgora(c.e, x); motivo != "" && porID[x.TaskID].Estado == "delegada" {
 				parados++
 				fmt.Fprintf(&det, "parado sem entregar: %s%s há %s (%s)\n", x.Codigo(), tasks[x.TaskID], idade(desde), motivo)

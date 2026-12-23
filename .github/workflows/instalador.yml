@@ -4,6 +4,15 @@ name: prova do instalador
 # docs\instalador.md.
 on:
   workflow_dispatch:
+  # a rotina "publicar versão" roda esta mesma prova e leva o instalador que passou nela
+  workflow_call:
+    inputs:
+      guardar:
+        type: boolean
+        default: false
+    outputs:
+      sha256:
+        value: ${{ jobs.prova.outputs.sha256 }}
 
 permissions:
   contents: read
@@ -17,6 +26,8 @@ jobs:
     name: Instalar, abrir e desinstalar
     runs-on: windows-latest
     timeout-minutes: 25
+    outputs:
+      sha256: ${{ steps.medir.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -35,7 +46,24 @@ jobs:
       - name: Prova
         timeout-minutes: 10
         run: node instalador-prova\prova.mjs instalado ".compasso\instalador\Compasso Setup.exe" --saida "$env:RUNNER_TEMP\prova"
-      # só capturas e logs: o instalador não sai daqui, porque ainda não pode ser distribuído
+      # só quando a "publicar versão" pede e só se a prova passou (sem if: always)
+      - name: Medir o instalador que passou
+        id: medir
+        if: inputs.guardar
+        run: |
+          $h = (Get-FileHash -LiteralPath ".compasso\instalador\Compasso Setup.exe" -Algorithm SHA256).Hash.ToLower()
+          "sha256=$h" >> $env:GITHUB_OUTPUT
+      - name: Guardar o instalador que passou
+        if: inputs.guardar
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: instalador
+          path: .compasso\instalador\Compasso Setup.exe
+          include-hidden-files: true
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      # na "prova do instalador" o exe não é guardado: só capturas e logs
       - name: Guardar capturas e logs
         if: always()
         uses: actions/upload-artifact@v7.0.2

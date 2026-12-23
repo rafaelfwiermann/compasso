@@ -13,7 +13,7 @@ import (
 )
 
 func (c cenaParado) settingsAjudante() string {
-	return filepath.Join(c.b.projeto, ".compasso", "dev", "missoes", "M1", "tasks", c.id, "A1", "settings.json")
+	return filepath.Join(c.b.projeto, ".compasso", "dev", "missoes", "M1", "tasks", c.id, c.a.Codigo(), "settings.json")
 }
 
 // rotaDoHook: a rota que o hook de fim de turno do ajudante chama, com a marca da abertura dele.

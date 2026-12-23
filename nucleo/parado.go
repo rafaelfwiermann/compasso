@@ -177,8 +177,19 @@ func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
 		l := v.lim
 		n.trava.Unlock()
 		if l.situacao != "" {
+			if p, _ := e.parados.de(id); !p.Contado.IsZero() { // o aviso da volta, que saiu antes, já falou dele
+				n.trava.Lock()
+				if v.par.vez == vez {
+					v.par.avisada, v.par.motivo = true, motivoLimite
+				}
+				n.trava.Unlock()
+				return
+			}
 			motivo = motivoLimite
-			_, texto = l.descrever(time.Now())
+			if a, err := e.reg.Agente(id); err == nil {
+				l = n.comVolta(e, a, l)
+			}
+			_, texto = l.descrever(n.horaLimite())
 		}
 	}
 	_, err := n.mudar(e, id, v, func() (RegAgente, error) {
