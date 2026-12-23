@@ -229,6 +229,27 @@ function montarLateral(missoes: MissaoTela[], vista: string, vivo: (id: string) 
   };
 }
 
+/**
+ * A missão a que a aba do projeto leva: a que estava à vista; sem nada nela, outra com o que mostrar ('M0': a grade dos
+ * avulsos sem missão). null: não há nenhuma, é o Início. temPainel: a tela tem o terminal dele.
+ */
+function destinoDaAba(
+  missoes: MissaoTela[],
+  avulsos: import('../comum/ipc').AvulsoTela[],
+  aVista: string,
+  temPainel: (id: string) => boolean,
+): string | null {
+  const comPainel = [
+    ...missoes.filter(m => m.agentes.some(a => temPainel(a.id))).map(m => m.codigo),
+    ...avulsos.filter(v => temPainel(v.id)).map(v => v.missao || 'M0'),
+  ];
+  const vista = missoes.find(m => m.codigo === aVista);
+  const abertas = missoes.filter(m => m.aberta);
+  // fechada e sem painel, ainda é onde o dono estava, enquanto houver missão aberta
+  if (comPainel.includes(aVista) || vista?.aberta || (vista && abertas.length)) return aVista;
+  return (abertas.find(m => m.atual) ?? abertas[0])?.codigo ?? comPainel[0] ?? null;
+}
+
 /** O agente como quem chama: a pergunta aberta da missão é do orquestrador, e é no terminal dele que se responde. */
 function comPergunta(m: MissaoTela, a: AgenteTela): AgenteTela {
   const p = orquestradorAtual(a) && !a.precisa ? perguntasAbertas(m) : null;
