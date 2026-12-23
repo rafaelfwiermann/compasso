@@ -413,7 +413,7 @@ func TestFraseSemLeitura(t *testing.T) {
 		quer string
 	}{
 		{errFormato, "Sem leitura"},
-		{errSemLogin, "Sem login. Entre na sua conta"},
+		{errSemLogin, "Sem login. Entre na conta da sua assinatura: chave paga do Windows não é usada"},
 		{errSemPrograma, "Codex " + errSemPrograma.Error()},
 	} {
 		if tem := fraseSemLeitura("Codex", c.err); tem != c.quer {

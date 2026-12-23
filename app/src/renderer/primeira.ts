@@ -133,6 +133,7 @@ function linhaConta({ conta, novo }: EstadoPrimeira): LinhaPrimeira {
         palavra: 'falta',
         frase:
           'Entre na sua conta do Claude. O navegador vai abrir. É preciso um plano pago; o compasso não vê a sua senha.',
+        forte: 'O compasso usa a sua assinatura: uma chave paga do Windows, como ANTHROPIC_API_KEY, não é usada.',
         botoes: [{ texto: 'Entrar na conta', acao: 'entrar' }, ...pular],
       };
     case 'entrando':
