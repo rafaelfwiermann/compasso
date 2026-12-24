@@ -58,16 +58,10 @@ const fechar = Fechar.criar({
   },
 });
 const fila = Fila.criar({ ponte, estado: () => ultimo, tirar: pedirFechar, avisar });
-const caidos = Caidos.criar(document.getElementById('caidos')!, {
-  ponte,
-  estado: () => ultimo,
-  um: (missao, id) => escolher(missao, id),
-  largarFoco: () => focarMissao(),
-});
 const lateral = Lateral.criar(
   document.getElementById('lateral')!,
   vivo,
-  escolher,
+  (codigo, id) => (id === null ? retomarMissao(codigo) : escolher(codigo, id)),
   id => (vista.conversando() && id === orquestradorAVista()?.id ? irAoTerminal(id) : paineis.ampliar(id)),
   pedirFechar,
   m => menuMissao.itens(m),
@@ -276,12 +270,7 @@ const inicio = Inicio.criar(telaInicio, {
     querVer = nome;
     pedidos.pedir(nome, () => ponte.criarMissao(nome, objetivo));
   },
-  continuar: codigo => {
-    const m = missaoDe(codigo);
-    if (!m) return;
-    ver(codigo);
-    if (!m.aberta) pedidos.pedir(codigo, () => ponte.abrirMissao(codigo));
-  },
+  continuar: codigo => retomarMissao(codigo),
   abrirTerminais: () => Abrir.janela(pedirAvulso, missaoAVista()),
   mapa: () => mostrar('mapa'),
   vivo,
@@ -343,7 +332,6 @@ function sincronizar() {
     historico.desenhar(ultimo.missoes, salvo.missao);
     inicio.desenhar(ultimo);
     mapa.desenhar(ultimo);
-    caidos.desenhar(salvo.missao);
   }
   salvar();
 }
@@ -361,7 +349,15 @@ function avisar(mensagem: string, ms = 8000, tom: 'erro' | '' = '') {
   apagarAviso = setTimeout(() => (el.textContent = ''), ms);
 }
 
-// Clique na lateral, no "precisa de você" da barra ou num aviso.
+/** Mostra a missão e retoma o orquestrador dela, se está fechado: a linha dela na lateral e o "Continuar" do Início. */
+function retomarMissao(codigo: string) {
+  querVer = '';
+  config.ocultar();
+  ver(codigo);
+  if (missaoFechada(missaoDe(codigo))) pedidos.pedir(codigo, () => ponte.abrirMissao(codigo));
+}
+
+// Clique num agente da lateral, no "precisa de você" da barra, num aviso ou no Mapa: a missão, sozinha, só é mostrada.
 function escolher(codigo: string, id: string | null) {
   querVer = '';
   config.ocultar();
@@ -548,3 +544,4 @@ setInterval(() => {
 }, 10000);
 
 Terminais.ganchos(() => ativa);
+Saida.ouvir(ponte);
