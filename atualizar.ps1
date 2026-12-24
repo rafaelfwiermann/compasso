@@ -696,16 +696,30 @@ if ($Vigiar) {
 if (-not (Test-Path -LiteralPath "$Projeto\.git") -or -not (Test-Path -LiteralPath "$app\package.json")) {
     Stop-Troca "$Projeto nao e a pasta do compasso. Use -Projeto <pasta>. Nada mudou."
 }
+# Sem o app, o servidor sai sozinho uns 30 s depois de ele fechar (se nao ha agente): vale esperar. Com o app, nao.
+$espera = [Diagnostics.Stopwatch]::StartNew()
+$avisou = $false
 for ($i = 0; ; $i++) {
     $abertos = Get-Abertos
     $ouvindo = Get-NetTCPConnection -LocalPort $Porta -State Listen -ErrorAction SilentlyContinue
     if (-not $abertos -and -not $ouvindo) { break }
-    if ($i -ge 4) {
+    $soServidor = $abertos -and -not ($abertos | Where-Object { $_.Path -eq $electron })
+    if ($i -ge 4 -and -not ($soServidor -and $espera.Elapsed.TotalSeconds -lt 40)) {
+        if ($avisou) { Write-Host '' }
+        if ($soServidor) {
+            Stop-Troca "O app esta fechado, mas o servidor do compasso nao saiu (PID $($abertos.Id -join ', ')). Costuma ser um agente ainda trabalhando: abra o compasso, feche de novo escolhendo Encerrar e rode outra vez. Se continuar, reinicie o computador. Nada mudou."
+        }
         $quem = if ($abertos) { "PID $($abertos.Id -join ', ')" } else { "porta $Porta em uso" }
         Stop-Troca "O compasso ainda esta aberto ($quem). Feche o app e rode de novo. Nada mudou."
     }
+    if ($soServidor -and -not $avisou) {
+        Write-Host 'O app ja fechou, e o servidor dele esta saindo. Esperando ate 40 s' -NoNewline
+        $avisou = $true
+    }
+    elseif ($avisou) { Write-Host '.' -NoNewline }
     Start-Sleep -Seconds 2   # acabou de fechar: os processos ainda estao saindo
 }
+if ($avisou) { Write-Host ' saiu.' }
 New-Item -ItemType Directory -Force $dados | Out-Null
 $trava = Get-Trava
 

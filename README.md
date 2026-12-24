@@ -19,6 +19,7 @@ npm install; npm run electron:baixar; npm run build
 
 Para atualizar o dev em uso, feche o app e dê dois cliques em `atualizar.cmd` (ou rode `atualizar.ps1`). Ele baixa a `main`,
 monta e testa a versão nova em `.compasso\atualizando`, troca e abre; se algo falhar, a versão anterior volta e abre.
+Logo depois de fechar, o servidor ainda leva uns 30 s para sair: o atualizador espera até 40 s. Com o app aberto, recusa.
 Quem monta e testa é o `atualizar.ps1` da versão que chega, chamado pelo de hoje, que guarda a cópia, troca e desfaz. Assim, uma
 versão que mude o jeito de montar ou testar passa numa atualização só. O contrato entre os dois está no alto do `atualizar.ps1`:
 os nomes, os parâmetros e as pastas dele não mudam, porque quem chama é sempre uma versão mais velha.
