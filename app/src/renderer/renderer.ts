@@ -5,7 +5,7 @@ declare const ponte: import('../comum/ipc').Ponte;
 const abas = new Map<string, Aba>();
 let ativa: Aba | undefined;
 let ativoId = '';
-let ultimo: import('../comum/ipc').EstadoTela | undefined; // pode chegar antes da aba de um agente
+let ultimo: EstadoSeparado | undefined; // pode chegar antes da aba de um agente
 
 // O que está na frente e a missão à vista voltam depois que a página recarrega; os painéis, em paineis.ts.
 const CHAVE_TELA = 'compasso.tela';
@@ -59,10 +59,15 @@ const fila = Fila.criar({ ponte, estado: () => ultimo, tirar: pedirFechar, avisa
 const lateral = Lateral.criar(
   document.getElementById('lateral')!,
   vivo,
-  escolher,
+  (codigo, id) => (id === null ? retomarMissao(codigo) : escolher(codigo, id)),
   id => (vista.conversando() && id === orquestradorAVista()?.id ? irAoTerminal(id) : paineis.ampliar(id)),
   pedirFechar,
+  m => menuMissao.itens(m),
+  trazerMissao,
 );
+function trazerMissao(codigo: string) {
+  MissoesLista.trazer(ponte, codigo, avisar);
+}
 
 const alternarLateral = document.getElementById('alternar-lateral')!;
 alternarLateral.append(icone('painel', 16));
@@ -126,12 +131,12 @@ const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => 
   caixaAvisos.hidePopover();
   if (v.tipo === 'limite' && !v.id) return uso.abrir(); // o do teto é da conta, sem agente
   if (vivo(v.id) || v.pendente) return escolher(v.missao, v.id);
-  // ler um aviso não abre processo: reabrir a conversa é o clique na lateral
+  // ler um aviso não abre processo: reabrir a conversa é o clique no Histórico
   if (!missaoDe(v.missao)) return;
   config.ocultar();
   ver(v.missao);
   if (abas.has(v.id)) mostrarTerminal(v.id);
-  if (v.codigo) avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele na lateral.`);
+  if (v.codigo) avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele no Histórico.`);
 });
 ponte.aoConfig(c => avisos.config(c));
 const uso = Uso.criar(document.getElementById('uso')!, document.getElementById('uso-quadro')!, {
@@ -170,6 +175,18 @@ const config = Configuracoes.criar(avista => {
 
 // A missão à vista tem duas caras: os terminais e a conversa com o orquestrador, com um painel ao lado.
 const conversa = Conversa.criar(document.getElementById('conversa')!, ponte, { terminal: irAoTerminal, avisar });
+const menuMissao = MenuMissao.criar(ponte, {
+  vivo,
+  escolher,
+  mapa: codigo => {
+    mostrar('mapa');
+    mapa.desenhar(ultimo!);
+    telaMapa.querySelector<HTMLElement>(`[data-k="m:${codigo}"]`)?.focus();
+  },
+  abrirTerminal: missao => Abrir.janela(pedirAvulso, missao),
+  avisar,
+  redesenhar: () => sincronizar(),
+});
 const vista = Lado.criar(ponte, conversa, paineis, {
   vivo,
   mudou: foco => {
@@ -180,13 +197,7 @@ const vista = Lado.criar(ponte, conversa, paineis, {
   },
   escolher,
   terminal: irAoTerminal,
-  mapa: codigo => {
-    mostrar('mapa');
-    mapa.desenhar(ultimo!);
-    telaMapa.querySelector<HTMLElement>(`[data-k="m:${codigo}"]`)?.focus();
-  },
-  abrirTerminal: () => Abrir.janela(pedirAvulso, missaoAVista()),
-  avisar,
+  itensMenu: m => menuMissao.itens(m),
 });
 const arrumar = (codigo = paineis.aVista()) => vista.aplicar(codigo, !salvo.frente);
 const orquestradorAVista = () => missaoDe(paineis.aVista())?.agentes.find(orquestradorAtual);
@@ -237,12 +248,7 @@ const inicio = Inicio.criar(telaInicio, {
     querVer = nome;
     pedidos.pedir(nome, () => ponte.criarMissao(nome, objetivo));
   },
-  continuar: codigo => {
-    const m = missaoDe(codigo);
-    if (!m) return;
-    ver(codigo);
-    if (!m.aberta) pedidos.pedir(codigo, () => ponte.abrirMissao(codigo));
-  },
+  continuar: codigo => retomarMissao(codigo),
   abrirTerminais: () => Abrir.janela(pedirAvulso, missaoAVista()),
   mapa: () => mostrar('mapa'),
   vivo,
@@ -298,9 +304,10 @@ mostrar(salvo.frente);
 function sincronizar() {
   arrumar();
   salvo.missao = paineis.aVista();
-  lateral.desenhar(ultimo?.missoes ?? [], salvo.missao, ultimo?.avulsos);
   desenharChamada();
   if (ultimo) {
+    lateral.desenhar(ultimo, salvo.missao);
+    historico.desenhar(ultimo.missoes, salvo.missao);
     inicio.desenhar(ultimo);
     mapa.desenhar(ultimo);
   }
@@ -320,7 +327,15 @@ function avisar(mensagem: string, ms = 8000, tom: 'erro' | '' = '') {
   apagarAviso = setTimeout(() => (el.textContent = ''), ms);
 }
 
-// Clique na lateral, no "precisa de você" da barra ou num aviso.
+/** Mostra a missão e retoma o orquestrador dela, se está fechado: a linha dela na lateral e o "Continuar" do Início. */
+function retomarMissao(codigo: string) {
+  querVer = '';
+  config.ocultar();
+  ver(codigo);
+  if (missaoFechada(missaoDe(codigo))) pedidos.pedir(codigo, () => ponte.abrirMissao(codigo));
+}
+
+// Clique num agente da lateral, no "precisa de você" da barra, num aviso ou no Mapa: a missão, sozinha, só é mostrada.
 function escolher(codigo: string, id: string | null) {
   querVer = '';
   config.ocultar();
@@ -356,7 +371,7 @@ ponte.aoErro(mensagem => {
   fechar.soltarTodos();
   opcoes.soltarTodos();
   soltarPedidos();
-  avisar(mensagem, 8000, 'erro');
+  if (!MissoesLista.oferecer(mensagem, ultimo?.arquivadas ?? [], trazerMissao)) avisar(mensagem, 8000, 'erro');
 });
 
 const falhas = Falhas.criar(document.getElementById('lateral')!, {
@@ -382,6 +397,8 @@ const falhas = Falhas.criar(document.getElementById('lateral')!, {
   coberta: () => config.avista() || lateral.recolhida(),
   largarFoco: focarMissao,
 });
+// depois das falhas: fica no pé de tudo
+const historico = Historico.criar(document.getElementById('lateral')!, vivo, escolher);
 ponte.aoFalhas?.(f => {
   if (falhas.mostrar(f)) soltarPedidos();
 });
@@ -389,22 +406,26 @@ ponte.aoFalhas?.(f => {
 function aplicarEstado() {
   // avulso fechado sai do estado: o painel sai junto
   if (ultimo) for (const id of [...abas.keys()]) if (ehAvulso(id) && !avulsoDe(id)) fechar.remover(id);
+  for (const m of ultimo?.arquivadas ?? []) for (const a of m.agentes) fechar.remover(a.id);
   for (const m of ultimo?.missoes ?? [])
     for (const a of m.agentes) {
       if (a.fechado) fechar.remover(a.id);
       else paineis.agente(comPergunta(m, a), m.codigo, m.nome);
     }
 }
-ponte.aoEstado(e => {
+ponte.aoEstado(cru => {
   const primeiro = !ultimo;
+  const e = MissoesLista.separar(cru); // daqui para baixo, as arquivadas não existem para a tela
+  const arquivouAVista = !!e.arquivadas?.some(m => m.codigo === paineis.aVista());
   ultimo = e;
   vista.estado(e);
+  menuMissao.estado(e);
   projeto.textContent = e.projeto;
   projeto.title = `Voltar à missão\n${e.caminho}`;
   projeto.setAttribute('aria-label', `${e.projeto}: voltar à missão`);
   document.getElementById('versao')!.textContent = e.versao ? `v${e.versao}` : '';
   if (!projeto.isConnected) document.getElementById('projetos')!.prepend(projeto);
-  avisos.estado(e.missoes);
+  avisos.estado(cru.missoes);
   aplicarEstado();
   conferirPedidos();
   const criada = querVer ? missaoChamada(querVer) : undefined;
@@ -413,6 +434,11 @@ ponte.aoEstado(e => {
     pedidos.soltar(querVer);
     querVer = '';
     mostrar('', criada.codigo);
+  } else if (arquivouAVista) {
+    // a próxima aberta; sem nenhuma, o Início
+    const proxima = destinoDaAba(e.missoes, e.avulsos ?? [], '', id => abas.has(id));
+    if (proxima) arrumar(proxima);
+    else mostrar('inicio', '');
   } else if (!semMissao && !missaoDe(paineis.aVista()) && e.missoes.length)
     arrumar((e.missoes.find(m => m.atual) ?? e.missoes[0]).codigo);
   // sem missão nem terminal, os painéis não têm o que mostrar
@@ -421,7 +447,7 @@ ponte.aoEstado(e => {
     inicioSozinho = true;
   }
   sincronizar();
-  if (primeiro) paineis.repor(); // depois de uma recarga, todos os painéis chegam antes do primeiro estado
+  if (primeiro) paineis.repor(e.caminho); // depois de uma recarga, todos os painéis chegam antes do primeiro estado
   fila.atualizar();
   falhas.desenhar();
   if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada
@@ -495,3 +521,4 @@ setInterval(() => {
 }, 10000);
 
 Terminais.ganchos(() => ativa);
+Saida.ouvir(ponte);

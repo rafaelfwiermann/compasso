@@ -10,11 +10,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
+import { arquivador } from './arquivar';
 import { argsNucleo, chamarNucleo } from './atalho';
 import { Avulsos, lerIas } from './avulsos';
 import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
 import { copiador } from './copia';
+import { Escrevendo } from './escrevendo';
 import { Falhas } from './falhas';
 import { aplicarIcone } from './icone';
 import { imagens } from './imagens';
@@ -23,7 +25,9 @@ import { Primeira } from './primeira';
 import { envLimpo, Ptys } from './ptys';
 import { aplicar, ehF5, f5Ligado, scriptTrocarCss, Tela, vigiar } from './recarga';
 import { Recomeco } from './recomeco';
+import { Saida } from './saida';
 import { Servidor } from './servidor';
+import { tabela } from './tabela';
 import { limites } from './uso';
 
 const autoteste = process.argv.includes('--autoteste');
@@ -31,6 +35,7 @@ let win: BrowserWindow | null = null;
 let servidor: Servidor | null = null;
 let avulsos: Avulsos | null = null;
 let conversa: Conversa | null = null;
+let escrevendo: Escrevendo | null = null;
 let recomeco: Recomeco | null = null;
 let primeira: Primeira | null = null;
 
@@ -123,8 +128,37 @@ const ptys = new Ptys({
   },
   saiu: (id, c) => {
     if (!recomeco?.saiu(id, c)) caiu(id, c);
+    saida.atualizar();
   },
-  tamanho: (id, cols, rows) => tela.tamanho(id, cols, rows),
+  // chamado também quando o terminal abre
+  tamanho: (id, cols, rows) => {
+    tela.tamanho(id, cols, rows);
+    saida.atualizar();
+  },
+});
+
+// Fechar o app encerra todos os terminais: antes, o dono confirma (saida.ts).
+const saida = new Saida({
+  vivos: () => ptys.vivos(),
+  naTela: (aviso, mudou) => {
+    if (aviso && !mudou) {
+      if (win?.isMinimized()) win.restore(); // pedido pela barra de tarefas: o aviso ficaria escondido
+      win?.focus();
+    }
+    enviar('saida', aviso);
+  },
+  doWindows: async ({ titulo, texto, acao = 'Fechar' }) => {
+    const botoes = { buttons: [acao, 'Cancelar'], defaultId: 1, cancelId: 1, noLink: true };
+    const r = await dialog.showMessageBox(win!, {
+      type: 'question',
+      title: 'compasso',
+      message: titulo,
+      detail: texto,
+      ...botoes,
+    });
+    return r.response === 0;
+  },
+  sair: () => win!.destroy(), // o close() esperaria a tela, que pode ser quem não responde
 });
 
 // So aceita mensagens da nossa janela, com argumentos validados; mensagem invalida e descartada com log.
@@ -184,6 +218,10 @@ function abrirJanela(): BrowserWindow {
     },
   });
   aplicarIcone(janela);
+  janela.on('close', e => {
+    if (!saida.pedir()) e.preventDefault();
+  });
+  janela.on('session-end', () => saida.liberar()); // o Windows está desligando ou reiniciando: não espera resposta
   janela.on('page-title-updated', e => e.preventDefault());
   janela.webContents.on('will-navigate', e => e.preventDefault()); // a pagina e local e fixa
   janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -249,9 +287,11 @@ function receberTerminais(): void {
   receber('pty-escrever', (id, d) => {
     conversa?.digitou(id, d);
     ptys.escrever(id, d);
+    escrevendo?.digitou(id, d);
   });
   receber('pty-redimensionar', (id, cols, rows) => ptys.redimensionar(id, cols, rows));
   receber('tela-reorganizar', () => void recarregar());
+  receber('saida', passo => saida.passo(passo));
   receber('janela-cores', (fundo, simbolos) => {
     win!.setBackgroundColor(fundo);
     win!.setTitleBarOverlay({ color: fundo, symbolColor: simbolos, height: ALTURA_TITULO });
@@ -278,7 +318,10 @@ async function iniciar(): Promise<void> {
     pasta,
     ptys,
     falhas,
-    estado: e => enviar('estado', { ...e, versao: app.getVersion() }),
+    estado: e => {
+      saida.estado(e);
+      enviar('estado', { ...e, versao: app.getVersion() });
+    },
     aba: (id, titulo, missao) => enviar('aba-abrir', id, titulo, missao),
     dados: (id, d) => enviar('pty-dados', id, d),
     saiu: (id, c) => enviar('pty-saiu', id, c),
@@ -304,19 +347,24 @@ async function iniciar(): Promise<void> {
       aviso: (id, texto) => enviar('pty-dados', id, `\r\n[${texto}]\r\n`),
       estado: e => {
         conversa?.estado(e);
+        escrevendo?.estado(e);
         recomeco?.estado(e);
         meus.estado(e);
       },
       config: c => {
         f5Reorganiza = f5Ligado(c, f5Reorganiza);
-        enviar('config', c);
+        void escrevendo!.config(c, x => enviar('config', x));
       },
       uso: () => void dosLimites.ler(),
     });
     const dosLimites = limites(servidor, { uso: u => enviar('uso', u), erro: mensagem => enviar('erro', mensagem) });
     receber('uso-ler', () => void dosLimites.atualizar());
-    const ponte = new Conversa({ ptys, servidor, enviar });
+    const ponte = new Conversa({ ptys, servidor, enviar, ficouNoTerminal: id => escrevendo?.tocou(id) });
     conversa = ponte;
+    const aviso = new Escrevendo({ terminal: id => ponte.porEnviar(id), servidor });
+    escrevendo = aviso;
+    setInterval(() => aviso.passo(), 1000);
+    receber('conversa-rascunho', (missao, tem) => aviso.caixa(missao, tem));
     receber('conversa-ver', id => ponte.ver(id));
     receber('conversa-antes', (id, posicao) => void ponte.antigos(id, posicao));
     receber('conversa-fechar', () => ponte.fechar());
@@ -347,6 +395,8 @@ async function iniciar(): Promise<void> {
     abrirPty = (id, cols, rows) => void servidor!.abrirPty(id, cols, rows);
     receber('missao-abrir', missao => void servidor!.abrirMissao(missao));
     receber('missao-criar', (nome, objetivo) => void servidor!.criarMissao(nome, objetivo));
+    const arquivar = arquivador(servidor, mensagem => enviar('erro', mensagem));
+    receber('missao-arquivar', (missao, sim) => void arquivar(missao, sim));
     receber('agente-reabrir', id => void servidor!.reabrir(id));
     receber('agente-fechar', id => void servidor!.fechar(id));
     receber('agente-abrir-agora', id => void servidor!.abrirAgora(id));
@@ -364,6 +414,8 @@ async function iniciar(): Promise<void> {
       erro: mensagem => enviar('erro', mensagem),
     });
     receber('memoria', pedido => void daMemoria(pedido));
+    const daTabela = tabela(servidor, r => enviar('tabela', r));
+    receber('tabela', pedido => void daTabela(pedido));
   } else {
     try {
       claude = exigirClaude();
@@ -373,6 +425,7 @@ async function iniciar(): Promise<void> {
     }
     receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
     receber('memoria', () => enviar('memoria', null));
+    receber('tabela', () => enviar('tabela', null));
     const SO_COM_NUCLEO = 'Isto só funciona com o compasso aberto pelo "nucleo app".';
     receber('sessao-recomecar', () => enviar('erro', SO_COM_NUCLEO));
     receber('conversa-copiar', id => enviar('conversa-copiada', id, SO_COM_NUCLEO));
@@ -406,6 +459,7 @@ async function iniciar(): Promise<void> {
     meus.estado({ projeto: path.basename(pasta), caminho: pasta, missoes: [] });
   });
   if (autoteste) {
+    saida.liberar();
     win.setPosition(-4000, 0); // fora da tela e sem roubar o foco de quem usa a maquina
     win.showInactive();
     const { rodar } = await import('./autoteste');
@@ -431,6 +485,7 @@ let sessoesFechadas = false;
 app.on('before-quit', e => {
   if (sessoesFechadas) return;
   e.preventDefault();
+  if (win && !win.isDestroyed() && !saida.pedir()) return;
   pararRecarga();
   conversa?.fechar();
   avulsos?.encerrar();

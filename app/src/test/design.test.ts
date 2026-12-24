@@ -43,8 +43,8 @@ const TETOS: Tetos = {
     peso: '500 600*2',
   },
   'lateral.css': {
-    espaco: '2px*2 3px*6 4px*10 5px 6px*9 7px 8px*6 10px*2 15px 16px',
-    peso: '400 600 700',
+    espaco: '3px 7px',
+    peso: '700',
     letra: '10px',
   },
   'mapa.css': {

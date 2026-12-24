@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 
-// paineis.js é script comum, depois de agentes.js, marcas.js, pecas.js e grade.js: avaliados dentro de uma função, com um window
+// paineis.js é script comum, depois de agentes.js, marcas.js, pecas.js, grade.js e arrastar.js: avaliados dentro de uma função, com um window
 // de mentira.
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas', 'grade', 'paineis'].map(ler).join('\n');
+const fonte = ['agentes', 'marcas', 'pecas', 'grade', 'arrastar', 'paineis'].map(ler).join('\n');
 const [arranjar, grade, fora, caber, montarGrade, repor] = runInThisContext(
   `(function (window) {${fonte}\nreturn [arranjarPaineis, gradePaineis, foraDaTela, caberPaineis, montarPaineis, reporArranjo]; })`,
 )({}) as [
@@ -570,14 +570,14 @@ test('Ctrl+Tab fica na missão à vista', () => {
 });
 
 // lateral.js também é script comum; só a decisão do clique e os pedidos pendentes são usados.
-const [decidir, pedidosNovos] = runInThisContext(
-  `(function (window) {${ler('lateral')}\nreturn [decidirClique, criarPedidos]; })`,
-)({}) as [typeof decidirClique, typeof criarPedidos];
+const [decidir, fechada, pedidosNovos] = runInThisContext(
+  `(function (window) {${ler('lateral')}\nreturn [decidirClique, missaoFechada, criarPedidos]; })`,
+)({}) as [typeof decidirClique, typeof missaoFechada, typeof criarPedidos];
 
 test('o que o clique na lateral faz em cada situação', () => {
   const agente = (papel: 'orquestrador' | 'ajudante', situacao: string, anterior = false) =>
     ({ papel, situacao, anterior }) as Parameters<typeof decidirClique>[0];
-  assert.equal(decidir(null, null), 'missao'); // linha da missão, aberta ou fechada: não abre processo
+  assert.equal(decidir(null, null), 'missao'); // a missão vinda do Mapa: só mostra
 
   // orquestrador: missão aberta (vivo), fechada (encerrado, falhou, caído) e o substituído
   assert.equal(decidir(agente('orquestrador', 'trabalhando'), 'vivo'), 'focar');
@@ -599,6 +599,12 @@ test('o que o clique na lateral faz em cada situação', () => {
   assert.equal(decidir(agente('ajudante', 'encerrado'), 'vivo'), 'reabrir'); // o servidor já o deu por encerrado
   assert.equal(decidir(agente('ajudante', 'travou'), 'saiu'), 'reabrir');
   assert.equal(decidir(agente('ajudante', 'falhou'), 'saiu'), 'reabrir');
+});
+
+test('o clique na linha da missão retoma o orquestrador fechado, e só ele', () => {
+  assert.equal(fechada({ aberta: false }), true);
+  assert.equal(fechada({ aberta: true }), false); // de pé ou abrindo: só mostra
+  assert.equal(fechada(undefined), false); // "Sem missão"
 });
 
 test('dois cliques mandam um pedido só, até a árvore mostrar o agente de pé ou vir erro', () => {

@@ -3,6 +3,7 @@
 import * as http from 'http';
 import * as path from 'path';
 import type { Config, EstadoTela } from '../comum/ipc';
+import { temArquivar } from './arquivar';
 import { acharExe } from './claude';
 import { Arvore, estadoTela, idPainel } from './estado';
 import {
@@ -18,6 +19,7 @@ import {
   SEM_RESPOSTA,
   semSegredo,
   SERVIDOR,
+  soArquivadas,
 } from './falhas';
 import { ErroHttp, escutar, pedir, semResposta } from './pedido';
 import { envLimpo, Ptys } from './ptys';
@@ -91,6 +93,7 @@ export class Servidor {
   private conferir = new Set<string>(); // o servidor disse que não abriram, e o app não sabe por quê
   private fechados = new Map<string, boolean>(); // quem tinha o fechamento pedido na última árvore
   private assinado = false;
+  private arquiva = false; // o servidor tem a rota de arquivar missão
   private ligando?: Promise<void>;
   private partida?: () => Promise<void>; // a do app, enquanto o servidor não respondeu
   private eventos?: http.ClientRequest;
@@ -117,6 +120,7 @@ export class Servidor {
       await this.o.subir();
       if (this.fechando) return;
       await this.assinar();
+      this.arquiva = await temArquivar(this);
     } catch (e) {
       if (!this.fechando)
         this.o.falhas.registrar({
@@ -132,7 +136,7 @@ export class Servidor {
     this.o.falhas.resolver(SERVIDOR);
   }
 
-  /** A partida do app: o servidor e o orquestrador desta pasta (missão vazia = a última usada). */
+  /** Abrir o projeto: só o orquestrador da missão (vazia = a última usada) volta. É o que a aba dele vai chamar (#27). */
   async partir(projeto: string, missao: string, retomar: boolean, doZero = false): Promise<void> {
     this.projeto = projeto;
     this.partida = async () => {
@@ -289,6 +293,7 @@ export class Servidor {
   private recusaOuFalha(f: Pick<Falha, 'chave' | 'nome' | 'missao' | 'tentar'>, e: Error, doZero?: Falha['tentar']) {
     if (this.fechando) return;
     const { falhas } = this.o;
+    if (soArquivadas(e)) return falhas.resolver(f.chave);
     const m = motivoDaRecusa(e, !!doZero);
     if (!m.recado || f.chave === PARTIDA)
       return falhas.registrar({
@@ -385,7 +390,9 @@ export class Servidor {
         // só ao fechar: a falha de quem se reabre depois de fechado fica
         const fechou = !!x.fechamento_pedido && this.fechados.get(id) === false;
         this.fechados.set(id, !!x.fechamento_pedido);
-        if (fechou || deFora) falhas.resolver(id);
+        if (m.arquivada_em) this.encerrou(id); // arquivada: o que o servidor fechou não é falha, nem o que já falhou
+        if (fechou || deFora || m.arquivada_em) falhas.resolver(id);
+        if (m.arquivada_em) falhas.resolver(`missao:${m.codigo}`);
         if (this.conferir.delete(id) && x.estado === 'falhou' && !x.nao_abriu && !fechou)
           this.naoAbriu(
             id,
@@ -397,10 +404,11 @@ export class Servidor {
   }
 
   private mandarEstado(estado: EstadoTela): void {
-    const json = JSON.stringify(estado);
+    const novo = { ...estado, ...(this.arquiva && { arquiva: true }) };
+    const json = JSON.stringify(novo);
     if (json === this.enviado || this.fechando) return;
     this.enviado = json;
-    this.o.estado(estado);
+    this.o.estado(novo);
   }
 
   /** A aba existe e tem tamanho: abre o processo e manda o olá com o pid. */

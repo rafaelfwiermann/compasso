@@ -284,7 +284,7 @@ usa o `tasks\` da raiz. O que fazer com esses arquivos está na decisão D5.
   nucleo\nucleo.exe         stable (já existe; continua aqui)
   dev\                      novo: compasso.db, eventos e serve.log do canal dev
   — restos do harness antigo, intocados: orquestra\ (orq.ps1), bin\compasso.exe, compasso\, config\, skills\,
-    skills-opcionais\, instalar.ps1, CLAUDE.global.md, INSTALAR.md, README.md, .env*, .git\
+    instalar.ps1, CLAUDE.global.md, INSTALAR.md, README.md, .env*, .git\
 ```
 O que muda fora de `~\.compasso\`:
 - `~\.nucleo\config.json` passa para `config.ultimo_workspace`.
@@ -348,8 +348,8 @@ Os processos e as conexões:
 | 5a. não abriu | prazo de 60 s sem olá | agente `falhou` (`prazo`), task `sem_entrega`, mensagem `falhou_abrir` | o orquestrador é acordado |
 | 5b. servidor morreu | — | (nada: os processos seguem no WT) | O próximo `aguardar` ou `run.ps1` que achar a porta fechada roda `nucleo subir`. O servidor novo **reconcilia** (6). |
 | **6. Reconciliação** ao subir (resolve P10) | início do `serve` | Para cada workspace usado nos últimos 30 dias, cada agente `abrindo`/`vivo`: `OpenProcess(pid)` e compara `inicio_proc`. Igual: adota (handle e espera de novo). Diferente ou morto: `encerrado`/`sumiu`, com o passo 5 para a task. Copia as sessões sem cópia. | avisos como no passo 5 |
-| **7. Fechar o app** | `before-quit` do Electron | `POST /interno/encerrar`: todos os agentes `terminal=app` vão para `encerrado`/`app`, tasks `delegada` para `sem_entrega` (motivo "app fechado"), transcrições copiadas. Depois o app mata os ptys e sai. O `nucleo app` vê o Electron sair, fecha o job e o **KILL_ON_JOB_CLOSE** mata o servidor e o que sobrou. App que quebra: o job mata tudo do mesmo jeito, e a reconciliação seguinte marca `sumiu`. | — |
-| **8. Reabrir** (**2026-12-22**, planejado) | `nucleo app`, dois cliques ou clique na lateral | As missões estão `ativa`. O app volta só a última usada. Orquestrador: `POST /api/orquestrador` reabre o mesmo agente com `--resume` (padrão), todas as opções de novo e `--system-prompt-snapshot off`, para o briefing novo valer; `do_zero` (`-do-zero`) abre sessão nova no mesmo agente. Ajudante: `POST /api/ajudante/reabrir {ws, agente}` retoma a sessão com o mesmo modelo e effort e o bloqueio de commit/push; recusa = 409. Exceção: o O1 antigo da M1 é histórico e não reabre. | O comando segue pelo evento `abrir`, com `missao`. |
+| **7. Fechar o app** | `close` da janela e `before-quit` do Electron | Com terminal aberto, o app pergunta antes (`app\src\main\saida.ts`). Confirmado: `POST /interno/encerrar`: todos os agentes `terminal=app` vão para `encerrado`/`app`, tasks `delegada` para `sem_entrega` (motivo "app fechado"), transcrições copiadas. Depois o app mata os ptys e sai. O `nucleo app` vê o Electron sair, fecha o job e o **KILL_ON_JOB_CLOSE** mata o servidor e o que sobrou. App que quebra: o job mata tudo do mesmo jeito, e a reconciliação seguinte marca `sumiu`. | — |
+| **8. Reabrir** (**2026-12-22**, planejado) | `nucleo app`, dois cliques ou clique na lateral | As missões estão `ativa`. O app volta só o orquestrador da última usada (`ultimaUsada`, em `nucleo\orquestrador.go`); o das outras, no clique na missão. Orquestrador: `POST /api/orquestrador` reabre o mesmo agente com `--resume` (padrão), todas as opções de novo e `--system-prompt-snapshot off`, para o briefing novo valer; `do_zero` (`-do-zero`) abre sessão nova no mesmo agente. Ajudante: `POST /api/ajudante/reabrir {ws, agente}` retoma a sessão com o mesmo modelo e effort e o bloqueio de commit/push; recusa = 409. Exceção: o O1 antigo da M1 é histórico e não reabre. | O comando segue pelo evento `abrir`, com `missao`. |
 
 **Antes (21/12/2026), substituído em 2026-12-22:** abrir criava um agente `O<n>` novo a cada vez (`session_id` novo). No passo 8, "Abrir a M1 cria o `O<n+1>` com o briefing (passo 1), e ele recebe na hora as mensagens pendentes. Com `-retomar` (D3), o comando leva `--resume <última sessão do orquestrador anterior>`."
 
@@ -385,7 +385,7 @@ computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila 
 - **Conferência** (`fila_ajudantes.go`): a cada 5 s, depois da leitura da medida, e sempre que alguém mexe na fila. Delegar
   é entrar no fim dela e conferir na hora: com espaço, a resposta do `c-delegate` é a mesma de sempre. Só é pulado quem
   abre no app com o app desconectado.
-- **Nunca esperam:** o orquestrador, o reabrir do dono, o terminal avulso e o "Abrir mesmo assim".
+- **Nunca esperam:** o orquestrador, o reabrir pelo dono, o terminal avulso e o "Abrir mesmo assim".
 - **Travas:** `travaFila` cobre decidir e gravar, e vem antes de `e.transicao` e `n.trava`. Montar o comando e abrir o
   terminal ficam fora dela. Um `c-close` no instante da abertura ou tira da fila, ou fecha quem já abriu.
 - **Quem espera não conta como vivo**, e o servidor que está saindo não tira ninguém da fila: quem abre é o próximo.
@@ -544,6 +544,26 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 - **Agente aberto com a memória ligada:** as três recusam (409) e dizem quais fechar. Agente que abre durante a troca abre sem ela.
 - **Não alcança:** as conversas do próprio Claude (`~\.claude\projects`), os arquivos das missões e a recuperação de disco.
 
+### 5.5 Pergunta com prazo (`nucleo\pergunta.go`)
+
+O `c-ask` grava a pergunta e volta na hora. A cada leitura da medida (5 s), o servidor confere as abertas que podem vencer.
+
+- **O prazo é o `vence_em`.** Vazio numa pergunta que pode vencer = o tempo não corre; a conferência seguinte em que ele puder
+  correr grava agora + prazo. Por isso toda interrupção recomeça a contagem, sem guardar quanto faltava.
+- **Não corre:** opção desligada, orquestrador fora de `vivo` ou parado pelo limite, e o turno em que ele responde ao dono (só
+  para as perguntas de antes dessa fala). **Recomeça:** servidor que subiu, opção ou tempo mudado, mais de 1 min entre duas
+  conferências (o computador dormiu ou acertaram o relógio), fala do dono e `POST /api/orquestrador/escrevendo`.
+- **Escrevendo:** o app chama a rota a cada 3 s enquanto há texto na caixa da conversa ou no terminal do orquestrador
+  (`app\src\main\escrevendo.ts`). Sem a rota (servidor de antes do prazo), ele não insiste e não mostra a opção.
+- **Na árvore** vão as abertas e as decididas pelo prazo, com `so_dono`, a `resposta` que valeu e `nao_vista`.
+- **Fala do dono** é o `UserPromptSubmit` do orquestrador que não é aviso, `<task-notification>` nem a pergunta inicial. A hora
+  fica em `dono_falou_em`; na decidida pelo prazo, é o que diz que ele já a viu.
+- **Venceu:** a resposta (`por = prazo`) e a mensagem ao orquestrador entram na mesma transação, e ele acorda pelo `aguardar`.
+- **Nunca vence:** `so_dono`, sem recomendada ou segurada. O servidor marca `so_dono` quando o texto, uma opção ou a recomendada
+  tem palavra dos assuntos proibidos (`assuntosDoDono`). É uma rede para o óbvio, que erra para o lado de esperar.
+- **Resposta depois do prazo:** vira `por = dono` e o `vence_em` fica: na respondida pelo dono, é a marca de que o prazo tinha
+  decidido antes. O aviso que o orquestrador ainda não leu é descartado, e a resposta do `c-ask` diz o que ajustar.
+
 ## 6. Ferramentas `c-*` e identidade
 
 ### 6.1 Como cada agente sabe quem é e a que missão pertence
@@ -558,11 +578,12 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 
 | ferramenta | quem | entrada | saída | grava |
 |---|---|---|---|---|
-| `c-status` | orquestrador (e sessão sem agente, só leitura) | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
+| `c-status` | orquestrador (e sessão sem agente, só leitura) | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; perguntas abertas, com o tempo que falta, e as decididas pelo prazo que o dono ainda não viu; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
 | `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) e, com linhas na tabela "Quem faz cada tarefa", o título, o que é e o que não é de cada uma | task `preparada` na missão do chamador |
 | `c-delegate` | orquestrador | `id, task`, `linha?` ou `cli, modelo, effort` (**sai** `orquestrador`), `skills?`, `porque?` (obrigatório para trocar o que a linha usa), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila. Na linha seguinte, o recibo: linha, skills, troca com o motivo e avisos; sem tabela nem skills, nada | passo 2; `A<n>\escolha.json` e o evento `escolha` |
 | `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo (com as skills a carregar, do `escolha.json`) + task.md | — |
 | `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?` | a frente como ficou | `frente`, `etapa`, `frentes\F3.md` |
+| `c-ask` | orquestrador | `perguntas?: [{pergunta, opcoes?, recomendada?, so_dono?, etapa?}]`, `respostas?: [{codigo, resposta ou segurar}]` | uma linha por resposta, com o que ajustar se a decisão mudou, e uma por pergunta: "P7: vence em 30 min, às 15h04." ou por que não vence (5.5) | `pergunta` |
 | `c-step` | orquestrador | `etapa, estado` (feita, cancelada ou aberta), `nota?`; feita com task sem entrega ou prova que falhou pede `nota` | a etapa e quantas da frente estão feitas | `etapa.estado`, `nota` |
 | `c-deliver` | ajudante | `estado, resumo, detalhes?, id?`; `arquivos?, provas?: [{rodou, resultado, passou}], nao_conferi?`: done com arquivos e sem prova é recusado uma vez por ajudante, depois passa com ressalva | "Entregue (done). O orquestrador é avisado pelo compasso." | passo 3; a prova em `entrega.prova` |
 | `c-result` | orquestrador | `id, n?` (padrão: a última) | entrega-n.md | passo 3a |
@@ -580,9 +601,11 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 |---|---|---|
 | `POST /mcp` | Claude Code | MCP stateless |
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}` |
+| `POST /api/orquestrador/escrevendo` | app (ainda não chama) | `{ws, agente}`: o dono está digitando para o orquestrador, e a contagem das perguntas da missão recomeça (5.5). Para mandar a cada poucos segundos enquanto há texto por enviar. 409 se o agente é ajudante |
 | `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou}`; motivo é `memoria`, `processador`, `medindo` ou `app`. Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
+| `POST /api/ajudante/reabrir` | app | `{ws, agente}`: retoma a conversa do ajudante encerrado. A árvore diz por que cada um acabou no campo `motivo` (`app` e `sumiu`: fechou sem querer) |
 | `POST /api/ajudante/abrir-agora` | app | `{ws, agente}`: abre já quem está na fila, fora da ordem e sem medir. 409 se ele não está na fila ou se o app, onde ele abriria, não está conectado. Tirar da fila é o `POST /api/ajudante/fechar` |
-| `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela. `na_fila`: mudou a posição, o motivo ou a demora de quem espera, ou ele saiu para abrir. `limite`: mudou a parada pelo limite de uso (5.2). `fechar_menu`: mandar um Esc ao terminal daquele agente (5.2.1) |
+| `GET /api/eventos` | app (SSE, conexão longa) | pedidos `abrir` de agentes com `terminal=app` e as mudanças de estado para a tela. `na_fila`: mudou a posição, o motivo ou a demora de quem espera, ou ele saiu para abrir. `limite`: mudou a parada pelo limite de uso (5.2). `pergunta`: pergunta nova, respondida, vencida ou com outro prazo (5.5). `fechar_menu`: mandar um Esc ao terminal daquele agente (5.2.1) |
 | `GET /api/conversa?ws=&agente=` | app | a conversa do agente em itens, lida da transcrição (`nucleo\conversa.go`). Sem posição, os últimos; `&depois=<posição>` espera até 25 s por novidade; `&antes=<posição>` traz os antigos. A posição é a que veio na resposta, e a tela não a interpreta; a de sessão de outro agente é recusada (400). Saída de ferramenta nunca sai |
 | `GET /api/conversa/texto?ws=&agente=` | app | a conversa inteira em texto, para copiar (`nucleo\conversa_texto.go`); `&ferramentas=1` leva o que cada ferramenta recebeu e mostrou; `&sessao=<id>` no lugar do agente é a de um Claude avulso do projeto |
 | `POST /api/agente/recomecar` | app | `{ws, agente}`: fecha o processo e retoma a mesma conversa (`nucleo\recomecar.go`). O ajudante vai de `vivo` a `abrindo` sem passar por `encerrado`: segue dono da task, sem aviso, e o comando novo vem no evento `abrir`. O orquestrador fica `encerrado`, e o app o abre pelo `POST /api/orquestrador`. Sem conversa para retomar, 409 e nada é fechado |

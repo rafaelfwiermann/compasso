@@ -163,6 +163,22 @@
   border-image: var(--fio) 1;
 }
 
+/* em Informações (menu-missao.ts), acima dos números da missão */
+.lado-informacoes {
+  margin-bottom: var(--esp-16);
+  font-size: var(--letra-13);
+}
+
+.lado-informacoes h3 {
+  font-size: var(--letra-13);
+}
+
+.lado-informacoes > h3 {
+  margin-bottom: var(--esp-8);
+  font-size: var(--letra-14);
+  font-weight: var(--peso-forte);
+}
+
 #lado-missao h2 {
   display: flex;
   align-items: center;

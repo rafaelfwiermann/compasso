@@ -42,14 +42,47 @@ Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajud
 o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou cria a missão.
 
 Com a fila de ajudantes ligada (Configurações, Ajudantes), quem espera para abrir aparece na missão dele com o lugar e o
-motivo, e a missão conta "2 na fila". O clique não abre painel: mostra a espera, com "Abrir agora" e "Tirar da fila"
-(que pergunta antes). No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera.
-Quem sai da fila sem abrir (você ou o orquestrador tirou, o app foi fechado) vai para "Encerrados" como "não abriu",
+motivo (na dica e com o foco do teclado), e a missão diz "2 na fila" se ninguém nela trabalha. O clique não abre painel: mostra a espera, com "Abrir agora" e "Tirar da fila"
+(que pergunta antes). No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera, no lugar do modelo.
+Quem sai da fila sem abrir (você ou o orquestrador tirou, o app foi fechado) vai para o Histórico como "não abriu",
 sem aviso de falha; o título e o Mapa dizem o motivo.
 
-A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta), as missões e os agentes da
-missão à vista, os encerrados num grupo recolhido. Clicar numa missão ou agente mostra os terminais; num encerrado,
-reabre a conversa. A lateral pode ser recolhida.
+Ajudante que parou sem entregar porque o app, o servidor ou o computador fechou aparece como **interrompido** (não como
+"falhou"), com "interrompido · retomar" na linha; o clique reabre a mesma conversa, e ele espera a sua mensagem. Quem deu
+erro sozinho segue "falhou", e quem você ou o orquestrador fechou, "encerrado". O × de um ajudante que ainda não entregou
+avisa antes.
+
+**Fechar o app** com algum terminal aberto pergunta antes: de que tipo eles são, se algum ajudante para no meio e, no botão
+vermelho, quantos processos vão encerrar. `Esc` ou Cancelar volta para onde você estava, sem mexer em ninguém. Se a tela não responde em 3 s, quem
+pergunta é o Windows; desligar ou reiniciar o computador não espera resposta.
+
+**Ao abrir**, aparece a última missão usada (orquestrador aberto, task pedida ou resposta sua a uma pergunta; a arquivada
+não conta) e só o orquestrador dela retoma a conversa. Clicar em outra missão na lateral a mostra e retoma o orquestrador
+dela; a setinha só abre e fecha a lista. Ajudante e avulso nunca voltam sozinhos.
+
+A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta) e as missões. No pé, o Histórico.
+
+- **Missão**: uma linha com a IA do orquestrador, o nome, quantos estão abertos, o "⋯" e, embaixo, a situação mais
+  importante ("3 trabalhando", "1 precisa de você", "parada"). O clique a leva à vista; a setinha só abre e fecha. O botão ao
+  lado de "Missões" recolhe ou abre todas. Missão nova nasce aberta, e o que você fechou continua fechado ao reabrir o app.
+- **Aberta**, mostra o orquestrador e, um nível para dentro, os ajudantes e os terminais avulsos: a IA, o nome, o modelo e o
+  esforço, e à direita o sinal da situação. Código, tempo e o nome inteiro ficam na dica; código e tempo aparecem também no
+  lugar do modelo quando a linha tem o foco do teclado. Terminal avulso fora de missão fica em "Sem missão", no fim.
+- **"⋯" da missão**: o mesmo menu da barra (abaixo, em "Conversa e terminais"). "Informações" traz as frentes em andamento com
+  as etapas; clicar numa etapa vai a quem está nela.
+- **Fixar no topo** e **Soltar**, no "⋯": as fixadas vêm primeiro, na ordem em que foram fixadas, com um alfinete ao lado
+  do número. É aparência: vale só na lateral e fica guardado neste computador, por projeto.
+- **Arquivar**, no "⋯", tira da frente uma missão que acabou, depois de confirmar: ela sai da lateral, do Início, do Mapa e
+  dos avisos, e os painéis dela somem. Nada é apagado. O servidor recusa com agente trabalhando, abrindo ou na fila, e a
+  frase dele aparece; terminal avulso na missão a tela recusa, dizendo qual fechar. Com servidor antigo, o item não aparece.
+- **Arquivadas**: no fim da lista, recolhidas, com quantas são e **Trazer de volta** em cada uma. Criar uma missão com o nome
+  de uma delas mostra a recusa do servidor e oferece trazê-la. Recolhida a lateral, a seção não aparece.
+- **Histórico**: frentes paradas e concluídas e agentes encerrados, por missão, com busca por código, nome, situação, modelo
+  ou etapa, sem ligar para acento. Clicar num encerrado reabre a conversa. Mostra 30 encerrados por missão, e mais 30 a pedido.
+- **Largura**: arraste a borda, ou use as setas do teclado com o foco nela (`Home` e `End` vão ao mínimo e ao máximo). Dois
+  cliques ou `Enter` voltam ao padrão; `Esc` desiste. Os terminais só mudam de tamanho ao soltar. Fica guardada neste
+  computador.
+- **Recolhida**, fica só com os ícones, e mostra quem está na missão à vista.
 
 A agulha da marca aponta para o terminal de quem precisa de você; com vários, para quem espera há mais tempo. O cabeçalho
 desse terminal fica todo amarelo. Se ele não está à vista (outra missão, outro terminal ampliado, ou Mapa, Início e
@@ -78,6 +111,18 @@ Os terminais formam uma grade de até 4 colunas, todos do mesmo tamanho, o orque
 incompleta divide a largura toda. Ficam à vista os que couberem com pelo menos 50 colunas por 12 linhas de texto (no
 máximo 12), e entre as grades possíveis vale a mais perto de 72x24. A conta usa o tamanho da área e da letra, e se refaz
 quando um dos dois muda. Quem não cabe segue rodando na linha "Fora da tela"; nunca sai o ativo nem quem precisa de você.
+
+### Mudar um terminal de lugar
+
+Segure o cabeçalho de um terminal, arraste e solte: uma linha mostra onde ele vai cair, e os outros andam. Soltar na metade
+esquerda de um terminal põe antes dele; na direita, depois (numa coluna só, em cima e embaixo). `Esc` ou soltar fora da
+grade cancela. Vale para orquestrador, ajudante e avulso; ampliado ou sozinho, não se arrasta, e fixado na lateral o
+orquestrador fica onde está. Pelo teclado, "Mover para antes", "Mover para depois" e "Voltar à ordem padrão", no menu "⋯".
+
+A ordem é de cada missão e continua ao reabrir o app. Terminal novo entra no fim; ajudante reaberto volta ao lugar dele; quem
+vem da "Fora da tela" continua tomando o lugar de quem sai. Terminal avulso não sobrevive ao fechar, nem o lugar dele. São
+lembrados até 40 terminais por missão e 50 missões. Nenhum terminal muda de tamanho durante o arraste; ao soltar, só quem
+entra ou sai de uma última fila esticada.
 
 ### O menu "⋯" de cada terminal
 
@@ -140,9 +185,16 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
   Configurações; a aba do painel é sempre a última.
 - **Tamanhos**: atrás da conversa o orquestrador não muda de tamanho, nem abre em outro. Os ajudantes mudam de largura ao
   entrar na aba Agentes e ao sair dela.
-- **Menu "⋯"**: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear, Copiar código e Reorganizar a tela.
+- **Menu "⋯"**, o mesmo na lateral: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear, Copiar código,
+  Fixar no topo (ou Soltar), Arquivar e Reorganizar a tela.
 
 Com o servidor ou o lado principal antigos, a missão abre em terminais, e a conversa diz para fechar e abrir o compasso.
+
+**Enquanto você escreve**, a pergunta com prazo não vence: com texto na caixa da conversa, ou no terminal do orquestrador,
+o app avisa o servidor a cada 3 s, sem mandar o texto. No terminal vale a sua tecla, não o que o programa escreve; quando
+não dá para saber se sobrou texto (depois de um Esc, um Ctrl+C ou um Enter com "@"), o aviso dura 1 min depois da última.
+A pergunta aberta diz quanto falta ("vence em 12 min"), "só você decide" ou "esperando você", na lateral, no painel Missão
+e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você falar com o orquestrador.
 
 ## Início, Mapa e terminais avulsos
 
@@ -165,10 +217,12 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `Ctrl+Shift+N`             | abre um terminal avulso com a última escolha                                     |
 | `Ctrl+Shift+T`             | troca entre a conversa e os terminais                                            |
 | `F6`                       | leva o teclado do terminal à lateral e volta; nas Configurações, menu e conteúdo |
+| setas, na lateral          | andam pelas linhas; para os lados, fecham e abrem a missão                       |
 | `F6` na conversa           | da caixa ao painel ao lado, à lateral e de volta                                 |
 | `F5`                       | reorganiza a tela sem parar os terminais (desliga nas Configurações)             |
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
+| arrastar o cabeçalho       | muda o terminal de lugar (`Esc` cancela)                                         |
 | `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
 | `Ctrl+V`                   | cola texto; imagem é guardada, e o caminho dela entra na linha                   |
 | arrastar imagem            | o mesmo, com um ou vários arquivos                                               |
@@ -189,7 +243,8 @@ sem missão, para `<projeto>\.compasso\prints` (dev: `.compasso\dev\prints`). O 
 ## Configurações
 
 A engrenagem no fim da barra de cima abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
-menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Terminal e Aparência; os terminais seguem rodando atrás.
+menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória, Terminal e
+Aparência; os terminais seguem rodando atrás.
 
 - **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
 
@@ -202,6 +257,11 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Limite de uso, Te
   terminal, e o item do menu "⋯" continua. Vale na hora. Com servidor antigo, a opção não aparece e o `F5` fica ligado.
 - **Trabalhar sem pedir permissão** (bypass permissions, só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
   o Claude Code já usa bypass como modo padrão, desligar não muda nada. Precisa do app aberto pelo `nucleo app`.
+
+- **Se eu não responder, seguir com a recomendação** (página "Orquestrador"): ligada por padrão, com o tempo para
+  responder (30 min; de 1 a 1440). Dinheiro, publicar ou enviar para fora, apagar dado, banco em uso, regra de negócio,
+  senha ou acesso nunca são decididos sozinhos. Desligada, toda pergunta espera. Vale na hora. Com servidor antigo, o
+  cartão não aparece.
 
 - **Abrir a missão em**: Terminais (padrão), Conversa ou Como eu deixei. Vale na primeira vez que a missão aparece depois de
   abrir o app. Com servidor antigo, a opção não aparece.
@@ -223,7 +283,18 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
   Ajusta quanto deixar livre na memória (10%) e no processador (40%; 0% não olha) e o aviso de quem espera (15 min). Vale em
   até 5 segundos. Com servidor antigo, a opção não aparece.
 
-Paleta, letra e o orquestrador fixado ficam no `localStorage` da tela; o resto, no `config.json` do servidor.
+- **Quem faz cada tarefa**: a tabela que diz com que modelo, esforço e skills nasce o ajudante de cada tipo de tarefa. Vem vazia,
+  e "Usar um exemplo" preenche 3 linhas sem salvar. Ao contrário das outras páginas, nada vale na hora: a barra de baixo diz o que
+  falta salvar, e sair com algo por salvar pergunta. O que falta salvar fica num rascunho na tela (`localStorage`) e volta depois
+  do `F5` ou de fechar o app.
+  - A recusa do servidor abre a linha e aparece no campo. Skill se digita pelo nome: o servidor não lista as que existem.
+  - Se outra janela salvou antes, "Recarregar" traz a dela e mantém o que você mudou, campo a campo; a tela diz em quais linhas os
+    dois mexeram.
+  - "Desfazer a última mudança" e o Histórico (até 20) também se desfazem. Com algo por salvar, ficam parados.
+  - Conta, agente e outra CLI, escritos no arquivo, não aparecem e são mantidos. Com servidor antigo, a categoria não aparece.
+
+Paleta, letra, o orquestrador fixado, a ordem dos terminais, a largura da lateral e as missões fechadas ficam no `localStorage` da
+tela; o resto, no `config.json` do servidor.
 
 ## Reorganizar a tela (F5)
 
@@ -268,20 +339,26 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar    |
 | `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar  |
+| `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico          |
+| `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                    |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
 | `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
+| `src/main/escrevendo.ts`   | avisa o servidor de que há texto por enviar ao orquestrador, para a pergunta não vencer      |
 | `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima         |
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                  |
 | `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                           |
 | `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador           |
 | `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página             |
+| `src/main/saida.ts`        | fechar o app: a conta e o texto do aviso, e o do Windows quando a tela não responde          |
 | `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                  |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
+| `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                  |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
+| `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
 | `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
@@ -291,14 +368,19 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                        |
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                            |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
+| `src/renderer/saida.ts`    | mostra o aviso de fechar o app e devolve a resposta                                          |
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
-| `src/renderer/lateral.*`   | quem precisa do dono, missões e agentes (recolhível)                                         |
+| `src/renderer/lateral.*`   | quem precisa do dono, as missões que abrem e fecham com quem está nelas, e a largura         |
+| `…/missoes-lista.ts`       | a ordem das fixadas, a seção Arquivadas e arquivar ou trazer de volta                        |
+| `src/renderer/historico.*` | o Histórico, no pé da lateral: frentes paradas e concluídas e os encerrados, com busca       |
+| `…/menu-missao.ts`         | o menu "⋯" da missão (barra e lateral), Informações, renomear e o desenho de frente e etapa  |
 | `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela       |
 | `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar           |
 | `src/renderer/busca.*`     | a caixa de buscar no terminal                                                                |
 | `src/renderer/grade.ts`    | a conta da grade: quantos cabem e onde cada um fica, com o orquestrador fixado ou não        |
+| `src/renderer/arrastar.ts` | mudar um terminal de lugar: a ordem, onde ela fica guardada, onde ele cai e o movimento      |
 | `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                   |
 | `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                 |
 | `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                               |
@@ -308,12 +390,15 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega, a lista e a rolagem; estilos em `conversa.css`   |
 | `…/conversa-linhas.ts`     | quais são as linhas da conversa e como cada uma aparece                                      |
 | `…/conversa-caixa.ts`      | a caixa de escrever: rascunho, textos colados e as frases de cada situação de envio          |
-| `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado, o menu da missão e a memória de como cada uma ficou |
+| `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado e a memória de como cada missão ficou                |
 | `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                        |
+| `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                   |
+| `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                               |
+| `…/tabela-regras.ts`       | as contas dela: o que mudou, juntar com outra janela, onde está o erro, os exemplos          |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
-| `…/config-prazo.ts`        | o prazo da pergunta: o que se digita e o que a tela mostra                                   |
+| `…/config-prazo.ts`        | o cartão "Perguntas" da página Orquestrador: o prazo                                         |
 | `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto) |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
 | `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                          |

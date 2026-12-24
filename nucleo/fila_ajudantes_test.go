@@ -522,6 +522,31 @@ func TestFilaFecharOApp(t *testing.T) {
 	}
 }
 
+// Fechar o app grava quem parou por causa dele: é o que a tela mostra como "interrompido".
+func TestFecharAppGravaQuemParou(t *testing.T) {
+	c := novaCenaFila(t, "app")
+	evento := c.app()
+	abrir := func(pedido, sessao string) RegAgente {
+		id, _ := c.pedir(pedido)
+		a := c.ate(c.r.WS, id, "abrindo")
+		evento("abrir")
+		if cod, corpo := c.ola(c.r.WS, a.ID, c.processo(a.ID)); cod != 200 {
+			t.Fatal(cod, corpo)
+		}
+		c.sessao(c.r.WS, a.ID, sessao, "startup")
+		return a
+	}
+	a1, a2 := abrir("Um", "aj-1"), abrir("Dois", "aj-2")
+	if cod, corpo := c.post("/interno/encerrar", map[string]any{}); cod != 200 {
+		t.Fatal(cod, corpo)
+	}
+	for _, x := range []RegAgente{a1, a2} {
+		if got := c.bancada.agente(c.r.WS, x.ID); got.Estado != "encerrado" || got.Motivo != "app" {
+			t.Fatalf("a tela não sabe que foi o app: %+v", got)
+		}
+	}
+}
+
 func (c *cenaFila) outroTerminal(terminal string, id int64) {
 	c.t.Helper()
 	if _, err := c.reg(c.r.WS).reg.db.Exec("UPDATE agente SET terminal = ? WHERE id = ?", terminal, id); err != nil {

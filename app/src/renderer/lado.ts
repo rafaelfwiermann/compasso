@@ -1,6 +1,6 @@
-// A missão à vista, como conversa ou como terminais: o controle da barra, o painel ao lado da conversa (Missão e Agentes),
-// o menu "…" e a memória de como cada missão ficou. Nenhum terminal muda de lugar na página: a aba Agentes é a própria
-// #paineis, mais estreita. Script comum (sem import), depois de abrir.js e conversa.js; os estilos estão em lado.css.
+// A missão à vista, como conversa ou como terminais: o controle da barra, o painel ao lado da conversa (Missão e Agentes)
+// e a memória de como cada missão ficou. Nenhum terminal muda de lugar na página: a aba Agentes é a própria #paineis, mais
+// estreita. Script comum (sem import), depois de menu-missao.js e conversa.js; os estilos estão em lado.css.
 
 /** salto: nos terminais, vindo da conversa para responder ou olhar; o botão da barra leva de volta. */
 type VistaMissao = 'terminais' | 'conversa' | 'salto';
@@ -11,8 +11,7 @@ interface JeitoMissao {
   aba?: AbaLado;
 }
 type ConfigTela = import('../comum/ipc').Config;
-type PonteLado = Pick<import('../comum/ipc').Ponte, 'lerConfig' | 'aoConfig' | 'aoErro' | 'renomearMissao'> &
-  Partial<Pick<import('../comum/ipc').Ponte, 'reorganizarTela' | 'aoF5'>>; // o lado principal antigo não os tem
+type PonteLado = Pick<import('../comum/ipc').Ponte, 'lerConfig' | 'aoConfig'>;
 
 /** O que só o renderer sabe fazer. */
 interface AcoesLado {
@@ -24,16 +23,14 @@ interface AcoesLado {
   escolher(missao: string, id: string): void;
   /** O terminal do orquestrador, ampliado. */
   terminal(id: string): void;
-  mapa(missao: string): void;
-  abrirTerminal(): void;
-  avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
+  /** O menu "⋯" da missão (menu-missao.ts). */
+  itensMenu(m: MissaoTela): ItemMenu[];
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
 const Lado = (() => {
   const CHAVE = 'compasso.vistas';
   const LARGA = 1000; // px da janela em que o painel cabe sem espremer a conversa; o mesmo corte da barra (tema.css)
-  const RENOMEAR_MS = 8000;
   /** Pedido que o lado principal antigo não conhece. */
   const REABRIR = 'Nada aconteceu: feche e abra o compasso para usar este botão.';
 
@@ -50,14 +47,6 @@ const Lado = (() => {
       : guardada === '' || guardada === 'agentes'
         ? guardada
         : 'missao';
-
-  const modelo = (a: AgenteTela) =>
-    [
-      a.modelo && a.modelo[0].toUpperCase() + a.modelo.slice(1),
-      a.effort && `esforço ${Abrir.ESFORCO[a.effort] ?? a.effort}`,
-    ]
-      .filter(Boolean)
-      .join(', ');
 
   function lerGuardado(onde: Storage): Record<string, JeitoMissao | undefined> {
     try {
@@ -93,7 +82,6 @@ const Lado = (() => {
     let codigo = '';
     let naFrente = false;
     let desenhado = '';
-    let renomeando: { missao: string; nome: string; prazo: ReturnType<typeof setTimeout> } | undefined;
 
     const missao = () => estado?.missoes.find(m => m.codigo === codigo);
     const lugar = () => `${estado?.caminho ?? ''}|${codigo}`;
@@ -144,7 +132,7 @@ const Lado = (() => {
         title: 'Ações da missão',
         'aria-label': 'Ações da missão',
         'aria-haspopup': 'menu',
-        onclick: () => Pecas.menu(mais, itensMenu()),
+        onclick: () => Pecas.menu(mais, acoes.itensMenu(missao()!)),
       },
       h('span', { 'aria-hidden': 'true' }, '⋯'),
     );
@@ -164,97 +152,6 @@ const Lado = (() => {
       bConversa.setAttribute('aria-label', salto ? 'Voltar à conversa' : 'Conversa');
       bTerminais.title = 'Ver os terminais (Ctrl+Shift+T)';
     }
-
-    function itensMenu(): ItemMenu[] {
-      const m = missao()!;
-      return [
-        { texto: 'Informações', fazer: () => informar(m) },
-        { texto: 'Ver no Mapa', icone: 'mapa', fazer: () => acoes.mapa(m.codigo) },
-        { texto: 'Abrir terminal nesta missão', icone: 'terminal', fazer: acoes.abrirTerminal },
-        { texto: 'Renomear', icone: 'editar', fazer: () => renomear(m) },
-        { texto: 'Copiar código', icone: 'duplicar', nota: m.codigo, fazer: () => copiar(m.codigo) },
-        {
-          texto: 'Reorganizar a tela',
-          icone: 'atualizar',
-          nota: config?.f5_reorganiza === false ? undefined : 'F5',
-          fazer: reorganizar,
-        },
-      ];
-    }
-    /** O F5 e o item do menu. A recarga guarda o que se vê, menos o digitado numa janela aberta. */
-    function reorganizar() {
-      if (!ponte.reorganizarTela) return acoes.avisar(REABRIR, 8000, 'erro');
-      if (document.querySelector('dialog[open]'))
-        return acoes.avisar(
-          'Não reorganizei, para não perder o que está na janela aberta. Feche-a e aperte de novo.',
-          8000,
-          'erro',
-        );
-      ponte.reorganizarTela();
-    }
-    ponte.aoF5?.(reorganizar);
-    const copiar = (texto: string) =>
-      navigator.clipboard.writeText(texto).then(
-        () => acoes.avisar(`${texto} copiado`, 1500),
-        () => acoes.avisar(`Não consegui copiar. O código da missão é ${texto}.`, 8000, 'erro'),
-      );
-
-    function informar(m: MissaoTela) {
-      const orq = m.agentes.find(orquestradorAtual);
-      const ajudantes = m.agentes.filter(a => a.papel === 'ajudante');
-      const conta = (v: Visual) => String(ajudantes.filter(a => visual(a) === v).length);
-      const { abertas, guardadas } = montarFrentes(m.frentes ?? []);
-      const resumo = resumoMissao(m, acoes.vivo);
-      const linhas: [string, string][] = [
-        ['Código', m.codigo],
-        ['Situação', m.aberta ? 'aberta' : 'fechada'],
-        ['Orquestrador', orq ? [orq.codigo, modelo(orq), situacaoAgente(orq)].filter(Boolean).join(', ') : 'nenhum'],
-        ['Agentes abertos', String(resumo.abertos)],
-        ...(resumo.naFila ? [['Na fila', String(resumo.naFila)] as [string, string]] : []),
-        ['Ajudantes que entregaram', conta('entregou')],
-        ['Ajudantes que falharam', conta('falhou')],
-        ['Frentes', `${abertas.length} em andamento, ${guardadas.length} paradas ou concluídas`],
-        ['Perguntas abertas', String(perguntasAbertas(m)?.n ?? 0)],
-      ];
-      Pecas.janela(
-        m.nome,
-        Pecas.cartao(
-          '',
-          {},
-          linhas.map(([n, v]) => Pecas.linha(n, '', v)),
-        ),
-        [],
-        { 'data-cancelar': 'Fechar' },
-      );
-    }
-
-    function renomear(m: MissaoTela) {
-      const campo = h('input', { type: 'text', value: m.nome, maxlength: 200 });
-      const erro = h('p', { class: 'p-erro', role: 'alert' });
-      const fazer = () => {
-        const novo = campo.value.trim();
-        erro.textContent = novo ? '' : 'Escreva um nome para a missão.';
-        if (!novo) campo.focus();
-        if (!novo) return false;
-        if (novo === m.nome) return;
-        if (!ponte.renomearMissao) return acoes.avisar(REABRIR, 8000, 'erro');
-        clearTimeout(renomeando?.prazo);
-        // lado principal antigo não conhece a mensagem: nada responde
-        const prazo = setTimeout(() => {
-          renomeando = undefined;
-          acoes.avisar(REABRIR, 8000, 'erro');
-        }, RENOMEAR_MS);
-        renomeando = { missao: m.codigo, nome: novo, prazo };
-        ponte.renomearMissao(m.codigo, novo);
-      };
-      Pecas.janela('Renomear a missão', [Pecas.campo('Nome', campo), erro], [{ texto: 'Renomear', fazer }]);
-      campo.select();
-    }
-    function soltarRenomeio() {
-      clearTimeout(renomeando?.prazo);
-      renomeando = undefined;
-    }
-    ponte.aoErro(soltarRenomeio); // o renderer já mostra a mensagem
 
     // ---------- painel ao lado
     const conta = h('span', { class: 'quantos' });
@@ -328,7 +225,10 @@ const Lado = (() => {
         bloco(
           'Frentes',
           ...(m.frentes?.length
-            ? [...abertas.map(f => linhaFrente(f, m, true)), ...guardadas.map(f => linhaFrente(f, m, false))]
+            ? [
+                ...abertas.map(f => MenuMissao.frente(f, m, acoes.escolher)),
+                ...guardadas.map(f => MenuMissao.frente(f, m)),
+              ]
             : [nada('Sem frentes ainda. Um assunto grande, dividido em etapas, aparece aqui.')]),
         ),
         bloco(
@@ -355,54 +255,13 @@ const Lado = (() => {
           PALAVRA[v],
           a.limite ? h('span', { class: 'tempo' }, textoVolta(a.limite.volta)) : tempoDe(a.desde),
         ),
-        modelo(a) && h('p', { class: 'p-suave' }, modelo(a)),
+        modeloEsforco(a) && h('p', { class: 'p-suave' }, modeloEsforco(a)),
         botao('Ver no terminal', () => acoes.terminal(a.id), '', { 'data-k': 'orq' }),
       );
     }
-    /** etapas: guardada (parada ou concluída) é uma linha só. */
-    function linhaFrente(f: ReturnType<typeof montarFrentes>['abertas'][number], m: MissaoTela, etapas: boolean) {
-      const conta = h('span', { class: 'quantos', title: 'etapas feitas' }, `${f.feitas}/${f.total}`);
-      const situacao = f.parada ? 'parada' : f.concluida ? 'concluída' : '';
-      return h(
-        'div',
-        { class: `lado-frente ${etapas ? '' : 'guardada'}` },
-        h('h3', null, h('span', null, `${f.codigo} ${f.nome}`), situacao && Pecas.etiqueta(situacao), conta),
-        etapas &&
-          f.etapas.length > 0 &&
-          h(
-            'ol',
-            null,
-            f.etapas.map(e => h('li', null, linhaEtapa(e, m))),
-          ),
-      );
-    }
-    /** O clique vai a quem está nela, como na lateral. */
-    function linhaEtapa(e: EtapaTela, m: MissaoTela) {
-      const [traco, cor] = ETAPAS[e.situacao];
-      const quem = VAI.includes(e.situacao) ? m.agentes.find(a => a.id === e.agente) : undefined;
-      const dentro = [
-        icone(traco, 12, cor),
-        h('span', { class: 'oculto' }, `${e.situacao}: `),
-        h('span', { class: e.situacao === 'cancelada' ? 'lado-etapa cancelada' : 'lado-etapa' }, e.nome),
-        quem && h('span', { class: 'codigo' }, quem.codigo),
-      ];
-      const titulo = `${e.codigo} ${e.nome}: ${e.situacao}`;
-      return quem
-        ? h(
-            'button',
-            {
-              type: 'button',
-              title: titulo,
-              'data-k': `e ${e.codigo}`,
-              onclick: () => acoes.escolher(m.codigo, quem.id),
-            },
-            dentro,
-          )
-        : h('div', { title: titulo }, dentro);
-    }
     function linhaPergunta(p: import('../comum/ipc').PerguntaTela) {
       const vence = h('span', { class: 'tempo' });
-      if (p.vence) porPrazo(vence, p.vence);
+      porSituacao(vence, p);
       return h('p', { class: 'lado-pergunta' }, h('b', null, p.codigo), ` ${p.texto} `, vence);
     }
 
@@ -416,8 +275,6 @@ const Lado = (() => {
       estado(e: import('../comum/ipc').EstadoTela) {
         if (!estado) ponte.lerConfig(); // antes do primeiro estado a resposta se perderia na recarga (main/recarga.ts)
         estado = e;
-        if (renomeando && e.missoes.some(m => m.codigo === renomeando!.missao && m.nome === renomeando!.nome))
-          soltarRenomeio();
       },
       /** Põe a missão na tela do jeito em que ficou. frente: false com o Início ou o Mapa no lugar dela. */
       aplicar(missaoNova: string, frente: boolean) {

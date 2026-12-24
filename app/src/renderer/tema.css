@@ -381,7 +381,8 @@ button:disabled {
   white-space: nowrap;
 }
 
-.sit-trabalhando {
+.sit-trabalhando,
+.sit-interrompido {
   color: var(--texto);
 }
 

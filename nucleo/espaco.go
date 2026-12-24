@@ -23,8 +23,9 @@ type espaco struct {
 	transicao sync.Mutex
 	nomes     sync.Mutex // ler os nomes de missão e gravar um: um de cada vez
 	// quem do projeto está na fila de ajudantes, por id, como a última conferência viu; o mapa guardado não muda mais
-	lugares atomic.Pointer[map[int64]lugarFila]
-	parados guardaLimite // quem parou pelo limite da conta (limite_volta.go)
+	lugares   atomic.Pointer[map[int64]lugarFila]
+	parados   guardaLimite // quem parou pelo limite da conta (limite_volta.go)
+	perguntas relogioPerguntas
 }
 
 type abrindoEspaco struct {

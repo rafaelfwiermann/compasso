@@ -10,6 +10,7 @@ interface Aviso {
   tipo: 'precisa' | 'falhou' | 'entregou' | 'decidido' | 'limite'; // decidido: a pergunta venceu sem o dono
   titulo?: string; // no 'limite', que não é de um agente só
   pergunta?: string; // o código dela (P7), no 'decidido'
+  valeu?: string; // o que o prazo escolheu; o servidor antigo não diz
   prova?: ReturnType<typeof textoProva>; // no 'entregou'
   texto: string;
   desde: string;
@@ -37,7 +38,9 @@ function avisosDoEstado(
 ): RegistroAvisos {
   const r = atualizarAvisos(antes, missoes, agora);
   const l = juntarLimite(antes?.limite, r.lista, missoes, { primeiro: !antes, avisar: avisarLimite, agora });
-  return { vistos: r.vistos, lista: arrumarLista(l.lista), limite: l.limite };
+  // a arquivada conta como vista (trazida de volta, não repete tudo), mas não fica no sino
+  const fora = new Set(missoes.filter(m => m.arquivada).map(m => m.codigo));
+  return { vistos: r.vistos, lista: arrumarLista(l.lista.filter(v => !fora.has(v.missao))), limite: l.limite };
 }
 
 /**
@@ -46,7 +49,8 @@ function avisosDoEstado(
  */
 function atualizarAvisos(antes: RegistroAvisos | null, missoes: MissaoTela[], agora = Date.now()): RegistroAvisos {
   const vistos = new Set(antes?.vistos);
-  const lista = (antes?.lista ?? []).map(v => ({ ...v, pendente: false }));
+  let lista = (antes?.lista ?? []).map(v => ({ ...v, pendente: false }));
+  const valendo = new Set<string>(); // as decididas pelo prazo que o dono ainda não viu
   for (const m of missoes) {
     for (const a of m.agentes) {
       const tipo = visual(a);
@@ -67,20 +71,29 @@ function atualizarAvisos(antes: RegistroAvisos | null, missoes: MissaoTela[], ag
       vistos.add(chave);
     }
     for (const p of m.perguntas ?? []) {
-      if (p.por !== 'prazo') continue;
+      if (p.por !== 'prazo' || p.naoVista === false) continue;
       const chave = `${m.codigo} ${p.codigo} prazo`;
+      valendo.add(chave);
       const orq = m.agentes.find(orquestradorAtual);
       // a árvore não diz quando venceu: o aviso leva a hora em que chegou
-      if (!vistos.has(chave) && antes && orq)
+      // com o servidor novo, a que ele não viu avisa mesmo que já fosse assim ao abrir o app
+      if (!vistos.has(chave) && (antes || p.naoVista) && orq)
         lista.push({
           ...{ chave, id: orq.id, missao: m.codigo, codigo: orq.codigo, nome: nomeAgente(orq), texto: p.texto },
-          ...{ tipo: 'decidido', pergunta: p.codigo, desde: new Date(agora).toISOString() },
+          ...{ tipo: 'decidido', pergunta: p.codigo, valeu: p.resposta, desde: new Date(agora).toISOString() },
           lido: false,
           pendente: false,
         });
       vistos.add(chave);
     }
   }
+  // ele já falou com o orquestrador (ou respondeu): o aviso cumpriu o papel. Sem "valeu" é do servidor antigo, e fica
+  const daqui = new Set(missoes.map(m => m.codigo));
+  lista = lista.filter(v => {
+    const sai = v.tipo === 'decidido' && !!v.valeu && daqui.has(v.missao) && !valendo.has(v.chave);
+    if (sai) vistos.delete(v.chave); // reaberta e vencida de novo, avisa outra vez
+    return !sai;
+  });
   for (const v of lista) if (v.tipo === 'precisa' && !v.pendente) v.lido = true; // respondida
   return { vistos: [...vistos], lista: arrumarLista(lista) };
 }
@@ -123,6 +136,7 @@ const Avisos = {
         sit === 'decidido' ? icone('orquestrador', 14) : icone(sit, 14, `sit-${sit}`),
         cabeca,
         quando,
+        ...(v.valeu ? [novo('span', 'resumo', `Valeu: ${v.valeu}`)] : []),
         novo('span', 'resumo', v.texto || (v.tipo === 'falhou' ? 'Terminou sem entregar.' : 'Sem texto.')),
       );
       if (v.nome) b.append(novo('span', 'onde', missao ? `${v.nome}, em ${missao}` : v.nome));
@@ -184,7 +198,8 @@ const Avisos = {
       estado(missoes: MissaoTela[]) {
         ultimas = missoes;
         registro = avisosDoEstado(registro, missoes, avisarLimite);
-        nomes = new Map(missoes.length > 1 ? missoes.map(m => [m.codigo, m.nome]) : []);
+        const ativas = missoes.filter(m => !m.arquivada);
+        nomes = new Map(ativas.length > 1 ? ativas.map(m => [m.codigo, m.nome]) : []);
         desenhar();
         verTetos();
       },

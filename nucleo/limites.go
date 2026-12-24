@@ -261,7 +261,7 @@ func fraseSemLeitura(nome string, err error) string {
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, errSemConsulta):
 		return "Sem resposta. Tento de novo sozinho"
 	case errors.Is(err, errSemLogin):
-		return "Sem login. Entre na sua conta"
+		return "Sem login. Entre na conta da sua assinatura: chave paga do Windows não é usada"
 	case errors.Is(err, errGastou):
 		return "Parei de ler: a leitura gastou tokens. Volta ao reabrir o compasso"
 	}

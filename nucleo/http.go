@@ -106,6 +106,7 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		v, err := n.orquestrador(p)
 		responder(w, v, err)
 	}))
+	api.HandleFunc("POST /api/orquestrador/escrevendo", n.escrevendo)
 	for rota, f := range map[string]func(*espaco, int64) (RegAgente, error){
 		"ajudante/reabrir":     n.reabrirAjudante,
 		"ajudante/fechar":      n.fecharPeloDono, // na fila: sai dela sem abrir

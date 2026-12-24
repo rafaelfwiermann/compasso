@@ -101,7 +101,7 @@ function montarFixado(a: Arranjo, area: Area, maxColunas: number, maxAVista: num
   const celulas = g.celulas.map(c => ({ ...c, coluna: c.coluna.replace(/^\d+/, n => String(Number(n) + 1)) }));
   return {
     arranjo,
-    ids: [a.orq!, ...arranjo.vista],
+    ids: [a.orq!, ...arranjo.vista], // já na ordem do dono
     fora,
     fixado: true,
     grade: {
@@ -113,7 +113,7 @@ function montarFixado(a: Arranjo, area: Area, maxColunas: number, maxAVista: num
 }
 
 /**
- * Do arranjo e da área: quem fica à vista (ids, na ordem da grade, o orquestrador primeiro), o arranjo ajustado ao que
+ * Do arranjo e da área: quem fica à vista (ids, na ordem da grade), o arranjo ajustado ao que
  * cabe e a grade. fixar: o orquestrador na lateral, se couber (fixado). Pura.
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a paineis.js
@@ -131,7 +131,7 @@ function montarPaineis(
   const n = doOrq + a.vista.length + foraDaTela(a).length;
   const { cabem } = caberPaineis(n, area, maxColunas, maxAVista);
   const arranjo = arranjarPaineis(a, 'vagas', cabem - doOrq);
-  const ids = orq === null ? arranjo.vista : [orq, ...arranjo.vista];
+  const ids = naOrdem(arranjo);
   const fora = foraDaTela(arranjo);
   const altura = area.altura - (fora.length ? ALTURA_FORA : 0);
   // conta de novo com quem ficou: quem não pode sair passa do que cabe

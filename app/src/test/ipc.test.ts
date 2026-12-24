@@ -8,6 +8,7 @@ test('aceita mensagens bem formadas', () => {
   assert.deepEqual(validar('pty-escrever', ['p1', '\x1bv']), ['p1', '\x1bv']);
   assert.deepEqual(validar('pty-redimensionar', ['p1', 0, 0]), ['p1', 0, 0]);
   assert.deepEqual(validar('missao-abrir', ['M2']), ['M2']);
+  assert.deepEqual(validar('missao-arquivar', ['M2', false]), ['M2', false]);
   assert.deepEqual(validar('missao-criar', [' Tela nova ', 'linha 1\nlinha 2']), ['Tela nova', 'linha 1\nlinha 2']);
   assert.deepEqual(validar('agente-reabrir', ['abcd-3']), ['abcd-3']);
   assert.deepEqual(validar('agente-fechar', ['abcd-3']), ['abcd-3']);
@@ -61,7 +62,11 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['missao-criar', ['a\nb', ''], /nome de missao invalido/],
     ['missao-criar', ['x'.repeat(201), ''], /nome de missao invalido/],
     ['missao-criar', ['ok', 7], /objetivo invalido/],
+    ['missao-arquivar', ['minha missao', true], /missao invalida/],
+    ['missao-arquivar', ['M1', 'sim'], /arquivar invalido/],
+    ['missao-arquivar', ['M1'], /esperava 2 argumentos/],
     ['agente-reabrir', ['../x'], /id de sessao invalido/],
+    ['agente-reabrir', ['ab-2', true], /esperava 1/],
     ['agente-fechar', ['../x'], /id de sessao invalido/],
     ['agente-fechar', [], /esperava 1 argumentos/],
     ['agente-abrir-agora', ['../x'], /id de sessao invalido/],
@@ -149,6 +154,9 @@ test('conversa: posição, partes e nome validados, sem repetir o texto do dono 
   assert.deepEqual(validar('conversa-ver', ['ab-1']), ['ab-1']);
   assert.deepEqual(validar('conversa-antes', ['ab-1', '5f1c-2:319']), ['ab-1', '5f1c-2:319']);
   assert.deepEqual(validar('conversa-fechar', []), []);
+  assert.deepEqual(validar('conversa-rascunho', ['M1', true]), ['M1', true]);
+  assert.throws(() => validar('conversa-rascunho', ['M1', 'texto do dono']), /verdadeiro ou falso/);
+  assert.throws(() => validar('conversa-rascunho', ['../x', true]));
   assert.deepEqual(validar('conversa-interromper', ['ab-1']), ['ab-1']);
   assert.deepEqual(validar('missao-renomear', ['M1', ' Tela ']), ['M1', 'Tela']);
   assert.throws(() => validar('conversa-antes', ['ab-1', 'a&b=c']), /posicao da conversa invalida/);

@@ -186,6 +186,9 @@ export function motivoDaSaida(programa: string, ms: number, codigo: number): Mot
   };
 }
 
+/** A partida num projeto só com missões arquivadas: não é falha, o app abre no Início. */
+export const soArquivadas = (e: Error) => /^todas as missões deste projeto estão arquivadas/.test(e.message);
+
 /**
  * Por que o servidor não abriu. recado: a recusa diz tudo, e tentar de novo não muda nada. orquestrador: foi ele que se
  * pediu, e começa do zero; ajudante sem conversa só volta se a task for delegada de novo.
