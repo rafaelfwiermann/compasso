@@ -246,8 +246,8 @@ Peça ou tela nova só está pronta com os oito:
   setinha ↵; depois o tempo e a setinha em todos; por último o "⋯". Situação, código e nome ficam. Ação do terminal que não
   cabe em ícone conhecido vai no "⋯" dele, em quatro grupos: Conversa (ou Texto, sem conversa gravada), Quem faz, Janela e
   Avançado. O que não se aplica não aparece.
-- **Fechar o app** (`saida.ts`): a janela de confirmar de sempre, com a conta do que vai encerrar numa frase. Sem nada aberto,
-  não aparece.
+- **Fechar o app** (`saida.ts`): a janela de confirmar de sempre. O corpo diz os tipos e quem para no meio; o total vai no botão
+  de perigo ("Encerrar 6 processos"), e os dois mudam com o aviso aberto. Sem nada aberto, não aparece.
 - **Busca no terminal** (`busca.ts`): flutua no canto do painel e não tira linha dele. As achadas têm contorno cinza e a da vez,
   branco (`BUSCA_CORES`, em `tema.ts`): amarelo ali pareceria chamado.
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.

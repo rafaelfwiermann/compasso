@@ -319,7 +319,12 @@ async function abrirEConferir() {
   await conferir('fechar avisa quantos processos vão encerrar', async () => {
     await noMain(`${janelas}[0].close()`);
     await ate('o aviso de fechar', () =>
-      naPagina("/^\\d+ processos? v(ai|ão) encerrar: 1 orquestrador/.test(document.querySelector('dialog[open] p')?.textContent)"),
+      naPagina(
+        "(d => !!d && d.querySelector('h2').textContent === 'Tem certeza que deseja sair do compasso?'" +
+          " && d.querySelector('p').textContent.startsWith('1 orquestrador')" +
+          " && /^Encerrar \\d+ processos?$/.test(d.querySelector('[type=submit]').textContent))" +
+          "(document.querySelector('dialog[open]'))",
+      ),
     );
     await foto('3-fechar.png');
   });

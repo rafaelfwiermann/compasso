@@ -23,18 +23,20 @@ test('o aviso conta só quem tem processo, por tipo, e diz quem para no meio', (
     ['ab-5', 'ajudante', 'interrompido'],
   );
   const de = (...vivos: string[]) => avisoSaida(vivos, e).texto;
-  assert.equal(de('ab-1'), '1 processo vai encerrar: 1 orquestrador.');
-  assert.equal(de('ab-1', 'ab-3'), '2 processos vão encerrar: 1 orquestrador e 1 ajudante.');
+  assert.deepEqual(avisoSaida(['ab-1'], e), {
+    titulo: 'Tem certeza que deseja sair do compasso?',
+    texto: '1 orquestrador.',
+    acao: 'Encerrar 1 processo',
+  });
+  assert.equal(avisoSaida(['ab-1', 'ab-3'], e).acao, 'Encerrar 2 processos');
+  assert.equal(de('ab-1', 'ab-3'), '1 orquestrador e 1 ajudante.');
   assert.equal(
     de('ab-1', 'ab-2', 'ab-3', 'v1'),
-    '4 processos vão encerrar: 1 orquestrador, 2 ajudantes e 1 avulso. 1 ajudante ainda trabalha e para no meio.',
+    '1 orquestrador, 2 ajudantes e 1 avulso. 1 ajudante ainda trabalha e para no meio.',
   );
-  assert.equal(
-    de('ab-2', 'ab-4', 'v1', 'v2'),
-    '4 processos vão encerrar: 2 ajudantes e 2 avulsos. 2 ajudantes ainda trabalham e param no meio.',
-  );
+  assert.equal(de('ab-2', 'ab-4', 'v1', 'v2'), '2 ajudantes e 2 avulsos. 2 ajudantes ainda trabalham e param no meio.');
   // sem o estado (a tela "Vamos começar", ou o servidor ainda não respondeu), a conta continua certa
-  assert.equal(avisoSaida(['primeira']).texto, '1 processo vai encerrar: 1 terminal.');
+  assert.equal(avisoSaida(['primeira']).texto, '1 terminal.');
 });
 
 function montar(t: TestContext, vivos = ['v1']) {
@@ -133,20 +135,52 @@ test('nem o aviso do Windows abre: o app não fica preso', async t => {
   assert.equal(m.saiu, 1);
 });
 
+test('a conta muda com o aviso à vista: texto e botão vão juntos, sem repetir o que não mudou', t => {
+  const m = montar(t, ['v1', 'v2']);
+  m.saida.atualizar(); // sem pergunta, nada vai à tela
+  m.saida.pedir();
+  m.saida.passo('vista');
+  m.saida.atualizar();
+  m.vivos = ['v1'];
+  m.saida.atualizar();
+  m.vivos = [];
+  m.saida.estado(estado());
+  assert.deepEqual(
+    m.naTela.map(a => [a!.texto, a!.acao]),
+    [
+      ['2 avulsos.', 'Encerrar 2 processos'],
+      ['1 avulso.', 'Encerrar 1 processo'],
+      ['Os processos já encerraram.', 'Sair'],
+    ],
+  );
+  m.saida.passo('cancelar');
+  m.vivos = ['v1'];
+  m.saida.atualizar();
+  assert.equal(m.naTela.length, 3);
+});
+
 // ---------- a tela ----------
 
 test('na tela: pedir de novo só acerta o texto, fechar a janela cancela, e o Windows a tira', () => {
-  const abertas: { titulo: string; p: { textContent: string }; fechar: () => void; close: () => void }[] = [];
+  const abertas: {
+    titulo: string;
+    p: { textContent: string };
+    botao: { textContent: string };
+    fechar: () => void;
+    close: () => void;
+  }[] = [];
   const Pecas = {
-    confirmar(titulo: string, texto: string, _acao: string, fechar: () => void) {
+    confirmar(titulo: string, texto: string, acao: string, fechar: () => void) {
       const p = { textContent: texto };
+      const botao = { textContent: acao };
       let aoFechar = () => {};
       const d = {
         titulo,
         p,
+        botao,
         fechar,
         close: () => aoFechar(),
-        querySelector: () => p,
+        querySelector: (s: string) => (s.includes('perigo') ? botao : p),
         addEventListener: (_: string, f: () => void) => (aoFechar = f),
       };
       abertas.push(d);
@@ -160,13 +194,18 @@ test('na tela: pedir de novo só acerta o texto, fechar a janela cancela, e o Wi
   tela.ouvir({ saida: p => void passos.push(p), aoSaida: f => void (mandar = f) });
   tela.ouvir({}); // preload antigo
 
-  mandar({ titulo: 'Fechar?', texto: '2 processos' });
-  mandar({ titulo: 'Fechar?', texto: '1 processo' });
-  assert.deepEqual([abertas.length, abertas[0].p.textContent], [1, '1 processo']);
+  mandar({ titulo: 'Fechar?', texto: '2 processos', acao: 'Encerrar 2 processos' });
+  assert.equal(abertas[0].botao.textContent, 'Encerrar 2 processos');
+  mandar({ titulo: 'Fechar?', texto: '1 processo', acao: 'Encerrar 1 processo' });
+  assert.deepEqual(
+    [abertas.length, abertas[0].p.textContent, abertas[0].botao.textContent],
+    [1, '1 processo', 'Encerrar 1 processo'],
+  );
   abertas[0].close(); // Esc, × ou Cancelar
   assert.deepEqual(passos, ['vista', 'vista', 'cancelar']);
 
   mandar({ titulo: 'Fechar?', texto: '1 processo' });
+  assert.equal(abertas[1].botao.textContent, 'Fechar'); // lado principal antigo, sem o texto do botão
   abertas[1].fechar();
   abertas[1].close();
   assert.deepEqual(passos.slice(3), ['vista', 'fechar']);
