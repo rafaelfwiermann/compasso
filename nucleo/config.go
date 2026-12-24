@@ -50,13 +50,37 @@ type Config struct {
 	// outros, só a assinatura (cobranca.go). Vale na próxima abertura. É pela pasta, e não pelo id do projeto, porque o id
 	// fica no banco dele, que um repositório baixado pode trazer pronto
 	ArquivoManda map[string]bool `json:"arquivo_manda,omitempty"`
+	// a página do Claude em Suas IAs (ia_claude.go). Desligado, nada novo abre com ele; os abertos continuam
+	ClaudeLigado bool     `json:"claude_ligado"`
+	IasOrdem     []string `json:"ias_ordem"` // no menu de abrir e na barra dos limites
+	// só dos terminais que o dono abre; sem escolha dele, começa igual à do orquestrador
+	ClaudePermissao string `json:"claude_permissao"`
+	// os quatro seguintes valem para todo Claude novo; no padrão, vale o que está no Claude da pessoa
+	ClaudeVerbose   bool   `json:"claude_verbose"`
+	ClaudeIdioma    string `json:"claude_idioma"`
+	ClaudeCompactar string `json:"claude_compactar"`
+	ClaudeAssinar   bool   `json:"claude_assinar"` // Co-Authored-By nos commits e a linha dele nos pull requests
+	// quais limites do Claude aparecem na barra; esconder não desliga os tetos
+	ClaudeBarra5h     bool `json:"claude_barra_5h"`
+	ClaudeBarraSemana bool `json:"claude_barra_semana"`
+	ClaudeBarraFable  bool `json:"claude_barra_fable"`
+	// o modelo que o dono abre pelo menu vira o padrão
+	ClaudeUltimoPadrao bool          `json:"claude_ultimo_padrao"`
+	ClaudeModelos      ModelosClaude `json:"claude_modelos"` // só muda pelas rotas dela (ia_claude_modelos.go)
 }
+
+const (
+	campoPermissao = "claude_permissao"
+	campoModelos   = "claude_modelos"
+)
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
 	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
-	F5Reorganiza: true}
+	F5Reorganiza: true,
+	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
+	ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeModelos: modelosPadrao}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
@@ -113,6 +137,30 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return porPasta(&c.ArquivoManda, nome, valor)
 	case "ajudante_permissao":
 		return umDe(&c.AjudantePermissao, nome, valor, "recusar", "esperar")
+	case "claude_ligado":
+		return ligaDesliga(&c.ClaudeLigado, nome, valor)
+	case "ias_ordem":
+		return ordemDasIas(&c.IasOrdem, nome, valor)
+	case campoPermissao:
+		return umDe(&c.ClaudePermissao, nome, valor, permissaoBypass, permissaoEdicoes, permissaoPerguntar)
+	case "claude_verbose":
+		return ligaDesliga(&c.ClaudeVerbose, nome, valor)
+	case "claude_idioma":
+		return umDe(&c.ClaudeIdioma, nome, valor, opcoesIdioma...)
+	case "claude_compactar":
+		return umDe(&c.ClaudeCompactar, nome, valor, opcoesCompacta...)
+	case "claude_assinar":
+		return ligaDesliga(&c.ClaudeAssinar, nome, valor)
+	case "claude_barra_5h":
+		return ligaDesliga(&c.ClaudeBarra5h, nome, valor)
+	case "claude_barra_semana":
+		return ligaDesliga(&c.ClaudeBarraSemana, nome, valor)
+	case "claude_barra_fable":
+		return ligaDesliga(&c.ClaudeBarraFable, nome, valor)
+	case "claude_ultimo_padrao":
+		return ligaDesliga(&c.ClaudeUltimoPadrao, nome, valor)
+	case campoModelos:
+		return modelosDoArquivo(&c.ClaudeModelos, nome, valor)
 	}
 	return fmt.Errorf("%w: %s", errCampo, nome)
 }
@@ -123,6 +171,27 @@ func ligaDesliga(destino *bool, nome string, valor json.RawMessage) error {
 		return fmt.Errorf("%s: esperava true ou false", nome)
 	}
 	*destino = *v
+	return nil
+}
+
+// ordemDasIas: a IA que não veio vai para o fim, na ordem de sempre.
+func ordemDasIas(destino *[]string, nome string, valor json.RawMessage) error {
+	var v []string
+	err := json.Unmarshal(valor, &v)
+	for i, ia := range v {
+		if !slices.Contains(iasConhecidas, ia) || slices.Index(v, ia) != i {
+			err = errCampo
+		}
+	}
+	if err != nil || len(v) == 0 {
+		return fmt.Errorf("%s: esperava uma lista com %s, sem repetir", nome, strings.Join(iasConhecidas, ", "))
+	}
+	for _, ia := range iasConhecidas {
+		if !slices.Contains(v, ia) {
+			v = append(v, ia)
+		}
+	}
+	*destino = v
 	return nil
 }
 
@@ -214,6 +283,9 @@ func (n *Nucleo) montarConfig(campos map[string]json.RawMessage) (Config, string
 			ruins = append(ruins, err.Error())
 		}
 	}
+	if c.ClaudePermissao == "" {
+		c.ClaudePermissao = permissaoHerdada(c.BypassOrquestrador)
+	}
 	return c, strings.Join(ruins, "; ")
 }
 
@@ -230,11 +302,22 @@ func (n *Nucleo) config() Config {
 	return c
 }
 
-// mudarConfig grava só os campos recebidos, já validados. O arquivo estragado é guardado ao lado antes de ser trocado.
+// mudarConfig grava só os campos recebidos, já validados.
 func (n *Nucleo) mudarConfig(mudancas map[string]json.RawMessage) (Config, error) {
+	return n.mudarConfigCom(func(Config) (map[string]json.RawMessage, error) { return mudancas, nil })
+}
+
+// mudarConfigCom: f recebe a configuração de agora e diz o que muda, sem ninguém gravar no meio. O arquivo estragado é
+// guardado ao lado antes de ser trocado.
+func (n *Nucleo) mudarConfigCom(f func(Config) (map[string]json.RawMessage, error)) (Config, error) {
 	n.travaConfig.Lock()
 	defer n.travaConfig.Unlock()
 	campos, err := n.camposConfig()
+	atual, _ := n.montarConfig(campos)
+	mudancas, recusa := f(atual)
+	if recusa != nil {
+		return Config{}, recusa
+	}
 	if errors.Is(err, errConfigEstragado) {
 		guardado := n.arqConfig() + ".estragado-" + time.Now().Format("20060102-150405.000")
 		if err := os.Rename(n.arqConfig(), guardado); err != nil {
@@ -248,6 +331,10 @@ func (n *Nucleo) mudarConfig(mudancas map[string]json.RawMessage) (Config, error
 	}
 	const porProjeto = "arquivo_manda"
 	antes := campos[porProjeto]
+	// o avulso começou igual ao orquestrador; daqui em diante, mudar um não muda o outro
+	if _, tem := campos[campoPermissao]; !tem && mudancas["bypass_orquestrador"] != nil {
+		campos[campoPermissao], _ = json.Marshal(atual.ClaudePermissao)
+	}
 	maps.Copy(campos, mudancas)
 	if muda, tem := mudancas[porProjeto]; tem {
 		if campos[porProjeto], err = juntarPastas(porProjeto, antes, muda); err != nil {
@@ -277,7 +364,11 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var confere Config
 	for nome, v := range mudancas {
-		if err := confere.aplicar(nome, v); err != nil {
+		err := confere.aplicar(nome, v)
+		if nome == campoModelos { // a lista inteira apagaria o modelo que entrou no meio
+			err = fmt.Errorf("%s: muda por POST /api/ia/claude/modelos", nome)
+		}
+		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -292,7 +383,7 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	n.conferirPerguntas() // o prazo delas pode ter mudado
 	for nome := range mudancas {
-		if strings.HasPrefix(nome, "uso_") {
+		if strings.HasPrefix(nome, "uso_") || nome == "ias_ordem" {
 			n.mudouUso(c.UsoLigado)
 			break
 		}

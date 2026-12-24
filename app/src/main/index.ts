@@ -5,19 +5,20 @@
 // Uso: electron . [--pasta <dir>] [--autoteste]
 //      | --nucleo <exe> --porta <n> [--chave <arquivo>] [--pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
 import { execFile } from 'child_process';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, IpcMainEvent, Menu, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, IpcMainEvent, Menu, net, shell } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
+import { Config, IaTela, ParaMain, ParaRenderer, validar } from '../comum/ipc';
 import { arquivador } from './arquivar';
 import { argsNucleo, chamarNucleo } from './atalho';
-import { Avulsos, lerIas, SO_PADRAO, soAssinatura } from './avulsos';
+import { Avulsos, lerIas, soAssinatura, soPadrao } from './avulsos';
 import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
 import { copiador } from './copia';
 import { Escrevendo } from './escrevendo';
 import { Falhas } from './falhas';
+import { arrumarIas, iaClaude } from './ia-claude';
 import { aplicarIcone } from './icone';
 import { imagens } from './imagens';
 import { memoria } from './memoria';
@@ -328,12 +329,19 @@ async function iniciar(): Promise<void> {
     saiu: (id, c) => enviar('pty-saiu', id, c),
     tirar: id => tela.tirar(id),
     erro: mensagem => enviar('erro', mensagem),
-    modo: async () => (await servidor?.modoAvulso()) ?? SO_PADRAO,
+    modo: async (p, doMenu) => (await servidor?.modoAvulso(p, doMenu)) ?? soPadrao(p),
   });
   avulsos = meus;
   receber('avulso-abrir', pedido => void meus.abrir(pedido));
   receber('avulso-fechar', id => meus.fechar(id));
-  receber('ias-ler', () => void lerIas().then(ias => enviar('ias', ias)));
+  let achadas: IaTela[] | undefined;
+  let ultimaConfig: Config | null = null;
+  const mandarIas = () => achadas && enviar('ias', arrumarIas(achadas, ultimaConfig));
+  const procurarIas = () =>
+    void lerIas()
+      .then(ias => (achadas = ias))
+      .then(mandarIas);
+  receber('ias-ler', procurarIas);
   if (nucleo) {
     servidor = new Servidor({
       porta,
@@ -355,6 +363,8 @@ async function iniciar(): Promise<void> {
       },
       config: c => {
         f5Reorganiza = f5Ligado(c, f5Reorganiza);
+        ultimaConfig = c;
+        mandarIas();
         void escrevendo!.config(c, x => enviar('config', x));
       },
       uso: () => void dosLimites.ler(),
@@ -420,6 +430,18 @@ async function iniciar(): Promise<void> {
     receber('tabela', pedido => void daTabela(pedido));
     const dosWorkflows = workflows(servidor, (n, r) => enviar('workflows', n, r));
     receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
+    const doClaude = iaClaude({
+      servidor,
+      atualizar: () => meus.atualizarClaude(procurarIas), // acabou: a versão pode ser outra
+      // o fetch do Electron passa pelo proxy do Windows, que o do Node ignora
+      buscar: async endereco => {
+        const r = await net.fetch(endereco, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.text();
+      },
+      responder: (n, r) => enviar('ia-claude', n, r),
+    });
+    receber('ia-claude', (n, pedido) => void doClaude(n, pedido));
   } else {
     try {
       claude = exigirClaude();
@@ -431,6 +453,7 @@ async function iniciar(): Promise<void> {
     receber('memoria', () => enviar('memoria', null));
     receber('tabela', () => enviar('tabela', null));
     receber('workflows', n => enviar('workflows', n, null));
+    receber('ia-claude', n => enviar('ia-claude', n, null));
     const SO_COM_NUCLEO = 'Isto só funciona com o compasso aberto pelo "nucleo app".';
     receber('sessao-recomecar', () => enviar('erro', SO_COM_NUCLEO));
     receber('conversa-copiar', id => enviar('conversa-copiada', id, SO_COM_NUCLEO));

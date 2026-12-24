@@ -64,7 +64,7 @@ async function montar(
   {
     semConfig = false,
     semArquivar = false, // servidor antigo, sem a rota de arquivar
-    linha = undefined as unknown, // a da resposta de /api/uso
+    aoAbrir = undefined as object | undefined, // a resposta de /api/ia/claude/abrir; sem ela, servidor antigo
     recusaOrquestrador = '', // a frase de um 409
     // o que a tela faz ao receber a aba; o padrão é responder na hora
     tela = undefined as ((id: string) => void) | undefined,
@@ -95,13 +95,13 @@ async function montar(
       buscas++;
       return void res.end(JSON.stringify(arvore));
     }
-    if (req.url === '/api/uso')
-      return void res.writeHead(linha === undefined ? 404 : 200).end(JSON.stringify({ linha }));
+    if (req.url === '/api/ia/claude/abrir' && aoAbrir) return void res.end(JSON.stringify(aoAbrir));
     // a rota é só de POST: ao GET, o Go responde 405; o servidor antigo, 404
     if (req.url === '/api/missao/arquivar' && req.method === 'GET')
       return void res
         .writeHead(semArquivar ? 404 : 405)
         .end(semArquivar ? '404 page not found\n' : 'Method Not Allowed\n');
+    if (req.url?.startsWith('/api/ia/')) return void res.writeHead(404).end('404 page not found\n'); // servidor antigo
     if (req.url === '/api/config' && semConfig) return void res.writeHead(404).end('404 page not found\n');
     if (req.url === '/api/config' && req.method === 'GET') return void res.end(JSON.stringify(config));
     let txt = '';
@@ -894,10 +894,16 @@ test('o avulso só usa o que o arquivo manda no projeto escolhido; sem o campo o
       await m.s.partir(m.pasta, '', false);
       const modo = async (arquivo_manda?: Record<string, boolean>) => {
         await m.s.mudarConfig({ bypass_orquestrador: true, arquivo_manda });
-        return m.s.modoAvulso();
+        return m.s.modoAvulso({ modelo: 'opus', effort: '' }, true);
       };
       const pasta = m.pasta.toLowerCase();
-      const quer = { bypass: !semConfig, arquivoManda: false, ...(semConfig ? {} : { linha: undefined }) };
+      const quer = {
+        permissao: semConfig ? '' : 'bypassPermissions',
+        arquivoManda: false,
+        settings: {},
+        modelo: 'opus',
+        effort: '',
+      };
       assert.deepEqual(await modo(), quer); // servidor de antes do campo
       assert.deepEqual(await modo({ 'c:\\outro': true, [pasta]: false }), quer);
       assert.deepEqual(await modo({ [pasta]: true }), { ...quer, arquivoManda: !semConfig });
@@ -907,21 +913,16 @@ test('o avulso só usa o que o arquivo manda no projeto escolhido; sem o campo o
   }
 });
 
-test('a linha de status do avulso vem do servidor; estranha, vazia ou sem a rota, fica só a da pessoa', async () => {
-  for (const [linha, quer] of [
-    ["'C:/n.exe' linha 'http://x'", "'C:/n.exe' linha 'http://x'"],
-    ['', undefined],
-    [7, undefined],
-    [undefined, undefined],
-  ]) {
-    const m = await montar(() => 200, { linha });
-    try {
-      await m.s.conectar();
-      await m.s.partir(m.pasta, '', false);
-      assert.deepEqual(await m.s.modoAvulso(), { bypass: true, arquivoManda: false, linha: quer });
-    } finally {
-      await m.fim();
-    }
+test('a linha de status do avulso vem do servidor, no settings de como abrir', async () => {
+  const settings = { statusLine: { type: 'command', command: "'C:/n.exe' linha 'http://x'" } };
+  const aberto = { permissao: 'default', settings, modelo: 'opus', effort: '' };
+  const m = await montar(() => 200, { aoAbrir: { ...aberto, arquivo_manda: false } });
+  try {
+    await m.s.conectar();
+    await m.s.partir(m.pasta, '', false);
+    assert.deepEqual(await m.s.modoAvulso({ modelo: '', effort: '' }, true), { ...aberto, arquivoManda: false });
+  } finally {
+    await m.fim();
   }
 });
 

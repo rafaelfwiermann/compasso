@@ -209,7 +209,9 @@ e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você 
   missão que estava à vista, com os terminais ou a conversa; só abre o Início se não há missão aberta nem terminal.
 - **Terminais avulsos** (o **+** da barra, a seta ao lado de "Nova missão", ou "Eu abro os terminais" no Início): Claude, Codex, Antigravity
   (só as instaladas) ou PowerShell, sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
-  estiver vivo. Sobrevivem à recarga da tela, não a fechar o app.
+  estiver vivo. Sobrevivem à recarga da tela, não a fechar o app. No Claude, quem diz como abrir (modelo padrão, permissão,
+  idioma e o resto) é o servidor, em `POST /api/ia/claude/abrir`; com servidor antigo, vale a permissão do orquestrador. O
+  "claude update" abre num painel desses, e as IAs são lidas de novo quando ele acaba.
 - **Mapa**: missões, orquestradores, ajudantes e avulsos em árvore, com o detalhe ao lado.
 
 A tela recarrega antes do lado principal: campo novo do estado é opcional no tipo, e método novo da ponte também.
@@ -364,6 +366,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
+| `src/main/ia-claude.ts`    | a página do Claude: modelos, versão instalada e nova, e o que o `claude doctor` diz          |
+| `src/main/diagnostico.ts`  | a saída do `claude doctor` em lista; o que não se reconhece vira aviso, com o texto dele     |
 | `src/main/config.ts`       | as configurações do servidor: lê e muda, em fila, e como abrir o Claude avulso               |
 | `src/main/pedido.ts`       | um pedido HTTP ao servidor, a recusa dele como erro, e a escuta dos eventos                  |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
@@ -387,6 +391,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
 | `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                  |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
+| `src/comum/ia-claude.ts`   | a página do Claude: tipos dos modelos, pedidos e respostas, e a conferência do pedido        |
+| `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |

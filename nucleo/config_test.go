@@ -46,10 +46,15 @@ func TestConfig(t *testing.T) {
 	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
 	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
 		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"memoria_ligada":true,"colar_imagem":"arquivo",` +
-		`"uso_ligado":true,"uso_a_cada_min":5,"uso_teto_5h_pct":90,"uso_teto_semana_pct":90,"ajudante_permissao":"recusar","f5_reorganiza":true}`
+		`"uso_ligado":true,"uso_a_cada_min":5,"uso_teto_5h_pct":90,"uso_teto_semana_pct":90,"ajudante_permissao":"recusar","f5_reorganiza":true,` +
+		`"claude_ligado":true,"ias_ordem":["claude","codex","antigravity"],"claude_permissao":"bypass","claude_verbose":false,"claude_idioma":"padrao",` +
+		`"claude_compactar":"automatico","claude_assinar":true,"claude_barra_5h":true,"claude_barra_semana":true,"claude_barra_fable":false,` +
+		`"claude_ultimo_padrao":false}`
 	const ligado, desligado = `{"bypass_orquestrador":true` + prazo, `{"bypass_orquestrador":false` + prazo
+	modelos, _ := json.Marshal(modelosPadrao) // vão na resposta, mas não se mudam por aqui
 	quer := func(cod int, corpo string, c int, texto string) {
 		t.Helper()
+		texto = strings.TrimSuffix(texto, "}") + `,"claude_modelos":` + string(modelos) + "}"
 		if cod != c || corpo != texto {
 			t.Fatalf("%d %q, quero %d %q", cod, corpo, c, texto)
 		}
@@ -68,13 +73,15 @@ func TestConfig(t *testing.T) {
 	quer(cod, corpo, 200, desligado)
 
 	// o campo de outra versão continua no arquivo, e o BOM do Bloco de Notas não estraga nada
-	escrever(t, arq, "\ufeff"+`{"bypass_orquestrador":false,"tema":{"a":1}}`)
+	escrever(t, arq, "\ufeff"+`{"bypass_orquestrador":false,"claude_permissao":"bypass","tema":{"a":1}}`)
 	lido(desligado)
 	cod, corpo = b.mudar(ligado)
 	quer(cod, corpo, 200, ligado)
 	var m map[string]any
-	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais ajudante_permissao:recusar bypass_orquestrador:true colar_imagem:arquivo f5_reorganiza:true fila_aviso_s:900 fila_ligada:true "+
-		"fila_memoria_pct:10 fila_processador_pct:60 limite_avisar:true limite_continuar:true memoria_ligada:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1] "+
+	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais ajudante_permissao:recusar bypass_orquestrador:true "+
+		"claude_assinar:true claude_barra_5h:true claude_barra_fable:false claude_barra_semana:true claude_compactar:automatico claude_idioma:padrao "+
+		"claude_ligado:true claude_permissao:bypass claude_ultimo_padrao:false claude_verbose:false colar_imagem:arquivo f5_reorganiza:true fila_aviso_s:900 fila_ligada:true "+
+		"fila_memoria_pct:10 fila_processador_pct:60 ias_ordem:[claude codex antigravity] limite_avisar:true limite_continuar:true memoria_ligada:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1] "+
 		"uso_a_cada_min:5 uso_ligado:true uso_teto_5h_pct:90 uso_teto_semana_pct:90]" {
 		t.Fatal(err, m)
 	}
@@ -202,7 +209,8 @@ func TestConfigConcorrente(t *testing.T) {
 	}
 	wg.Wait()
 	m, err := b.n.camposConfig()
-	if err != nil || len(m) != 21 || b.n.config().BypassOrquestrador {
+	if err != nil || len(m) != 22 || // e o claude_permissao, que se separa do orquestrador na primeira mudança dele
+		b.n.config().BypassOrquestrador {
 		t.Fatal(err, len(m), m)
 	}
 }

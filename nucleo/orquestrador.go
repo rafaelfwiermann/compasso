@@ -58,6 +58,9 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if p.Terminal != "wt" && p.Terminal != "app" {
 		return r, fmt.Errorf("terminal %q: use wt ou app", p.Terminal)
 	}
+	if err := n.claudeBarrado("claude"); err != nil { // antes de criar a missão
+		return r, err
+	}
 	e, err := n.espaco(p.Projeto)
 	if err != nil {
 		return r, err

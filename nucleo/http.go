@@ -180,6 +180,10 @@ func (n *Nucleo) Handler() http.Handler {
 	api.HandleFunc("POST /api/uso/ler", n.lerUsoHTTP)
 	api.HandleFunc("POST /api/uso/vivo", n.vivosHTTP)
 	api.HandleFunc("POST /interno/uso", n.vivosHTTP)
+	api.HandleFunc("POST /api/ia/claude/abrir", n.abrirClaudeHTTP)
+	api.HandleFunc("POST /api/ia/claude/modelos", n.mudarModelosHTTP)
+	api.HandleFunc("POST /api/ia/claude/modelos/atualizar", n.segurando(n.atualizarModelosHTTP))
+	api.HandleFunc("POST /api/ia/claude/modelos/adicionar", n.segurando(n.adicionarModeloHTTP))
 	if n.Canal != "stable" {
 		api.HandleFunc("POST /interno/recarregar", n.recarregar)
 	}
@@ -295,7 +299,11 @@ func responder(w http.ResponseWriter, v any, err error) {
 		cod = http.StatusBadRequest
 	}
 	if err != nil {
-		v = map[string]any{"erro": strings.ReplaceAll(err.Error(), ": "+ErrRegTransicao.Error(), "")} // o 409 já diz
+		m := map[string]any{"erro": strings.ReplaceAll(err.Error(), ": "+ErrRegTransicao.Error(), "")} // o 409 já diz
+		if campo := campoDoErro(err); campo != "" {
+			m["campo"] = campo
+		}
+		v = m
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(cod)

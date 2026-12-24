@@ -207,20 +207,18 @@ func TestMotivosFila(t *testing.T) {
 		m                     Medida
 		c                     Config
 		recentes, trabalhando int
-		doApp                 []bool
-		app                   bool
+		impedidos             []string
 		quer                  string
 	}{
-		{"cabem quatro", medidaDe(76, 15), ligada, 0, 0, make([]bool, 6), false, ",,,,processador,processador"},
-		{"apertado sem ninguém: um por vez", medidaDe(5, 100), ligada, 0, 0, make([]bool, 3), false, ",memoria,memoria"},
-		{"os recentes pesam", medidaDe(120, 60), ligada, 2, 2, make([]bool, 2), false, "processador,processador"},
-		{"sem o app, quem é do terminal passa à frente", medidaDe(120, 10), ligada, 0, 1, []bool{true, false, true}, false, "app,,app"},
-		{"com o app", medidaDe(120, 10), ligada, 0, 1, []bool{true, false}, true, ","},
-		{"sem o app e apertado", medidaDe(23, 10), ligada, 0, 1, []bool{true, false, false}, false, "app,memoria,memoria"},
-		{"medição falhou", Medida{Erro: errors.New("x")}, ligada, 0, 9, make([]bool, 2), false, ","},
-		{"desligada", medidaDe(5, 100), desligada, 9, 9, make([]bool, 2), false, ","},
+		{"cabem quatro", medidaDe(76, 15), ligada, 0, 0, make([]string, 6), ",,,,processador,processador"},
+		{"apertado sem ninguém: um por vez", medidaDe(5, 100), ligada, 0, 0, make([]string, 3), ",memoria,memoria"},
+		{"os recentes pesam", medidaDe(120, 60), ligada, 2, 2, make([]string, 2), "processador,processador"},
+		{"sem o app, quem é do terminal passa à frente", medidaDe(120, 10), ligada, 0, 1, []string{"app", "", "app"}, "app,,app"},
+		{"sem o app e apertado", medidaDe(23, 10), ligada, 0, 1, []string{"app", "", ""}, "app,memoria,memoria"},
+		{"medição falhou", Medida{Erro: errors.New("x")}, ligada, 0, 9, make([]string, 2), ","},
+		{"desligada", medidaDe(5, 100), desligada, 9, 9, make([]string, 2), ","},
 	} {
-		if got := strings.Join(motivosFila(x.m, x.c, x.recentes, x.trabalhando, x.doApp, x.app), ","); got != x.quer {
+		if got := strings.Join(motivosFila(x.m, x.c, x.recentes, x.trabalhando, x.impedidos), ","); got != x.quer {
 			t.Errorf("%s: %q, quero %q", x.nome, got, x.quer)
 		}
 	}

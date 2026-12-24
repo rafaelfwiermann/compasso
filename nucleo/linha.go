@@ -36,6 +36,13 @@ func (n *Nucleo) comandoLinha(rota string) string {
 	return aspas(filepath.ToSlash(n.Exe)) + " linha " + aspas(n.url()+rota)
 }
 
+// porStatusLine põe no settings.json de uma abertura a linha de status que conta os limites na rota de quem abre.
+func (n *Nucleo) porStatusLine(s map[string]any, rota string) {
+	if linha := n.comandoLinha(rota); linha != "" {
+		s["statusLine"] = map[string]any{"type": "command", "command": linha} // só isto: o resto é o da pessoa
+	}
+}
+
 // acharGitBash: o bash em que o Claude Code roda a linha de status, qualquer que seja o defaultShell (visto na 2.1.357).
 func acharGitBash() string {
 	if f := soExe(os.Getenv("CLAUDE_CODE_GIT_BASH_PATH")); f != "" {
