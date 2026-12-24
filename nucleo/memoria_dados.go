@@ -48,6 +48,22 @@ type copiaMemoria struct {
 
 var nomeCopia = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}-\d{6})-v([0-9A-Za-z.]+)\.tar\.gz$`)
 
+const horaCopia = "2006-01-02-150405" // a hora no nome da cópia
+
+// horaNova: a hora do nome de uma cópia nova. A de outra cópia não se repete, que o rename a substituiria: avança o segundo,
+// e passa também das feitas no último minuto, para a nova não ficar atrás delas quando o rodízio abre um vão. Conta a hora
+// como está escrita no nome, sem fuso. cs vem de listarCopias.
+func horaNova(agora time.Time, cs []copiaMemoria) string {
+	t, _ := time.Parse(horaCopia, agora.Format(horaCopia))
+	for _, c := range slices.Backward(cs) { // a mais velha primeiro
+		usada, _ := time.Parse(horaCopia, c.Nome[:len(horaCopia)])
+		if d := usada.Sub(t); d >= 0 && d < time.Minute {
+			t = usada.Add(time.Second)
+		}
+	}
+	return t.Format(horaCopia)
+}
+
 // listarCopias: a mais nova primeiro.
 func (m *memoria) listarCopias() ([]copiaMemoria, error) {
 	es, err := os.ReadDir(m.pastaCopias())
@@ -60,7 +76,7 @@ func (m *memoria) listarCopias() ([]copiaMemoria, error) {
 		if p == nil {
 			continue
 		}
-		quando, err := time.ParseInLocation("2006-01-02-150405", p[1], time.Local)
+		quando, err := time.ParseInLocation(horaCopia, p[1], time.Local)
 		st, err2 := e.Info()
 		if err == nil && err2 == nil && st.Mode().IsRegular() {
 			cs = append(cs, copiaMemoria{e.Name(), quando.Format(time.RFC3339), p[2], st.Size()})
@@ -124,7 +140,10 @@ func (m *memoria) copiar(diaria, rodizio bool) (err error) {
 	if lerJSON(m.arqAberta(), &a) == nil && a.Versao != "" {
 		versao = a.Versao
 	}
-	nome := m.agora().Format("2006-01-02-150405") + "-v" + versao + ".tar.gz"
+	if cs, err = m.listarCopias(); err != nil {
+		return err
+	}
+	nome := horaNova(m.agora(), cs) + "-v" + versao + ".tar.gz"
 	if err := insistir(func() error { return os.Rename(parcial, filepath.Join(m.pastaCopias(), nome)) }); err != nil {
 		return err
 	}
