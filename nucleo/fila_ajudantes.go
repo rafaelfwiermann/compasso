@@ -281,30 +281,6 @@ func (n *Nucleo) abrirAgora(e *espaco, id int64) (RegAgente, error) {
 	return s.a, n.abrirSaindo(s)
 }
 
-// reabrirNaVez é o "Reabrir" de vários de uma vez: só abre quem a fila deixaria abrir agora. Ele não entra nela: quem não
-// cabe segue fechado, e o dono lê o motivo.
-// shortcut: a conta e a abertura não ficam sob a mesma travaFila, e um c-delegate no mesmo instante pode abrir junto.
-func (n *Nucleo) reabrirNaVez(e *espaco, id int64) (RegAgente, error) {
-	es := n.projetos()
-	k, err := n.contar(es)
-	esperando := 0
-	for _, x := range es {
-		fila, erro := x.reg.Fila()
-		esperando, err = esperando+len(fila), errors.Join(err, erro)
-	}
-	if err != nil {
-		return RegAgente{}, err
-	}
-	if abrir, motivo := regraFila(k.m, k.c, k.recentes, k.trabalhando, esperando); !abrir {
-		porque := "há gente na fila na frente dele"
-		if motivo != "" {
-			porque = porqueEspera(motivo, k.m, k.c)
-		}
-		return RegAgente{}, recusado("não abriu para respeitar a fila: %s", porque)
-	}
-	return n.reabrirAjudante(e, id)
-}
-
 // ---------- entrar ----------
 
 // delegarNaFila é o fim do c-delegate com a fila ligada: o ajudante entra no fim da fila e ela é conferida na hora, então

@@ -388,4 +388,7 @@ const Primeira = {
 };
 
 const telaPrimeira = document.getElementById('primeira');
-if (telaPrimeira) Primeira.criar(telaPrimeira, ponte);
+if (telaPrimeira) {
+  Primeira.criar(telaPrimeira, ponte);
+  Saida.ouvir(ponte);
+}

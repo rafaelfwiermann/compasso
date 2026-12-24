@@ -316,12 +316,18 @@ async function abrirEConferir() {
     exigir((await noMain(`${janelas}.length`)) === 1, 'abriu outra janela');
     exigir(ler(logFalso).match(/\[orquestrador\] CLAUDE FALSO VIVO/g).length === 1, 'abriu outro orquestrador');
   });
+  await conferir('fechar avisa quantos processos vão encerrar', async () => {
+    await noMain(`${janelas}[0].close()`);
+    await ate('o aviso de fechar', () =>
+      naPagina("/^\\d+ processos? v(ai|ão) encerrar: 1 orquestrador/.test(document.querySelector('dialog[open] p')?.textContent)"),
+    );
+    await foto('3-fechar.png');
+  });
   await conferir('fechar não deixa processo', async () => {
     const antes = meus();
     exigir(antes.length > 1, 'não achei os processos do compasso: esta conferência não vale');
     exigir(antes.some(p => p.Name === 'ai-memory.exe'), 'a memória já não estava aberta: esta conferência não vale');
-    // a janela é pega agora: dentro do setTimeout o require do depurador já não existe
-    await noMain(`(w => void setTimeout(() => w.close(), 200))(${janelas}[0])`);
+    await naPagina(`void setTimeout(() => document.querySelector('dialog[open] [type="submit"]').click(), 200)`);
     ws.close(); // com o depurador ligado, o processo não sai
     ws = undefined;
     let sobra;

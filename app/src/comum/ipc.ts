@@ -21,8 +21,8 @@ export interface ParaMain {
   'missao-criar': [nome: string, objetivo: string];
   /** false traz de volta. A recusa vem em 'erro'; o que mudou, no estado. */
   'missao-arquivar': [missao: string, arquivar: boolean];
-  /** Reabre o ajudante encerrado; o id é o do painel. naVez: só se a fila deixar, e a resposta vem em 'reabertura'. */
-  'agente-reabrir': [id: string, naVez?: boolean];
+  /** Reabre o ajudante encerrado; o id é o do painel. */
+  'agente-reabrir': [id: string];
   /** Fecha o ajudante; o id é o do painel, que some quando a árvore o marcar fechado. */
   'agente-fechar': [id: string];
   /** Abre quem está na fila, sem esperar a vez. Tirar da fila é o 'agente-fechar'. */
@@ -69,6 +69,15 @@ export interface ParaMain {
   tabela: [pedido: PedidoTabela];
   /** Ler já os limites das contas; a resposta vem em 'uso'. */
   'uso-ler': [];
+  /** O aviso de fechar o app ('saida'): já está na tela, ou o que o dono respondeu. */
+  saida: [passo: PassoSaida];
+}
+
+export type PassoSaida = 'vista' | 'fechar' | 'cancelar';
+/** O aviso antes de fechar o app (main/saida.ts). */
+export interface AvisoSaida {
+  titulo: string;
+  texto: string;
 }
 
 /** Pedaço da mensagem. colado: texto que o dono colou; o Claude o recebe marcado como colado. */
@@ -183,7 +192,6 @@ export interface AgenteTela {
    * manda, e ele aparece como 'falhou'.
    */
   naoAbriu?: string;
-  caiu?: string; // quando fechou sem querer (app ou computador) e pode voltar: entra na faixa (caidos.ts)
 }
 export interface LimiteTela {
   situacao: string; // esperando, falta-enter, parou ou cancelada
@@ -271,7 +279,6 @@ export interface ParaRenderer {
   /** textos: o que colar no terminal, cada um numa colagem. erro: o que não entrou e por quê; '' se entrou tudo. */
   'imagens-guardadas': [id: string, textos: string[], erro: string];
   estado: [estado: EstadoTela];
-  reabertura: [id: string, motivo: string]; // motivo: por que não abriu; '' se o servidor aceitou
   /** Recusa ou falha de um pedido da tela, para mostrar ao dono. */
   erro: [mensagem: string];
   /** null: não há servidor com configurações (antigo, ou app sem núcleo). */
@@ -291,6 +298,8 @@ export interface ParaRenderer {
   tabela: [resposta: RespostaTabela | null]; // null: servidor sem ela
   /** Os limites das contas, a cada mudança. null: servidor sem eles. */
   uso: [uso: UsoTela | null];
+  /** Pedir a confirmação de fechar o app; repetido com ela à vista, só acerta o texto. null: tirar da tela. */
+  saida: [aviso: AvisoSaida | null];
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
@@ -303,7 +312,6 @@ export interface Ponte {
   reabrir(...a: ParaMain['agente-reabrir']): void;
   fechar(...a: ParaMain['agente-fechar']): void;
   abrirAgora?(...a: ParaMain['agente-abrir-agora']): void;
-  aoReabertura?(f: (...a: ParaRenderer['reabertura']) => void): void;
   recomecar?(...a: ParaMain['sessao-recomecar']): void;
   copiarConversa?(...a: ParaMain['conversa-copiar']): void;
   aoCopiada?(f: (...a: ParaRenderer['conversa-copiada']) => void): void;
@@ -339,6 +347,8 @@ export interface Ponte {
   aoTabela?(f: (...a: ParaRenderer['tabela']) => void): void;
   atualizarUso?(): void;
   aoUso?(f: (...a: ParaRenderer['uso']) => void): void;
+  saida?(...a: ParaMain['saida']): void;
+  aoSaida?(f: (...a: ParaRenderer['saida']) => void): void;
   guardarImagens?(...a: ParaMain['imagens-guardar']): void;
   aoImagens?(f: (...a: ParaRenderer['imagens-guardadas']) => void): void;
   /** Um ouvinte por chamada: a tela assina uma vez. */
@@ -470,9 +480,8 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     return [missao(m), v];
   },
   'agente-reabrir': a => {
-    const [i, v = false] = a.length === 1 ? a : qtd(a, 2, 'agente-reabrir');
-    if (typeof v !== 'boolean') throw new Error(`agente-reabrir: naVez invalido: ${String(v)}`);
-    return v ? [id(i), v] : [id(i)];
+    const [i] = qtd(a, 1, 'agente-reabrir');
+    return [id(i)];
   },
   'agente-fechar': a => {
     const [i] = qtd(a, 1, 'agente-fechar');
@@ -576,6 +585,11 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'uso-ler': a => {
     qtd(a, 0, 'uso-ler');
     return [];
+  },
+  saida: a => {
+    const [p] = qtd(a, 1, 'saida');
+    if (p !== 'vista' && p !== 'fechar' && p !== 'cancelar') throw new Error(`passo da saida invalido: ${String(p)}`);
+    return [p];
   },
 };
 
