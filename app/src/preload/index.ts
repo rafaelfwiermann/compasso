@@ -75,6 +75,10 @@ const ponte: Ponte = {
   aoIaClaude: f => {
     ouvir('ia-claude', f);
   },
+  lerCobranca: () => enviar('cobranca-ler'),
+  aoCobranca: f => {
+    ouvir('cobranca', f);
+  },
   atualizarUso: () => enviar('uso-ler'),
   aoUso: f => {
     ouvir('uso', f);

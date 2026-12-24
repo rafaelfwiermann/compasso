@@ -87,7 +87,7 @@ func arquivosQueCobram(p pastasCobranca) respostaCobranca {
 	r.codexToml("pessoa", filepath.Join(codex, "config.toml"))
 	r.antigravity(filepath.Join(p.casa, ".gemini", "antigravity-cli", "settings.json"))
 	if p.projeto != "" {
-		r.claudeDoProjeto(p.projeto)
+		r.claudeDoProjeto(p.projeto, p.casa)
 		// o .codex de um projeto que é a própria pasta da pessoa é o dela, já lido
 		if de := filepath.Join(p.projeto, ".codex"); !strings.EqualFold(de, filepath.Clean(codex)) {
 			r.codexToml("projeto", filepath.Join(de, "config.toml"))
@@ -96,8 +96,10 @@ func arquivosQueCobram(p pastasCobranca) respostaCobranca {
 	return r
 }
 
-func (r *respostaCobranca) claudeDoProjeto(projeto string) {
-	r.claude("projeto", filepath.Join(projeto, ".claude", "settings.json"))
+func (r *respostaCobranca) claudeDoProjeto(projeto, casa string) {
+	if chavePasta(projeto) != chavePasta(casa) { // na pasta da pessoa, este é o dela
+		r.claude("projeto", filepath.Join(projeto, ".claude", "settings.json"))
+	}
 	r.claude("projeto", filepath.Join(projeto, ".claude", "settings.local.json"))
 }
 
@@ -218,7 +220,7 @@ func variavelPaga(nome string, prefixos ...string) (string, bool) {
 	switch {
 	case reNuvem.MatchString(up), reCobranca.MatchString(up) && strings.HasSuffix(up, "_URL"):
 		return cobraEndereco, true
-	case reCobranca.MatchString(up), up == "CLAUDE_CODE_OAUTH_TOKEN":
+	case reCobranca.MatchString(up):
 		return cobraChave, true
 	}
 	return "", false

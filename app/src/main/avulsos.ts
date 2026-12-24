@@ -118,7 +118,7 @@ async function exigirPrograma(tipo: TipoAvulso, env: Env): Promise<string> {
 
 /** O que os arquivos de configuração põem no lugar da assinatura sai por aqui. O mesmo texto de nucleo\cobranca.go. */
 export const SO_ASSINATURA =
-  '{"apiKeyHelper":"","customHeadersHelper":"","forceLoginMethod":"claudeai","env":{"ANTHROPIC_API_KEY":"","ANTHROPIC_AUTH_TOKEN":"","ANTHROPIC_BASE_URL":"","ANTHROPIC_CUSTOM_HEADERS":"","ANTHROPIC_FEDERATION_RULE_ID":"","ANTHROPIC_IDENTITY_TOKEN":"","ANTHROPIC_IDENTITY_TOKEN_FILE":"","ANTHROPIC_PROFILE":"compasso-sem-perfil","CLAUDE_CODE_OAUTH_TOKEN":"","CLAUDE_CODE_USE_ANTHROPIC_AWS":"","CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD":"","CLAUDE_CODE_USE_BEDROCK":"","CLAUDE_CODE_USE_FOUNDRY":"","CLAUDE_CODE_USE_GATEWAY":"","CLAUDE_CODE_USE_MANTLE":"","CLAUDE_CODE_USE_VERTEX":""}}';
+  '{"apiKeyHelper":"","customHeadersHelper":"","forceLoginMethod":"claudeai","env":{"ANTHROPIC_API_KEY":"","ANTHROPIC_AUTH_TOKEN":"","ANTHROPIC_BASE_URL":"","ANTHROPIC_CUSTOM_HEADERS":"","ANTHROPIC_FEDERATION_RULE_ID":"","ANTHROPIC_IDENTITY_TOKEN":"","ANTHROPIC_IDENTITY_TOKEN_FILE":"","ANTHROPIC_PROFILE":"compasso-sem-perfil","CLAUDE_CODE_USE_ANTHROPIC_AWS":"","CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD":"","CLAUDE_CODE_USE_BEDROCK":"","CLAUDE_CODE_USE_FOUNDRY":"","CLAUDE_CODE_USE_GATEWAY":"","CLAUDE_CODE_USE_MANTLE":"","CLAUDE_CODE_USE_VERTEX":""}}';
 
 /** As variáveis que dizem em que certificado o Claude confia: valem as da pessoa. As mesmas de nucleo\cobranca.go. */
 export const CERTIFICADOS = ['NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED'];

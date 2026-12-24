@@ -25,6 +25,8 @@ interface Aberto {
   padrao_mudou?: boolean;
   nao_guardei?: string;
 }
+/** Um projeto em arquivo_manda: a chavePasta do servidor. */
+export const chavePasta = (pasta: string) => path.resolve(pasta).toLowerCase();
 
 export class ConfigServidor {
   private fila: Promise<void> = Promise.resolve();
@@ -74,7 +76,7 @@ export class ConfigServidor {
   private async modoAntigo(p: Pick<PedidoAvulso, 'modelo' | 'effort'>): Promise<ModoAvulso> {
     try {
       const c = await this.o.pedir<Config>('/api/config', undefined, 5000);
-      const pasta = path.resolve(this.o.projeto()).toLowerCase(); // a chavePasta do servidor
+      const pasta = chavePasta(this.o.projeto());
       return {
         ...soPadrao(p),
         permissao: c.bypass_orquestrador === true ? 'bypassPermissions' : '',

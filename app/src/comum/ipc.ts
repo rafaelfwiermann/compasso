@@ -1,4 +1,5 @@
 // Contrato do IPC entre main e renderer. O preload (sandbox) so importa tipos daqui; o main valida tudo que chega.
+import type { CobrancaTela } from './cobranca';
 import { mudancas, type Config } from './config';
 import {
   MAX_MENSAGEM,
@@ -84,6 +85,8 @@ export interface ParaMain {
   workflows: [n: number, pedido: PedidoWorkflows];
   /** A página do Claude em "Suas IAs". n identifica o pedido na resposta, que vem em 'ia-claude'. */
   'ia-claude': [n: number, pedido: PedidoIaClaude];
+  /** O que tenta trocar a assinatura no projeto aberto; a resposta vem em 'cobranca'. */
+  'cobranca-ler': [];
   /** Ler já os limites das contas; a resposta vem em 'uso'. */
   'uso-ler': [];
   /** O aviso de fechar o app ('saida'): já está na tela, ou o que o dono respondeu. */
@@ -265,6 +268,7 @@ export interface ParaRenderer {
   'ia-claude': [n: number, resposta: RespostaIaClaude | null]; // null: servidor sem ela
   /** Os limites das contas, a cada mudança. null: servidor sem eles. */
   uso: [uso: UsoTela | null];
+  cobranca: [cobranca: CobrancaTela | null]; // null: servidor sem ela
   /** Pedir a confirmação de fechar o app; repetido com ela à vista, só acerta o texto. null: tirar da tela. */
   saida: [aviso: AvisoSaida | null];
 }
@@ -316,6 +320,8 @@ export interface Ponte {
   aoWorkflows?(f: (...a: ParaRenderer['workflows']) => void): void;
   iaClaude?(...a: ParaMain['ia-claude']): void;
   aoIaClaude?(f: (...a: ParaRenderer['ia-claude']) => void): void;
+  lerCobranca?(): void;
+  aoCobranca?(f: (...a: ParaRenderer['cobranca']) => void): void;
   atualizarUso?(): void;
   aoUso?(f: (...a: ParaRenderer['uso']) => void): void;
   saida?(...a: ParaMain['saida']): void;
@@ -538,6 +544,7 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   tabela: a => [pedidoTabela(qtd(a, 1, 'tabela')[0])],
   workflows: a => [inteiro(qtd(a, 2, 'workflows')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoWorkflows(a[1])],
   'ia-claude': a => [inteiro(qtd(a, 2, 'ia-claude')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoIaClaude(a[1])],
+  'cobranca-ler': a => qtd(a, 0, 'cobranca-ler') as [],
   'uso-ler': a => {
     qtd(a, 0, 'uso-ler');
     return [];
