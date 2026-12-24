@@ -90,12 +90,12 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 		return r, err
 	}
 	// a sessão é conferida antes de o registro mudar: recusado, o orquestrador continua como estava
-	velho, retomar := orqAtual(antes), ""
+	velho, volta := orqAtual(antes), retomada{}
 	switch {
 	case velho.Estado == "vivo" || velho.Estado == "abrindo":
 		return r, recusado("a M%d já tem %s vivo", m.Num, velho.Codigo())
 	case velho.ID != 0 && !p.DoZero:
-		if retomar, err = e.sessaoParaRetomar(velho); errors.Is(err, ErrRegTransicao) {
+		if volta, err = e.sessaoParaRetomar(velho); errors.Is(err, ErrRegTransicao) {
 			return r, fmt.Errorf("%w; para começar outra com o mesmo %s, abra com -do-zero", err, velho.Codigo())
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) { // sem sessão nenhuma, abre do zero
 			return r, err
@@ -122,16 +122,16 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
 		return r, err
 	}
-	pergunta, err := e.perguntaInicial(m, a, retomar != "")
+	pergunta, err := e.perguntaInicial(m, a, volta.sessao != "")
 	if err != nil {
 		return r, err
 	}
-	args, err := n.sessaoClaude(e, ab, retomada{sessao: retomar, origem: "resume"}, pergunta == "")
+	args, err := n.sessaoClaude(e, ab, volta, pergunta == "")
 	if err != nil {
 		return r, err
 	}
 	liga, memoria := n.ligarMemoria(e, ab) // antes do briefing, que só fala da memória se ela estiver ligada
-	briefing, err := n.briefing(e, m, a, antes, retomar, memoria.Modo)
+	briefing, err := n.briefing(e, m, a, antes, volta.sessao, memoria.Modo)
 	if err != nil {
 		return r, err
 	}
@@ -139,7 +139,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err := os.WriteFile(md, []byte(briefing), 0o644); err != nil {
 		return r, err
 	}
-	if retomar != "" { // sem isto o Claude Code reusa o prompt de sistema gravado e ignora o briefing novo
+	if volta.sessao != "" { // sem isto o Claude Code reusa o prompt de sistema gravado e ignora o briefing novo
 		args = append(args, "--system-prompt-snapshot", "off")
 	}
 	if n.config().BypassOrquestrador { // os ajudantes são sempre em bypass (molde do clis.json)
@@ -160,7 +160,11 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 		return r, err
 	}
 	cmd := liga.no(n.comando(e, a, exe, args))
-	if p.Terminal == "app" { // no wt, quem a recebe é o abrir.ps1, na resposta do olá
+	if p.Terminal == "app" { // no wt, quem recebe a chave é o abrir.ps1, na resposta do olá
+		// é daqui que o "abrir" sai, se ele cair ao abrir (de_novo.go); sem a chave, que não vai para disco
+		if err := gravarJSON(filepath.Join(ab.Dir, "comando.json"), comandoJSON(cmd)); err != nil {
+			return r, err
+		}
 		chave, err := n.darChave(e, a, 0)
 		if err != nil {
 			return r, err

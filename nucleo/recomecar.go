@@ -28,7 +28,7 @@ func (n *Nucleo) recomecar(e *espaco, id int64) (RegAgente, error) {
 		return a, err
 	}
 	// tudo é conferido antes de matar: sem conversa para retomar, ele fica como está
-	sessao, err := e.sessaoParaRetomar(a)
+	volta, err := e.sessaoParaRetomar(a)
 	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, ErrRegTransicao) {
 		return a, recusado("%s ainda não tem conversa para retomar: nada foi fechado", a.Codigo())
 	} else if err != nil {
@@ -46,10 +46,10 @@ func (n *Nucleo) recomecar(e *espaco, id int64) (RegAgente, error) {
 		}
 		return a, err
 	}
-	return n.recomecarAjudante(e, a, sessao)
+	return n.recomecarAjudante(e, a, volta)
 }
 
-func (n *Nucleo) recomecarAjudante(e *espaco, a RegAgente, sessao string) (RegAgente, error) {
+func (n *Nucleo) recomecarAjudante(e *espaco, a RegAgente, volta retomada) (RegAgente, error) {
 	m, err := e.reg.Missao(a.MissaoID)
 	if err != nil {
 		return a, err
@@ -65,8 +65,7 @@ func (n *Nucleo) recomecarAjudante(e *espaco, a RegAgente, sessao string) (RegAg
 	if !ehClaude(partes[0]) {
 		return a, recusado("%s usa a CLI %q, e só o claude volta a uma conversa", a.Codigo(), a.CLI)
 	}
-	volta := retomada{sessao: sessao}
-	if volta.origem, err = e.origemDaSessao(a.ID, sessao); err != nil {
+	if volta.origem, err = e.origemDaSessao(a.ID, volta.sessao); err != nil {
 		return a, err
 	}
 	deve, err := e.reg.DeveEntrega(a.ID)

@@ -51,6 +51,18 @@ func (n *Nucleo) Handler() http.Handler {
 		}
 		responder(w, v, err)
 	}))
+	api.HandleFunc("POST /interno/caiu", n.segurando(func(w http.ResponseWriter, r *http.Request) {
+		var q quedaNoApp
+		if !ler(w, r, &q) {
+			return
+		}
+		if q.PID <= 0 {
+			http.Error(w, "pid inválido", http.StatusBadRequest)
+			return
+		}
+		deNovo, err := n.caiuNoApp(q)
+		responder(w, map[string]any{"de_novo": deNovo}, err)
+	}))
 	api.HandleFunc("POST /interno/sessao", func(w http.ResponseWriter, r *http.Request) {
 		var h sessaoHook
 		e, a, ok := n.agenteDaURL(w, r)

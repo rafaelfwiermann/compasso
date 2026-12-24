@@ -70,24 +70,55 @@ func (n *Nucleo) transcricaoPadrao(e *espaco, sessao string) string {
 	return filepath.Join(n.Casa, ".claude", "projects", reNaoAlfa.ReplaceAllString(e.Caminho, "-"), sessao+".jsonl")
 }
 
-// sessaoParaRetomar: a última sessão do agente, com a transcrição no lugar em que o Claude Code a procura (se ele já a
-// apagou, volta a cópia do compasso). sql.ErrNoRows = nenhuma sessão começou.
-func (e *espaco) sessaoParaRetomar(a RegAgente) (string, error) {
+// sessaoParaRetomar: a última conversa do agente e o arquivo em que ela está. sql.ErrNoRows = nenhuma sessão começou.
+//
+// O Claude Code procura a conversa na pasta dele para este projeto e, se não há, nas dos outros; achada, segue gravando nesse
+// mesmo arquivo. Por isso, quando a pasta do projeto muda de lugar, a conversa fica onde estava, e a cópia do compasso só volta
+// se não sobrou nenhuma: posta na pasta nova, seria ela, mais velha, a retomada.
+func (e *espaco) sessaoParaRetomar(a RegAgente) (retomada, error) {
 	s, err := e.reg.UltimaSessao(a.ID)
 	if err != nil {
-		return "", err
+		return retomada{}, err
 	}
+	volta := retomada{sessao: s.SessionID, origem: "resume", arquivo: s.Transcricao}
+	arqs, err := arquivosDaConversa(s.Transcricao)
+	if err != nil {
+		return retomada{}, err
+	}
+	volta.repetida = len(arqs) > 1
 	if _, err := os.Stat(s.Transcricao); !errors.Is(err, os.ErrNotExist) {
-		return s.SessionID, err
+		return volta, err
+	}
+	if len(arqs) > 0 { // versões anteriores do compasso anotavam o lugar que o SessionStart diz (sessao)
+		volta.arquivo = arqs[0]
+		return volta, nil
 	}
 	copia := filepath.Join(e.dir, s.Copia)
 	if _, err := os.Stat(copia); s.Copia == "" || errors.Is(err, os.ErrNotExist) {
-		return "", recusado("a conversa do %s não existe mais: não achei %s nem a cópia do compasso", a.Codigo(), s.Transcricao)
+		return retomada{}, recusado("a conversa do %s não existe mais: não achei %s nem a cópia do compasso", a.Codigo(), s.Transcricao)
 	}
 	if err := copiarTranscricao(copia, filepath.Dir(s.Transcricao)); err != nil {
-		return "", fmt.Errorf("devolver a conversa do %s ao lugar: %w", a.Codigo(), err)
+		return retomada{}, fmt.Errorf("devolver a conversa do %s ao lugar: %w", a.Codigo(), err)
 	}
-	return s.SessionID, nil
+	return volta, nil
+}
+
+// arquivosDaConversa: os que o Claude Code tem com o nome desta transcrição, em qualquer projeto, do mais novo ao mais velho.
+func arquivosDaConversa(transcricao string) (arqs []string, err error) {
+	projetos := filepath.Dir(filepath.Dir(transcricao))
+	pastas, err := os.ReadDir(projetos)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	quando := map[string]time.Time{}
+	for _, p := range pastas {
+		arq := filepath.Join(projetos, p.Name(), filepath.Base(transcricao))
+		if st, err := os.Stat(arq); err == nil {
+			arqs, quando[arq] = append(arqs, arq), st.ModTime()
+		}
+	}
+	slices.SortFunc(arqs, func(x, y string) int { return quando[y].Compare(quando[x]) })
+	return arqs, nil
 }
 
 var (
@@ -123,6 +154,10 @@ func (n *Nucleo) sessao(e *espaco, a RegAgente, h sessaoHook, inbox string) erro
 			// origem é de quem foi recomeçado (recomecar.go), que não vira reaberto
 			if ja := ss[i]; h.Source == "compact" && ja.Origem == "resume" || h.Source == "resume" && ja.FechadaEm == "" {
 				nova.Origem = ja.Origem
+			}
+			// retomando num projeto que mudou de pasta, ele diz o arquivo que seria o da nova e segue gravando no antigo (2.1.358)
+			if migExiste(ss[i].Transcricao) {
+				nova.Transcricao = "" // fica a do registro, que é a que se mandou retomar
 			}
 		}
 		if inbox != "" {

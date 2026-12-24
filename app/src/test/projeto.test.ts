@@ -29,6 +29,7 @@ async function montar(t: TestContext) {
   for (const ws of [A, B]) fs.mkdirSync(path.join(base, ws)); // a pasta de cada um tem o nome do id dele
   const pedidos: { rota: string; corpo: Record<string, unknown> }[] = [];
   const ouvintes: http.ServerResponse[] = [];
+  const deNovo = new Set<string>(); // os projetos em que o servidor manda abrir de novo quem cai
   let config = { bypass_orquestrador: true, projeto_retomar: true };
   const srv = http.createServer((req, res) => {
     const u = new URL(req.url!, 'http://x');
@@ -48,6 +49,7 @@ async function montar(t: TestContext) {
       if (u.pathname === '/api/arvore') return ok({ ws, nome: ws.slice(0, 4), caminho: ws, missoes: [] });
       if (u.pathname === '/api/config') return ok((config = { ...config, ...corpo }));
       if (u.pathname === '/interno/ola') return ok({});
+      if (u.pathname === '/interno/caiu') return ok({ de_novo: deNovo.has(corpo.ws) });
       res.writeHead(404).end('404 page not found\n');
     });
   });
@@ -89,7 +91,7 @@ async function montar(t: TestContext) {
     fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
   const evento = (e: object) => ouvintes.forEach(o => o.write(`data: ${JSON.stringify(e)}\n\n`));
-  return { pedidos, evento, gerais, a: await criar(A), b: await criar(B), ouvintes };
+  return { pedidos, evento, gerais, deNovo, a: await criar(A), b: await criar(B), ouvintes };
 }
 
 test('a página de um projeto não alcança nada de outro', async t => {
@@ -134,7 +136,8 @@ test('a página de um projeto não alcança nada de outro', async t => {
   assert.ok(!m.b.texto(ORQ[B]).includes('invadi') && !m.a.texto(ORQ[A]).includes('invadi'));
   assert.equal(m.b.p.vivos().length, 3);
   // conversa-ver de um id que não é dela não pode virar pedido sobre B
-  const sobreB = m.pedidos.slice(antes).filter(p => JSON.stringify(p).includes(B));
+  // a árvore é o próprio B que relê, um pouco depois de cada evento dele
+  const sobreB = m.pedidos.slice(antes).filter(p => JSON.stringify(p).includes(B) && !p.rota.startsWith('/api/arvore'));
   assert.deepEqual(sobreB, []);
 });
 
@@ -191,4 +194,53 @@ test('a configuração mudada num projeto chega aos dois; fechar um não encosta
   await m.a.p.encerrar();
   m.b.pg.tela('pty-escrever', ORQ[B], 'segue');
   await esperar('B responde', () => m.b.texto(ORQ[B]).includes('<segue>'));
+});
+
+test('quem cai ao abrir segue abrindo só no projeto dele, e volta nele com a chave nova', async t => {
+  const m = await montar(t);
+  for (const ws of [A, B]) m.deNovo.add(ws);
+  await m.a.p.partir({ missao: '', retomar: false });
+  await m.b.p.partir({ missao: '', retomar: false });
+  const abrir = (ws: string, codigo: string, env: string[] = []) =>
+    m.evento({
+      ...{ tipo: 'abrir', ws, agente: 2, sessao_nome: 'aj-M1-A2', missao: 1 },
+      comando: { ...comando, args: ['-e', codigo], env },
+    });
+  const [emA, emB] = [idPainel(A, 2), idPainel(B, 2)];
+  const cai = 'process.exit(1)';
+  abrir(A, cai);
+  abrir(B, cai);
+  await esperar('as duas quedas', () => /abre de novo/.test(m.a.texto(emA)) && /abre de novo/.test(m.b.texto(emB)));
+  const quedas = m.pedidos
+    .filter(p => p.rota === '/interno/caiu')
+    .map(p => [p.corpo.ws, p.corpo.codigo, p.corpo.digitou]);
+  assert.deepEqual(quedas.sort(), [
+    [A, 1, false],
+    [B, 1, false],
+  ]);
+  const falhou = (x: typeof m.a) => x.pg.de('falhas').some(([f]) => f.itens.length > 0);
+  for (const x of [m.a, m.b]) assert.deepEqual([x.pg.de('pty-saiu'), falhou(x)], [[], false]);
+
+  m.evento({ tipo: 'encerrado', ws: A, agente: 2 });
+  abrir(A, `console.log('de volta', process.env.COMPASSO_CHAVE);${ECO}`, ['COMPASSO_CHAVE=nova']);
+  await esperar('a segunda vez em A', () => /de volta nova/.test(m.a.texto(emA)));
+  assert.deepEqual([m.a.p.vivos(), m.b.p.vivos()], [[emA], []]);
+
+  m.deNovo.clear();
+  abrir(B, cai);
+  await esperar('a falha em B', () => falhou(m.b) && m.b.pg.de('pty-saiu').length === 1);
+  assert.deepEqual([m.a.pg.de('pty-saiu'), falhou(m.a)], [[], false]);
+});
+
+test('o que o dono digitou no terminal vai junto da queda', async t => {
+  const m = await montar(t);
+  await m.a.p.partir({ missao: '', retomar: false });
+  const codigo = `process.stdin.setRawMode(true);process.stdin.on('data',()=>process.exit(1));process.stdout.write('pronto')`;
+  m.evento({
+    ...{ tipo: 'abrir', ws: A, agente: 2, sessao_nome: 'aj-M1-A2', missao: 1 },
+    comando: { ...comando, args: ['-e', codigo] },
+  });
+  await esperar('o terminal', () => /pronto/.test(m.a.texto(idPainel(A, 2))));
+  m.a.pg.tela('pty-escrever', idPainel(A, 2), 'x');
+  await esperar('o relato', () => m.pedidos.some(p => p.rota === '/interno/caiu' && p.corpo.digitou === true));
 });

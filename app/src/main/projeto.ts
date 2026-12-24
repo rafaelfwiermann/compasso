@@ -70,12 +70,13 @@ export class Projeto {
       digitou: (id, d) => {
         conversa.digitou(id, d);
         escrevendo.digitou(id, d);
+        servidor.digitou(id, d);
       },
       mostrou: (id, d) => conversa.mostrou(id, d),
       recomeca: (id, c) => recomeco.saiu(id, c),
       saiu: (id, c) => {
         avulsos.saiu(id, c);
-        servidor.saiu(id, c);
+        return servidor.saiu(id, c);
       },
       mudou: () => o.mudou(),
     }));

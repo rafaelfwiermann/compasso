@@ -194,9 +194,24 @@ func (r *Registro) Recomecar(id int64) (RegAgente, error) {
 		if _, err := tx.Exec("UPDATE sessao SET fechada_em = ?, motivo_fim = 'recomecou' WHERE agente_id = ? AND fechada_em IS NULL", agora(), id); err != nil {
 			return err
 		}
-		_, err := tx.Exec("UPDATE agente SET estado = 'abrindo', pid = NULL, inicio_proc = NULL, vivo_em = NULL WHERE id = ?", id)
-		return err
+		return regVoltarAAbrir(tx, id)
 	})
+}
+
+// VoltarAAbrir é o Recomecar de quem caiu ao abrir (de_novo.go): a conversa nem começou, e a linha da sessão segue aberta
+// à espera dela.
+func (r *Registro) VoltarAAbrir(id int64) (RegAgente, error) {
+	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
+		if a.Estado != "vivo" || a.FecharEm != "" {
+			return regRecusa(a, "abrindo")
+		}
+		return regVoltarAAbrir(tx, id)
+	})
+}
+
+func regVoltarAAbrir(tx *sql.Tx, id int64) error {
+	_, err := tx.Exec("UPDATE agente SET estado = 'abrindo', pid = NULL, inicio_proc = NULL, vivo_em = NULL WHERE id = ?", id)
+	return err
 }
 
 // AbrirOrquestrador reabre o orquestrador da missão (o de maior num) ou, se não há nenhum, cria o O1.

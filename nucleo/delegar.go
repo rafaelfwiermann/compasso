@@ -242,7 +242,7 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 	if err := n.claudeBarrado(partes[0]); err != nil {
 		return aj, err
 	}
-	retomar, err := e.sessaoParaRetomar(aj)
+	volta, err := e.sessaoParaRetomar(aj)
 	if errors.Is(err, sql.ErrNoRows) {
 		return aj, recusado("%s não tem conversa gravada para continuar", aj.Codigo())
 	} else if err != nil {
@@ -256,7 +256,7 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 		return aj, err
 	}
 	ab := n.aberturaDe(e, m, aj, filepath.Join(e.dirTask(m, t), aj.Codigo()))
-	cmd, err := n.comandoAjudante(e, t, ab, partes, retomada{sessao: retomar, origem: "resume"})
+	cmd, err := n.comandoAjudante(e, t, ab, partes, volta)
 	if err == nil {
 		l, _ := n.ligarMemoria(e, ab)
 		err = n.abrirNoApp(l.no(cmd), ab)

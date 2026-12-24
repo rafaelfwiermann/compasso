@@ -10,7 +10,8 @@ interface Ganchos {
   mostrou?(id: string, dados: string): void;
   /** true: a saída é de quem recomeça, e ninguém mais trata dela. */
   recomeca?(id: string, codigo: number): boolean;
-  saiu(id: string, codigo: number): void;
+  /** true na promessa: ele abre de novo sozinho, e para a tela segue abrindo. */
+  saiu(id: string, codigo: number): Promise<boolean> | undefined;
   /** Um processo abriu ou saiu. */
   mudou(): void;
 }
@@ -50,8 +51,10 @@ export class Terminais {
   }
 
   caiu(id: string, codigo: number): void {
-    this.pagina.enviar('pty-saiu', id, codigo);
-    this.g.saiu(id, codigo);
+    const avisar = () => this.pagina.enviar('pty-saiu', id, codigo);
+    const volta = this.g.saiu(id, codigo);
+    if (!volta) avisar();
+    else void volta.then(sim => sim || avisar());
   }
 
   // Página já atendida pela Tela (sessão viva). Depois de recarga quem ajusta o tamanho é a reposição: painel oculto pede

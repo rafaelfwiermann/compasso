@@ -154,6 +154,9 @@ func ferramenta[A any](n *Nucleo, s *mcp.Server, nome, papel, desc string, f fun
 			if c.e == nil { // sem saber quem é não há onde registrar
 				return nil, nil, err
 			}
+			if c.a.ID != 0 {
+				n.firmar(n.abertura(c.e, c.a.ID))
+			}
 			txt := ""
 			if err == nil {
 				err = c.pode(papel)

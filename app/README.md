@@ -159,6 +159,10 @@ orquestrador, os ajudantes, os terminais avulsos e o servidor do compasso.
   orquestrador", que é quem pode delegar a task de novo.
 - **Servidor fora do ar**: a janela não fecha mais. O app segue tentando religar o servidor que caiu; na partida, espera o botão.
 - **Detalhes** mostra a parte técnica, com "Copiar"; chaves e senhas saem dela.
+- **Caiu logo ao abrir**: orquestrador e ajudante que saem com erro nos primeiros 15 s, antes de o Claude dar sinal, abrem de
+  novo sozinhos, uma vez, 15 s depois. É o que acontece quando o Claude Code se atualiza bem nessa hora. Até lá aparecem como
+  "abrindo"; o aviso só vem se caírem outra vez. Quem você fechou, ou em cujo terminal digitou, não volta sozinho. Se o
+  Claude Code ainda nem está no lugar, o app espera por ele, até 30 s.
 - "Fechou logo em seguida" vale para quem sai com erro em até 15 s, ou sem erro em até 3 s.
 - Aparecem duas de cada vez (uma em janela baixa), e o resto em "Mais N". Com a lateral recolhida, fica um selo com a conta, e
   a falha nova também sai num recado de 8 s, como com as Configurações na frente.
@@ -206,7 +210,8 @@ e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você 
 
 - **Home** (`home.html`): os projetos, os "Abertos da última vez" em cima e os outros por uso, com quem trabalha e quem precisa
   de você em cada um; o que não se sabe fica sem número. Um clique abre. Com mais de 8 há busca. Pasta que sumiu tem "Procurar"
-  e "Tirar da lista"; disco desligado e pasta sem permissão dizem isso, e o clique tenta de novo.
+  e "Tirar da lista"; disco desligado e pasta sem permissão dizem isso, e o clique tenta de novo. Achada no lugar novo, as
+  conversas continuam de onde pararam.
 - **Abrir pasta**: a pasta nova mostra o que o compasso vai gravar nela, e nada é gravado antes de "Gravar e abrir". A de um
   projeto da lista abre direto, e a linha dele diz "abrindo…".
 - **Recusa**: diz de que projeto é (`erro`, em `comum/ipc.ts`); a de um não solta o "abrindo…" de outro.
@@ -394,7 +399,6 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/pagina.ts`       | uma página (Home ou projeto): mensagens só do canal dela, validadas, e a recarga             |
 | `src/main/terminais.ts`    | os processos de uma página ligados às mensagens dela                                         |
 | `src/main/sem-nucleo.ts`   | o app sem o servidor (`npm start` e autoteste)                                               |
-| `src/main/abertura.ts`     | os tipos do que se sabe de cada processo de agente que o app abre                            |
 | `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
 | `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login      |
 | `src/main/imagens.ts`      | imagem colada ou arrastada: confere, guarda nos prints da missão e cita o caminho            |
@@ -405,6 +409,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/ia-claude.ts`    | a página do Claude: modelos, versão instalada e nova, e o que o `claude doctor` diz          |
 | `src/main/diagnostico.ts`  | a saída do `claude doctor` em lista; o que não se reconhece vira aviso, com o texto dele     |
 | `src/main/config.ts`       | as configurações do servidor: lê e muda, em fila, e como abrir o Claude avulso               |
+| `src/main/aberturas.ts`    | a abertura de um agente: conta a queda ao servidor e espera o programa em troca              |
 | `src/main/pedido.ts`       | um pedido HTTP ao servidor, a recusa dele como erro, e a escuta dos eventos                  |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar    |

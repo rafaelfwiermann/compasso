@@ -9,7 +9,7 @@ import * as path from 'path';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
 import type { Config, EstadoTela, FalhasTela } from '../comum/ipc';
-import type { Comando } from '../main/abertura';
+import type { Comando } from '../main/aberturas';
 import { arquivador } from '../main/arquivar';
 import { Arvore, estadoTela } from '../main/estado';
 import { Falhas } from '../main/falhas';
@@ -148,7 +148,7 @@ async function montar(
   const usos: string[] = [];
   const ptys = new Ptys({
     dados: (id, d) => (saida[id] = (saida[id] ?? '') + d),
-    saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`), s.saiu(id, codigo)),
+    saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`), void s.saiu(id, codigo)),
   });
   const abrir = ptys.abrir.bind(ptys);
   ptys.abrir = (...a) => {

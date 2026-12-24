@@ -25,7 +25,7 @@ export function semNucleo({ pagina, pasta, claude, versao, mudou }: Opcoes) {
   const falhas = new Falhas(f => enviar('falhas', f));
   receber('falha-tentar', chave => void falhas.tentar(chave));
   receber('falha-fechar', chave => falhas.fechar(chave));
-  const terminais: Terminais = new Terminais(pagina, { saiu: (id, c) => avulsos.saiu(id, c), mudou });
+  const terminais: Terminais = new Terminais(pagina, { saiu: (id, c) => void avulsos.saiu(id, c), mudou });
   const { ptys } = terminais;
   const avulsos: Avulsos = new Avulsos({
     pasta,

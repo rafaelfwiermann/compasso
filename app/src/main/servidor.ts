@@ -3,10 +3,9 @@
 import * as http from 'http';
 import * as path from 'path';
 import type { Config, EstadoTela } from '../comum/ipc';
-import type { Abertura, Agente, Comando } from './abertura';
+import { Abertura, abrirProcesso, Agente, Comando, digitou, esperarPrograma, sumiu, voltaSozinho } from './aberturas';
 import { temArquivar } from './arquivar';
 import type { ModoAvulso } from './avulsos';
-import { acharExe } from './claude';
 import { ConfigServidor } from './config';
 import { Arvore, estadoTela, idPainel } from './estado';
 import {
@@ -14,18 +13,19 @@ import {
   Falhas,
   Motivo,
   motivoDaRecusa,
+  motivoDoOla,
+  motivoDoPrazo,
   motivoDaSaida,
   motivoDoErro,
   motivoForaDoAr,
   nomeDaSessao,
   saiuNaHora,
   SEM_RESPOSTA,
-  semSegredo,
   SERVIDOR,
   soArquivadas,
 } from './falhas';
 import { comChave, Destino, ErroHttp, escutar, pedir, semResposta } from './pedido';
-import { envLimpo, Ptys } from './ptys';
+import type { Ptys } from './ptys';
 
 const PARTIDA = 'missao:'; // o orquestrador da missão que abre com o app: qual é, só o servidor sabe
 
@@ -329,13 +329,29 @@ export class Servidor {
     clearTimeout(a.firme);
   }
 
-  /** O processo do id saiu; ids que não são de agente não fazem nada. */
-  saiu(id: string, codigo: number): void {
+  /** O que a tela escreve no terminal. */
+  digitou(id: string, dados: string): void {
+    digitou(this.aberturas.get(id), dados);
+  }
+
+  /**
+   * O processo do id saiu; ids que não são de agente não fazem nada. A promessa só vem de quem caiu ao abrir: true, o
+   * servidor o abre de novo, e para a tela ele segue abrindo.
+   */
+  saiu(id: string, codigo: number): Promise<boolean> | undefined {
     const a = this.aberturas.get(id);
-    if (!a || a.fim || this.fechando) return;
+    if (!a || a.fim || this.fechando) return undefined;
     this.encerrou(id);
     const ms = performance.now() - a.desde;
-    if (saiuNaHora(ms, codigo)) this.naoAbriu(id, a.agente, motivoDaSaida(a.exe, ms, codigo));
+    return saiuNaHora(ms, codigo) ? this.caiuAoAbrir(id, a, ms, codigo) : undefined;
+  }
+
+  private async caiuAoAbrir(id: string, a: Abertura, ms: number, codigo: number): Promise<boolean> {
+    const volta = await voltaSozinho(this, a, this.pids.get(id)!, ms, codigo);
+    if (this.fechando || this.aberturas.get(id) !== a) return volta; // já abriu por outro caminho
+    if (volta) this.o.aviso(id, `saiu ao abrir (código ${codigo}): o compasso abre de novo em instantes`);
+    else this.naoAbriu(id, a.agente, motivoDaSaida(a.exe, ms, codigo));
+    return volta;
   }
 
   // Uma busca por vez; o que chega durante a espera ou a busca pede no máximo mais uma.
@@ -374,11 +390,7 @@ export class Servidor {
         if (fechou || deFora || m.arquivada_em) falhas.resolver(id);
         if (m.arquivada_em) falhas.resolver(`missao:${m.codigo}`);
         if (this.conferir.delete(id) && x.estado === 'falhou' && !x.nao_abriu && !fechou)
-          this.naoAbriu(
-            id,
-            { titulo: x.codigo, missao: Number(m.codigo.slice(1)), orquestrador },
-            { motivo: 'Não ficou pronto a tempo. Tente de novo.', detalhe: 'O servidor não recebeu o olá no prazo.' },
-          );
+          this.naoAbriu(id, { titulo: x.codigo, missao: Number(m.codigo.slice(1)), orquestrador }, motivoDoPrazo);
         if (orquestrador && !x.anterior && x.estado === 'vivo') falhas.resolver(`missao:${m.codigo}`);
       }
   }
@@ -395,15 +407,16 @@ export class Servidor {
   async abrirPty(id: string, cols: number, rows: number): Promise<void> {
     const a = this.pendentes.get(id);
     if (!a?.pronta || this.fechando) return;
+    a.pronta = false; // outro pedido da tela não abre em paralelo
+    const cancelado = () => this.pendentes.get(id) !== a || this.fechando;
+    if (sumiu(a.comando.exe)) await esperarPrograma(a.comando.exe, cancelado);
+    if (cancelado()) return;
     this.cancelar(id);
     let pid: number;
     const nova: Abertura = { agente: a, exe: a.comando.exe, desde: performance.now() };
     this.aberturas.set(id, nova);
     try {
-      const env = envLimpo();
-      for (const kv of a.comando.env ?? []) env[kv.slice(0, kv.indexOf('='))] = kv.slice(kv.indexOf('=') + 1);
-      nova.exe = acharExe(a.comando.exe);
-      pid = this.o.ptys.abrir(id, nova.exe, a.comando.args ?? [], a.comando.cwd, cols, rows, env);
+      pid = abrirProcesso(this.o.ptys, id, nova, cols, rows);
     } catch (e) {
       // sem olá, o servidor marca "falhou" no prazo dele e avisa o orquestrador
       this.o.aviso(id, `falha ao abrir ${a.comando.exe}: ${(e as Error).message}`);
@@ -501,10 +514,7 @@ export class Servidor {
         abertura.fim = true;
         this.o.aviso(id, `olá recusado: ${(e as Error).message}`);
         this.o.ptys.fechar(id);
-        this.naoAbriu(id, a, {
-          motivo: `O servidor do compasso ${status === 503 ? 'não respondeu' : 'não aceitou este terminal'}, e ele foi fechado. Tente de novo.`,
-          detalhe: semSegredo((e as Error).message),
-        });
+        this.naoAbriu(id, a, motivoDoOla(e as Error, status));
         return;
       }
     }
@@ -557,14 +567,14 @@ export class Servidor {
       this.o.mexeu?.();
       if (this.o.ws !== undefined && e.ws !== this.o.ws) return; // sem isto, cada ajudante abriria uma vez por projeto aberto
       if (e.tipo === 'abrir' && e.comando)
-        // o servidor antigo não manda a missão
         void this.nova({
           ws: e.ws,
           agente: e.agente,
           titulo: e.sessao_nome,
           comando: e.comando,
-          missao: e.missao ?? this.meu?.missao ?? 0,
-          orquestrador: false,
+          missao: e.missao ?? this.meu?.missao ?? 0, // o servidor antigo não a manda
+          // o servidor só manda abrir o orquestrador que este app abriu e caiu
+          orquestrador: this.aberturas.get(idPainel(e.ws, e.agente))?.agente.orquestrador ?? false,
         });
       if (e.tipo === 'encerrado' || e.tipo === 'falhou') {
         const id = idPainel(e.ws, e.agente);

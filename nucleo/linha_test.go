@@ -156,16 +156,19 @@ func TestLinhaDaPessoaContinuaIgual(t *testing.T) {
 	confere("CLAUDE_CONFIG_DIR", "outra\n", 0)
 }
 
-// Servidor que aceita e não responde: a linha da pessoa sai inteira, sem esperar por ele.
+// Servidor que aceita e não responde: a linha da pessoa sai inteira, sem esperar por ele. O recado é o mesmo se ela acaba
+// antes ou depois do prazo do envio, que é o que muda com a máquina ocupada.
 func TestLinhaComServidorTravado(t *testing.T) {
 	c := novaCenaLinha(t)
 	solta := make(chan struct{})
 	travado := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-solta }))
 	defer travado.Close()
 	defer close(solta)
-	c.grava(filepath.Join(c.pessoa, "settings.json"), `{"statusLine":{"type":"command","command":"echo oi"}}`)
-	if s, e, cod := c.roda(travado.URL, entradaLinha(30)); s != "oi\n" || cod != 0 || !strings.Contains(e, "não respondeu a tempo") {
-		t.Fatalf("%q %q %d", s, e, cod)
+	for _, linha := range []string{"echo oi", "sleep 1.2; echo oi"} {
+		c.grava(filepath.Join(c.pessoa, "settings.json"), `{"statusLine":{"type":"command","command":"`+linha+`"}}`)
+		if s, e, cod := c.roda(travado.URL, entradaLinha(30)); s != "oi\n" || cod != 0 || !strings.Contains(e, "não respondeu a tempo") {
+			t.Fatalf("%s: %q %q %d", linha, s, e, cod)
+		}
 	}
 }
 
