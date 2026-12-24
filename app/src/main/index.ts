@@ -128,20 +128,27 @@ const ptys = new Ptys({
   },
   saiu: (id, c) => {
     if (!recomeco?.saiu(id, c)) caiu(id, c);
+    saida.atualizar();
   },
-  tamanho: (id, cols, rows) => tela.tamanho(id, cols, rows),
+  // chamado também quando o terminal abre
+  tamanho: (id, cols, rows) => {
+    tela.tamanho(id, cols, rows);
+    saida.atualizar();
+  },
 });
 
 // Fechar o app encerra todos os terminais: antes, o dono confirma (saida.ts).
 const saida = new Saida({
   vivos: () => ptys.vivos(),
-  naTela: aviso => {
-    if (aviso && win?.isMinimized()) win.restore(); // pedido pela barra de tarefas: o aviso ficaria escondido
-    if (aviso) win?.focus();
+  naTela: (aviso, mudou) => {
+    if (aviso && !mudou) {
+      if (win?.isMinimized()) win.restore(); // pedido pela barra de tarefas: o aviso ficaria escondido
+      win?.focus();
+    }
     enviar('saida', aviso);
   },
-  doWindows: async ({ titulo, texto }) => {
-    const botoes = { buttons: ['Fechar', 'Cancelar'], defaultId: 1, cancelId: 1, noLink: true };
+  doWindows: async ({ titulo, texto, acao = 'Fechar' }) => {
+    const botoes = { buttons: [acao, 'Cancelar'], defaultId: 1, cancelId: 1, noLink: true };
     const r = await dialog.showMessageBox(win!, {
       type: 'question',
       title: 'compasso',
