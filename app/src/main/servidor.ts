@@ -7,7 +7,7 @@ import { Abertura, abrirProcesso, Agente, Comando, digitou, esperarPrograma, sum
 import { temArquivar } from './arquivar';
 import type { ModoAvulso } from './avulsos';
 import { ConfigServidor } from './config';
-import { Arvore, estadoTela, idPainel } from './estado';
+import { agenteDoPainel, Arvore, estadoTela, idPainel } from './estado';
 import {
   Falha,
   Falhas,
@@ -246,6 +246,8 @@ export class Servidor {
   private async abrirOrquestrador(pedido: object): Promise<void> {
     type Aberto = { ws: string; agente: number; missao: number; sessao_nome: string; comando: Comando };
     const r = await this.pedir<Aberto>('/api/orquestrador', { projeto: this.projeto, ...pedido, terminal: 'app' });
+    // o projeto foi fechado no meio, antes de o servidor ter o que encerrar: ninguém abriria este
+    if (this.fechando) return void (await this.pedir('/api/projeto/fechar', { ws: r.ws }, 15000));
     this.meu = { ws: r.ws, missao: r.missao };
     for (const chave of [PARTIDA, `missao:M${r.missao}`]) this.o.falhas.resolver(chave);
     this.partida = undefined;
@@ -288,11 +290,7 @@ export class Servidor {
   }
 
   /** O agente do painel, no último estado mandado à tela; undefined: não está nele, ou o id não é de painel. */
-  private agente(id: string) {
-    const { missoes } = JSON.parse(this.enviado || '{"missoes":[]}') as EstadoTela;
-    for (const m of missoes) for (const a of m.agentes) if (a.id === id) return { ...a, missao: m.codigo };
-    return undefined;
-  }
+  private agente = (id: string) => agenteDoPainel(JSON.parse(this.enviado || '{"missoes":[]}') as EstadoTela, id);
 
   /** O botão do item de um agente. */
   private async deNovo(id: string): Promise<void> {

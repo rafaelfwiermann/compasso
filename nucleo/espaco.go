@@ -72,6 +72,9 @@ func (n *Nucleo) espaco(pasta string) (*espaco, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p, err = n.caminhoNaLista(p); err != nil {
+		return nil, err
+	}
 	return n.abrirEspaco(p, func(reg *Registro) (RegWorkspace, error) { return n.global.AbrirWorkspace(p, reg) })
 }
 

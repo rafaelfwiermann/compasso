@@ -231,7 +231,7 @@ const Barra = (() => {
       const aqui = l.find(a => a.aqui);
       return home ? !aqui : !!aqui && aqui.caminho === sozinho.caminho;
     };
-    ponte.aoAbas?.(novas => {
+    const receberAbas = semCortarClique((novas: AbaProjeto[]) => {
       const veio = !!abas && !nestaPagina(abas) && nestaPagina(novas);
       abas = novas;
       if (!novas.some(a => a.ws === fechando)) fechando = '';
@@ -239,6 +239,7 @@ const Barra = (() => {
       // o teclado ficou na aba que o dono usou para sair daqui
       if (veio && !document.querySelector('dialog[open]')) chegou();
     });
+    ponte.aoAbas?.(receberAbas);
     desenhar();
 
     return {

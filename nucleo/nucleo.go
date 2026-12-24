@@ -194,6 +194,9 @@ func (n *Nucleo) Iniciar(sair func()) error {
 		return err
 	}
 	n.evento(n.Casa, map[string]any{"ev": "servidor", "acao": "inicio", "pid": os.Getpid(), "porta": n.Porta, "versao": n.Exe + " " + versao})
+	if err := n.juntarRepetidos(); err != nil {
+		return err
+	}
 	usados, err := g.Workspaces(time.Now().AddDate(0, 0, -30))
 	if err != nil {
 		return err

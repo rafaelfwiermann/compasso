@@ -100,14 +100,23 @@ export class Saida {
     if (!this.o.vivos().length) this.livre = true;
     if (this.livre) return true;
     if (this.perguntando === 'windows') return false;
+    // de novo, mesmo com o aviso à vista: a tela pode ter recarregado ou travado depois dele
+    this.perguntar();
+    return false;
+  }
+
+  /** Outra página ficou à vista, porque um projeto acabou de abrir ou de fechar: o aviso vai para ela. */
+  trocouPagina(): void {
+    if (this.perguntando === 'tela') this.perguntar(true);
+  }
+
+  private perguntar(mudou?: boolean): void {
     this.perguntando = 'tela';
     const aviso = this.aviso();
     this.mostrado = JSON.stringify(aviso);
-    // de novo, mesmo com o aviso à vista: a tela pode ter recarregado ou travado depois dele
-    this.o.naTela(aviso);
+    this.o.naTela(aviso, mudou);
     clearTimeout(this.prazo);
     this.prazo = setTimeout(() => void this.semTela(this.aviso()), this.o.prazoMs ?? 3000);
-    return false;
   }
 
   /** O que a tela diz do aviso. */

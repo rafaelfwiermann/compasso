@@ -16,7 +16,7 @@ import type { Abas } from './abas';
 import type { Arvore } from './estado';
 import { motivoForaDoAr, SEM_RESPOSTA, semSegredo } from './falhas';
 import type { Mandar, Pagina } from './pagina';
-import { semResposta, servidorAntigo } from './pedido';
+import { ErroHttp, semResposta, servidorAntigo } from './pedido';
 import type { Partida, Projeto } from './projeto';
 import { avisoFechar } from './saida';
 import type { Servidor } from './servidor';
@@ -49,6 +49,7 @@ interface Opcoes {
 }
 
 const ABRIR = '/api/projeto/abrir';
+const NAO_DEU = 'O compasso não conseguiu fazer isso agora. Tente de novo; se repetir, feche e abra o compasso.';
 
 export class Projetos {
   private abertos = new Map<string, Projeto>(); // com aba, mantidos trabalhando e os que estão fechando
@@ -64,6 +65,7 @@ export class Projetos {
   private n = 0;
   private fechando?: { p: Projeto; de: PaginaProjetos; mostrado: string };
   private encerrando = new Set<Projeto>();
+  private guardados = ''; // os do último abas.json desta sessão; '' também antes do primeiro, para o da anterior ficar
   private fim = false;
   private saida?: Promise<void>;
 
@@ -173,7 +175,17 @@ export class Projetos {
     };
     if (this.itens !== undefined) mandar('projetos', this.paraTela());
     mandar('abas', this.abas());
+    if (!this.fim) this.guardarAbertos(); // o app pode cair sem passar pelo sair()
     this.atualizar();
+  }
+
+  private guardarAbertos(sempre = false): void {
+    const { abas } = this.o;
+    const abertos = this.todos().filter(p => !p.saindo && (abas.tem(p.ws) || p.vivos().length));
+    const ids = abertos.map(p => p.ws);
+    if (!sempre && ids.join() === this.guardados) return;
+    this.guardados = ids.join();
+    abas.guardar(ids);
   }
 
   // ---------- abrir ----------
@@ -184,7 +196,10 @@ export class Projetos {
     console.error(`[projetos] ${erro.message}`);
     if (servidorAntigo(e))
       return de.enviar('erro', `${antes}O servidor é de uma versão anterior. Feche e abra o compasso.`, ws);
-    de.enviar('erro', antes + (semResposta(erro) ? SEM_RESPOSTA : semSegredo(erro.message)), ws);
+    // o que o servidor recusa já vem escrito para o dono (paraHome, em nucleo/projetos.go); o resto é do código
+    const paraODono = erro instanceof ErroHttp && erro.status < 500 && erro.status !== 404;
+    const frase = paraODono ? semSegredo(erro.message) : NAO_DEU;
+    de.enviar('erro', antes + (semResposta(erro) ? SEM_RESPOSTA : frase), ws);
   }
 
   private mostrar(ws: string): void {
@@ -427,9 +442,9 @@ export class Projetos {
 
   private async fecharTodos(): Promise<void> {
     this.fim = true;
-    const { servidor, abas } = this.o;
+    const { servidor } = this.o;
     const todos = this.todos();
-    abas.guardar(todos.filter(p => abas.tem(p.ws) || p.vivos().length).map(p => p.ws));
+    this.guardarAbertos(true);
     for (const p of todos) p.parar();
     if (todos.length) await servidor.encerrar();
     else servidor.parar();

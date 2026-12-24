@@ -246,6 +246,18 @@ func prepararApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
 	return c, err
 }
 
+// erroPreparar: a frase é para o dono; a causa, técnica, vai junto no terminal e no log.
+type erroPreparar struct {
+	pasta string
+	causa error
+}
+
+func (e *erroPreparar) frase() string {
+	return fmt.Sprintf("Não consegui preparar a pasta %s. Confira se você pode criar arquivos nela, ou escolha outra.", e.pasta)
+}
+func (e *erroPreparar) Error() string { return fmt.Sprintf("%s (%v)", e.frase(), e.causa) }
+func (e *erroPreparar) Unwrap() error { return e.causa }
+
 // instalarSeFalta registra o MCP na pasta que ainda não o tem; na que tem, não grava nada.
 func instalarSeFalta(exe string, porta int, pasta string) error {
 	if instalado(pasta, porta) {
@@ -255,7 +267,7 @@ func instalarSeFalta(exe string, porta int, pasta string) error {
 		if errors.Is(err, errMCPSoLeitura) { // o recado já diz o arquivo e o que fazer
 			return err
 		}
-		return fmt.Errorf("Não consegui preparar a pasta %s. Confira se você pode criar arquivos nela, ou escolha outra. (%w)", pasta, err)
+		return &erroPreparar{pasta, err}
 	}
 	fmt.Println("MCP " + nomeServidor() + " registrado em " + pasta)
 	return nil

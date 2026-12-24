@@ -213,8 +213,10 @@ e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você 
   e "Tirar da lista"; disco desligado e pasta sem permissão dizem isso, e o clique tenta de novo. Achada no lugar novo, as
   conversas continuam de onde pararam.
 - **Abrir pasta**: a pasta nova mostra o que o compasso vai gravar nela, e nada é gravado antes de "Gravar e abrir". A de um
-  projeto da lista abre direto, e a linha dele diz "abrindo…".
-- **Recusa**: diz de que projeto é (`erro`, em `comum/ipc.ts`); a de um não solta o "abrindo…" de outro.
+  projeto da lista abre direto, mesmo por um atalho de pasta ou pela rede, e a linha dele diz "abrindo…".
+- **Abertos da última vez**: o app os guarda a cada aba que abre ou fecha. O grupo aparece também depois de uma queda.
+- **Recusa**: diz de que projeto é (`erro`, em `comum/ipc.ts`); a de um não solta o "abrindo…" de outro. Erro técnico
+  fica no log, e a tela recebe uma frase.
 - **Teclado**: ao trocar de aba, por clique ou tecla, ele vai ao que está na frente (terminal, conversa, Início, Mapa ou Home),
   e também ao voltar de outra janela ou de minimizada.
 - **Aviso do teto**: um só, no sino da página à vista. Na Home, o sino só aparece quando há aviso.

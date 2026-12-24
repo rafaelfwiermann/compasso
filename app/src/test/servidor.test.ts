@@ -1156,3 +1156,20 @@ test('partida com todas as missões arquivadas: o estado chega e a caixinha fica
     await m.fim();
   }
 });
+
+test('fechado enquanto o servidor abria o orquestrador: o app o encerra, e ele não fica preso até o prazo', async t => {
+  const m = await montar(() => 200);
+  const pedir = m.s.pedir.bind(m.s);
+  t.mock.method(m.s, 'pedir', async (rota: string, ...a: [object?, number?]) => {
+    const r = await pedir(rota, ...a);
+    if (rota === '/api/orquestrador') m.s.parar(); // o × chegou antes da resposta
+    return r;
+  });
+  try {
+    await m.s.partir(m.pasta, 'M1', false);
+    assert.deepEqual(m.pedidos.at(-1), { rota: '/api/projeto/fechar', corpo: { ws: 'ab-cd' } });
+    assert.deepEqual([m.abas, m.falhas.at(-1)?.itens ?? []], [[], []]);
+  } finally {
+    await m.fim();
+  }
+});

@@ -1,5 +1,5 @@
 // As abas dos projetos: quais há, em que ordem, qual está à vista, e o abas.json, com os que estavam em uso quando o app
-// fechou. Nada reabre por ele. Sem Electron aqui.
+// fechou ou caiu. Nada reabre por ele. Sem Electron aqui.
 import * as fs from 'fs';
 import { abasGuardadas, guardarAbas } from '../comum/projetos';
 
@@ -37,7 +37,8 @@ export class Abas {
 
   guardar(projetos: string[]): void {
     try {
-      fs.writeFileSync(`${this.arquivo}.tmp`, guardarAbas(projetos));
+      // flush: sem ele, o Windows que cai logo depois pode deixar o arquivo vazio
+      fs.writeFileSync(`${this.arquivo}.tmp`, guardarAbas(projetos), { flush: true });
       fs.renameSync(`${this.arquivo}.tmp`, this.arquivo);
     } catch (e) {
       console.error(`[abas] não guardei: ${(e as Error).message}`); // só vale para o grupo da Home: o app fecha assim mesmo

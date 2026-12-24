@@ -386,6 +386,54 @@ test('sair: guarda os abertos e os mantidos, avisa o servidor uma vez e fecha os
   assert.equal(new Abas(m.arquivo).daUltimaVez.size, 0);
 });
 
+test('o app cai sem sair: os abertos e os mantidos já estão guardados, e abrir a Home não apaga os de antes', async t => {
+  const m = montar(t);
+  const guardados = () => [...new Abas(m.arquivo).daUltimaVez];
+  fs.writeFileSync(m.arquivo, JSON.stringify({ projetos: [NOVA] }));
+  await m.p.comecar();
+  await assentar();
+  assert.deepEqual(guardados(), [NOVA], 'nenhuma aba mudou ainda');
+  for (const ws of [LOJA, SITE]) {
+    m.home.tela('projeto-ir', ws);
+    await assentar();
+  }
+  assert.deepEqual(guardados(), [LOJA, SITE]);
+  m.contas[SITE] = { vivos: 1, trabalham: 1, precisam: 0 };
+  for (const como of ['perguntar', 'manter'] as const) {
+    m.home.tela('projeto-fechar', SITE, como);
+    await assentar();
+  }
+  assert.deepEqual(guardados(), [LOJA, SITE], 'sem aba, mas trabalhando');
+  m.home.tela('projeto-fechar', LOJA, 'perguntar');
+  await assentar();
+  assert.deepEqual(guardados(), [SITE]);
+  assert.deepEqual(fs.readdirSync(path.dirname(m.arquivo)), ['abas.json']);
+});
+
+test('erro que não foi escrito para o dono não chega à tela, em nenhum pedido da Home', async t => {
+  const m = montar(t);
+  const pedidos = {
+    '/api/projeto/abrir': () => m.home.tela('projeto-ir', LOJA),
+    '/api/projeto/esquecer': () => m.home.tela('projeto-esquecer', LOJA),
+    '/api/projeto/procurar': () => (m.escolhas.push('D:\\x'), m.home.tela('projeto-procurar', LOJA)),
+    '/api/projeto': () => (m.escolhas.push('D:\\x'), m.home.tela('projeto-escolher')),
+  };
+  for (const [rota, pedir] of Object.entries(pedidos))
+    for (const erro of [
+      new ErroHttp(404, 'sql: no rows in result set'),
+      new ErroHttp(500, 'panic'),
+      new Error('x is y'),
+    ]) {
+      m.rotas[rota] = () => {
+        throw erro;
+      };
+      const antes = m.erros().length;
+      pedir();
+      await assentar();
+      assert.match(m.erros()[antes], /^O compasso não conseguiu fazer isso agora\./, `${rota}: ${erro.message}`);
+    }
+});
+
 test('eventos em rajada: uma leitura por vez, e a última não se perde', async t => {
   const m = montar(t);
   let abertas = 0;

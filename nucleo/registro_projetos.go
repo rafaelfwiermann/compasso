@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // lerRegistro abre o banco de um projeto sem criar, migrar nem deixar arquivo ao lado dele. fechar solta tudo.
@@ -31,7 +32,10 @@ func lerRegistro(caminho string) (r *Registro, fechar func(), err error) {
 		caminho, opcoes = para, "mode=rw"
 	}
 	// file: com o caminho escapado, porque um # ou um % no nome da pasta mudaria o endereço
-	u := url.URL{Scheme: "file", Path: "/" + filepath.ToSlash(caminho), RawQuery: opcoes}
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(caminho), RawQuery: opcoes}
+	if !strings.HasPrefix(u.Path, "/") { // o caminho de rede já começa com as barras dele
+		u.Path = "/" + u.Path
+	}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, nil, err
@@ -100,7 +104,9 @@ func (g *RegistroGlobal) EsquecerWorkspace(id string) error {
 // regNomeCurto: o que o projeto já teve ou, se é novo, o da pasta, com um número se ele é ou já foi de outro.
 func regNomeCurto(tx *sql.Tx, id, pasta string) (string, error) {
 	var curto string
-	err := tx.QueryRow("SELECT substr(chave, length(?1) + 1) FROM config WHERE substr(chave, 1, length(?1)) = ?1 AND valor = ?2", chaveNomeCurto, id).Scan(&curto)
+	// a versão anterior não conhece a guarda, e pode ter dado o nome a outro que está na lista
+	err := tx.QueryRow(`SELECT substr(chave, length(?1) + 1) FROM config WHERE substr(chave, 1, length(?1)) = ?1 AND valor = ?2
+		AND substr(chave, length(?1) + 1) NOT IN (SELECT slug FROM workspace)`, chaveNomeCurto, id).Scan(&curto)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return curto, err
 	}

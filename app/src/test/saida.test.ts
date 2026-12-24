@@ -66,6 +66,8 @@ function montar(t: TestContext, vivos = ['v1']) {
   const m = {
     vivos,
     naTela: [] as (AvisoSaida | null)[],
+    /** Quantas vezes a janela foi trazida à frente. */
+    trouxe: 0,
     saiu: 0,
     doWindows: 0,
     /** A resposta no aviso do Windows. */
@@ -76,7 +78,10 @@ function montar(t: TestContext, vivos = ['v1']) {
   m.saida = new SaidaMain({
     vivos: () => m.vivos,
     estado: () => estado(),
-    naTela: a => void m.naTela.push(a),
+    naTela: (a, mudou) => {
+      m.naTela.push(a);
+      if (a && !mudou) m.trouxe++;
+    },
     doWindows: () => {
       m.doWindows++;
       return new Promise((ok, erro) => ([m.windows, m.falhar] = [ok, erro]));
@@ -180,6 +185,20 @@ test('a conta muda com o aviso à vista: texto e botão vão juntos, sem repetir
   m.vivos = ['v1'];
   m.saida.atualizar();
   assert.equal(m.naTela.length, 3);
+});
+
+test('um projeto acaba de abrir atrás do aviso: ele vai para a página nova, sem puxar a janela', t => {
+  const m = montar(t);
+  m.saida.trocouPagina(); // sem pergunta, nada vai à tela
+  assert.equal(m.naTela.length, 0);
+  m.saida.pedir();
+  m.saida.passo('vista');
+  m.saida.trocouPagina();
+  assert.deepEqual([m.naTela.map(a => a?.texto), m.trouxe], [['1 avulso.', '1 avulso.'], 1]);
+  t.mock.timers.tick(3000);
+  assert.equal(m.doWindows, 1, 'a página nova também tem de responder');
+  m.saida.trocouPagina();
+  assert.equal(m.naTela.length, 3, 'com a pergunta do Windows aberta, não há outra');
 });
 
 // ---------- a tela ----------

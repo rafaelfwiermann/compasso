@@ -188,6 +188,7 @@ function mostrarProjeto(p?: Projeto): void {
   for (const [outro, vista] of vistas) if (outro !== p) vista.setVisible(false);
   win!.setTitle(p?.titulo ?? 'compasso');
   focarPagina();
+  saida.trocouPagina();
   if (velhas.delete(aVista())) void aVista().recarregar();
 }
 

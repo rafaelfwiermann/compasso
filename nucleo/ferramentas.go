@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -42,7 +41,8 @@ func (n *Nucleo) quem(h http.Header) (c chamador, err error) {
 		return c, err
 	}
 	p, err := caminhoDoHeader(h.Get(HeaderProjeto))
-	if err != nil || !strings.EqualFold(filepath.Clean(p), filepath.Clean(e.Caminho)) {
+	// o .mcp.json pode trazer a pasta por outro caminho (daPasta)
+	if err != nil || chavePasta(p) != chavePasta(e.Caminho) && !mesmaPasta(p, e.Caminho) {
 		return c, errForaDoCompasso
 	}
 	c.e, c.a = e, a

@@ -1,5 +1,5 @@
 // A Home: a lista de projetos, a primeira vez e o que o compasso vai gravar numa pasta nova. Quem lê, abre e grava é o lado
-// principal; a tela nunca manda caminho de pasta. Script comum (sem import), depois de barra.js; os estilos estão em home.css.
+// principal; a tela nunca manda caminho de pasta. Script comum (sem import), depois de clique-inteiro.js e barra.js; os estilos estão em home.css.
 
 type ProjetoTela = import('../comum/projetos').ProjetoTela;
 type PastaNova = import('../comum/projetos').PastaNova;
@@ -137,6 +137,7 @@ const Home = (() => {
     // ---------- pedidos
     function pedir(p: NonNullable<typeof pedido>, mandar: () => void) {
       if (pedido?.oque === 'abrir' || pedido?.oque === 'gravar') return; // um por vez: o segundo clique abriria outro
+      if (p.oque === 'esquecer' && pedido?.oque === p.oque && pedido.ws === p.ws) return; // o segundo não acharia o projeto
       soltar();
       pedido = p;
       erro.textContent = '';
@@ -155,9 +156,12 @@ const Home = (() => {
     /** ws: de que projeto era o pedido. O do dono só solta com a recusa dele, e não com a de outro. */
     function recusar(mensagem: string, ws: string) {
       if (pedido?.ws === ws) soltar();
-      erro.textContent = mensagem;
-      desenhar();
+      escreverErro(mensagem);
     }
+    const escreverErro = semCortarClique((mensagem: string) => {
+      erro.textContent = mensagem; // a frase empurra a lista para baixo
+      desenhar();
+    });
     function escolher() {
       if (pedido?.oque === 'abrir') return;
       soltar();
@@ -347,7 +351,7 @@ const Home = (() => {
     }
 
     // ---------- o que chega
-    ponte.aoProjetos?.(novos => {
+    const receberProjetos = semCortarClique((novos: ProjetoTela[] | null) => {
       const primeira = projetos === undefined;
       projetos = novos;
       const p = pedido;
@@ -359,12 +363,14 @@ const Home = (() => {
       if (saiu) avisar(`${p!.nome} saiu da lista. Nenhum arquivo foi apagado.`);
       if (primeira && document.activeElement === document.body) focar();
     });
-    ponte.aoAbas?.(abas => {
+    ponte.aoProjetos?.(receberProjetos);
+    const receberAbas = semCortarClique((abas: AbaProjeto[]) => {
       // abriu: a aba dele chegou, à vista ou não (o dono pode ter ido a outra enquanto isso)
       if (pedido?.oque !== 'abrir' || !abas.some(a => a.ws === pedido!.ws)) return;
       soltar();
       desenhar();
     });
+    ponte.aoAbas?.(receberAbas);
     ponte.aoAbrindo?.(ws => {
       const p = projetos?.find(x => x.ws === ws);
       if (p) pedir({ oque: 'abrir', ws, nome: p.nome }, () => {}); // o lado principal já está abrindo
@@ -392,7 +398,7 @@ const Home = (() => {
       focar,
       /** O lado principal recusou um pedido: a frase fica na página até o próximo. */
       recusar,
-      passarTempo: desenhar,
+      passarTempo: semCortarClique<void>(desenhar),
     };
   }
 

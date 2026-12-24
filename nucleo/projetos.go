@@ -5,12 +5,14 @@ package main
 
 import (
 	"cmp"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +51,83 @@ func mesmaPasta(a, b string) bool {
 	x, errX := os.Stat(a)
 	y, errY := os.Stat(b)
 	return errX == nil && errY == nil && os.SameFile(x, y)
+}
+
+// daPasta: o projeto da lista que mora nesta pasta, mesmo que ela venha por outro caminho: atalho de pasta, letra ou caminho de
+// rede, maiúscula com acento. Dois caminhos virariam dois projetos sobre o mesmo banco, e fechar um encerraria os agentes do
+// outro. dono é o id no banco da pasta: por ele, só se olha o disco de um projeto, e não o de todos.
+func daPasta(todos []RegWorkspace, pasta, dono string) (RegWorkspace, bool) {
+	i := slices.IndexFunc(todos, func(w RegWorkspace) bool { return chavePasta(w.Caminho) == chavePasta(pasta) })
+	if i < 0 {
+		i = slices.IndexFunc(todos, func(w RegWorkspace) bool { return w.ID == dono && mesmaPasta(w.Caminho, pasta) })
+	}
+	if i < 0 {
+		return RegWorkspace{}, false
+	}
+	return todos[i], true
+}
+
+// caminhoNaLista: o caminho que o projeto desta pasta já tem na lista; o próprio, se ela é nova.
+func (n *Nucleo) caminhoNaLista(pasta string) (string, error) {
+	n.trava.Lock()
+	carregado := n.abertos[chavePasta(pasta)] != nil
+	n.trava.Unlock()
+	if carregado || n.global == nil {
+		return pasta, nil
+	}
+	todos, err := n.global.Workspaces(time.Time{})
+	if err != nil {
+		return "", err
+	}
+	if w, ok := daPasta(todos, pasta, n.donoDaPasta(pasta)); ok {
+		return w.Caminho, nil
+	}
+	return pasta, nil
+}
+
+// juntarRepetidos: uma versão de teste punha o projeto de novo na lista quando ele era aberto por outro caminho. Fica a linha
+// mais antiga; o histórico é um só, o do banco na pasta. Só antes de carregar os projetos, com ninguém usando o id que sai.
+func (n *Nucleo) juntarRepetidos() error {
+	ws, err := n.global.Workspaces(time.Time{})
+	if err != nil {
+		return err
+	}
+	slices.SortStableFunc(ws, func(a, b RegWorkspace) int { return cmp.Compare(a.CriadoEm, b.CriadoEm) })
+	pastas := make([]os.FileInfo, len(ws))
+	var olhando sync.WaitGroup
+	for i, w := range ws {
+		olhando.Go(func() {
+			pastas[i] = noPrazo(n, w.Caminho, nil, func() os.FileInfo { st, _ := os.Stat(w.Caminho); return st })
+		})
+	}
+	olhando.Wait()
+	for i, sai := range ws {
+		if pastas[i] == nil {
+			continue
+		}
+		j := slices.IndexFunc(pastas[:i], func(st os.FileInfo) bool { return st != nil && os.SameFile(st, pastas[i]) })
+		if j < 0 {
+			continue
+		}
+		ev := map[string]any{"ev": "projeto", "acao": "juntar", "projeto": ws[j].Caminho, "sai": sai.Caminho}
+		if err := n.juntar(ws[j], sai); err != nil {
+			ev["erro"] = err.Error()
+		}
+		n.evento(n.Casa, ev)
+	}
+	return nil
+}
+
+func (n *Nucleo) juntar(fica, sai RegWorkspace) error {
+	reg, err := abrirRegistro(n.bancoDe(fica.Caminho))
+	if err != nil {
+		return err
+	}
+	defer reg.Fechar()
+	if _, err := n.global.AbrirWorkspace(fica.Caminho, reg); err != nil { // o banco pode estar com o id do que sai
+		return err
+	}
+	return n.global.EsquecerWorkspace(sai.ID)
 }
 
 // motivoDaPasta: "" = existe e dá para ler.
@@ -139,7 +218,10 @@ func (n *Nucleo) listarProjetos() ([]projetoJSON, error) {
 				p.Existe = true
 				c, err := n.contasDe(w)
 				if err != nil {
-					p.Erro = err.Error()
+					p.Erro = "Não consegui ler o histórico deste projeto. Abra o projeto para ver quem precisa de você."
+					if errors.Is(err, errOutraVersao) {
+						p.Erro = err.Error()
+					}
 					return p
 				}
 				p.Contas = &c
@@ -158,6 +240,8 @@ func (n *Nucleo) aberto(ws string) *espaco {
 	return n.porID[ws]
 }
 
+var errOutraVersao = errors.New("O histórico deste projeto foi gravado por outra versão do compasso. Abra o projeto para ver quem precisa de você.")
+
 func (n *Nucleo) bancoDe(pasta string) string { return filepath.Join(n.dados(pasta), "compasso.db") }
 
 // contasDe não abre o projeto: o que está parado é lido no disco. Sem banco, ainda não há nada nele.
@@ -175,7 +259,7 @@ func (n *Nucleo) contasDe(w RegWorkspace) (contasProjeto, error) {
 	if atual, err := reg.VersaoAtual(); err != nil {
 		return contasProjeto{}, err
 	} else if !atual {
-		return contasProjeto{}, errors.New("O histórico deste projeto foi gravado por outra versão do compasso. Abra o projeto para ver quem precisa de você.")
+		return contasProjeto{}, errOutraVersao
 	}
 	return n.contas(reg, nil)
 }
@@ -264,17 +348,16 @@ func (n *Nucleo) conferirPasta(caminho string) (pastaConferida, error) {
 			return c
 		}
 		c.dono = n.donoDaPasta(caminho)
+		if w, ok := daPasta(todos, caminho, c.dono); ok {
+			c.WS, c.Nome, c.Caminho = w.ID, w.Nome, w.Caminho
+		}
 		for _, w := range todos {
-			if chavePasta(w.Caminho) == chavePasta(caminho) {
-				c.WS, c.Nome, c.Era = w.ID, w.Nome, ""
-				break
-			}
-			if w.ID == c.dono && n.VerPasta(w.Caminho) != "" { // com a antiga no lugar, esta é uma cópia: projeto novo
+			if c.WS == "" && w.ID == c.dono && n.VerPasta(w.Caminho) != "" { // com a antiga no lugar, esta é uma cópia: projeto novo
 				c.WS, c.Nome, c.Era = w.ID, w.Nome, w.Caminho
 			}
 		}
-		c.Instalado = instalado(caminho, n.Porta)
-		c.Grava = n.oQueGrava(caminho, c.Instalado)
+		c.Instalado = instalado(c.Caminho, n.Porta)
+		c.Grava = n.oQueGrava(c.Caminho, c.Instalado)
 		return c
 	}), nil
 }
@@ -330,11 +413,13 @@ type projetoAberto struct {
 	Retomar bool   `json:"retomar"` // o app deve retomar o orquestrador dela, e só o dela
 }
 
+var errForaDaLista = recusado("Esse projeto não está mais na lista.")
+
 // daLista: o projeto do pedido. 409, e não 404, para o app não confundir com um servidor antigo, sem a rota.
 func (n *Nucleo) daLista(ws string) (RegWorkspace, error) {
 	w, err := n.workspace(ws)
 	if err != nil {
-		return w, recusado("Esse projeto não está mais na lista.")
+		return w, errForaDaLista
 	}
 	return w, nil
 }
@@ -447,7 +532,13 @@ func (n *Nucleo) esquecerProjeto(p pedidoProjeto) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	esquecer := func() error { return n.global.EsquecerWorkspace(w.ID) }
+	esquecer := func() error {
+		err := n.global.EsquecerWorkspace(w.ID)
+		if errors.Is(err, sql.ErrNoRows) { // outro pedido igual chegou antes
+			return errForaDaLista
+		}
+		return err
+	}
 	if e := n.aberto(w.ID); e != nil {
 		err = n.descarregar(e, esquecer)
 	} else if c := noPrazo(n, w.Caminho, contasProjeto{}, func() contasProjeto { c, _ := n.contasDe(w); return c }); c.Vivos > 0 {
@@ -502,10 +593,23 @@ func (n *Nucleo) projetosHTTP(w http.ResponseWriter, _ *http.Request) {
 
 func (n *Nucleo) conferirPastaHTTP(w http.ResponseWriter, r *http.Request) {
 	c, err := n.conferirPasta(r.URL.Query().Get("caminho"))
-	responder(w, c, err)
+	responder(w, c, n.paraHome(err))
 }
 
-func projetoHTTP[T any](f func(pedidoProjeto) (T, error)) http.HandlerFunc {
+// paraHome: o erro de um pedido da Home vai inteiro para a tela. Só passa o que foi escrito para o dono; o resto fica no log.
+func (n *Nucleo) paraHome(err error) error {
+	if err == nil || errors.Is(err, ErrRegTransicao) || errors.Is(err, errPastaDoUsuario) || errors.Is(err, errMCPSoLeitura) {
+		return err
+	}
+	n.evento(n.Casa, map[string]any{"ev": "projeto", "acao": "pedido", "erro": err.Error()})
+	var p *erroPreparar
+	if errors.As(err, &p) {
+		return errors.New(p.frase())
+	}
+	return errors.New("O compasso não conseguiu fazer isso agora. Tente de novo; se repetir, feche e abra o compasso.")
+}
+
+func projetoHTTP[T any](n *Nucleo, f func(pedidoProjeto) (T, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var p pedidoProjeto
 		if !ler(w, r, &p) {
@@ -516,6 +620,6 @@ func projetoHTTP[T any](f func(pedidoProjeto) (T, error)) http.HandlerFunc {
 			return
 		}
 		v, err := f(p)
-		responder(w, v, err)
+		responder(w, v, n.paraHome(err))
 	}
 }

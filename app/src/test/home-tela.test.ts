@@ -11,11 +11,17 @@ import { documento, El, focar } from './dom-falso';
 const ler = (...nomes: string[]) =>
   nomes.map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
 const recados: string[] = [];
+/** O que as telas ouvem na janela; mouse() avisa todas. */
+const naJanela: [tipo: string, f: (e: object) => void][] = [];
+const janela = { addEventListener: (tipo: string, f: (e: object) => void) => void naJanela.push([tipo, f]) };
+const mouse = (tipo: string) => {
+  for (const [qual, f] of naJanela) if (qual === tipo) f({ button: 0, target: { closest: () => ({}) } });
+};
 const { Home: H, Barra: B } = runInThisContext(
-  `(function (window, document, avisar, ResizeObserver, addEventListener) {${ler('agentes', 'marcas', 'pecas', 'barra', 'home')}
+  `(function (window, document, avisar, ResizeObserver, addEventListener) {${ler('agentes', 'marcas', 'pecas', 'clique-inteiro', 'barra', 'home')}
 return { Home, Barra }; })`,
 )(
-  {},
+  janela,
   documento,
   (texto: string) => recados.push(texto),
   class {
@@ -263,6 +269,46 @@ test('pasta nova: mostra o que grava, grava só a que está na tela e cancelar n
   assert.ok(m.achar(ws(1)));
 });
 
+test('o que chega com o mouse apertado não troca o botão debaixo dele, nem empurra a lista', t => {
+  const m = home(t);
+  const conta = (trabalham: number) => [projeto(1, 'loja', { contas: { vivos: 1, trabalham, precisam: 0 } })];
+  const segura = (k: string, chega: () => void, depois: RegExp) => {
+    const botao = m.achar(k);
+    const antes = m.texto().join('|');
+    mouse('pointerdown');
+    chega();
+    assert.ok(botao && m.achar(k) === botao, k);
+    assert.equal(m.texto().join('|'), antes);
+    mouse('pointerup');
+    t.mock.timers.tick(0);
+    assert.match(m.texto().join('|'), depois);
+  };
+  m.chegou.aoProjetos(conta(1));
+  segura(ws(1), () => m.chegou.aoProjetos(conta(2)), /2 trabalhando/);
+  segura(ws(1), () => m.tela.recusar('Não fechei loja.', ws(1)), /Não fechei loja\./);
+  m.chegou.aoPastaNova({ n: 1, nome: 'nova', caminho: 'D:\\nova', grava: [] });
+  const botao = m.achar('gravar');
+  mouse('pointerdown');
+  m.chegou.aoProjetos(conta(3));
+  assert.equal(m.achar('gravar'), botao);
+  mouse('pointerup');
+  t.mock.timers.tick(0);
+});
+
+test('dois cliques em "Tirar da lista" são um pedido só; "Procurar" pode ser pedido de novo', t => {
+  const m = home(t);
+  m.chegou.aoProjetos([projeto(1, 'a', { pasta: 'sumiu' })]);
+  m.clicar(`tirar ${ws(1)}`);
+  m.clicar(`tirar ${ws(1)}`);
+  assert.deepEqual(m.pedidos.slice(1), [['esquecerProjeto', ws(1)]]);
+  m.tela.recusar('Feche o projeto antes.', ws(1));
+  m.clicar(`tirar ${ws(1)}`);
+  assert.equal(m.pedidos.length, 3, 'recusado, dá para tentar de novo');
+  m.clicar(`procurar ${ws(1)}`); // cancelar o seletor do Windows não traz resposta
+  m.clicar(`procurar ${ws(1)}`);
+  assert.equal(m.pedidos.length, 5);
+});
+
 const aba = (n: number, nome: string, extra: Partial<AbaProjeto> = {}): AbaProjeto => ({
   ...{ ws: ws(n), nome, caminho: `C:\\Projetos\\${nome}`, aqui: false, precisam: 0, trabalham: 0 },
   ...extra,
@@ -343,6 +389,19 @@ test('quem troca de aba leva o teclado: a página avisa quando o dono chega nela
   }
 });
 
+test('a conta que muda com o mouse apertado não troca a aba nem o × debaixo dele', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const m = barra();
+  m.chegou.aoAbas([aba(1, 'loja', { aqui: true })]);
+  const antes = [ws(1), `x ${ws(1)}`].map(m.achar);
+  mouse('pointerdown');
+  m.chegou.aoAbas([aba(1, 'loja', { aqui: true, precisam: 1 })]);
+  assert.ok(antes.every((b, i) => b === [ws(1), `x ${ws(1)}`].map(m.achar)[i]));
+  mouse('pointerup');
+  t.mock.timers.tick(0);
+  assert.match(m.abas()[1], /1 precisa de você/);
+});
+
 test('barra com o lado principal antigo: só a aba do projeto, sem Home e sem ×', () => {
   const m = barra(true);
   assert.deepEqual(m.abas(), []);
@@ -374,10 +433,11 @@ test('o × pede uma vez, diz "Fechando" e volta com a recusa; fechada, o teclado
   assert.equal(documento.activeElement, m.achar(ws(1)));
 });
 
-test('a pergunta de fechar: três respostas, muda com ela aberta e não responde quando quem tira é o lado principal', () => {
+test('a pergunta de fechar: três respostas, muda com ela aberta e não responde quando quem tira é o lado principal', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { ponte, pedidos, chegou } = ponteFalsa();
   const janelas: { d: El; acoes: { texto: string; fazer: () => unknown }[]; fim: () => void }[] = [];
-  const janela = (titulo: string, corpo: El, acoes: (typeof janelas)[number]['acoes']) => {
+  const abrirJanela = (titulo: string, corpo: El, acoes: (typeof janelas)[number]['acoes']) => {
     const d = new El('dialog');
     const parte = (tag: string, classe: string, ...filhos: (El | string)[]) => {
       const e = new El(tag);
@@ -398,10 +458,9 @@ test('a pergunta de fechar: três respostas, muda com ela aberta e não responde
     e.append(texto);
     return e;
   };
-  const F = runInThisContext(`(function (Pecas, document) {${ler('fechar-projeto')}\nreturn FecharProjeto; })`)(
-    { janela, h },
-    documento,
-  ) as typeof FecharProjeto;
+  const F = runInThisContext(
+    `(function (Pecas, document, window) {${ler('clique-inteiro', 'fechar-projeto')}\nreturn FecharProjeto; })`,
+  )({ janela: abrirJanela, h }, documento, janela) as typeof FecharProjeto;
   const respondeu = mock.fn();
   F.ouvir(ponte, { soltar() {}, respondeu });
   const aviso = (acao: string, n = 1): AvisoFechar => ({ ws: ws(n), titulo: 'Fechar loja?', texto: 'Dois.', acao });
@@ -412,13 +471,22 @@ test('a pergunta de fechar: três respostas, muda com ela aberta e não responde
     janelas[0].acoes.map(a => a.texto),
     ['Encerrar 3 processos', 'Manter trabalhando'],
   );
+  mouse('pointerdown');
   chegou.aoFechando(aviso('Encerrar 2 processos'));
+  assert.match(janelas[0].d.textContent, /Encerrar 3 processos/, 'com o mouse apertado, o botão não muda de tamanho');
+  mouse('pointerup');
+  t.mock.timers.tick(0);
   assert.equal(janelas.length, 1);
   assert.match(janelas[0].d.textContent, /Encerrar 2 processos/);
   janelas[0].fim(); // Esc
   chegou.aoFechando(aviso('Encerrar 2 processos'));
+  mouse('pointerdown');
+  chegou.aoFechando(aviso('Encerrar 9 processos'));
+  mouse('pointerup');
   janelas[1].acoes[1].fazer();
   janelas[1].fim();
+  t.mock.timers.tick(0);
+  assert.equal(janelas.length, 2, 'a conta que esperava o clique não reabre a pergunta respondida');
   chegou.aoFechando(aviso('Encerrar 2 processos'));
   janelas[2].acoes[0].fazer();
   janelas[2].fim();

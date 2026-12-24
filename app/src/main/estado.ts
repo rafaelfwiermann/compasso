@@ -65,6 +65,11 @@ export interface Arvore {
 /** O id do painel de um agente: o mesmo em 'aba-abrir', 'pty-*' e no EstadoTela. */
 export const idPainel = (ws: string, agente: number) => `${ws.replace(/[^a-z0-9]/gi, '').slice(0, 12)}-${agente}`;
 
+export function agenteDoPainel({ missoes }: EstadoTela, id: string) {
+  for (const m of missoes) for (const a of m.agentes) if (a.id === id) return { ...a, missao: m.codigo };
+  return undefined;
+}
+
 const DO_AGENTE = { abrindo: 'abrindo', vivo: 'trabalhando', encerrado: 'encerrado', falhou: 'falhou' } as const;
 
 const DA_ETAPA: readonly string[] = [
