@@ -17,10 +17,7 @@ const ponte: Ponte = {
   redimensionar: (id, cols, rows) => enviar('pty-redimensionar', id, cols, rows),
   abrirMissao: missao => enviar('missao-abrir', missao),
   criarMissao: (nome, objetivo) => enviar('missao-criar', nome, objetivo),
-  reabrir: (id, naVez) => enviar('agente-reabrir', id, naVez),
-  aoReabertura: f => {
-    ouvir('reabertura', f);
-  },
+  reabrir: id => enviar('agente-reabrir', id),
   fechar: id => enviar('agente-fechar', id),
   abrirAgora: id => enviar('agente-abrir-agora', id),
   recomecar: id => enviar('sessao-recomecar', id),
@@ -73,6 +70,10 @@ const ponte: Ponte = {
   atualizarUso: () => enviar('uso-ler'),
   aoUso: f => {
     ouvir('uso', f);
+  },
+  saida: passo => enviar('saida', passo),
+  aoSaida: f => {
+    ouvir('saida', f);
   },
   guardarImagens: (id, imagens) => enviar('imagens-guardar', id, imagens),
   aoImagens: f => {

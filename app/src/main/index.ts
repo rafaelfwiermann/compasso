@@ -23,9 +23,9 @@ import { imagens } from './imagens';
 import { memoria } from './memoria';
 import { Primeira } from './primeira';
 import { envLimpo, Ptys } from './ptys';
-import { reabrirNaVez } from './reabrir';
 import { aplicar, ehF5, f5Ligado, scriptTrocarCss, Tela, vigiar } from './recarga';
 import { Recomeco } from './recomeco';
+import { Saida } from './saida';
 import { Servidor } from './servidor';
 import { tabela } from './tabela';
 import { limites } from './uso';
@@ -132,6 +132,28 @@ const ptys = new Ptys({
   tamanho: (id, cols, rows) => tela.tamanho(id, cols, rows),
 });
 
+// Fechar o app encerra todos os terminais: antes, o dono confirma (saida.ts).
+const saida = new Saida({
+  vivos: () => ptys.vivos(),
+  naTela: aviso => {
+    if (aviso && win?.isMinimized()) win.restore(); // pedido pela barra de tarefas: o aviso ficaria escondido
+    if (aviso) win?.focus();
+    enviar('saida', aviso);
+  },
+  doWindows: async ({ titulo, texto }) => {
+    const botoes = { buttons: ['Fechar', 'Cancelar'], defaultId: 1, cancelId: 1, noLink: true };
+    const r = await dialog.showMessageBox(win!, {
+      type: 'question',
+      title: 'compasso',
+      message: titulo,
+      detail: texto,
+      ...botoes,
+    });
+    return r.response === 0;
+  },
+  sair: () => win!.destroy(), // o close() esperaria a tela, que pode ser quem não responde
+});
+
 // So aceita mensagens da nossa janela, com argumentos validados; mensagem invalida e descartada com log.
 function receber<C extends keyof ParaMain>(canal: C, f: (...a: ParaMain[C]) => void): void {
   ipcMain.on(canal, (e: IpcMainEvent, ...args: unknown[]) => {
@@ -189,6 +211,10 @@ function abrirJanela(): BrowserWindow {
     },
   });
   aplicarIcone(janela);
+  janela.on('close', e => {
+    if (!saida.pedir()) e.preventDefault();
+  });
+  janela.on('session-end', () => saida.liberar()); // o Windows está desligando ou reiniciando: não espera resposta
   janela.on('page-title-updated', e => e.preventDefault());
   janela.webContents.on('will-navigate', e => e.preventDefault()); // a pagina e local e fixa
   janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -258,6 +284,7 @@ function receberTerminais(): void {
   });
   receber('pty-redimensionar', (id, cols, rows) => ptys.redimensionar(id, cols, rows));
   receber('tela-reorganizar', () => void recarregar());
+  receber('saida', passo => saida.passo(passo));
   receber('janela-cores', (fundo, simbolos) => {
     win!.setBackgroundColor(fundo);
     win!.setTitleBarOverlay({ color: fundo, symbolColor: simbolos, height: ALTURA_TITULO });
@@ -284,7 +311,10 @@ async function iniciar(): Promise<void> {
     pasta,
     ptys,
     falhas,
-    estado: e => enviar('estado', { ...e, versao: app.getVersion() }),
+    estado: e => {
+      saida.estado(e);
+      enviar('estado', { ...e, versao: app.getVersion() });
+    },
     aba: (id, titulo, missao) => enviar('aba-abrir', id, titulo, missao),
     dados: (id, d) => enviar('pty-dados', id, d),
     saiu: (id, c) => enviar('pty-saiu', id, c),
@@ -360,10 +390,7 @@ async function iniciar(): Promise<void> {
     receber('missao-criar', (nome, objetivo) => void servidor!.criarMissao(nome, objetivo));
     const arquivar = arquivador(servidor, mensagem => enviar('erro', mensagem));
     receber('missao-arquivar', (missao, sim) => void arquivar(missao, sim));
-    receber('agente-reabrir', (id, naVez) => {
-      if (!naVez) return void servidor!.reabrir(id);
-      void reabrirNaVez(servidor!, id).then(motivo => enviar('reabertura', id, motivo));
-    });
+    receber('agente-reabrir', id => void servidor!.reabrir(id));
     receber('agente-fechar', id => void servidor!.fechar(id));
     receber('agente-abrir-agora', id => void servidor!.abrirAgora(id));
     receber('config-ler', () => void servidor!.lerConfig());
@@ -425,6 +452,7 @@ async function iniciar(): Promise<void> {
     meus.estado({ projeto: path.basename(pasta), caminho: pasta, missoes: [] });
   });
   if (autoteste) {
+    saida.liberar();
     win.setPosition(-4000, 0); // fora da tela e sem roubar o foco de quem usa a maquina
     win.showInactive();
     const { rodar } = await import('./autoteste');
@@ -450,6 +478,7 @@ let sessoesFechadas = false;
 app.on('before-quit', e => {
   if (sessoesFechadas) return;
   e.preventDefault();
+  if (win && !win.isDestroyed() && !saida.pedir()) return;
   pararRecarga();
   conversa?.fechar();
   avulsos?.encerrar();

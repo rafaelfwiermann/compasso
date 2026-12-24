@@ -195,3 +195,46 @@ func TestOrquestradorComecaPeloObjetivo(t *testing.T) {
 		t.Fatalf("sem objetivo: %q", x)
 	}
 }
+
+// A última usada não é a de número maior nem só a aberta por último: task pedida e fala do dono também são uso. O que os
+// ajudantes fazem sozinhos não conta, e a arquivada fica de fora.
+func TestUltimaUsada(t *testing.T) {
+	const antes, depois = "2026-12-20T09:00:00-03:00", "2026-12-20T18:00:00-03:00"
+	for nome, c := range map[string]struct {
+		sql  string
+		quer int
+	}{
+		"sem mais nada, a aberta por último": {"", 2},
+		"reaberta depois":                    {"UPDATE sessao SET aberta_em = '" + depois + "' WHERE agente_id = 1", 1},
+		"task pedida depois": {`INSERT INTO task (num, codigo, missao_id, pedido, estado, criada_em, atualizada_em)
+			VALUES (1, '001-x', 1, 'x', 'delegada', '` + depois + "', '" + depois + "')", 1},
+		"task antiga entregue depois": {`INSERT INTO task (num, codigo, missao_id, pedido, estado, criada_em, atualizada_em)
+			VALUES (1, '001-x', 1, 'x', 'done', '` + antes + "', '" + depois + "')", 2},
+		"o dono falou depois": {`INSERT INTO pergunta (missao_id, num, texto, criada_em, dono_falou_em)
+			VALUES (1, 1, 'x', '` + antes + "', '" + depois + "')", 1},
+		"a mais nova arquivada": {"UPDATE missao SET estado = 'arquivada' WHERE id = 2", 1},
+		"todas arquivadas":      {"UPDATE missao SET estado = 'arquivada'", 0},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			reg, err := abrirRegistro(filepath.Join(t.TempDir(), "compasso.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reg.Fechar()
+			if _, err := reg.db.Exec(`INSERT INTO missao (id, num, nome, criada_em) VALUES (1, 1, 'Uma', '` + antes + `'), (2, 2, 'Duas', '` + antes + `');
+				INSERT INTO agente (id, missao_id, papel, num, sessao_nome, terminal, estado, criado_em) VALUES
+					(1, 1, 'orquestrador', 1, 'o-1', 'app', 'encerrado', '` + antes + `'), (2, 2, 'orquestrador', 1, 'o-2', 'app', 'encerrado', '` + antes + `');
+				INSERT INTO sessao (agente_id, session_id, origem, transcricao, aberta_em) VALUES
+					(1, 's-1', 'startup', 'x', '` + antes + `'), (2, 's-2', 'startup', 'x', '2026-12-20T12:00:00-03:00');` + c.sql); err != nil {
+				t.Fatal(err)
+			}
+			ms, err := reg.Missoes()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m, err := (&espaco{reg: reg}).ultimaUsada(ms); err != nil || m.Num != c.quer {
+				t.Fatalf("deu M%d, queria M%d (%v)", m.Num, c.quer, err)
+			}
+		})
+	}
+}
