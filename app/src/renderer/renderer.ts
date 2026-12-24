@@ -176,7 +176,7 @@ ponte.aoConfig(c => {
 });
 const uso = Uso.criar(document.getElementById('uso')!, document.getElementById('uso-quadro')!, {
   atualizar: () => ponte.atualizarUso?.(),
-  ajustar: () => config.abrir('ias/claude', CamposClaude.TETO),
+  ajustar: () => config.abrir('ias/claude', CamposIa.TETO),
 });
 // o teto é da conta e o arquivo de configurações é um só: só a página à vista avisa, senão sairia um por projeto aberto
 const verTetos = () => barra.aVista() && (avisos.arquivo(), avisos.uso(usoLido));

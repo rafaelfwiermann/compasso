@@ -81,7 +81,7 @@ const Configuracoes = {
     aoAparencia: () => void,
     avisar: (texto: string) => void,
     dosWorkflows: AcoesWorkflows,
-    doClaude: AcoesClaude,
+    doClaude: AcoesIa,
   ) {
     const { h, icone, botaoIcone, cabecalho, cartao, chave, linha, seletor } = Pecas;
     const CHAVE = 'compasso.config'; // 'avista', 'aberta' (atrás dos terminais) ou '': volta depois da recarga
@@ -139,7 +139,7 @@ const Configuracoes = {
 
     const cobranca = ConfigCobranca.criar(gravar, INDISPONIVEL);
     const ajudantes = ConfigAjudantes.criar(gravar, INDISPONIVEL);
-    const limite = ConfigLimite.criar(gravar, INDISPONIVEL, () => ir('ias/claude', CamposClaude.TETO));
+    const limite = ConfigLimite.criar(gravar, INDISPONIVEL, () => ir('ias/claude', CamposIa.TETO));
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
     const perguntas = PrazoPergunta.criar(gravar);

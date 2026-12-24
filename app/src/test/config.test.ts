@@ -152,7 +152,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
     'avisos',
     'pecas',
     'config',
-    'config-claude',
+    'config-ia',
     'config-tabela',
     'barra',
     'home',
@@ -180,7 +180,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
 });
 
 const [c, p, limite, ajudantes] = runInThisContext(
-  `(function (window) {${['avisos-cobranca.js', 'config-claude-campos.js', 'config-claude-modelos.js', 'config-claude-cli.js', 'config-claude.js', 'config-ias.js', 'config-cobranca.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
+  `(function (window) {${['avisos-cobranca.js', 'config-ia-campos.js', 'config-ia-claude.js', 'config-ia-modelos.js', 'config-ia-cli.js', 'config-ia.js', 'config-ias.js', 'config-cobranca.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
 return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes]; })`,
 )({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite, typeof ConfigAjudantes];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);

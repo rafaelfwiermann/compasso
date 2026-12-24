@@ -1,18 +1,17 @@
-// O bloco "Modelos" da página do Claude nas Configurações: a lista do menu de abrir, com ordem, padrão e esforço; atualizar e
+// O bloco "Modelos" da página de uma IA nas Configurações: a lista do menu de abrir, com ordem, padrão e esforço; atualizar e
 // adicionar pelo ID. A lista mora no servidor e chega pela config: daqui sai só a mudança. Script comum (sem import), depois
-// de config-claude-campos.js.
+// de config-ia-campos.js.
 
 type PedidoIaClaude = import('../comum/ia-claude').PedidoIaClaude;
 type RespostaIaClaude = import('../comum/ia-claude').RespostaIaClaude;
 type PedirIaClaude = (p: PedidoIaClaude) => Promise<RespostaIaClaude | null>;
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o config-claude.js
-const ModelosDoClaude = (() => {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o config-ia.js
+const ModelosDaIa = (() => {
   type Modelos = import('../comum/ia-claude').ModelosClaude;
   type Modelo = import('../comum/ia-claude').ModeloClaude;
   type Mudanca = import('../comum/ia-claude').MudancaModelos;
   const TITULO = 'Modelos';
-  const NIVEIS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
   /**
    * Todos os ids com o modelo um lugar acima (-1) ou abaixo (1) entre os que estão no menu; null: já está na ponta. Quem
@@ -26,9 +25,9 @@ const ModelosDoClaude = (() => {
   }
 
   /** O modelo padrão numa frase: "Opus, esforço alto". Pura. */
-  function padraoPorExtenso(m: Modelos): string {
+  function padraoPorExtenso(m: Modelos, curto: string): string {
     const p = m.lista.find(x => x.id === m.padrao);
-    if (!p) return 'o do seu Claude';
+    if (!p) return `o do seu ${curto}`;
     return p.effort ? `${p.nome}, esforço ${Abrir.ESFORCO[p.effort] ?? p.effort}` : p.nome;
   }
 
@@ -42,16 +41,16 @@ const ModelosDoClaude = (() => {
     return [achou, aviso].filter(Boolean).join(' ');
   }
 
-  function criar(pedir: PedirIaClaude, ultimoPadrao: HTMLElement) {
+  function criar(ia: PaginaIa, pedir: PedirIaClaude, ultimoPadrao: HTMLElement) {
     const { h, icone, botao, botaoIcone, cartao, etiqueta, linha, seletor } = Pecas;
-    const { espera } = CamposClaude;
+    const { espera } = CamposIa;
     let m: Modelos | undefined;
     const andando = new Set<'atualizar' | 'adicionar'>();
     let fila: Promise<void> = Promise.resolve(); // as mudanças vão uma de cada vez, na ordem dos cliques
     let erro = { modelo: '', texto: '' }; // modelo '': do bloco
 
     const padrao = h('div');
-    const lista = h('ol', { class: 'claude-modelos' });
+    const lista = h('ol', { class: 'ia-modelos' });
     const lida = h('span', { class: 'p-ajuda' });
     const botaoAtualizar = h('span');
     const recado = h('p', { role: 'status', class: 'p-ajuda' });
@@ -62,7 +61,7 @@ const ModelosDoClaude = (() => {
     const erroId = h('p', { class: 'p-erro', role: 'alert' });
     const id = h('input', {
       type: 'text',
-      placeholder: 'claude-opus-4-6',
+      placeholder: ia.porId?.exemplo,
       spellcheck: 'false',
       autocomplete: 'off',
       maxlength: 100,
@@ -74,17 +73,15 @@ const ModelosDoClaude = (() => {
       },
     });
     const botaoAdicionar = h('span');
-    const porId = h(
-      'details',
-      { class: 'claude-dobra' },
-      h('summary', null, icone('seta', 14), 'Adicionar pelo ID'),
-      linha(
-        'ID do modelo',
-        'Para usar um mais antigo, que não está na lista. Conferir faz um pedido mínimo à Anthropic, com a sua conta.',
-        [id, botaoAdicionar],
-      ),
-      erroId,
-    );
+    const porId =
+      ia.porId &&
+      h(
+        'details',
+        { class: 'ia-dobra' },
+        h('summary', null, icone('seta', 14), 'Adicionar pelo ID'),
+        linha('ID do modelo', ia.porId.ajuda, [id, botaoAdicionar]),
+        erroId,
+      );
 
     async function adicionar() {
       if (andando.has('adicionar')) return;
@@ -152,7 +149,7 @@ const ModelosDoClaude = (() => {
             'aria-label': `Pôr ${nome} de volta`,
           },
         );
-      const niveis = x.efforts?.length ? x.efforts : NIVEIS;
+      const niveis = x.efforts?.length ? x.efforts : ia.niveis;
       const effort = x.effort ?? '';
       const opcoes = ['', ...niveis, ...(effort && !niveis.includes(effort) ? [effort] : [])];
       const seta = (passo: 1 | -1) => {
@@ -234,7 +231,7 @@ const ModelosDoClaude = (() => {
       mudar(
         () => ({ padrao: '' }),
         '',
-        () => 'O padrão é o do seu Claude.',
+        () => `O padrão é o do seu ${ia.curto}.`,
         foco,
       );
 
@@ -246,7 +243,7 @@ const ModelosDoClaude = (() => {
         h('span', { class: 'tempo' }, !x.fora && numero),
         h(
           'div',
-          { class: 'claude-modelo' },
+          { class: 'ia-modelo' },
           h(
             'div',
             { class: 'p-titulo' },
@@ -267,18 +264,20 @@ const ModelosDoClaude = (() => {
       if (!m) return;
       const { lida_em: quando, versao } = m;
       lida.textContent = quando
-        ? `Atualizada ${tempoDesde(quando)}${versao && `, com o Claude Code ${versao}`}.`
+        ? `Atualizada ${tempoDesde(quando)}${versao && `, com o ${ia.nome} ${versao}`}.`
         : 'Ainda não atualizada.';
       falha.textContent = erro.modelo ? '' : erro.texto;
       redesenhar(bloco, () => {
         padrao.replaceChildren(
           linha(
-            ['Modelo padrão: ', padraoPorExtenso(m!)],
+            ['Modelo padrão: ', padraoPorExtenso(m!, ia.curto)],
             m!.padrao
               ? 'É o que abre quando você não escolhe outro no menu.'
-              : 'Você não escolheu nenhum: abre com o modelo que está no seu Claude. Para mudar, use “Tornar padrão”.',
+              : `Você não escolheu nenhum: abre com o modelo que está no seu ${ia.curto}. Para mudar, use “Tornar padrão”.`,
             m!.padrao &&
-              botao('Usar o do meu Claude', () => semPadrao('atualizar-modelos'), 'liso', { 'data-k': 'sem-padrao' }),
+              botao(`Usar o do meu ${ia.curto}`, () => semPadrao('atualizar-modelos'), 'liso', {
+                'data-k': 'sem-padrao',
+              }),
           ),
         );
         let numero = 0;
@@ -305,7 +304,7 @@ const ModelosDoClaude = (() => {
     const bloco = cartao(
       TITULO,
       { frase: 'O que aparece no menu de abrir terminal, nesta ordem.' },
-      h('div', { class: 'claude-lista-topo' }, lida, botaoAtualizar),
+      h('div', { class: 'ia-lista-topo' }, lida, botaoAtualizar),
       recado,
       falha,
       padrao,

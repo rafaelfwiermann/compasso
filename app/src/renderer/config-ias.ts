@@ -1,6 +1,6 @@
 // A página "Suas IAs" das Configurações (config.ts): os programas de IA que o compasso achou neste computador, e a página de
-// cada um. A do Claude é a do config-claude.ts; as outras dizem a versão e onde o programa está. Script comum (sem import),
-// depois de config-claude.js.
+// cada um. Quem tem página própria é a do config-ia.ts (hoje só o Claude); as outras dizem a versão e onde o programa está.
+// Script comum (sem import), depois de config-ia.js.
 
 type IaTela = import('../comum/ipc').IaTela;
 
@@ -17,7 +17,7 @@ const ConfigIas = (() => {
       ['Claude Code', 'anthropic versão caminho'],
       ['Codex', 'openai gpt versão caminho'],
       ['Antigravity', 'google gemini versão caminho'],
-      ...ConfigClaude.ajustes,
+      ...ConfigIa.ajustes,
     ],
   };
 
@@ -26,7 +26,7 @@ const ConfigIas = (() => {
     ir: (para: string) => void,
     qual: () => string | undefined,
     gravar: (m: Partial<ConfigServidor>) => unknown,
-    acoes: AcoesClaude,
+    acoes: AcoesIa,
   ) {
     const { h, icone, botao, cabecalho, cartao, etiqueta, linha } = Pecas;
     const areaIas = h('div');
@@ -43,7 +43,7 @@ const ConfigIas = (() => {
       }, 15000);
       desenharIas();
       ponte.lerIas?.();
-      claude.ler();
+      comPagina().forEach(([, p]) => p.ler());
     }
     const deNovo = () =>
       botao(procurando ? 'Procurando…' : 'Procurar de novo', procurar, '', {
@@ -62,20 +62,24 @@ const ConfigIas = (() => {
         ' › ',
         h('span', { 'aria-current': 'page' }, atual),
       );
-    const claude = ConfigClaude.criar(ir, gravar, acoes, migalhas, deNovo, () => !qual() && desenharIas());
+    const paginas: Partial<Record<IaTela['chave'], ReturnType<typeof ConfigIa.criar>>> = {
+      claude: ConfigIa.criar('claude', ir, gravar, acoes, migalhas, deNovo, () => !qual() && desenharIas()),
+    };
+    const comPagina = () => Object.entries(paginas);
 
-    /** O que o cartão do Claude diz a mais: a situação, com que modelo abre e o limite mais perto do teto. */
-    function doClaude(i: IaTela) {
-      const { palavra, classe } = claude.situacao();
+    /** O que o cartão de quem tem página diz a mais: a situação, com que modelo abre e o limite mais perto do teto. */
+    function daPagina(p: ReturnType<typeof ConfigIa.criar>, i: IaTela) {
+      const { palavra, classe } = p.situacao();
       return [
         etiqueta(palavra, classe),
         h('span', { class: 'p-ajuda' }, i.versao),
-        h('span', { class: 'p-ajuda' }, palavra === 'ligada' && claude.abreCom()),
+        h('span', { class: 'p-ajuda' }, palavra === 'ligada' && p.abreCom()),
         palavra === 'ligada' && usoNoMenu(i.chave),
       ];
     }
-    const cartaoIa = (i: IaTela) =>
-      h(
+    const cartaoIa = (i: IaTela) => {
+      const p = paginas[i.chave];
+      return h(
         'button',
         {
           type: 'button',
@@ -86,13 +90,14 @@ const ConfigIas = (() => {
         },
         icone(i.chave, 24),
         h('b', null, i.nome),
-        i.chave === 'claude' && i.instalada
-          ? doClaude(i)
+        p && i.instalada
+          ? daPagina(p, i)
           : [
               i.instalada ? etiqueta('instalada', 'ok') : etiqueta('não instalada'),
               h('span', { class: 'p-ajuda' }, i.instalada ? i.versao : 'não encontrada neste computador'),
             ],
       );
+    };
     const grupoIas = (nome: string, frase: string, lista: IaTela[]) =>
       lista.length > 0 && [
         h('div', { class: 'config-grupo' }, h('h2', null, nome), h('p', { class: 'p-ajuda' }, frase)),
@@ -104,9 +109,10 @@ const ConfigIas = (() => {
         ? (document.activeElement as HTMLElement).dataset.k
         : undefined;
       const chaveIa = qual();
-      if (chaveIa === 'claude') {
-        if (!areaIas.contains(claude.raiz)) areaIas.replaceChildren(claude.raiz);
-        return claude.desenhar();
+      const propria = paginas[chaveIa as IaTela['chave']];
+      if (propria) {
+        if (!areaIas.contains(propria.raiz)) areaIas.replaceChildren(propria.raiz);
+        return propria.desenhar();
       }
       const ia = ias?.find(i => i.chave === chaveIa);
       const semResposta = !ias && !procurando;
@@ -164,7 +170,7 @@ const ConfigIas = (() => {
       ias = lista;
       procurando = false;
       clearTimeout(mudo);
-      claude.achou(lista.find(i => i.chave === 'claude'));
+      comPagina().forEach(([k, p]) => p.achou(lista.find(i => i.chave === k)));
       desenharIas();
     });
 
@@ -173,10 +179,10 @@ const ConfigIas = (() => {
       procurar,
       desenhar: desenharIas,
       pintar(c: ConfigServidor | null, aviso: string) {
-        claude.config(c, aviso);
+        comPagina().forEach(([, p]) => p.config(c, aviso));
         if (!qual()) desenharIas();
       },
-      passarTempo: claude.passarTempo,
+      passarTempo: () => comPagina().forEach(([, p]) => p.passarTempo()),
     };
   }
 

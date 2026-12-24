@@ -46,7 +46,7 @@
 
   const uso = Uso.criar(el('uso'), el('uso-quadro'), {
     atualizar: () => ponte.atualizarUso?.(),
-    ajustar: () => config.abrir('ias/claude', CamposClaude.TETO),
+    ajustar: () => config.abrir('ias/claude', CamposIa.TETO),
   });
   // o aviso do teto sai uma vez só, na página à vista (renderer.ts); aqui, o sino só aparece quando há um
   const avisos = Avisos.criar(el('sino'), el('avisos'), v => {
