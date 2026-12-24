@@ -98,3 +98,27 @@ func TestFimQueOBancoRecusou(t *testing.T) {
 		c.b.ate(c.r.WS, c.id, "vivo")
 	})
 }
+
+// O prazo de abertura venceu com o banco recusando: a falha é gravada depois, e a task não fica num ajudante "abrindo".
+func TestFalhaAoAbrirQueOBancoRecusou(t *testing.T) {
+	c := novaCenaParado(t, `{"fila_ligada":false}`)
+	c.b.mu.Lock()
+	c.b.semOla = true
+	c.b.mu.Unlock()
+	id := c.b.delegar(c.orq, "A que não abre")
+	a := c.b.ate(c.r.WS, id, "abrindo")
+	aceitar := c.recusar()
+	c.rel.vencer(c.b.n, func(d time.Duration) bool { return d == c.b.n.Prazo })
+	c.rel.armou(t, esperasFim[0])
+	if x := c.b.reg1(c.r.WS, a.ID); x.Estado != "abrindo" {
+		t.Fatalf("%+v", x)
+	}
+	aceitar()
+	c.tentativas()
+	if x := c.b.reg1(c.r.WS, a.ID); x.Estado != "falhou" || x.MotivoFim != "prazo" {
+		t.Fatalf("%+v", x)
+	}
+	if p := fmt.Sprint(c.b.pendentes(c.r.WS, c.r.Agente)); !strings.Contains(p, a.Codigo()) {
+		t.Fatal("o orquestrador não foi avisado:", p)
+	}
+}

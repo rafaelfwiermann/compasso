@@ -24,6 +24,14 @@ const ConfigMemoria = (() => {
 
   type Resposta = import('../comum/ipc').ParaRenderer['memoria'][0];
 
+  const frase = (motivo: string) => `${motivo[0].toUpperCase()}${motivo.slice(1).replace(/\.$/, '')}.`;
+
+  /** A cópia de segurança que falhou; '' = nenhuma. Desligada, ou com o ai-memory da pessoa, não há cópia a fazer. */
+  function falhaDaCopia(c: ConfigServidor | null, m: Resposta | undefined) {
+    if (!c?.memoria_ligada || !m?.aviso || m.modo === 'do_dono') return '';
+    return `${frase(m.aviso)} O compasso tenta de novo quando o próximo agente abrir.`;
+  }
+
   /**
    * O que a tela mostra. m: a resposta de /api/memoria; undefined: ainda não veio; null: o servidor não tem. Sem o campo
    * na configuração (servidor antigo), a página diz que está indisponível.
@@ -67,7 +75,7 @@ const ConfigMemoria = (() => {
     if (m.modo === 'parada' && m.motivo.startsWith(NAO_ABERTA))
       return como('ligada', 'Ela abre junto com o próximo agente.');
     if (m.modo === 'parada') {
-      const motivo = m.motivo && `${m.motivo[0].toUpperCase()}${m.motivo.slice(1).replace(/\.$/, '')}. `;
+      const motivo = m.motivo && `${frase(m.motivo)} `;
       return como('parada', `${motivo}Enquanto isso, os agentes abrem sem ela.`, {
         tom: 'erro',
         tentar: true,
@@ -98,7 +106,7 @@ const ConfigMemoria = (() => {
     const controle = liga.querySelector('input')!;
 
     const selo = h('span');
-    const frase = h('span', { role: 'status' });
+    const explica = h('span', { role: 'status' });
     const falhou = h('p', { class: 'p-erro', role: 'alert' });
     const tentar = botao('Tentar de novo', () => {
       if (tentando) return;
@@ -109,8 +117,9 @@ const ConfigMemoria = (() => {
       desenhar();
       ponte.memoria?.('tentar');
     });
-    const situacao = linha(selo, frase, tentar);
-    situacao.firstElementChild!.append(falhou);
+    const copia = h('p', { class: 'p-erro', role: 'status' });
+    const situacao = linha(selo, explica, tentar);
+    situacao.firstElementChild!.append(falhou, copia);
 
     const guardado = linha(
       'O que fica guardado',
@@ -138,7 +147,8 @@ const ConfigMemoria = (() => {
       controle.disabled = !e.disponivel || !e.chave;
       controle.checked = e.ligada;
       if (selo.textContent !== e.selo) selo.replaceChildren(etiqueta(e.selo, e.tom));
-      escrever(frase, e.frase);
+      escrever(explica, e.frase);
+      escrever(copia, falhaDaCopia(config, resposta));
       escrever(tentar, tentando ? 'Tentando…' : 'Tentar de novo');
       // o botão que some com o foco nele o entrega à chave
       const some = !e.tentar && !tentando;
@@ -182,5 +192,5 @@ const ConfigMemoria = (() => {
     return { pagina: [recado, ...opcoes], pintar };
   }
 
-  return { categoria, estado, criar };
+  return { categoria, estado, falhaDaCopia, criar };
 })();

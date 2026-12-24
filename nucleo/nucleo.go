@@ -198,15 +198,7 @@ func (n *Nucleo) Iniciar(sair func()) error {
 	if err != nil {
 		return err
 	}
-	for _, w := range usados {
-		if _, err := os.Stat(filepath.Join(n.dados(w.Caminho), "compasso.db")); err != nil {
-			continue
-		}
-		// sem AbrirWorkspace: reconciliar não conta como uso
-		if _, err := n.abrirEspaco(w.Caminho, func(*Registro) (RegWorkspace, error) { return w, nil }); err != nil {
-			n.evento(n.Casa, map[string]any{"ev": "servidor", "acao": "reconciliar", "projeto": w.Caminho, "erro": err.Error()})
-		}
-	}
+	n.readotarProjetos(usados)
 	n.vida.Sair("") // ninguém readotado: o prazo já conta
 	n.acertarMemoria()
 	n.recarregou()

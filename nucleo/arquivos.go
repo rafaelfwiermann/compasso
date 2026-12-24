@@ -3,6 +3,7 @@ package main
 // Miúdos de arquivo e texto usados no servidor inteiro: JSON no disco, a hora do registro e nome de pasta.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,12 +22,13 @@ func agora() string { return time.Now().Format(time.RFC3339) }
 // agoraMs: para as horas de sessão, que se comparam entre si e podem cair no mesmo segundo.
 func agoraMs() string { return time.Now().Format("2006-01-02T15:04:05.000Z07:00") }
 
+// lerJSON aceita o BOM: o Bloco de Notas e o PowerShell 5 gravam com ele.
 func lerJSON(caminho string, v any) error {
 	b, err := os.ReadFile(caminho)
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(b, v)
+	return json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), v)
 }
 
 func gravarJSON(caminho string, v any) error {
@@ -59,6 +61,30 @@ func gravarAtomico(arq, texto string) error {
 		return err
 	}
 	return os.Rename(f.Name(), arq)
+}
+
+// gravarGuardando grava o arquivo (task.md, F3.md); o anterior, se mudou, fica ao lado como task-1.md, F3-1.md. É uma cópia: numa
+// queda no meio, o arquivo continua no lugar.
+func gravarGuardando(arq, texto string) error {
+	velho, err := os.ReadFile(arq)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return err
+	case string(velho) == texto:
+		return nil
+	default:
+		ext := filepath.Ext(arq)
+		copia := func(i int) string { return fmt.Sprintf("%s-%d%s", strings.TrimSuffix(arq, ext), i, ext) }
+		i := 1
+		for existe(copia(i)) {
+			i++
+		}
+		if err := gravarAtomico(copia(i), string(velho)); err != nil {
+			return err
+		}
+	}
+	return gravarAtomico(arq, texto)
 }
 
 var semAcento = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c")

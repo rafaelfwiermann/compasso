@@ -74,7 +74,7 @@ func (n *Nucleo) entregar(c chamador, a argsEntregar) (string, error) {
 		return "", err
 	}
 	md := fmt.Sprintf("# Resultado — %s\n## Status: %s\n## Resumo\n%s\n%s## Detalhes\n%s\n", t.Codigo, a.Estado, a.Resumo, secaoProva(ent.Prova), strings.TrimSpace(a.Detalhes))
-	err = os.WriteFile(arqEntrega(c, t, ent.N), []byte(md), 0o644)
+	err = gravarAtomico(arqEntrega(c, t, ent.N), md)
 	n.evento(c.e.Caminho, map[string]any{"ev": "aviso", "task": t.Codigo, "estado": a.Estado, "agente": c.a.SessaoNome, "n": ent.N})
 	n.publicar(Evento{Tipo: "entrega", WS: c.e.ID, Agente: c.a.ID})
 	n.avisar(c.e, c.m.ID) // depois do arquivo, que o c-result vai ler

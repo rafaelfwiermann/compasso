@@ -515,7 +515,7 @@ func resolver(t Tabela, p PedidoTabela, m Maquina) (Resolvido, error) {
 			tem  string
 		}{{"cli", &tr.CLI, base.CLI}, {"conta", &tr.Conta, base.Conta}, {"modelo", &tr.Modelo, base.Modelo}, {"effort", &tr.Effort, base.Effort}, {"agente", &tr.Agente, base.Agente}} {
 			switch {
-			case *c.novo == c.tem:
+			case *c.novo == c.tem && (c.nome == "cli" || tr.CLI == ""): // com outra CLI, o que a linha diz não vale: foi escolhido
 				*c.novo = "" // repetir a linha não é troca
 			case *c.novo != "":
 				mudou = append(mudou, c.nome)

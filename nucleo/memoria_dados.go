@@ -358,7 +358,7 @@ func (m *memoria) limparNova() error {
 
 // ---------- restaurar e apagar ----------
 
-// Restaurar põe a cópia no lugar da memória, depois de guardar uma cópia da de agora.
+// Restaurar põe a cópia no lugar da memória, depois de guardar uma cópia da de agora ou, estragada, os arquivos dela.
 func (m *memoria) Restaurar(nome string, livre func() error) error {
 	cs, err := m.listarCopias()
 	if err != nil {
@@ -384,8 +384,30 @@ func (m *memoria) Restaurar(nome string, livre func() error) error {
 		if err := nova.provar(ctx); err != nil {
 			return fmt.Errorf("a memória não abriu com essa cópia, que pode estar estragada ou ser de uma versão mais nova do compasso. Detalhes em %s", filepath.Join(m.dados, "troca.log"))
 		}
-		return m.copiar(false, false) // sem o rodízio: ele poderia levar justo a que está sendo restaurada
+		err := m.copiar(false, false) // sem o rodízio: ele poderia levar justo a que está sendo restaurada
+		if regEstragado(err) {
+			return m.guardarEstragada()
+		}
+		return err
 	})
+}
+
+// guardarEstragada copia, arquivo por arquivo, a memória de agora que não se lê como banco. Fica na pasta das cópias, fora da
+// lista e do rodízio, e sai com elas ao apagar.
+func (m *memoria) guardarEstragada() error {
+	destino := filepath.Join(m.pastaCopias(), "estragada-"+m.agora().Format(horaCopia))
+	for _, x := range []string{"db", "wiki"} {
+		de := filepath.Join(m.dados, x)
+		if err := andar(de, func(rel string) bool { return rel == ".git" }, func(rel string) error {
+			return copiarArquivo(filepath.Join(de, rel), filepath.Join(destino, x, rel))
+		}); err != nil {
+			return fmt.Errorf("a memória de agora está estragada, e não consegui guardá-la em %s: %w", destino, err)
+		}
+	}
+	m.evento(map[string]any{"acao": "estragada", "pasta": destino})
+	semAviso := ""
+	m.avisoCopia.Store(&semAviso) // a falha era da que sai
+	return nil
 }
 
 // ApagarTudo troca a pasta por uma vazia, que o programa prepara de novo ao abrir.

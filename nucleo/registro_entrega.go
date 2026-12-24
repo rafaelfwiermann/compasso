@@ -92,6 +92,25 @@ func (r *Registro) Entregas(taskID int64) ([]RegEntrega, error) {
 	return regLinhas(r.db, regCamposEntrega, regColEntrega+"WHERE e.task_id = ? ORDER BY e.n", taskID)
 }
 
+// regUltimasEntregas: a última entrega de cada task da missão, por task.
+func regUltimasEntregas(q regQ, missaoID int64) (map[int64]*RegEntrega, error) {
+	es, err := regLinhas(q, regCamposEntrega, regColEntrega+`JOIN task t ON t.id = e.task_id
+		WHERE t.missao_id = ? AND e.n = (SELECT MAX(n) FROM entrega WHERE task_id = t.id)`, missaoID)
+	if err != nil {
+		return nil, err
+	}
+	ultima := map[int64]*RegEntrega{}
+	for i := range es {
+		ultima[es[i].TaskID] = &es[i]
+	}
+	return ultima, nil
+}
+
+// UltimasEntregas não marca como lida, ao contrário do LerEntrega.
+func (r *Registro) UltimasEntregas(missaoID int64) (map[int64]*RegEntrega, error) {
+	return regUltimasEntregas(r.db, missaoID)
+}
+
 // EntregasNaoLidas de uma missão (0 = todas).
 func (r *Registro) EntregasNaoLidas(missaoID int64) ([]RegEntrega, error) {
 	return regLinhas(r.db, regCamposEntrega, regColEntrega+"JOIN task t ON t.id = e.task_id WHERE e.lida_em IS NULL AND (?1 = 0 OR t.missao_id = ?1) ORDER BY e.id", missaoID)

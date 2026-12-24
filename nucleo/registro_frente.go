@@ -135,13 +135,9 @@ func regFrentes(q regQ, missaoID int64, num int) ([]RegFrente, error) {
 	if err != nil {
 		return nil, err
 	}
-	entregas, err := regLinhas(q, regCamposEntrega, regColEntrega+"JOIN task t ON t.id = e.task_id WHERE t.missao_id = ? AND t.etapa_id IS NOT NULL ORDER BY e.n", missaoID)
+	ultima, err := regUltimasEntregas(q, missaoID)
 	if err != nil {
 		return nil, err
-	}
-	ultima := map[int64]*RegEntrega{}
-	for i := range entregas {
-		ultima[entregas[i].TaskID] = &entregas[i]
 	}
 	for _, e := range etapas {
 		for _, t := range tasks {

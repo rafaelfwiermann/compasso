@@ -357,7 +357,7 @@ Os processos e as conexões:
 | 5a. não abriu | prazo de 60 s sem olá | agente `falhou` (`prazo`), task `sem_entrega`, mensagem `falhou_abrir` | o orquestrador é acordado |
 | 5c. caiu ao abrir (`de_novo.go`, só no app) | saiu com erro em menos de 15 s, sem nenhum hook nem ferramenta, sem `fechar_em` e sem o dono ter digitado | Volta a `abrindo`, com a sessão e a task como estão e sem aviso (evento `caiu_ao_abrir`, com o código). 15 s depois, o `comando.json` sai de novo (`abrindo_de_novo`), com uma chave nova: a da primeira vez já não vale: é o tempo de o Claude Code acabar de trocar os arquivos dele. Se o programa sumiu do lugar, ou se no lugar dele está o texto que o npm põe durante a troca, o app espera até 30 s por ele, também na primeira vez. Fechado na espera, nada abre. Só a segunda queda é o passo 5. | — |
 | 5b. servidor morreu | — | (nada: os processos seguem no WT) | O próximo `aguardar` ou `run.ps1` que achar a porta fechada roda `nucleo subir`. O servidor novo **reconcilia** (6). |
-| **6. Reconciliação** ao subir (resolve P10) | início do `serve` | Para cada workspace usado nos últimos 30 dias, cada agente `abrindo`/`vivo`: `OpenProcess(pid)` e compara `inicio_proc`. Igual: adota (handle e espera de novo). Diferente ou morto: `encerrado`/`sumiu`, com o passo 5 para a task. O adotado com `fechar_em` é morto: o servidor caiu no meio do `c-close`. Ajudante parado: 5.3. Copia as sessões sem cópia. | avisos como no passo 5 |
+| **6. Reconciliação** ao subir (resolve P10) | início do `serve` | Para cada workspace usado nos últimos 30 dias (o de pasta fora do ar não segura os outros: o servidor a procura a cada 30 s e o reconcilia quando ela volta), cada agente `abrindo`/`vivo`: `OpenProcess(pid)` e compara `inicio_proc`. Igual: adota (handle e espera de novo). Diferente ou morto: `encerrado`/`sumiu`, com o passo 5 para a task. O adotado com `fechar_em` é morto: o servidor caiu no meio do `c-close`. Ajudante parado: 5.3. Copia as sessões sem cópia. | avisos como no passo 5 |
 | **7. Fechar o app** | `close` da janela e `before-quit` do Electron | Com terminal aberto, o app pergunta antes (`app\src\main\saida.ts`). Confirmado: `POST /interno/encerrar`: todos os agentes `terminal=app` vão para `encerrado`/`app`, tasks `delegada` para `sem_entrega` (motivo "app fechado"), transcrições copiadas. Depois o app mata os ptys e sai. O `nucleo app` vê o Electron sair, fecha o job e o **KILL_ON_JOB_CLOSE** mata o servidor e o que sobrou. App que quebra: o job mata tudo do mesmo jeito, e a reconciliação seguinte marca `sumiu`. | — |
 | **8. Reabrir** (**2026-12-22**, planejado) | `nucleo app`, dois cliques ou clique na lateral | As missões estão `ativa`. O app volta só o orquestrador da última usada (`ultimaUsada`, em `nucleo\orquestrador.go`); o das outras, no clique na missão. Orquestrador: `POST /api/orquestrador` reabre o mesmo agente com `--resume` (padrão), todas as opções de novo e `--system-prompt-snapshot off`, para o briefing novo valer; `do_zero` (`-do-zero`) abre sessão nova no mesmo agente. Ajudante: `POST /api/ajudante/reabrir {ws, agente}` retoma a sessão com o mesmo modelo e effort e o bloqueio de commit/push; recusa = 409. Exceção: o O1 antigo da M1 é histórico e não reabre. | O comando segue pelo evento `abrir`, com `missao`. |
 
@@ -566,11 +566,14 @@ ai-memory 3.8.0; a configuração está em `docs\spikes-v2.md`, seção M1.
 
 - **Cópia:** `<dados>-copias\<data>-<hora>-v<versão>.tar.gz`, com uma foto do banco e as páginas, no formato do `restore` do
   programa. Uma por dia de uso, em segundo plano, quando a memória abre ou um agente abre com ela; e uma antes de outra versão
-  do programa abrir o banco. Ficam as 7 últimas. A falha vai para o log e para o campo `aviso`, e nada para.
+  do programa abrir o banco. Ficam as 7 últimas. A falha vai para o log e para o campo `aviso`, que aparece na
+  página Memória das Configurações, e nada para.
 - **O histórico Git das páginas não entra na cópia:** pela metade, impede a memória de abrir. O programa cria outro sozinho.
 - **Restaurar e apagar não mexem na pasta em uso:** montam `<dados>-nova`, abrem o programa nela para provar que funciona,
   gravam a decisão em `<dados>-troca.json` e trocam as pastas por renomeação. Derrubado antes da decisão, nada mudou; depois
-  dela, a próxima abertura do compasso termina, mesmo com a memória desligada. Restaurar guarda antes uma cópia da de agora.
+  dela, a próxima abertura do compasso termina, mesmo com a memória desligada. Restaurar guarda antes uma cópia da de agora;
+  se o banco dela não se lê mais, guarda os arquivos como estão em `<dados>-copias\estragada-<data>-<hora>`, fora da lista e do
+  limite de 7.
 - **Apagar um projeto** leva para a pasta nova só o que está numa lista (acesso, banco, páginas, marcas e fila de espera dos
   outros projetos), esquece as preferências que o programa aprendeu nele, roda o `purge-project` e regrava o banco. O `purge-project --compact` sozinho não basta:
   medido na 3.8.0, o texto continua no histórico Git e, em banco maior, no fim do próprio `memory.sqlite`.

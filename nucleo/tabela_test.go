@@ -306,6 +306,14 @@ func TestResolverQuemManda(t *testing.T) {
 		t.Fatal(r, err)
 	}
 
+	// com outra CLI, repetir o effort da linha é escolha: ela não o daria
+	if r, err = troca("construir", "é do codex", Escolha{CLI: "codex", Modelo: "gpt-6", Effort: "high"}); err != nil || r.CLI != "codex" || r.Effort != "high" || r.De["effort"] != "troca" {
+		t.Fatal(r, err)
+	}
+	if r, err = troca("construir", "", Escolha{CLI: "claude", Effort: "high"}); err != nil || r.De["effort"] != "linha" || r.Porque != "" {
+		t.Fatal("repetir a CLI não é troca:", r, err)
+	}
+
 	// outra CLI não herda modelo, effort, conta nem agente da claude
 	if _, err := resolver(tab, PedidoTabela{Linha: "construir", Dono: Escolha{CLI: "codex", Modelo: "gpt-6"}}, Maquina{}); err == nil || !strings.Contains(err.Error(), "diga modelo e effort") {
 		t.Fatal(err)

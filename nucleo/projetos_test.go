@@ -14,6 +14,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -262,21 +264,12 @@ func TestPastaPresaNaoSeguraALista(t *testing.T) {
 			return ""
 		}
 	})
-	prazos := func() (vivos int) {
-		rel.mu.Lock()
-		defer rel.mu.Unlock()
-		for i, d := range rel.ds {
-			if d == b.n.PrazoPasta && !rel.parado[i] {
-				vivos++
-			}
-		}
-		return vivos
-	}
+	prazo := func(d time.Duration) bool { return d == b.n.PrazoPasta }
 	lida := make(chan map[string]projetoJSON)
 	go func() { lida <- b.lista() }()
 	<-tentativas
-	ate(t, "a pasta boa responder", func() bool { return prazos() == 1 })
-	rel.soltar(func(d time.Duration) bool { return d == b.n.PrazoPasta })
+	ate(t, "a pasta boa responder", func() bool { return rel.vivos(prazo) == 1 })
+	rel.soltar(prazo)
 	for range 2 { // a segunda volta sem esperar prazo nenhum
 		l := <-lida
 		if p := l[presa]; p.Existe || p.Motivo != "fora_do_ar" || p.Contas != nil {
@@ -633,5 +626,110 @@ func TestEsquecerProjeto(t *testing.T) {
 	b2.pede("esquecer", pedidoProjeto{WS: w.ID}, 200, w.ID)
 	if l := b2.lista(); len(l) != 1 || l[b.projeto].WS != r.WS {
 		t.Fatalf("%+v", l)
+	}
+}
+
+// Um projeto usado há pouco, numa pasta de rede fora do ar, não segura a subida; quando ela volta, ele entra sozinho.
+func TestPastaForaDoArNaoSeguraASubida(t *testing.T) {
+	for _, caso := range []string{"presa", "responde que não"} {
+		t.Run(caso, func(t *testing.T) {
+			casa, rede, boa := t.TempDir(), t.TempDir(), t.TempDir()
+			ids := map[string]string{}
+			for _, p := range []string{rede, boa} {
+				ids[p] = projetoParado(t, casa, p, "").ID
+			}
+			g := regOk(abrirRegistroGlobal((&Nucleo{Canal: "dev"}).bancoDe(casa)))(t)
+			regOk(g.db.Exec("UPDATE workspace SET usado_em = ?", agora()))(t)
+			g.Fechar()
+
+			rel, solta, boaVista := &relogioFake{}, make(chan struct{}), make(chan struct{})
+			var fora atomic.Bool
+			fora.Store(true)
+			b := novaBancada(t, casa, t.TempDir(), func(n *Nucleo) {
+				n.Depois = rel.depois
+				prazo := func(d time.Duration) bool { return d == n.PrazoPasta }
+				n.VerPasta = func(p string) string {
+					if p == boa {
+						close(boaVista)
+					}
+					if p != rede || !fora.Load() {
+						return ""
+					}
+					if caso == "presa" { // o prazo vence só para ela: a boa já respondeu
+						go func() {
+							<-boaVista
+							for rel.vivos(prazo) != 1 {
+								time.Sleep(time.Millisecond)
+							}
+							rel.soltar(prazo)
+						}()
+						<-solta
+					}
+					return pastaForaDoAr
+				}
+			})
+			if b.n.aberto(ids[rede]) != nil || b.n.aberto(ids[boa]) == nil {
+				t.Fatal("ao subir: a de rede entrou, ou a boa ficou de fora")
+			}
+			tentar := func() { rel.vencer(b.n, func(d time.Duration) bool { return d == olharPastaCada }) }
+			tentar()
+			if b.n.aberto(ids[rede]) != nil {
+				t.Fatal("entrou com a pasta fora do ar")
+			}
+			fora.Store(false)
+			close(solta)
+			ate(t, "o projeto entrar", func() bool { tentar(); return b.n.aberto(ids[rede]) != nil })
+		})
+	}
+}
+
+// Tirado da lista enquanto a pasta não respondia, o projeto não volta com ela.
+func TestPastaQueVoltaForaDaLista(t *testing.T) {
+	casa, rede := t.TempDir(), t.TempDir()
+	w := projetoParado(t, casa, rede, "")
+	b := novaBancada(t, casa, t.TempDir(), nil)
+	if err := b.n.global.EsquecerWorkspace(w.ID); err != nil {
+		t.Fatal(err)
+	}
+	b.n.readotarProjeto(w, true)
+	if b.n.aberto(w.ID) != nil {
+		t.Fatal("voltou")
+	}
+}
+
+// Com o missao.md ou o log de um projeto presos, os dos outros seguem.
+func TestProjetoPresoNaoSeguraOsOutros(t *testing.T) {
+	n, preso := plBanco(t)
+	_, outro := plBanco(t)
+	tx := regOk(preso.e.reg.db.Begin())(t) // a conexão é uma só: quem ler o banco espera
+	fim := make(chan struct{})
+	go func() { defer close(fim); n.atualizarMissao(preso.e, preso.m.ID) }()
+	t.Cleanup(func() { _ = tx.Rollback(); <-fim })
+	ate(t, "o preso pegar a trava", func() bool {
+		if preso.e.missaoMD.TryLock() {
+			preso.e.missaoMD.Unlock()
+			return false
+		}
+		return true
+	})
+	n.evento(preso.e.Caminho, map[string]any{"ev": "teste"})
+	travasLog.Range(func(_, trava any) bool { // o log de todos os que já gravaram fica preso
+		trava.(*sync.Mutex).Lock()
+		t.Cleanup(trava.(*sync.Mutex).Unlock)
+		return true
+	})
+	segue := make(chan struct{})
+	go func() {
+		defer close(segue)
+		n.atualizarMissao(outro.e, outro.m.ID)
+		n.evento(outro.e.Caminho, map[string]any{"ev": "teste"})
+	}()
+	select {
+	case <-segue:
+	case <-time.After(10 * time.Second):
+		t.Fatal("o outro projeto ficou preso")
+	}
+	if !existe(filepath.Join(outro.e.dirMissao(outro.m), "missao.md")) {
+		t.Fatal("sem missao.md")
 	}
 }

@@ -77,6 +77,18 @@ func (r *relogioFake) vencer(n *Nucleo, vale func(time.Duration) bool) {
 	n.fila.Wait()
 }
 
+// vivos: quantos prazos ainda podem vencer.
+func (r *relogioFake) vivos(vale func(time.Duration) bool) (n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, d := range r.ds {
+		if vale(d) && !r.parado[i] {
+			n++
+		}
+	}
+	return n
+}
+
 // armou espera haver um prazo de d à espera de vencer.
 func (r *relogioFake) armou(t *testing.T, d time.Duration) {
 	t.Helper()
