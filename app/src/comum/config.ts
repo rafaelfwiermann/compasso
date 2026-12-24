@@ -68,6 +68,8 @@ export interface Config {
   projeto_retomar?: boolean;
   /** Só para ler: muda por 'ia-claude'. */
   claude_modelos?: ModelosClaude;
+  /** Só para ler: o arquivo que o servidor não conseguiu ler, ou o campo errado nele. Ausente: está certo, ou o servidor é antigo. */
+  estragado?: string;
 }
 
 const ligaDesliga = (v: unknown) => typeof v === 'boolean';
@@ -116,6 +118,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   claude_ultimo_padrao: ligaDesliga,
   projeto_retomar: ligaDesliga,
   claude_modelos: () => false,
+  estragado: () => false,
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {

@@ -361,6 +361,11 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
 Paleta, letra, o orquestrador fixado, a ordem dos terminais, a largura da lateral e as missões fechadas ficam no `localStorage` da
 tela; o resto, no `config.json` do servidor.
 
+**`config.json` com erro** (editado à mão, por exemplo): nada é apagado, e valem as últimas configurações sem erro. Se não houver, o que
+dá permissão ou gasta sem você fica desligado: o bypass do orquestrador, continuar sozinho depois do limite, a pergunta que segue sem
+resposta e os projetos liberados. O sino avisa uma vez, com o arquivo e o motivo, e o clique abre as Configurações. Mudar algo nelas
+guarda antes uma cópia do arquivo ilegível ao lado dele.
+
 ## Reorganizar a tela (F5)
 
 `F5` (ou o item do menu "⋯") recarrega só a página. Os processos ficam no lado principal, que repõe cada terminal

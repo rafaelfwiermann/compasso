@@ -46,6 +46,11 @@ func (r *Registro) AjudanteDaTask(taskID int64) (RegAgente, error) {
 	return regUma(r.db, regCamposAgente, regColAgente+"WHERE task_id = ? ORDER BY id DESC LIMIT 1", taskID)
 }
 
+// AjudanteDePe é o que está de pé na task (pode ser um antigo, reaberto) ou, sem nenhum, o último.
+func (r *Registro) AjudanteDePe(taskID int64) (RegAgente, error) {
+	return regUma(r.db, regCamposAgente, regColAgente+"WHERE task_id = ? ORDER BY estado IN ('abrindo','vivo') DESC, id DESC LIMIT 1", taskID)
+}
+
 // regVivo é quem ocupa o lugar: a task, ou (taskID 0) o orquestrador da missão.
 func regVivo(q regQ, missaoID, taskID int64) (RegAgente, error) {
 	return regUma(q, regCamposAgente, regColAgente+"WHERE estado IN ('abrindo','vivo') AND CASE WHEN ?1 = 0 THEN missao_id = ?2 AND papel = 'orquestrador' ELSE task_id = ?1 END", taskID, missaoID)
@@ -276,6 +281,13 @@ func (r *Registro) AvisarParado(id int64, texto string) (avisou bool, err error)
 	return avisou && err == nil, err
 }
 
+// ParadaAvisada: desde então, saiu ao orquestrador um aviso de que este ajudante parou.
+func (r *Registro) ParadaAvisada(a RegAgente, desde time.Time) (avisada bool, err error) {
+	err = r.db.QueryRow("SELECT EXISTS (SELECT 1 FROM mensagem WHERE task_id = ? AND tipo = 'texto' AND instr(texto, ?) > 0 AND julianday(criada_em) >= julianday(?))",
+		a.TaskID, "] parado — "+a.Codigo()+" ", desde.Format(time.RFC3339)).Scan(&avisada)
+	return avisada, err
+}
+
 // DeveEntrega: o ajudante está vivo e a task ainda espera a entrega dele.
 func (r *Registro) DeveEntrega(id int64) (bool, error) {
 	a, err := regAgente(r.db, id)
@@ -437,7 +449,7 @@ func (r *Registro) Encerrar(id int64, motivo string, codigoSaida *int) (RegAgent
 		if _, err := tx.Exec("UPDATE agente SET estado = 'encerrado', motivo_fim = ?, codigo_saida = ?, fim_em = ? WHERE id = ?", motivo, codigoSaida, agora(), id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("UPDATE sessao SET fechada_em = ?, motivo_fim = 'processo saiu' WHERE agente_id = ? AND fechada_em IS NULL", agora(), id); err != nil {
+		if _, err := tx.Exec("UPDATE sessao SET fechada_em = ?, motivo_fim = 'processo saiu' WHERE agente_id = ? AND fechada_em IS NULL", agoraMs(), id); err != nil {
 			return err
 		}
 		como := map[string]string{"saiu": "saiu", "c-close": "foi fechado (c-close)", "app": "parou com o app fechado", "sumiu": "sumiu"}[motivo]
@@ -478,19 +490,19 @@ func (r *Registro) AbrirSessao(s RegSessao) error {
 		ON CONFLICT(agente_id, session_id) DO UPDATE SET origem = excluded.origem,
 		transcricao = CASE excluded.transcricao WHEN '' THEN transcricao ELSE excluded.transcricao END,
 		modelo = COALESCE(excluded.modelo, modelo), aberta_em = excluded.aberta_em, fechada_em = NULL, motivo_fim = NULL`,
-		s.AgenteID, s.SessionID, s.Origem, s.Transcricao, regNulo(s.Modelo), time.Now().Format("2006-01-02T15:04:05.000Z07:00")) // ms: desempata a UltimaSessao
+		s.AgenteID, s.SessionID, s.Origem, s.Transcricao, regNulo(s.Modelo), agoraMs()) // desempata a UltimaSessao
 	return err
 }
 
 // FecharSessao não muda sessão já fechada (o SessionEnd e o fim do processo correm juntos).
 func (r *Registro) FecharSessao(agenteID int64, sessionID, motivo string) error {
 	return regMudou(r.db.Exec("UPDATE sessao SET motivo_fim = CASE WHEN fechada_em IS NULL THEN ? ELSE motivo_fim END, fechada_em = COALESCE(fechada_em, ?) WHERE agente_id = ? AND session_id = ?",
-		motivo, agora(), agenteID, sessionID))
+		motivo, agoraMs(), agenteID, sessionID))
 }
 
 func (r *Registro) SessaoCopiada(agenteID int64, sessionID, copia string, bytes int64) error {
 	return regMudou(r.db.Exec("UPDATE sessao SET copia = ?, bytes = ?, copiada_em = ? WHERE agente_id = ? AND session_id = ?",
-		copia, bytes, agora(), agenteID, sessionID))
+		copia, bytes, agoraMs(), agenteID, sessionID))
 }
 
 func (r *Registro) Sessoes(agenteID int64) ([]RegSessao, error) {
@@ -503,7 +515,8 @@ func (r *Registro) UltimaSessao(agenteID int64) (RegSessao, error) {
 	return regUma(r.db, regCamposSessao, regColSessao+"WHERE agente_id = ? AND transcricao <> '' ORDER BY julianday(aberta_em) DESC, id DESC LIMIT 1", agenteID)
 }
 
-// SessoesSemCopia são as que a reconciliação precisa copiar.
+// SessoesSemCopia são as que a reconciliação precisa copiar: sem cópia, ou com uma de antes do fim (a da entrega), que o servidor
+// não chegou a refazer.
 func (r *Registro) SessoesSemCopia() ([]RegSessao, error) {
-	return regLinhas(r.db, regCamposSessao, regColSessao+"WHERE copiada_em IS NULL ORDER BY id")
+	return regLinhas(r.db, regCamposSessao, regColSessao+"WHERE copiada_em IS NULL OR julianday(copiada_em) < julianday(fechada_em) ORDER BY id")
 }

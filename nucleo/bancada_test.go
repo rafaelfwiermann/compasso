@@ -253,13 +253,10 @@ func (b *bancada) encerrar(ws string, agente int64) {
 	b.n.firmar(b.n.abertura(b.reg(ws), agente))
 	b.matar(agente)
 	b.espera(ws, agente, "encerrado")
-	for fim := time.Now().Add(5 * time.Second); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
-		s, err := b.reg(ws).reg.UltimaSessao(agente)
-		if err != nil || s.Copia != "" {
-			return
-		}
+	b.n.fila.Wait() // o fim só acaba depois da cópia
+	if s, err := b.reg(ws).reg.UltimaSessao(agente); err == nil && s.Copia == "" {
+		b.t.Fatal("a transcrição não foi copiada")
 	}
-	b.t.Fatal("a transcrição não foi copiada")
 }
 
 func (b *bancada) arvore(ws string) (v arvore) {

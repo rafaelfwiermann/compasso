@@ -8,8 +8,8 @@ interface Aviso {
   missao: string;
   codigo: string;
   nome: string;
-  tipo: 'precisa' | 'falhou' | 'entregou' | 'decidido' | 'limite' | 'cobranca'; // decidido: a pergunta venceu sem o dono
-  titulo?: string; // no 'limite' e no 'cobranca', que não são de um agente só
+  tipo: 'precisa' | 'falhou' | 'entregou' | 'decidido' | 'limite' | 'cobranca' | 'config'; // decidido: a pergunta venceu sem o dono
+  titulo?: string; // no 'limite', no 'cobranca' e no 'config', que não são de um agente só
   pergunta?: string; // o código dela (P7), no 'decidido'
   valeu?: string; // o que o prazo escolheu; o servidor antigo não diz
   prova?: ReturnType<typeof textoProva>; // no 'entregou'
@@ -99,17 +99,37 @@ function atualizarAvisos(antes: RegistroAvisos | null, missoes: MissaoTela[], ag
   return { vistos: [...vistos], lista: arrumarLista(lista) };
 }
 
+/** O arquivo de configurações com erro: um aviso só, até o erro mudar; corrigido, o aviso sai. avisado: o último erro. Pura. */
+function juntarConfig(avisado: string, lista: Aviso[], estragado: string, agora: number): Aviso[] {
+  if (estragado && estragado === avisado) return lista;
+  const resto = lista.filter(v => v.tipo !== 'config');
+  if (!estragado) return resto;
+  const texto =
+    `${estragado}. Nada foi apagado. Até você corrigir, valem as últimas configurações sem erro. ` +
+    'Sem elas, o que dá permissão ou gasta sem você fica desligado.';
+  return [
+    ...resto,
+    {
+      ...{ chave: 'config', id: '', missao: '', codigo: '', nome: '', tipo: 'config', texto },
+      ...{ titulo: 'O arquivo de configurações está com erro', desde: new Date(agora).toISOString() },
+      ...{ lido: false, pendente: false },
+    },
+  ];
+}
+
 const Avisos = {
   /** aoEscolher recebe o aviso clicado, já marcado como lido. O registro sobrevive à recarga da página, não ao app. */
   criar(sino: HTMLElement, caixa: HTMLElement, aoEscolher: (v: Aviso) => void) {
     const CHAVE = 'compasso.avisos';
     const CHAVE_TETOS = 'compasso.avisos.tetos';
     const CHAVE_COBRANCA = 'compasso.avisos.cobranca';
+    const CHAVE_CONFIG = 'compasso.avisos.config';
     let registro: RegistroAvisos | null = JSON.parse(window.sessionStorage.getItem(CHAVE) ?? 'null');
     let nomes = new Map<string, string>(); // das missões; vazio com uma só
     let desenhado = '';
     let avisarLimite = true; // até a configuração chegar
     let configurado = false;
+    let estragado = '';
     let uso: UsoTela | null = null;
     let ultimas: MissaoTela[] | undefined;
 
@@ -139,7 +159,9 @@ const Avisos = {
           ? icone('orquestrador', 14)
           : sit === 'cobranca'
             ? icone('chave', 14)
-            : icone(sit, 14, `sit-${sit}`),
+            : sit === 'config'
+              ? icone('engrenagem', 14)
+              : icone(sit, 14, `sit-${sit}`),
         cabeca,
         quando,
         ...(v.valeu ? [novo('span', 'resumo', `Valeu: ${v.valeu}`)] : []),
@@ -217,7 +239,22 @@ const Avisos = {
       config(c: import('../comum/ipc').Config | null) {
         avisarLimite = c?.limite_avisar !== false;
         configurado = true;
+        estragado = c?.estragado ?? '';
+        if (c && !estragado) this.arquivo(); // corrigido: o aviso sai de todas as páginas
         verTetos();
+      },
+      /** O erro do arquivo de configurações. No localStorage: um aviso para todas as páginas, sem repetir ao reabrir o app. */
+      arquivo() {
+        if (!registro || !configurado) return;
+        const lista = juntarConfig(
+          window.localStorage.getItem(CHAVE_CONFIG) ?? '',
+          registro.lista,
+          estragado,
+          Date.now(),
+        );
+        registro.lista = arrumarLista(lista);
+        window.localStorage.setItem(CHAVE_CONFIG, estragado);
+        desenhar();
       },
       uso(u: UsoTela | null) {
         uso = u;

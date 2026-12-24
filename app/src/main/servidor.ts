@@ -558,12 +558,12 @@ export class Servidor {
     }
   }
 
-  // "encerrado" e "falhou" não matam nada (quem mata é o servidor, e a saída do pty já aparece na aba); só desistem do
-  // que ainda não abriu.
+  // "encerrado" e "falhou" não matam nada (quem mata é o servidor, e a aba já mostra a saída); só desistem do que não abriu.
   private evento(json: string): void {
     try {
       const e = JSON.parse(json);
       if (e.tipo === 'uso') return this.o.uso?.();
+      if (e.tipo === 'config') return void this.lerConfig();
       this.o.mexeu?.();
       if (this.o.ws !== undefined && e.ws !== this.o.ws) return; // sem isto, cada ajudante abriria uma vez por projeto aberto
       if (e.tipo === 'abrir' && e.comando)

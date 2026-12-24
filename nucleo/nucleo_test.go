@@ -307,3 +307,26 @@ func TestAguardarCliente(t *testing.T) {
 		t.Fatal("o aguardar velho não saiu")
 	}
 }
+
+// Erro do servidor (o banco preso, o disco cheio) não acaba com a espera do orquestrador; também não a repete para sempre.
+func TestAguardarClienteInsisteNoErro(t *testing.T) {
+	passoAguardar = time.Millisecond
+	defer func() { passoAguardar = time.Second }()
+	pedidos, erros := 0, maxErrosAguardar-1
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if pedidos++; pedidos <= erros {
+			http.Error(w, "database is locked", http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(w, "aviso")
+	}))
+	defer s.Close()
+	nada := func() error { return nil }
+	if x, err := aguardarCliente(context.Background(), s.URL, nada); err != nil || x != "aviso" {
+		t.Fatalf("%q %v", x, err)
+	}
+	pedidos, erros = 0, 1000
+	if x, err := aguardarCliente(context.Background(), s.URL, nada); err == nil || x != "" || pedidos != maxErrosAguardar || !strings.Contains(err.Error(), "database is locked") {
+		t.Fatalf("%d pedidos, %q %v", pedidos, x, err)
+	}
+}

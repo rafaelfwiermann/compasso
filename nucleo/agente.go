@@ -73,6 +73,7 @@ type aberturaAgente struct {
 	// com a trava na mão: marca vai na URL dos hooks desta abertura ("" = não tem hooks); pronto = algum deles já chegou
 	marca    string
 	pronto   bool
+	sessao   string // o session_id do último hook, já conferido no registro (sessaoPerdida)
 	dialogos dialogosAbertos
 	conf     conferencia
 	par      parada
@@ -88,6 +89,7 @@ type aberturaAgente struct {
 	// ou esta já é a segunda vez); caido = o pid que caiu e fez nascer esta abertura
 	firme bool
 	caido int
+	fins  int // com a trava na mão: quantas vezes o banco recusou o fim (tentarFim)
 }
 
 // Quem ainda abre tem chave própria: o prazo que vence junto com o olá não desconta o agente vivo.
@@ -120,6 +122,10 @@ func (n *Nucleo) matar(e *espaco, a RegAgente, v *aberturaAgente) {
 		p = nil
 	}
 	n.trava.Unlock()
+	if p == nil && a.sumiu() { // acabou, e o fim não foi gravado
+		n.fim(e, a.ID, v, "sumiu", nil)
+		return
+	}
 	if p == nil { // o olá ainda está guardando o handle: ele vê o fechar_em e volta aqui
 		return
 	}
@@ -235,6 +241,7 @@ func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codi
 	if err != nil {
 		if !errors.Is(err, ErrRegTransicao) {
 			n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "encerrado", "id": id, "erro": err.Error()})
+			n.tentarFim(e, id, v, motivo, codigo)
 		}
 		return
 	}
@@ -250,6 +257,26 @@ func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codi
 		n.fundo(func() { avisarMemoria(prazoFimMemoria) })
 	}
 	n.copiar(e, a)
+}
+
+// esperasFim: o banco pode estar preso por outro programa ou o disco, cheio. Depois da última, o c-status conta (semSessao), e
+// o c-close, ou o servidor ao subir, grava o fim.
+var esperasFim = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
+
+// tentarFim marca outra tentativa de gravar o fim que o banco recusou: sem ele, a task fica presa num ajudante que já morreu.
+func (n *Nucleo) tentarFim(e *espaco, id int64, v *aberturaAgente, motivo string, codigo *int) {
+	n.trava.Lock()
+	vez := v.fins
+	v.fins++
+	n.trava.Unlock()
+	if vez < len(esperasFim) {
+		n.Depois(esperasFim[vez], func() { n.fundo(func() { n.fim(e, id, v, motivo, codigo) }) })
+	}
+}
+
+// sumiu: o registro diz vivo, e o processo já não existe.
+func (a RegAgente) sumiu() bool {
+	return a.Estado == "vivo" && a.PID != 0 && inicioProc(a.PID) != uint64(a.InicioProc)
 }
 
 var errDuplicado = errors.New("o lugar deste agente já foi ocupado, ou ele foi fechado: o processo será morto")

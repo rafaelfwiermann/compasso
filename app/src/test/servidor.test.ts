@@ -880,6 +880,18 @@ test('configurações: ida e volta em ordem, e a recusa vira mensagem para a tel
   }
 });
 
+test('o evento "config" lê a configuração de novo, de qualquer projeto', async () => {
+  const m = await montar(() => 200);
+  try {
+    await m.s.conectar();
+    const antes = m.configs.length;
+    m.evento({ tipo: 'config', ws: '' });
+    await esperar(() => m.configs.length === antes + 1);
+  } finally {
+    await m.fim();
+  }
+});
+
 test('servidor antigo sem /api/config: a tela recebe null, sem erro', async () => {
   const m = await montar(() => 200, { semConfig: true });
   try {

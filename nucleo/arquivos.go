@@ -18,6 +18,9 @@ func dirNucleo(projeto string) string { return filepath.Join(projeto, ".nucleo")
 
 func agora() string { return time.Now().Format(time.RFC3339) }
 
+// agoraMs: para as horas de sessão, que se comparam entre si e podem cair no mesmo segundo.
+func agoraMs() string { return time.Now().Format("2006-01-02T15:04:05.000Z07:00") }
+
 func lerJSON(caminho string, v any) error {
 	b, err := os.ReadFile(caminho)
 	if err != nil {

@@ -29,6 +29,7 @@ func TestDelegarComATabelaVazia(t *testing.T) {
 		t.Fatalf("c-delegate: %q", txt)
 	}
 	a := b.ate(r.WS, id, "vivo")
+	b.n.fila.Wait() // o registro já diz vivo, mas o olá ainda grava o acesso.json
 
 	dir := filepath.Join(b.projeto, ".compasso", "dev", "missoes", "M1", "tasks", id)
 	b.mu.Lock()
@@ -48,7 +49,7 @@ func TestDelegarComATabelaVazia(t *testing.T) {
 		}
 		return err
 	})
-	if !slices.Equal(arqs, []string{"A1/settings.json", "task.md"}) || conteudo(t, filepath.Join(dir, "task.md")) != "Contar." {
+	if !slices.Equal(arqs, []string{"A1/acesso.json", "A1/settings.json", "task.md"}) || conteudo(t, filepath.Join(dir, "task.md")) != "Contar." {
 		t.Fatal(arqs)
 	}
 	if s := conteudo(t, filepath.Join(dir, "A1", "settings.json")); strings.Contains(s, `"on"`) {

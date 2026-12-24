@@ -157,6 +157,17 @@ func TestRegistroEntregaEMensagens(t *testing.T) {
 		t.Fatalf("entrega 1 sobrescrita: %+v", e)
 	}
 
+	// ler uma entrega vale até ela: a 4 e a 5 seguem com aviso, e as de antes não voltam como não lidas
+	regOk(r.Entregar(a.ID, "blocked", "quarta"))(t)
+	regOk(r.Entregar(a.ID, "done", "quinta"))(t)
+	for _, x := range []struct{ ler, avisos, naoLidas int }{{3, 2, 2}, {4, 1, 1}, {5, 0, 0}} {
+		regOk(r.LerEntrega(tk.ID, x.ler, o.ID))(t)
+		p, nao := regOk(r.Pendentes(o.ID))(t), regOk(r.EntregasNaoLidas(0))(t)
+		if len(p) != x.avisos || len(nao) != x.naoLidas || x.avisos > 0 && !strings.Contains(p[len(p)-1].Texto, "quinta") {
+			t.Fatalf("lida a %d: avisos %+v, não lidas %+v", x.ler, p, nao)
+		}
+	}
+
 	// com entrega, o fim do processo não vira sem_entrega
 	regOk(r.Encerrar(a.ID, "saiu", nil))(t)
 	regQuer(t, r, tk.ID, "done")
@@ -198,6 +209,15 @@ func TestRegistroFimSemEntrega(t *testing.T) {
 	}
 	if len(regOk(r.SessoesSemCopia())(t)) != 0 {
 		t.Fatal("cópia não gravada")
+	}
+
+	// copiada na entrega, e o servidor caiu antes de copiar o fim, logo depois
+	fim := regOk(time.Parse(time.RFC3339, s[0].FechadaEm))(t)
+	if _, err := r.db.Exec("UPDATE sessao SET copiada_em = ?", fim.Add(-time.Millisecond).Format("2006-01-02T15:04:05.000Z07:00")); err != nil {
+		t.Fatal(err)
+	}
+	if len(regOk(r.SessoesSemCopia())(t)) != 1 {
+		t.Fatal("cópia mais velha que o fim não listada")
 	}
 
 	// encerrado → qualquer coisa é recusado

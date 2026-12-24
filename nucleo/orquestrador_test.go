@@ -238,3 +238,47 @@ func TestUltimaUsada(t *testing.T) {
 		})
 	}
 }
+
+// O c-status e a abertura do orquestrador passam por aqui: com o dobro de tasks e ajudantes o trabalho dobra, e não quadruplica.
+func TestTarefasNaoCrescemAoQuadrado(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	r, _ := b.orq(pedidoOrq{})
+	e := b.reg(r.WS)
+	o := regOk(e.reg.Agente(r.Agente))(t)
+	mede := func(quantas int) float64 {
+		t.Helper()
+		for range quantas {
+			tk, a := regAjudante(t, e.reg, o)
+			regOk(e.reg.PedirFechar(a.ID))(t)
+			if _, err := e.reg.db.Exec("UPDATE task SET estado = 'done' WHERE id = ?", tk.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ts := regOk(e.reg.Tasks(o.MissaoID))(t)
+		return testing.AllocsPerRun(3, func() {
+			if _, feitas, _ := e.tarefas(ts, false); feitas != len(ts) {
+				t.Error(feitas)
+			}
+		})
+	}
+	um, dois := mede(30), mede(30)
+	if dois > 2.5*um {
+		t.Fatalf("de 30 para 60 tasks, as alocações foram de %.0f para %.0f", um, dois)
+	}
+}
+
+// O ajudante da task é o que está de pé, mesmo sendo um antigo que o dono reabriu; sem nenhum, o último.
+func TestAjudanteDaTaskNoStatus(t *testing.T) {
+	r, _, o := regTeste(t)
+	tk, a1 := regAjudante(t, r, o)
+	regOk(r.PedirFechar(a1.ID))(t)
+	a2 := regOk(r.Delegar(tk.ID, o.ID, regNovoTeste))(t)
+	regOk(r.PedirFechar(a2.ID))(t)
+	if a := regOk(r.AjudanteDePe(tk.ID))(t); a.ID != a2.ID {
+		t.Fatalf("sem nenhum de pé: %+v", a)
+	}
+	regOk(r.Reabrir(a1.ID, "app"))(t)
+	if a := regOk(r.AjudanteDePe(tk.ID))(t); a.ID != a1.ID {
+		t.Fatalf("reaberto: %+v", a)
+	}
+}

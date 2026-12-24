@@ -393,3 +393,99 @@ func TestDelegarRecusaModeloErrado(t *testing.T) {
 	deve(t, orq, "c-delegate", pedir("outra", "gpt-9", "alto"), "abrindo para "+id)
 	b.ate(r.WS, id, "vivo")
 }
+
+// emDia: o servidor que subiu olha a conversa até confiar nela.
+func (c cenaParado) emDia() {
+	c.b.t.Helper()
+	for range olhadasAoSubir {
+		c.rel.vencer(c.b.n, func(d time.Duration) bool { return d == olharDialogo })
+	}
+}
+
+// Quem parou antes de o servidor reiniciar é avisado pelo novo, uma vez só, por mais que ele reinicie; quem não deve a
+// entrega, conversa com o dono ou espera algo que o acorda, não.
+func TestParadoDepoisDeReiniciar(t *testing.T) {
+	// depois de o ajudante abrir (conversaNova), e com o < como o Claude Code o escreve
+	logo := strings.NewReplacer(horaTeste, time.Now().Add(-30*time.Second).UTC().Format(time.RFC3339Nano), `\u003c`, "<", `\u003e`, ">").Replace
+	uso := func(resultado map[string]any) string {
+		return reg("user", map[string]any{"toolUseResult": resultado, "message": map[string]any{"content": []any{map[string]any{"type": "tool_result", "tool_use_id": "u1", "content": "ok"}}}})
+	}
+	inicial, parei := regUser("human", "Voce e o A1. "+chamadaInicial), regTexto("parei")
+	comando, sub := uso(map[string]any{"backgroundTaskId": "b1"}), uso(map[string]any{"isAsync": true, "status": "async_launched", "agentId": "s1"})
+	nada := func(cenaParado) {}
+	for nome, x := range map[string]struct {
+		linhas []string
+		antes  func(cenaParado) // de reiniciar
+		avisa  bool
+	}{
+		"parado":                 {[]string{inicial, parei}, nada, true},
+		"o comando acabou":       {[]string{inicial, comando, regUser("task-notification", fimDaTarefa), parei}, nada, true},
+		"o comando foi parado":   {[]string{inicial, comando, uso(map[string]any{"message": "ok", "task_id": "b1"}), parei}, nada, true},
+		"comando rodando":        {[]string{inicial, comando, parei}, nada, false},
+		"subagente rodando":      {[]string{inicial, sub, parei}, nada, false},
+		"trabalhando":            {[]string{inicial}, nada, false},
+		"o dono conversa":        {[]string{inicial, regUser("human", "e agora?"), parei}, nada, false},
+		"o dono interrompeu":     {[]string{inicial, regUser("", "[Request interrupted by user]")}, nada, false},
+		"já entregou":            {[]string{inicial, parei}, func(c cenaParado) { c.entregar(); c.avisos() }, false},
+		"nenhum turno no começo": {nil, nada, false},
+	} {
+		t.Run(nome, func(t *testing.T) {
+			t.Parallel()
+			c := novaCenaParado(t)
+			var ls []string
+			for _, l := range x.linhas {
+				ls = append(ls, logo(l))
+			}
+			c.conversaNova(ls...)
+			x.antes(c)
+			c = c.reiniciar()
+			c.emDia()
+			txt := c.avisos()
+			if !x.avisa {
+				if txt != "" {
+					t.Fatalf("não devia avisar: %q", txt)
+				}
+				deve(t, c.orq, "c-status", nil, "0 parado(s)")
+				return
+			}
+			if strings.Count(txt, "A1 parou sem entregar (terminou o turno e ficou parado)") != 1 {
+				t.Fatalf("aviso: %q", txt)
+			}
+			for range 2 { // e o c-status segue dizendo
+				c = c.reiniciar()
+				c.emDia()
+				if txt := c.avisos(); txt != "" {
+					t.Fatalf("repetiu: %q", txt)
+				}
+				deve(t, c.orq, "c-status", nil, "parado sem entregar: A1")
+			}
+		})
+	}
+}
+
+// O hook que chega ao servidor novo antes de ele acabar de ler a conversa vale mais que ela.
+func TestParadoReiniciouEVoltouATrabalhar(t *testing.T) {
+	c := novaCenaParado(t)
+	c.conversa(strings.Replace(regTexto("parei"), horaTeste, time.Now().Add(time.Second).UTC().Format(time.RFC3339Nano), 1))
+	c = c.reiniciar()
+	c.disparar("UserPromptSubmit", map[string]any{"prompt": fimDaTarefa})
+	c.emDia()
+	if txt := c.avisos(); txt != "" {
+		t.Fatalf("avisou de quem trabalha: %q", txt)
+	}
+}
+
+// O aviso que sai na hora pode ter hora mais velha que a do fim do turno na conversa: é a mesma parada.
+func TestParadoAvisadoNaHoraNaoRepeteAoReiniciar(t *testing.T) {
+	c := novaCenaParado(t)
+	c.disparar("StopFailure", map[string]any{"error": "billing_error"})
+	if txt := c.avisos(); !strings.Contains(txt, "problema de cobrança") {
+		t.Fatal(txt)
+	}
+	c.conversa(strings.Replace(regTexto("erro"), horaTeste, time.Now().Add(2*time.Second).UTC().Format(time.RFC3339Nano), 1))
+	c = c.reiniciar()
+	c.emDia()
+	if txt := c.avisos(); txt != "" {
+		t.Fatalf("repetiu: %q", txt)
+	}
+}

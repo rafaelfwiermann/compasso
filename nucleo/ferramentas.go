@@ -186,7 +186,9 @@ func ferramenta[A any](n *Nucleo, s *mcp.Server, nome, papel, desc string, f fun
 			if err != nil {
 				return nil, nil, errors.New(textoRecusa(err))
 			}
-			if c.pode("orquestrador") == nil { // quem não abriu a tempo não gasta os avisos
+			// quem não abriu a tempo não gasta os avisos. O c-continue espera até 15 s, e o dono pode cancelá-lo sem o servidor
+			// saber: a resposta iria ao vazio com eles. Os que houver chegam no fim do turno
+			if nome != "c-continue" && c.pode("orquestrador") == nil {
 				if av, e := c.e.avisos(c.a.ID, "resposta"); e == nil && av != "" {
 					txt = strings.TrimRight(txt, "\n") + "\n\nAvisos do compasso:\n" + av
 				}

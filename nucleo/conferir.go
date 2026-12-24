@@ -286,9 +286,12 @@ func (n *Nucleo) conferir(e *espaco, id int64, v *aberturaAgente) {
 			v.conversa.parou = f.turno
 		}
 	}
-	avisar := false
+	avisar, parou := false, time.Time{} // parou: a última olhada de quem subiu com ele parado
 	if err == nil {
 		v.conf.tam, v.conf.faltam, v.conf.erro = c.tam, max(c.faltam-1, 0), ""
+		if a.Papel == "ajudante" && c.faltam == 1 && v.pronto && !v.conversa.ouvido && !v.conversa.ocupado && !fins[""].turno.Before(inicio) {
+			parou = v.conversa.parou
+		}
 	} else { // sem ler, não se confia: tenta de novo na próxima
 		avisar = err.Error() != v.conf.erro
 		v.conf.erro = err.Error()
@@ -301,6 +304,9 @@ func (n *Nucleo) conferir(e *espaco, id int64, v *aberturaAgente) {
 	}
 	if avisar {
 		n.eventoAgente(e, a, "conferir", err)
+	}
+	if !parou.IsZero() {
+		n.recuperarParada(e, a, v, parou)
 	}
 	if mudou {
 		n.publicar(Evento{Tipo: "espera", WS: e.ID, Agente: id})

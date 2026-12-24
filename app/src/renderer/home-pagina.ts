@@ -49,14 +49,16 @@
     ajustar: () => config.abrir('ias/claude', CamposClaude.TETO),
   });
   // o aviso do teto sai uma vez só, na página à vista (renderer.ts); aqui, o sino só aparece quando há um
-  const avisos = Avisos.criar(el('sino'), el('avisos'), () => {
+  const avisos = Avisos.criar(el('sino'), el('avisos'), v => {
     el('avisos').hidePopover();
-    uso.abrir();
+    if (v.tipo === 'config') config.abrir();
+    else uso.abrir();
   });
   avisos.estado([]);
   const mostrarSino = () => (el('sino').hidden = !el('avisos').querySelector('.aviso'));
   const verTetos = () => {
     if (!barra.aVista()) return;
+    avisos.arquivo();
     avisos.uso(usoLido);
     mostrarSino();
   };
@@ -67,7 +69,8 @@
   ponte.aoConfig(c => {
     uso.config(c);
     avisos.config(c);
-    mostrarSino();
+    verTetos();
+    mostrarSino(); // fora da vista, um aviso pode ter saído
   });
   // com a lista vem a certeza de que o servidor já responde
   let primeira = true;

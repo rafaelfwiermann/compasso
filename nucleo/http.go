@@ -86,7 +86,13 @@ func (n *Nucleo) Handler() http.Handler {
 		// o PostToolUse traz a saída inteira da ferramenta: o limite do ler não serve
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&h); err != nil {
 			n.eventoAgente(e, a, "espera", err)
-		} else if motivo := n.barrarContinuacao(e, a, h); motivo != "" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if err := n.sessaoPerdida(e, a, r.URL.Query().Get("ab"), h); err != nil {
+			n.eventoAgente(e, a, "sessao", err)
+		}
+		if motivo := n.barrarContinuacao(e, a, h); motivo != "" {
 			responder(w, map[string]any{"decision": "block", "reason": motivo}, nil)
 			return
 		} else if n.sinal(e, a, r.URL.Query().Get("ab"), h) {
@@ -106,6 +112,7 @@ func (n *Nucleo) Handler() http.Handler {
 		case n.ctx.Err() != nil && aviso == "":
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case err != nil:
+			n.eventoAgente(e, a, "aguardar", err)
 			responder(w, nil, err)
 		case sair:
 			w.WriteHeader(http.StatusGone)

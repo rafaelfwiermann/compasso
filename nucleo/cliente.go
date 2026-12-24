@@ -32,9 +32,15 @@ func hookCliente(url string, entrada io.Reader) error {
 	return nil
 }
 
+const maxErrosAguardar = 15 // com as esperas entre eles, uns 2 minutos
+
+var passoAguardar = time.Second // a espera cresce disto a cada falha (o teste troca)
+
 // aguardarCliente espera um aviso, por quanto tempo for. Aviso não vazio: escreva no stderr e saia com 2, que acorda a
-// sessão. Vazio: saia com 0. Servidor fora: tenta de novo e, na 3ª falha seguida, chama subir.
+// sessão. Vazio: saia com 0. Servidor fora: tenta de novo e, na 3ª falha seguida, chama subir. Servidor que responde com erro (o
+// banco preso, o disco cheio): tenta por uns minutos, e o próximo fim de turno abre outro aguardar.
 func aguardarCliente(ctx context.Context, url string, subir func() error) (string, error) {
+	recusas := 0
 	for falhas := 0; ; {
 		req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 		if err != nil {
@@ -56,17 +62,21 @@ func aguardarCliente(ctx context.Context, url string, subir func() error) (strin
 		case cod == http.StatusOK:
 			return string(corpo), nil
 		case cod == http.StatusNoContent:
-			falhas = 0
+			falhas, recusas = 0, 0
 			continue
-		case cod >= 400 && cod < 500: // 410, 401 de quem já encerrou, ou um agente que este servidor não conhece
+		case cod == http.StatusUnauthorized || cod == http.StatusNotFound || cod == http.StatusGone: // 410, 401 de quem já encerrou, ou um agente que este servidor não conhece
 			return "", nil
+		case cod != 0 && cod != http.StatusServiceUnavailable:
+			if recusas++; recusas == maxErrosAguardar {
+				return "", fmt.Errorf("o servidor respondeu com erro %d vezes, e desisti de esperar avisos até o próximo turno: %d %s", recusas, cod, corpo)
+			}
 		}
 		if falhas++; falhas%3 == 0 {
 			_ = subir() // falhou: a próxima volta tenta outra vez
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(min(time.Duration(falhas)*time.Second, 30*time.Second)):
+		case <-time.After(min(time.Duration(falhas)*passoAguardar, 30*passoAguardar)):
 		}
 	}
 }

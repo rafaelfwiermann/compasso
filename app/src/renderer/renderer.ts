@@ -144,6 +144,7 @@ const caixaAvisos = document.getElementById('avisos')!;
 const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => {
   caixaAvisos.hidePopover();
   if (v.tipo === 'limite' && !v.id) return uso.abrir(); // o do teto é da conta, sem agente
+  if (v.tipo === 'config') return config.abrir();
   if (v.tipo === 'cobranca') return config.abrir('cobranca', ConfigCobranca.LIBERAR);
   if (vivo(v.id) || v.pendente) return escolher(v.missao, v.id);
   // ler um aviso não abre processo: reabrir a conversa é o clique no Histórico
@@ -171,13 +172,14 @@ ponte.aoConfig(c => {
   uso.config(c);
   configLida = c;
   verCobranca();
+  verTetos();
 });
 const uso = Uso.criar(document.getElementById('uso')!, document.getElementById('uso-quadro')!, {
   atualizar: () => ponte.atualizarUso?.(),
   ajustar: () => config.abrir('ias/claude', CamposClaude.TETO),
 });
-// o aviso do teto é da conta, e não de um projeto: só a página à vista o dá, senão sairia um por projeto aberto
-const verTetos = () => barra.aVista() && avisos.uso(usoLido);
+// o teto é da conta e o arquivo de configurações é um só: só a página à vista avisa, senão sairia um por projeto aberto
+const verTetos = () => barra.aVista() && (avisos.arquivo(), avisos.uso(usoLido));
 ponte.aoUso?.(u => {
   uso.mostrar(u);
   verTetos();

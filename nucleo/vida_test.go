@@ -77,6 +77,22 @@ func (r *relogioFake) vencer(n *Nucleo, vale func(time.Duration) bool) {
 	n.fila.Wait()
 }
 
+// armou espera haver um prazo de d à espera de vencer.
+func (r *relogioFake) armou(t *testing.T, d time.Duration) {
+	t.Helper()
+	for fim := time.Now().Add(10 * time.Second); time.Now().Before(fim); time.Sleep(time.Millisecond) {
+		r.mu.Lock()
+		for i := range r.ds {
+			if r.ds[i] == d && !r.parado[i] {
+				r.mu.Unlock()
+				return
+			}
+		}
+		r.mu.Unlock()
+	}
+	t.Fatal("ninguém armou o prazo de", d)
+}
+
 // soltar dispara os prazos sem esperar o trabalho de fundo.
 func (r *relogioFake) soltar(vale func(time.Duration) bool) {
 	r.mu.Lock()

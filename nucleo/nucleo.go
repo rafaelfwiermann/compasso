@@ -63,6 +63,7 @@ type Nucleo struct {
 
 	travaConfig   sync.Mutex // ler e gravar o config.json: um de cada vez
 	configAvisado string     // o último problema do config.json que foi para o log
+	configBoa     *Config    // a última que deu para ler; nil = nenhuma desde que o servidor subiu
 
 	// LerModelos pergunta os modelos ao Claude Code, ou confere um id (o teste troca)
 	LerModelos   func(ctx context.Context, id string) (leituraModelos, error)
@@ -285,6 +286,9 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 			n.eventoAgente(e, a, "job", err)
 		}
 		n.recuperar(e, a, v)
+		if a.FecharEm != "" { // o servidor caiu entre gravar o c-close e matar
+			n.fundo(func() { n.matar(e, a, v) })
+		}
 	}
 	if err := n.reconciliarFila(e); err != nil {
 		return err

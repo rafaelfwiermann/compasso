@@ -136,6 +136,40 @@ type sessaoHook struct {
 	Modelo      string `json:"model"`
 }
 
+func (n *Nucleo) sessaoConhecida(v *aberturaAgente, sessao string) {
+	n.trava.Lock()
+	defer n.trava.Unlock()
+	v.sessao = sessao
+}
+
+// sessaoPerdida: o SessionStart tem uma tentativa só. Se ele se perdeu, o primeiro hook que trouxer a sessão faz o papel dele;
+// sem isso, o ajudante trabalha e passa por fechado (semSessao).
+func (n *Nucleo) sessaoPerdida(e *espaco, a RegAgente, marca string, h sinalHook) error {
+	if h.Sessao == "" || h.Transcricao == "" || h.Subagente != "" {
+		return nil
+	}
+	v := n.abertura(e, a.ID)
+	n.trava.Lock()
+	sabe := v.sessao == h.Sessao || v.marca != "" && marca != v.marca // de outra abertura: não conta
+	n.trava.Unlock()
+	if sabe {
+		return nil
+	}
+	ss, err := e.reg.Sessoes(a.ID)
+	if err != nil {
+		return err
+	}
+	origem := "clear" // outra conversa no mesmo Claude: é assim que nasce uma que a abertura não anotou
+	if i := slices.IndexFunc(ss, func(s RegSessao) bool { return s.SessionID == h.Sessao }); i >= 0 {
+		if ss[i].Transcricao != "" || ss[i].FechadaEm != "" { // o SessionStart chegou, ou é um hook atrasado da que já acabou
+			n.sessaoConhecida(v, h.Sessao)
+			return nil
+		}
+		origem = "resume" // fica a origem com que a abertura a anotou
+	}
+	return n.sessao(e, a, sessaoHook{Evento: "SessionStart", Source: origem, SessionID: h.Sessao, Transcricao: h.Transcricao}, "")
+}
+
 // sessao trata SessionStart e SessionEnd. Responde logo (o SessionEnd tem 1,5 s) e copia depois.
 func (n *Nucleo) sessao(e *espaco, a RegAgente, h sessaoHook, inbox string) error {
 	if !reSessao.MatchString(h.SessionID) || !strings.EqualFold(filepath.Ext(h.Transcricao), ".jsonl") {
@@ -168,6 +202,7 @@ func (n *Nucleo) sessao(e *espaco, a RegAgente, h sessaoHook, inbox string) erro
 		if err := e.reg.AbrirSessao(nova); err != nil {
 			return err
 		}
+		n.sessaoConhecida(n.abertura(e, a.ID), h.SessionID)
 	case "SessionEnd":
 		ss, err := e.reg.Sessoes(a.ID)
 		if err != nil {
