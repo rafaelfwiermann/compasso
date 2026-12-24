@@ -107,8 +107,8 @@ const ConfigCobranca = (() => {
         'p',
         { id: 'cobranca-aviso' },
         'Liberar faz valer a chave, o endereço e o certificado que os arquivos mandarem, hoje e quando mudarem. Isso pode ' +
-          'cobrar por uso, fora da assinatura, ou mandar as conversas deste projeto para outro endereço. Libere só se você ' +
-          'confia em quem escreveu os arquivos.',
+          'cobrar por uso, fora da assinatura, ou mandar as conversas deste projeto para outro endereço. O ' +
+          'login da sua conta também pode ir para esse endereço. Libere só se você confia em quem escreveu os arquivos.',
       );
       const acoes = h(
         'div',

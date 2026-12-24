@@ -361,6 +361,33 @@ func (r *Registro) MudarEtapa(id int64, estado, nota string, pausa ...string) (e
 	return e, err
 }
 
+// ReabrirPausas pergunta de novo ao dono nas etapas fechadas em que falta o sim da pausa e não há pergunta aberta. Uma versão
+// antiga deixa isso: ela fecha a etapa sem pausa, ou grava a resposta como a de uma pergunta comum, sem o sim ou o não.
+// Devolve as missões que mudaram.
+func (r *Registro) ReabrirPausas() (missoes []int64, err error) {
+	err = regTx(r.db, func(tx *sql.Tx) error {
+		ps, err := regLinhas(tx, func(p *RegPergunta) []any { return []any{&p.EtapaID, &p.MissaoID, &p.Texto} },
+			"SELECT e.id, f.missao_id, json_extract(e.passo, '$.pausa') FROM etapa e JOIN frente f ON f.id = e.frente_id "+
+				"WHERE e.estado <> 'aberta' AND COALESCE(json_extract(e.passo, '$.pausa'), '') <> '' AND NOT COALESCE("+
+				"(SELECT p.respondida_em IS NULL OR p.ok = 1 FROM pergunta p WHERE p.etapa_id = e.id AND p.tipo = 'pausa' ORDER BY p.num DESC LIMIT 1), 0) "+
+				"ORDER BY e.id")
+		if err != nil {
+			return err
+		}
+		for _, p := range ps {
+			p.Tipo, p.SoDono = "pausa", true
+			if _, err := regCriarPergunta(tx, p); err != nil {
+				return err
+			}
+			if !slices.Contains(missoes, p.MissaoID) {
+				missoes = append(missoes, p.MissaoID)
+			}
+		}
+		return nil
+	})
+	return missoes, err
+}
+
 // ---------- prova ----------
 
 // RegProva é o que o ajudante declara na entrega; os nomes JSON são os do c-deliver.

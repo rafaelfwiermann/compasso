@@ -443,3 +443,57 @@ func TestSemWorkflowNadaMuda(t *testing.T) {
 		t.Fatal("a abertura fala de workflows sem haver nenhum além do Teste rápido")
 	}
 }
+
+// A versão antiga, depois de um -Voltar, não conhece a pausa: responde como a uma pergunta comum, ou fecha a etapa sem abrir
+// nenhuma. De volta à nova, a pergunta reabre uma vez, e a etapa não fica presa. A pausa em ordem não muda.
+func TestPausaQueAVersaoAntigaDeixou(t *testing.T) {
+	c := novaCenaWorkflow(t, wfVendas)
+	c.ate2()
+	voltar := func() {
+		c.reiniciar()
+		c.ligarRelogio()
+	}
+	abertas := func(quer string) {
+		t.Helper()
+		var l []string
+		for _, p := range regOk(c.reg(c.r.WS).reg.Perguntas(1, true))(t) {
+			l = append(l, p.Codigo()+" "+p.Tipo+" "+p.Texto)
+		}
+		if x := strings.Join(l, "|"); x != quer {
+			t.Fatalf("abertas: %q, quero %q", x, quer)
+		}
+	}
+	const texto = " pausa O total e a lista estão certos?"
+	voltar()
+	abertas("P1" + texto)
+
+	regOk(c.reg(c.r.WS).reg.ResponderPergunta(c.p(1).ID, "pode", nil))(t)
+	voltar()
+	abertas("P2" + texto)
+	plTem(t, c.missaoMD(), "P2")
+	voltar()
+	abertas("P2" + texto)
+	responder := func(codigo string) {
+		t.Helper()
+		c.manda("/api/pergunta/ok", map[string]any{"ws": c.r.WS, "missao": "M1", "codigo": codigo, "ok": true}, 200, "{}")
+	}
+	responder("P2")
+	voltar()
+	abertas("")
+
+	reg := c.reg(c.r.WS).reg
+	et := regOk(reg.Etapa(1, 1, 2))(t)
+	regOk(reg.MudarEtapa(et.ID, "aberta", ""))(t)
+	regOk(reg.MudarEtapa(et.ID, "feita", "x", "Certo?"))(t)
+	regOk(reg.ResponderPergunta(c.p(3).ID, "pode", nil))(t)
+	voltar()
+	abertas("P4" + texto)
+	responder("P4")
+
+	// fechada sem pausa nenhuma
+	c.usar(map[string]any{"workflow": "Somar as vendas", "respostas": []string{"dezembro"}}, "F2 criada.")
+	et = regOk(c.reg(c.r.WS).reg.Etapa(1, 2, 2))(t)
+	regOk(c.reg(c.r.WS).reg.MudarEtapa(et.ID, "feita", "x"))(t)
+	voltar()
+	abertas("P5" + texto)
+}

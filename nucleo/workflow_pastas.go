@@ -267,15 +267,24 @@ func (n *Nucleo) nomeLivre(projeto, chave, permitida string) error {
 	return err
 }
 
-// arquivoDe: o arquivo da origem que tem este nome (um colado à mão pode se chamar de outro jeito); sem nenhum,
-// <chave>.yaml, com existe falso.
-func (n *Nucleo) arquivoDe(origem, projeto, chave string) (arq string, atual []byte, existe bool, err error) {
-	dir, err := n.pastaWorkflows(origem, projeto)
-	if err != nil {
-		return "", nil, false, err
+// pastaLida: os workflows que valem numa origem, lidos de uma vez.
+type pastaLida struct {
+	dir   string
+	itens []ItemWorkflow
+	falha error
+}
+
+func (n *Nucleo) lerOrigem(origem, projeto string) (p pastaLida) {
+	if p.dir, p.falha = n.pastaWorkflows(origem, projeto); p.falha == nil {
+		p.itens, p.falha = lerPasta(origem, p.dir, os.DirFS(p.dir), nil)
 	}
-	itens, err := lerPasta(origem, dir, os.DirFS(dir), nil)
-	for _, it := range itens {
+	return p
+}
+
+// arquivo da pasta que tem este nome (um colado à mão pode se chamar de outro jeito); sem nenhum, <chave>.yaml, com existe
+// falso.
+func (p pastaLida) arquivo(chave string) (arq string, atual []byte, existe bool, err error) {
+	for _, it := range p.itens {
 		if chaveNome(it.Nome) != chave {
 			continue
 		}
@@ -284,12 +293,12 @@ func (n *Nucleo) arquivoDe(origem, projeto, chave string) (arq string, atual []b
 		}
 		return it.Arquivo, []byte(it.Texto), true, nil
 	}
-	if err != nil {
-		return "", nil, false, err
+	if p.falha != nil {
+		return "", nil, false, p.falha
 	}
-	arq = filepath.Join(dir, chave+".yaml")
-	if len(itens) >= maxWorkflows {
-		return "", nil, false, cheia(dir)
+	arq = filepath.Join(p.dir, chave+".yaml")
+	if len(p.itens) >= maxWorkflows {
+		return "", nil, false, cheia(p.dir)
 	}
 	if _, err := os.Lstat(arq); !errors.Is(err, os.ErrNotExist) {
 		return "", nil, false, errado("o arquivo %s já tem outro workflow: mude o nome deste ou renomeie o arquivo", arq)
@@ -312,7 +321,7 @@ func (n *Nucleo) guardarCopiaWorkflow(origem, projeto, chave string, texto []byt
 
 // substituirWorkflow: com a travaWorkflow presa e o texto já validado. versaoLida "" = não pode existir.
 func (n *Nucleo) substituirWorkflow(origem, projeto, chave, versaoLida string, texto []byte) (ItemWorkflow, error) {
-	arq, atual, existe, err := n.arquivoDe(origem, projeto, chave)
+	arq, atual, existe, err := n.lerOrigem(origem, projeto).arquivo(chave)
 	if err != nil {
 		return ItemWorkflow{}, err
 	}
@@ -359,7 +368,7 @@ func (n *Nucleo) apagarWorkflow(origem, projeto, nome, versaoLida string) error 
 	travaWorkflow.Lock()
 	defer travaWorkflow.Unlock()
 	chave := chaveNome(nome)
-	arq, atual, existe, err := n.arquivoDe(origem, projeto, chave)
+	arq, atual, existe, err := n.lerOrigem(origem, projeto).arquivo(chave)
 	if err != nil {
 		return err
 	}
@@ -447,7 +456,7 @@ func (n *Nucleo) guardarProposta(origem, projeto string, texto []byte) (p ItemPr
 	if err != nil {
 		return p, err
 	}
-	if p.VersaoAtual, err = n.versaoAtual(origem, projeto, chave); err != nil {
+	if p.VersaoAtual, err = n.lerOrigem(origem, projeto).versao(chave); err != nil {
 		return p, err
 	}
 	if p.VersaoAtual == "" { // mudar o que já existe não cria nome repetido
@@ -470,9 +479,9 @@ func (n *Nucleo) guardarProposta(origem, projeto string, texto []byte) (p ItemPr
 	return p, gravarAtomico(arq, string(texto))
 }
 
-// versaoAtual do workflow desta origem com este nome; "" = não há.
-func (n *Nucleo) versaoAtual(origem, projeto, chave string) (string, error) {
-	_, atual, existe, err := n.arquivoDe(origem, projeto, chave)
+// versao do workflow com este nome; "" = não há.
+func (p pastaLida) versao(chave string) (string, error) {
+	_, atual, existe, err := p.arquivo(chave)
 	if err != nil || !existe {
 		return "", err
 	}
@@ -483,8 +492,12 @@ func (n *Nucleo) versaoAtual(origem, projeto, chave string) (string, error) {
 func (n *Nucleo) propostas(projeto string, temSkill func(string) bool) ([]ItemProposta, error) {
 	itens, falha := n.lerOrigens(projeto, "propostas", temSkill)
 	out := []ItemProposta{}
+	lidas := map[string]pastaLida{}
 	for _, it := range itens {
-		atual, err := n.versaoAtual(it.Origem, projeto, chaveNome(it.Nome))
+		if _, ja := lidas[it.Origem]; !ja {
+			lidas[it.Origem] = n.lerOrigem(it.Origem, projeto)
+		}
+		atual, err := lidas[it.Origem].versao(chaveNome(it.Nome))
 		falha = errors.Join(falha, err)
 		out = append(out, ItemProposta{it, atual})
 	}
@@ -511,7 +524,7 @@ func (n *Nucleo) decidirProposta(origem, projeto, nome, versao, atual string, ok
 		return err
 	}
 	if err != nil || versaoTexto(texto) != versao {
-		if vale, err := n.versaoAtual(origem, projeto, chave); err == nil && ok && vale == versao {
+		if vale, err := n.lerOrigem(origem, projeto).versao(chave); err == nil && ok && vale == versao {
 			return nil
 		}
 		return errPropostaMudou

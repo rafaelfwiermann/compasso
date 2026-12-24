@@ -56,7 +56,6 @@ export interface Arvore {
           so_dono?: boolean;
           nao_vista?: boolean;
           tipo?: string;
-          workflow?: string;
         })[]
       | null;
   }[];

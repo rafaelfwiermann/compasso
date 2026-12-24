@@ -101,6 +101,9 @@ test('detalhes: só o que se sabe, em português', () => {
     [p.IA, p.Modelo, p['Esforço']],
     ['nenhuma: terminal de comandos (PowerShell)', undefined, undefined],
   );
+  // o login e a atualização do Claude não rodam na pasta do projeto
+  const login = linhas({ avulso: { ...avulso('terminal'), pasta: 'C:\\Users\\exemplo' } });
+  assert.deepEqual([p.Pasta, login.Pasta], ['C:\\exemplo', 'C:\\Users\\exemplo']);
 });
 
 test('antes de recomeçar: quem trabalha é interrompido, e só o ajudante com task continua sozinho', () => {

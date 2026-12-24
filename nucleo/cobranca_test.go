@@ -109,8 +109,11 @@ func TestSettingsForcaAAssinatura(t *testing.T) {
 	}
 	for _, papel := range []string{"orquestrador", "ajudante"} {
 		// a marca da abertura, na URL dos hooks, é da hora: pelo texto, sem ela
-		ler := func() (m map[string]any) {
+		ler := func(liberado bool) (m map[string]any) {
 			s := b.n.settings(e, RegAgente{ID: r.Agente, Papel: papel}, false)
+			if _, tem := s["statusLine"]; tem != (!liberado && acharGitBash() != "") {
+				t.Errorf("%s, liberado %t: linha de status %t", papel, liberado, tem)
+			}
 			delete(s, "hooks")
 			delete(s, "statusLine") // leva a marca desta abertura (linha_test.go)
 			j, _ := json.Marshal(s)
@@ -118,9 +121,9 @@ func TestSettingsForcaAAssinatura(t *testing.T) {
 			return m
 		}
 		escolher(false)
-		com := ler()
+		com := ler(false)
 		escolher(true)
-		sem := ler()
+		sem := ler(true)
 		for nome := range forcados {
 			if _, tem := sem[nome]; tem {
 				t.Errorf("%s: com a escolha do dono ainda leva %s", papel, nome)

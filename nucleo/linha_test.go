@@ -114,6 +114,10 @@ func TestLinhaDoAvulsoUsaAChaveDoServidor(t *testing.T) {
 
 func TestLinhaDaPessoaContinuaIgual(t *testing.T) {
 	c := novaCenaLinha(t)
+	bash := acharGitBash()
+	// como no PowerShell: o bash e o cat não estão no PATH
+	t.Setenv("CLAUDE_CODE_GIT_BASH_PATH", bash)
+	t.Setenv("PATH", filepath.Join(os.Getenv("SystemRoot"), "System32", "Wbem"))
 	linha := func(comando string) string {
 		b, _ := json.Marshal(map[string]any{"statusLine": map[string]any{"type": "command", "command": comando, "padding": 2}})
 		return string(b)
@@ -131,7 +135,7 @@ func TestLinhaDaPessoaContinuaIgual(t *testing.T) {
 			}
 		}
 	}
-	c.grava(pessoa, "\ufeff"+linha("bash '"+filepath.ToSlash(script)+"'"))
+	c.grava(pessoa, "\ufeff"+linha("'"+filepath.ToSlash(bash)+"' '"+filepath.ToSlash(script)+"'"))
 	confere("a da pessoa", entrada+"ação\t\033[31m📁\r\n\n", 7)
 	c.grava(projeto, linha("echo projeto"))
 	confere("a do projeto vence", "projeto\n", 0)

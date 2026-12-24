@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -299,5 +300,43 @@ func TestWorkflowNaoSegueAtalho(t *testing.T) {
 	recusaCom(t, err, "é um atalho")
 	if sobras, _ := os.ReadDir(fora); len(sobras) != 1 {
 		t.Fatal("gravou fora do projeto:", sobras)
+	}
+}
+
+// A lista lê cada pasta uma vez, e não uma por proposta: com workflows grandes, mais propostas quase não pesam. Conta a
+// memória pedida, que não depende do relógio.
+func TestWorkflowPropostasLeemAPastaUmaVez(t *testing.T) {
+	n, p := nucleoWorkflow(t)
+	grande := "\n#" + strings.Repeat("x", maxBytesWorkflow/2)
+	for i := range 10 {
+		poe(t, n, origemProjeto, p, fmt.Sprintf("w%d.yaml", i), append(wfTexto(fmt.Sprint("W", i), "x"), grande...))
+	}
+	pesa := func(quantas int) uint64 {
+		t.Helper()
+		var antes, depois runtime.MemStats
+		runtime.ReadMemStats(&antes)
+		props, err := n.propostas(p, nil)
+		runtime.ReadMemStats(&depois)
+		if err != nil || len(props) != quantas || props[0].VersaoAtual == "" {
+			t.Fatal(len(props), err)
+		}
+		return depois.TotalAlloc - antes.TotalAlloc
+	}
+	for i := range 10 {
+		if _, err := n.guardarProposta(origemProjeto, p, wfTexto(fmt.Sprint("W", i), "y")); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			pesa(1) // o que só se carrega na primeira vez
+		}
+	}
+	dez := pesa(10)
+	for i := 1; i < 10; i++ {
+		if err := n.decidirProposta(origemProjeto, p, fmt.Sprint("W", i), versaoTexto(wfTexto(fmt.Sprint("W", i), "y")), "", false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if uma := pesa(1); dez > 3*uma {
+		t.Fatalf("10 propostas pediram %d bytes, e 1 pediu %d", dez, uma)
 	}
 }

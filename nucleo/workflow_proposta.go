@@ -33,9 +33,6 @@ type argsWorkflow struct {
 
 // workflow é o c-workflow.
 func (n *Nucleo) workflow(c chamador, a argsWorkflow) (string, error) {
-	if c.a.ID == 0 {
-		return "", c.pode("orquestrador")
-	}
 	m, err := n.maquina(c.e)
 	if err != nil {
 		return "", err

@@ -244,6 +244,7 @@ test('atualizar: um terminal à vista com claude update, um por vez, sem as chav
   const dir = pasta(t);
   const exe = path.join(dir, 'claude.exe');
   fs.writeFileSync(exe, '');
+  const casa = path.join(dir, 'casa'); // e não a do projeto, que escolheria a conta do login
   const abertos: { id: string; args: string[]; pasta: string; chave: boolean }[] = [];
   let lista: AvulsoTela[] = [];
   let acabou = 0;
@@ -266,10 +267,11 @@ test('atualizar: um terminal à vista com claude update, um por vez, sem as chav
     modo: async () => {
       throw new Error('desligado'); // atualizar não depende de o Claude estar ligado no compasso
     },
-    env: { COMPASSO_APP_CLAUDE: exe, USERPROFILE: dir, ANTHROPIC_API_KEY: 'inventada' },
+    env: { COMPASSO_APP_CLAUDE: exe, USERPROFILE: casa, ANTHROPIC_API_KEY: 'inventada' },
   });
   await a.comandoClaude('atualizar', () => acabou++);
-  assert.deepEqual(abertos, [{ id: 'v1', args: ['update'], pasta: dir, chave: false }]);
+  assert.deepEqual(abertos, [{ id: 'v1', args: ['update'], pasta: casa, chave: false }]);
+  assert.equal(lista[0].pasta, casa); // a tela não diz que é a do projeto
   assert.deepEqual([lista[0].titulo, lista[0].tipo, a.conversa('v1')], ['Atualizar o Claude Code', 'terminal', '']);
   await assert.rejects(
     a.comandoClaude('atualizar', () => {}),
@@ -278,14 +280,14 @@ test('atualizar: um terminal à vista com claude update, um por vez, sem as chav
   a.saiu('v1', 1); // na hora e com erro: a caixinha tenta o mesmo comando, e não um terminal comum
   assert.equal(acabou, 1);
   await falhas.tentar('v1');
-  assert.deepEqual([abertos[1].id, abertos[1].args], ['v2', ['update']]);
+  assert.deepEqual([abertos[1].id, abertos[1].args, abertos[1].pasta], ['v2', ['update'], casa]);
   a.saiu('v2', 0);
   assert.equal(acabou, 2);
   await a.comandoClaude('atualizar', () => {});
   assert.equal(abertos.length, 3);
   // o login não espera a atualização, e também é um por vez
   await a.comandoClaude('entrar', () => acabou++);
-  assert.deepEqual([abertos[3].args, abertos[3].chave], [['auth', 'login'], false]);
+  assert.deepEqual([abertos[3].args, abertos[3].pasta, abertos[3].chave], [['auth', 'login'], casa, false]);
   await assert.rejects(
     a.comandoClaude('entrar', () => {}),
     /login já está aberto/,

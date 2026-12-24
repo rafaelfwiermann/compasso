@@ -223,6 +223,8 @@ interface Opcoes {
 /** Um comando do Claude Code à vista, num painel que não é conversa. */
 interface Comando {
   titulo: string;
+  /** A do usuário: na do projeto, os arquivos dele escolheriam em que conta entrar. */
+  pasta: string;
   args: string[];
   /** O processo saiu. */
   acabou(): void;
@@ -284,12 +286,13 @@ export class Avulsos {
     return this.lista.find(a => a.id === id);
   }
 
-  /** O "claude update" ou o "claude auth login" num terminal à vista, no projeto aberto. */
+  /** O "claude update" ou o "claude auth login" num terminal à vista no projeto aberto, rodando na pasta do usuário. */
   async comandoClaude(qual: keyof typeof COMANDOS, acabou: () => void): Promise<void> {
     const { titulo, args, repetido } = COMANDOS[qual];
     if (this.lista.some(a => a.vivo && this.aberturas.get(a.id)?.comando?.titulo === titulo)) throw new Error(repetido);
-    await exigirPrograma('claude', this.o.env ?? process.env);
-    const comando = { titulo, args, acabou };
+    const env = this.o.env ?? process.env;
+    await exigirPrograma('claude', env);
+    const comando = { titulo, args, acabou, pasta: env.USERPROFILE ?? os.homedir() };
     await this.abrir({ tipo: 'terminal', modelo: '', effort: '', missao: '' }, undefined, comando);
   }
 
@@ -328,6 +331,7 @@ export class Avulsos {
       vivo: true,
       modelo: modo.modelo,
       effort: modo.effort,
+      ...(comando && { pasta: comando.pasta }),
     };
     this.lista.push(a);
     const pedido = { ...p, modelo: modo.modelo, effort: modo.effort };
@@ -341,6 +345,7 @@ export class Avulsos {
     const { id, titulo } = a;
     const { pedido: p, exe, comando } = abertura;
     const env = this.o.env ?? process.env;
+    const pasta = comando?.pasta ?? this.o.pasta;
     abertura.desde = performance.now();
     a.desde = new Date().toISOString();
     this.estado(this.base); // antes da aba: a tela já a encontra no estado
@@ -348,13 +353,13 @@ export class Avulsos {
     // sem esperar o 'pty-abrir' da tela: ele só ajusta o tamanho
     try {
       const limpo = envLimpo(env, p.tipo === 'terminal' && !comando);
-      abertura.pid = this.o.ptys.abrir(id, exe, args, this.o.pasta, 80, 24, limpo);
+      abertura.pid = this.o.ptys.abrir(id, exe, args, pasta, 80, 24, limpo);
     } catch (e) {
       this.o.dados(id, `\r\n[falha ao abrir ${exe}: ${(e as Error).message}]\r\n`);
       this.o.saiu(id, -1);
       a.vivo = false;
       this.estado(this.base);
-      return this.falhou(abertura.chave, titulo, p, motivoDoErro(e as Error, this.o.pasta), id, comando);
+      return this.falhou(abertura.chave, titulo, p, motivoDoErro(e as Error, pasta), id, comando);
     }
     if (this.o.falhas.tem(abertura.chave))
       abertura.firme = setTimeout(() => this.o.falhas.resolver(abertura.chave), this.o.firmeMs ?? 3000);

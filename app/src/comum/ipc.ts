@@ -119,6 +119,7 @@ export interface AvulsoTela {
   modelo?: string; // '' = o padrão da CLI
   effort?: string;
   desde?: string; // ISO: quando o processo abriu
+  pasta?: string; // onde ele roda, se não é a do projeto
 }
 export interface IaTela {
   chave: 'claude' | 'codex' | 'antigravity';

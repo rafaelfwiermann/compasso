@@ -101,7 +101,7 @@ func (n *Nucleo) abrirClaude(p pedidoClaude) (r aberturaClaude, err error) {
 	}
 	r = aberturaClaude{Modelo: cmp.Or(p.Modelo, c.ClaudeModelos.Padrao), Effort: p.Effort, Permissao: modosPermissao[c.ClaudePermissao],
 		ArquivoManda: n.arquivoManda(p.Projeto), Settings: opcoesClaude(c)}
-	n.porStatusLine(r.Settings, "/api/uso/vivo")
+	n.porStatusLine(r.Settings, p.Projeto, "/api/uso/vivo")
 	i := c.ClaudeModelos.indice(r.Modelo)
 	if i >= 0 && r.Effort == "" {
 		r.Effort = c.ClaudeModelos.Lista[i].Effort

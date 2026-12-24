@@ -36,8 +36,12 @@ func (n *Nucleo) comandoLinha(rota string) string {
 	return aspas(filepath.ToSlash(n.Exe)) + " linha " + aspas(n.url()+rota)
 }
 
-// porStatusLine põe no settings.json de uma abertura a linha de status que conta os limites na rota de quem abre.
-func (n *Nucleo) porStatusLine(s map[string]any, rota string) {
+// porStatusLine põe no settings.json de uma abertura a linha de status que conta os limites na rota de quem abre. No projeto
+// liberado, não: os números viriam do endereço dele, e não da conta.
+func (n *Nucleo) porStatusLine(s map[string]any, projeto, rota string) {
+	if n.arquivoManda(projeto) {
+		return
+	}
 	if linha := n.comandoLinha(rota); linha != "" {
 		s["statusLine"] = map[string]any{"type": "command", "command": linha} // só isto: o resto é o da pessoa
 	}

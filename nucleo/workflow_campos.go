@@ -89,7 +89,7 @@ func (n *Nucleo) salvarDaTela(projeto string, p pedidoWorkflow) (ItemWorkflow, e
 func (n *Nucleo) renomearWorkflow(origem, projeto, antiga, chave, versaoLida string, texto []byte) (ItemWorkflow, error) {
 	travaWorkflow.Lock()
 	defer travaWorkflow.Unlock()
-	arq, atual, existe, err := n.arquivoDe(origem, projeto, antiga)
+	arq, atual, existe, err := n.lerOrigem(origem, projeto).arquivo(antiga)
 	if err != nil {
 		return ItemWorkflow{}, err
 	}

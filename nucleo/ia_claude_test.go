@@ -182,7 +182,7 @@ func TestModeloDoAvulso(t *testing.T) {
 	}
 }
 
-// A linha de status vai no settings de quem pergunta como abrir, também com os arquivos do projeto mandando.
+// A linha de status vai no settings de quem pergunta como abrir, menos no projeto liberado: lá o número não é da conta.
 func TestAbrirTrazALinhaDeStatus(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
 	quer := map[string]any{"type": "command", "command": b.n.comandoLinha("/api/uso/vivo")}
@@ -192,10 +192,12 @@ func TestAbrirTrazALinhaDeStatus(t *testing.T) {
 		if cod != 200 || a.ArquivoManda != manda {
 			t.Fatal(cod, x)
 		}
-		if acharGitBash() != "" && !reflect.DeepEqual(a.Settings["statusLine"], quer) {
+		linha, tem := a.Settings["statusLine"]
+		if poe := !manda && acharGitBash() != ""; tem != poe || poe && !reflect.DeepEqual(linha, quer) {
 			t.Fatal(manda, x)
 		}
 	}
+	b.config(fmt.Sprintf(`{"arquivo_manda":{%q:false}}`, b.projeto))
 	for _, v := range []string{"PATH", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA", "CLAUDE_CODE_GIT_BASH_PATH"} {
 		t.Setenv(v, "")
 	}

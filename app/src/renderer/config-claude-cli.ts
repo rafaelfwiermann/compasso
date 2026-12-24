@@ -1,5 +1,5 @@
 // O programa do Claude na página dele das Configurações: a conta, a pasta, a versão, a atualização e o diagnóstico. O login e
-// a atualização abrem um terminal no projeto. Script comum (sem import), depois de config-claude-modelos.js.
+// a atualização abrem um terminal, que roda na pasta do usuário. Script comum (sem import), depois de config-claude-modelos.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o config-claude.js
 const CliDoClaude = (() => {

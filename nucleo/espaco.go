@@ -120,9 +120,16 @@ func (n *Nucleo) carregar(pasta string, registrar func(*Registro) (RegWorkspace,
 	w.Slug = n.slugNoCanal(w)
 	e := &espaco{RegWorkspace: w, reg: reg, dir: n.dados(pasta)}
 	n.lerParados(e)
-	if err := n.reconciliar(e); err != nil {
+	pausas, err := reg.ReabrirPausas()
+	if err == nil {
+		err = n.reconciliar(e)
+	}
+	if err != nil {
 		reg.Fechar()
 		return nil, err
+	}
+	for _, m := range pausas {
+		n.atualizarMissao(e, m)
 	}
 	n.trava.Lock()
 	n.porID[e.ID] = e

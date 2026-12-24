@@ -264,7 +264,7 @@ test('liberar pergunta na própria página, Cancelar não muda nada, e voltar at
   assert.match(p.corpo.textContent, /Loja.*usando a assinatura.*Tenta usar uma chave.*No arquivo: ANTHROPIC_BASE_URL/);
   p.clicar('Liberar este projeto');
   assert.deepEqual([p.nomes(), p.foco(), p.pedidos], [['Liberar este projeto', 'Cancelar'], 'Cancelar', []]);
-  assert.match(p.corpo.textContent, /cobrar por uso.*outro endereço/);
+  assert.match(p.corpo.textContent, /cobrar por uso.*outro endereço\. O login da sua conta também pode ir/);
   const tecla = p.corpo.querySelector('.p-acoes')!.onkeydown as (e: { key: string }) => unknown;
   assert.notEqual(tecla({ key: 'Tab' }), false); // devolver false prenderia o teclado no botão
   p.clicar('Cancelar');

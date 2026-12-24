@@ -270,10 +270,10 @@ As conversas, as mensagens e os contextos de cada agente (decisão 4) ficam assi
 - **mensagens entre sessões (SendMessage):** dentro das transcrições copiadas;
 - **tudo que aconteceu, em ordem:** `eventos-AAAA-MM.jsonl`.
 
-Os arquivos do harness antigo que já estão em `C:\compasso-dev\.compasso\` não têm nenhum nome em comum com os de cima
-e ficam onde estão: `config.json`, `projeto.json`, `caixa.jsonl`, `contexto\`, `sessoes-orq\`, `tasks\`,
-`workflows\`, `decisor-log.jsonl` e `varredura.json`. Por isso a v2 aninha as tasks em `missoes\M<n>\tasks\` e não
-usa o `tasks\` da raiz. O que fazer com esses arquivos está na decisão D5.
+Os arquivos do harness antigo que já estão em `C:\compasso-dev\.compasso\` não têm nome em comum com os de cima:
+`config.json`, `projeto.json`, `caixa.jsonl`, `contexto\`, `sessoes-orq\`, `tasks\`, `decisor-log.jsonl` e `varredura.json`. Por
+isso a v2 aninha as tasks em `missoes\M<n>\tasks\` e não usa o `tasks\` da raiz. A migração os leva para o legado (decisão D5). O
+`workflows\` fica: a v2 o usa para os do projeto (5.6).
 
 ### 3.2 Usuário: `C:\Users\RLZ\.compasso\` (só acréscimos; nada é apagado)
 
@@ -471,6 +471,8 @@ quem ele desistiu de esperar e quem perdeu a hora com o computador dormindo.
   `refreshInterval` e o resto seguem os dela. O `nucleo linha` acha o comando que valeria (local, projeto, pessoa) a cada
   chamada e o roda no mesmo Git Bash, com a mesma entrada, saída e código. A gerenciada vence o `--settings`: aí não há número vivo.
 - **Sem Git Bash** o Claude Code abriria um PowerShell a cada resposta: a linha não é posta.
+- **Projeto liberado** (`arquivo_manda`, 6.3): também não é posta, porque quem dá os números é o endereço do projeto. Vale a linha da
+  pessoa, direto pelo Claude Code.
 - **Leve:** cada Claude guarda o último número mandado em `vivos\`, na pasta do usuário; igual, não há pedido. O envio corre junto
   com a linha da pessoa. Quem tem uma espera uns 60 ms a mais por ela (um programa e um bash), e até outros 50 com o servidor
   travado. Falhou: o número vai de novo na próxima vez.
@@ -644,7 +646,9 @@ há motor: quem delega é o orquestrador. Falta resposta sem padrão, recusa e d
   depois dos que andam junto com ele. Nunca vence. Fecha pelo app (`POST /api/pergunta/ok`) ou pelo `c-ask` com `ok`, que é
   recusado enquanto `dono_falou_em` está vazio, ou seja, se o dono não escreveu na conversa depois de ela abrir (o que conta
   como fala está em 5.5). O não reabre a etapa com o que ele disse; ao fechar de novo, abre outra pausa. Reabrir a etapa
-  retira a que esperava. O `c-plan` não tira passo com pausa pendente nem muda a ordem dos passos.
+  retira a que esperava. O `c-plan` não tira passo com pausa pendente nem muda a ordem dos passos. Uma versão antiga não conhece
+  a pausa e pode deixar a etapa fechada sem o sim nem pergunta aberta: ao abrir o projeto, o servidor pergunta de novo
+  (`ReabrirPausas`).
 - **Prova:** passo de ajudante só fecha com task, todas entregues `done`, e nota; passo do orquestrador, com nota; cancelado,
   com o motivo. Prova que falhou não barra, mas a resposta a repete.
 
@@ -652,7 +656,8 @@ O fim do `task.md` leva o passo como está no workflow (`faz`, `entrega`, `pront
 reaberta e o caminho das entregas anteriores. Modelo, esforço e skills do passo valem mais que a linha da tabela e que o
 pedido; sem eles, tudo segue como sem workflow.
 
-**Limites:** o servidor sabe que o dono escreveu, não o que ele quis dizer. Task delegada sem etapa foge da ordem; com pausa
+**Limites:** o servidor sabe que o dono escreveu, não o que ele quis dizer. As travas da pausa e da proposta são contra engano, e não
+contra um agente de má-fé, que roda com o usuário do dono (6.1). Task delegada sem etapa foge da ordem; com pausa
 aberta, a resposta lembra dela. O passo do orquestrador não tem como ser barrado antes, só na hora de fechar.
 
 ## 6. Ferramentas `c-*` e identidade
@@ -668,7 +673,7 @@ aberta, a resposta lembra dela. O passo do orquestrador não tem como ser barrad
 - **Agente aberto por uma versão sem chave** ("antigo"), vivo quando o servidor novo sobe: os hooks do `settings.json` dele não mandam a chave. Segue sem ela até encerrar, só para o registro dele. Quem foi aberto com chave nunca vira antigo: se o `acesso.json` ou o `settings.json` dele sumir ou for trocado, ninguém passa por ele, e o log diz para recomeçar a sessão.
 - **Olá repetido no terminal:** cada tentativa do script vai numerada (`vez`). Só recebe chave a que não ficou para trás, para a resposta atrasada de uma tentativa que o script já largou não trocar a que ele tem.
 - **`.mcp.json` só leitura** (lock do SVN): o compasso não tira o atributo; recusa dizendo o arquivo e o que fazer. Já certo, não é regravado.
-- **O que isto não segura:** um programa com o mesmo usuário do Windows pode ler o arquivo da chave do servidor ou a memória de outro processo, e os comandos que o agente roda veem o ambiente dele.
+- **O que isto não segura:** má-fé de quem já roda aqui, agente ou programa. Um programa com o mesmo usuário do Windows pode ler o arquivo da chave do servidor ou a memória de outro processo, e os comandos que o agente roda veem o ambiente dele.
 - Um só `mcp.Server` em modo **stateless** (`StreamableHTTPOptions{Stateless: true}`, `streamable.go:148-163`). Sai o `servidores` por projeto e o `n.mu` que o protegia.
 
 ### 6.2 Ferramentas
@@ -990,7 +995,7 @@ Vêm de brinde:
 | D11 | Trocar o nome `nucleo.exe` para `compasso.exe`? | Depois. Só muda o nome. | Renomear para `compasso.exe` depois. |
 
 Onde a decisão do dono diverge da recomendação:
-- **D5:** a migração F7 também move os arquivos do harness antigo para `legado\harness\`, em vez de deixá-los onde estão.
+- **D5:** a migração F7 também move os arquivos do harness antigo para `legado\harness\`, em vez de deixá-los onde estão. Menos o `workflows\`, que hoje guarda os do projeto (5.6).
 - **D10:** sai qualquer limite de ajudantes; o limite de 8 deixa de existir.
 
 **Missões, decisões de 2026-12-22:** um projeto tem quantas missões quiser, cada uma com um orquestrador e quantos ajudantes precisar; separar em missões é opcional. Missão que acabou é arquivada (tabela de estados). Duas missões no mesmo arquivo só geram aviso, na resposta do `c-delegate`, sem impedir (`arquivos_em_uso.go`): valem os caminhos do "Onde mexer" das tasks delegadas e ainda não entregues, e cada pasta de `.compasso\…\trabalho\<nome>` é uma cópia à parte.

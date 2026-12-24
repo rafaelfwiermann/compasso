@@ -211,7 +211,8 @@ e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você 
   (só as instaladas) ou PowerShell, sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
   estiver vivo. Sobrevivem à recarga da tela, não a fechar o app. No Claude, quem diz como abrir (modelo padrão, permissão,
   idioma e o resto) é o servidor, em `POST /api/ia/claude/abrir`; com servidor antigo, vale a permissão do orquestrador. O
-  "claude update" abre num painel desses, e as IAs são lidas de novo quando ele acaba.
+  "claude update" e o login da conta abrem num painel desses, mas rodam na pasta do usuário (os Detalhes dizem qual): na do
+  projeto, os arquivos dele escolheriam em que conta entrar. As IAs são lidas de novo quando eles acabam.
 - **Mapa**: missões, orquestradores, ajudantes e avulsos em árvore, com o detalhe ao lado.
 
 A tela recarrega antes do lado principal: campo novo do estado é opcional no tipo, e método novo da ponte também.
@@ -261,7 +262,9 @@ Terminal e Aparência; os terminais seguem rodando atrás.
   continuam como estão. "Voltar à assinatura" desfaz, também nos outros projetos liberados. Padrão: nenhum liberado. Com servidor
   antigo, a página diz que está indisponível.
   - O sino avisa uma vez por projeto e a cada mudança do que o arquivo tenta, também num projeto liberado. O clique leva à opção.
-  - Com o projeto liberado, o quadro dos limites diz, no Claude, que o gasto pode ficar fora daqueles números.
+  - A pergunta avisa que o login da conta também pode ir para o endereço do projeto.
+  - Com o projeto liberado, o quadro dos limites diz, no Claude, que o gasto pode ficar fora daqueles números, e os terminais dele
+    não mandam número para a barra.
 
 - **Paleta de cores**: Preto (padrão), Grafite ou Claro. Vale na hora, inclusive nos botões da janela, que ficam no tom da barra de cima.
   No Claro, os terminais seguem pretos. Quem usava Vivo ou Quente, que saíram, fica no Grafite.
