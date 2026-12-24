@@ -1,52 +1,86 @@
-// A página do Claude em "Suas IAs" das Configurações: o alto (situação, abrir, ordem e desligar), a conta, os limites e o que
-// há nos arquivos config-claude-*.js. Script comum (sem import), depois deles e de uso.js; os estilos estão em
-// config-claude.css.
+// A página de uma IA em "Suas IAs" das Configurações: o alto (situação, abrir, ordem e desligar), a conta, os limites e o que
+// há nos outros config-ia*.js. O que cada IA tem vem da tabela dela (PAGINAS_IA). Os pedidos ao lado principal ainda são os
+// do Claude (PedidoIaClaude). Script comum (sem import), depois deles e de uso.js; os estilos estão em config-ia.css.
+
+/** O que só uma IA sabe de si: a tabela dela. Seção que falta aqui não aparece na página. */
+interface PaginaIa {
+  nome: string;
+  /** Como as frases a chamam: "o Claude". */
+  curto: string;
+  frase: string;
+  instalador: string;
+  planos: Record<string, string>;
+  contas: Record<
+    import('../comum/ia-claude').ContaClaude['situacao'],
+    { titulo: string; frase: string; entrar: string }
+  >;
+  tetos: CamposDaIa;
+  barra: CamposDaIa;
+  ultimoPadrao: CamposDaIa;
+  jeito: CamposDaIa;
+  /** O que mais a busca acha nos modelos e nos limites na barra. */
+  busca: { modelos: string; barra: string };
+  /** Os esforços de um modelo que não diz os dele. */
+  niveis: string[];
+  porId?: { exemplo: string; ajuda: string };
+  /** O comando do diagnóstico. */
+  diagnostico?: string;
+}
 
 /** O que a página faz fora dela. */
-interface AcoesClaude {
+interface AcoesIa {
   pedir: PedirIaClaude;
   /** O pedido que abre um terminal: aberto, sai das Configurações e vai até ele. */
   levar: PedirIaClaude;
-  /** Um Claude avulso, com o modelo padrão. */
+  /** Um avulso da IA, com o modelo padrão. */
   abrirTerminal(): void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o config-ias.js
-const ConfigClaude = (() => {
+const ConfigIa = (() => {
   type Config = import('../comum/ipc').Config;
   type Ia = IaTela['chave'];
-  const NOME = 'Claude Code';
   const BARRA = 'Limites na barra';
   const ORDEM: Ia[] = ['claude', 'codex', 'antigravity'];
-  const INSTALADOR = 'irm https://claude.ai/install.ps1 | iex';
+  const PAGINAS_IA = { claude: IA_CLAUDE };
+  type ComPagina = keyof typeof PAGINAS_IA;
 
-  /** A ordem com o Claude um lugar acima (-1) ou abaixo (1); null: já está na ponta. Pura. */
-  function moverIa(guardada: Ia[] | undefined, passo: 1 | -1): Ia[] | null {
+  /** A ordem com a IA um lugar acima (-1) ou abaixo (1); null: já está na ponta. Pura. */
+  function moverIa(guardada: Ia[] | undefined, chave: Ia, passo: 1 | -1): Ia[] | null {
     const ordem = [...new Set([...(guardada ?? []), ...ORDEM])];
-    const i = ordem.indexOf('claude');
+    const i = ordem.indexOf(chave);
     if (!ordem[i + passo]) return null;
     [ordem[i], ordem[i + passo]] = [ordem[i + passo], ordem[i]];
     return ordem;
   }
 
   /** A palavra do alto da página e do cartão em Suas IAs. ia: undefined enquanto se procura. Pura. */
-  function situacao(ia: IaTela | undefined, conta: import('../comum/ia-claude').ContaClaude | null, c: Config | null) {
+  function situacao(
+    chave: ComPagina,
+    ia: IaTela | undefined,
+    conta: import('../comum/ia-claude').ContaClaude | null,
+    c: Config | null,
+  ) {
     if (ia && !ia.instalada) return { palavra: 'não instalada', classe: '', abre: false };
-    if (c?.claude_ligado === false) return { palavra: 'desligada', classe: '', abre: false };
+    if (c?.[`${chave}_ligado` as const] === false) return { palavra: 'desligada', classe: '', abre: false };
     if (conta?.situacao === 'fora' || conta?.situacao === 'outra')
       return { palavra: 'falta entrar', classe: 'erro', abre: false };
     return ia ? { palavra: 'ligada', classe: 'ok', abre: true } : { palavra: 'procurando…', classe: '', abre: false };
   }
 
   function criar(
+    chave: ComPagina,
     ir: (para: string) => void,
     gravar: (m: Partial<Config>) => unknown,
-    acoes: AcoesClaude,
+    acoes: AcoesIa,
     migalhas: (atual: string) => HTMLElement,
     deNovo: () => HTMLElement,
     aoMudar: () => void,
   ) {
     const { h, icone, botao, cartao, etiqueta, linha } = Pecas;
+    const p: PaginaIa = PAGINAS_IA[chave];
+    const { nome, curto } = p;
+    const LIGADO = `${chave}_ligado` as const;
     let c: Config | null = null;
     let aviso = ''; // por que a última mudança não valeu
     let ia: IaTela | undefined;
@@ -54,9 +88,9 @@ const ConfigClaude = (() => {
     let perguntando = false; // a confirmação de desligar
     let foco = ''; // o data-k que recebe o teclado quando a resposta chegar
 
-    const campos = CamposClaude.criar(gravar);
-    const modelos = ModelosDoClaude.criar(acoes.pedir, campos.ultimoPadrao);
-    const cli = CliDoClaude.criar({
+    const campos = CamposIa.criar(p, gravar);
+    const modelos = ModelosDaIa.criar(p, acoes.pedir, campos.ultimoPadrao);
+    const cli = CliDaIa.criar(p, {
       pedir: acoes.pedir,
       levar: acoes.levar,
       mudou: () => {
@@ -83,24 +117,24 @@ const ConfigClaude = (() => {
     );
     barra.dataset.ajuste = BARRA;
     const jeito = cartao(
-      'Como o Claude trabalha',
-      { frase: 'Vale para todo Claude que o compasso abrir depois; os abertos seguem como estão.' },
+      `Como o ${curto} trabalha`,
+      { frase: `Vale para todo ${curto} que o compasso abrir depois; os abertos seguem como estão.` },
       ...campos.jeito,
     );
     const avancado = h(
       'details',
-      { class: 'claude-dobra' },
+      { class: 'ia-dobra' },
       h('summary', null, icone('seta', 14), 'Avançado'),
       cartao('', {}, cli.areaPasta),
     );
     const parte = (titulo: string, frase: string) =>
-      h('div', { class: 'claude-parte' }, h('h2', null, titulo), h('p', { class: 'p-ajuda' }, frase));
-    const soAqui = parte('Só no compasso', 'Não muda o Claude que você abre fora daqui.');
-    const computador = parte('No computador inteiro', 'Muda também o Claude que você abre fora do compasso.');
+      h('div', { class: 'ia-parte' }, h('h2', null, titulo), h('p', { class: 'p-ajuda' }, frase));
+    const soAqui = parte('Só no compasso', `Não muda o ${curto} que você abre fora daqui.`);
+    const computador = parte('No computador inteiro', `Muda também o ${curto} que você abre fora do compasso.`);
     const raiz = h(
       'div',
-      { class: 'claude-pagina' },
-      migalhas(NOME),
+      { class: 'ia-pagina' },
+      migalhas(nome),
       topo,
       recado,
       sozinho,
@@ -110,21 +144,21 @@ const ConfigClaude = (() => {
     // ---------- o alto
     function menu(ancora: HTMLElement) {
       const mover = (passo: 1 | -1, texto: string): ItemMenu[] => {
-        const ias_ordem = c?.ias_ordem && moverIa(c.ias_ordem, passo);
+        const ias_ordem = c?.ias_ordem && moverIa(c.ias_ordem, chave, passo);
         if (!ias_ordem) return [];
         const dica = 'A ordem do menu de abrir terminal e da barra de cima.';
         return [{ texto, dica, icone: passo < 0 ? 'cima' : 'baixo', fazer: () => gravar({ ias_ordem }) }];
       };
       const ordem = [...mover(-1, 'Subir na ordem das IAs'), ...mover(1, 'Descer na ordem das IAs')];
-      const ligar: ItemMenu = c?.claude_ligado
-        ? { texto: `Desligar o ${NOME}`, icone: 'interrompido', fazer: () => perguntar(true) }
-        : { texto: `Ligar o ${NOME}`, icone: 'interrompido', fazer: () => ligarClaude(true) };
-      Pecas.menu(ancora, [...ordem, ...(ordem.length ? (['divisa'] as const) : []), ligar]);
+      const item: ItemMenu = c?.[LIGADO]
+        ? { texto: `Desligar o ${nome}`, icone: 'interrompido', fazer: () => perguntar(true) }
+        : { texto: `Ligar o ${nome}`, icone: 'interrompido', fazer: () => ligar(true) };
+      Pecas.menu(ancora, [...ordem, ...(ordem.length ? (['divisa'] as const) : []), item]);
     }
-    function ligarClaude(claude_ligado: boolean) {
+    function ligar(sim: boolean) {
       perguntando = false;
-      foco = claude_ligado ? 'abrir' : 'ligar';
-      gravar({ claude_ligado });
+      foco = sim ? 'abrir' : 'ligar';
+      gravar({ [LIGADO]: sim });
       pintar();
     }
     function perguntar(sim: boolean) {
@@ -133,11 +167,11 @@ const ConfigClaude = (() => {
       pintar();
     }
     const confirmacao = () => {
-      const frase = `Desligar o ${NOME}? Nada novo abre com ele, nem missão. Os terminais abertos continuam, e a sua conta não muda.`;
+      const frase = `Desligar o ${nome}? Nada novo abre com ele, nem missão. Os terminais abertos continuam, e a sua conta não muda.`;
       return h(
         'div',
         {
-          class: 'claude-confirmar',
+          class: 'ia-confirmar',
           role: 'group',
           'aria-label': frase,
           onkeydown: (e: KeyboardEvent) => {
@@ -150,25 +184,20 @@ const ConfigClaude = (() => {
         h(
           'div',
           { class: 'p-acoes' },
-          botao('Desligar', () => ligarClaude(false), 'perigo', { 'data-k': 'desligar' }),
+          botao('Desligar', () => ligar(false), 'perigo', { 'data-k': 'desligar' }),
           botao('Cancelar', () => perguntar(false), 'liso', { 'data-k': 'cancelar' }),
         ),
       );
     };
     function doTopo() {
-      const s = situacao(ia, cli.conta(), c);
+      const s = situacao(chave, ia, cli.conta(), c);
       const falta = s.palavra === 'falta entrar' ? 'Entre na sua conta antes' : '';
       return [
         h(
           'header',
-          { class: 'claude-topo' },
-          h('span', { class: 'ia-quadro' }, icone('claude', 24)),
-          h(
-            'div',
-            null,
-            h('h1', { tabindex: '-1' }, NOME),
-            h('p', { class: 'p-suave' }, 'O programa da Anthropic, com a sua assinatura. O compasso não cobra nada.'),
-          ),
+          { class: 'ia-topo' },
+          h('span', { class: 'ia-quadro' }, icone(chave, 24)),
+          h('div', null, h('h1', { tabindex: '-1' }, nome), h('p', { class: 'p-suave' }, p.frase)),
           h(
             'div',
             { class: 'p-acoes' },
@@ -182,14 +211,14 @@ const ConfigClaude = (() => {
                 'terminal',
               ),
             ia?.instalada !== false &&
-              c?.claude_ligado !== undefined &&
+              c?.[LIGADO] !== undefined &&
               h(
                 'button',
                 {
                   type: 'button',
                   class: 'p-botao-icone',
-                  title: `Mais opções do ${NOME}`,
-                  'aria-label': `Mais opções do ${NOME}`,
+                  title: `Mais opções do ${nome}`,
+                  'aria-label': `Mais opções do ${nome}`,
                   'aria-haspopup': 'menu',
                   'data-k': 'mais',
                   onclick: (e: MouseEvent) => menu(e.currentTarget as HTMLElement),
@@ -209,20 +238,20 @@ const ConfigClaude = (() => {
           'Instalar',
           {},
           linha(
-            'Não achei o Claude Code neste computador',
+            `Não achei o ${nome} neste computador`,
             'Feche e abra o compasso: a primeira tela instala para você. Ou rode o comando abaixo no PowerShell e procure de novo.',
             deNovo(),
           ),
-          h('pre', { class: 'claude-comando', tabindex: '0', 'aria-label': 'Comando de instalar' }, INSTALADOR),
+          h('pre', { class: 'ia-comando', tabindex: '0', 'aria-label': 'Comando de instalar' }, p.instalador),
         );
-      if (c?.claude_ligado === false)
+      if (c?.[LIGADO] === false)
         return cartao(
           '',
           {},
           linha(
             'Desligado no compasso',
-            'Nada novo abre com o Claude, nem missão; quem está na fila espera. As suas escolhas ficam guardadas.',
-            botao(`Ligar o ${NOME}`, () => ligarClaude(true), 'forte', { 'data-k': 'ligar' }),
+            `Nada novo abre com o ${curto}, nem missão; quem está na fila espera. As suas escolhas ficam guardadas.`,
+            botao(`Ligar o ${nome}`, () => ligar(true), 'forte', { 'data-k': 'ligar' }),
           ),
         );
       return null;
@@ -231,8 +260,8 @@ const ConfigClaude = (() => {
     // ---------- os limites
     function pintarLimites() {
       const agora = Date.now();
-      const doClaude = uso?.ias.find(i => i.ia === 'claude');
-      const r = uso?.ligado && doClaude ? resumoUso(doClaude, uso, agora) : null;
+      const daIa = uso?.ias.find(i => i.ia === chave);
+      const r = uso?.ligado && daIa ? resumoUso(daIa, uso, agora) : null;
       const frase = (texto: string) => [h('p', null, texto)];
       const conteudo =
         uso === undefined
@@ -250,8 +279,8 @@ const ConfigClaude = (() => {
       // o corpoUso cala o "Sem leitura", que no quadro já está ao lado do nome
       const nos = r && !conteudo.some(Boolean) ? frase('Sem leitura por enquanto.') : conteudo;
       medidas.hidden = !nos.some(Boolean);
-      const parte = h('div', { class: r && !r.vale ? 'apagada' : '' }, nos);
-      redesenhar(medidas, () => medidas.replaceChildren(parte));
+      const quadro = h('div', { class: r && !r.vale ? 'apagada' : '' }, nos);
+      redesenhar(medidas, () => medidas.replaceChildren(quadro));
     }
 
     function pintar() {
@@ -259,17 +288,17 @@ const ConfigClaude = (() => {
       const antigo = cli.antigo();
       redesenhar(topo, () => topo.replaceChildren(...doTopo()));
       redesenhar(sozinho, () => sozinho.replaceChildren(...(fora ? [fora] : [])));
-      const incompleto = antigo || (c && c.claude_ligado === undefined);
+      const incompleto = antigo || (c && c[LIGADO] === undefined);
       recado.textContent =
         aviso || (incompleto ? 'Faltam opções nesta página: feche e abra o compasso para usar todas.' : '');
       soAqui.hidden = !!fora;
       cli.areaConta.hidden = cli.areaCli.hidden = computador.hidden = avancado.hidden = !!fora || antigo;
       campos.pintar(c);
-      // os tetos valem também para as outras IAs: ficam mesmo sem o Claude
-      limites.hidden = c?.uso_teto_5h_pct === undefined;
-      modelos.mostrar(fora || antigo ? undefined : c?.claude_modelos);
-      barra.hidden = !!fora || c?.claude_barra_5h === undefined;
-      jeito.hidden = !!fora || c?.claude_permissao === undefined;
+      // os tetos valem também para as outras IAs: ficam mesmo sem esta
+      limites.hidden = c?.[Object.keys(p.tetos)[0] as CampoIa] === undefined;
+      modelos.mostrar(fora || antigo ? undefined : c?.[`${chave}_modelos` as const]);
+      barra.hidden = !!fora || c?.[`${chave}_barra_5h` as const] === undefined;
+      jeito.hidden = !!fora || c?.[`${chave}_permissao` as const] === undefined;
       const solto = !document.activeElement || document.activeElement === document.body;
       const alvo = foco && [...raiz.querySelectorAll<HTMLButtonElement>('[data-k]')].find(b => b.dataset.k === foco);
       if (alvo && !alvo.disabled) {
@@ -299,22 +328,25 @@ const ConfigClaude = (() => {
         cli.achou(nova?.versao ?? '');
         pintar();
       },
-      situacao: () => situacao(ia, cli.conta(), c),
+      situacao: () => situacao(chave, ia, cli.conta(), c),
       /** Com que modelo abre; '' se o servidor não diz. */
-      abreCom: () => (c?.claude_modelos ? `abre com ${padraoNoCartao(c.claude_modelos)}` : ''),
+      abreCom() {
+        const m = c?.[`${chave}_modelos` as const];
+        if (!m) return '';
+        return `abre com ${m.padrao ? ModelosDaIa.padraoPorExtenso(m, curto) : `o modelo do seu ${curto}`}`;
+      },
       desenhar: pintar,
       passarTempo: pintarLimites,
     };
   }
-  const padraoNoCartao = (m: import('../comum/ia-claude').ModelosClaude) =>
-    m.padrao ? ModelosDoClaude.padraoPorExtenso(m) : 'o modelo do seu Claude';
-
   /** O que a busca acha, e a página em que está. */
-  const ajustes = [
-    ...CamposClaude.ajustes,
-    [ModelosDoClaude.TITULO, 'opus sonnet haiku fable esforço effort padrão id atualizar lista'],
-    [BARRA, 'barra de cima 5 horas semana fable'],
-  ].map(([titulo, palavras]): [string, string, string] => [titulo, palavras, 'ias/claude']);
+  const ajustes = Object.entries(PAGINAS_IA).flatMap(([chave, p]) =>
+    [
+      ...Object.values({ ...p.tetos, ...p.ultimoPadrao, ...p.jeito }).map(d => [d.titulo, d.palavras]),
+      [ModelosDaIa.TITULO, p.busca.modelos],
+      [BARRA, p.busca.barra],
+    ].map(([titulo, palavras]): [string, string, string] => [titulo, palavras, `ias/${chave}`]),
+  );
 
   return { criar, moverIa, situacao, ajustes };
 })();

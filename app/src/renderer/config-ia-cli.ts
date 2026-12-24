@@ -1,8 +1,8 @@
-// O programa do Claude na página dele das Configurações: a conta, a pasta, a versão, a atualização e o diagnóstico. O login e
-// a atualização abrem um terminal, que roda na pasta do usuário. Script comum (sem import), depois de config-claude-modelos.js.
+// O programa de uma IA na página dela das Configurações: a conta, a pasta, a versão, a atualização e o diagnóstico. O login e
+// a atualização abrem um terminal, que roda na pasta do usuário. Script comum (sem import), depois de config-ia-modelos.js.
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o config-claude.js
-const CliDoClaude = (() => {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o config-ia.js
+const CliDaIa = (() => {
   type Conta = import('../comum/ia-claude').ContaClaude;
   type Versao = import('../comum/ia-claude').VersaoClaude;
   type Diagnostico = { itens: import('../comum/ia-claude').ItemDiagnostico[]; saida: string };
@@ -18,35 +18,16 @@ const CliDoClaude = (() => {
     entrou(): void;
   }
 
-  /** O nome do plano como a Anthropic o escreve; desconhecido, fica de fora. */
-  const PLANOS: Record<string, string> = { pro: 'Pro', max: 'Max', team: 'Team', enterprise: 'Enterprise' };
-
   /** A conta em título, frase e o texto do botão de entrar. null: conferindo. Pura. */
-  function daConta(c: Conta | null): { titulo: string; frase: string; entrar: string } {
+  function daConta(
+    c: Conta | null,
+    { planos, contas }: Pick<PaginaIa, 'planos' | 'contas'>,
+  ): { titulo: string; frase: string; entrar: string } {
     if (!c) return { titulo: 'Conferindo a sua conta…', frase: '', entrar: '' };
-    const plano = Object.hasOwn(PLANOS, c.plano) ? ` Plano ${PLANOS[c.plano]}.` : '';
-    return {
-      assinatura: {
-        titulo: 'Conectado com a sua assinatura',
-        frase: `O uso sai do limite do seu plano.${plano}`,
-        entrar: 'Entrar de novo',
-      },
-      outra: {
-        titulo: 'Conectado sem assinatura',
-        frase: 'O Claude está com uma chave de cobrança por uso, que o compasso não usa. Entre com a sua assinatura.',
-        entrar: 'Entrar',
-      },
-      fora: {
-        titulo: 'Falta entrar na sua conta',
-        frase: 'Abre um terminal e o navegador para você entrar com a sua assinatura.',
-        entrar: 'Entrar',
-      },
-      duvida: {
-        titulo: 'Não consegui conferir a sua conta',
-        frase: 'O Claude Code não respondeu. Tente de novo; se continuar, rode o diagnóstico, no fim da página.',
-        entrar: 'Entrar de novo',
-      },
-    }[c.situacao];
+    const dela = contas[c.situacao];
+    // o nome do plano como a empresa o escreve; desconhecido, fica de fora
+    const comPlano = c.situacao === 'assinatura' && Object.hasOwn(planos, c.plano);
+    return comPlano ? { ...dela, frase: `${dela.frase} Plano ${planos[c.plano]}.` } : dela;
   }
 
   /** A frase da versão. instalada: a que a procura achou. Pura. */
@@ -57,9 +38,9 @@ const CliDoClaude = (() => {
     return `${aqui} ${nova}`;
   }
 
-  function criar({ pedir, levar, mudou, entrou }: Acoes) {
+  function criar(ia: PaginaIa, { pedir, levar, mudou, entrou }: Acoes) {
     const { h, icone, botao, cartao, linha } = Pecas;
-    const { espera } = CamposClaude;
+    const { espera } = CamposIa;
     let instalada = ''; // a versão que a procura das IAs achou
     let conta: Conta | null = null;
     let antigo = false;
@@ -107,10 +88,10 @@ const CliDoClaude = (() => {
     };
 
     const erro = (...de: Pedido[]) =>
-      de.map(p => erros[p] && h('span', { class: 'p-erro claude-erro', role: 'alert' }, erros[p]));
+      de.map(p => erros[p] && h('span', { class: 'p-erro ia-erro', role: 'alert' }, erros[p]));
 
     function daAreaConta() {
-      const { titulo, frase, entrar } = daConta(conta);
+      const { titulo, frase, entrar } = daConta(conta, ia);
       const conectado = conta?.situacao === 'assinatura';
       return cartao(
         'Assinatura',
@@ -140,7 +121,7 @@ const CliDoClaude = (() => {
       const PALAVRA_DO_NIVEL = { ok: 'certo', aviso: 'aviso', erro: 'erro' };
       return h(
         'div',
-        { class: 'claude-diagnostico' },
+        { class: 'ia-diagnostico' },
         h(
           'ul',
           null,
@@ -161,9 +142,9 @@ const CliDoClaude = (() => {
         ),
         h(
           'details',
-          { class: 'claude-dobra' },
+          { class: 'ia-dobra' },
           h('summary', { 'data-k': 'ver-tudo' }, icone('seta', 14), 'Ver a resposta inteira, em inglês'),
-          h('pre', { tabindex: '0', 'aria-label': 'Resposta do claude doctor' }, saida),
+          h('pre', { tabindex: '0', 'aria-label': `Resposta do ${ia.diagnostico}` }, saida),
         ),
       );
     }
@@ -178,7 +159,7 @@ const CliDoClaude = (() => {
           [
             daVersao(instalada, versao),
             !emDia && ' Atualizar abre um terminal; o que já está aberto segue na versão antiga até fechar.',
-            versao?.erro && h('span', { class: 'p-erro claude-erro', role: 'alert' }, versao.erro),
+            versao?.erro && h('span', { class: 'p-erro ia-erro', role: 'alert' }, versao.erro),
             erro('versao', 'atualizar'),
           ],
           [
@@ -195,11 +176,12 @@ const CliDoClaude = (() => {
                 ),
           ],
         ),
-        linha(
-          'Diagnóstico (claude doctor)',
-          ['Confere a instalação, a configuração e a internet. Só lê, não muda nada.', erro('diagnostico')],
-          espera('diagnostico', ['Rodar', 'Rodando…'], andando.has('diagnostico'), diagnosticar),
-        ),
+        ia.diagnostico &&
+          linha(
+            `Diagnóstico (${ia.diagnostico})`,
+            ['Confere a instalação, a configuração e a internet. Só lê, não muda nada.', erro('diagnostico')],
+            espera('diagnostico', ['Rodar', 'Rodando…'], andando.has('diagnostico'), diagnosticar),
+          ),
         diagnostico && resultado(diagnostico),
       );
     }
