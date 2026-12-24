@@ -36,14 +36,7 @@ func gravarJSON(caminho string, v any) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(caminho), 0o755); err != nil {
-		return err
-	}
-	tmp := caminho + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, caminho)
+	return gravarAtomico(caminho, string(b))
 }
 
 // gravarAtomico: quem lê vê o arquivo velho ou o novo inteiro.

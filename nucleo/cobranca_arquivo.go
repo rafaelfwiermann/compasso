@@ -124,7 +124,7 @@ func (r *respostaCobranca) ler(f fonteCobranca) ([]byte, bool) {
 		if l.motivo != "" {
 			r.naoLi(f, l.motivo)
 		}
-		return bytes.TrimPrefix(l.b, []byte("\ufeff")), l.b != nil
+		return l.b, l.b != nil
 	case <-time.After(prazoLeitura):
 		r.naoLi(f, "demorou demais para ler")
 		return nil, false
@@ -135,7 +135,7 @@ func (r *respostaCobranca) naoLi(f fonteCobranca, motivo string) {
 	r.NaoLidos = append(r.NaoLidos, naoLido{f, motivo})
 }
 
-// lerPequeno: nil e "" = o arquivo não existe.
+// lerPequeno: nil e "" = o arquivo não existe. Vem sem o BOM.
 func lerPequeno(caminho string) ([]byte, string) {
 	const naoAbriu = "não consegui abrir"
 	i, err := os.Stat(caminho)
@@ -157,7 +157,7 @@ func lerPequeno(caminho string) ([]byte, string) {
 	case len(b) > maxConfig:
 		return nil, "grande demais (mais de 1 MiB): não li"
 	}
-	return b, ""
+	return bytes.TrimPrefix(b, []byte("\ufeff")), ""
 }
 
 // ehDeRede: \\servidor\pasta ou uma letra mapeada. Só olha o nome e a letra, sem tocar na rede.

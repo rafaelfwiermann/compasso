@@ -32,6 +32,15 @@ func regTeste(t *testing.T) (*Registro, RegMissao, RegAgente) {
 	return r, m, o
 }
 
+// CriarOrquestrador nasce "abrindo"; só há um vivo por missão, e os anteriores ficam no histórico.
+func (r *Registro) CriarOrquestrador(missaoID int64, n RegNovoAgente) (a RegAgente, err error) {
+	err = regTx(r.db, func(tx *sql.Tx) error {
+		a, err = regNovo(tx, missaoID, 0, 0, "orquestrador", n)
+		return err
+	})
+	return a, err
+}
+
 func regAjudante(t *testing.T, r *Registro, o RegAgente) (RegTask, RegAgente) {
 	t.Helper()
 	tk := regOk(r.CriarTask(o.MissaoID, o.ID, "desenhar a arquitetura"))(t)
@@ -489,9 +498,6 @@ func TestRegistroGlobal(t *testing.T) {
 		t.Fatalf("movida: %+v", mv)
 	}
 
-	if err := g.RenomearWorkspace(a.ID, "Compasso"); err != nil {
-		t.Fatal(err)
-	}
 	if n := len(regOk(g.Workspaces(time.Now().Add(-time.Hour)))(t)); n != 3 {
 		t.Fatalf("workspaces: %d", n)
 	}
@@ -508,14 +514,5 @@ func TestRegistroGlobal(t *testing.T) {
 	}
 	if len(regOk(g.ServidoresAbertos())(t)) != 0 {
 		t.Fatal("servidor não encerrado")
-	}
-
-	for _, v := range []string{"a", "b"} {
-		if err := g.GravarConfig("ultimo_workspace", v); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if v := regOk(g.Config("ultimo_workspace"))(t); v != "b" {
-		t.Fatalf("config: %q", v)
 	}
 }

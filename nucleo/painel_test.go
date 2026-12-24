@@ -39,7 +39,7 @@ func TestLayout(t *testing.T) {
 			t.Fatalf("8 workers devem ficar 2x4 iguais: %+v", folhas(raiz))
 		}
 	}
-	raiz = remover(raiz, "e") // 'e' dividia a linha de 'd': 'd' volta à largura toda
+	raiz = podar(raiz, func(id string) bool { return id != "e" }) // 'e' dividia a linha de 'd': 'd' volta à largura toda
 	fs := folhas(raiz)
 	if len(fs) != 7 || fs[len(fs)-1].ID != "d" || fs[len(fs)-1].W != 1 {
 		t.Fatalf("depois de fechar: %+v", fs)
