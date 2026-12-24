@@ -151,6 +151,5 @@ Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778]
 - `memoria-prova\` — as provas que rodam a cada troca de versão do ai-memory (`atualizar-memoria.mjs`).
 - `<projeto>\.compasso\` — registro do projeto (`compasso.db`), eventos por mês, `clis.json` e `missoes\M<n>\`. O dev usa a subpasta `dev\`.
 - `~\.compasso\` — banco global, logs, a tabela `quem-faz.json` e as cópias dela em `quem-faz-historico\`, a memória entre conversas em `memoria\` e as cópias dela em `memoria-copias\`, o `nucleo.exe` stable em `nucleo\` e o canal dev em `dev\`.
-- `skills-opcionais\` — skills para copiar em `~\.claude\skills`, com `orquestra\lib\harness-env.ps1` ao lado dos scripts (e trocando `{{SKILLS_DIR}}` no `SKILL.md`, onde houver). `jev` e `browser-jev` usam `HARNESS_HOME`, apontando para uma pasta que tenha `orquestra\lib\typesafe.ps1`.
 - `config\statusline.ps1` — statusline do Claude Code (PowerShell).
-- `orquestra\lib\` — apoio das skills.
+- `orquestra\lib\` — apoio em PowerShell para scripts de skills: leitura do `.env` e cofre de chaves.

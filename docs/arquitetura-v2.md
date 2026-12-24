@@ -284,7 +284,7 @@ usa o `tasks\` da raiz. O que fazer com esses arquivos está na decisão D5.
   nucleo\nucleo.exe         stable (já existe; continua aqui)
   dev\                      novo: compasso.db, eventos e serve.log do canal dev
   — restos do harness antigo, intocados: orquestra\ (orq.ps1), bin\compasso.exe, compasso\, config\, skills\,
-    skills-opcionais\, instalar.ps1, CLAUDE.global.md, INSTALAR.md, README.md, .env*, .git\
+    instalar.ps1, CLAUDE.global.md, INSTALAR.md, README.md, .env*, .git\
 ```
 O que muda fora de `~\.compasso\`:
 - `~\.nucleo\config.json` passa para `config.ultimo_workspace`.
