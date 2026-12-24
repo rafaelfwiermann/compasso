@@ -64,6 +64,7 @@ async function montar(
   {
     semConfig = false,
     semArquivar = false, // servidor antigo, sem a rota de arquivar
+    linha = undefined as unknown, // a da resposta de /api/uso
     recusaOrquestrador = '', // a frase de um 409
     // o que a tela faz ao receber a aba; o padrão é responder na hora
     tela = undefined as ((id: string) => void) | undefined,
@@ -94,6 +95,8 @@ async function montar(
       buscas++;
       return void res.end(JSON.stringify(arvore));
     }
+    if (req.url === '/api/uso')
+      return void res.writeHead(linha === undefined ? 404 : 200).end(JSON.stringify({ linha }));
     // a rota é só de POST: ao GET, o Go responde 405; o servidor antigo, 404
     if (req.url === '/api/missao/arquivar' && req.method === 'GET')
       return void res
@@ -894,10 +897,28 @@ test('o avulso só usa o que o arquivo manda no projeto escolhido; sem o campo o
         return m.s.modoAvulso();
       };
       const pasta = m.pasta.toLowerCase();
-      const quer = { bypass: !semConfig, arquivoManda: false };
+      const quer = { bypass: !semConfig, arquivoManda: false, ...(semConfig ? {} : { linha: undefined }) };
       assert.deepEqual(await modo(), quer); // servidor de antes do campo
       assert.deepEqual(await modo({ 'c:\\outro': true, [pasta]: false }), quer);
       assert.deepEqual(await modo({ [pasta]: true }), { ...quer, arquivoManda: !semConfig });
+    } finally {
+      await m.fim();
+    }
+  }
+});
+
+test('a linha de status do avulso vem do servidor; estranha, vazia ou sem a rota, fica só a da pessoa', async () => {
+  for (const [linha, quer] of [
+    ["'C:/n.exe' linha 'http://x'", "'C:/n.exe' linha 'http://x'"],
+    ['', undefined],
+    [7, undefined],
+    [undefined, undefined],
+  ]) {
+    const m = await montar(() => 200, { linha });
+    try {
+      await m.s.conectar();
+      await m.s.partir(m.pasta, '', false);
+      assert.deepEqual(await m.s.modoAvulso(), { bypass: true, arquivoManda: false, linha: quer });
     } finally {
       await m.fim();
     }

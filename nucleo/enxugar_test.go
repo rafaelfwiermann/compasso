@@ -35,6 +35,7 @@ func TestEnxugarSoNoAjudante(t *testing.T) {
 		return s
 	}
 	orq, aj := settings("orquestrador"), settings("ajudante")
+	delete(orq, "statusLine") // só num computador com Git Bash (linha_test.go)
 	if x := chaves(orq); !slices.Equal(x, []string{"apiKeyHelper", "autoContinueAtUsageLimit", "customHeadersHelper", "disableWorkflows",
 		"enabledMcpjsonServers", "env", "forceLoginMethod", "hooks", "permissions"}) {
 		t.Fatal("orquestrador:", x)

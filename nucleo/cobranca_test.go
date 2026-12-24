@@ -107,6 +107,7 @@ func TestSettingsForcaAAssinatura(t *testing.T) {
 		ler := func() (m map[string]any) {
 			s := b.n.settings(e, RegAgente{ID: r.Agente, Papel: papel}, false)
 			delete(s, "hooks")
+			delete(s, "statusLine") // leva a marca desta abertura (linha_test.go)
 			j, _ := json.Marshal(s)
 			_ = json.Unmarshal(j, &m)
 			return m

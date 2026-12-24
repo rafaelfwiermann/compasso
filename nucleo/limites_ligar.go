@@ -36,12 +36,18 @@ func (n *Nucleo) novoUso() usoLigado {
 		}
 		return cada
 	}
+	l.espacar = func() bool { // acordando quem parou, cada leitura conta
+		n.trava.Lock()
+		defer n.trava.Unlock()
+		return !n.uso.acordando
+	}
 	return usoLigado{leitor: l, acordar: make(chan struct{}, 1)}
 }
 
 // comecarUso segue até o Soltar; quem espera a leitura em andamento é o leitor.Parar.
 func (n *Nucleo) comecarUso() {
 	go func() {
+		n.limparVivos()
 		t := time.NewTicker(n.OlhaUso)
 		defer t.Stop()
 		for {
@@ -106,12 +112,14 @@ type respostaUso struct {
 	Teto5h     int     `json:"teto5h"`
 	TetoSemana int     `json:"tetoSemana"`
 	IAs        []UsoIA `json:"ias"`
+	Linha      string  `json:"linha,omitempty"` // o command da statusLine do Claude avulso (linha.go)
 }
 
 // usoHTTP: GET /api/uso. Só o que já se sabe: não roda programa nem espera leitura.
 func (n *Nucleo) usoHTTP(w http.ResponseWriter, _ *http.Request) {
 	c := n.config()
-	r := respostaUso{Ligado: c.UsoLigado, Lendo: c.UsoLigado && n.uso.lendo.Load(), Teto5h: c.UsoTeto5hPct, TetoSemana: c.UsoTetoSemanaPct}
+	r := respostaUso{Ligado: c.UsoLigado, Lendo: c.UsoLigado && n.uso.lendo.Load(), Teto5h: c.UsoTeto5hPct, TetoSemana: c.UsoTetoSemanaPct,
+		Linha: n.comandoLinha("/api/uso/vivo")}
 	for _, ia := range ordemUso {
 		r.IAs = append(r.IAs, n.uso.leitor.Ultima(ia))
 	}

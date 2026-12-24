@@ -139,7 +139,7 @@ func (n *Nucleo) restaurarLimite(e *espaco, a RegAgente, v *aberturaAgente) {
 // leituraDaVolta: a última leitura do Claude, se serve de prova. Desligada, velha, que falhou ou sem uma das duas janelas da
 // conta, não.
 func (n *Nucleo) leituraDaVolta() (UsoIA, bool) {
-	u := n.uso.leitor.Ultima(usoClaude)
+	u := n.uso.leitor.Lida(usoClaude)
 	_, tem5h := u.daConta(janela5h)
 	_, temSemana := u.daConta(janelaSemana)
 	return u, tem5h && temSemana && !u.Velha && u.SemLeitura == "" && n.config().UsoLigado

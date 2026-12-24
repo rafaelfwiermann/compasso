@@ -86,6 +86,17 @@ test('argumentos de cada CLI', t => {
     args: [],
     aviso: '',
   });
+  // a linha de status vai no mesmo --settings, também quando o arquivo manda; só o comando, para o resto ser o da pessoa
+  const statusLine = { type: 'command', command: "'C:/n é.exe' linha 'http://x'" };
+  for (const arquivoManda of [false, true]) {
+    const [opcao, ajustes, ...resto] = argumentos(
+      pedido({ tipo: 'claude' }),
+      { bypass: false, arquivoManda, linha: statusLine.command },
+      env,
+    ).args;
+    assert.deepEqual([opcao, resto], ['--settings', []]);
+    assert.deepEqual(JSON.parse(ajustes), { ...(arquivoManda ? {} : JSON.parse(soAssinatura(env))), statusLine });
+  }
   assert.deepEqual(de('codex', true).args, ['--no-daemon', '-m', 'm', '-c', 'model_reasoning_effort=high']);
   assert.deepEqual(argumentos(pedido({ tipo: 'codex' }), SO_PADRAO, env).args, ['--no-daemon']);
   assert.deepEqual(de('antigravity', true).args, ['--no-server', '--model', 'm', '--effort', 'high']);

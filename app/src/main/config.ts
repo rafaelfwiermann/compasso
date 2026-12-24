@@ -41,12 +41,23 @@ export class ConfigServidor {
   /** Como abrir o Claude avulso. Sem resposta (ou servidor antigo): sem bypass e só pela assinatura. */
   async modoAvulso(): Promise<ModoAvulso> {
     try {
-      const c = await this.o.pedir<Config>('/api/config', undefined, 5000);
+      const [c, linha] = await Promise.all([this.o.pedir<Config>('/api/config', undefined, 5000), this.linha()]);
       const pasta = path.resolve(this.o.projeto()).toLowerCase(); // a chavePasta do servidor
-      return { bypass: c.bypass_orquestrador === true, arquivoManda: c.arquivo_manda?.[pasta] === true };
+      return { bypass: c.bypass_orquestrador === true, arquivoManda: c.arquivo_manda?.[pasta] === true, linha };
     } catch (e) {
       console.error(`[servidor] config: ${(e as Error).message}`);
       return SO_PADRAO;
+    }
+  }
+
+  /** O comando da linha de status do avulso; undefined: servidor antigo, sem resposta ou computador sem Git Bash. */
+  private async linha(): Promise<string | undefined> {
+    try {
+      const { linha } = await this.o.pedir<{ linha?: unknown }>('/api/uso', undefined, 5000);
+      return typeof linha === 'string' && linha ? linha : undefined;
+    } catch (e) {
+      console.error(`[servidor] linha de status: ${(e as Error).message}`);
+      return undefined;
     }
   }
 }

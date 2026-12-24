@@ -44,6 +44,7 @@ var donoDaRota = map[string]string{
 
 	"POST /interno/sessao": "agente",
 	"POST /interno/espera": "agente",
+	"POST /interno/uso":    "agente",
 	"GET " + rotaAguardar:  "agente",
 
 	"POST /api/orquestrador":            "app",
@@ -74,6 +75,7 @@ var donoDaRota = map[string]string{
 	"POST /api/memoria/apagar":          "app",
 	"GET /api/uso":                      "app",
 	"POST /api/uso/ler":                 "app",
+	"POST /api/uso/vivo":                "app", // o Claude avulso
 	"GET /api/workflows":                "app",
 	"POST /api/workflows":               "app",
 	"GET /api/workflows/um":             "app",

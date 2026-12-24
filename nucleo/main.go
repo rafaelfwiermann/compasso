@@ -13,6 +13,7 @@
 //	nucleo log                 [-projeto .] [-task <id>] [-erros] [-n 50]  últimas linhas dos eventos do projeto
 //	nucleo hook <url>          (hook SessionStart) repassa o JSON do stdin ao servidor
 //	nucleo aguardar <url>      (hook Stop) espera um aviso; com aviso, escreve no stderr e sai com 2
+//	nucleo linha <url>         (linha de status) manda ao servidor os limites que vieram no stdin e roda a linha da pessoa
 //	nucleo medir <pid>...      (interno) linhas e colunas do console de cada pid
 package main
 
@@ -90,6 +91,11 @@ func main() {
 			fmt.Fprint(os.Stderr, aviso)
 			os.Exit(2)
 		}
+	case "linha":
+		if len(os.Args) != 3 {
+			log.Fatal("uso: nucleo linha <url>")
+		}
+		os.Exit(linhaDeStatus(os.Args[2], os.Stdin, os.Stdout, os.Stderr))
 	case "log":
 		task := fs.String("task", "", "só os eventos desta task")
 		erros := fs.Bool("erros", false, "só os eventos com erro (ok:false ou erro não vazio)")

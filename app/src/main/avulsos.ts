@@ -147,6 +147,8 @@ export interface ModoAvulso {
   bypass: boolean;
   /** Neste projeto vale a chave, o endereço ou o comando dos arquivos de configuração. */
   arquivoManda: boolean;
+  /** O comando da linha de status que conta os limites ao servidor (nucleo\linha.go); sem ele, só vale a da pessoa. */
+  linha?: string;
 }
 /** Sem saber o que o dono escolheu. */
 export const SO_PADRAO: ModoAvulso = { bypass: false, arquivoManda: false };
@@ -154,9 +156,14 @@ export const SO_PADRAO: ModoAvulso = { bypass: false, arquivoManda: false };
 /** Os argumentos de cada CLI (conferidos no --help dela). aviso: o que foi pedido e ela não aceita. */
 export function argumentos(p: PedidoAvulso, modo: ModoAvulso, env: Env): { args: string[]; aviso: string } {
   const par = (nome: string, valor: string) => (valor ? [nome, valor] : []);
+  // num --settings só: um segundo apagaria o primeiro
+  const ajustes = {
+    ...(modo.arquivoManda ? {} : (JSON.parse(soAssinatura(env)) as object)),
+    ...(modo.linha ? { statusLine: { type: 'command', command: modo.linha } } : {}),
+  };
   const args = {
     claude: () => [
-      ...(modo.arquivoManda ? [] : ['--settings', soAssinatura(env)]),
+      ...(Object.keys(ajustes).length ? ['--settings', JSON.stringify(ajustes)] : []),
       ...(modo.bypass ? ['--dangerously-skip-permissions'] : []),
       ...par('--model', p.modelo),
       ...par('--effort', p.effort),
