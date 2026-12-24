@@ -156,8 +156,14 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err != nil {
 		return r, err
 	}
+	cmd := comandoJSON(liga.no(n.comando(e, a, exe, args)))
+	if p.Terminal == "app" { // é daqui que o "abrir" sai, se ele cair ao abrir (de_novo.go)
+		if err := gravarJSON(filepath.Join(ab.Dir, "comando.json"), cmd); err != nil {
+			return r, err
+		}
+	}
 	return respostaOrq{WS: e.ID, Slug: e.Slug, Agente: a.ID, Codigo: a.Codigo(), Missao: m.Num, SessaoNome: a.SessaoNome, Nome: nome,
-		Dir: ab.Dir, Comando: comandoJSON(liga.no(n.comando(e, a, exe, args)))}, nil
+		Dir: ab.Dir, Comando: cmd}, nil
 }
 
 // perguntaInicial: numa conversa nova, sempre (a 1ª resposta arma o hook Stop, que recebe os avisos). Na retomada, só se

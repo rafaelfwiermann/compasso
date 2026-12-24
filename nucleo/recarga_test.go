@@ -143,7 +143,9 @@ func TestRecarga(t *testing.T) {
 		t.Fatalf("depois da recarga: %+v", a)
 	}
 	deve(t, orq, "c-status", nil, id+" | delegada") // a mesma sessão MCP, sem reconectar
-	_ = aj.Process.Kill()                           // só o handle readotado avisa o fim
+	// já falou: a queda é fim, e não uma abertura a repetir (de_novo.go)
+	deve(t, conectar(t, url, projeto, fmt.Sprint(ajudante().ID)), "c-my-task", nil, "Protocolo")
+	_ = aj.Process.Kill() // só o handle readotado avisa o fim
 	ate(t, "fim visto pelo handle", func() bool { return ajudante().Motivo == "saiu" })
 }
 

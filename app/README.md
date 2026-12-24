@@ -159,6 +159,9 @@ orquestrador, os ajudantes, os terminais avulsos e o servidor do compasso.
   orquestrador", que é quem pode delegar a task de novo.
 - **Servidor fora do ar**: a janela não fecha mais. O app segue tentando religar o servidor que caiu; na partida, espera o botão.
 - **Detalhes** mostra a parte técnica, com "Copiar"; chaves e senhas saem dela.
+- **Caiu logo ao abrir**: orquestrador e ajudante que saem com erro nos primeiros 15 s, antes de o Claude dar sinal, abrem de
+  novo sozinhos, uma vez, 15 s depois. É o que acontece quando o Claude Code se atualiza bem nessa hora. Até lá aparecem como
+  "abrindo"; o aviso só vem se caírem outra vez. Quem você fechou, ou em cujo terminal digitou, não volta sozinho.
 - "Fechou logo em seguida" vale para quem sai com erro em até 15 s, ou sem erro em até 3 s.
 - Aparecem duas de cada vez (uma em janela baixa), e o resto em "Mais N". Com a lateral recolhida, fica um selo com a conta, e
   a falha nova também sai num recado de 8 s, como com as Configurações na frente.
@@ -335,6 +338,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
+| `src/main/aberturas.ts`    | a abertura de um agente: conta a queda ao servidor e espera o programa em troca              |
 | `src/main/pedido.ts`       | um pedido HTTP ao servidor, a recusa dele como erro, e a escuta dos eventos                  |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar    |

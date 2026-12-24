@@ -116,9 +116,10 @@ function ligarRecarga(janela: BrowserWindow): void {
   );
 }
 function caiu(id: string, c: number): void {
-  enviar('pty-saiu', id, c);
   avulsos?.saiu(id, c);
-  servidor?.saiu(id, c);
+  const volta = servidor?.saiu(id, c);
+  if (!volta) enviar('pty-saiu', id, c);
+  else void volta.then(sim => sim || enviar('pty-saiu', id, c));
   void primeira?.saiu(id);
 }
 const ptys = new Ptys({
@@ -288,6 +289,7 @@ function receberTerminais(): void {
     conversa?.digitou(id, d);
     ptys.escrever(id, d);
     escrevendo?.digitou(id, d);
+    servidor?.digitou(id, d);
   });
   receber('pty-redimensionar', (id, cols, rows) => ptys.redimensionar(id, cols, rows));
   receber('tela-reorganizar', () => void recarregar());

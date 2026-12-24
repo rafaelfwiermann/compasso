@@ -54,6 +54,7 @@ async function montar(t: TestContext) {
     orquestrador: (() => [200, aberto]) as (corpo: { do_zero?: boolean }) => Resposta,
     reabrir: (() => [200, {}]) as () => Resposta,
     ola: (() => [200, {}]) as () => Resposta,
+    caiu: (() => [200, {}]) as () => Resposta,
     agentes: [] as object[],
   };
   const pedidos: string[] = [];
@@ -76,7 +77,9 @@ async function montar(t: TestContext) {
             ? s.reabrir()
             : req.url === '/interno/ola'
               ? s.ola()
-              : ([200, {}] as Resposta);
+              : req.url === '/interno/caiu'
+                ? s.caiu()
+                : ([200, {}] as Resposta);
       res.writeHead(status).end(JSON.stringify(corpo));
     });
   });
@@ -109,7 +112,7 @@ async function montar(t: TestContext) {
     firmeMs: 20,
     juntarMs: 1,
   });
-  ptys.saiu = (id, codigo) => servidor.saiu(id, codigo);
+  ptys.saiu = (id, codigo) => void servidor.saiu(id, codigo);
   t.after(async () => {
     await servidor.encerrar(200);
     srv.closeAllConnections();
@@ -207,6 +210,7 @@ test('processo que sai na hora vira falha; o que o app ou o dono fecham, não', 
   await m.servidor.partir('C:/proj', '', false);
   await ate(() => m.pedidos.includes('/interno/ola'), 'olá');
   m.ptys.sair('ab-1', 1);
+  await ate(() => m.itens().length > 0, 'a falha'); // antes, pergunta ao servidor se ele abre de novo
   assert.deepEqual(m.itens(), ['ab-1 tentar']);
   assert.match(m.motivo(), /fechou logo em seguida/);
   await ate(() => !m.andamento(), 'olá respondido');
@@ -334,4 +338,26 @@ test('avulso: sem o programa, um item por IA; instalado, o botão abre um; o que
   ptys.sair('v2', 3);
   avulsos.fechar('v2'); // o × do painel também resolve
   assert.deepEqual([tela.itens, vivos], [[], []]);
+});
+
+test('caiu ao abrir e o servidor abre de novo: sem falha até a segunda queda, e segue orquestrador', async t => {
+  const m = await montar(t);
+  m.s.caiu = () => [200, { de_novo: true }];
+  await m.servidor.partir('c', '', true);
+  await ate(() => m.pedidos.includes('/interno/ola'), 'o olá');
+  m.ptys.sair('ab-1', 1);
+  await ate(() => m.pedidos.includes('/interno/caiu'), 'o relato da queda');
+  m.evento({ tipo: 'encerrado', ws: 'ab', agente: 1 });
+  m.evento({ tipo: 'abrir', ws: 'ab', agente: 1, sessao_nome: 'x-M1-O1', missao: 1, comando: m.comando });
+  await ate(() => m.ptys.abertos.length === 2, 'a segunda abertura');
+  assert.deepEqual(m.itens(), []);
+
+  m.s.caiu = () => [200, { de_novo: false }];
+  m.ptys.sair('ab-1', 1);
+  await ate(() => m.itens().length === 1, 'a falha');
+  const pedidos = () => m.pedidos.filter(p => p === '/api/orquestrador').length;
+  const antes = pedidos();
+  await ate(() => m.pedidos.filter(p => p === '/interno/ola').length === 2, 'o segundo olá');
+  await m.falhas.tentar('ab-1');
+  assert.equal(pedidos(), antes + 1, 'o botão reabre o orquestrador, e não um ajudante');
 });

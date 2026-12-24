@@ -184,9 +184,11 @@ func (b *bancada) espera(ws string, agente int64, estado string) RegAgente {
 	return a
 }
 
-// encerrar mata o processo e espera o registro e a cópia da transcrição.
+// encerrar mata o processo de quem já falou com o compasso (o que nunca falou abre de novo: de_novo_test.go) e espera o
+// registro e a cópia da transcrição.
 func (b *bancada) encerrar(ws string, agente int64) {
 	b.t.Helper()
+	b.n.firmar(b.n.abertura(b.reg(ws), agente))
 	b.matar(agente)
 	b.espera(ws, agente, "encerrado")
 	for fim := time.Now().Add(5 * time.Second); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {

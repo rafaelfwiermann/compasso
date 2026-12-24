@@ -144,7 +144,7 @@ async function montar(
   const usos: string[] = [];
   const ptys = new Ptys({
     dados: (id, d) => (saida[id] = (saida[id] ?? '') + d),
-    saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`), s.saiu(id, codigo)),
+    saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`), void s.saiu(id, codigo)),
   });
   const abrir = ptys.abrir.bind(ptys);
   ptys.abrir = (...a) => {

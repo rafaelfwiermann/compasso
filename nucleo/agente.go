@@ -82,6 +82,10 @@ type aberturaAgente struct {
 	recusas  int              // permissões recusadas neste turno (permissao.go)
 	chamada  *pedidoContinuar // o c-continue que ele ainda não atendeu
 	ouvindo  bool             // orquestrador: o dono falou no turno em curso (pergunta.go)
+	// de_novo.go: firme = se cair, não se abre de novo sozinho (já chamou uma ferramenta, o dono digitou, o compasso o matou
+	// ou esta já é a segunda vez); caido = o pid que caiu e fez nascer esta abertura
+	firme bool
+	caido int
 }
 
 // Quem ainda abre tem chave própria: o prazo que vence junto com o olá não desconta o agente vivo.
@@ -108,6 +112,7 @@ func (n *Nucleo) novaAbertura(e *espaco, id int64, em time.Time) *aberturaAgente
 // matar derruba a árvore do agente; o registro muda quando o fim do processo chegar.
 func (n *Nucleo) matar(e *espaco, a RegAgente, v *aberturaAgente) {
 	n.trava.Lock()
+	v.firme = true
 	p := n.processos[e.chave(a.ID)]
 	if n.aberturas[e.chave(a.ID)] != v { // morreu sozinho e já foi reaberto
 		p = nil
@@ -201,10 +206,19 @@ func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codi
 	defer n.vida.Sair(v.chave)
 	defer n.vida.Sair(v.abrindo()) // o "app" encerra também quem ainda abria
 	avisarMemoria := n.fimNaMemoria(e, id, "")
+	deNovo := false
 	a, err := n.mudar(e, id, v, func() (RegAgente, error) {
-		if p := n.tirar(e.chave(id)); p != nil {
-			p.terminarJob() // a âncora morreu: o claude e os netos vão junto
-			p.soltar()
+		n.largar(e, id) // a âncora morreu: o claude e os netos vão junto
+		if motivo == "saiu" && codigo != nil {
+			a, err := e.reg.Agente(id)
+			if err == nil {
+				a, deNovo, err = n.tentarDeNovo(e, a, v, a.PID, *codigo)
+			}
+			if deNovo {
+				return a, nil
+			} else if err != nil { // vale como fim
+				n.eventoAgente(e, a, "caiu_ao_abrir", err)
+			}
 		}
 		if v.dono {
 			motivo = "dono"
@@ -220,6 +234,9 @@ func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codi
 		if !errors.Is(err, ErrRegTransicao) {
 			n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "encerrado", "id": id, "erro": err.Error()})
 		}
+		return
+	}
+	if deNovo {
 		return
 	}
 	n.avisar(e, a.MissaoID)

@@ -3,6 +3,7 @@
 import * as http from 'http';
 import * as path from 'path';
 import type { Config, EstadoTela } from '../comum/ipc';
+import { Abertura, Agente, digitou, esperarPrograma, sumiu, voltaSozinho } from './aberturas';
 import { temArquivar } from './arquivar';
 import { acharExe } from './claude';
 import { Arvore, estadoTela, idPainel } from './estado';
@@ -30,31 +31,6 @@ export interface Comando {
   args: string[] | null;
   env: string[] | null;
   cwd: string;
-}
-
-interface Agente {
-  ws: string;
-  agente: number;
-  comando: Comando;
-  missao: number;
-  titulo: string;
-  orquestrador: boolean;
-  /** A aba já foi pedida; antes disso o pty antigo do mesmo id ainda está saindo. */
-  pronta: boolean;
-  /** Abre em 80x24 se a tela não pedir: com a janela sem desenho, o 'pty-abrir' dela não sai. */
-  reserva?: NodeJS.Timeout;
-}
-
-/** A abertura mais nova de um id que chegou a pedir o processo. */
-interface Abertura {
-  agente: Agente;
-  exe: string;
-  desde: number;
-  nasceu?: boolean; // o processo abriu
-  aceita?: boolean; // o servidor aceitou o olá: daí em diante, quem abre de novo é ele
-  desistiu?: boolean; // passou do prazo do servidor
-  fim?: boolean; // o processo saiu, ou vai sair por ordem do app: a saída não é falha
-  firme?: NodeJS.Timeout;
 }
 
 const PARTIDA = 'missao:'; // o orquestrador da missão que abre com o app: qual é, só o servidor sabe
@@ -349,13 +325,29 @@ export class Servidor {
     clearTimeout(a.firme);
   }
 
-  /** O processo do id saiu; ids que não são de agente não fazem nada. */
-  saiu(id: string, codigo: number): void {
+  /** O que a tela escreve no terminal. */
+  digitou(id: string, dados: string): void {
+    digitou(this.aberturas.get(id), dados);
+  }
+
+  /**
+   * O processo do id saiu; ids que não são de agente não fazem nada. A promessa só vem de quem caiu ao abrir: true, o
+   * servidor o abre de novo, e para a tela ele segue abrindo.
+   */
+  saiu(id: string, codigo: number): Promise<boolean> | undefined {
     const a = this.aberturas.get(id);
-    if (!a || a.fim || this.fechando) return;
+    if (!a || a.fim || this.fechando) return undefined;
     this.encerrou(id);
     const ms = performance.now() - a.desde;
-    if (saiuNaHora(ms, codigo)) this.naoAbriu(id, a.agente, motivoDaSaida(a.exe, ms, codigo));
+    return saiuNaHora(ms, codigo) ? this.caiuAoAbrir(id, a, ms, codigo) : undefined;
+  }
+
+  private async caiuAoAbrir(id: string, a: Abertura, ms: number, codigo: number): Promise<boolean> {
+    const volta = await voltaSozinho(this, a, this.pids.get(id)!, ms, codigo);
+    if (this.fechando || this.aberturas.get(id) !== a) return volta; // já abriu por outro caminho
+    if (volta) this.o.aviso(id, `saiu ao abrir (código ${codigo}): o compasso abre de novo em instantes`);
+    else this.naoAbriu(id, a.agente, motivoDaSaida(a.exe, ms, codigo));
+    return volta;
   }
 
   // Uma busca por vez; o que chega durante a espera ou a busca pede no máximo mais uma.
@@ -415,6 +407,12 @@ export class Servidor {
   async abrirPty(id: string, cols: number, rows: number): Promise<void> {
     const a = this.pendentes.get(id);
     if (!a?.pronta || this.fechando) return;
+    if (sumiu(a.comando.exe)) {
+      a.pronta = false; // outro pedido da tela não abre em paralelo
+      const cancelado = () => this.pendentes.get(id) !== a || this.fechando;
+      await esperarPrograma(a.comando.exe, cancelado);
+      if (cancelado()) return;
+    }
     this.cancelar(id);
     let pid: number;
     const nova: Abertura = { agente: a, exe: a.comando.exe, desde: performance.now() };
@@ -573,7 +571,8 @@ export class Servidor {
           titulo: e.sessao_nome,
           comando: e.comando,
           missao: e.missao ?? this.meu?.missao ?? 0,
-          orquestrador: false,
+          // o servidor só manda abrir o orquestrador que este app abriu e caiu
+          orquestrador: this.aberturas.get(idPainel(e.ws, e.agente))?.agente.orquestrador ?? false,
         });
       if (e.tipo === 'encerrado' || e.tipo === 'falhou') {
         const id = idPainel(e.ws, e.agente);
