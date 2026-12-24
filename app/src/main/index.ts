@@ -337,6 +337,7 @@ async function iniciar(): Promise<void> {
   receber('avulso-fechar', id => meus.fechar(id));
   let achadas: IaTela[] | undefined;
   let ultimaConfig: Config | null = null;
+  let configNaTela = Promise.resolve();
   const mandarIas = () => achadas && enviar('ias', arrumarIas(achadas, ultimaConfig));
   const procurarIas = () =>
     void lerIas()
@@ -366,7 +367,7 @@ async function iniciar(): Promise<void> {
         f5Reorganiza = f5Ligado(c, f5Reorganiza);
         ultimaConfig = c;
         mandarIas();
-        void escrevendo!.config(c, x => enviar('config', x));
+        configNaTela = escrevendo!.config(c, x => enviar('config', x));
       },
       uso: () => void dosLimites.ler(),
     });
@@ -435,14 +436,16 @@ async function iniciar(): Promise<void> {
     receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
     const doClaude = iaClaude({
       servidor,
-      atualizar: () => meus.atualizarClaude(procurarIas), // acabou: a versão pode ser outra
+      comando: qual => meus.comandoClaude(qual, procurarIas), // acabou: a versão ou a conta pode ser outra
+      abrirPasta: pasta => shell.openPath(pasta),
       // o fetch do Electron passa pelo proxy do Windows, que o do Node ignora
       buscar: async endereco => {
         const r = await net.fetch(endereco, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.text();
       },
-      responder: (n, r) => enviar('ia-claude', n, r),
+      // a tela conta com a config, que traz a lista de modelos, antes da resposta
+      responder: (n, r) => void configNaTela.then(() => enviar('ia-claude', n, r)),
     });
     receber('ia-claude', (n, pedido) => void doClaude(n, pedido));
   } else {
