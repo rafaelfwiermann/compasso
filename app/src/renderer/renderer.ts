@@ -37,7 +37,8 @@ const paineis = Paineis.criar(
     lerAvisos();
     desenharChamada();
     // na conversa, um ajudante que chega ou sai não tira o teclado de quem escreve
-    if (!vista.conversando() || (pedido && ativa)) ativa?.term.focus();
+    if (vista.conversando() ? pedido && ativa : Terminais.levaTeclado(pedido, document.activeElement))
+      ativa?.term.focus();
     else if (pedido) conversa.focar();
   },
   salvo.missao,
@@ -291,11 +292,6 @@ const usarWorkflow = UsarWorkflow.criar({
   conversa,
   avisar,
 });
-// como o servidor casa o nome (núcleo, missaoPara): sem diferenciar maiúsculas, o código também vale, a última ganha
-const missaoChamada = (nome: string) =>
-  [...(ultimo?.missoes ?? [])]
-    .reverse()
-    .find(m => m.codigo === nome.toUpperCase() || m.nome.toLowerCase() === nome.toLowerCase());
 
 const inicio = Inicio.criar(telaInicio, {
   criar: (nome, objetivo) => {
@@ -423,7 +419,7 @@ function soltarPedidos() {
 }
 ponte.aoErro(mensagem => {
   fechar.soltarTodos();
-  opcoes.soltarTodos();
+  opcoes.erro(mensagem);
   soltarPedidos();
   if (!MissoesLista.oferecer(mensagem, ultimo?.arquivadas ?? [], trazerMissao)) avisar(mensagem, 8000, 'erro');
 });
@@ -467,7 +463,7 @@ function aplicarEstado() {
       else paineis.agente(comPergunta(m, a), m.codigo, m.nome);
     }
 }
-ponte.aoEstado(cru => {
+const receberEstado = semCortarClique((cru: import('../comum/ipc').EstadoTela) => {
   const primeiro = !ultimo;
   const e = MissoesLista.separar(cru); // daqui para baixo, as arquivadas não existem para a tela
   const arquivouAVista = !!e.arquivadas?.some(m => m.codigo === paineis.aVista());
@@ -483,7 +479,7 @@ ponte.aoEstado(cru => {
   if (primeiro) ponte.lerCobranca?.();
   aplicarEstado();
   conferirPedidos();
-  const criada = querVer ? missaoChamada(querVer) : undefined;
+  const criada = querVer ? missaoComNome(e.missoes, querVer) : undefined;
   const semMissao = paineis.aVista() === 'M0' && e.avulsos?.some(a => !a.missao); // fica onde o dono está
   if (criada) {
     pedidos.soltar(querVer);
@@ -508,6 +504,7 @@ ponte.aoEstado(cru => {
   falhas.desenhar();
   if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada
 });
+ponte.aoEstado(receberEstado);
 
 ponte.aoAbrirAba((ID, titulo, numero) => {
   ponte.lerCobranca?.(); // os arquivos do projeto podem ter mudado desde o último terminal

@@ -162,6 +162,7 @@ const ConfigAjudantes = (() => {
       liga.checked = e.ligado;
       campos.forEach(({ entrada, erro }, i) => {
         entrada.disabled = !e.ligado;
+        if (entrada === document.activeElement) return; // a resposta do campo de antes não apaga o que se digita neste
         entrada.value = valores[i];
         erro.textContent = '';
       });

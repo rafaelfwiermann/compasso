@@ -495,8 +495,12 @@ const Conversa = (() => {
       }
       clearTimeout(prazoResposta);
       if (p.parte === 'inicio') {
-        esvaziar();
-        antes = p.antes;
+        // voltou à mesma conversa: o que já se leu fica, e a leitura não sai do lugar
+        if (p.itens.length && chaves.has(chaveItem(p.itens[0]))) pedindo = falhouAntigas = false;
+        else {
+          esvaziar();
+          antes = p.antes;
+        }
       }
       if (p.parte !== 'situacao' || p.aviso === '') recebeu = true;
       aviso = p.aviso;

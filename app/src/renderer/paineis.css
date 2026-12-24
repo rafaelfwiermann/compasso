@@ -68,6 +68,11 @@
   color: var(--texto);
 }
 
+/* sobre o degradê do ativo, a letra fraca do "⋯" fica abaixo de 4,5:1 */
+.quadro.ativo .opcoes:not(:hover) {
+  color: var(--texto-suave);
+}
+
 /* na mão do dono; o lugar em que ele cai é a linha */
 .quadro.arrastando {
   opacity: 0.5;

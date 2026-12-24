@@ -91,9 +91,12 @@ const Abrir = (() => {
     pedir({ tipo, modelo, effort, missao });
   }
 
-  /** Os itens do menu da seta e do +. Pura: só chama o que recebeu quando um item é escolhido. */
+  /**
+   * Os itens do menu da seta e do +. lista undefined: ainda procurando. Pura: só chama o que recebeu quando um item é
+   * escolhido.
+   */
   function itens(
-    lista: Ia[],
+    lista: Ia[] | undefined,
     novaMissao: () => void,
     escolher: (e: Escolhido) => void,
     maisOpcoes: () => void,
@@ -130,7 +133,8 @@ const Abrir = (() => {
       'divisa',
       { titulo: 'Abrir um terminal' },
       // o uso da conta só aqui, no nível de cima
-      ...instaladas(lista).map(t => ({ ...ia(t), nota: () => usoNoMenu(t) })),
+      ...(lista ? [] : [{ titulo: 'Procurando as IAs…' }]),
+      ...instaladas(lista ?? []).map(t => ({ ...ia(t), nota: () => usoNoMenu(t) })),
       { ...item('terminal', CATALOGO.terminal.nome), icone: 'terminal', nota: 'PowerShell' },
       { texto: 'Mais opções…', icone: 'ajustes', dica: 'IA, modelo, esforço e onde abrir', fazer: maisOpcoes },
     ];
@@ -245,7 +249,7 @@ const Abrir = (() => {
       Pecas.menu(
         ancora,
         itens(
-          ias ?? [],
+          ias ?? (ponte.lerIas ? undefined : []), // lado principal antigo: a lista nunca chega
           aoNovaMissao,
           e => abrir(pedir, e, missao()),
           () => janela(pedir, missao()),

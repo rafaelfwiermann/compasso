@@ -629,6 +629,10 @@ select.p-seletor:disabled {
   font-size: 12px;
   font-weight: 400;
 }
+/* sobre o fundo do foco, a letra fraca fica abaixo de 4,5:1 */
+.p-menu-item:focus > .p-menu-nota {
+  color: var(--texto);
+}
 .p-menu-item > .p-menu-seta {
   color: var(--texto-fraco);
 }

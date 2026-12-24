@@ -428,7 +428,7 @@ const Mapa = {
             ? [['Limite', textoVolta(a.limite.volta) || 'não se sabe quando volta'] as [string, string]]
             : [['Desde', a.desde ? tempoDe(a.desde, true) : 'não se sabe'] as [string, string | HTMLElement]]),
           ['IA', h('span', { class: 'marca-nome' }, marcaComNome(IA_DO_AGENTE))],
-          ['Modelo', [a.modelo, a.effort].filter(Boolean).join(' ') || 'não informado'],
+          ['Modelo', modeloEsforco(a) || 'não informado'],
           ['Missão', nomeGrupo(g)],
         ),
         ...(fala ? [h('h3', null, fala[0]), h('p', { class: 'mapa-fala' }, fala[1])] : []),

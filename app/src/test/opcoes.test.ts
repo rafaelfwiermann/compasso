@@ -170,7 +170,14 @@ test('recomeçar: um pedido por vez, e o terminal que volta é reposto uma vez s
   t2.mock.timers.tick(40000);
   assert.match(feito[2], /^A1 não abriu de novo/);
   confirmar();
-  opcoes.soltarTodos(); // veio erro
+  opcoes.erro('Não recomecei. O servidor não respondeu.');
   t2.mock.timers.tick(60000);
-  assert.equal(feito.length, 5);
+  assert.equal(feito.length, 5, 'o erro já disse: o prazo não repete');
+
+  feito.length = 0;
+  pedir();
+  confirmar();
+  opcoes.erro('Não copiei a conversa.'); // de outra coisa
+  opcoes.trocando('ws-2')!();
+  assert.deepEqual(feito.slice(2), ['repôs ws-2'], 'o recomeço em curso segue guardando o lugar');
 });
