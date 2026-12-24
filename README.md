@@ -113,7 +113,7 @@ nucleo desarquivar      -missao <nome|M<n>> [-projeto .] [-porta N]
 O app é achado sozinho a partir da pasta do `nucleo.exe` (`..\app`, `..\..\app` ou `app`; no repositório, `nucleo\bin\` serve); em outro lugar, use `-app`.
 No programa instalado, ele acha o `Compasso.exe` duas pastas acima. `-projeto=`, vazio, abre o último projeto usado; sem nenhum, a tela "Vamos começar".
 Se outro programa estiver na porta do compasso, nada abre, e a mensagem diz qual é.
-`nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. O "⋯" no cabeçalho dele o fixa na lateral, de cima a baixo. Arrastar um terminal pelo cabeçalho muda o lugar dele. Fechar o app encerra tudo.
+`nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. O "⋯" no cabeçalho dele o fixa na lateral, de cima a baixo. Arrastar um terminal pelo cabeçalho muda o lugar dele. Fechar o app encerra tudo; com algum terminal aberto, ele antes diz quantos processos vão encerrar e pergunta.
 Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e a saída vai para `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
 
 Atalho do app na Área de Trabalho (também no OneDrive), abrindo este projeto: `nucleo\bin\nucleo.exe instalar -projeto . -atalho-app`.
@@ -125,7 +125,7 @@ Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não 
 
 - **Criar:** no app, "Nova missão" leva ao Início: escreva o pedido e o orquestrador começa por ele. Também "Nova missão…" nos dois cliques, ou `-missao "<nome>"`.
 - **Reabrir:** cada missão mantém o mesmo orquestrador, e reabri-lo retoma a conversa (`-do-zero` começa sem ela, no mesmo agente). Clicar num orquestrador ou ajudante encerrado retoma a conversa dele.
-- **Ao abrir o app:** volta a última missão usada; as outras, com um clique.
+- **Ao abrir o app:** aparece a última missão usada, e só o orquestrador dela retoma a conversa. O das outras retoma quando você clica na missão; ajudante, um a um.
 - **Conversa ou terminais:** `Ctrl+Shift+T`, ou o controle na barra, troca entre os terminais e a conversa com o orquestrador, sem reiniciar nada. Ao lado da conversa, um painel mostra a missão e os ajudantes. Como cada missão abre se escolhe nas Configurações.
 - **Reorganizar a tela:** se o desenho do app sair do lugar, `F5` (ou "Reorganizar a tela", no menu "⋯" da missão) redesenha a tela e acerta o tamanho dos terminais sem parar ninguém: os programas seguem rodando e tudo volta onde estava, com a rolagem no fim. Com uma janela do app aberta, ele não recarrega e diz por quê. Em Configurações, Terminal, "F5 reorganiza a tela" (ligada por padrão) desliga a tecla, e o `F5` volta a ir para o programa de dentro do terminal.
 - **Quem faz o quê:** o orquestrador conversa, confere o pedido no código, acha ou abre a issue (em projeto no GitHub), delega e revisa. Pesquisa a fundo, código, testes e capturas são dos ajudantes, até no pedido pequeno. Ele abre sem as ferramentas de subagente e de workflow do Claude Code; os ajudantes continuam podendo abrir subagentes. Vale na próxima abertura de cada orquestrador.
@@ -155,6 +155,5 @@ Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778]
 - `memoria-prova\` — as provas que rodam a cada troca de versão do ai-memory (`atualizar-memoria.mjs`).
 - `<projeto>\.compasso\` — registro do projeto (`compasso.db`), eventos por mês, `clis.json` e `missoes\M<n>\`. O dev usa a subpasta `dev\`.
 - `~\.compasso\` — banco global, logs, a tabela `quem-faz.json` e as cópias dela em `quem-faz-historico\`, os seus workflows em `workflows\` (com `propostas\` e `historico\`), a memória entre conversas em `memoria\` e as cópias dela em `memoria-copias\`, o `nucleo.exe` stable em `nucleo\` e o canal dev em `dev\`.
-- `skills-opcionais\` — skills para copiar em `~\.claude\skills`, com `orquestra\lib\harness-env.ps1` ao lado dos scripts (e trocando `{{SKILLS_DIR}}` no `SKILL.md`, onde houver). `jev` e `browser-jev` usam `HARNESS_HOME`, apontando para uma pasta que tenha `orquestra\lib\typesafe.ps1`.
 - `config\statusline.ps1` — statusline do Claude Code (PowerShell).
-- `orquestra\lib\` — apoio das skills.
+- `orquestra\lib\` — apoio em PowerShell para scripts de skills: leitura do `.env` e cofre de chaves.

@@ -52,11 +52,13 @@ Ajudante que parou sem entregar porque o app, o servidor ou o computador fechou 
 erro sozinho segue "falhou", e quem você ou o orquestrador fechou, "encerrado". O × de um ajudante que ainda não entregou
 avisa antes.
 
-No alto dos terminais da missão à vista, uma faixa diz quantos dela fecharam assim (o orquestrador também conta), com
-**Reabrir**, a lista (um Reabrir por terminal) e **Dispensar**, que vale até outro fechar. Com a faixa à vista, o meio da tela não
-repete "Missão fechada". O "Reabrir" de todos traz um por
-vez e respeita a fila de ajudantes: quem não cabe agora fica na lista com o motivo (o de um só abre mesmo assim). Nada
-reabre sozinho.
+**Fechar o app** com algum terminal aberto pergunta antes: quantos processos vão encerrar, de que tipo, e se algum ajudante
+para no meio. `Esc` ou Cancelar volta para onde você estava, sem mexer em ninguém. Se a tela não responde em 3 s, quem
+pergunta é o Windows; desligar ou reiniciar o computador não espera resposta.
+
+**Ao abrir**, aparece a última missão usada (orquestrador aberto, task pedida ou resposta sua a uma pergunta; a arquivada
+não conta) e só o orquestrador dela retoma a conversa. Clicar em outra missão na lateral a mostra e retoma o orquestrador
+dela; a setinha só abre e fecha a lista. Ajudante e avulso nunca voltam sozinhos.
 
 A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta) e as missões. No pé, o Histórico.
 
@@ -378,7 +380,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                           |
 | `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador           |
 | `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página             |
-| `src/main/reabrir.ts`      | o pedido do "Reabrir" de todos, que respeita a fila, e o motivo de quem não abriu            |
+| `src/main/saida.ts`        | fechar o app: a conta e o texto do aviso, e o do Windows quando a tela não responde          |
 | `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                  |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
@@ -397,7 +399,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                        |
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                            |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
-| `src/renderer/caidos.*`    | a faixa dos terminais que fecharam: quem entra, o Reabrir de todos e o dispensar             |
+| `src/renderer/saida.ts`    | mostra o aviso de fechar o app e devolve a resposta                                          |
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
 | `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |

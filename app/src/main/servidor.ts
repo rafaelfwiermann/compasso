@@ -144,7 +144,7 @@ export class Servidor {
     this.o.falhas.resolver(SERVIDOR);
   }
 
-  /** A partida do app: o servidor e o orquestrador desta pasta (missão vazia = a última usada). */
+  /** Abrir o projeto: só o orquestrador da missão (vazia = a última usada) volta. É o que a aba dele vai chamar (#27). */
   async partir(projeto: string, missao: string, retomar: boolean, doZero = false): Promise<void> {
     this.projeto = projeto;
     this.partida = async () => {

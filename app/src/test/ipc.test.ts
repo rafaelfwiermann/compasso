@@ -68,6 +68,7 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['missao-arquivar', ['M1', 'sim'], /arquivar invalido/],
     ['missao-arquivar', ['M1'], /esperava 2 argumentos/],
     ['agente-reabrir', ['../x'], /id de sessao invalido/],
+    ['agente-reabrir', ['ab-2', true], /esperava 1/],
     ['agente-fechar', ['../x'], /id de sessao invalido/],
     ['agente-fechar', [], /esperava 1 argumentos/],
     ['agente-abrir-agora', ['../x'], /id de sessao invalido/],

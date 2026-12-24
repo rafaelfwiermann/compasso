@@ -522,8 +522,8 @@ func TestFilaFecharOApp(t *testing.T) {
 	}
 }
 
-// Fechar o app grava quem parou por causa dele, e o "Reabrir" de vários só abre quem a fila deixaria abrir.
-func TestReabrirNaVez(t *testing.T) {
+// Fechar o app grava quem parou por causa dele: é o que a tela mostra como "interrompido".
+func TestFecharAppGravaQuemParou(t *testing.T) {
 	c := novaCenaFila(t, "app")
 	evento := c.app()
 	abrir := func(pedido, sessao string) RegAgente {
@@ -544,23 +544,6 @@ func TestReabrirNaVez(t *testing.T) {
 		if got := c.bancada.agente(c.r.WS, x.ID); got.Estado != "encerrado" || got.Motivo != "app" {
 			t.Fatalf("a tela não sabe que foi o app: %+v", got)
 		}
-	}
-	naVez := func(a RegAgente) (int, string) {
-		return c.post("/api/ajudante/reabrir", map[string]any{"ws": c.r.WS, "agente": a.ID, "na_vez": true})
-	}
-	c.medida(30, 10) // apertado: o primeiro abre porque ninguém trabalha
-	if cod, corpo := naVez(a1); cod != 200 {
-		t.Fatal(cod, corpo)
-	}
-	if cod, corpo := naVez(a2); cod != 409 || !strings.Contains(corpo, "respeitar a fila: processador") && !strings.Contains(corpo, "memória livre") {
-		t.Fatal(cod, corpo)
-	}
-	if a, _ := c.reg(c.r.WS).reg.Agente(a2.ID); a.Estado != "encerrado" || a.MotivoFim != "app" {
-		t.Fatalf("quem não coube tem de ficar como estava: %+v", a)
-	}
-	c.medida(120, 10)
-	if cod, corpo := naVez(a2); cod != 200 {
-		t.Fatal(cod, corpo)
 	}
 }
 

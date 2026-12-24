@@ -3,8 +3,9 @@
 // lateral.css. Quem já acabou fica no Histórico (historico.ts).
 
 /**
- * O que o clique na lateral faz. a: null na linha da missao. painel: o processo do painel que a tela tem para o agente
- * (null: nao ha painel). 'fila': ainda não abriu, mostrar o que ele espera. 'nao-abriu': não há conversa, só dizer. Pura.
+ * O que o clique num agente faz. a: null quando o clique é na missão, sem agente. painel: o processo do painel que a tela
+ * tem para o agente (null: nao ha painel). 'fila': ainda não abriu, mostrar o que ele espera. 'nao-abriu': não há conversa,
+ * só dizer. Pura.
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem chama é o renderer.js
 function decidirClique(
@@ -20,6 +21,10 @@ function decidirClique(
   if (painel === null && (a.situacao === 'abrindo' || a.situacao === 'trabalhando')) return 'missao';
   return a.papel === 'orquestrador' ? 'abrirMissao' : 'reabrir';
 }
+
+/** O clique na linha da missão retoma o orquestrador? undefined: "Sem missão", ou ela já saiu da lista. Pura. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem chama é o renderer.js
+const missaoFechada = (m: Pick<MissaoTela, 'aberta'> | undefined) => !!m && !m.aberta;
 
 /**
  * Pedidos de abertura sem resposta: repetir o clique não manda outro. A chave é o id do ajudante, o código da missão

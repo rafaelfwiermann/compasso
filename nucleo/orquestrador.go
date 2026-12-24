@@ -206,8 +206,11 @@ func (e *espaco) perguntaInicial(m RegMissao, a RegAgente, retomada bool) (strin
 	return quem + "Esta conversa foi reaberta. Chame c-status e diga ao dono, em poucas linhas, o que mudou desde a ultima resposta. Depois espere.", nil
 }
 
-// ultimaUsada: a missão ativa cujo orquestrador foi aberto por último. Conta desde o pedido de abrir (a sessão é gravada
-// ali), não desde o olá: reabrir limpa o vivo_em. ID 0 = não há missão ativa.
+// ultimaUsada: a missão ativa usada por último, pelo que o registro guarda: a abertura do orquestrador, a última task
+// pedida e a última fala do dono com pergunta aberta. A abertura conta desde o pedido (a sessão é gravada ali), não desde o
+// olá: reabrir limpa o vivo_em. ID 0 = não há missão ativa.
+// shortcut: conversa sem task nem pergunta, num orquestrador que já estava aberto, não deixa hora no registro; gravar a hora
+// de cada fala do dono se a missão errada voltar.
 func (e *espaco) ultimaUsada(ms []RegMissao) (ultima RegMissao, err error) {
 	var quando time.Time
 	for _, m := range ms {
@@ -218,7 +221,21 @@ func (e *espaco) ultimaUsada(ms []RegMissao) (ultima RegMissao, err error) {
 		if err != nil {
 			return ultima, err
 		}
+		ts, err := e.reg.Tasks(m.ID)
+		if err != nil {
+			return ultima, err
+		}
+		ps, err := e.reg.Perguntas(m.ID, false)
+		if err != nil {
+			return ultima, err
+		}
 		horas := []string{m.CriadaEm}
+		for _, t := range ts {
+			horas = append(horas, t.CriadaEm)
+		}
+		for _, p := range ps {
+			horas = append(horas, p.DonoFalouEm)
+		}
 		for _, a := range as {
 			if a.Papel != "orquestrador" {
 				continue

@@ -167,10 +167,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
             PARADO_NO_LIMITE.get(limite.situacao) ??
             PARADO_SEM_VOLTA)
           : '';
-        // o orquestrador não entrega: não é "interrompido", mas volta pela faixa como os outros
-        const caiu = s === 'interrompido' || (x.papel === 'orquestrador' && !x.anterior && fechouSemQuerer(x));
         return {
-          ...(caiu && !x.nao_abriu && { caiu: x.fim_em || x.motivo }),
           ...(fila && { fila: { posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou } }),
           ...(x.nao_abriu && { naoAbriu: x.nao_abriu }),
           ...(limite && {
