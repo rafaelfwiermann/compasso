@@ -121,7 +121,7 @@ function ponteFalsa(antiga = false) {
   const metodos = ['lerProjetos', 'irProjeto', 'escolherProjeto', 'gravarProjeto', 'procurarProjeto'];
   const ponte = Object.fromEntries([
     ...[...metodos, 'fecharProjeto', 'esquecerProjeto'].map(manda),
-    ...['aoProjetos', 'aoAbas', 'aoPastaNova', 'aoFechando'].map(ouve),
+    ...['aoProjetos', 'aoAbas', 'aoAbrindo', 'aoPastaNova', 'aoFechando'].map(ouve),
   ]);
   return { ponte: (antiga ? {} : ponte) as PonteTela, pedidos, chegou };
 }
@@ -178,7 +178,9 @@ test('abrir: um pedido por vez, "abrindo…" até a aba chegar, a recusa ou o pr
   assert.ok(!m.texto().includes('abrindo…'), 'abriu atrás: o dono foi a outra aba enquanto isso');
 
   m.clicar(ws(2));
-  m.tela.recusar('A pasta de api não abriu.');
+  m.tela.recusar('Não fechei loja.', ws(1));
+  assert.ok(m.texto().includes('abrindo…'), 'a recusa de outro projeto não é a deste');
+  m.tela.recusar('A pasta de api não abriu.', ws(2));
   assert.ok(m.texto().includes('A pasta de api não abriu.'));
   assert.equal(m.achar(ws(2))!.attrs['aria-disabled'], undefined);
   m.clicar(ws(2));
@@ -186,6 +188,20 @@ test('abrir: um pedido por vez, "abrindo…" até a aba chegar, a recusa ou o pr
   t.mock.timers.tick(75000);
   assert.ok(m.texto().includes('api não abriu a tempo. Tente de novo.'));
   assert.deepEqual(pedidos(), [ws(1), ws(2), ws(2)]);
+});
+
+test('"Abrir pasta" com um projeto da lista: a linha dele também diz "abrindo…", sem outro pedido', t => {
+  const m = home(t);
+  m.chegou.aoProjetos([projeto(1, 'loja'), projeto(2, 'api')]);
+  m.clicar('abrir-pasta');
+  const antes = m.pedidos.length;
+  m.chegou.aoAbrindo(ws(2));
+  assert.ok(m.texto().includes('abrindo…'));
+  assert.equal(m.achar(ws(2))!.attrs['aria-disabled'], 'true');
+  m.clicar(ws(1));
+  assert.equal(m.pedidos.length, antes, 'um por vez');
+  m.chegou.aoAbas([{ ...projeto(2, 'api'), aqui: true, precisam: 0, trabalham: 0 }]);
+  assert.ok(!m.texto().includes('abrindo…'));
 });
 
 test('contas que não se sabe não viram zero, e a frase do servidor aparece', t => {
@@ -241,7 +257,7 @@ test('pasta nova: mostra o que grava, grava só a que está na tela e cancelar n
   m.clicar('gravar');
   assert.deepEqual(m.pedidos.slice(antes), [['gravarProjeto', 8]]);
   assert.ok(m.texto().includes('Abrindo…'));
-  m.tela.recusar('O .mcp.json está estragado.');
+  m.tela.recusar('O .mcp.json está estragado.', '');
   assert.ok(m.texto().includes('Gravar e abrir') && m.texto().includes('O .mcp.json está estragado.'));
   m.chegou.aoPastaNova(null);
   assert.ok(m.achar(ws(1)));
@@ -264,12 +280,17 @@ function barra(antiga = false, naHome = false) {
   documento.body.append(caixa);
   Object.assign(nav, { clientWidth: 5000 });
   let voltas = 0;
+  let chegadas = 0;
   const p = ponteFalsa(antiga);
-  const b = B.criar(nav as unknown as HTMLElement, p.ponte, { home: naHome, voltar: () => void voltas++ });
+  const b = B.criar(nav as unknown as HTMLElement, p.ponte, {
+    home: naHome,
+    voltar: () => void voltas++,
+    chegou: () => void chegadas++,
+  });
   const botoes = () => nav.querySelectorAll('.projeto').filter(e => !e.closest('[hidden]'));
   const achar = (k: string) => nav.todos().find(e => e.attrs['data-k'] === k)!;
   return {
-    ...{ b, nav, ...p, achar, voltas: () => voltas },
+    ...{ b, nav, ...p, achar, voltas: () => voltas, chegadas: () => chegadas },
     abas: () => botoes().map(e => (e.attrs['aria-current'] ? '*' : '') + e.textContent),
     clicar: (k: string) => (achar(k).onclick as () => void)(),
   };
@@ -302,11 +323,31 @@ test('barra: a Home primeiro, a aba da página marcada, e cada clique vai aonde 
   assert.deepEqual([h.voltas(), h.pedidos], [0, [['irProjeto', ws(1)]]]);
 });
 
+test('quem troca de aba leva o teclado: a página avisa quando o dono chega nela, e só então', () => {
+  for (const naHome of [false, true]) {
+    const m = barra(false, naHome);
+    const [loja, api] = [aba(1, 'loja'), aba(2, 'api')];
+    m.b.projeto('loja', loja.caminho);
+    const aqui = { aqui: true };
+    const fora = [loja, { ...api, ...aqui }];
+    const nela = naHome ? [loja, api] : [{ ...loja, ...aqui }, api];
+    m.chegou.aoAbas(nela);
+    assert.equal(m.chegadas(), 0, 'a página que acabou de abrir cuida do próprio foco');
+    assert.ok(m.b.aVista());
+    m.chegou.aoAbas(fora);
+    m.chegou.aoAbas(fora.map(a => ({ ...a, precisam: 1 })));
+    assert.deepEqual([m.chegadas(), m.b.aVista()], [0, false]);
+    m.chegou.aoAbas(nela);
+    m.chegou.aoAbas(nela.map(a => ({ ...a, precisam: 1 }))); // mudou a conta, com o dono já nela
+    assert.equal(m.chegadas(), 1);
+  }
+});
+
 test('barra com o lado principal antigo: só a aba do projeto, sem Home e sem ×', () => {
   const m = barra(true);
   assert.deepEqual(m.abas(), []);
   m.b.projeto('loja', 'C:\\Projetos\\loja');
-  assert.deepEqual(m.abas(), ['*loja']);
+  assert.deepEqual([m.abas(), m.b.aVista()], [['*loja'], true]);
   assert.equal(m.nav.querySelectorAll('.botao-icone').length, 0);
   m.clicar('sozinho');
   assert.equal(m.voltas(), 1);

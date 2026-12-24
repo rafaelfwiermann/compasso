@@ -131,11 +131,13 @@ export const documento: {
   createElement(t: string): El;
   body: El;
   querySelectorAll(seletor: string): El[];
+  querySelector(seletor: string): El | null;
   readonly activeElement: El | null;
 } = {
   createElement: (t: string) => new El(t),
   body: new El('body'),
   querySelectorAll: (seletor: string) => documento.body.querySelectorAll(seletor),
+  querySelector: (seletor: string) => documento.body.querySelector(seletor),
   get activeElement() {
     return ativo;
   },

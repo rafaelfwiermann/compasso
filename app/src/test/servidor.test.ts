@@ -9,10 +9,11 @@ import * as path from 'path';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
 import type { Config, EstadoTela, FalhasTela } from '../comum/ipc';
+import type { Comando } from '../main/abertura';
 import { arquivador } from '../main/arquivar';
 import { Arvore, estadoTela } from '../main/estado';
 import { Falhas } from '../main/falhas';
-import { Comando, Servidor } from '../main/servidor';
+import { Servidor } from '../main/servidor';
 
 // O "agente": imprime o que recebeu de env e cwd e fica vivo, repetindo de qual abertura é.
 const AGENTE = `process.stdout.write('ag='+process.env.COMPASSO_AGENTE+' cwd='+process.cwd()+' fim');setInterval(()=>process.stdout.write(' vez='+process.env.VEZ+';'),15);`;

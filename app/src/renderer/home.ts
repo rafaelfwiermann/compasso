@@ -142,7 +142,7 @@ const Home = (() => {
       erro.textContent = '';
       if (p.oque === 'abrir' || p.oque === 'gravar') {
         fala.textContent = `Abrindo ${p.nome}…`;
-        prazo = setTimeout(() => recusar(`${p.nome} não abriu a tempo. Tente de novo.`), PRAZO_MS);
+        prazo = setTimeout(() => recusar(`${p.nome} não abriu a tempo. Tente de novo.`, p.ws), PRAZO_MS);
       }
       desenhar();
       mandar();
@@ -152,8 +152,9 @@ const Home = (() => {
       pedido = null;
       fala.textContent = '';
     }
-    function recusar(mensagem: string) {
-      soltar();
+    /** ws: de que projeto era o pedido. O do dono só solta com a recusa dele, e não com a de outro. */
+    function recusar(mensagem: string, ws: string) {
+      if (pedido?.ws === ws) soltar();
       erro.textContent = mensagem;
       desenhar();
     }
@@ -363,6 +364,10 @@ const Home = (() => {
       if (pedido?.oque !== 'abrir' || !abas.some(a => a.ws === pedido!.ws)) return;
       soltar();
       desenhar();
+    });
+    ponte.aoAbrindo?.(ws => {
+      const p = projetos?.find(x => x.ws === ws);
+      if (p) pedir({ oque: 'abrir', ws, nome: p.nome }, () => {}); // o lado principal já está abrindo
     });
     ponte.aoPastaNova?.(trocarNova);
 

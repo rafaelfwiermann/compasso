@@ -5,7 +5,6 @@ package main
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,19 +63,11 @@ func (g *RegistroGlobal) AbrirWorkspace(pasta string, r *Registro) (RegWorkspace
 		if id == "" {
 			id = uuid.NewString()
 		}
-		nome := filepath.Base(pasta)
-		base := slug(nome, "projeto")
-		w = RegWorkspace{ID: id, Caminho: pasta, Nome: nome, Slug: base, CriadoEm: agora(), UsadoEm: agora()}
-		for i := 2; ; i++ {
-			var n int
-			if err := tx.QueryRow("SELECT count(*) FROM workspace WHERE slug = ?", w.Slug).Scan(&n); err != nil {
-				return err
-			}
-			if n == 0 {
-				break
-			}
-			w.Slug = fmt.Sprintf("%s-%d", base, i)
+		curto, err := regNomeCurto(tx, id, pasta)
+		if err != nil {
+			return err
 		}
+		w = RegWorkspace{ID: id, Caminho: pasta, Nome: filepath.Base(pasta), Slug: curto, CriadoEm: agora(), UsadoEm: agora()}
 		_, err = tx.Exec("INSERT INTO workspace VALUES (?,?,?,?,?,?)", w.ID, w.Caminho, w.Nome, w.Slug, w.CriadoEm, w.UsadoEm)
 		return err
 	})

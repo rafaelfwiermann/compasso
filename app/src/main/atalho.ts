@@ -2,13 +2,17 @@
 // tudo num job e abre o Compasso.exe de novo, com --nucleo. Sem Electron aqui: testado em node puro (test/atalho.test.ts).
 import { execFile } from 'child_process';
 
-/** -projeto vazio: o último usado. Só passam as opções do "nucleo app": o Windows e o instalador acrescentam outras. */
+/**
+ * Sem -projeto, a Home; com -missao e sem ele, o último usado (-projeto vazio). Só passam as opções do "nucleo app": o
+ * Windows e o instalador acrescentam outras.
+ */
 export function argsNucleo(argv: string[]): string[] {
-  const args = ['app', '-projeto='];
+  const args = ['app'];
   for (const nome of ['-projeto', '-missao', '-porta']) {
     const valor = argv[argv.indexOf(nome) + 1];
     if (argv.includes(nome) && valor !== undefined) args.push(nome, valor);
   }
+  if (args.includes('-missao') && !args.includes('-projeto')) args.push('-projeto=');
   return args;
 }
 

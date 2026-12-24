@@ -1,13 +1,14 @@
-// Fechar o app: conta os processos que vão encerrar, pede a confirmação na tela e, se ela não responde, no aviso do próprio
-// Windows. Sem Electron aqui (test/saida.test.ts); quem encerra é o before-quit de index.ts.
+// Fechar o app ou um projeto: conta os processos que vão encerrar. Para o app, pede a confirmação na tela e, se ela não
+// responde, no aviso do próprio Windows; quem pergunta do projeto é o projetos.ts. Sem Electron aqui (test/saida.test.ts); quem encerra é o before-quit de index.ts.
 import type { AvisoSaida, EstadoTela, PassoSaida } from '../comum/ipc';
+import type { AvisoFechar } from '../comum/projetos';
 import { Avulsos } from './avulsos';
 
 const conta = (n: number, um: string, varios: string) => (n ? [`${n} ${n > 1 ? varios : um}`] : []);
 const juntar = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}` : (l[0] ?? ''));
 
-/** vivos: os ids dos terminais com processo, os mesmos que o fechar encerra. Pura. */
-export function avisoSaida(vivos: string[], estado?: EstadoTela): AvisoSaida {
+/** vivos: os ids dos terminais com processo, os mesmos que o fechar encerra. texto e acao '': nenhum. */
+function contar(vivos: string[], estado?: Pick<EstadoTela, 'missoes'>): { texto: string; acao: string } {
   const agentes = new Map((estado?.missoes ?? []).flatMap(m => m.agentes.map(a => [a.id, a] as const)));
   const dePapel = (papel: string) => vivos.filter(id => agentes.get(id)?.papel === papel);
   const orquestradores = dePapel('orquestrador').length;
@@ -26,16 +27,41 @@ export function avisoSaida(vivos: string[], estado?: EstadoTela): AvisoSaida {
     ? ` ${noMeio > 1 ? `${noMeio} ajudantes ainda trabalham e param` : '1 ajudante ainda trabalha e para'} no meio.`
     : '';
   const n = vivos.length;
+  if (!n) return { texto: '', acao: '' };
+  return { texto: `${juntar(partes)}.${parada}`, acao: `Encerrar ${n} ${n > 1 ? 'processos' : 'processo'}` };
+}
+
+/** vivos e estado: os de todos os projetos. Pura. */
+export function avisoSaida(vivos: string[], estado?: Pick<EstadoTela, 'missoes'>): AvisoSaida {
+  const { texto, acao } = contar(vivos, estado);
   return {
     titulo: 'Tem certeza que deseja sair do compasso?',
     // sem nenhum: acabaram com o aviso à vista
-    texto: n ? `${juntar(partes)}.${parada}` : 'Os processos já encerraram.',
-    acao: n ? `Encerrar ${n} ${n > 1 ? 'processos' : 'processo'}` : 'Sair',
+    texto: texto || 'Os processos já encerraram.',
+    acao: acao || 'Sair',
+  };
+}
+
+/** O popup de fechar um projeto. precisam: quantos ali esperam o dono. Pura. */
+export function avisoFechar(
+  { ws, nome }: { ws: string; nome: string },
+  vivos: string[],
+  estado?: EstadoTela,
+  precisam = 0,
+): AvisoFechar {
+  const { texto, acao } = contar(vivos, estado);
+  const espera = precisam ? ` ${precisam} ${precisam > 1 ? 'precisam' : 'precisa'} de você.` : '';
+  return {
+    ws,
+    titulo: `Fechar ${nome}?`,
+    texto: (texto || 'Nenhum processo aberto agora.') + espera,
+    acao: acao || 'Fechar o projeto',
   };
 }
 
 interface Opcoes {
   vivos(): string[];
+  estado(): Pick<EstadoTela, 'missoes'>;
   /** null: tira o aviso da tela. mudou: já está à vista, só o texto e o botão. */
   naTela(aviso: AvisoSaida | null, mudou?: boolean): void;
   /** O aviso do próprio Windows. true: fechar. */
@@ -48,14 +74,8 @@ export class Saida {
   private livre = false;
   private perguntando: '' | 'tela' | 'windows' = '';
   private prazo?: NodeJS.Timeout;
-  private ultimo?: EstadoTela;
   private mostrado = '';
   constructor(private o: Opcoes) {}
-
-  estado(e: EstadoTela): void {
-    this.ultimo = e;
-    this.atualizar();
-  }
 
   /** Um terminal abriu ou saiu, ou o estado mudou: o aviso à vista acompanha. */
   atualizar(): void {
@@ -67,7 +87,7 @@ export class Saida {
   }
 
   private aviso(): AvisoSaida {
-    return avisoSaida(this.o.vivos(), this.ultimo);
+    return avisoSaida(this.o.vivos(), this.o.estado());
   }
 
   /** Daqui em diante, fecha sem perguntar. */

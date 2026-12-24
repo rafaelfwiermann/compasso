@@ -13,6 +13,7 @@ import {
 import { pedidoIaClaude, type PedidoIaClaude, type RespostaIaClaude } from './ia-claude';
 import { imagensColadas, type ImagemColada } from './imagens';
 import { ACOES_PRIMEIRA, type AcaoPrimeira, type EstadoPrimeira } from './primeira';
+import { validadoresProjetos, type ParaMainProjetos, type ParaRendererProjetos, type PonteProjetos } from './projetos';
 import { pedidoTabela, type PedidoTabela, type RespostaTabela } from './tabela';
 import type { UsoTela } from './uso';
 import { pedidoWorkflows, type PedidoWorkflows, type RespostaWorkflows } from './workflows';
@@ -23,7 +24,7 @@ export type { ItemConversa, MotivoEnvio, PaginaConversa, ParteEnvio, SituacaoEnv
 export type { AcaoPrimeira, CuidadoPasta, EstadoPrimeira } from './primeira';
 
 /** Mensagens renderer -> main (ipcRenderer.send). */
-export interface ParaMain {
+export interface ParaMain extends ParaMainProjetos {
   'pty-abrir': [id: string, cols: number, rows: number];
   'pty-escrever': [id: string, dados: string];
   'pty-redimensionar': [id: string, cols: number, rows: number];
@@ -240,7 +241,7 @@ export interface FalhasTela {
 }
 
 /** Mensagens main -> renderer (webContents.send). */
-export interface ParaRenderer {
+export interface ParaRenderer extends ParaRendererProjetos {
   /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
   'aba-abrir': [id: string, titulo: string, missao: number];
   'pty-dados': [id: string, dados: string];
@@ -248,8 +249,9 @@ export interface ParaRenderer {
   /** textos: o que colar no terminal, cada um numa colagem. erro: o que não entrou e por quê; '' se entrou tudo. */
   'imagens-guardadas': [id: string, textos: string[], erro: string];
   estado: [estado: EstadoTela];
-  /** Recusa ou falha de um pedido da tela, para mostrar ao dono. */
-  erro: [mensagem: string];
+  /** Recusa ou falha de um pedido da tela, para mostrar ao dono. projeto: de qual ela é, nos pedidos da Home e da barra
+   *  ('': de nenhum da lista); sem ele, é de outra coisa. */
+  erro: [mensagem: string, projeto?: string];
   /** null: não há servidor com configurações (antigo, ou app sem núcleo). */
   config: [config: Config | null];
   /** O dono apertou F5: a tela decide se pede a recarga. */
@@ -275,7 +277,7 @@ export interface ParaRenderer {
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
-export interface Ponte {
+export interface Ponte extends PonteProjetos {
   abrir(...a: ParaMain['pty-abrir']): void;
   escrever(...a: ParaMain['pty-escrever']): void;
   redimensionar(...a: ParaMain['pty-redimensionar']): void;
@@ -332,7 +334,7 @@ export interface Ponte {
   /** Um ouvinte por chamada: a tela assina uma vez. */
   aoConfig(f: (...a: ParaRenderer['config']) => void): void;
   aoAbrirAba(f: (...a: ParaRenderer['aba-abrir']) => void): void;
-  aoErro(f: (mensagem: string) => void): void;
+  aoErro(f: (...a: ParaRenderer['erro']) => void): void;
   aoDados(id: string, f: (dados: string) => void): void;
   aoSair(id: string, f: (codigo: number) => void): void;
   /** Solta os ouvintes de aoDados e aoSair do id. */
@@ -411,6 +413,7 @@ function qtd(a: unknown[], n: number, canal: string): unknown[] {
 }
 
 const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
+  ...validadoresProjetos,
   'pty-abrir': a => {
     const [i, c, r] = qtd(a, 3, 'pty-abrir');
     return [id(i), inteiro(c, 'cols', 1, 1000), inteiro(r, 'rows', 1, 1000)];

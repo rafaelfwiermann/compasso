@@ -64,6 +64,8 @@ export interface Config {
   claude_barra_fable?: boolean;
   /** O modelo que o dono abre pelo menu vira o padrão. */
   claude_ultimo_padrao?: boolean;
+  /** Abrir um projeto retoma o orquestrador da missão mais recente; desligada, só a mostra. Vale na próxima abertura. */
+  projeto_retomar?: boolean;
   /** Só para ler: muda por 'ia-claude'. */
   claude_modelos?: ModelosClaude;
 }
@@ -112,6 +114,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   claude_barra_semana: ligaDesliga,
   claude_barra_fable: ligaDesliga,
   claude_ultimo_padrao: ligaDesliga,
+  projeto_retomar: ligaDesliga,
   claude_modelos: () => false,
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"

@@ -97,6 +97,28 @@ const ponte: Ponte = {
   aoEnvio: f => {
     ouvir('conversa-envio', f);
   },
+  lerProjetos: () => enviar('projetos-ler'),
+  irProjeto: ws => enviar('projeto-ir', ws),
+  escolherProjeto: () => enviar('projeto-escolher'),
+  gravarProjeto: n => enviar('projeto-gravar', n),
+  procurarProjeto: ws => enviar('projeto-procurar', ws),
+  fecharProjeto: (ws, como) => enviar('projeto-fechar', ws, como),
+  esquecerProjeto: ws => enviar('projeto-esquecer', ws),
+  aoProjetos: f => {
+    ouvir('projetos', f);
+  },
+  aoAbas: f => {
+    ouvir('abas', f);
+  },
+  aoAbrindo: f => {
+    ouvir('projeto-abrindo', f);
+  },
+  aoPastaNova: f => {
+    ouvir('pasta-nova', f);
+  },
+  aoFechando: f => {
+    ouvir('projeto-fechando', f);
+  },
   // corpo em bloco: o retorno do Map.set nao pode voltar pelo contextBridge (nao e clonavel)
   aoAbrirAba: f => {
     ouvir('aba-abrir', f);

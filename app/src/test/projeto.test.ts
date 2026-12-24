@@ -1,0 +1,194 @@
+// Dois projetos abertos ao mesmo tempo, com páginas de mentira, um servidor HTTP falso e processos node.exe de verdade: cada
+// página só alcança o que é do projeto dela.
+import assert from 'node:assert/strict';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { idPainel } from '../main/estado';
+import { Gerais } from '../main/gerais';
+import { Projeto } from '../main/projeto';
+import { paginaFalsa } from './pagina-falsa';
+
+const A = 'aaaa0000-0000-4000-8000-000000000001';
+const B = 'bbbb0000-0000-4000-8000-000000000002';
+const ORQ = { [A]: idPainel(A, 1), [B]: idPainel(B, 1) };
+// repete o que recebe, para se ver em qual terminal a tecla caiu
+const ECO = `process.stdin.setRawMode(true);process.stdin.on('data',d=>process.stdout.write('<'+d+'>'));process.stdout.write('pronto');`;
+const comando = { exe: process.execPath, args: ['-e', ECO], env: [], cwd: os.tmpdir() };
+
+const esperar = async (oque: string, f: () => boolean) => {
+  for (const fim = Date.now() + 8000; Date.now() < fim; await new Promise(r => setTimeout(r, 15))) if (f()) return;
+  throw new Error(`não veio: ${oque}`);
+};
+
+async function montar(t: TestContext) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'projeto-'));
+  for (const ws of [A, B]) fs.mkdirSync(path.join(base, ws)); // a pasta de cada um tem o nome do id dele
+  const pedidos: { rota: string; corpo: Record<string, unknown> }[] = [];
+  const ouvintes: http.ServerResponse[] = [];
+  let config = { bypass_orquestrador: true, projeto_retomar: true };
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url!, 'http://x');
+    if (u.pathname === '/api/eventos') {
+      ouvintes.push(res);
+      return void res.writeHead(200).write(': conectado\n\n');
+    }
+    let txt = '';
+    req.on('data', d => (txt += d));
+    req.on('end', () => {
+      const corpo = JSON.parse(txt || '{}');
+      pedidos.push({ rota: u.pathname + u.search, corpo });
+      const ok = (r: object) => void res.end(JSON.stringify(r));
+      const ws = path.basename(corpo.projeto ?? u.searchParams.get('ws') ?? u.searchParams.get('projeto') ?? '');
+      if (u.pathname === '/api/orquestrador')
+        return ok({ ws, agente: 1, missao: 1, sessao_nome: 'orq-M1-O1', comando });
+      if (u.pathname === '/api/arvore') return ok({ ws, nome: ws.slice(0, 4), caminho: ws, missoes: [] });
+      if (u.pathname === '/api/config') return ok((config = { ...config, ...corpo }));
+      if (u.pathname === '/interno/ola') return ok({});
+      res.writeHead(404).end('404 page not found\n');
+    });
+  });
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
+  const porta = (srv.address() as AddressInfo).port;
+  const abertos: { p: Projeto; pg: ReturnType<typeof paginaFalsa> }[] = [];
+  const gerais = new Gerais({
+    servidor: { pedir: async () => assert.fail('ninguém pediu os limites') },
+    vista: () => abertos[0].pg.pagina,
+    buscar: async () => '',
+    abrirPasta: async () => '',
+  });
+  const criar = async (ws: string) => {
+    const pg = paginaFalsa();
+    // a tela mede o terminal e pede o processo
+    pg.aoMandar((canal, id) => canal === 'aba-abrir' && pg.tela('pty-abrir', id as string, 100, 30));
+    const p = new Projeto({
+      ...{ ws, nome: ws.slice(0, 4), caminho: path.join(base, ws), pagina: pg.pagina, gerais, porta, versao: '1' },
+      ...{ subir: async () => {}, copiar: async () => true, mudou: () => {} },
+    });
+    abertos.push({ p, pg });
+    await pg.pagina.carregar('index.html');
+    return {
+      p,
+      pg,
+      texto: (id: string) =>
+        pg
+          .de('pty-dados')
+          .filter(([i]) => i === id)
+          .map(([, d]) => d)
+          .join(''),
+    };
+  };
+  t.after(async () => {
+    for (const { p } of abertos) p.parar();
+    await Promise.all(abertos.map(({ p }) => p.encerrar()));
+    srv.closeAllConnections();
+    srv.close();
+    fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+  const evento = (e: object) => ouvintes.forEach(o => o.write(`data: ${JSON.stringify(e)}\n\n`));
+  return { pedidos, evento, gerais, a: await criar(A), b: await criar(B), ouvintes };
+}
+
+test('a página de um projeto não alcança nada de outro', async t => {
+  const m = await montar(t);
+  await m.a.p.partir({ missao: 'M1', retomar: true });
+  await m.b.p.partir({ missao: 'M1', retomar: true });
+  await esperar('os dois terminais', () => [m.a.texto(ORQ[A]), m.b.texto(ORQ[B])].every(s => /pronto/.test(s)));
+
+  // o ajudante delegado em B abre só em B, e uma vez, com os dois ouvindo
+  m.evento({ tipo: 'abrir', ws: B, agente: 2, sessao_nome: 'aj-M1-A2', missao: 1, comando });
+  await esperar('o ajudante de B', () => /pronto/.test(m.b.texto(idPainel(B, 2))));
+  assert.deepEqual(
+    m.a.pg.de('aba-abrir').map(([id]) => id),
+    [ORQ[A]],
+  );
+  assert.deepEqual(
+    m.b.pg.de('aba-abrir').map(([id]) => id),
+    [ORQ[B], idPainel(B, 2)],
+  );
+
+  m.b.pg.tela('avulso-abrir', { tipo: 'terminal', modelo: '', effort: '', missao: '' });
+  await esperar('o avulso de B', () => m.b.p.avulsosVivos() === 1);
+  const antes = m.pedidos.length;
+  const { tela } = m.a.pg;
+  tela('pty-escrever', ORQ[B], 'invadi');
+  tela('pty-abrir', ORQ[B], 50, 10);
+  tela('pty-redimensionar', ORQ[B], 50, 10);
+  tela('avulso-fechar', 'v1');
+  tela('agente-fechar', ORQ[B]);
+  tela('agente-reabrir', ORQ[B]);
+  tela('agente-abrir-agora', ORQ[B]);
+  tela('sessao-recomecar', ORQ[B]);
+  tela('conversa-ver', ORQ[B]);
+  tela('conversa-interromper', ORQ[B]);
+  tela('conversa-enviar', 1, ORQ[B], [{ texto: 'invadi', colado: false }]);
+  tela('conversa-copiar', ORQ[B], false);
+  tela('imagens-guardar', ORQ[B], [{ nome: 'x.png', dados: new Uint8Array([1]) }]);
+  await esperar('as recusas em A', () => m.a.pg.de('imagens-guardadas').length > 0 && m.a.pg.de('erro').length >= 4);
+  // a tecla certa em cada um prova que a errada não chegou a nenhum
+  m.b.pg.tela('pty-escrever', ORQ[B], 'daqui');
+  await esperar('a tecla de B', () => m.b.texto(ORQ[B]).includes('<daqui>'));
+  assert.ok(!m.b.texto(ORQ[B]).includes('invadi') && !m.a.texto(ORQ[A]).includes('invadi'));
+  assert.equal(m.b.p.vivos().length, 3);
+  // conversa-ver de um id que não é dela não pode virar pedido sobre B
+  const sobreB = m.pedidos.slice(antes).filter(p => JSON.stringify(p).includes(B));
+  assert.deepEqual(sobreB, []);
+});
+
+test('o login do Claude abre só no projeto que pediu, na pasta do usuário; a resposta vem depois da config', async t => {
+  const m = await montar(t);
+  const falso = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'claude-')), 'claude.cmd');
+  fs.writeFileSync(falso, '@echo [%CD%] %*\r\n');
+  const antes = process.env.COMPASSO_APP_CLAUDE;
+  process.env.COMPASSO_APP_CLAUDE = falso;
+  t.after(() => {
+    if (antes === undefined) delete process.env.COMPASSO_APP_CLAUDE;
+    else process.env.COMPASSO_APP_CLAUDE = antes;
+    fs.rmSync(path.dirname(falso), { recursive: true, force: true });
+  });
+  m.b.pg.tela('ia-claude', 1, { tipo: 'entrar' });
+  await esperar('o login em B', () => m.b.texto('v1').includes('"auth" "login"'));
+  assert.ok(m.b.texto('v1').includes(`[${process.env.USERPROFILE}]`), m.b.texto('v1'));
+  assert.deepEqual(m.b.pg.de('ia-claude'), [[1, { pedido: 'entrar', ok: true }]]);
+  assert.deepEqual([m.a.pg.de('aba-abrir'), m.a.pg.de('ia-claude')], [[], []]);
+
+  // a config com a lista nova demora a chegar à página: a resposta espera por ela
+  let chegar = () => {};
+  const pg = paginaFalsa();
+  m.gerais.ligar(pg.pagina, {
+    servidor: {
+      ws: () => '',
+      pedir: async <T>() => ({}) as T,
+      lerConfig: async () => m.gerais.configurou(null),
+      mudarConfig: async () => {},
+    },
+    config: () => new Promise<void>(ok => (chegar = ok)),
+    comandoClaude: async () => {},
+  });
+  pg.tela('ia-claude', 2, { tipo: 'modelos', mudanca: { padrao: 'opus' } });
+  await new Promise(r => setTimeout(r, 50));
+  assert.deepEqual(pg.de('ia-claude'), []);
+  chegar();
+  await esperar('a resposta', () => pg.de('ia-claude').length === 1);
+  m.gerais.soltar(pg.pagina);
+});
+
+test('a configuração mudada num projeto chega aos dois; fechar um não encosta no outro', async t => {
+  const m = await montar(t);
+  await m.a.p.partir({ missao: '', retomar: false }); // só mostra: nenhum processo
+  await m.b.p.partir({ missao: 'M1', retomar: true });
+  await esperar('o terminal de B', () => /pronto/.test(m.b.texto(ORQ[B])));
+  assert.deepEqual([m.a.p.vivos(), m.a.pg.de('estado').length > 0], [[], true]);
+  assert.ok(!m.pedidos.some(p => p.rota === '/api/orquestrador' && String(p.corpo.projeto).endsWith(A)));
+
+  m.a.pg.tela('config-mudar', { projeto_retomar: false });
+  await esperar('a config em B', () => m.b.pg.de('config').some(([c]) => c?.projeto_retomar === false));
+
+  m.a.p.parar();
+  await m.a.p.encerrar();
+  m.b.pg.tela('pty-escrever', ORQ[B], 'segue');
+  await esperar('B responde', () => m.b.texto(ORQ[B]).includes('<segue>'));
+});

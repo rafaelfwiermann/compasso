@@ -6,6 +6,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -82,7 +83,37 @@ func (g *RegistroGlobal) MoverWorkspace(id, pasta string) error {
 	return regMudou(g.db.Exec("UPDATE workspace SET caminho = ? WHERE id = ?", filepath.Clean(pasta), id))
 }
 
-// EsquecerWorkspace tira o projeto da lista. O banco dele fica na pasta, e abri-la de novo o traz com o mesmo id.
+// chaveNomeCurto + o nome curto, na config: o id do projeto que o usou e saiu da lista.
+const chaveNomeCurto = "nome_curto:"
+
+// EsquecerWorkspace tira o projeto da lista. O banco dele fica na pasta, e abri-la de novo o traz com o mesmo id. O nome
+// curto continua dele: é também o da memória entre conversas, e outra pasta que o pegasse leria a dele.
 func (g *RegistroGlobal) EsquecerWorkspace(id string) error {
-	return regMudou(g.db.Exec("DELETE FROM workspace WHERE id = ?", id))
+	return regTx(g.db, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("INSERT OR REPLACE INTO config SELECT ? || slug, id FROM workspace WHERE id = ?", chaveNomeCurto, id); err != nil {
+			return err
+		}
+		return regMudou(tx.Exec("DELETE FROM workspace WHERE id = ?", id))
+	})
+}
+
+// regNomeCurto: o que o projeto já teve ou, se é novo, o da pasta, com um número se ele é ou já foi de outro.
+func regNomeCurto(tx *sql.Tx, id, pasta string) (string, error) {
+	var curto string
+	err := tx.QueryRow("SELECT substr(chave, length(?1) + 1) FROM config WHERE substr(chave, 1, length(?1)) = ?1 AND valor = ?2", chaveNomeCurto, id).Scan(&curto)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return curto, err
+	}
+	base := slug(filepath.Base(pasta), "projeto")
+	curto = base
+	for i := 2; ; i++ {
+		var n int
+		if err := tx.QueryRow("SELECT (SELECT count(*) FROM workspace WHERE slug = ?1) + (SELECT count(*) FROM config WHERE chave = ?2 || ?1)", curto, chaveNomeCurto).Scan(&n); err != nil {
+			return "", err
+		}
+		if n == 0 {
+			return curto, nil
+		}
+		curto = fmt.Sprintf("%s-%d", base, i)
+	}
 }

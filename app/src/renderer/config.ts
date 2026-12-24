@@ -1,8 +1,7 @@
 // Configurações: uma aba ao lado da do projeto, que cobre a lateral e os painéis sem mexer no tamanho deles. Script comum (sem
 // import), depois de tema.js, pecas.js e config-*.js; a tela inteira é montada aqui, os estilos estão em config.css.
 
-// projeto_retomar também em comum/config.ts, da outra metade da Home: com as duas juntas, o acréscimo daqui sai
-type ConfigServidor = import('../comum/ipc').Config & { projeto_retomar?: boolean };
+type ConfigServidor = import('../comum/ipc').Config;
 
 /** Categoria nova: uma entrada em `categorias` e a página dela, com o mesmo id, em `paginas` (dentro de criar). */
 interface CategoriaConfig {

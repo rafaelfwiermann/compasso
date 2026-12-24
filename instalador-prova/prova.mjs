@@ -67,7 +67,7 @@ const localAppData = modo === 'instalado' ? e.LOCALAPPDATA : path.join(casa, 'Ap
 fs.mkdirSync(appData, { recursive: true });
 const inst = path.join(localAppData, 'Programs', 'Compasso');
 const exe = path.join(inst, 'Compasso.exe');
-const projeto = path.join(casa, 'Compasso', 'Meu projeto'); // a pasta sugerida pela tela de boas-vindas
+const projeto = path.join(casa, 'Compasso', 'Meu projeto');
 const dados = path.join(casa, '.compasso');
 const dirFalso = path.join(base, 'claude falso');
 const logFalso = path.join(dirFalso, 'claude.log');
@@ -216,7 +216,9 @@ const noMain = expression =>
     ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params }));
   });
 const janelas = "require('electron').BrowserWindow.getAllWindows()";
-const naPagina = js => noMain(`${janelas}[0].webContents.executeJavaScript(${JSON.stringify(js)})`);
+// cada projeto é uma página por cima da Home, que é a da própria janela
+const pagina = `(w => w.contentView.children.findLast(v => v.webContents && v.getVisible()) ?? w)(${janelas}[0]).webContents`;
+const naPagina = js => noMain(`${pagina}.executeJavaScript(${JSON.stringify(js)})`);
 const botao = texto => `[...document.querySelectorAll('button')].find(b => b.textContent === '${texto}' && !b.disabled)`;
 const noTerminal = texto =>
   ate(`"${texto}" aparecer num terminal da tela`, () =>
@@ -241,7 +243,7 @@ async function ligar(pid) {
 }
 async function foto(nome) {
   await dorme(1000); // fora da tela, a janela desenha cerca de um quadro por segundo
-  const png = await noMain(`${janelas}[0].webContents.capturePage().then(i => i.toPNG().toString('base64'))`);
+  const png = await noMain(`${pagina}.capturePage().then(i => i.toPNG().toString('base64'))`);
   fs.writeFileSync(path.join(saida, nome), Buffer.from(png, 'base64'));
 }
 
@@ -259,14 +261,29 @@ async function abrirEConferir() {
     const app = await ate('a janela do app abrir', () => apps()[0]);
     await ligar(app.ProcessId);
   });
-  await conferir('tela de boas-vindas', async () => {
-    await ate('a tela "Vamos começar"', () => naPagina("document.querySelector('.primeira-coluna h1')?.textContent === 'Vamos começar'"));
-    await ate('o Claude e a conta conferidos', () => naPagina("/versão 2\\.1\\.357[\\s\\S]*já entrou/.test(document.body.innerText)"));
-    await foto('1-boas-vindas.png');
-    await clicar('Usar a sugerida');
-    await clicar('Abrir o compasso');
+  await conferir('com o Claude e a conta em ordem, abre na Home, sem agente', async () => {
+    await ate('a Home sem projeto', () => naPagina("/Vamos começar[\\s\\S]*Abrir pasta/.test(document.getElementById('home')?.innerText)"));
+    await foto('1-home.png');
+    exigir(!/VIVO/.test(ler(logFalso)), 'um agente abriu sozinho');
+  });
+  await conferir('pasta nova: nada é gravado antes do ok', async () => {
+    fs.mkdirSync(projeto, { recursive: true });
+    // o seletor é do Windows, e o depurador não alcança: responde por ele
+    const resposta = JSON.stringify({ canceled: false, filePaths: [projeto] });
+    await noMain(`void (require('electron').dialog.showOpenDialog = async () => (${resposta}))`);
+    await clicar('Abrir pasta');
+    await ate('o que vai ser gravado', () => naPagina("document.getElementById('home').innerText.includes('.mcp.json')"));
+    await foto('2-pasta-nova.png');
+    exigir(!fs.readdirSync(projeto).length, `gravou antes do ok: ${fs.readdirSync(projeto)}`);
+    await clicar('Gravar e abrir');
+    await ate('o projeto abrir no Início', () => naPagina("!!document.getElementById('inicio-pedido')?.offsetParent"));
+    exigir(!/VIVO/.test(ler(logFalso)), 'um agente abriu sem pedido');
   });
   await conferir('missão com orquestrador de mentira', async () => {
+    await naPagina(
+      "(e => { e.value = 'Site da loja'; e.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('inicio-pedido'))",
+    );
+    await clicar('Começar');
     await noLog('o orquestrador de mentira abrir na pasta', /\[orquestrador\] CLAUDE FALSO VIVO em .*Meu projeto/);
     await noTerminal('CLAUDE FALSO');
   });
@@ -311,7 +328,7 @@ async function abrirEConferir() {
     exigir(/ORQUESTRADOR ACORDADO: [\s\S]*entreg/i.test(log), 'o aviso não fala da entrega');
     exigir(/# Resultado — 001[\s\S]*ajudante de mentira/.test(log), 'o c-result não trouxe a entrega do ajudante');
     await noTerminal('ORQUESTRADOR ACORDADO');
-    await foto('2-entregue.png');
+    await foto('3-entregue.png');
   });
   await conferir('segundo clique volta para a janela, sem abrir outra', async () => {
     await noMain(`${janelas}[0].minimize()`);
@@ -331,7 +348,7 @@ async function abrirEConferir() {
           "(document.querySelector('dialog[open]'))",
       ),
     );
-    await foto('3-fechar.png');
+    await foto('4-fechar.png');
   });
   await conferir('fechar não deixa processo', async () => {
     const antes = meus();

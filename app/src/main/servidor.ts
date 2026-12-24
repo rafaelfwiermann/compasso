@@ -3,6 +3,7 @@
 import * as http from 'http';
 import * as path from 'path';
 import type { Config, EstadoTela } from '../comum/ipc';
+import type { Abertura, Agente, Comando } from './abertura';
 import { temArquivar } from './arquivar';
 import type { ModoAvulso } from './avulsos';
 import { acharExe } from './claude';
@@ -26,42 +27,11 @@ import {
 import { comChave, Destino, ErroHttp, escutar, pedir, semResposta } from './pedido';
 import { envLimpo, Ptys } from './ptys';
 
-/** O que abrir: env são só os acréscimos ("NOME=valor"). */
-export interface Comando {
-  exe: string;
-  args: string[] | null;
-  env: string[] | null;
-  cwd: string;
-}
-
-interface Agente {
-  ws: string;
-  agente: number;
-  comando: Comando;
-  missao: number;
-  titulo: string;
-  orquestrador: boolean;
-  /** A aba já foi pedida; antes disso o pty antigo do mesmo id ainda está saindo. */
-  pronta: boolean;
-  /** Abre em 80x24 se a tela não pedir: com a janela sem desenho, o 'pty-abrir' dela não sai. */
-  reserva?: NodeJS.Timeout;
-}
-
-/** A abertura mais nova de um id que chegou a pedir o processo. */
-interface Abertura {
-  agente: Agente;
-  exe: string;
-  desde: number;
-  nasceu?: boolean; // o processo abriu
-  aceita?: boolean; // o servidor aceitou o olá: daí em diante, quem abre de novo é ele
-  desistiu?: boolean; // passou do prazo do servidor
-  fim?: boolean; // o processo saiu, ou vai sair por ordem do app: a saída não é falha
-  firme?: NodeJS.Timeout;
-}
-
 const PARTIDA = 'missao:'; // o orquestrador da missão que abre com o app: qual é, só o servidor sabe
 
 interface Opcoes extends Destino {
+  /** O projeto deste conjunto: os eventos dos outros não são dele. '': nenhum, a Home. Sem ele (servidor antigo), todos. */
+  ws?: string;
   /** Sobe o servidor se ninguém escuta na porta ("nucleo subir"). */
   subir(): Promise<void>;
   ptys: Ptys;
@@ -78,6 +48,8 @@ interface Opcoes extends Destino {
   config?(c: Config | null): void;
   /** Os limites das contas podem ter mudado. */
   uso?(): void;
+  /** Algo mudou em algum projeto, ou a assinatura voltou. */
+  mexeu?(): void;
   pausaMs?: number;
   /** Com o olá aceito e de pé por este tempo, o que tinha falhado conta como aberto. */
   firmeMs?: number;
@@ -144,7 +116,7 @@ export class Servidor {
     this.o.falhas.resolver(SERVIDOR);
   }
 
-  /** Abrir o projeto: só o orquestrador da missão (vazia = a última usada) volta. É o que a aba dele vai chamar (#27). */
+  /** Abrir o projeto: só o orquestrador da missão (vazia = a última usada) volta. */
   async partir(projeto: string, missao: string, retomar: boolean, doZero = false): Promise<void> {
     this.projeto = projeto;
     this.partida = async () => {
@@ -162,19 +134,37 @@ export class Servidor {
       if (ligou && (await this.abrirOuFalha(PARTIDA, 'Orquestrador', pedido, missao))) return;
       this.o.falhas.acabou(PARTIDA);
       if ((ligou && (await this.mostrarProjeto())) || this.enviado) return;
-      // o projeto sem missões: a tela tem o que mostrar atrás da falha
-      this.mandarEstado({ projeto: path.basename(projeto), caminho: projeto, missoes: [] });
+      this.semMissoes();
     };
     await this.partida();
   }
 
+  /** Abrir o projeto sem abrir processo, com a missão (vazia: nenhuma) à vista. */
+  async mostrar(projeto: string, missao: string): Promise<void> {
+    this.projeto = projeto;
+    this.partida = async () => {
+      const veio = await this.conectar().then(
+        () => this.mostrarProjeto(Number(missao.slice(1))),
+        () => false,
+      );
+      if (veio) this.partida = undefined;
+      else if (!this.enviado) this.semMissoes();
+    };
+    await this.partida();
+  }
+
+  /** A tela tem o que mostrar atrás da falha. */
+  private semMissoes(): void {
+    this.mandarEstado({ projeto: path.basename(this.projeto), caminho: this.projeto, missoes: [] });
+  }
+
   /** Sem orquestrador aberto, a árvore vem pela pasta: a lateral aparece e dá para clicar. false: não veio. */
-  async mostrarProjeto(): Promise<boolean> {
+  async mostrarProjeto(missao = 0): Promise<boolean> {
     try {
       const rota = `/api/arvore?projeto=${encodeURIComponent(this.projeto)}`;
       const arvore = await this.pedir<Arvore>(rota, undefined, 15000);
-      this.meu = { ws: arvore.ws, missao: 0 };
-      this.mandarEstado(estadoTela(arvore, 0, id => this.pendentes.has(id) || !!this.o.ptys.saida(id)));
+      this.meu = { ws: arvore.ws, missao };
+      this.mandarEstado(estadoTela(arvore, missao, id => this.pendentes.has(id) || !!this.o.ptys.saida(id)));
       return true;
     } catch (e) {
       console.error(`[servidor] árvore: ${(e as Error).message}`);
@@ -227,7 +217,7 @@ export class Servidor {
   }
 
   /** O projeto no servidor; '' antes da primeira resposta dele. */
-  readonly ws = () => this.meu?.ws ?? '';
+  readonly ws = () => this.meu?.ws ?? this.o.ws ?? '';
 
   lerConfig(): Promise<void> {
     return this.config.pedir();
@@ -434,14 +424,19 @@ export class Servidor {
    * Servidor fora do ar ou lento não segura o fechar: o job do "nucleo app" mata o que sobrar.
    */
   async encerrar(prazoMs = 15000): Promise<void> {
-    this.fechando = true;
-    for (const id of [...this.pendentes.keys()]) this.cancelar(id);
-    this.eventos?.destroy();
+    this.parar();
     try {
       await this.pedir('/interno/encerrar', {}, prazoMs);
     } catch (e) {
       console.error(`[servidor] encerrar: ${(e as Error).message}`);
     }
+  }
+
+  /** Nada mais abre nem chega por aqui. */
+  parar(): void {
+    this.fechando = true;
+    for (const id of [...this.pendentes.keys()]) this.cancelar(id);
+    this.eventos?.destroy();
   }
 
   // Um id só abre de novo se não está pendente nem com pty vivo. Com o pty antigo saindo, a aba nova só é pedida depois
@@ -526,6 +521,7 @@ export class Servidor {
           abriu: () => {
             this.assinado = true;
             this.o.uso?.(); // o que mudou sem a assinatura
+            this.o.mexeu?.();
             ok();
           },
           erro,
@@ -557,6 +553,9 @@ export class Servidor {
   private evento(json: string): void {
     try {
       const e = JSON.parse(json);
+      if (e.tipo === 'uso') return this.o.uso?.();
+      this.o.mexeu?.();
+      if (this.o.ws !== undefined && e.ws !== this.o.ws) return; // sem isto, cada ajudante abriria uma vez por projeto aberto
       if (e.tipo === 'abrir' && e.comando)
         // o servidor antigo não manda a missão
         void this.nova({
@@ -577,7 +576,6 @@ export class Servidor {
         if (this.pendentes.has(id)) this.o.falhas.acabou(id);
         this.cancelar(id);
       }
-      if (e.tipo === 'uso') this.o.uso?.();
       // o menu do limite segura o recado que acorda o agente; um Esc o fecha sem escolher nada
       if (e.tipo === 'fechar_menu') this.o.ptys.escrever(idPainel(e.ws, e.agente), '\x1b');
       if (e.ws === this.meu?.ws) void this.atualizar();

@@ -22,6 +22,8 @@ export type CuidadoPasta = 'onedrive' | 'raiz' | 'usuario' | 'windows';
 export interface EstadoPrimeira {
   /** false: já há projeto, e só o Claude Code ou a conta trouxeram a pessoa de volta. */
   novo: boolean;
+  /** Quem abre é a Home: só o Claude Code e a conta contam. O lado principal antigo não manda. */
+  semPasta?: boolean;
   /** A versão do Claude Code a partir da qual o compasso funciona. */
   minimo: string;
   claude: {

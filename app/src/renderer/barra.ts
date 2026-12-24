@@ -30,8 +30,12 @@ const Barra = (() => {
       .filter(Boolean)
       .join(', ');
 
-  /** home: esta página é a Home. voltar: o clique na aba da própria página. */
-  function criar(nav: HTMLElement, ponte: PonteTela, { home, voltar }: { home: boolean; voltar: () => void }) {
+  /** home: esta página é a Home. voltar: o clique na aba da própria página. chegou: o dono veio de outra página para esta. */
+  function criar(
+    nav: HTMLElement,
+    ponte: PonteTela,
+    { home, voltar, chegou }: { home: boolean; voltar: () => void; chegou: () => void },
+  ) {
     const { h, icone } = Pecas;
     let abas: AbaProjeto[] | null = null; // null: o lado principal não disse (o antigo não diz nunca)
     let sozinho = { nome: '', caminho: '' }; // o projeto desta página, que vale enquanto ele não diz
@@ -222,14 +226,24 @@ const Barra = (() => {
     });
     for (const el of nav.parentElement!.children) medidor.observe(el);
 
+    /** Quem está à vista é esta página, pela lista das abas; todas as páginas recebem a mesma. */
+    const nestaPagina = (l: AbaProjeto[]) => {
+      const aqui = l.find(a => a.aqui);
+      return home ? !aqui : !!aqui && aqui.caminho === sozinho.caminho;
+    };
     ponte.aoAbas?.(novas => {
+      const veio = !!abas && !nestaPagina(abas) && nestaPagina(novas);
       abas = novas;
       if (!novas.some(a => a.ws === fechando)) fechando = '';
       desenhar();
+      // o teclado ficou na aba que o dono usou para sair daqui
+      if (veio && !document.querySelector('dialog[open]')) chegou();
     });
     desenhar();
 
     return {
+      /** O lado principal que não manda as abas só tem esta página. */
+      aVista: () => !abas || nestaPagina(abas),
       /** O nome do projeto desta página, para o lado principal que não manda as abas. */
       projeto(nome: string, caminho: string) {
         sozinho = { nome, caminho };

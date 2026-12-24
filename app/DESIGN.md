@@ -235,7 +235,7 @@ Peça ou tela nova só está pronta com os oito:
 - **Home** (`home.ts`): uma coluna de 860 px. Linha inteira clicável, com o nome, a pasta e, à direita, quem precisa do dono e quem
   trabalha; o que não se sabe fica sem número, nunca zero. Cada motivo de a pasta não servir tem a sua frase na linha. A recusa
   fica em `--erro` no alto da lista até o próximo pedido: ela diz o que fazer, e não pode sumir sozinha. Pasta nova é tela, e
-  não janela (decisão do dono, 24/12/2026).
+  não janela (decisão do dono, 24/12/2026). O sino só entra na barra dela com um aviso do limite para mostrar.
 - **Fechar um projeto** (`fechar-projeto.ts`): a janela de confirmar, com "Cancelar" (onde começa o teclado), "Manter trabalhando"
   e, em vermelho, "Encerrar 3 processos". O número muda com ela aberta.
 - **Limites das contas, na barra:** discretos (`--texto-fraco`) até perto do teto. Encolhem antes de empurrar o vizinho, nesta ordem: o tempo, as barras; ficam os ícones, com um fio embaixo de quem está perto ou no teto. O lugar de "Conversa | Terminais" fica guardado quando ele some, para o + e o botão não andarem.

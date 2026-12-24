@@ -18,7 +18,7 @@ if (args === '--version') console.log(readFileSync(__dirname + '/versao.txt', 'u
 else process.exit(args !== 'auth status' ? 7 : ha('conta-ok') ? 0 : ha('conta-muda') ? 9 : 1);
 `;
 
-function preparar(t: TestContext, { projeto = '', env = {} as NodeJS.ProcessEnv, sumida = '' } = {}) {
+function preparar(t: TestContext, { projeto = '', semPasta = false, env = {} as NodeJS.ProcessEnv, sumida = '' } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'primeira-'));
   t.after(() => fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   const casa = path.join(base, 'João da Silva');
@@ -31,6 +31,7 @@ function preparar(t: TestContext, { projeto = '', env = {} as NodeJS.ProcessEnv,
   const criar = () => {
     const tela: Primeira = new Primeira({
       projeto,
+      semPasta,
       sumida,
       arquivo: path.join(casa, 'primeira.json'),
       ptys: {
@@ -108,6 +109,23 @@ test('do zero: instala só depois do clique, entra na conta, usa a pasta sugerid
   assert.equal(await abriu, sugerida);
   assert.deepEqual(c.preparadas, [sugerida]);
   assert.equal(fs.existsSync(path.join(c.casa, 'primeira.json')), false);
+});
+
+test('a caminho da Home: confere o Claude Code e a conta, e não pede pasta', async t => {
+  const c = preparar(t, { semPasta: true });
+  const tela = c.criar();
+  assert.equal(await tela.conferir(), false, 'sem o Claude Code, a tela aparece');
+  const abriu = tela.esperar();
+  c.instalar('2.1.357');
+  await tela.fazer('procurar');
+  assert.deepEqual([c.agora().conta, c.agora().abrir, c.agora().semPasta], ['fora', 'falta', true]);
+  fs.writeFileSync(path.join(c.bin, 'conta-ok'), '');
+  await tela.fazer('conferir');
+  assert.equal(c.agora().abrir, 'pronto');
+  await tela.fazer('abrir');
+  assert.equal(await abriu, '');
+  assert.deepEqual(c.preparadas, [], 'nada é gravado em pasta nenhuma');
+  assert.equal(await c.criar().conferir(), true, 'da próxima vez, direto na Home');
 });
 
 test('instalação que falha: diz se foi a internet, e deixa tentar de novo ou cancelar', async t => {

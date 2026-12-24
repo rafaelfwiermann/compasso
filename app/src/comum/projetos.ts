@@ -70,12 +70,14 @@ export interface ParaMainProjetos {
   /** Tira da lista; nada é apagado da pasta. */
   'projeto-esquecer': [ws: string];
 }
-/** Main -> tela. A recusa de qualquer pedido vem no 'erro' de sempre. */
+/** Main -> tela. A recusa vem no 'erro' de sempre, que diz de que projeto ela é. */
 export interface ParaRendererProjetos {
   /** A lista inteira, a cada mudança. null: servidor sem as rotas. */
   projetos: [projetos: ProjetoTela[] | null];
   /** Só os projetos, na ordem da barra; a Home não vem. */
   abas: [abas: AbaProjeto[]];
+  /** A pasta escolhida é de um projeto da lista, e ele está abrindo. Acaba com a aba dele ou com a recusa. */
+  'projeto-abrindo': [ws: string];
   /** null: tirar da tela (abriu, ou o dono escolheu outra). */
   'pasta-nova': [pasta: PastaNova | null];
   /** Repetido com o popup à vista, só acerta o texto. null: tirar da tela. */
@@ -92,6 +94,7 @@ export interface PonteProjetos {
   esquecerProjeto?(...a: ParaMainProjetos['projeto-esquecer']): void;
   aoProjetos?(f: (...a: ParaRendererProjetos['projetos']) => void): void;
   aoAbas?(f: (...a: ParaRendererProjetos['abas']) => void): void;
+  aoAbrindo?(f: (...a: ParaRendererProjetos['projeto-abrindo']) => void): void;
   aoPastaNova?(f: (...a: ParaRendererProjetos['pasta-nova']) => void): void;
   aoFechando?(f: (...a: ParaRendererProjetos['projeto-fechando']) => void): void;
 }

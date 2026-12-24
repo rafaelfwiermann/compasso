@@ -30,9 +30,9 @@ pacote), o instalador oficial (`%USERPROFILE%\.local\bin`) e o winget. O `prepar
 Aberto pelo `nucleo app` a partir de um atalho, sem terminal, não fica janela preta: a saída vai para
 `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
 
-Pelo `nucleo app`, a janela confere antes o Claude Code e a conta, em menos de meio segundo; se falta algo, ou se não há
-projeto, mostra a tela "Vamos começar" (o que ela faz está no README da raiz). É outra página, `primeira.html`, na mesma
-janela; pronta, dá lugar à de sempre. O terminal dela é o mesmo dos painéis, e `F6` leva o teclado dele aos botões e de volta.
+Pelo `nucleo app`, a janela confere antes o Claude Code e a conta, em menos de meio segundo; se falta algo, mostra
+a tela "Vamos começar" (o que ela faz está no README da raiz). É outra página, `primeira.html`, na mesma
+janela; pronta, dá lugar à Home. O terminal dela é o mesmo dos painéis, e `F6` leva o teclado dele aos botões e de volta.
 Para testar a instalação sem baixar nada, `COMPASSO_APP_INSTALADOR` troca o endereço do instalador, e só aceita
 `http://127.0.0.1:<porta>/<arquivo>`.
 
@@ -207,7 +207,12 @@ e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você 
 - **Home** (`home.html`): os projetos, os "Abertos da última vez" em cima e os outros por uso, com quem trabalha e quem precisa
   de você em cada um; o que não se sabe fica sem número. Um clique abre. Com mais de 8 há busca. Pasta que sumiu tem "Procurar"
   e "Tirar da lista"; disco desligado e pasta sem permissão dizem isso, e o clique tenta de novo.
-- **Abrir pasta**: a pasta nova mostra o que o compasso vai gravar nela, e nada é gravado antes de "Gravar e abrir".
+- **Abrir pasta**: a pasta nova mostra o que o compasso vai gravar nela, e nada é gravado antes de "Gravar e abrir". A de um
+  projeto da lista abre direto, e a linha dele diz "abrindo…".
+- **Recusa**: diz de que projeto é (`erro`, em `comum/ipc.ts`); a de um não solta o "abrindo…" de outro.
+- **Teclado**: ao trocar de aba, por clique ou tecla, ele vai ao que está na frente (terminal, conversa, Início, Mapa ou Home),
+  e também ao voltar de outra janela ou de minimizada.
+- **Aviso do teto**: um só, no sino da página à vista. Na Home, o sino só aparece quando há aviso.
 - **Abas**: a Home, os projetos abertos e as Configurações. As que não cabem vão para "mais N", com o sinal de quem precisa de
   você; a que está em uso nunca some. O × pergunta se há alguém trabalhando ou esperando você: "Manter trabalhando" tira só a aba.
 - Cada projeto é uma página, com a barra dela. As Configurações abrem na página em que você está; na Home, sem "Cobrança", que é
@@ -381,7 +386,15 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | Caminho                    | Papel                                                                                        |
 | -------------------------- | -------------------------------------------------------------------------------------------- |
 | `DESIGN.md`                | regras do design; `src/renderer/CLAUDE.md` as entrega sozinho a quem abre um arquivo da tela |
-| `src/main/index.ts`        | janela, ciclo de vida, escolha da pasta, recepção do IPC (só da nossa janela, validado)      |
+| `src/main/index.ts`        | janela, ciclo de vida, a página de cada projeto por cima da Home, e o que junta as partes    |
+| `src/main/projetos.ts`     | os projetos abertos: lista viva, abrir, procurar a pasta, fechar um só, sair                 |
+| `src/main/abas.ts`         | quais projetos têm aba, qual está à vista, e o `abas.json` ("Abertos da última vez")         |
+| `src/main/projeto.ts`      | o conjunto de um projeto: terminais, avulsos, servidor, conversa e os pedidos da página dele |
+| `src/main/gerais.ts`       | o que é um só para todos: configuração, limites, IAs da máquina, tabela, workflows, memória  |
+| `src/main/pagina.ts`       | uma página (Home ou projeto): mensagens só do canal dela, validadas, e a recarga             |
+| `src/main/terminais.ts`    | os processos de uma página ligados às mensagens dela                                         |
+| `src/main/sem-nucleo.ts`   | o app sem o servidor (`npm start` e autoteste)                                               |
+| `src/main/abertura.ts`     | os tipos do que se sabe de cada processo de agente que o app abre                            |
 | `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
 | `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login      |
 | `src/main/imagens.ts`      | imagem colada ou arrastada: confere, guarda nos prints da missão e cita o caminho            |

@@ -3,7 +3,7 @@
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { Config, EstadoTela, FalhasTela, ParaRenderer } from '../comum/ipc';
+import type { Config, EstadoTela, ParaRenderer } from '../comum/ipc';
 
 /** So o F5 puro reorganiza a tela; com Ctrl, Shift, Alt ou Windows a tecla vai ao programa de dentro. */
 export const ehF5 = (
@@ -44,12 +44,20 @@ const MODO = /\x1b\[\?([\d;]+)([hl])/g;
 const PERGUNTA = /\x1b\[[?>=]?[\d;]*(?:c|n|\$p)|\x1b\[>[\d;]*q|\x1b\]\d+;(?:\d+;)?\?(?:\x07|\x1b\\)/g;
 /* eslint-enable no-control-regex */
 
+/** O que a página mostra e ninguém repete: a última de cada uma volta depois de ela carregar. */
+const SITUACAO: readonly string[] = [
+  'estado',
+  'falhas',
+  'uso',
+  'projetos',
+  'abas',
+  'primeira',
+] satisfies (keyof ParaRenderer)[];
+
 /** Fica entre o main e a pagina: repassa as mensagens e guarda o necessario para repor a tela depois da recarga. */
 export class Tela {
   private abas = new Map<string, Aba>(); // na ordem de abertura: o orquestrador primeiro
-  private estado?: EstadoTela;
-  private falhas?: FalhasTela;
-  private uso?: ParaRenderer['uso'][0];
+  private situacao = new Map<keyof ParaRenderer, unknown[]>();
   private carregando = false;
   constructor(
     private mandar: Mandar,
@@ -60,9 +68,8 @@ export class Tela {
   enviar: Mandar = (canal, ...a) => {
     const [x, y, z] = a as unknown[];
     let presa = false;
-    if (canal === 'estado') this.esquecerFechados((this.estado = x as EstadoTela));
-    else if (canal === 'falhas') this.falhas = x as FalhasTela;
-    else if (canal === 'uso') this.uso = x as ParaRenderer['uso'][0];
+    if (canal === 'estado') this.esquecerFechados(x as EstadoTela);
+    if (SITUACAO.includes(canal)) this.situacao.set(canal, a);
     else if (canal === 'aba-abrir')
       // id reaberto: entra no lugar da aba velha, sem a saída dela
       this.abas.set(x as string, {
@@ -132,9 +139,12 @@ export class Tela {
     if (!this.carregando) return;
     this.carregando = false;
     for (const [id, a] of this.abas) this.mandar('aba-abrir', id, a.titulo, a.missao);
-    if (this.estado) this.mandar('estado', this.estado);
-    if (this.falhas) this.mandar('falhas', this.falhas);
-    if (this.uso) this.mandar('uso', this.uso);
+    this.repetir();
+  }
+
+  /** O que foi mandado antes de a página ouvir se perdeu. */
+  repetir(): void {
+    for (const [canal, a] of this.situacao) this.mandar(canal, ...(a as ParaRenderer[typeof canal]));
   }
 
   /** 'pty-abrir' da pagina. true: ja atendido, nao abrir processo. */

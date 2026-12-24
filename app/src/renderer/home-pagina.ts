@@ -8,7 +8,11 @@
   el('ver-config').append(Pecas.icone('engrenagem', 16));
 
   const home = Home.criar(el('home'), ponte);
-  const barra = Barra.criar(el('projetos'), ponte, { home: true, voltar: () => config.ocultar() });
+  const barra = Barra.criar(el('projetos'), ponte, {
+    home: true,
+    voltar: () => config.ocultar(),
+    chegou: () => config.avista() || home.focar(),
+  });
   FecharProjeto.ouvir(ponte, barra);
   Saida.ouvir(ponte);
 
@@ -44,22 +48,49 @@
     atualizar: () => ponte.atualizarUso?.(),
     ajustar: () => config.abrir('ias/claude', CamposClaude.TETO),
   });
-  ponte.aoUso?.(u => uso.mostrar(u));
-  ponte.aoConfig(c => uso.config(c));
+  // o aviso do teto sai uma vez só, na página à vista (renderer.ts); aqui, o sino só aparece quando há um
+  const avisos = Avisos.criar(el('sino'), el('avisos'), () => {
+    el('avisos').hidePopover();
+    uso.abrir();
+  });
+  avisos.estado([]);
+  const mostrarSino = () => (el('sino').hidden = !el('avisos').querySelector('.aviso'));
+  const verTetos = () => {
+    if (!barra.aVista()) return;
+    avisos.uso(usoLido);
+    mostrarSino();
+  };
+  ponte.aoUso?.(u => {
+    uso.mostrar(u);
+    verTetos();
+  });
+  ponte.aoConfig(c => {
+    uso.config(c);
+    avisos.config(c);
+    mostrarSino();
+  });
+  // com a lista vem a certeza de que o servidor já responde
+  let primeira = true;
+  ponte.aoProjetos?.(() => {
+    if (primeira) ponte.lerConfig();
+    primeira = false;
+  });
 
   // sem terminal, reorganizar é só carregar a página de novo; uma pergunta aberta se perderia
   ponte.aoF5?.(() => {
     if (!document.querySelector('dialog[open]')) ponte.reorganizarTela?.();
   });
-  ponte.aoErro(mensagem => {
+  ponte.aoErro((mensagem, projeto) => {
+    if (projeto === undefined || config.avista()) avisar(mensagem, 8000, 'erro');
+    if (projeto === undefined) return;
     barra.soltar();
-    if (config.avista()) avisar(mensagem, 8000, 'erro');
-    else home.recusar(mensagem);
+    home.recusar(mensagem, projeto);
   });
 
   setInterval(() => {
     pintarTempos();
     home.passarTempo();
+    verTetos();
     uso.passarTempo();
     config.passarTempo();
   }, 10000);

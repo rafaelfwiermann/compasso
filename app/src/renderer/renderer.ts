@@ -95,6 +95,11 @@ const barra = Barra.criar(document.getElementById('projetos')!, ponte, {
     config.ocultar();
     ver(destino);
   },
+  chegou: () => {
+    if (config.avista()) return;
+    if (salvo.frente) focarFrente();
+    else focarMissao();
+  },
 });
 FecharProjeto.ouvir(ponte, barra);
 botaoMapa.onclick = () => {
@@ -170,9 +175,11 @@ const uso = Uso.criar(document.getElementById('uso')!, document.getElementById('
   atualizar: () => ponte.atualizarUso?.(),
   ajustar: () => config.abrir('ias/claude', CamposClaude.TETO),
 });
+// o aviso do teto é da conta, e não de um projeto: só a página à vista o dá, senão sairia um por projeto aberto
+const verTetos = () => barra.aVista() && avisos.uso(usoLido);
 ponte.aoUso?.(u => {
   uso.mostrar(u);
-  avisos.uso(u);
+  verTetos();
 });
 
 // Os botões da janela e o fundo dela são do main: recebem as cores da paleta.
@@ -412,11 +419,14 @@ function soltarPedidos() {
   avulsoPedido = false;
   inicio.soltar();
 }
-ponte.aoErro(mensagem => {
+ponte.aoErro((mensagem, projeto) => {
+  if (projeto !== undefined) {
+    barra.soltar(); // recusa de um pedido da barra: os daqui seguem esperando
+    return avisar(mensagem, 8000, 'erro');
+  }
   fechar.soltarTodos();
   opcoes.soltarTodos();
   soltarPedidos();
-  barra.soltar();
   if (!MissoesLista.oferecer(mensagem, ultimo?.arquivadas ?? [], trazerMissao)) avisar(mensagem, 8000, 'erro');
 });
 
@@ -563,6 +573,7 @@ document.addEventListener(
 setInterval(() => {
   pintarTempos();
   avisos.passarTempo();
+  verTetos();
   uso.passarTempo();
   config.passarTempo();
 }, 10000);

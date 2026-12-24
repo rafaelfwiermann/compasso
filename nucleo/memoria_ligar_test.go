@@ -397,3 +397,44 @@ func TestMemoriaDesligadaFechaAQueSobrou(t *testing.T) {
 	defer novo.Parar("ocioso")
 	ate(t, "fechar a que sobrou", func() bool { return inicioProc(a.PID) == 0 })
 }
+
+// O nome curto é também o do projeto na memória: tirado da lista, continua sendo dele.
+func TestMemoriaNaoPassaParaOutraPasta(t *testing.T) {
+	b := bancadaMemoria(t, nil)
+	raiz := t.TempDir()
+	pasta := func(onde string) string {
+		p := filepath.Join(raiz, onde, "loja")
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	// memoria: onde fica a do orquestrador que abre na pasta; no fim, o projeto sai da lista
+	memoria := func(p string, lugar int64) string {
+		t.Helper()
+		r, _ := b.orqEm(p, lugar)
+		i := slices.IndexFunc(r.Comando.Env, func(v string) bool { return strings.HasPrefix(v, "AI_MEMORY_HOME=") })
+		if i < 0 {
+			t.Fatalf("abriu sem a memória: %q", r.Comando.Env)
+		}
+		b.pede("fechar", pedidoProjeto{WS: r.WS}, 200, `"encerrados":1`)
+		b.pede("esquecer", pedidoProjeto{WS: r.WS}, 200, r.WS)
+		return r.Comando.Env[i]
+	}
+	um, dois := pasta("um"), pasta("dois")
+	primeira := memoria(um, 1)
+	if !strings.HasSuffix(primeira, `\loja-dev`) {
+		t.Fatal(primeira)
+	}
+	segunda := memoria(dois, 2)
+	if segunda == primeira {
+		t.Fatalf("a outra pasta pegou a memória da primeira: %s", segunda)
+	}
+	// de volta à lista, cada uma com a sua
+	if v := memoria(um, 3); v != primeira {
+		t.Fatalf("a primeira voltou com %s", v)
+	}
+	if v := memoria(dois, 4); v != segunda {
+		t.Fatalf("a segunda voltou com %s", v)
+	}
+}
