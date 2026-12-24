@@ -56,6 +56,7 @@ export interface Arvore {
           so_dono?: boolean;
           nao_vista?: boolean;
           tipo?: string;
+          frente?: string;
         })[]
       | null;
   }[];
@@ -231,6 +232,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
           }),
           // um tipo que esta versão não conhece se responde na conversa, como a pergunta comum
           ...((p.tipo === 'pausa' || p.tipo === 'workflow') && { tipo: p.tipo }),
+          ...(/^F\d{1,6}$/.test(p.frente ?? '') && { frente: p.frente }),
         })),
       };
     }),

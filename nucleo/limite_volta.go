@@ -561,5 +561,5 @@ func (n *Nucleo) acordarNaVolta(x naVolta) {
 		}
 		return tinha
 	})
-	n.avisarDoParado(x.e, x.a, x.v, "não continuou depois que o limite voltou: "+strings.TrimPrefix(err.Error(), x.a.Codigo()+" "))
+	n.avisarDoParado(x.e, x.a, x.v, "não continuou depois que o limite voltou: "+strings.TrimPrefix(textoRecusa(err), x.a.Codigo()+" "))
 }

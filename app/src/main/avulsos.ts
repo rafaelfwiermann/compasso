@@ -331,7 +331,7 @@ export class Avulsos {
       vivo: true,
       modelo: modo.modelo,
       effort: modo.effort,
-      ...(comando && { pasta: comando.pasta }),
+      ...(comando && { pasta: comando.pasta, comando: true }),
     };
     this.lista.push(a);
     const pedido = { ...p, modelo: modo.modelo, effort: modo.effort };

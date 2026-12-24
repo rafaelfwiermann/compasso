@@ -6,6 +6,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -180,7 +181,7 @@ func ferramenta[A any](n *Nucleo, s *mcp.Server, nome, papel, desc string, f fun
 			}
 			n.evento(c.e.Caminho, ev)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, errors.New(textoRecusa(err))
 			}
 			if c.pode("orquestrador") == nil { // quem não abriu a tempo não gasta os avisos
 				if av, e := c.e.avisos(c.a.ID, "resposta"); e == nil && av != "" {

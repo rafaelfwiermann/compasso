@@ -351,7 +351,7 @@ const Lateral = {
       const codigo = a.id.toUpperCase();
       const quando = novo('span', 'tempo');
       if (a.desde) porTempo(quando, a.desde);
-      const apoio = a.tipo === 'terminal' ? 'PowerShell' : modeloEsforco(a) || 'modelo padrão';
+      const apoio = apoioAvulso(a);
       const quem = [novo('span', 'codigo', codigo), quando];
       const b = linha(a.id, missao, a.tipo, a.titulo, a.vivo ? '' : 'encerrado', apoio, quem);
       b.classList.add('avulso');

@@ -341,7 +341,8 @@ const Mapa = {
     function falaPergunta(p: MissaoTela['perguntas'][number], m: MissaoTela) {
       const quando = h('span', { class: 'mapa-fraco' });
       porSituacao(quando, p);
-      return h('div', { class: 'mapa-fala' }, `${p.texto} `, quando, p.tipo && PerguntaOk.botoes(m, p));
+      const frente = p.frente && h('b', null, `${p.frente} · `);
+      return h('div', { class: 'mapa-fala' }, frente, `${p.texto} `, quando, p.tipo && PerguntaOk.botoes(m, p));
     }
 
     function desenharDetalhe() {

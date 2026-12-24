@@ -75,6 +75,12 @@ test('o menu de cada tipo de terminal', () => {
   assert.deepEqual(pedidos, [false, true]);
 });
 
+test('detalhes: o terminal de um comando do Claude Code diz Claude Code', () => {
+  const avulso = { id: 'v1', tipo: 'terminal' as const, titulo: 'x', missao: '', vivo: true, comando: true };
+  const d = Object.fromEntries(t.detalhesDoTerminal({ avulso }, 'C:\\exemplo'));
+  assert.deepEqual([d.IA, d.Modelo], ['Claude Code', undefined]);
+});
+
 test('detalhes: só o que se sabe, em português', () => {
   const agora = Date.parse('2026-12-23T14:30:00Z');
   const linhas = (d: DonoTerminal) => Object.fromEntries(t.detalhesDoTerminal(d, 'C:\\exemplo', agora));

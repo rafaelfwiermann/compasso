@@ -229,7 +229,15 @@ func TestClaudeDesligado(t *testing.T) {
 	recusou(cod, x)
 	recusou(c.post("/api/ajudante/abrir-agora", map[string]any{"ws": c.r.WS, "agente": a2.ID}))
 	id := strings.Fields(deve(t, c.orq, "c-prepare-task", map[string]any{"pedido": "Terceira"}, "id: "))[1]
-	recusa(t, c.orq, "c-delegate", delegacaoDe(id), "desligado no compasso")
+	// o agente lê a frase sem a marca interna da recusa, que continua no log
+	if txt, erro := chamar(t, c.orq, "c-delegate", delegacaoDe(id)); !erro || !strings.HasSuffix(txt, "Claude Code") || !strings.Contains(txt, "desligado no compasso") {
+		t.Fatalf("%v %q", erro, txt)
+	}
+	if ls := regOk(lerLog(c.projeto, "", false, 0))(t); !slices.ContainsFunc(ls, func(l string) bool {
+		return strings.Contains(l, "c-delegate") && strings.Contains(l, "Claude Code: transição inválida")
+	}) {
+		t.Fatal("o log perdeu o erro inteiro:", ls)
+	}
 	if ms, _ := c.reg(c.r.WS).reg.Missoes(); len(ms) != 1 {
 		t.Fatal("a recusa criou a missão:", ms)
 	}

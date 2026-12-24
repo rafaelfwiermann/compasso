@@ -120,6 +120,7 @@ export interface AvulsoTela {
   effort?: string;
   desde?: string; // ISO: quando o processo abriu
   pasta?: string; // onde ele roda, se não é a do projeto
+  comando?: boolean; // roda um comando do Claude Code (entrar, atualizar), e não o PowerShell
 }
 export interface IaTela {
   chave: 'claude' | 'codex' | 'antigravity';
@@ -199,6 +200,7 @@ export interface PerguntaTela {
   resposta?: string; // o que valeu, na decidida pelo prazo
   naoVista?: boolean; // decidida pelo prazo, e o dono ainda não falou com o orquestrador
   tipo?: 'pausa' | 'workflow'; // responde-se com sim ou ainda não (pergunta-ok.ts); ausente: na conversa
+  frente?: string; // F3, a da pausa; o servidor ou o lado principal antigo não mandam
 }
 export interface MissaoTela {
   codigo: string;
@@ -381,6 +383,7 @@ function cor(v: unknown): string {
 
 const TIPOS: readonly string[] = ['claude', 'codex', 'antigravity', 'terminal'] satisfies TipoAvulso[];
 const EFFORTS: readonly unknown[] = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
+// o --effort do agy também aceita "none"; o do claude, não
 // vai como argumento da CLI: nada de espaço nem de começar com "-" (viraria opção)
 const MODELO = /^([a-z0-9][a-z0-9._:/@[\]-]{0,99})?$/i;
 function pedidoAvulso(v: unknown): PedidoAvulso {
@@ -391,7 +394,8 @@ function pedidoAvulso(v: unknown): PedidoAvulso {
   const { tipo, modelo, effort, missao: m } = v as Record<string, unknown>;
   if (typeof tipo !== 'string' || !TIPOS.includes(tipo)) throw new Error(`tipo de avulso invalido: ${String(tipo)}`);
   if (typeof modelo !== 'string' || !MODELO.test(modelo)) throw new Error(`modelo invalido: ${String(modelo)}`);
-  if (!EFFORTS.includes(effort)) throw new Error(`effort invalido: ${String(effort)}`);
+  if (!EFFORTS.includes(effort) && !(tipo === 'antigravity' && effort === 'none'))
+    throw new Error(`effort invalido: ${String(effort)}`);
   return { tipo: tipo as TipoAvulso, modelo, effort: effort as string, missao: m === '' ? '' : missao(m) };
 }
 function idAvulso(v: unknown): string {

@@ -282,6 +282,12 @@ func recusado(formato string, args ...any) error {
 	return fmt.Errorf(formato+": %w", append(args, ErrRegTransicao)...)
 }
 
+// textoRecusa é o erro para quem lê, agente ou tela. ": transição inválida" é a marca do recusado para o código (errors.Is)
+// e para o log, que guardam o erro inteiro.
+func textoRecusa(err error) string {
+	return strings.ReplaceAll(err.Error(), ": "+ErrRegTransicao.Error(), "")
+}
+
 // responder: 401 sem a chave certa, 404 não achei, 410 duplicado (o processo será morto), 409 transição recusada, 400 o resto.
 func responder(w http.ResponseWriter, v any, err error) {
 	cod := http.StatusOK
@@ -299,7 +305,7 @@ func responder(w http.ResponseWriter, v any, err error) {
 		cod = http.StatusBadRequest
 	}
 	if err != nil {
-		m := map[string]any{"erro": strings.ReplaceAll(err.Error(), ": "+ErrRegTransicao.Error(), "")} // o 409 já diz
+		m := map[string]any{"erro": textoRecusa(err)} // o 409 já diz o que a marca diria
 		if campo := campoDoErro(err); campo != "" {
 			m["campo"] = campo
 		}

@@ -175,6 +175,10 @@ test('avulso: so tipo e effort da lista, modelo sem virar opcao, nada de comando
   assert.deepEqual(validar('avulso-abrir', [p]), [p]);
   const vazio = { tipo: 'terminal', modelo: '', effort: '', missao: '' };
   assert.deepEqual(validar('avulso-abrir', [vazio]), [vazio]);
+  // o menu oferece "nenhum" no Antigravity, e o agy aceita; o claude não tem esse esforço
+  const nenhum = { tipo: 'antigravity', modelo: '', effort: 'none', missao: '' };
+  assert.deepEqual(validar('avulso-abrir', [nenhum]), [nenhum]);
+  assert.throws(() => validar('avulso-abrir', [{ ...p, effort: 'none' }]), /effort invalido/);
   assert.deepEqual(validar('avulso-fechar', ['v12']), ['v12']);
   assert.deepEqual(validar('ias-ler', []), []);
   const hostis: [object, RegExp][] = [

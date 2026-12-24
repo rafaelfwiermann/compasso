@@ -217,7 +217,8 @@ func regGravarEtapas(tx *sql.Tx, frenteID int64, plano []RegEtapaPlano) error {
 			return err
 		}
 	}
-	return nil
+	_, err = regReabrirPausas(tx)
+	return err
 }
 
 // CriarFrente cria a F<n> seguinte da missão, com as etapas na ordem dada (pode vir sem nenhuma).
@@ -342,7 +343,9 @@ func (r *Registro) MudarEtapa(id int64, estado, nota string, pausa ...string) (e
 			return err
 		}
 		if estado == "aberta" {
-			err = regRetirar(tx, "a etapa foi reaberta", "tipo = 'pausa' AND etapa_id = ?", id)
+			if err = regRetirar(tx, "a etapa foi reaberta", "tipo = 'pausa' AND etapa_id = ?", id); err == nil {
+				_, err = regReabrirPausas(tx)
+			}
 		} else if len(pausa) > 0 && pausa[0] != "" {
 			p := RegPergunta{EtapaID: id, Tipo: "pausa", Texto: pausa[0], SoDono: true}
 			if err = tx.QueryRow("SELECT missao_id FROM frente WHERE id = ?", e.FrenteID).Scan(&p.MissaoID); err == nil {
@@ -366,26 +369,34 @@ func (r *Registro) MudarEtapa(id int64, estado, nota string, pausa ...string) (e
 // Devolve as missões que mudaram.
 func (r *Registro) ReabrirPausas() (missoes []int64, err error) {
 	err = regTx(r.db, func(tx *sql.Tx) error {
-		ps, err := regLinhas(tx, func(p *RegPergunta) []any { return []any{&p.EtapaID, &p.MissaoID, &p.Texto} },
-			"SELECT e.id, f.missao_id, json_extract(e.passo, '$.pausa') FROM etapa e JOIN frente f ON f.id = e.frente_id "+
-				"WHERE e.estado <> 'aberta' AND COALESCE(json_extract(e.passo, '$.pausa'), '') <> '' AND NOT COALESCE("+
-				"(SELECT p.respondida_em IS NULL OR p.ok = 1 FROM pergunta p WHERE p.etapa_id = e.id AND p.tipo = 'pausa' ORDER BY p.num DESC LIMIT 1), 0) "+
-				"ORDER BY e.id")
-		if err != nil {
-			return err
-		}
-		for _, p := range ps {
-			p.Tipo, p.SoDono = "pausa", true
-			if _, err := regCriarPergunta(tx, p); err != nil {
-				return err
-			}
-			if !slices.Contains(missoes, p.MissaoID) {
-				missoes = append(missoes, p.MissaoID)
-			}
-		}
-		return nil
+		missoes, err = regReabrirPausas(tx)
+		return err
 	})
 	return missoes, err
+}
+
+// regReabrirPausas fica de fora a cancelada de uma frente sem passo aberto: não há o que a pausa segure. Por isso roda
+// também em quem dá um passo aberto à frente (reabrir, c-plan, o não de outra pausa).
+func regReabrirPausas(tx *sql.Tx) (missoes []int64, err error) {
+	ps, err := regLinhas(tx, func(p *RegPergunta) []any { return []any{&p.EtapaID, &p.MissaoID, &p.Texto} },
+		"SELECT e.id, f.missao_id, json_extract(e.passo, '$.pausa') FROM etapa e JOIN frente f ON f.id = e.frente_id "+
+			"WHERE e.estado <> 'aberta' AND COALESCE(json_extract(e.passo, '$.pausa'), '') <> '' AND NOT COALESCE("+
+			"(SELECT p.respondida_em IS NULL OR p.ok = 1 FROM pergunta p WHERE p.etapa_id = e.id AND p.tipo = 'pausa' ORDER BY p.num DESC LIMIT 1), 0) "+
+			"AND (e.estado = 'feita' OR EXISTS (SELECT 1 FROM etapa a WHERE a.frente_id = e.frente_id AND a.estado = 'aberta')) "+
+			"ORDER BY e.id")
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range ps {
+		p.Tipo, p.SoDono = "pausa", true
+		if _, err := regCriarPergunta(tx, p); err != nil {
+			return nil, err
+		}
+		if !slices.Contains(missoes, p.MissaoID) {
+			missoes = append(missoes, p.MissaoID)
+		}
+	}
+	return missoes, nil
 }
 
 // ---------- prova ----------
@@ -562,6 +573,9 @@ func (r *Registro) ResponderOk(id int64, ok bool, resposta, aviso string) error 
 		if p.Tipo == "pausa" && !ok {
 			nota := strings.TrimSuffix("o dono disse ainda não: "+resposta, ": ")
 			if err := regMudou(tx.Exec("UPDATE etapa SET estado = 'aberta', nota = ?, fechada_em = NULL WHERE id = ?", nota, p.EtapaID)); err != nil {
+				return err
+			}
+			if _, err := regReabrirPausas(tx); err != nil {
 				return err
 			}
 		}
