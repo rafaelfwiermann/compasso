@@ -163,7 +163,7 @@ func TestTabelaDoProjetoPorCima(t *testing.T) {
 	n := nucleoTabela(t)
 	projeto := t.TempDir()
 	banco := linha("Banco")
-	banco.Effort, banco.Skills = "high", []string{"firebird-sat"}
+	banco.Effort, banco.Skills = "high", []string{"revisar-banco"}
 	dono := grava(t, n, comLinhas(banco, linha("Texto")))
 
 	poe := func(s string) Tabela {
