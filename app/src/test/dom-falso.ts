@@ -53,6 +53,9 @@ export class El {
     if (sim) this.attrs[k] = '';
     else delete this.attrs[k];
   }
+  get parentElement() {
+    return this.pai;
+  }
   hasChildNodes() {
     return this.childNodes.length > 0;
   }
@@ -67,6 +70,11 @@ export class El {
       }
       this.childNodes.push(n);
     }
+  }
+  prepend(...ns: (El | string)[]) {
+    const resto = this.childNodes.filter(n => !ns.includes(n));
+    this.childNodes = [];
+    this.append(...ns, ...resto);
   }
   before(n: El) {
     const p = this.pai!;
@@ -91,9 +99,10 @@ export class El {
   todos(): El[] {
     return this.children.flatMap(c => [c, ...c.todos()]);
   }
-  /** Só "tag", ".classe", "[atributo]" e '[atributo="valor"]', separados por vírgula. */
+  /** Só "tag", "#id", ".classe", "[atributo]" e '[atributo="valor"]', separados por vírgula. */
   matches(seletor: string): boolean {
     return seletor.split(', ').some(s => {
+      if (s[0] === '#') return this.id === s.slice(1);
       if (s[0] === '.') return this.className.split(' ').includes(s.slice(1));
       if (s[0] !== '[') return this.tag === s;
       const [, k, v] = /^\[([\w-]+)(?:="(.*)")?\]$/.exec(s)!;

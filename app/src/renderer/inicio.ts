@@ -71,7 +71,7 @@ function situacaoMissao(m: MissaoTela, vivo: (id: string) => boolean): { visual:
   }
   const r = resumoMissao(m, vivo);
   if (r.selo === 'falhou') return { visual: 'falhou', texto: r.frase };
-  return m.aberta ? { visual: 'trabalhando', texto: `aberta · ${r.frase}` } : { visual: 'encerrado', texto: 'fechada' };
+  return m.aberta ? { visual: 'trabalhando', texto: `aberta · ${r.frase}` } : { visual: 'encerrado', texto: CONTINUAR };
 }
 
 /** "2 missões, 1 painel aberto." Painel: todo terminal de pé, de agente ou avulso. */
@@ -93,7 +93,7 @@ function contagemInicio(
 const Inicio = {
   criar(raiz: HTMLElement, acoes: AcoesInicio) {
     const CHAVE = 'compasso.inicio';
-    // shortcut: um rascunho por janela, que hoje é de um projeto só; com a Home de vários (078), a chave leva o caminho
+    // um por página: cada projeto tem a sua, com sessionStorage próprio
     const rascunho: { pedido: string; nome: string; enviado: string } = {
       pedido: '',
       nome: '', // '': o tirado do pedido

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>compasso</title>
+    <link rel="stylesheet" href="tema.css" />
+    <link rel="stylesheet" href="avisos.css" />
+    <link rel="stylesheet" href="pecas.css" />
+    <link rel="stylesheet" href="config.css" />
+    <link rel="stylesheet" href="barra.css" />
+    <link rel="stylesheet" href="config-claude.css" />
+    <link rel="stylesheet" href="config-tabela.css" />
+    <link rel="stylesheet" href="config-workflows.css" />
+    <link rel="stylesheet" href="workflow-editor.css" />
+    <link rel="stylesheet" href="pergunta-ok.css" />
+    <link rel="stylesheet" href="abrir.css" />
+    <link rel="stylesheet" href="marcas.css" />
+    <link rel="stylesheet" href="uso.css" />
+    <link rel="stylesheet" href="home.css" />
+    <!-- no head: a paleta guardada vale no primeiro quadro -->
+    <script src="tema.js"></script>
+  </head>
+  <body>
+    <header id="barra">
+      <span id="marca">
+        <!-- a mesma de index.html -->
+        <svg viewBox="0 0 256 256" width="28" height="28" aria-hidden="true">
+          <rect class="marca-fundo" x="8" y="8" width="240" height="240" rx="56" />
+          <circle class="marca-anel" cx="128" cy="128" r="94" stroke-width="10" />
+          <g>
+            <path class="marca-ponta" d="M128 30 L164 128 L92 128 Z" />
+            <path class="marca-agulha" d="M128 226 L164 128 L92 128 Z" />
+            <circle class="marca-fundo" cx="128" cy="128" r="13" />
+          </g>
+        </svg>
+        compasso
+      </span>
+      <nav id="projetos" aria-label="Projetos abertos">
+        <span id="aba-config" hidden>
+          <button type="button" class="projeto" title="Configurações">Configurações</button>
+          <button
+            type="button"
+            class="botao-icone"
+            title="Fechar Configurações"
+            aria-label="Fechar Configurações"
+          ></button>
+        </span>
+      </nav>
+      <span id="novo">
+        <button
+          id="mais"
+          class="barra-botao"
+          type="button"
+          title="Abra um projeto para começar uma missão"
+          aria-label="Nova missão ou terminal"
+          disabled
+        ></button>
+      </span>
+      <button id="uso" type="button" popovertarget="uso-quadro" hidden></button>
+      <button
+        id="ver-config"
+        class="barra-botao"
+        type="button"
+        title="Configurações"
+        aria-label="Configurações"
+      ></button>
+    </header>
+    <main id="corpo">
+      <section id="home" class="p-tela" aria-label="Home"></section>
+      <section id="config" class="p-tela" aria-label="Configurações" hidden></section>
+    </main>
+    <section id="uso-quadro" popover aria-label="Limites das contas"></section>
+    <div id="aviso" role="status"></div>
+    <script src="agentes.js"></script>
+    <script src="marcas.js"></script>
+    <script src="pecas.js"></script>
+    <script src="aviso.js"></script>
+    <script src="barra.js"></script>
+    <script src="fechar-projeto.js"></script>
+    <script src="pedidos-numerados.js"></script>
+    <script src="workflows-pedidos.js"></script>
+    <script src="workflow-regras.js"></script>
+    <script src="pergunta-ok.js"></script>
+    <script src="uso.js"></script>
+    <script src="avisos-cobranca.js"></script>
+    <script src="config-claude-campos.js"></script>
+    <script src="config-claude-modelos.js"></script>
+    <script src="config-claude-cli.js"></script>
+    <script src="config-claude.js"></script>
+    <script src="config-ias.js"></script>
+    <script src="config-cobranca.js"></script>
+    <script src="config-prazo.js"></script>
+    <script src="config-ajudantes.js"></script>
+    <script src="config-limite.js"></script>
+    <script src="config-memoria.js"></script>
+    <script src="config-imagem.js"></script>
+    <script src="tabela-regras.js"></script>
+    <script src="config-tabela-linha.js"></script>
+    <script src="config-tabela.js"></script>
+    <script src="workflow-passos.js"></script>
+    <script src="workflow-editor-regras.js"></script>
+    <script src="workflow-editor-passo.js"></script>
+    <script src="workflow-editor-partes.js"></script>
+    <script src="workflow-editor.js"></script>
+    <script src="workflows-lista.js"></script>
+    <script src="config-workflows.js"></script>
+    <script src="config.js"></script>
+    <script src="abrir.js"></script>
+    <script src="saida.js"></script>
+    <script src="home.js"></script>
+    <script src="home-pagina.js"></script>
+  </body>
+</html>

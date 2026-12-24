@@ -1,7 +1,8 @@
 // Configurações: uma aba ao lado da do projeto, que cobre a lateral e os painéis sem mexer no tamanho deles. Script comum (sem
 // import), depois de tema.js, pecas.js e config-*.js; a tela inteira é montada aqui, os estilos estão em config.css.
 
-type ConfigServidor = import('../comum/ipc').Config;
+// projeto_retomar também em comum/config.ts, da outra metade da Home: com as duas juntas, o acréscimo daqui sai
+type ConfigServidor = import('../comum/ipc').Config & { projeto_retomar?: boolean };
 
 /** Categoria nova: uma entrada em `categorias` e a página dela, com o mesmo id, em `paginas` (dentro de criar). */
 interface CategoriaConfig {
@@ -29,6 +30,7 @@ const Configuracoes = {
       frase: 'Como o orquestrador de cada missão trabalha.',
       ajustes: [
         ['Trabalhar sem pedir permissão', 'bypass permissions'],
+        ['Retomar o orquestrador ao abrir o projeto', 'home aba continuar voltar sozinho'],
         ['Abrir a missão em', 'conversa terminais vista tela'],
         ...PrazoPergunta.ajustes,
       ],
@@ -123,6 +125,15 @@ const Configuracoes = {
       { frase: 'Vale na primeira vez que a missão aparece depois de abrir o compasso. Depois, Ctrl+Shift+T troca.' },
       ajuste('Abrir a missão em', abrirEm),
     );
+    const linhaRetomar = interruptor(
+      'Retomar o orquestrador ao abrir o projeto',
+      'Ligado, abrir um projeto retoma o orquestrador da missão mais recente, e só o dela. Desligado, a missão aparece e ' +
+        'ele espera o seu clique. Os das outras missões sempre esperam. Vale na próxima vez que você abrir um projeto. ' +
+        'Padrão: ligado.',
+      v => gravar({ projeto_retomar: v }),
+    );
+    const retomar = linhaRetomar.querySelector('input')!;
+    const cartaoRetomar = cartao('Ao abrir um projeto', {}, linhaRetomar);
     const semConfig = h('p', { class: 'config-estado', role: 'status' }, INDISPONIVEL);
     let real: ConfigServidor | null = null; // o último valor que o servidor disse; null: não disse
     let pedido = false; // mudança ainda sem resposta
@@ -143,6 +154,8 @@ const Configuracoes = {
       bypass.disabled = !real;
       bypass.checked = !!real?.bypass_orquestrador;
       // servidor antigo: a opção não faria nada, então não aparece
+      cartaoRetomar.hidden = retomar.disabled = real?.projeto_retomar === undefined;
+      retomar.checked = !!real?.projeto_retomar;
       cartaoAbrir.hidden = !real?.abrir_missao_em;
       for (const r of abrirEm.querySelectorAll('input')) {
         r.disabled = cartaoAbrir.hidden;
@@ -191,6 +204,15 @@ const Configuracoes = {
       amostra.style.fontSize = `${aparencia.letra}px`;
       aoAparencia();
     }
+    // cada projeto e a Home são páginas à parte: a mudança feita numa chega às outras
+    window.addEventListener('storage', e => {
+      if (e.key !== CHAVE_PALETA && e.key !== CHAVE_LETRA) return;
+      const guardado = (k: string) => window.localStorage.getItem(k);
+      mudar(lerAparencia(guardado(CHAVE_PALETA), guardado(CHAVE_LETRA)));
+      letra.value = String(aparencia.letra);
+      for (const r of secao.querySelectorAll<HTMLInputElement>('[name="paleta"]'))
+        r.checked = r.value === aparencia.paleta;
+    });
 
     // ---------- Aparência
     const paleta = (valor: Paleta, nome: string) => {
@@ -213,7 +235,13 @@ const Configuracoes = {
     const paginas: Record<string, () => Node[]> = {
       ias: () => ias.pagina,
       cobranca: () => cobranca.pagina,
-      orquestrador: () => [semConfig, cartao('Permissões', {}, linhaBypass), perguntas.opcao, cartaoAbrir],
+      orquestrador: () => [
+        semConfig,
+        cartao('Permissões', {}, linhaBypass),
+        perguntas.opcao,
+        cartaoRetomar,
+        cartaoAbrir,
+      ],
       ajudantes: () => ajudantes.pagina,
       workflows: () => workflows.pagina,
       tabela: () => tabela.pagina,
@@ -377,7 +405,7 @@ const Configuracoes = {
     function mostrar(avista: boolean) {
       secao.hidden = !avista;
       // cobertos, sem foco nem leitor de tela, e com o mesmo tamanho: o pty não encolhe
-      for (const id of ['lateral', 'conversa', 'lado', 'inicio', 'mapa']) el(id).inert = avista;
+      for (const outra of el('corpo').children) if (outra !== secao) (outra as HTMLElement).inert = avista;
       if (avista) titulo.setAttribute('aria-current', 'page');
       else titulo.removeAttribute('aria-current');
       window.sessionStorage.setItem(CHAVE, aba.hidden ? '' : avista ? 'avista' : 'aberta');
