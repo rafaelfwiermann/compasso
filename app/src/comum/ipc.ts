@@ -13,6 +13,7 @@ import {
 import { pedidoIaClaude, type PedidoIaClaude, type RespostaIaClaude } from './ia-claude';
 import { imagensColadas, type ImagemColada } from './imagens';
 import { ACOES_PRIMEIRA, type AcaoPrimeira, type EstadoPrimeira } from './primeira';
+import { validadoresProjetos, type ParaMainProjetos, type ParaRendererProjetos, type PonteProjetos } from './projetos';
 import { pedidoTabela, type PedidoTabela, type RespostaTabela } from './tabela';
 import type { UsoTela } from './uso';
 import { pedidoWorkflows, type PedidoWorkflows, type RespostaWorkflows } from './workflows';
@@ -23,7 +24,7 @@ export type { ItemConversa, MotivoEnvio, PaginaConversa, ParteEnvio, SituacaoEnv
 export type { AcaoPrimeira, CuidadoPasta, EstadoPrimeira } from './primeira';
 
 /** Mensagens renderer -> main (ipcRenderer.send). */
-export interface ParaMain {
+export interface ParaMain extends ParaMainProjetos {
   'pty-abrir': [id: string, cols: number, rows: number];
   'pty-escrever': [id: string, dados: string];
   'pty-redimensionar': [id: string, cols: number, rows: number];
@@ -239,7 +240,7 @@ export interface FalhasTela {
 }
 
 /** Mensagens main -> renderer (webContents.send). */
-export interface ParaRenderer {
+export interface ParaRenderer extends ParaRendererProjetos {
   /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
   'aba-abrir': [id: string, titulo: string, missao: number];
   'pty-dados': [id: string, dados: string];
@@ -274,7 +275,7 @@ export interface ParaRenderer {
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
-export interface Ponte {
+export interface Ponte extends PonteProjetos {
   abrir(...a: ParaMain['pty-abrir']): void;
   escrever(...a: ParaMain['pty-escrever']): void;
   redimensionar(...a: ParaMain['pty-redimensionar']): void;
@@ -410,6 +411,7 @@ function qtd(a: unknown[], n: number, canal: string): unknown[] {
 }
 
 const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
+  ...validadoresProjetos,
   'pty-abrir': a => {
     const [i, c, r] = qtd(a, 3, 'pty-abrir');
     return [id(i), inteiro(c, 'cols', 1, 1000), inteiro(r, 'rows', 1, 1000)];

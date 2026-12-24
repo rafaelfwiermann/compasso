@@ -45,9 +45,10 @@ pedir uma DLL que não vem no Windows nem no pacote.
 `-ConferirPacote <pasta win-unpacked>` repete só a conferência. O que entra no pacote está em `app\electron-builder.json`.
 
 O programa vai para `%LOCALAPPDATA%\Programs\Compasso`, e os dados da janela, para `%APPDATA%\Compasso` (no código-fonte
-seguem em `%APPDATA%\compasso-app`). O atalho abre o último projeto usado: o `Compasso.exe` chama o `nucleo.exe app` sem
-janela e sai, e o nucleo abre o `Compasso.exe` de novo com o projeto. Com o compasso já aberto, a janela dele ganha o foco.
-Para abrir outro projeto: `Compasso.exe -projeto "<pasta>"` (também aceita `-missao` e `-porta`).
+seguem em `%APPDATA%\compasso-app`). O atalho abre a Home: o `Compasso.exe` chama o `nucleo.exe app` sem
+janela e sai, e o nucleo abre o `Compasso.exe` de novo. Com o compasso já aberto, a janela dele ganha o foco.
+Para ir direto a um projeto: `Compasso.exe -projeto "<pasta>"` (também aceita `-missao` e `-porta`; `-missao` sem
+`-projeto` vale no último usado). Com o compasso aberto, isso leva à aba dele.
 
 A prova do instalador (instala, abre com um Claude de mentira, desinstala; no GitHub Actions, só a pedido), como rodar
 a parte que não instala e os testes num PC formatado e no Windows Sandbox estão em `docs\instalador.md`; o roteiro da prova
@@ -62,7 +63,9 @@ Ainda falta: a assinatura e a atualização.
 
 ### Primeira abertura
 
-Sem projeto anterior, ou com a pasta dele apagada, aparece a tela "Vamos começar", com três linhas que se conferem sozinhas:
+Antes da Home, o compasso confere o Claude Code e a conta. Se falta algo, aparece a tela "Vamos começar", com linhas que se
+conferem sozinhas. A pasta só é pedida quando o app foi chamado para abrir o último projeto (`nucleo app -projeto=`) e não há
+nenhum, ou a pasta dele foi apagada:
 
 - **Claude Code:** procura; se falta, instala pelo comando oficial da Anthropic, num terminal à vista e só depois do clique.
   Abaixo da 2.1.139, oferece atualizar.
@@ -71,10 +74,10 @@ Sem projeto anterior, ou com a pasta dele apagada, aparece a tela "Vamos começa
 - **Pasta do projeto:** escolher uma ou usar a sugerida (`%USERPROFILE%\Compasso\Meu projeto`, criada no clique). Avisa se ela
   está no OneDrive, ou se é o disco inteiro, a pasta do usuário ou do Windows.
 
-"Abrir o compasso" registra o projeto e segue na mesma janela. As perguntas do Claude (confiar na pasta e trabalhar sem pedir
-permissão) continuam sendo respondidas por você. Fechou no meio, a tela volta no ponto certo.
+"Abrir o compasso" segue na mesma janela, para a Home ou para o projeto escolhido. As perguntas do Claude (confiar na pasta
+e trabalhar sem pedir permissão) continuam sendo respondidas por você. Fechou no meio, a tela volta no ponto certo.
 
-Quem já tem projeto só a vê se faltar o Claude Code, se ele for antigo ou se a conta tiver saído ("Abrir assim mesmo" pula a
+Depois da primeira vez, ela só aparece se faltar o Claude Code, se ele for antigo ou se a conta tiver saído ("Abrir assim mesmo" pula a
 conta). No código-fonte, ela abre com `nucleo app -projeto=`.
 
 Dependência de desenvolvimento: `electron-builder` 26.18.0 (MIT), versão exata. Ele monta o instalador NSIS por usuário,
@@ -127,7 +130,8 @@ Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não 
 
 - **Criar:** no app, "Nova missão" leva ao Início: escreva o pedido e o orquestrador começa por ele. Também "Nova missão…" nos dois cliques, ou `-missao "<nome>"`.
 - **Reabrir:** cada missão mantém o mesmo orquestrador, e reabri-lo retoma a conversa (`-do-zero` começa sem ela, no mesmo agente). Clicar num orquestrador ou ajudante encerrado retoma a conversa dele.
-- **Ao abrir o app:** aparece a última missão usada, e só o orquestrador dela retoma a conversa. O das outras retoma quando você clica na missão; ajudante, um a um.
+- **Ao abrir o app:** aparece a Home, com a lista de projetos, e nenhum agente abre. Clicar num projeto abre a aba dele na última missão usada, e só o orquestrador dela retoma a conversa (`projeto_retomar` no `config.json` do servidor, ligada por padrão; desligada, a missão só aparece). O das outras retoma quando você clica na missão; ajudante, um a um. Com `-projeto`, o app abre direto nele.
+- **Vários projetos:** cada um tem a sua aba, e trocar de aba não para ninguém. Fechar uma aba com alguém trabalhando ou esperando você pergunta antes: manter trabalhando (a aba sai, e a Home traz de volta) ou encerrar só os daquele projeto. Sair do app encerra os de todos, e o aviso soma a conta.
 - **Conversa ou terminais:** `Ctrl+Shift+T`, ou o controle na barra, troca entre os terminais e a conversa com o orquestrador, sem reiniciar nada. Ao lado da conversa, um painel mostra a missão e os ajudantes. Como cada missão abre se escolhe nas Configurações.
 - **Reorganizar a tela:** se o desenho do app sair do lugar, `F5` (ou "Reorganizar a tela", no menu "⋯" da missão) redesenha a tela e acerta o tamanho dos terminais sem parar ninguém: os programas seguem rodando e tudo volta onde estava, com a rolagem no fim. Com uma janela do app aberta, ele não recarrega e diz por quê. Em Configurações, Terminal, "F5 reorganiza a tela" (ligada por padrão) desliga a tecla, e o `F5` volta a ir para o programa de dentro do terminal.
 - **Quem faz o quê:** o orquestrador conversa, confere o pedido no código, acha ou abre a issue (em projeto no GitHub), delega e revisa. Pesquisa a fundo, código, testes e capturas são dos ajudantes, até no pedido pequeno. Ele abre sem as ferramentas de subagente e de workflow do Claude Code; os ajudantes continuam podendo abrir subagentes. Vale na próxima abertura de cada orquestrador.

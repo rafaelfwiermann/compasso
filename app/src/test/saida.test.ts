@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 import { type AvisoSaida, type EstadoTela, type PassoSaida, type Ponte, validar } from '../comum/ipc';
-import { avisoSaida, Saida as SaidaMain } from '../main/saida';
+import { avisoFechar, avisoSaida, Saida as SaidaMain } from '../main/saida';
 
 const estado = (...agentes: [id: string, papel: string, situacao: string][]) =>
   ({
@@ -39,6 +39,28 @@ test('o aviso conta só quem tem processo, por tipo, e diz quem para no meio', (
   assert.equal(avisoSaida(['primeira']).texto, '1 terminal.');
 });
 
+test('o popup de fechar um projeto conta os dele, e diz quem espera o dono', () => {
+  const e = estado(['ab-1', 'orquestrador', 'trabalhando'], ['ab-2', 'ajudante', 'trabalhando']);
+  const p = { ws: 'x', nome: 'loja' };
+  assert.deepEqual(avisoFechar(p, ['ab-1', 'ab-2', 'v1'], e, 1), {
+    ws: 'x',
+    titulo: 'Fechar loja?',
+    texto: '1 orquestrador, 1 ajudante e 1 avulso. 1 ajudante ainda trabalha e para no meio. 1 precisa de você.',
+    acao: 'Encerrar 3 processos',
+  });
+  // o ajudante ainda na fila, ou todos saíram com o popup à vista
+  assert.deepEqual(
+    [avisoFechar(p, [], e).texto, avisoFechar(p, [], e).acao],
+    ['Nenhum processo aberto agora.', 'Fechar o projeto'],
+  );
+});
+
+test('sair com dois projetos: a conta soma os dois, com avulsos de mesmo nome', () => {
+  const de = (id: string) => estado([id, 'orquestrador', 'trabalhando']).missoes;
+  const a = avisoSaida(['aa-1', 'v1', 'bb-1', 'v1'], { missoes: [...de('aa-1'), ...de('bb-1')] });
+  assert.deepEqual([a.texto, a.acao], ['2 orquestradores e 2 avulsos.', 'Encerrar 4 processos']);
+});
+
 function montar(t: TestContext, vivos = ['v1']) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const m = {
@@ -53,6 +75,7 @@ function montar(t: TestContext, vivos = ['v1']) {
   };
   m.saida = new SaidaMain({
     vivos: () => m.vivos,
+    estado: () => estado(),
     naTela: a => void m.naTela.push(a),
     doWindows: () => {
       m.doWindows++;
@@ -144,7 +167,7 @@ test('a conta muda com o aviso à vista: texto e botão vão juntos, sem repetir
   m.vivos = ['v1'];
   m.saida.atualizar();
   m.vivos = [];
-  m.saida.estado(estado());
+  m.saida.atualizar();
   assert.deepEqual(
     m.naTela.map(a => [a!.texto, a!.acao]),
     [

@@ -189,8 +189,8 @@ function linhaPasta({ pasta, sugerida, novo }: EstadoPrimeira): LinhaPrimeira {
   };
 }
 
-function textoAbrir({ abrir, novo }: EstadoPrimeira): string {
-  if (abrir === 'falta') return 'O botão acende quando as três linhas estiverem prontas.';
+function textoAbrir({ abrir, novo, semPasta }: EstadoPrimeira): string {
+  if (abrir === 'falta') return `O botão acende quando as ${semPasta ? 'duas' : 'três'} linhas estiverem prontas.`;
   return novo
     ? 'O Claude vai fazer duas perguntas no terminal: se você confia na pasta e se aceita trabalhar sem pedir permissão. No segundo caso, os agentes mudam arquivos e rodam comandos sozinhos. Quem responde é você.'
     : 'Tudo pronto.';
@@ -292,7 +292,8 @@ const Primeira = {
     function desenhar(e: EstadoPrimeira) {
       const perto = raiz.contains(document.activeElement) && document.activeElement !== titulo;
       const eraNoTerminal = noTerminal();
-      titulo.textContent = e.novo ? 'Vamos começar' : 'Antes de abrir o projeto';
+      titulo.textContent = e.novo || e.semPasta ? 'Vamos começar' : 'Antes de abrir o projeto';
+      linhas.pasta.el.hidden = !!e.semPasta;
       abertura.textContent = e.sumida
         ? `A pasta do último projeto não existe mais: ${e.sumida}. Escolha outra para continuar.`
         : e.novo
@@ -302,7 +303,7 @@ const Primeira = {
             : 'Não falta mais nada.';
       const textos = { claude: linhaClaude(e), conta: linhaConta(e), pasta: linhaPasta(e) };
       // uma ação principal por vez: a da primeira linha que ainda não está pronta
-      const vez = PARTES.find(k => textos[k].visual !== 'entregou');
+      const vez = PARTES.find(k => textos[k].visual !== 'entregou' && !linhas[k].el.hidden);
       for (const k of ['claude', 'conta', 'pasta'] as const)
         pintar(linhas[k], textos[k], k === vez && e.abrir === 'falta');
       if (dono && dono !== e.terminal) tirarTerminal();
