@@ -4,7 +4,6 @@ package main
 // algo sai do caminho.
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -442,8 +441,5 @@ func TestSemWorkflowNadaMuda(t *testing.T) {
 	}
 	if x := plLer(t, filepath.Join(c.r.Dir, "prompt.md")); strings.Contains(x, "## Workflows") {
 		t.Fatal("a abertura fala de workflows sem haver nenhum além do Teste rápido")
-	}
-	if _, err := os.Stat(c.bancada.n.arqAprovados()); err == nil {
-		t.Fatal("gravou aprovados.json sem workflow do projeto")
 	}
 }

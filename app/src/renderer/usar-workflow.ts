@@ -110,12 +110,6 @@ const UsarWorkflow = {
               ajuda: q.padrao ? `Em branco, vale: ${q.padrao}` : 'Em branco, o orquestrador pergunta a você.',
             }),
           ),
-          w.novo &&
-            h(
-              'p',
-              { class: 'p-suave' },
-              'Ele veio com a pasta do projeto: antes de começar, o compasso pede o seu ok.',
-            ),
           erro,
         ],
         [{ texto: 'Começar', fazer }],

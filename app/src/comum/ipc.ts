@@ -228,7 +228,6 @@ export interface PerguntaTela {
   resposta?: string; // o que valeu, na decidida pelo prazo
   naoVista?: boolean; // decidida pelo prazo, e o dono ainda não falou com o orquestrador
   tipo?: 'pausa' | 'workflow'; // responde-se com sim ou ainda não (pergunta-ok.ts); ausente: na conversa
-  workflow?: string; // o nome do que espera o ok do primeiro uso
 }
 export interface MissaoTela {
   codigo: string;

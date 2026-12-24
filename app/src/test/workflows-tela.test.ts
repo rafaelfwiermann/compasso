@@ -82,7 +82,7 @@ test('aberto: passos, pausa e arquivo só quando pedido; volta à lista e sobrev
 test('texto malicioso entra só como texto: nem elemento, nem link, nem HTML', async () => {
   const mau = '<img src=x onerror=alert(1)> [aqui](https://exemplo.invalid) https://exemplo.invalid';
   const passos = [passo(mau, { area: mau, faz: mau, entrega: mau, pronto: [mau], skills: [mau], pausa: mau })];
-  const w = wf(mau, { origem: 'projeto', novo: true, entrega: mau, texto: mau, passos });
+  const w = wf(mau, { origem: 'projeto', entrega: mau, texto: mau, passos });
   w.perguntas = [{ pergunta: mau, padrao: mau }];
   const p = proposta({ ...w, versaoAtual: '', avisos: [{ linha: 0, pergunta: 0, passo: 1, texto: mau }] });
   const t = abrir(() => lista([w, TESTE], [p]));
@@ -230,34 +230,13 @@ test('apagar confirma e dá para desfazer; o histórico volta a uma cópia; o do
   );
 });
 
-test('primeiro uso: a pergunta abre os passos, com os botões, e o "Usar" espera', async () => {
-  const w = wf('Regas', { origem: 'projeto', novo: true });
-  const p = pergunta(
-    'P3',
-    'workflow',
-    'Usar o workflow "Regas", que veio com a pasta do projeto (x)? É a primeira vez',
-  );
-  const t = abrir(x => (x.tipo === 'ler' ? lista([w, TESTE]) : { feito: true }));
-  t.estado(missao([p]));
-  t.pagina.verPergunta('M1', p);
-  await passar();
-  assert.match(t.raiz.textContent, /O orquestrador de "Horta" quer usar este workflow/);
-  assert.equal(t.botao('Usar'), undefined);
-  await t.clicar('Pode seguir: P3');
-  assert.deepEqual(t.pedidos.at(-1), { tipo: 'pergunta', missao: 'M1', codigo: 'P3', ok: true, resposta: '' });
-  // de um workflow que não está mais na lista
-  t.pagina.verPergunta('M1', pergunta('P9', 'workflow', 'Usar o workflow "Outro"'));
-  await passar();
-  assert.match(t.raiz.textContent, /A P9 fala de um workflow que já foi decidido, mudou ou saiu/);
-});
-
 test('pausa: o clique responde uma vez só, em todos os lugares em que ela aparece', async () => {
   const t = abrir(() => ({ feito: true }));
   const m = missao();
   const p = pergunta('P2', 'pausa');
   const [a, b] = [1, 2].map(() => t.s.PerguntaOk.botoes(m, p) as unknown as El);
   documento.body.append(a, b);
-  assert.equal(t.botao('Ver os passos: P2', a), undefined); // é só da proposta e do primeiro uso
+  assert.equal(t.botao('Ver os passos: P2', a), undefined); // é só da proposta
   await t.clicar('Pode seguir: P2', a, 2); // o 2º de um duplo clique
   assert.equal(t.pedidos.length, 0);
   await t.clicar('Pode seguir: P2', a);

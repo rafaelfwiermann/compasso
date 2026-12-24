@@ -1,6 +1,5 @@
-// A pergunta que se responde com um botão: a pausa de um workflow, a proposta de um agente e o primeiro uso de um workflow
-// que veio com o projeto. Os botões entram onde a pergunta já aparece (lateral, painel Missão, Mapa e a página dos
-// workflows). Script comum (sem import), depois de pecas.js e workflows-pedidos.js; os estilos estão em pergunta-ok.css.
+// A pergunta que se responde com um botão: a pausa de um workflow e a proposta de um agente. Os botões entram onde a
+// pergunta já aparece (lateral, painel Missão, Mapa e a página dos workflows). Script comum (sem import), depois de pecas.js e workflows-pedidos.js; os estilos estão em pergunta-ok.css.
 type PerguntaTela = import('../comum/ipc').PerguntaTela;
 type MissaoDaPergunta = Pick<MissaoTela, 'codigo' | 'aberta'>;
 
@@ -89,8 +88,8 @@ const PerguntaOk = (() => {
     );
   }
 
-  /** Os botões da pergunta aberta. passos: false onde os passos já estão à vista. */
-  function botoes(m: MissaoDaPergunta, p: PerguntaTela, { passos = true } = {}): HTMLElement {
+  /** Os botões da pergunta aberta. */
+  function botoes(m: MissaoDaPergunta, p: PerguntaTela): HTMLElement {
     const { h, botao } = Pecas;
     const chave = chaveDe(m, p);
     // o 2º clique de um duplo cairia na pergunta de baixo, que sobe quando esta sai
@@ -118,9 +117,7 @@ const PerguntaOk = (() => {
     const grupo = h(
       'div',
       { class: 'decisao', role: 'group', 'aria-label': `Responder a ${p.codigo}`, 'data-decisao': chave },
-      p.tipo === 'workflow' &&
-        passos &&
-        botao('Ver os passos', () => tela.verPassos(m.codigo, p), '', props('Ver os passos')),
+      p.tipo === 'workflow' && botao('Ver os passos', () => tela.verPassos(m.codigo, p), '', props('Ver os passos')),
       botao('Pode seguir', um(sim), '', { ...props('Pode seguir'), 'data-sim': 'Pode seguir' }),
       botao('Ainda não', um(nao), 'liso', props('Ainda não')),
     );

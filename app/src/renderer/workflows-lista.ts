@@ -34,7 +34,6 @@ const WorkflowsLista = (() => {
           h('span', null, w.nome),
           ruim && tela === 'item' && etiqueta(R.ONDE[w.origem]),
           tela === 'proposta' && etiqueta(mudaUm ? 'mudança' : 'novo'),
-          w.novo && !ruim && etiqueta('ainda sem o seu ok'),
           w.encoberto && etiqueta('não vale'),
         ),
         ruim
@@ -110,7 +109,7 @@ const WorkflowsLista = (() => {
           ),
         ),
       grupo('Seus', 'Os que você criou ou aprovou. Valem em todos os projetos.', g.dono),
-      grupo('Do projeto', 'Vieram com a pasta do projeto. O primeiro uso pede o seu ok.', g.projeto),
+      grupo('Do projeto', 'Vieram com a pasta do projeto.', g.projeto),
       grupo(
         'Do compasso',
         l.editor ? 'Já vêm prontos. Para mudar um, duplique.' : 'Já vêm prontos e não mudam.',

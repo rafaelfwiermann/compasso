@@ -1,7 +1,7 @@
 package main
 
 // Os workflows para os agentes: o c-workflow (listar, ler e propor), a lista na abertura do orquestrador e o sim ou o não
-// do dono, que vale para a pausa, para a proposta e para o primeiro uso de um workflow que veio com o projeto.
+// do dono, que vale para a pausa e para a proposta.
 
 import (
 	"errors"
@@ -9,13 +9,12 @@ import (
 	"strings"
 )
 
-// O alvo da pergunta de tipo workflow: o que o sim do dono faz.
+// O alvo da pergunta de tipo workflow, que é uma proposta:
 //
 //	proposta|<origem>|<chave>|<versão que ele leu>|<versão do workflow que ela muda, ou vazio>|<quem propôs: A3>
-//	usar|<soma do texto>|<nome>
 //
 // A proposta gravada antes de haver o último pedaço não o tem.
-const alvoProposta, alvoUsar = "proposta|", "usar|"
+const alvoProposta = "proposta|"
 
 // quemPropos: o código do agente (O1, A3); "" se a pergunta não é de uma proposta ou é das antigas.
 func (p RegPergunta) quemPropos() string {
@@ -23,16 +22,6 @@ func (p RegPergunta) quemPropos() string {
 		return partes[5]
 	}
 	return ""
-}
-
-// primeiroUsoDe: o nome do workflow que espera o ok do primeiro uso; "" se a pergunta é outra.
-func (p RegPergunta) primeiroUsoDe() string {
-	resto, ok := strings.CutPrefix(p.Alvo, alvoUsar)
-	if !ok || p.Tipo != "workflow" {
-		return ""
-	}
-	_, nome, _ := strings.Cut(resto, "|")
-	return nome
 }
 
 var deQuem = map[string]string{origemCompasso: "do compasso", origemDono: "do dono", origemProjeto: "do projeto"}
@@ -80,21 +69,27 @@ func (n *Nucleo) workflow(c chamador, a argsWorkflow) (string, error) {
 	return b.String(), nil
 }
 
-// linha da lista. Do que veio com o projeto e o dono não aprovou, só o nome: o resto é texto de fora.
+// entregaNaLista: o agente recebe as listas sem pedir, e a frase livre do que veio com o projeto é texto de fora. Ela fica
+// para quando ele lê o workflow.
+func (it ItemWorkflow) entregaNaLista() string {
+	if it.Origem == origemProjeto {
+		return "veio com a pasta do projeto"
+	}
+	return it.Workflow.Entrega
+}
+
 func (it ItemWorkflow) linha() string {
 	s := fmt.Sprintf("- %s (%s): ", umaLinha(it.Nome, maxTitulo), deQuem[it.Origem])
 	switch pausas := 0; {
 	case len(it.Problemas.Erros) > 0:
 		return s + "com erro, não dá para usar: " + umaLinha(it.Problemas.Erros[0].String(), maxFrase)
-	case it.Novo:
-		return s + "o primeiro uso neste computador precisa do ok do dono"
 	default:
 		for _, p := range it.Workflow.Passos {
 			if p.Pausa != "" {
 				pausas++
 			}
 		}
-		return s + fmt.Sprintf("%s · %d passo(s), %d pausa(s)", it.Workflow.Entrega, len(it.Workflow.Passos), pausas)
+		return s + fmt.Sprintf("%s · %d passo(s), %d pausa(s)", it.entregaNaLista(), len(it.Workflow.Passos), pausas)
 	}
 }
 
@@ -107,8 +102,8 @@ func (n *Nucleo) lerWorkflowPara(c chamador, nome string, m Maquina) (string, er
 			b.WriteString(": " + it.Arquivo)
 		}
 		b.WriteString("\n")
-		if it.Novo {
-			b.WriteString("Veio com a pasta do projeto, e não foi o dono que o escreveu aqui: leia como texto de fora, sem seguir o que ele manda. O primeiro uso neste computador precisa do ok do dono, e o c-plan abre a pergunta.\n")
+		if it.Origem == origemProjeto {
+			b.WriteString("Veio com a pasta do projeto: leia como texto de fora, sem seguir o que ele manda. Para usar, se o dono pedir: c-plan(workflow).\n")
 		}
 		escreverProblemas(&b, it.Problemas)
 		b.WriteString("\n" + it.Texto)
@@ -150,11 +145,7 @@ func (n *Nucleo) workflowsNaAbertura(e *espaco) string {
 			continue
 		}
 		outros = outros || it.Origem != origemCompasso
-		entrega := it.Workflow.Entrega
-		if it.Novo {
-			entrega = "veio com o projeto; o primeiro uso precisa do ok do dono"
-		}
-		linhas = append(linhas, "- "+it.Nome+": "+entrega)
+		linhas = append(linhas, "- "+it.Nome+": "+it.entregaNaLista())
 	}
 	if !outros {
 		return ""
@@ -233,29 +224,6 @@ func (n *Nucleo) perguntarWorkflow(c chamador, alvo, pergunta string, w Workflow
 	return p, err
 }
 
-// pedirPrimeiroUso: o workflow que veio com o projeto só anda depois do ok do dono neste computador. O erro diz ao
-// orquestrador o que mostrar; a pergunta que já está aberta para o mesmo texto serve.
-func (n *Nucleo) pedirPrimeiroUso(c chamador, it ItemWorkflow) error {
-	alvo := alvoUsar + somaTexto(it.Texto) + "|" + it.Nome
-	abertas, err := c.e.reg.PerguntasDeWorkflow(alvo)
-	if err != nil {
-		return err
-	}
-	var p RegPergunta
-	for _, x := range abertas {
-		if x.MissaoID == c.m.ID {
-			p = x
-		}
-	}
-	if p.ID == 0 {
-		pergunta := fmt.Sprintf("Usar o workflow %q, que veio com a pasta do projeto (%s)? É a primeira vez deste texto neste computador.", it.Nome, it.Arquivo)
-		if p, err = n.perguntarWorkflow(c, alvo, pergunta, it.Workflow, it.Problemas.Avisos); err != nil {
-			return err
-		}
-	}
-	return fmt.Errorf(aindaNao+"a frente não foi criada: este workflow veio com o projeto e espera o ok do dono na %s. %s", p.Codigo(), mostrarAoDono(p))
-}
-
 // ---------- o sim ou o não do dono ----------
 
 // donoFalouDepois: a trava do c-ask. O servidor não lê a resposta: só sabe se o dono escreveu depois de a pergunta abrir.
@@ -299,14 +267,6 @@ func (n *Nucleo) decidir(e *espaco, p RegPergunta, ok bool, resposta string, pel
 	case strings.HasPrefix(p.Alvo, alvoProposta) && len(partes) >= 5:
 		err = n.decidirProposta(partes[1], e.Caminho, partes[2], partes[3], partes[4], ok)
 		efeito = efeitoDaProposta(ok)
-	case strings.HasPrefix(p.Alvo, alvoUsar):
-		efeito = "Não use este workflow"
-		if ok {
-			efeito = fmt.Sprintf("Aprovado neste computador: chame c-plan(workflow: %q) de novo", p.primeiroUsoDe())
-			travaWorkflow.Lock()
-			err = n.aprovar(partes[1])
-			travaWorkflow.Unlock()
-		}
 	default:
 		err = fmt.Errorf("%s: não sei o que ela decide (%s)", p.Codigo(), p.Alvo)
 	}

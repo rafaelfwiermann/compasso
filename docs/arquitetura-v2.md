@@ -614,9 +614,9 @@ passos:                        # de 1 a 12
 - **Proposta:** o texto de um agente fica em `propostas\<nome>.yaml` e não entra na lista dos que valem. Outra de mesmo
   nome substitui, e a pergunta da anterior é retirada: o ok vale para o texto que o dono leu.
 - **Arquivo do projeto é entrada de fora:** até 64 KB e 50 por pasta; sem âncora nem repetição de YAML; arquivo ou pasta
-  que seja link ou junção não é lido nem gravado. **O primeiro uso num computador pede o ok do dono**, mesmo com o nome de
-  um que ele já usa; até lá, as listas mostram só o nome. A aprovação é do texto (o hash inteiro em `aprovados.json`, na
-  pasta `workflows` do dono): mudou por fora, pergunta de novo. O que o dono grava ou aprova já entra aprovado.
+  que seja link ou junção não é lido nem gravado. Usar um deles não pede ok: quem
+  o pede é o dono, e as pausas são as do texto. Para o agente, ele é texto de fora: `c-workflow`, `c-plan` e o `task.md` dizem
+  que veio com a pasta do projeto, e as listas que o agente recebe sem pedir não levam a frase de `entrega` dele.
 
 **Usar** (`nucleo\workflow_usar.go`). `c-plan(workflow, respostas)` cria uma frente (`frente.workflow`), e cada passo vira uma
 etapa com a cópia dele em `etapa.passo`, junto com o grupo dos que andam juntos, as respostas e o que o dono recebe no fim. Não
@@ -707,7 +707,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /api/tabela?ws=` | app | `{versao, padrao, linhas}`, com a `versao` lida; responde como o `GET`. 400: "linha 2 (Título): campo: motivo", e nada é gravado; 409: mudou desde a leitura, releia; 500: o disco |
 | `GET /api/tabela/historico` | app | `[{id, quando, versao, linhas}]`, da mais nova à mais velha, até 20 |
 | `POST /api/tabela/desfazer?ws=` | app | `{versao, id}`: volta à cópia do histórico, e a atual vai para ele; responde e recusa como o `POST /api/tabela` |
-| `GET /api/workflows?ws=` | app | `{itens, apagados, editor, erro?}` (`nucleo\workflow_http.go`): do projeto, do dono e do compasso, com `{nome, origem, arquivo?, versao, texto, workflow, problemas: {erros, avisos}, encoberto?, novo?, comentarios?}`. `apagados`: até 20 `{nome, origem, id, quando}`, os que só estão no histórico. `editor` é sempre `true`: por ele a tela sabe que pode gravar pelos campos. `encoberto` é a origem que vale no lugar; `novo`, do projeto e ainda sem o ok do dono neste computador; `erro`, pasta que não se leu. Sem `ws`, só os do dono e os do compasso |
+| `GET /api/workflows?ws=` | app | `{itens, apagados, editor, erro?}` (`nucleo\workflow_http.go`): do projeto, do dono e do compasso, com `{nome, origem, arquivo?, versao, texto, workflow, problemas: {erros, avisos}, encoberto?, comentarios?}`. `apagados`: até 20 `{nome, origem, id, quando}`, os que só estão no histórico. `editor` é sempre `true`: por ele a tela sabe que pode gravar pelos campos. `encoberto` é a origem que vale no lugar; `novo`, do projeto e ainda sem o ok do dono neste computador; `erro`, pasta que não se leu. Sem `ws`, só os do dono e os do compasso |
 | `GET /api/workflows/um?ws=&nome=&origem=` | app | um item como os de cima; sem `origem`, o que vale |
 | `POST /api/workflows?ws=` | app | `{origem: "dono" ou "projeto", nome?, versao, texto ou workflow}`; `workflow` são os campos, como em `itens`; `versao` é a lida, vazia ao criar; `nome` é o lido, e se o novo é outro o workflow troca de nome. Responde o item. 400: `{erro, problemas: [{linha?, pergunta?, passo?, campo?, texto}]}`; 409: mudou desde a leitura; 500: o disco |
 | `POST /api/workflows/apagar?ws=` | app | `{origem, nome, versao}`; vai para o histórico |
@@ -715,7 +715,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /api/workflows/desfazer?ws=` | app | `{origem, nome, versao, id}`; `versao` vazia se ele foi apagado |
 | `GET /api/workflows/propostas?ws=` | app | `{itens, erro?}`: o item, mais `versao_atual` (a do que ela muda; vazia = é novo) e `missao`, `pergunta` e `quem` (O1, A3), se nasceu neste projeto |
 | `POST /api/workflows/proposta?ws=` | app | `{origem, nome, versao, versao_atual, ok, resposta?}`: aprova ou recusa a que o dono leu e responde a pergunta dela. 409: já decidida, trocada, ou o workflow mudou depois |
-| `POST /api/pergunta/ok` | app | `{ws, missao: "M1", codigo: "P7", ok, resposta?}`: o sim ou o não da pausa, da proposta e do primeiro uso; acorda o orquestrador. 409: não espera mais resposta. Na árvore, essas perguntas têm `tipo` (`pausa` ou `workflow`), e a do primeiro uso, `workflow`, o nome dele |
+| `POST /api/pergunta/ok` | app | `{ws, missao: "M1", codigo: "P7", ok, resposta?}`: o sim ou o não da pausa e da proposta; acorda o orquestrador. 409: não espera mais resposta. Na árvore, essas perguntas têm `tipo` (`pausa` ou `workflow`, a proposta) |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /api/missao/arquivar` | app, CLI | `{ws, missao: "M2" ou o nome, arquivar: true ou false}` → `{missao, estado}`; recusa com 409 e a frase do porquê. Publica o evento `missao`. A árvore continua trazendo todas as missões, e a arquivada tem `estado: "arquivada"` e o campo opcional `arquivada_em` |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}`; de agente do Windows Terminal, a resposta traz a chave dele (6.1) |

@@ -44,7 +44,6 @@ type ItemWorkflow struct {
 	Workflow  Workflow  `json:"workflow"`
 	Problemas Problemas `json:"problemas"`
 	Encoberto string    `json:"encoberto,omitempty"` // a origem que vale no lugar deste, de mesmo nome
-	Novo      bool      `json:"novo,omitempty"`      // veio com o projeto, e o dono ainda não o aprovou neste computador
 	// o arquivo tem comentário escrito à mão, que o formulário da tela não guarda
 	Comentarios bool `json:"comentarios,omitempty"`
 }
@@ -219,10 +218,8 @@ func (n *Nucleo) listarWorkflows(projeto string, temSkill func(string) bool) ([]
 	itens, err := lerPasta(origemCompasso, "", embutidos, temSkill)
 	out = append(out, itens...)
 
-	aprovados := n.aprovados()
 	vale := map[string]string{}
 	for i := range out {
-		out[i].Novo = out[i].Origem == origemProjeto && !slices.Contains(aprovados, somaTexto(out[i].Texto))
 		chave := chaveNome(out[i].Nome)
 		if origem, ja := vale[chave]; ja {
 			out[i].Encoberto = origem
@@ -336,11 +333,6 @@ func (n *Nucleo) substituirWorkflow(origem, projeto, chave, versaoLida string, t
 	}
 	if err := gravarAtomico(arq, string(texto)); err != nil {
 		return ItemWorkflow{}, err
-	}
-	if origem == origemProjeto { // quem grava é o dono: não se pergunta de novo no primeiro uso
-		if err := n.aprovar(somaTexto(string(texto))); err != nil {
-			return ItemWorkflow{}, err
-		}
 	}
 	w, p := lerWorkflow(texto, nil)
 	return ItemWorkflow{Nome: w.Nome, Origem: origem, Arquivo: arq, Versao: versaoTexto(texto), Texto: string(texto), Workflow: w, Problemas: p}, nil
@@ -540,35 +532,4 @@ func (n *Nucleo) decidirProposta(origem, projeto, nome, versao, atual string, ok
 		}
 	}
 	return os.Remove(arq)
-}
-
-// ---------- os do projeto que o dono já aprovou neste computador ----------
-
-// somaTexto é o hash inteiro: a versão é curta, e quem escreve o projeto poderia fabricar dois textos com a mesma.
-func somaTexto(texto string) string {
-	soma := sha256.Sum256([]byte(texto))
-	return hex.EncodeToString(soma[:])
-}
-
-// arqAprovados fica com o dono, e não no projeto, que viaja de um computador para outro.
-func (n *Nucleo) arqAprovados() string {
-	return filepath.Join(n.dados(n.Casa), "workflows", "aprovados.json")
-}
-
-// aprovados: as somas dos textos. Arquivo que não dá para ler vale vazio: o pior é perguntar de novo.
-func (n *Nucleo) aprovados() (somas []string) {
-	if err := lerJSON(n.arqAprovados(), &somas); err != nil && !errors.Is(err, os.ErrNotExist) {
-		n.evento(n.Casa, map[string]any{"ev": "workflow", "acao": "aprovados", "erro": err.Error()})
-		return nil
-	}
-	return somas
-}
-
-// aprovar: com a travaWorkflow presa.
-func (n *Nucleo) aprovar(soma string) error {
-	somas := n.aprovados()
-	if slices.Contains(somas, soma) {
-		return nil
-	}
-	return gravarJSON(n.arqAprovados(), append(somas, soma))
 }

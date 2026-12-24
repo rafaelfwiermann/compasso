@@ -235,7 +235,6 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
           }),
           // um tipo que esta versão não conhece se responde na conversa, como a pergunta comum
           ...((p.tipo === 'pausa' || p.tipo === 'workflow') && { tipo: p.tipo }),
-          ...(p.workflow && { workflow: cortar(p.workflow, 300) }),
         })),
       };
     }),

@@ -179,8 +179,8 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
 - **Pergunta e permissão** se respondem no terminal: "Responder no terminal", "Ver no terminal" e o "precisa de você" da barra
   levam ao orquestrador ampliado, e "Voltar à conversa" toma o lugar de "Conversa" na barra. Ajudante que chama aparece na aba
   Agentes.
-- **A pausa de um workflow, a proposta e o primeiro uso** têm botões onde a pergunta já aparece (lateral, painel Missão e Mapa):
-  "Pode seguir" e "Ainda não", com espaço para dizer o que falta; nos dois últimos, também "Ver os passos". Respondida em outro
+- **A pausa de um workflow e a proposta** têm botões onde a pergunta já aparece (lateral, painel Missão e Mapa):
+  "Pode seguir" e "Ainda não", com espaço para dizer o que falta; na proposta, também "Ver os passos". Respondida em outro
   lugar, a tela diz, e o que você escreveu continua na janela. Também dá para responder na conversa.
 - **Quando a caixa não envia**: com texto, menu ou pergunta aberta no terminal, ou quando não dá para saber. Tecla que não
   deixa texto lá, e texto digitado e apagado até o fim, não seguram. A mensagem recusada continua na caixa, e "Ver no
@@ -434,7 +434,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/workflows-pedidos.ts`   | os pedidos ao lado principal, cada um com a resposta dele                                    |
 | `…/workflow-editor*`       | criar, copiar e editar: a página (`.ts`), um passo, as outras partes e as contas dela        |
 | `…/usar-workflow.ts`       | o "Usar": a janela e a entrega ao orquestrador, aberto ou fechado                            |
-| `…/pergunta-ok.*`          | "Pode seguir" e "Ainda não": a pausa, a proposta e o primeiro uso                            |
+| `…/pergunta-ok.*`          | "Pode seguir" e "Ainda não": a pausa e a proposta                                            |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
 | `…/config-prazo.ts`        | o cartão "Perguntas" da página Orquestrador: o prazo                                         |
 | `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto) |

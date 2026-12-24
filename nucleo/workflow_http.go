@@ -208,7 +208,7 @@ func (n *Nucleo) decidirPropostaHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// okHTTP: POST /api/pergunta/ok, os botões da pausa, da proposta e do primeiro uso.
+// okHTTP: POST /api/pergunta/ok, os botões da pausa e da proposta.
 func (n *Nucleo) okHTTP(w http.ResponseWriter, r *http.Request) {
 	var p struct {
 		WS       string `json:"ws"`

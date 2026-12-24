@@ -1,4 +1,4 @@
-/* Os botões da pausa, da proposta e do primeiro uso (pergunta-ok.ts). Neutros: o amarelo é de quem chama. */
+/* Os botões da pausa e da proposta (pergunta-ok.ts). Neutros: o amarelo é de quem chama. */
 .decisao {
   display: flex;
   flex-wrap: wrap;

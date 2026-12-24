@@ -140,13 +140,6 @@ const WorkflowRegras = (() => {
       .join('\n');
   }
 
-  /** A pergunta do primeiro uso é deste workflow? O servidor antigo não diz o nome, e ele sai do começo do texto dela. */
-  const doPrimeiroUso = (p: { texto: string; workflow?: string }, w: WorkflowTela) =>
-    w.novo &&
-    (p.workflow !== undefined
-      ? p.workflow === w.nome
-      : p.texto.startsWith(`Usar o workflow ${JSON.stringify(w.nome)}, que veio com a pasta do projeto`));
-
   return {
     MAX_PEDIDO,
     MAX_RESPOSTA,
@@ -159,6 +152,5 @@ const WorkflowRegras = (() => {
     blocos,
     mudancas,
     pedido,
-    doPrimeiroUso,
   };
 })();

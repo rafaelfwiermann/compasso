@@ -25,7 +25,6 @@ type arvorePergunta struct {
 	Resposta string `json:"resposta,omitempty"`  // o que valeu, na decidida pelo prazo
 	NaoVista bool   `json:"nao_vista,omitempty"` // o prazo decidiu, e o dono ainda não falou com o orquestrador
 	Tipo     string `json:"tipo,omitempty"`      // pausa ou workflow (POST /api/pergunta/ok); vazio = pergunta comum
-	Workflow string `json:"workflow,omitempty"`  // no primeiro uso, o nome do workflow que espera o ok
 }
 
 // arvoreFrentes: as frentes e, das perguntas, as abertas e as decididas pelo prazo (o app avisa estas).
@@ -57,7 +56,7 @@ func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
 				ap.Resposta = p.Resposta
 			}
 			if p.Tipo != "pergunta" {
-				ap.Tipo, ap.Workflow = p.Tipo, p.primeiroUsoDe()
+				ap.Tipo = p.Tipo
 			}
 			ps = append(ps, ap)
 		}

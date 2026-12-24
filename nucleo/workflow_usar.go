@@ -20,8 +20,9 @@ const aindaNao = "Ainda não: "
 // passoEmUso é o etapa.passo: a cópia do passo, que não muda se o arquivo mudar.
 type passoEmUso struct {
 	PassoWorkflow
-	Grupo     int                `json:"grupo"` // os que andam juntos têm o mesmo; guardado, porque o c-plan pode tirar o primeiro deles
-	Final     string             `json:"final"` // a entrega do workflow inteiro
+	Grupo     int                `json:"grupo"`                // os que andam juntos têm o mesmo; guardado, porque o c-plan pode tirar o primeiro deles
+	Final     string             `json:"final"`                // a entrega do workflow inteiro
+	DoProjeto bool               `json:"do_projeto,omitempty"` // veio com a pasta do projeto: quem lê fica sabendo
 	Respostas []respostaWorkflow `json:"respostas,omitempty"`
 }
 
@@ -82,15 +83,12 @@ func (n *Nucleo) planoDoWorkflow(c chamador, a argsPlano, p *RegPlano) error {
 	if len(it.Problemas.Erros) > 0 {
 		return fmt.Errorf("o workflow %q tem erro e não pode ser usado:\n%w", it.Nome, erroWorkflow(it.Problemas.Erros))
 	}
-	if it.Novo {
-		return n.pedirPrimeiroUso(c, it)
-	}
 	rs, err := responderWorkflow(it.Workflow, a.Respostas)
 	if err != nil {
 		return err
 	}
 	p.Nome, p.Workflow = cmp.Or(p.Nome, it.Workflow.Nome), it.Workflow.Nome
-	p.Etapas, err = etapasDoWorkflow(it.Workflow, rs)
+	p.Etapas, err = etapasDoWorkflow(it, rs)
 	return err
 }
 
@@ -122,13 +120,13 @@ func responderWorkflow(w Workflow, respostas []string) (rs []respostaWorkflow, e
 	return rs, nil
 }
 
-func etapasDoWorkflow(w Workflow, rs []respostaWorkflow) (es []RegEtapaPlano, err error) {
-	grupo := 0
+func etapasDoWorkflow(it ItemWorkflow, rs []respostaWorkflow) (es []RegEtapaPlano, err error) {
+	w, grupo := it.Workflow, 0
 	for _, s := range w.Passos {
 		if !s.Junto {
 			grupo++
 		}
-		b, err := json.Marshal(passoEmUso{PassoWorkflow: s, Grupo: grupo, Final: w.Entrega, Respostas: rs})
+		b, err := json.Marshal(passoEmUso{PassoWorkflow: s, Grupo: grupo, Final: w.Entrega, Respostas: rs, DoProjeto: it.Origem == origemProjeto})
 		if err != nil {
 			return nil, err
 		}
@@ -291,11 +289,19 @@ func (c chamador) passoDaTask(t RegTask, et RegEtapa) (p PassoWorkflow, anexo, l
 	return et.passo().PassoWorkflow, c.textoDoPasso(f, et, t), "", nil
 }
 
+// deOnde segue o nome do workflow onde o agente lê o texto dele.
+func (p passoEmUso) deOnde() string {
+	if p.DoProjeto {
+		return ", que veio com a pasta do projeto"
+	}
+	return ""
+}
+
 // textoDoPasso vai no fim do task.md: o passo como está no workflow, e onde ler o que já foi entregue.
 func (c chamador) textoDoPasso(f RegFrente, et RegEtapa, t RegTask) string {
 	p := et.passo()
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n\n## Passo do workflow: %s %s\nPosto pelo compasso, como está no workflow %q. Vale junto com o que está acima.\n", et.Codigo(), et.Nome, f.Workflow)
+	fmt.Fprintf(&b, "\n\n## Passo do workflow: %s %s\nPosto pelo compasso, como está no workflow %q%s. Vale junto com o que está acima.\n", et.Codigo(), et.Nome, f.Workflow, p.deOnde())
 	campo := func(nome, texto string) {
 		if texto != "" {
 			if texto[0] != '\n' { // lista começa na linha de baixo
@@ -349,7 +355,7 @@ func (f RegFrente) cabecaWorkflow() string {
 		return ""
 	}
 	p := f.Etapas[i].passo()
-	s := fmt.Sprintf("workflow: %s\nno fim, o dono recebe: %s\n", f.Workflow, p.Final)
+	s := fmt.Sprintf("workflow: %s%s\nno fim, o dono recebe: %s\n", f.Workflow, p.deOnde(), p.Final)
 	if len(p.Respostas) > 0 {
 		s += "perguntas:" + linhasRespostas(p.Respostas) + "\n"
 	}

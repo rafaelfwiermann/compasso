@@ -47,7 +47,6 @@ export interface WorkflowTela {
   erros: ProblemaTela[]; // com algum, não dá para usar
   avisos: ProblemaTela[];
   encoberto: OrigemWorkflow | ''; // de onde é o de mesmo nome que vale no lugar deste
-  novo: boolean; // veio com o projeto, e o dono ainda não o aprovou neste computador
   // os dois de baixo só vêm quando são verdade
   comentarios?: boolean; // há comentário escrito à mão no arquivo, que o formulário não guarda
   cortado?: boolean; // o texto daqui não é igual ao do arquivo: algo foi tirado ou cortado (limpo)
@@ -87,7 +86,7 @@ export type PedidoWorkflows =
   | ({ tipo: 'apagar'; versao: string } & Alvo)
   | ({ tipo: 'desfazer'; versao: string; id: string } & Alvo) // versao '': tinha sido apagado
   | ({ tipo: 'proposta'; versao: string; versaoAtual: string; ok: boolean; resposta: string } & Alvo)
-  /** A pausa, a proposta ou o primeiro uso, pelo código da pergunta. */
+  /** A pausa ou a proposta, pelo código da pergunta. */
   | { tipo: 'pergunta'; missao: string; codigo: string; ok: boolean; resposta: string };
 /** null: o servidor não tem workflows (antigo). mudou: o que a tela leu já não vale. */
 export type RespostaWorkflows =
@@ -249,7 +248,6 @@ function workflow(v: Record<string, unknown>): WorkflowTela[] {
       erros: problemas(p.erros),
       avisos: problemas(p.avisos),
       encoberto: origemDe(v.encoberto),
-      novo: v.novo === true,
       ...(v.comentarios === true && { comentarios: true }),
       ...(cortado && { cortado }),
     },

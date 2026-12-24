@@ -156,7 +156,7 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 - **Um lugar forte por chamado: onde o dono vai responder.** É o terminal de quem chama, com cabeçalho e moldura em `--aviso-cheio`. Vários chamando, cada terminal acende o seu.
 - Quando a agulha aponta para a barra, o lugar forte é o botão dela (`#chamada.forte`).
 - No resto fala baixo: na lateral e no botão da barra só o ícone é `--aviso`; o selo da missão é cinza, com o "?". Não crie outro lugar.
-- A pausa, a proposta e o primeiro uso de workflow têm um cartão cada na lateral, com a pergunta e os botões, que são neutros. As
+- A pausa e a proposta de workflow têm um cartão cada na lateral, com a pergunta e os botões, que são neutros. As
   outras perguntas seguem numa linha só, e nenhuma aparece nos dois.
 - A exceção é a faixa acima da caixa da conversa, só para o orquestrador: diz a pergunta inteira e leva ao terminal, em `--aviso-fundo`, mais fraca que o botão da barra.
 - A frase é sempre "precisa de você": "1 precisa de você" na barra, com o código e a pergunta ao lado.
@@ -261,9 +261,9 @@ Peça ou tela nova só está pronta com os oito:
   com o Salvar a caminho, não, e a recusa que chega depois vira aviso.
 - **Workflows** (`config-workflows.ts`): a página tem telas dentro, com o caminho no alto ("Workflows › nome"). Uma placa por passo;
   os que andam juntos, lado a lado, com um fio à esquerda; a pausa é uma linha própria entre eles, com `--borda-ativo`, sem
-  amarelo, porque ali ninguém chama. O amarelo só entra no que o dono decide naquela tela: o aviso antes de aprovar e o
-  primeiro uso. A decisão fica numa barra no pé, como na página que se salva, e a recusa do servidor aparece nela. A pausa que
-  some numa proposta vem primeiro, em `--erro`.
+  amarelo, porque ali ninguém chama. O amarelo só entra no que o dono decide naquela tela: o aviso antes de aprovar. A decisão
+  fica numa barra no pé, como na página que se salva, e a recusa do servidor aparece nela. A pausa que some numa proposta vem
+  primeiro, em `--erro`.
 - **Editor de workflow** (`workflow-editor.ts`): é uma página que se salva, com a barra sempre à vista. Cada passo é uma placa que
   abre e fecha; fechada, mostra o número, o nome e as etiquetas neutras "junto com o anterior" e "para e pergunta". As setas de
   subir e descer ficam à vista, porque se usam várias vezes seguidas; duplicar e tirar vão no "⋯". O que quase nunca muda fica

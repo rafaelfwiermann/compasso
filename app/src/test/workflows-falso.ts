@@ -64,7 +64,7 @@ export const passo = (nome: string, mais: Partial<PassoTela> = {}): PassoTela =>
 });
 export const wf = (nome: string, mais: Partial<WorkflowTela> = {}): WorkflowTela => ({
   ...{ nome, origem: 'dono', versao: 'a1', texto: `nome: ${nome}`, entrega: 'Um texto.', perguntas: [] },
-  ...{ passos: [passo('Um', { pausa: 'Posso?' })], erros: [], avisos: [], encoberto: '', novo: false },
+  ...{ passos: [passo('Um', { pausa: 'Posso?' })], erros: [], avisos: [], encoberto: '' },
   ...mais,
 });
 export const TESTE = wf('Teste rápido', { origem: 'compasso' });

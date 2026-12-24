@@ -141,9 +141,7 @@ const ConfigWorkflows = (() => {
         const { missao, p } = procurada;
         procurada = null;
         const dela = lista!.propostas.find(x => x.missao === missao && x.pergunta === p.codigo);
-        const w = lista!.itens.find(x => R.doPrimeiroUso(p, x));
         if (dela) return abrir(dela, 'proposta');
-        if (w) return abrir(w);
         irPara({ tela: 'lista' });
         erro = `A ${p.codigo} fala de um workflow que já foi decidido, mudou ou saiu. Veja a lista.`;
       } else if ('nome' in vista && !item() && !proposta()) {
@@ -276,15 +274,7 @@ const ConfigWorkflows = (() => {
         h('pre', { class: 'wf-arquivo', tabindex: '0', 'aria-label': 'Arquivo' }, w.texto || 'O arquivo não foi lido.'),
     ];
 
-    /** A pergunta do primeiro uso deste workflow, em qualquer missão. */
-    function primeiroUso(w: WorkflowTela) {
-      for (const m of missoes)
-        for (const p of perguntasDeBotao(m)) if (p.tipo === 'workflow' && R.doPrimeiroUso(p, w)) return { m, p };
-      return null;
-    }
-
     function telaItem(w: WorkflowTela): FilhoPeca {
-      const uso = primeiroUso(w);
       const ruim = w.erros.length > 0;
       return [
         caminho(w.nome),
@@ -292,21 +282,9 @@ const ConfigWorkflows = (() => {
           w.nome,
           `${R.ONDE[w.origem]}${ruim ? '' : ` · ${R.resumo(w)}`}`,
           lista!.editor && editar(w),
-          !ruim && !w.encoberto && !uso && botao('Usar', () => usar(w), 'forte', { 'data-k': 'usar' }, 'usar'),
+          !ruim && !w.encoberto && botao('Usar', () => usar(w), 'forte', { 'data-k': 'usar' }, 'usar'),
         ),
         avisos(),
-        uso &&
-          h(
-            'div',
-            { class: 'wf-decidir', role: 'group', 'aria-label': 'Primeiro uso' },
-            h('b', null, `O orquestrador de "${uso.m.nome}" quer usar este workflow`),
-            h(
-              'p',
-              null,
-              'Ele veio com a pasta do projeto, e é a primeira vez deste texto neste computador. Leia os passos antes.',
-            ),
-            PerguntaOk.botoes(uso.m, uso.p, { passos: false }),
-          ),
         problemas(w.erros, 'p-erro'),
         problemas(w.avisos, 'p-ajuda'),
         !ruim && WorkflowPassos.desenho(w),
@@ -466,12 +444,12 @@ const ConfigWorkflows = (() => {
       desenhar();
     }
 
-    // a proposta e o primeiro uso chegam e saem pelas perguntas: o servidor não avisa de outro jeito
+    // a proposta chega e sai pelas perguntas: o servidor não avisa de outro jeito
     let assunto = '';
     function estado(ms: MissaoTela[]) {
       missoes = ms;
       const agora = JSON.stringify(
-        ms.map(m => [m.codigo, m.nome, m.aberta, perguntasDeBotao(m).filter(p => p.tipo === 'workflow')]),
+        ms.map(m => [m.codigo, m.nome, perguntasDeBotao(m).filter(p => p.tipo === 'workflow')]),
       );
       if (agora === assunto) return;
       const primeiro = !assunto;
