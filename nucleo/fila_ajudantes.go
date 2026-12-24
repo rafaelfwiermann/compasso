@@ -92,11 +92,7 @@ func (n *Nucleo) acertarFila() (saem []saindo) {
 		var err error
 		k, err = n.contar(es)
 		erro = errors.Join(erro, err)
-		doApp := make([]bool, len(fila))
-		for i, x := range fila {
-			doApp[i] = x.a.Terminal == "app"
-		}
-		motivos = motivosFila(k.m, k.c, k.recentes, k.trabalhando, doApp, n.semApp() == nil)
+		motivos = motivosFila(k.m, k.c, k.recentes, k.trabalhando, n.impedidos(fila, k.c))
 	}
 	var ficam []naFila
 	var porque []string
@@ -117,6 +113,22 @@ func (n *Nucleo) acertarFila() (saem []saindo) {
 	}
 	n.registrarErroFila(errors.Join(erro, n.guardarLugares(es, ficam, porque, k)))
 	return saem
+}
+
+// impedidos: o que segura cada um da fila, seja qual for a medida.
+func (n *Nucleo) impedidos(fila []naFila, c Config) []string {
+	motivos, app := make([]string, len(fila)), n.semApp() == nil
+	for i, x := range fila {
+		if x.a.Terminal == "app" && !app {
+			motivos[i] = motivoApp
+		}
+		if !c.ClaudeLigado {
+			if partes, err := moldeDe(x.e.dir, x.a.CLI); err == nil && ehClaude(partes[0]) { // com erro, quem abre é que diz
+				motivos[i] = motivoDesligado
+			}
+		}
+	}
+	return motivos
 }
 
 // registrarErroFila, com a travaFila na mão: uma vez, até mudar ou sumir, porque a conferência roda a cada 5 s.
@@ -265,6 +277,11 @@ func (n *Nucleo) abrirAgora(e *espaco, id int64) (RegAgente, error) {
 		}
 		if a.Terminal == "app" {
 			if err := n.semApp(); err != nil {
+				return err
+			}
+		}
+		if partes, err := moldeDe(e.dir, a.CLI); err == nil {
+			if err := n.claudeBarrado(partes[0]); err != nil {
 				return err
 			}
 		}
@@ -457,10 +474,10 @@ func (n *Nucleo) avisarDemora(x naFila, l lugarFila, k pesagem) error {
 }
 
 // quemFechar diz quais ajudantes da missão já entregaram e seguem abertos. O reaberto conversa com o dono e fica de fora;
-// à espera do app, fechar não adianta.
+// à espera do app, ou com o Claude desligado, fechar não adianta.
 func (n *Nucleo) quemFechar(e *espaco, missao int64, motivo string) string {
 	as, err := e.reg.Agentes(missao)
-	if err != nil || motivo == motivoApp {
+	if err != nil || motivo == motivoApp || motivo == motivoDesligado {
 		return ""
 	}
 	var codigos []string

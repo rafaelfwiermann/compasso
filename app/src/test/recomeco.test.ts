@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { AvulsoTela, EstadoTela } from '../comum/ipc';
-import { Avulsos, soAssinatura } from '../main/avulsos';
+import { Avulsos, soAssinatura, soPadrao } from '../main/avulsos';
 import { copiador } from '../main/copia';
 import { Falhas } from '../main/falhas';
 import { ErroHttp } from '../main/pedido';
@@ -123,6 +123,7 @@ test('avulso: fecha e abre com --resume no mesmo painel; sem conversa, nada fech
   const exe = path.join(casa, 'claude.exe');
   fs.writeFileSync(exe, '');
   const feito: string[] = [];
+  const menu: boolean[] = [];
   let ultimo: AvulsoTela[] = [];
   const a = new Avulsos({
     pasta: casa,
@@ -141,7 +142,10 @@ test('avulso: fecha e abre com --resume no mesmo painel; sem conversa, nada fech
     saiu: () => {},
     tirar: () => {},
     erro: () => {},
-    modo: async () => ({ bypass: true, arquivoManda: false }),
+    modo: async (p, doMenu) => {
+      menu.push(doMenu);
+      return { ...soPadrao(p), permissao: 'bypassPermissions', ...(menu.length > 1 && { modelo: 'opus' }) };
+    },
     env: { ...process.env, COMPASSO_APP_CLAUDE: exe, USERPROFILE: casa },
   });
   const p = { tipo: 'claude', modelo: 'haiku', effort: 'low', missao: 'M1' } as const;
@@ -153,6 +157,7 @@ test('avulso: fecha e abre com --resume no mesmo painel; sem conversa, nada fech
   const args = `--settings ${soAssinatura({ ...process.env, USERPROFILE: casa })} --dangerously-skip-permissions --model haiku --effort low`;
   assert.deepEqual(feito, ['fechar v1', 'aba v1', `abrir v1 --resume abc-1 ${args}`]);
   assert.deepEqual([ultimo.length, ultimo[0].vivo], [1, true]);
+  assert.deepEqual(menu, [true, false], 'recomeçar não é escolher no menu, e fica no modelo com que abriu');
 
   fs.rmSync(path.join(casa, '.claude', 'sessions', '42.json'));
   feito.length = 0;

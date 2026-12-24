@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { EstadoTela, PedidoAvulso } from '../comum/ipc';
-import { argumentos, Avulsos, CERTIFICADOS, lerIas, SO_ASSINATURA, SO_PADRAO, soAssinatura } from '../main/avulsos';
+import { argumentos, Avulsos, CERTIFICADOS, lerIas, SO_ASSINATURA, soAssinatura, soPadrao } from '../main/avulsos';
 import { Falhas } from '../main/falhas';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
@@ -77,17 +77,29 @@ test('argumentos de cada CLI', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const env = { USERPROFILE: dir };
-  const de = (tipo: PedidoAvulso['tipo'], bypass = false) =>
-    argumentos(pedido({ tipo, modelo: 'm', effort: 'high' }), { bypass, arquivoManda: false }, env);
+  const de = (tipo: PedidoAvulso['tipo'], bypass = false) => {
+    const p = pedido({ tipo, modelo: 'm', effort: 'high' });
+    return argumentos(p, { ...soPadrao(p), permissao: bypass ? 'bypassPermissions' : '' }, env);
+  };
+  const nada = soPadrao(pedido());
   const claude = ['--dangerously-skip-permissions', '--model', 'm', '--effort', 'high'];
   assert.deepEqual(de('claude', true).args, ['--settings', soAssinatura(env), ...claude]);
   // o dono mandou valer o que está nos arquivos do projeto: abre como antes
-  assert.deepEqual(argumentos(pedido({ tipo: 'claude' }), { bypass: false, arquivoManda: true }, env), {
+  assert.deepEqual(argumentos(pedido({ tipo: 'claude' }), { ...nada, arquivoManda: true }, env), {
     args: [],
     aviso: '',
   });
+  // as escolhas do dono vão no mesmo --settings da assinatura, e sozinhas quando o arquivo do projeto manda
+  const opcoes = { settings: { language: 'English' }, permissao: 'acceptEdits', modelo: 'opus', effort: 'low' };
+  const escolhido = ['--permission-mode', 'acceptEdits', '--model', 'opus', '--effort', 'low'];
+  for (const arquivoManda of [false, true])
+    assert.deepEqual(argumentos(pedido({ tipo: 'claude' }), { ...opcoes, arquivoManda }, env).args, [
+      '--settings',
+      JSON.stringify({ ...(arquivoManda ? {} : JSON.parse(soAssinatura(env))), language: 'English' }),
+      ...escolhido,
+    ]);
   assert.deepEqual(de('codex', true).args, ['--no-daemon', '-m', 'm', '-c', 'model_reasoning_effort=high']);
-  assert.deepEqual(argumentos(pedido({ tipo: 'codex' }), SO_PADRAO, env).args, ['--no-daemon']);
+  assert.deepEqual(argumentos(pedido({ tipo: 'codex' }), nada, env).args, ['--no-daemon']);
   assert.deepEqual(de('antigravity', true).args, ['--no-server', '--model', 'm', '--effort', 'high']);
   assert.deepEqual(de('terminal').args, []);
   assert.match(de('terminal').aviso, /não aceita modelo nem effort/);
@@ -119,7 +131,7 @@ test('ids v1, v2; estado junta missoes e avulsos; sair sozinho; fechar; recarga'
     saiu: () => {},
     tirar: id => tela.tirar(id),
     erro: m => void erros.push(m),
-    modo: async () => SO_PADRAO,
+    modo: async p => soPadrao(p),
   });
   t.after(() => ptys.fecharTodos());
   const ultimo = () => estados[estados.length - 1];
@@ -204,7 +216,7 @@ test('chave paga do Windows: os agentes avulsos abrem sem ela; o terminal do don
     saiu: () => {},
     tirar: () => {},
     erro: () => {},
-    modo: async () => SO_PADRAO,
+    modo: async p => soPadrao(p),
     env: { ...ambiente(dir), USERPROFILE: dir, ...chaves },
   });
   for (const tipo of ['claude', 'codex', 'antigravity', 'terminal'] as const) await avulsos.abrir(pedido({ tipo }));

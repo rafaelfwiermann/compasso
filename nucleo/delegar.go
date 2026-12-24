@@ -112,6 +112,9 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 		return "", err
 	}
 	partes, err := moldeDe(c.e.dir, r.CLI)
+	if err == nil {
+		err = n.claudeBarrado(partes[0])
+	}
 	if err != nil {
 		return "", err
 	}
@@ -235,6 +238,9 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 	partes, err := partir(moldes[aj.CLI])
 	if err != nil || !ehClaude(partes[0]) {
 		return aj, recusado("%s usa a CLI %q, e só o claude volta a uma conversa", aj.Codigo(), aj.CLI)
+	}
+	if err := n.claudeBarrado(partes[0]); err != nil {
+		return aj, err
 	}
 	retomar, err := e.sessaoParaRetomar(aj)
 	if errors.Is(err, sql.ErrNoRows) {

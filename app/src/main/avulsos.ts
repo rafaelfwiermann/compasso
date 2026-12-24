@@ -123,15 +123,19 @@ export const SO_ASSINATURA =
 /** As variáveis que dizem em que certificado o Claude confia: valem as da pessoa. As mesmas de nucleo\cobranca.go. */
 export const CERTIFICADOS = ['NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED'];
 
-/** O --settings de um Claude aberto pelo app: SO_ASSINATURA e os certificados da pessoa (a certificadosDaPessoa do Go). */
-export function soAssinatura(env: Env = process.env): string {
-  let daPessoa: Record<string, unknown> = {};
+/** O settings.json da pessoa. Sem arquivo, ou ilegível: vazio, como no próprio Claude. */
+export function settingsDaPessoa(env: Env = process.env): Record<string, unknown> {
   try {
     const arquivo = path.join(env.USERPROFILE ?? os.homedir(), '.claude', 'settings.json');
-    daPessoa = JSON.parse(fs.readFileSync(arquivo, 'utf8').replace(/^\ufeff/, ''))?.env ?? {};
+    return JSON.parse(fs.readFileSync(arquivo, 'utf8').replace(/^\ufeff/, '')) ?? {};
   } catch {
-    // sem arquivo, ou ilegível: vale o Windows, como no próprio Claude
+    return {};
   }
+}
+
+/** O --settings de um Claude aberto pelo app: SO_ASSINATURA e os certificados da pessoa (a certificadosDaPessoa do Go). */
+export function soAssinatura(env: Env = process.env): string {
+  const daPessoa = settingsDaPessoa(env).env ?? {};
   const s = JSON.parse(SO_ASSINATURA) as { env: Record<string, string> };
   for (const nome of CERTIFICADOS) {
     s.env[nome] = '';
@@ -141,25 +145,41 @@ export function soAssinatura(env: Env = process.env): string {
   return JSON.stringify(s);
 }
 
-/** O que as Configurações dizem do Claude avulso. */
+/** Como abrir um Claude avulso, pelo que o dono escolheu. Quem decide é o servidor (nucleo/ia_claude.go). */
 export interface ModoAvulso {
-  /** O modo de permissão do orquestrador. */
-  bypass: boolean;
+  /** O --permission-mode; '': o do Claude da pessoa. */
+  permissao: string;
   /** Neste projeto vale a chave, o endereço ou o comando dos arquivos de configuração. */
   arquivoManda: boolean;
+  /** O que somar ao settings.json da sessão. */
+  settings: Record<string, unknown>;
+  /** Já com o padrão do dono; '': o do Claude da pessoa. */
+  modelo: string;
+  effort: string;
 }
+type Escolha = Pick<PedidoAvulso, 'modelo' | 'effort'>;
 /** Sem saber o que o dono escolheu. */
-export const SO_PADRAO: ModoAvulso = { bypass: false, arquivoManda: false };
+export const soPadrao = ({ modelo, effort }: Escolha): ModoAvulso => ({
+  permissao: '',
+  arquivoManda: false,
+  settings: {},
+  modelo,
+  effort,
+});
 
 /** Os argumentos de cada CLI (conferidos no --help dela). aviso: o que foi pedido e ela não aceita. */
 export function argumentos(p: PedidoAvulso, modo: ModoAvulso, env: Env): { args: string[]; aviso: string } {
   const par = (nome: string, valor: string) => (valor ? [nome, valor] : []);
+  // um --settings só: o segundo apagaria o primeiro
+  const settings = { ...(modo.arquivoManda ? {} : JSON.parse(soAssinatura(env))), ...modo.settings };
   const args = {
     claude: () => [
-      ...(modo.arquivoManda ? [] : ['--settings', soAssinatura(env)]),
-      ...(modo.bypass ? ['--dangerously-skip-permissions'] : []),
-      ...par('--model', p.modelo),
-      ...par('--effort', p.effort),
+      ...par('--settings', Object.keys(settings).length ? JSON.stringify(settings) : ''),
+      ...(modo.permissao === 'bypassPermissions'
+        ? ['--dangerously-skip-permissions']
+        : par('--permission-mode', modo.permissao)),
+      ...par('--model', modo.modelo),
+      ...par('--effort', modo.effort),
     ],
     // --no-daemon e --no-server: sem eles fica um servidor compartilhado rodando depois que o app fecha
     codex: () => [
@@ -189,15 +209,26 @@ interface Opcoes {
   /** A tela esquece o painel: não o repõe depois de recarregar. */
   tirar(id: string): void;
   erro(mensagem: string): void;
-  modo(): Promise<ModoAvulso>;
+  /** Como abrir este Claude; doMenu: o dono o escolheu no menu. A recusa (Claude desligado) vem como erro. */
+  modo(p: Escolha, doMenu: boolean): Promise<ModoAvulso>;
   env?: Env;
   /** De pé por este tempo, o que tinha falhado conta como aberto. */
   firmeMs?: number;
 }
 
+/** Um comando do Claude Code à vista, num painel que não é conversa. */
+interface Comando {
+  titulo: string;
+  args: string[];
+  /** O processo saiu. */
+  acabou(): void;
+}
+
 /** A abertura de um avulso. chave: a do item dele na caixinha, a mesma a cada nova tentativa. */
 interface Abertura {
+  /** No Claude, já com o modelo e o effort resolvidos. */
   pedido: PedidoAvulso;
+  comando?: Comando;
   chave: string;
   exe: string;
   desde: number;
@@ -236,36 +267,54 @@ export class Avulsos {
     return this.lista.find(a => a.id === id);
   }
 
-  /** velha: a chave do item da caixinha, ao tentar de novo. */
-  async abrir(p: PedidoAvulso, velha?: string): Promise<void> {
+  /** O "claude update" num terminal à vista, no projeto aberto. Quem já está aberto segue na versão antiga. */
+  async atualizarClaude(acabou: () => void): Promise<void> {
+    if (this.lista.some(a => a.vivo && this.aberturas.get(a.id)?.comando))
+      throw new Error('A atualização já está rodando num terminal.');
+    await exigirPrograma('claude', this.o.env ?? process.env);
+    const comando = { titulo: 'Atualizar o Claude Code', args: ['update'], acabou };
+    await this.abrir({ tipo: 'terminal', modelo: '', effort: '', missao: '' }, undefined, comando);
+  }
+
+  /** velha: a chave do item da caixinha, ao tentar de novo. comando: no lugar do programa do tipo. */
+  async abrir(p: PedidoAvulso, velha?: string, comando?: Comando): Promise<void> {
     const env = this.o.env ?? process.env;
-    const falta = `avulso:${p.tipo}`;
+    const programa = comando ? 'claude' : p.tipo;
+    const falta = `avulso:${programa}`;
     let exe: string;
     try {
-      exe = await exigirPrograma(p.tipo, env);
+      exe = await exigirPrograma(programa, env);
     } catch (e) {
       const chave = velha ?? falta;
-      if (!this.fim) this.falhou(chave, NOMES[p.tipo], p, motivoDoErro(e as Error, this.o.pasta));
+      if (!this.fim) this.falhou(chave, NOMES[programa], p, motivoDoErro(e as Error, this.o.pasta), '', comando);
       return;
     }
-    const modo = p.tipo === 'claude' ? await this.o.modo() : SO_PADRAO;
+    let modo = soPadrao(p);
+    try {
+      if (p.tipo === 'claude') modo = await this.o.modo(p, true);
+    } catch (e) {
+      if (velha) this.o.falhas.soltar(velha); // o botão volta: ligado o Claude, tentar de novo abre
+      if (!this.fim) this.o.erro((e as Error).message);
+      return;
+    }
     if (this.fim) return; // o app fechando: um processo aberto agora sobraria
     if (velha !== falta) this.o.falhas.resolver(falta); // foi instalado desde então
-    const { args, aviso } = argumentos(p, modo, env);
+    const { args, aviso } = comando ? { args: comando.args, aviso: '' } : argumentos(p, modo, env);
     if (aviso) this.o.erro(aviso);
     const id = `v${++this.n}`;
-    const titulo = `${NOMES[p.tipo]} ${this.n}`;
+    const titulo = comando?.titulo ?? `${NOMES[p.tipo]} ${this.n}`;
     const a: AvulsoTela = {
       id,
       tipo: p.tipo,
       titulo,
       missao: p.missao,
       vivo: true,
-      modelo: p.modelo,
-      effort: p.effort,
+      modelo: modo.modelo,
+      effort: modo.effort,
     };
     this.lista.push(a);
-    const abertura: Abertura = { pedido: p, chave: velha ?? id, exe, desde: 0 };
+    const pedido = { ...p, modelo: modo.modelo, effort: modo.effort };
+    const abertura: Abertura = { pedido, comando, chave: velha ?? id, exe, desde: 0 };
     this.aberturas.set(id, abertura);
     this.iniciar(a, abertura, args);
   }
@@ -273,7 +322,7 @@ export class Avulsos {
   /** Abre o processo no painel do avulso, novo ou recomeçado. */
   private iniciar(a: AvulsoTela, abertura: Abertura, args: string[]): void {
     const { id, titulo } = a;
-    const { pedido: p, exe } = abertura;
+    const { pedido: p, exe, comando } = abertura;
     const env = this.o.env ?? process.env;
     abertura.desde = performance.now();
     a.desde = new Date().toISOString();
@@ -281,14 +330,14 @@ export class Avulsos {
     this.o.aba(id, titulo, Number(p.missao.slice(1)));
     // sem esperar o 'pty-abrir' da tela: ele só ajusta o tamanho
     try {
-      const limpo = envLimpo(env, p.tipo === 'terminal');
+      const limpo = envLimpo(env, p.tipo === 'terminal' && !comando);
       abertura.pid = this.o.ptys.abrir(id, exe, args, this.o.pasta, 80, 24, limpo);
     } catch (e) {
       this.o.dados(id, `\r\n[falha ao abrir ${exe}: ${(e as Error).message}]\r\n`);
       this.o.saiu(id, -1);
       a.vivo = false;
       this.estado(this.base);
-      return this.falhou(abertura.chave, titulo, p, motivoDoErro(e as Error, this.o.pasta), id);
+      return this.falhou(abertura.chave, titulo, p, motivoDoErro(e as Error, this.o.pasta), id, comando);
     }
     if (this.o.falhas.tem(abertura.chave))
       abertura.firme = setTimeout(() => this.o.falhas.resolver(abertura.chave), this.o.firmeMs ?? 3000);
@@ -310,7 +359,10 @@ export class Avulsos {
     if (!sessao) throw new Error('Ele ainda não tem conversa para retomar: nada foi fechado.');
     const a = this.de(id)!;
     const abertura = this.aberturas.get(id)!;
-    const { args } = argumentos(abertura.pedido, await this.o.modo(), this.o.env ?? process.env);
+    const { pedido } = abertura;
+    // o modelo e o effort são os da abertura, mesmo que o padrão do dono tenha mudado
+    const modo = { ...(await this.o.modo(pedido, false)), modelo: pedido.modelo, effort: pedido.effort };
+    const { args } = argumentos(pedido, modo, this.o.env ?? process.env);
     const saida = this.o.ptys.saida(id);
     this.o.ptys.fechar(id);
     await saida;
@@ -319,7 +371,7 @@ export class Avulsos {
   }
 
   /** id: o painel que ficou morto na tela, e que sai quando o dono tenta de novo. */
-  private falhou(chave: string, nome: string, p: PedidoAvulso, motivo: Motivo, id = ''): void {
+  private falhou(chave: string, nome: string, p: PedidoAvulso, motivo: Motivo, id = '', comando?: Comando): void {
     this.o.falhas.registrar({
       chave,
       nome,
@@ -327,7 +379,7 @@ export class Avulsos {
       ...motivo,
       tentar: () => {
         this.tirar(id);
-        return this.abrir(p, chave);
+        return this.abrir(p, chave, comando);
       },
     });
   }
@@ -355,10 +407,12 @@ export class Avulsos {
     if (!a?.vivo) return;
     a.vivo = false;
     this.estado(this.base);
-    const { pedido, chave, exe, desde, firme } = this.aberturas.get(id)!;
+    const { pedido, comando, chave, exe, desde, firme } = this.aberturas.get(id)!;
     clearTimeout(firme);
     const ms = performance.now() - desde;
-    if (!this.fim && saiuNaHora(ms, codigo)) this.falhou(chave, a.titulo, pedido, motivoDaSaida(exe, ms, codigo), id);
+    if (!this.fim && saiuNaHora(ms, codigo))
+      this.falhou(chave, a.titulo, pedido, motivoDaSaida(exe, ms, codigo), id, comando);
+    if (!this.fim) comando?.acabou();
   }
 
   /** O app vai fechar: quem estava abrindo desiste. */

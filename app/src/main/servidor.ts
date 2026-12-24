@@ -237,8 +237,8 @@ export class Servidor {
     return this.config.pedir(mudancas);
   }
 
-  modoAvulso(): Promise<ModoAvulso> {
-    return this.config.modoAvulso();
+  modoAvulso(...a: Parameters<ConfigServidor['modoAvulso']>): Promise<ModoAvulso> {
+    return this.config.modoAvulso(...a);
   }
 
   private async ouErro(f: () => Promise<void>): Promise<void> {

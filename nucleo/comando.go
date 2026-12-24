@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -221,6 +222,7 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	if !n.arquivoManda(e.Caminho) {
 		forcarAssinatura(s, n.Casa)
 	}
+	maps.Copy(s, opcoesClaude(n.config()))
 	if a.Papel == "orquestrador" {
 		// ele delega pelo c-delegate, onde o dono vê: sem subagente nem workflow (o deny tira a ferramenta da lista; visto na 2.1.357)
 		s["disableWorkflows"] = true

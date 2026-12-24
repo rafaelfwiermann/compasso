@@ -99,6 +99,7 @@ async function montar(
       return void res
         .writeHead(semArquivar ? 404 : 405)
         .end(semArquivar ? '404 page not found\n' : 'Method Not Allowed\n');
+    if (req.url?.startsWith('/api/ia/')) return void res.writeHead(404).end('404 page not found\n'); // servidor antigo
     if (req.url === '/api/config' && semConfig) return void res.writeHead(404).end('404 page not found\n');
     if (req.url === '/api/config' && req.method === 'GET') return void res.end(JSON.stringify(config));
     let txt = '';
@@ -891,10 +892,16 @@ test('o avulso só usa o que o arquivo manda no projeto escolhido; sem o campo o
       await m.s.partir(m.pasta, '', false);
       const modo = async (arquivo_manda?: Record<string, boolean>) => {
         await m.s.mudarConfig({ bypass_orquestrador: true, arquivo_manda });
-        return m.s.modoAvulso();
+        return m.s.modoAvulso({ modelo: 'opus', effort: '' }, true);
       };
       const pasta = m.pasta.toLowerCase();
-      const quer = { bypass: !semConfig, arquivoManda: false };
+      const quer = {
+        permissao: semConfig ? '' : 'bypassPermissions',
+        arquivoManda: false,
+        settings: {},
+        modelo: 'opus',
+        effort: '',
+      };
       assert.deepEqual(await modo(), quer); // servidor de antes do campo
       assert.deepEqual(await modo({ 'c:\\outro': true, [pasta]: false }), quer);
       assert.deepEqual(await modo({ [pasta]: true }), { ...quer, arquivoManda: !semConfig });

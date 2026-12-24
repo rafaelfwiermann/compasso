@@ -64,6 +64,10 @@ type Nucleo struct {
 	travaConfig   sync.Mutex // ler e gravar o config.json: um de cada vez
 	configAvisado string     // o último problema do config.json que foi para o log
 
+	// LerModelos pergunta os modelos ao Claude Code, ou confere um id (o teste troca)
+	LerModelos   func(ctx context.Context, id string) (leituraModelos, error)
+	lendoModelos sync.Mutex // um Claude Code por vez
+
 	// Medir: a leitura de memória e processador (o teste troca). O laço guarda as leituras no medidor.
 	Medir   func() (Amostra, error)
 	medidor medidor
@@ -106,6 +110,7 @@ func NovoNucleo() *Nucleo {
 		abertos: map[string]*abrindoEspaco{}, porID: map[string]*espaco{}, processos: map[string]*processo{},
 		aberturas: map[string]*aberturaAgente{}, copias: map[string]*sync.Mutex{}, esperas: map[string]*espera{}, assinantes: map[chan Evento]struct{}{}}
 	n.uso = n.novoUso()
+	n.LerModelos = func(ctx context.Context, id string) (leituraModelos, error) { return lerModelosClaude(ctx, n.Casa, id) }
 	return n
 }
 

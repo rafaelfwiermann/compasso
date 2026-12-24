@@ -33,7 +33,7 @@ const (
 	usoPiso        = 30 * time.Second // entre leituras pedidas da mesma IA: clique repetido não abre programa em série
 )
 
-var ordemUso = []string{usoClaude, usoCodex, usoAntigravity} // a de ler e a de mostrar
+var ordemUso = []string{usoClaude, usoCodex, usoAntigravity} // a de ler; a de mostrar é do dono (ias_ordem)
 
 var recuoUso = []time.Duration{10 * time.Minute, 20 * time.Minute, time.Hour} // depois de cada falha seguida
 

@@ -9,6 +9,7 @@ import {
   type ParteEnvio,
   type SituacaoEnvio,
 } from './conversa';
+import { pedidoIaClaude, type PedidoIaClaude, type RespostaIaClaude } from './ia-claude';
 import { imagensColadas, type ImagemColada } from './imagens';
 import { ACOES_PRIMEIRA, type AcaoPrimeira, type EstadoPrimeira } from './primeira';
 import { pedidoTabela, type PedidoTabela, type RespostaTabela } from './tabela';
@@ -81,6 +82,8 @@ export interface ParaMain {
   tabela: [pedido: PedidoTabela];
   /** n identifica o pedido na resposta, que vem em 'workflows'. */
   workflows: [n: number, pedido: PedidoWorkflows];
+  /** A página do Claude em "Suas IAs". n identifica o pedido na resposta, que vem em 'ia-claude'. */
+  'ia-claude': [n: number, pedido: PedidoIaClaude];
   /** Ler já os limites das contas; a resposta vem em 'uso'. */
   'uso-ler': [];
   /** O aviso de fechar o app ('saida'): já está na tela, ou o que o dono respondeu. */
@@ -119,6 +122,7 @@ export interface IaTela {
   instalada: boolean;
   versao: string; // '' se não respondeu no prazo
   caminho: string;
+  desligada?: boolean; // o dono a desligou no compasso: nada novo abre com ela
 }
 
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado' | 'interrompido';
@@ -258,6 +262,7 @@ export interface ParaRenderer {
   memoria: [estado: { modo: string; motivo: string } | null];
   tabela: [resposta: RespostaTabela | null]; // null: servidor sem ela
   workflows: [n: number, resposta: RespostaWorkflows];
+  'ia-claude': [n: number, resposta: RespostaIaClaude | null]; // null: servidor sem ela
   /** Os limites das contas, a cada mudança. null: servidor sem eles. */
   uso: [uso: UsoTela | null];
   /** Pedir a confirmação de fechar o app; repetido com ela à vista, só acerta o texto. null: tirar da tela. */
@@ -309,6 +314,8 @@ export interface Ponte {
   aoTabela?(f: (...a: ParaRenderer['tabela']) => void): void;
   workflows?(...a: ParaMain['workflows']): void;
   aoWorkflows?(f: (...a: ParaRenderer['workflows']) => void): void;
+  iaClaude?(...a: ParaMain['ia-claude']): void;
+  aoIaClaude?(f: (...a: ParaRenderer['ia-claude']) => void): void;
   atualizarUso?(): void;
   aoUso?(f: (...a: ParaRenderer['uso']) => void): void;
   saida?(...a: ParaMain['saida']): void;
@@ -530,6 +537,7 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   },
   tabela: a => [pedidoTabela(qtd(a, 1, 'tabela')[0])],
   workflows: a => [inteiro(qtd(a, 2, 'workflows')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoWorkflows(a[1])],
+  'ia-claude': a => [inteiro(qtd(a, 2, 'ia-claude')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoIaClaude(a[1])],
   'uso-ler': a => {
     qtd(a, 0, 'uso-ler');
     return [];

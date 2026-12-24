@@ -1,5 +1,7 @@
 // As configurações do dono: os campos e a validação do que a tela manda mudar. Quem guarda é o servidor (nucleo/config.go).
 
+import type { ModelosClaude } from './ia-claude';
+
 /** Configurações do dono, guardadas pelo servidor (config.json na pasta do usuário do canal). */
 export interface Config {
   /** Abrir o orquestrador em bypass permissions; vale na próxima abertura. */
@@ -42,8 +44,36 @@ export interface Config {
    * Vale na próxima abertura. Mande só o projeto que mudou, com o caminho completo; ele volta em minúsculas. Opcional como os de cima.
    */
   arquivo_manda?: Record<string, boolean>;
+  /** Desligado, nada novo abre com o Claude; os abertos continuam. Opcional como os de cima, e todos os seguintes. */
+  claude_ligado?: boolean;
+  /** A ordem das IAs no menu de abrir e na barra dos limites. */
+  ias_ordem?: ('claude' | 'codex' | 'antigravity')[];
+  /** Só dos terminais que o dono abre; o orquestrador e os ajudantes têm a deles. Vale no próximo terminal. */
+  claude_permissao?: 'bypass' | 'edicoes' | 'perguntar';
+  /** Saída detalhada. Esta e as três seguintes valem para todo Claude que o compasso abrir depois. */
+  claude_verbose?: boolean;
+  /** padrao: como está no Claude da pessoa. */
+  claude_idioma?: 'padrao' | 'pt' | 'en' | 'es';
+  /** Em que tamanho o contexto é compactado, em tokens; automatico: como está no Claude da pessoa. */
+  claude_compactar?: 'automatico' | '400k' | '200k' | '100k';
+  /** Co-Authored-By nos commits e a linha do Claude nos pull requests; ligado: como está no Claude da pessoa. */
+  claude_assinar?: boolean;
+  /** Quais limites do Claude aparecem na barra. Esconder não desliga o aviso do teto. */
+  claude_barra_5h?: boolean;
+  claude_barra_semana?: boolean;
+  claude_barra_fable?: boolean;
+  /** O modelo que o dono abre pelo menu vira o padrão. */
+  claude_ultimo_padrao?: boolean;
+  /** Só para ler: muda por 'ia-claude'. */
+  claude_modelos?: ModelosClaude;
 }
 
+const ligaDesliga = (v: unknown) => typeof v === 'boolean';
+const umDe =
+  (...opcoes: string[]) =>
+  (v: unknown) =>
+    opcoes.includes(v as string);
+const IAS = ['claude', 'codex', 'antigravity'];
 const entre = (min: number, max: number) => (v: unknown) =>
   Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 // um validador por campo: configuração nova entra aqui
@@ -71,6 +101,18 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
     !!v &&
     !Array.isArray(v) &&
     Object.entries(v).every(([pasta, liga]) => /^([a-z]:[\\/]|\\\\)/i.test(pasta) && typeof liga === 'boolean'),
+  claude_ligado: ligaDesliga,
+  ias_ordem: v => Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every(i => IAS.includes(i)),
+  claude_permissao: umDe('bypass', 'edicoes', 'perguntar'),
+  claude_verbose: ligaDesliga,
+  claude_idioma: umDe('padrao', 'pt', 'en', 'es'),
+  claude_compactar: umDe('automatico', '400k', '200k', '100k'),
+  claude_assinar: ligaDesliga,
+  claude_barra_5h: ligaDesliga,
+  claude_barra_semana: ligaDesliga,
+  claude_barra_fable: ligaDesliga,
+  claude_ultimo_padrao: ligaDesliga,
+  claude_modelos: () => false,
 };
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {
@@ -81,6 +123,7 @@ const erroConfig: { [C in keyof Config]?: string } = {
   uso_a_cada_min: 'a leitura dos limites vai de 5 a 60 minutos, em número inteiro',
   uso_teto_5h_pct: 'o teto das 5 horas vai de 50% a 100%, em número inteiro',
   uso_teto_semana_pct: 'o teto da semana vai de 50% a 100%, em número inteiro',
+  claude_modelos: 'a lista de modelos muda pela página do Claude',
   arquivo_manda: 'a escolha por projeto pede o caminho completo da pasta e ligado ou desligado',
 };
 /** Só os campos que mudaram; lança Error com a causa. */

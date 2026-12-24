@@ -1,9 +1,9 @@
 // As configurações do servidor, do lado do app: ler e mudar a pedido da tela, e o que elas dizem do Claude avulso.
 // Sem Electron aqui.
 import * as path from 'path';
-import type { Config } from '../comum/ipc';
-import { ModoAvulso, SO_PADRAO } from './avulsos';
-import { ErroHttp } from './pedido';
+import type { Config, PedidoAvulso } from '../comum/ipc';
+import { ModoAvulso, soPadrao } from './avulsos';
+import { ErroHttp, servidorAntigo } from './pedido';
 import type { Servidor } from './servidor';
 
 interface Opcoes {
@@ -13,6 +13,17 @@ interface Opcoes {
   /** null: o servidor não tem configurações. */
   chegou(c: Config | null): void;
   erro(e: Error): void;
+}
+
+/** A resposta de POST /api/ia/claude/abrir. */
+interface Aberto {
+  modelo: string;
+  effort: string;
+  permissao: string;
+  arquivo_manda: boolean;
+  settings: Record<string, unknown>;
+  padrao_mudou?: boolean;
+  nao_guardei?: string;
 }
 
 export class ConfigServidor {
@@ -38,15 +49,40 @@ export class ConfigServidor {
     return this.fila;
   }
 
-  /** Como abrir o Claude avulso. Sem resposta (ou servidor antigo): sem bypass e só pela assinatura. */
-  async modoAvulso(): Promise<ModoAvulso> {
+  /**
+   * Como abrir um Claude avulso. doMenu: escolhido pelo dono, e o modelo pode virar o padrão. Sem resposta: a permissão do
+   * Claude da pessoa e só pela assinatura. Lança erro se o servidor recusou (o Claude está desligado).
+   */
+  async modoAvulso(p: Pick<PedidoAvulso, 'modelo' | 'effort'>, doMenu: boolean): Promise<ModoAvulso> {
+    const { modelo, effort } = p;
+    try {
+      const corpo = { projeto: path.resolve(this.o.projeto()), modelo, effort, do_menu: doMenu };
+      const r = await this.o.pedir<Aberto>('/api/ia/claude/abrir', corpo, 5000);
+      if (r.padrao_mudou) void this.pedir(); // a tela mostra o padrão novo
+      if (r.nao_guardei) this.o.erro(new Error(r.nao_guardei));
+      const { permissao, arquivo_manda: arquivoManda, settings } = r;
+      return { permissao, arquivoManda, settings, modelo: r.modelo, effort: r.effort };
+    } catch (e) {
+      if (servidorAntigo(e)) return this.modoAntigo(p);
+      if (e instanceof ErroHttp && e.status === 409) throw e;
+      console.error(`[servidor] abrir o Claude: ${(e as Error).message}`);
+      return soPadrao(p);
+    }
+  }
+
+  /** O servidor antigo não tem a permissão do avulso: vale a do orquestrador. */
+  private async modoAntigo(p: Pick<PedidoAvulso, 'modelo' | 'effort'>): Promise<ModoAvulso> {
     try {
       const c = await this.o.pedir<Config>('/api/config', undefined, 5000);
       const pasta = path.resolve(this.o.projeto()).toLowerCase(); // a chavePasta do servidor
-      return { bypass: c.bypass_orquestrador === true, arquivoManda: c.arquivo_manda?.[pasta] === true };
+      return {
+        ...soPadrao(p),
+        permissao: c.bypass_orquestrador === true ? 'bypassPermissions' : '',
+        arquivoManda: c.arquivo_manda?.[pasta] === true,
+      };
     } catch (e) {
       console.error(`[servidor] config: ${(e as Error).message}`);
-      return SO_PADRAO;
+      return soPadrao(p);
     }
   }
 }

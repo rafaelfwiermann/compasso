@@ -83,6 +83,11 @@ var donoDaRota = map[string]string{
 	"GET /api/workflows/propostas":      "app",
 	"POST /api/workflows/proposta":      "app",
 	"POST /api/pergunta/ok":             "app",
+
+	"POST /api/ia/claude/abrir":             "app",
+	"POST /api/ia/claude/modelos":           "app",
+	"POST /api/ia/claude/modelos/atualizar": "app",
+	"POST /api/ia/claude/modelos/adicionar": "app",
 }
 
 // rotas: o mux da API, que não aceita rota sem dono.

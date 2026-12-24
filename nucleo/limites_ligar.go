@@ -112,7 +112,7 @@ type respostaUso struct {
 func (n *Nucleo) usoHTTP(w http.ResponseWriter, _ *http.Request) {
 	c := n.config()
 	r := respostaUso{Ligado: c.UsoLigado, Lendo: c.UsoLigado && n.uso.lendo.Load(), Teto5h: c.UsoTeto5hPct, TetoSemana: c.UsoTetoSemanaPct}
-	for _, ia := range ordemUso {
+	for _, ia := range c.IasOrdem {
 		r.IAs = append(r.IAs, n.uso.leitor.Ultima(ia))
 	}
 	responder(w, r, nil)
