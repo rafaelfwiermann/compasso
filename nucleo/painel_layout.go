@@ -95,11 +95,7 @@ func inserir(raiz *no, alvo, id, dir string) *no {
 	return &no{Dir: raiz.Dir, A: inserir(raiz.A, alvo, id, dir), B: inserir(raiz.B, alvo, id, dir)}
 }
 
-// remover: como o wt, o irmão herda o espaço do painel fechado.
-func remover(raiz *no, id string) *no {
-	return podar(raiz, func(x string) bool { return x != id })
-}
-
+// podar deixa só os que ficam. Como no wt, o irmão herda o espaço do painel fechado.
 func podar(n *no, fica func(string) bool) *no {
 	if n == nil {
 		return nil

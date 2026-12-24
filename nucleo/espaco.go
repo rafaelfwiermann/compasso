@@ -22,6 +22,7 @@ type espaco struct {
 	// em volta de cada mudança de estado de agente no registro, para ela valer só na abertura a que pertence
 	transicao sync.Mutex
 	nomes     sync.Mutex // ler os nomes de missão e gravar um: um de cada vez
+	missaoMD  sync.Mutex // ler o banco e gravar o missao.md numa ordem só: o mais velho não passa por cima do mais novo
 	// quem do projeto está na fila de ajudantes, por id, como a última conferência viu; o mapa guardado não muda mais
 	lugares   atomic.Pointer[map[int64]lugarFila]
 	parados   guardaLimite // quem parou pelo limite da conta (limite_volta.go)
@@ -138,8 +139,12 @@ func (n *Nucleo) carregar(pasta string, registrar func(*Registro) (RegWorkspace,
 		n.atualizarMissao(e, m)
 	}
 	n.trava.Lock()
+	defer n.trava.Unlock()
+	if n.parado { // a pasta demorou, e o Parar já fechou os bancos dos outros
+		reg.Fechar()
+		return nil, errors.New("o servidor está saindo")
+	}
 	n.porID[e.ID] = e
-	n.trava.Unlock()
 	return e, nil
 }
 

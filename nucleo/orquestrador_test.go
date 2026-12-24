@@ -267,6 +267,40 @@ func TestTarefasNaoCrescemAoQuadrado(t *testing.T) {
 	}
 }
 
+// A árvore e o missao.md leem as entregas da missão de uma vez, e mostram a última de cada task.
+func TestUltimaEntregaDeCadaTask(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	r, _ := b.orq(pedidoOrq{})
+	e := b.reg(r.WS)
+	o := regOk(e.reg.Agente(r.Agente))(t)
+	m := regOk(e.reg.Missao(o.MissaoID))(t)
+	const quantas = 40
+	for range quantas {
+		_, a := regAjudante(t, e.reg, o)
+		regOk(e.reg.Ola(a.ID, 1, 1))(t)
+		regOk(e.reg.Entregar(a.ID, "blocked", "a primeira"))(t)
+		regOk(e.reg.Entregar(a.ID, "done", "a segunda"))(t)
+		regOk(e.reg.Encerrar(a.ID, "saiu", nil))(t)
+	}
+	regOk(e.reg.CriarTask(m.ID, o.ID, "sem entrega"))(t)
+	ts := regOk(b.n.arvore(e))(t).Missoes[0].Tasks
+	if x := ts[0]; len(ts) != quantas+1 || x.Resumo != "a segunda" || x.EntregueEm == "" || ts[quantas].EntregueEm != "" {
+		t.Fatalf("%+v ... %+v", x, ts[quantas])
+	}
+	if err := e.gravarMissaoMD(m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if md := conteudo(t, filepath.Join(e.dirMissao(m), "missao.md")); strings.Count(md, "entrega-2.md") != quantas || strings.Contains(md, "entrega-1.md") {
+		t.Fatal(md)
+	}
+	// hoje são 2.300 e 2.200 alocações; com uma consulta por task passam de 3.700
+	arvore := testing.AllocsPerRun(3, func() { regOk(b.n.arvore(e))(t) })
+	md := testing.AllocsPerRun(3, func() { _ = e.gravarMissaoMD(m.ID) })
+	if arvore > 3000 || md > 3000 {
+		t.Errorf("voltou a consulta por task? alocações: árvore %.0f, missao.md %.0f", arvore, md)
+	}
+}
+
 // O ajudante da task é o que está de pé, mesmo sendo um antigo que o dono reabriu; sem nenhum, o último.
 func TestAjudanteDaTaskNoStatus(t *testing.T) {
 	r, _, o := regTeste(t)

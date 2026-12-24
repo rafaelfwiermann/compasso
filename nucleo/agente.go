@@ -197,6 +197,7 @@ func (n *Nucleo) falhou(e *espaco, id int64, v *aberturaAgente, motivo string) {
 	if err != nil && !errors.Is(err, ErrRegTransicao) {
 		n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "falhou", "id": id, "erro": err.Error()})
 		n.vida.Sair(v.abrindo())
+		n.tentarFim(v, func() { n.falhou(e, id, v, motivo) })
 	}
 }
 
@@ -241,7 +242,7 @@ func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codi
 	if err != nil {
 		if !errors.Is(err, ErrRegTransicao) {
 			n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "encerrado", "id": id, "erro": err.Error()})
-			n.tentarFim(e, id, v, motivo, codigo)
+			n.tentarFim(v, func() { n.fim(e, id, v, motivo, codigo) })
 		}
 		return
 	}
@@ -263,14 +264,15 @@ func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codi
 // o c-close, ou o servidor ao subir, grava o fim.
 var esperasFim = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
 
-// tentarFim marca outra tentativa de gravar o fim que o banco recusou: sem ele, a task fica presa num ajudante que já morreu.
-func (n *Nucleo) tentarFim(e *espaco, id int64, v *aberturaAgente, motivo string, codigo *int) {
+// tentarFim marca outra tentativa de gravar o fim, ou a falha ao abrir, que o banco recusou: sem ele, a task fica presa num
+// ajudante que já morreu ou que nunca abriu.
+func (n *Nucleo) tentarFim(v *aberturaAgente, gravar func()) {
 	n.trava.Lock()
 	vez := v.fins
 	v.fins++
 	n.trava.Unlock()
 	if vez < len(esperasFim) {
-		n.Depois(esperasFim[vez], func() { n.fundo(func() { n.fim(e, id, v, motivo, codigo) }) })
+		n.Depois(esperasFim[vez], func() { n.fundo(gravar) })
 	}
 }
 

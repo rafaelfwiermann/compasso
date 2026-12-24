@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"sync"
 	"syscall"
 	"time"
@@ -45,25 +44,6 @@ type procHandle struct {
 
 func (p *procHandle) PID() int       { return int(p.pid) }
 func (p *procHandle) Inicio() uint64 { return p.inicio }
-
-// procAbrir inicia o comando e chama fim(código de saída) numa goroutine quando o processo termina (pode ser antes de
-// procAbrir devolver).
-func procAbrir(c Comando, fim func(codigo int)) (*procHandle, error) {
-	cmd := exec.Command(c.Exe, c.Args...)
-	cmd.Env, cmd.Dir = c.Env, c.Cwd
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	// o os.Process ainda segura o processo, então o pid é dele até o Release
-	p, err := procAdotar(cmd.Process.Pid, 0, time.Time{}, fim)
-	if err != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return nil, err
-	}
-	_ = cmd.Process.Release()
-	return p, nil
-}
 
 // procAdotar segura o handle de um processo que já existe. inicio != 0 tem de bater com a hora de criação dele
 // (reconciliação); 0 aceita a que o Windows disser (o olá só traz o pid). depoisDe não zero recusa processo criado

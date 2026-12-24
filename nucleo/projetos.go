@@ -197,6 +197,59 @@ func noPrazo[T any](n *Nucleo, pasta string, tarde T, f func() T) T {
 	return tarde
 }
 
+// ---------- ao subir ----------
+
+const olharPastaCada = 30 * time.Second // a pasta que estava fora do ar quando o servidor subiu
+
+// readotarProjetos carrega os projetos usados há pouco. O de pasta fora do ar não segura a subida: entra quando ela voltar.
+func (n *Nucleo) readotarProjetos(ws []RegWorkspace) {
+	responde := make([]bool, len(ws))
+	var olhando sync.WaitGroup
+	for i, w := range ws {
+		olhando.Go(func() { responde[i] = n.pastaResponde(w) })
+	}
+	olhando.Wait()
+	for i, w := range ws {
+		if !responde[i] {
+			n.evento(n.Casa, map[string]any{"ev": "servidor", "acao": "reconciliar", "projeto": w.Caminho, "erro": "a pasta não respondeu; o projeto entra quando ela voltar"})
+		}
+		n.readotarProjeto(w, responde[i])
+	}
+}
+
+func (n *Nucleo) pastaResponde(w RegWorkspace) bool {
+	return noPrazo(n, w.Caminho, false, func() bool { return n.VerPasta(w.Caminho) != pastaForaDoAr })
+}
+
+func (n *Nucleo) readotarProjeto(w RegWorkspace, responde bool) {
+	if !responde {
+		n.Depois(olharPastaCada, func() {
+			n.fundo(func() {
+				if _, err := n.continuaNaLista(w); err == nil {
+					n.readotarProjeto(w, n.pastaResponde(w))
+				}
+			})
+		})
+		return
+	}
+	if _, err := os.Stat(n.bancoDe(w.Caminho)); err != nil {
+		return
+	}
+	// sem AbrirWorkspace: reconciliar não conta como uso
+	if _, err := n.abrirEspaco(w.Caminho, func(*Registro) (RegWorkspace, error) { return n.continuaNaLista(w) }); err != nil {
+		n.evento(n.Casa, map[string]any{"ev": "servidor", "acao": "reconciliar", "projeto": w.Caminho, "erro": err.Error()})
+	}
+}
+
+// continuaNaLista: enquanto a pasta não respondia, o dono pode ter tirado o projeto da lista ou apontado para outra.
+func (n *Nucleo) continuaNaLista(w RegWorkspace) (RegWorkspace, error) {
+	atual, err := n.workspace(w.ID)
+	if err == nil && atual.Caminho != w.Caminho {
+		err = fmt.Errorf("o projeto mudou para %s", atual.Caminho)
+	}
+	return atual, err
+}
+
 // ---------- listar ----------
 
 func (n *Nucleo) listarProjetos() ([]projetoJSON, error) {

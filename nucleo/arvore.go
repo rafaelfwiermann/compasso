@@ -102,16 +102,15 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 		if err != nil {
 			return v, err
 		}
+		ultima, err := e.reg.UltimasEntregas(m.ID)
+		if err != nil {
+			return v, err
+		}
 		codigo := map[int64]string{}
 		for _, t := range ts {
 			codigo[t.ID] = t.Codigo
 			at := arvoreTask{Codigo: t.Codigo, Nome: t.Nome, Pedido: t.Pedido, Estado: t.Estado, Motivo: t.Motivo}
-			ents, err := e.reg.Entregas(t.ID) // não marca como lida, ao contrário do LerEntrega
-			if err != nil {
-				return v, err
-			}
-			if len(ents) > 0 {
-				ent := ents[len(ents)-1]
+			if ent := ultima[t.ID]; ent != nil {
 				at.Resumo, at.EntregueEm, at.Prova = ent.Resumo, ent.Em, provaNaArvore(ent.Prova)
 			}
 			am.Tasks = append(am.Tasks, at)

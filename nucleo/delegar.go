@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -139,7 +138,7 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 				return err
 			}
 		}
-		if err := gravarTask(c.e.dirTask(c.m, t), a.Task+anexo); err != nil {
+		if err := gravarGuardando(filepath.Join(c.e.dirTask(c.m, t), "task.md"), a.Task+anexo); err != nil {
 			return err
 		}
 		return n.guardarEscolha(c, t, aj, r)
@@ -265,25 +264,4 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 		n.falhou(e, id, v, "nao_abriu")
 	}
 	return aj, err
-}
-
-// gravarTask grava o task.md; o anterior vira task-<n>.md.
-func gravarTask(dirT, texto string) error {
-	if err := os.MkdirAll(dirT, 0o755); err != nil {
-		return err
-	}
-	arq := filepath.Join(dirT, "task.md")
-	if _, err := os.Stat(arq); err == nil {
-		velho := ""
-		for i := 1; ; i++ {
-			velho = filepath.Join(dirT, fmt.Sprintf("task-%d.md", i))
-			if _, err := os.Stat(velho); errors.Is(err, os.ErrNotExist) {
-				break
-			}
-		}
-		if err := os.Rename(arq, velho); err != nil {
-			return err
-		}
-	}
-	return os.WriteFile(arq, []byte(texto), 0o644)
 }

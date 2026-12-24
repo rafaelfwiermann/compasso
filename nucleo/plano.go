@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -429,7 +428,7 @@ func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
 	defer n.publicar(Evento{Tipo: "frente", WS: c.e.ID})
 	defer n.atualizarMissao(c.e, c.m.ID)
 	if plano != "" {
-		if err := gravarPlano(c.e.arqPlano(c.m, f.Num), plano+"\n"); err != nil {
+		if err := gravarGuardando(c.e.arqPlano(c.m, f.Num), plano+"\n"); err != nil {
 			return "", fmt.Errorf("%s foi %s, mas o texto do plano não foi gravado; chame c-plan(frente: %q, plano) de novo: %w",
 				f.Codigo(), verbo, f.Codigo(), err)
 		}
@@ -450,39 +449,15 @@ func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
 	return f.Codigo() + " " + verbo + ".\n" + txt + f.comoComecar(p.Workflow), nil
 }
 
-// gravarPlano grava o F<n>.md; o anterior, se mudou, vira F<n>-<i>.md.
-func gravarPlano(arq, texto string) error {
-	velho, err := os.ReadFile(arq)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		return err
-	case string(velho) == texto:
-		return nil
-	default:
-		base := strings.TrimSuffix(arq, ".md")
-		i := 1
-		for existe(fmt.Sprintf("%s-%d.md", base, i)) {
-			i++
-		}
-		if err := os.Rename(arq, fmt.Sprintf("%s-%d.md", base, i)); err != nil {
-			return err
-		}
-	}
-	return gravarAtomico(arq, texto)
-}
-
 // ---------- missao.md ----------
 
 const marcaNotas = "<!-- compasso: o que estiver abaixo desta linha é mantido -->"
 
-var muMissaoMD sync.Mutex // ler o banco e gravar numa ordem só: o mais velho não passa por cima do mais novo
-
 // atualizarMissao refaz o missao.md. Não devolve erro: falha (arquivo aberto em outro programa) vai para o log, e a
 // próxima mudança tenta de novo.
 func (n *Nucleo) atualizarMissao(e *espaco, missaoID int64) {
-	muMissaoMD.Lock()
-	defer muMissaoMD.Unlock()
+	e.missaoMD.Lock()
+	defer e.missaoMD.Unlock()
 	if err := e.gravarMissaoMD(missaoID); err != nil {
 		n.evento(e.Caminho, map[string]any{"ev": "missao_md", "missao": missaoID, "erro": err.Error()})
 	}
@@ -501,19 +476,14 @@ func (e *espaco) gravarMissaoMD(missaoID int64) error {
 	if err != nil {
 		return err
 	}
+	ultima, err := e.reg.UltimasEntregas(m.ID)
+	if err != nil {
+		return err
+	}
 	for _, t := range ts {
-		if t.EtapaID != 0 {
-			continue
+		if t.EtapaID == 0 {
+			q.Avulsas = append(q.Avulsas, RegEtapaTask{t, ultima[t.ID]})
 		}
-		ents, err := e.reg.Entregas(t.ID) // não marca como lida
-		if err != nil {
-			return err
-		}
-		x := RegEtapaTask{RegTask: t}
-		if len(ents) > 0 {
-			x.Entrega = &ents[len(ents)-1]
-		}
-		q.Avulsas = append(q.Avulsas, x)
 	}
 	q.Planos = map[int]bool{}
 	for _, f := range q.Frentes {

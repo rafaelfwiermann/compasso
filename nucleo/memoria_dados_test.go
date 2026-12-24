@@ -949,3 +949,75 @@ func TestMemoriaRealInterrompida(t *testing.T) {
 		t.Log(n, "x", f)
 	}
 }
+
+// Com a memória de agora ilegível, a cópia boa entra do mesmo jeito, e a estragada fica guardada inteira.
+func TestMemoriaRestaurarPorCimaDaEstragada(t *testing.T) {
+	c := novaCenaMemoria(t)
+	c.guardar()
+	c.pronta()
+	if err := c.m.Copiar(false); err != nil {
+		t.Fatal(err)
+	}
+	boa := c.nomesCopias()
+	const lixo = "isto não é um banco"
+	for _, suf := range []string{"-wal", "-shm"} {
+		if err := removerSeHouver(c.m.banco() + suf); err != nil {
+			t.Fatal(err)
+		}
+	}
+	escrever(t, c.m.banco(), lixo)
+	escrever(t, filepath.Join(c.m.dados, "wiki", "pagina-beta"), "de depois da cópia")
+	if err := c.m.Copiar(false); err == nil || c.m.aviso() == "" {
+		t.Fatal("a cópia da estragada deveria falhar")
+	}
+	if err := c.trocando(func() error { return c.m.Restaurar(boa[0], livre) }); err != nil {
+		t.Fatal(err)
+	}
+	c.nossa()
+	c.semRestos()
+	if c.linha("") != 1 || conteudo(t, filepath.Join(c.m.dados, "wiki", "pagina-beta")) != palavraBeta || c.m.aviso() != "" {
+		t.Fatal("a cópia boa não entrou:", c.m.aviso())
+	}
+	guardadas := regOk(filepath.Glob(filepath.Join(c.m.pastaCopias(), "estragada-*")))(t)
+	if len(guardadas) != 1 || conteudo(t, filepath.Join(guardadas[0], "db", "memory.sqlite")) != lixo ||
+		conteudo(t, filepath.Join(guardadas[0], "wiki", "pagina-beta")) != "de depois da cópia" || ondeEsta(t, guardadas[0], tokenFalso) != nil {
+		t.Fatal("a estragada não ficou guardada:", guardadas)
+	}
+	if ns := c.nomesCopias(); !slices.Equal(ns, boa) {
+		t.Fatal("ela entrou na lista de cópias:", ns)
+	}
+	if err := c.trocando(func() error { return c.m.ApagarTudo(livre) }); err != nil || existe(guardadas[0]) {
+		t.Fatal("apagar tudo a deixou:", err)
+	}
+}
+
+func TestBancoEstragado(t *testing.T) {
+	dir := t.TempDir()
+	foto := func(b []byte, para string) error {
+		arq := filepath.Join(dir, "banco.db")
+		_ = os.Remove(arq)
+		escrever(t, arq, string(b))
+		return regFoto(arq, filepath.Join(dir, para))
+	}
+	r := regOk(abrirRegistro(filepath.Join(dir, "bom.db")))(t)
+	regOk(r.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"))(t)
+	r.Fechar()
+	bom := []byte(conteudo(t, filepath.Join(dir, "bom.db")))
+	meio := slices.Clone(bom)
+	for i := 4096; i < len(meio); i++ {
+		meio[i] = 0xff
+	}
+	for nome, c := range map[string]struct {
+		err       error
+		estragado bool
+	}{
+		"bom":             {foto(bom, "a"), false},
+		"outra coisa":     {foto([]byte(strings.Repeat("lixo ", 1000)), "b"), true},
+		"meio estragado":  {foto(meio, "c"), true},
+		"sem onde gravar": {foto(bom, `não há\d`), false},
+	} {
+		if regEstragado(c.err) != c.estragado || (c.err == nil) != (nome == "bom") {
+			t.Errorf("%s: %v", nome, c.err)
+		}
+	}
+}

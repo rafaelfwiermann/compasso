@@ -34,11 +34,16 @@ export function memoria(servidor: Pick<Servidor, 'pedir' | 'ws'>, saida: Saida) 
     try {
       // o "tentar" espera até 8 s no servidor
       const r = await servidor.pedir<Record<string, unknown>>(rota, tentar ? {} : undefined, tentar ? 20000 : 5000);
-      return { modo: String(r.modo ?? ''), motivo: String(r.motivo ?? ''), pasta: r.pasta };
+      return {
+        modo: String(r.modo ?? ''),
+        motivo: String(r.motivo ?? ''),
+        aviso: String(r.aviso ?? ''),
+        pasta: r.pasta,
+      };
     } catch (e) {
       if (e instanceof ErroHttp && e.status === 404) return null;
       const erro = e as Error;
-      return { modo: '', motivo: semResposta(erro) ? SEM_RESPOSTA : semSegredo(erro.message), pasta: '' };
+      return { modo: '', motivo: semResposta(erro) ? SEM_RESPOSTA : semSegredo(erro.message), aviso: '', pasta: '' };
     }
   }
 
@@ -61,6 +66,6 @@ export function memoria(servidor: Pick<Servidor, 'pedir' | 'ws'>, saida: Saida) 
     const r = await perguntar(pedido === 'tentar');
     if (minha !== vez) return;
     ocupado = '';
-    saida.estado(r && { modo: r.modo, motivo: r.motivo });
+    saida.estado(r && { modo: r.modo, motivo: r.motivo, ...(r.aviso && { aviso: r.aviso }) });
   };
 }

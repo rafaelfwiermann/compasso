@@ -83,10 +83,6 @@ func (g *RegistroGlobal) Workspaces(desde time.Time) ([]RegWorkspace, error) {
 	return regLinhas(g.db, regCamposWorkspace, regColWorkspace+"WHERE julianday(usado_em) >= julianday(?) ORDER BY julianday(usado_em) DESC", desde.Format(time.RFC3339))
 }
 
-func (g *RegistroGlobal) RenomearWorkspace(id, nome string) error {
-	return regMudou(g.db.Exec("UPDATE workspace SET nome = ? WHERE id = ?", nome, id))
-}
-
 // RegistrarServidor grava o início de um "serve" e devolve o id da linha.
 func (g *RegistroGlobal) RegistrarServidor(s RegServidor) (int64, error) {
 	res, err := g.db.Exec("INSERT INTO servidor (pid, inicio_proc, porta, exe, versao, modo, iniciado_em) VALUES (?,?,?,?,?,?,?)",
@@ -106,19 +102,4 @@ func (g *RegistroGlobal) ServidoresAbertos() ([]RegServidor, error) {
 	return regLinhas(g.db, func(s *RegServidor) []any {
 		return []any{&s.ID, &s.PID, &s.InicioProc, &s.Porta, &s.Exe, &s.Versao, &s.Modo, &s.IniciadoEm, &s.FimEm, &s.MotivoFim}
 	}, "SELECT id, pid, inicio_proc, porta, exe, versao, modo, iniciado_em, COALESCE(fim_em,''), COALESCE(motivo_fim,'') FROM servidor WHERE fim_em IS NULL ORDER BY id DESC")
-}
-
-// Config devolve "" para chave que não existe.
-func (g *RegistroGlobal) Config(chave string) (string, error) {
-	var v string
-	err := g.db.QueryRow("SELECT valor FROM config WHERE chave = ?", chave).Scan(&v)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
-	}
-	return v, err
-}
-
-func (g *RegistroGlobal) GravarConfig(chave, valor string) error {
-	_, err := g.db.Exec("INSERT INTO config VALUES (?,?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor", chave, valor)
-	return err
 }

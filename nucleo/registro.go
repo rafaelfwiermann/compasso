@@ -13,7 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 //go:embed esquema.sql
@@ -143,6 +144,12 @@ func regCompactar(caminho string) error {
 // regFoto grava em para uma cópia inteira de um banco, que pode estar aberto em outro programa.
 func regFoto(caminho, para string) error {
 	return regEmOutro(caminho, "VACUUM INTO '"+strings.ReplaceAll(para, "'", "''")+"'")
+}
+
+// regEstragado: o arquivo não é um banco que se consiga ler. Disco cheio e banco preso não contam.
+func regEstragado(err error) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && (e.Code()&0xff == sqlite3.SQLITE_CORRUPT || e.Code()&0xff == sqlite3.SQLITE_NOTADB)
 }
 
 // regEsquecerPreferencias: o ai-memory guarda o nome das preferências esquecidas, que traz as palavras delas.

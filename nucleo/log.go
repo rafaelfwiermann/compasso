@@ -13,7 +13,8 @@ import (
 	"time"
 )
 
-var muLog sync.Mutex // um só processo grava (o serve)
+// travasLog: pasta do projeto -> *sync.Mutex. Uma por projeto: a pasta de rede que não responde não segura o log dos outros.
+var travasLog sync.Map
 
 var agoraLog = time.Now // o teste troca para gravar em outro mês
 
@@ -48,8 +49,9 @@ func gravarLog(projeto string, ev map[string]any) {
 	}
 	linha = append(linha, '\n')
 
-	muLog.Lock()
-	defer muLog.Unlock()
+	trava, _ := travasLog.LoadOrStore(projeto, &sync.Mutex{})
+	trava.(*sync.Mutex).Lock()
+	defer trava.(*sync.Mutex).Unlock()
 	caminho := arqLog(projeto, agora)
 	if err := os.MkdirAll(filepath.Dir(caminho), 0o755); err != nil {
 		return

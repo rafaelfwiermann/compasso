@@ -91,15 +91,6 @@ func regNovo(tx *sql.Tx, missaoID, paiID, taskID int64, papel string, n RegNovoA
 	return regAgente(tx, id)
 }
 
-// CriarOrquestrador nasce "abrindo"; só há um vivo por missão, e os anteriores ficam no histórico.
-func (r *Registro) CriarOrquestrador(missaoID int64, n RegNovoAgente) (a RegAgente, err error) {
-	err = regTx(r.db, func(tx *sql.Tx) error {
-		a, err = regNovo(tx, missaoID, 0, 0, "orquestrador", n)
-		return err
-	})
-	return a, err
-}
-
 // Delegar cria um ajudante novo "abrindo" para a task e a põe em "delegada". Sem limite de ajudantes.
 func (r *Registro) Delegar(taskID, paiID int64, n RegNovoAgente) (a RegAgente, err error) {
 	err = regTx(r.db, func(tx *sql.Tx) error {

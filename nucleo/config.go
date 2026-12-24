@@ -263,16 +263,14 @@ func (n *Nucleo) arqConfig() string { return filepath.Join(n.dados(n.Casa), "con
 
 // camposConfig: o arquivo campo a campo, para o desconhecido sobreviver à gravação. Sem arquivo = nenhum campo.
 func (n *Nucleo) camposConfig() (map[string]json.RawMessage, error) {
-	b, err := os.ReadFile(n.arqConfig())
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]json.RawMessage{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	var m map[string]json.RawMessage
-	// o Bloco de Notas e o PowerShell 5 gravam com BOM
-	if json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &m) != nil || m == nil {
+	err := lerJSON(n.arqConfig(), &m)
+	switch leitura := (*os.PathError)(nil); {
+	case errors.Is(err, os.ErrNotExist):
+		return map[string]json.RawMessage{}, nil
+	case errors.As(err, &leitura):
+		return nil, err
+	case err != nil || m == nil:
 		return nil, errConfigEstragado
 	}
 	return m, nil

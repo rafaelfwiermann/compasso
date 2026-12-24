@@ -266,8 +266,11 @@ export interface ParaRenderer extends ParaRendererProjetos {
   primeira: [estado: EstadoPrimeira];
   /** A lista inteira, a cada mudança. */
   falhas: [falhas: FalhasTela];
-  /** A resposta de /api/memoria. null: servidor sem ela. modo '': não deu para saber, e o motivo diz por quê. */
-  memoria: [estado: { modo: string; motivo: string } | null];
+  /**
+   * A resposta de /api/memoria. null: servidor sem ela. modo '': não deu para saber, e o motivo diz por quê. aviso: por que a
+   * última cópia de segurança falhou; ausente = não falhou, ou lado principal antigo.
+   */
+  memoria: [estado: { modo: string; motivo: string; aviso?: string } | null];
   tabela: [resposta: RespostaTabela | null]; // null: servidor sem ela
   workflows: [n: number, resposta: RespostaWorkflows];
   'ia-claude': [n: number, resposta: RespostaIaClaude | null]; // null: servidor sem ela

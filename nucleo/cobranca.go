@@ -4,7 +4,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -41,7 +40,7 @@ var certificados = []string{"NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED
 func certificadosDaPessoa(casa string) map[string]string {
 	var s struct{ Env map[string]any }
 	b, _ := lerPequeno(filepath.Join(casa, ".claude", "settings.json"))
-	if json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &s) != nil {
+	if json.Unmarshal(b, &s) != nil {
 		s.Env = nil
 	}
 	valores := map[string]string{}

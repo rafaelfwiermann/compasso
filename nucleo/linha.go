@@ -118,7 +118,7 @@ func linhaDaPessoa() string {
 			} `json:"statusLine"`
 		}
 		b, _ := lerPequeno(arq)
-		if json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &s) == nil && s.StatusLine.Command != nil {
+		if json.Unmarshal(b, &s) == nil && s.StatusLine.Command != nil {
 			return *s.StatusLine.Command
 		}
 	}

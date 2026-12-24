@@ -4,10 +4,8 @@ package main
 // porque as duas memórias gravariam em dobro.
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -60,16 +58,14 @@ func memoriaDoDono(casa, pastaConfig, projeto string) (usa bool, motivo string, 
 		{".claude.json", claudeJSON},
 		{".mcp.json do projeto", filepath.Join(projeto, ".mcp.json")},
 	} {
-		b, err := os.ReadFile(f.caminho)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return false, "", fmt.Errorf("não consegui ler %s: %w", f.nome, err)
-		}
 		a := arquivoClaude{nome: f.nome}
-		// o erro do json não vai junto: ele repete pedaços do arquivo, que pode ter chave
-		if json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &a.claudeLido) != nil {
+		err := lerJSON(f.caminho, &a.claudeLido)
+		switch leitura := (*os.PathError)(nil); {
+		case errors.Is(err, os.ErrNotExist):
+			continue
+		case errors.As(err, &leitura):
+			return false, "", fmt.Errorf("não consegui ler %s: %w", f.nome, err)
+		case err != nil: // o erro do json não vai junto: ele repete pedaços do arquivo, que pode ter chave
 			return false, "", fmt.Errorf("não entendi %s: não é um JSON válido no formato do Claude Code", f.nome)
 		}
 		arqs = append(arqs, a)
