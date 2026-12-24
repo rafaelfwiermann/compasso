@@ -23,6 +23,10 @@ func TestMain(m *testing.M) {
 		fmt.Print(strings.Join(os.Args[1:], "|"))
 		return
 	}
+	if saida := os.Getenv("NUCLEO_TESTE_ATALHO"); saida != "" { // atalho_test.go
+		_ = gravarAtomico(saida, strings.Join(semProjetoDoAtalho(atalhoDeOrigem(), os.Args[2:]), "|"))
+		return
+	}
 	os.Exit(m.Run())
 }
 

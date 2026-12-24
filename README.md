@@ -75,7 +75,7 @@ Sem projeto anterior, ou com a pasta dele apagada, aparece a tela "Vamos começa
 permissão) continuam sendo respondidas por você. Fechou no meio, a tela volta no ponto certo.
 
 Quem já tem projeto só a vê se faltar o Claude Code, se ele for antigo ou se a conta tiver saído ("Abrir assim mesmo" pula a
-conta). No código-fonte, ela abre com `nucleo app -projeto=`; o atalho criado por `-atalho-app` continua indo direto ao projeto.
+conta). No código-fonte, ela abre com `nucleo app -projeto=`.
 
 Dependência de desenvolvimento: `electron-builder` 26.18.0 (MIT), versão exata. Ele monta o instalador NSIS por usuário,
 com atalho e desinstalação, e copia o Electron e os módulos nativos; sem ele, tudo isso seria um script de empacotamento
@@ -99,7 +99,8 @@ O GitHub roda os mesmos comandos em cada pull request e em cada push na `main` (
 ```
 nucleo                  (dois cliques) escolhe a pasta, depois a missão, e abre o orquestrador
 nucleo orquestrador     [-projeto .] [-missao <nome|M<n>>] [-do-zero] [-porta N] [-imprimir]
-nucleo app              [-projeto .] [-missao <nome|M<n>>] [-do-zero] [-porta N] [-app <pasta do app>]
+nucleo app              [-porta N] [-app <pasta do app>]   abre na Home, a lista de projetos
+nucleo app              -projeto <pasta> [-missao <nome|M<n>>] [-do-zero] [-porta N] [-app <pasta do app>]   direto num projeto
 nucleo subir            [-porta N]   sobe o servidor em segundo plano
 nucleo serve            [-porta N]
 nucleo instalar         [-projeto .] [-porta N] [-wt <arq> | -sem-wt] [-atalho <pasta>|""] [-atalho-app] [-iniciar-com-windows]
@@ -112,12 +113,13 @@ nucleo desarquivar      -missao <nome|M<n>> [-projeto .] [-porta N]
 
 O app é achado sozinho a partir da pasta do `nucleo.exe` (`..\app`, `..\..\app` ou `app`; no repositório, `nucleo\bin\` serve); em outro lugar, use `-app`.
 No programa instalado, ele acha o `Compasso.exe` duas pastas acima. `-projeto=`, vazio, abre o último projeto usado; sem nenhum, a tela "Vamos começar".
+`-missao` e `-do-zero` pedem `-projeto` (`-projeto .` é a pasta de agora). A pasta do usuário do Windows não pode ser um projeto.
 Se outro programa estiver na porta do compasso, nada abre, e a mensagem diz qual é.
 `nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. O "⋯" no cabeçalho dele o fixa na lateral, de cima a baixo. Arrastar um terminal pelo cabeçalho muda o lugar dele. Fechar o app encerra tudo; com algum terminal aberto, ele antes diz quantos processos vão encerrar e pergunta.
 Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e a saída vai para `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
 
-Atalho do app na Área de Trabalho (também no OneDrive), abrindo este projeto: `nucleo\bin\nucleo.exe instalar -projeto . -atalho-app`.
-Sai **Compasso dev** (stable: **Compasso**). Sem `-atalho-app`, o `instalar` cria o **Orquestrador**, do modo terminal.
+Atalho do app na Área de Trabalho (também no OneDrive): `nucleo\bin\nucleo.exe instalar -projeto . -atalho-app`.
+Sai **Compasso dev** (stable: **Compasso**). Ele abre na Home, também o que já existia com a pasta de um projeto dentro. Para um atalho que abra direto num projeto, copie-o e mude o nome. Sem `-atalho-app`, o `instalar` cria o **Orquestrador**, do modo terminal.
 
 ## Missões
 

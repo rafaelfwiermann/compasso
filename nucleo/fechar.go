@@ -128,22 +128,31 @@ func (n *Nucleo) fecharAnteriores(e *espaco, t RegTask, atual int64) (abertos []
 	return abertos, nil
 }
 
-// encerrarApp: o app vai fechar e matar os terminais dele. Só volta com as transcrições copiadas. A fila sai antes: senão
-// ela andaria com o lugar dos que vão acabar.
-func (n *Nucleo) encerrarApp() (total int, err error) {
-	es := n.projetos()
+// encerrarNoApp acaba com os agentes dos projetos es que rodam em terminais do app: todos, quando ele vai fechar, ou um só
+// (projetos.go). Só volta com as transcrições copiadas. A fila sai antes: senão ela andaria com o lugar dos que vão acabar.
+func (n *Nucleo) encerrarNoApp(es []*espaco) (total int, err error) {
 	err = n.esvaziarFilaDoApp(es)
-	var fins sync.WaitGroup
-	for _, e := range es {
-		vivos, e2 := e.reg.AgentesVivos()
-		err = errors.Join(err, e2)
-		for _, a := range vivos {
-			if a.Terminal == "app" {
-				total++
+	type quem struct {
+		e  *espaco
+		id int64
+	}
+	vistos := map[quem]bool{}
+	// de novo até não aparecer ninguém: um orquestrador pode ter delegado enquanto os outros acabavam
+	for novos := true; novos; {
+		novos = false
+		var fins sync.WaitGroup
+		for _, e := range es {
+			vivos, e2 := e.reg.AgentesVivos()
+			err = errors.Join(err, e2)
+			for _, a := range vivos {
+				if a.Terminal != "app" || vistos[quem{e, a.ID}] {
+					continue
+				}
+				vistos[quem{e, a.ID}], novos = true, true
 				fins.Go(func() { n.fim(e, a.ID, n.abertura(e, a.ID), "app", nil) })
 			}
 		}
+		fins.Wait()
 	}
-	fins.Wait()
-	return total, err
+	return len(vistos), err
 }

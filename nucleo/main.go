@@ -6,8 +6,10 @@
 //	nucleo orquestrador        [-projeto .] [-missao <nome ou M<n>>] [-do-zero] [-porta N] [-imprimir]
 //	nucleo subir               [-porta N]  sobe o serve em segundo plano, sem janela, se não estiver rodando
 //	nucleo serve               [-porta N]
-//	nucleo app                 [-projeto .] [-missao <nome ou M<n>>] [-do-zero] [-porta N] [-app <pasta>]  o app Electron
-//	                           (-projeto= : o último projeto usado; é o que o programa instalado passa)
+//	nucleo app                 [-porta N] [-app <pasta>]  o app Electron, na Home (a lista de projetos)
+//	                           [-projeto <pasta>] [-missao <nome ou M<n>>] [-do-zero]  direto num projeto
+//	                           (-projeto= : o último projeto usado)
+//	                           (pelo atalho que o compasso cria: sempre na Home, veja atalho.go)
 //	                           (por atalho: sem janela de console, saída em app.log e erro numa caixa de mensagem)
 //	nucleo instalar            [-projeto .] [-porta N] [-wt <settings.json> | -sem-wt] [-sem-skill] [-atalho <pasta> | -atalho ""] [-atalho-app] [-iniciar-com-windows]
 //	nucleo log                 [-projeto .] [-task <id>] [-erros] [-n 50]  últimas linhas dos eventos do projeto
@@ -119,10 +121,11 @@ func main() {
 		_ = fs.Parse(os.Args[2:])
 		saida(orquestrador(exe, *porta, pedidoOrq{Projeto: *projeto, Missao: *missao, DoZero: *doZero}, *imprimir))
 	case "app":
+		args := semProjetoDoAtalho(atalhoDeOrigem(), os.Args[2:])
 		logArq := os.Getenv(envLogApp)
 		_ = os.Unsetenv(envLogApp) // o Electron e os agentes não herdam
 		if logArq == "" && consoleSoMeu() {
-			err := relancarSemJanela(exe, os.Args[1:], filepath.Join(dirUsuario(), "app.log"))
+			err := relancarSemJanela(exe, append([]string{"app"}, args...), filepath.Join(dirUsuario(), "app.log"))
 			if err == nil {
 				return
 			}
@@ -135,12 +138,9 @@ func main() {
 			}
 			fs.Init("app", flag.ContinueOnError) // opção errada no atalho também vai para a caixa
 		}
-		missao := fs.String("missao", "", "M<n>, o nome de uma missão ou um nome novo (sem ela, a última usada)")
-		doZero := opcaoDoZero(fs)
-		dir := fs.String("app", "", "pasta do app Electron ou do programa instalado (vazio: procura perto do nucleo.exe)")
-		err := fs.Parse(os.Args[2:])
+		p, err := lerPedidoApp(fs, projeto, args)
 		if err == nil {
-			err = abrirApp(exe, *porta, pedidoApp{Projeto: *projeto, Missao: *missao, App: *dir, DoZero: *doZero})
+			err = abrirApp(exe, *porta, p)
 		}
 		if err != nil {
 			texto := ""
@@ -313,7 +313,7 @@ func gravarMCP(arq string, cfg map[string]any) error {
 }
 
 func instalar(o optsInstalar) (string, error) {
-	p, err := filepath.Abs(o.Projeto)
+	p, err := pastaProjeto(o.Projeto)
 	if err != nil {
 		return "", err
 	}
@@ -347,7 +347,7 @@ func instalar(o optsInstalar) (string, error) {
 			if _, err := dirApp(o.Exe); err != nil { // não cria um atalho que não abriria
 				return "", err
 			}
-			nome, dir = "Compasso"+strings.Replace(sufixo, "-", " ", 1), p
+			nome, dir = nomeAtalhoApp(), p
 			args = "app -projeto " + syscall.EscapeArg(p) + " -porta " + strconv.Itoa(o.Porta)
 		}
 		lnk := filepath.Join(o.Atalho, nome+".lnk")
