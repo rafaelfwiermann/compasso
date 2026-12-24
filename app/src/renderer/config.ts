@@ -18,6 +18,7 @@ interface CategoriaConfig {
 const Configuracoes = {
   categorias: [
     ConfigIas.categoria,
+    ConfigCobranca.categoria,
     {
       id: 'orquestrador',
       grupo: 'Missões',
@@ -124,6 +125,7 @@ const Configuracoes = {
     let real: ConfigServidor | null = null; // o último valor que o servidor disse; null: não disse
     let pedido = false; // mudança ainda sem resposta
 
+    const cobranca = ConfigCobranca.criar(gravar, INDISPONIVEL);
     const ajudantes = ConfigAjudantes.criar(gravar, INDISPONIVEL);
     const limite = ConfigLimite.criar(gravar, INDISPONIVEL);
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
@@ -145,6 +147,7 @@ const Configuracoes = {
         r.checked = r.value === real?.abrir_missao_em;
       }
       semConfig.textContent = aviso || (real ? '' : INDISPONIVEL);
+      cobranca.pintar(real, aviso);
       ajudantes.pintar(real, aviso);
       limite.pintar(real, aviso);
       memoria.pintar(real, aviso);
@@ -206,6 +209,7 @@ const Configuracoes = {
     // ---------- páginas
     const paginas: Record<string, () => Node[]> = {
       ias: () => ias.pagina,
+      cobranca: () => cobranca.pagina,
       orquestrador: () => [semConfig, cartao('Permissões', {}, linhaBypass), perguntas.opcao, cartaoAbrir],
       ajudantes: () => ajudantes.pagina,
       workflows: () => workflows.pagina,
@@ -252,7 +256,10 @@ const Configuracoes = {
           e.preventDefault();
           busca.value = '';
           desenharMenu();
-        } else if (e.key === 'Enter') lista.querySelector('button')?.click();
+        } else if (e.key === 'Enter') {
+          e.preventDefault(); // o foco vai ao ajuste achado, e este Enter o apertaria
+          lista.querySelector('button')?.click();
+        }
       },
     });
     const voltar = h(
@@ -378,6 +385,7 @@ const Configuracoes = {
       tabela.ler();
       workflows.ler();
       ias.procurar();
+      cobranca.ler();
     }
     // o controle marcado ou o primeiro da página; sem nenhum ligado, o item dela no menu
     function focar() {

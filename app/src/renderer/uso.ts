@@ -124,6 +124,7 @@ const Uso = {
     const { h, icone, botaoIcone } = Pecas;
     let uso: UsoTela | null = null;
     let pedindo = false; // o clique em atualizar ainda não teve resposta
+    let liberado = false; // o projeto aberto usa o que os arquivos dele mandam, e não a assinatura
     let semNovidade = 0; // até quando dizer que não havia o que ler
     let desenhado = '';
 
@@ -208,6 +209,13 @@ const Uso = {
             r.janelas.map(j => linha(j, r, tetos, agora)),
           ),
         r.usoPago && h('p', null, 'Uso extra pago ligado.'),
+        liberado &&
+          r.ia === 'claude' &&
+          h(
+            'p',
+            null,
+            'Projeto liberado: aqui o Claude segue os arquivos dele, e o gasto pode ficar fora destes números.',
+          ),
       );
     }
 
@@ -241,6 +249,10 @@ const Uso = {
         semNovidade = pedindo && novo && !novo.lendo ? Date.now() + 6000 : 0;
         pedindo = false;
         uso = usoLido = novo;
+        pintar();
+      },
+      projeto(sim: boolean) {
+        liberado = sim;
         pintar();
       },
       passarTempo: () => pintar(),

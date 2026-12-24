@@ -14,6 +14,7 @@ import { arquivador } from './arquivar';
 import { argsNucleo, chamarNucleo } from './atalho';
 import { Avulsos, lerIas, SO_PADRAO, soAssinatura } from './avulsos';
 import { exigirClaude } from './claude';
+import { cobranca } from './cobranca';
 import { Conversa } from './conversa';
 import { copiador } from './copia';
 import { Escrevendo } from './escrevendo';
@@ -361,6 +362,8 @@ async function iniciar(): Promise<void> {
     });
     const dosLimites = limites(servidor, { uso: u => enviar('uso', u), erro: mensagem => enviar('erro', mensagem) });
     receber('uso-ler', () => void dosLimites.atualizar());
+    const daCobranca = cobranca(servidor, pasta, c => enviar('cobranca', c));
+    receber('cobranca-ler', () => void daCobranca());
     const ponte = new Conversa({ ptys, servidor, enviar, ficouNoTerminal: id => escrevendo?.tocou(id) });
     conversa = ponte;
     const aviso = new Escrevendo({ terminal: id => ponte.porEnviar(id), servidor });
@@ -429,6 +432,7 @@ async function iniciar(): Promise<void> {
     }
     receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
     receber('memoria', () => enviar('memoria', null));
+    receber('cobranca-ler', () => enviar('cobranca', null));
     receber('tabela', () => enviar('tabela', null));
     receber('workflows', n => enviar('workflows', n, null));
     const SO_COM_NUCLEO = 'Isto só funciona com o compasso aberto pelo "nucleo app".';

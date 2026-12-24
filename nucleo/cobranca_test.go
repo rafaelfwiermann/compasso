@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/http"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -30,12 +31,16 @@ func TestSoAssinatura(t *testing.T) {
 			t.Errorf("env.%s: valor errado, ou a leitura dos arquivos não o conhece", nome)
 		}
 	}
-	for _, nome := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN",
+	for _, nome := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS",
 		"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_ANTHROPIC_AWS",
 		"CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_USE_GATEWAY", "CLAUDE_CODE_USE_MANTLE"} {
 		if s.Env[nome] == nil {
 			t.Error("falta env." + nome)
 		}
+	}
+	// o token da própria pessoa continua valendo; o do projeto, o Claude não aceita
+	if s.Env["CLAUDE_CODE_OAUTH_TOKEN"] != nil {
+		t.Error("desliga o token do claude setup-token")
 	}
 	if campos["apiKeyHelper"] != "" || campos["customHeadersHelper"] != "" || campos["forceLoginMethod"] != "claudeai" {
 		t.Error(campos)
@@ -202,5 +207,31 @@ func TestConfigArquivoManda(t *testing.T) {
 	}
 	if cod, corpo := b.mudar(`{"arquivo_manda":{"C:\\tres":true}}`); cod != 200 || !b.n.arquivoManda(`C:\tres`) || b.n.arquivoManda(`C:\um`) {
 		t.Fatal(cod, corpo)
+	}
+}
+
+// Só o dono libera um projeto: a chave de um agente, de qualquer papel, não passa no POST /api/config.
+func TestAgenteNaoLiberaProjeto(t *testing.T) {
+	b, r, a1, _ := cenaChave(t)
+	pasta, _ := json.Marshal(b.projeto)
+	mandar := func(chave string) int {
+		t.Helper()
+		rota := fmt.Sprintf("%s/api/config?ws=%s&agente=%d", b.srv.URL, r.WS, a1.ID)
+		req, _ := http.NewRequest("POST", rota, strings.NewReader(fmt.Sprintf(`{"arquivo_manda":{%s:true}}`, pasta)))
+		req.Header.Set(HeaderChave, chave)
+		res, err := (&http.Client{Transport: http.DefaultTransport.(comAChave).puro}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	for quem, chave := range map[string]string{"sem chave": "", "orquestrador": b.headers(r.WS, r.Agente).chave, "ajudante": b.headers(r.WS, a1.ID).chave} {
+		if cod := mandar(chave); cod != http.StatusUnauthorized || b.n.arquivoManda(b.projeto) {
+			t.Errorf("%s: %d, liberado: %t", quem, cod, b.n.arquivoManda(b.projeto))
+		}
+	}
+	if cod := mandar(b.chaveDoServidor()); cod != http.StatusOK || !b.n.arquivoManda(b.projeto) {
+		t.Errorf("o dono, pelo app: %d", cod)
 	}
 }

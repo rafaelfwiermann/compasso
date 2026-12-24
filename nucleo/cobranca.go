@@ -22,11 +22,12 @@ var reCobranca = regexp.MustCompile(`(?i)` + semCobranca)
 // soAssinatura vai no --settings do Claude, que vence os arquivos da pessoa e do projeto sem mexer neles (a política da
 // empresa ainda vence). O mesmo texto do SO_ASSINATURA de app\src\main\avulsos.ts (o avulsos.test.ts compara os dois).
 // Vazio desliga; null faria o Claude pular o --settings inteiro, com os hooks. O perfil é um que não existe, porque vazio
-// seria o padrão da pessoa. Conferido na 2.1.357.
+// seria o padrão da pessoa. O CLAUDE_CODE_OAUTH_TOKEN fica de fora: é a assinatura da pessoa (claude setup-token), e o Claude
+// não o aceita de um arquivo do projeto. Conferido na 2.1.357.
 const soAssinatura = `{"apiKeyHelper":"","customHeadersHelper":"","forceLoginMethod":"claudeai","env":{` +
 	`"ANTHROPIC_API_KEY":"","ANTHROPIC_AUTH_TOKEN":"","ANTHROPIC_BASE_URL":"","ANTHROPIC_CUSTOM_HEADERS":"",` +
 	`"ANTHROPIC_FEDERATION_RULE_ID":"","ANTHROPIC_IDENTITY_TOKEN":"","ANTHROPIC_IDENTITY_TOKEN_FILE":"","ANTHROPIC_PROFILE":"compasso-sem-perfil",` +
-	`"CLAUDE_CODE_OAUTH_TOKEN":"","CLAUDE_CODE_USE_ANTHROPIC_AWS":"","CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD":"","CLAUDE_CODE_USE_BEDROCK":"",` +
+	`"CLAUDE_CODE_USE_ANTHROPIC_AWS":"","CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD":"","CLAUDE_CODE_USE_BEDROCK":"",` +
 	`"CLAUDE_CODE_USE_FOUNDRY":"","CLAUDE_CODE_USE_GATEWAY":"","CLAUDE_CODE_USE_MANTLE":"","CLAUDE_CODE_USE_VERTEX":""}}`
 
 // certificados: as variáveis que dizem em que certificado o Claude confia. O projeto não escolhe: valem as da pessoa. As
@@ -78,7 +79,7 @@ func (n *Nucleo) ignorados(projeto, exe string) string {
 		return ""
 	}
 	var r respostaCobranca
-	r.claudeDoProjeto(projeto)
+	r.claudeDoProjeto(projeto, n.Casa)
 	var nomes []string
 	for _, a := range r.Achados {
 		nome := `.claude\` + filepath.Base(a.Arquivo)

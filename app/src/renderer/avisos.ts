@@ -1,5 +1,6 @@
-// Caixa de avisos: perguntas, falhas, entregas e o limite da conta nesta sessão do app, com "não lido". Script comum
-// (sem import), depois de agentes.js e avisos-limite.js; os estilos estão em avisos.css.
+// Caixa de avisos: perguntas, falhas, entregas, o limite da conta e o que tenta trocar a assinatura, nesta sessão do app, com
+// "não lido". Script comum (sem import), depois de agentes.js, avisos-limite.js e avisos-cobranca.js; os estilos estão em
+// avisos.css.
 
 interface Aviso {
   chave: string;
@@ -7,8 +8,8 @@ interface Aviso {
   missao: string;
   codigo: string;
   nome: string;
-  tipo: 'precisa' | 'falhou' | 'entregou' | 'decidido' | 'limite'; // decidido: a pergunta venceu sem o dono
-  titulo?: string; // no 'limite', que não é de um agente só
+  tipo: 'precisa' | 'falhou' | 'entregou' | 'decidido' | 'limite' | 'cobranca'; // decidido: a pergunta venceu sem o dono
+  titulo?: string; // no 'limite' e no 'cobranca', que não são de um agente só
   pergunta?: string; // o código dela (P7), no 'decidido'
   valeu?: string; // o que o prazo escolheu; o servidor antigo não diz
   prova?: ReturnType<typeof textoProva>; // no 'entregou'
@@ -103,6 +104,7 @@ const Avisos = {
   criar(sino: HTMLElement, caixa: HTMLElement, aoEscolher: (v: Aviso) => void) {
     const CHAVE = 'compasso.avisos';
     const CHAVE_TETOS = 'compasso.avisos.tetos';
+    const CHAVE_COBRANCA = 'compasso.avisos.cobranca';
     let registro: RegistroAvisos | null = JSON.parse(window.sessionStorage.getItem(CHAVE) ?? 'null');
     let nomes = new Map<string, string>(); // das missões; vazio com uma só
     let desenhado = '';
@@ -133,7 +135,11 @@ const Avisos = {
       if (v.prova) cabeca.append(' · ', novo('span', `prova ${v.prova.classe}`, v.prova.texto));
       const sit = v.tipo === 'limite' && v.pendente ? 'precisa' : v.tipo; // amarelo só com alguém parado no dono
       b.append(
-        sit === 'decidido' ? icone('orquestrador', 14) : icone(sit, 14, `sit-${sit}`),
+        sit === 'decidido'
+          ? icone('orquestrador', 14)
+          : sit === 'cobranca'
+            ? icone('chave', 14)
+            : icone(sit, 14, `sit-${sit}`),
         cabeca,
         quando,
         ...(v.valeu ? [novo('span', 'resumo', `Valeu: ${v.valeu}`)] : []),
@@ -142,7 +148,7 @@ const Avisos = {
       if (v.nome) b.append(novo('span', 'onde', missao ? `${v.nome}, em ${missao}` : v.nome));
       b.title = v.texto; // o resumo é cortado em 6 linhas
       b.onclick = () => {
-        ler(x => x === v);
+        ler(x => x.chave === v.chave); // cada estado recria os avisos, e o botão continua o mesmo
         aoEscolher(v);
       };
       return b;
@@ -217,8 +223,17 @@ const Avisos = {
         uso = u;
         verTetos();
       },
-      /** O dono foi até o agente: os avisos dele estão lidos. O do limite é da conta, não de um agente. */
-      lerAgente: (id: string) => ler(v => v.id === id && v.tipo !== 'limite'),
+      /** O que os arquivos tentam trocar. No localStorage: reabrir o app não repete o aviso. */
+      cobranca(c: CobrancaTela, liberado: boolean) {
+        if (!registro) return; // o primeiro estado pede a leitura de novo
+        const antes = window.localStorage.getItem(CHAVE_COBRANCA) ?? '{}';
+        const r = juntarCobranca(JSON.parse(antes), registro.lista, c, { liberado, agora: Date.now() });
+        registro.lista = arrumarLista(r.lista);
+        window.localStorage.setItem(CHAVE_COBRANCA, JSON.stringify(r.avisadas));
+        desenhar();
+      },
+      /** O dono foi até o agente: os avisos dele estão lidos. O do limite é da conta, e o da cobrança, do projeto. */
+      lerAgente: (id: string) => ler(v => !!id && v.id === id && v.tipo !== 'limite'),
     };
   },
 };

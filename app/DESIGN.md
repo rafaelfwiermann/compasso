@@ -171,6 +171,7 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 
 | O que é                    | Nome na tela                                                                                                                                                     | Não use                               |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| o que a pessoa paga        | assinatura                                                                                                                                                       | OAuth, plano                          |
 | situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, interrompido, trabalhando, abrindo, na fila, esperando o limite, parado, entregou, não abriu, encerrado | travou, esperando você, saiu, fechado |
 | missão                     | aberta, fechada                                                                                                                                                  | encerrada                             |
 | o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                                                                                      | painel (só no código)                 |
@@ -228,6 +229,7 @@ Peça ou tela nova só está pronta com os oito:
 
 - **Barra:** uma só, para o que vale no app inteiro. O lado direito começa numa divisa (`--fio-em-pe`) e no **+**, que abre o mesmo menu da seta de "Nova missão" e não some nem anda. Ação de uma tela fica na tela. A exceção é a missão à vista: "Conversa | Terminais" e o menu dela ficam na barra, porque uma segunda barra tiraria linha dos terminais.
 - **Limites das contas, na barra:** discretos (`--texto-fraco`) até perto do teto. Encolhem antes de empurrar o vizinho, nesta ordem: o tempo, as barras; ficam os ícones, com um fio embaixo de quem está perto ou no teto. O lugar de "Conversa | Terminais" fica guardado quando ele some, para o + e o botão não andarem.
+- **Projeto liberado** (usa a chave ou o endereço dos arquivos dele): uma frase em letra comum no Claude do quadro dos limites, sem cor nem selo na barra.
 - **Uso no menu de abrir:** ao lado de cada IA, no nível de cima, a janela mais perto do teto (barrinha, % e tempo), com as cores da barra; sem leitura, nada. Entra pela `nota` do item (`usoNoMenu`, `uso.ts`).
 - **Conversa:** texto em até 820 px de largura. O dono num balão à direita; o orquestrador sem balão, para tabela e código terem a largura toda. O painel ao lado tem de 300 a 720 px, e a conversa continua legível com 300.
 - **Lateral** (decisão do dono, 23/12/2026: "mais minimalistas e cada missão ser retrátil"): quem precisa do dono, depois as
@@ -258,6 +260,8 @@ Peça ou tela nova só está pronta com os oito:
   no pé da página, que não some ao rolar, diz o que falta salvar, com Descartar e Salvar; sem isso nem um recado, ela não existe.
   A linha nova ou mudada leva uma etiqueta neutra. A recusa abre a linha e fica no campo. Sair com algo por salvar pergunta;
   com o Salvar a caminho, não, e a recusa que chega depois vira aviso.
+- **Liberar um projeto** (Cobrança): a pergunta abre dentro do cartão, no lugar do botão, com o foco em Cancelar; `Esc` desiste.
+  Voltar à assinatura não pergunta. O aviso do sino leva a chave, sem cor: nada parou, e ninguém espera o dono.
 - **Workflows** (`config-workflows.ts`): a página tem telas dentro, com o caminho no alto ("Workflows › nome"). Uma placa por passo;
   os que andam juntos, lado a lado, com um fio à esquerda; a pausa é uma linha própria entre eles, com `--borda-ativo`, sem
   amarelo, porque ali ninguém chama. O amarelo só entra no que o dono decide naquela tela: o aviso antes de aprovar. A decisão

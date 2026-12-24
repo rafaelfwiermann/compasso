@@ -71,6 +71,10 @@ const ponte: Ponte = {
   aoWorkflows: f => {
     ouvir('workflows', f);
   },
+  lerCobranca: () => enviar('cobranca-ler'),
+  aoCobranca: f => {
+    ouvir('cobranca', f);
+  },
   atualizarUso: () => enviar('uso-ler'),
   aoUso: f => {
     ouvir('uso', f);

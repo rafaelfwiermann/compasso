@@ -15,6 +15,9 @@ interface Opcoes {
   erro(e: Error): void;
 }
 
+/** Um projeto em arquivo_manda: a chavePasta do servidor. */
+export const chavePasta = (pasta: string) => path.resolve(pasta).toLowerCase();
+
 export class ConfigServidor {
   private fila: Promise<void> = Promise.resolve();
   constructor(private o: Opcoes) {}
@@ -42,7 +45,7 @@ export class ConfigServidor {
   async modoAvulso(): Promise<ModoAvulso> {
     try {
       const [c, linha] = await Promise.all([this.o.pedir<Config>('/api/config', undefined, 5000), this.linha()]);
-      const pasta = path.resolve(this.o.projeto()).toLowerCase(); // a chavePasta do servidor
+      const pasta = chavePasta(this.o.projeto());
       return { bypass: c.bypass_orquestrador === true, arquivoManda: c.arquivo_manda?.[pasta] === true, linha };
     } catch (e) {
       console.error(`[servidor] config: ${(e as Error).message}`);

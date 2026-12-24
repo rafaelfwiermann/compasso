@@ -136,6 +136,7 @@ const caixaAvisos = document.getElementById('avisos')!;
 const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => {
   caixaAvisos.hidePopover();
   if (v.tipo === 'limite' && !v.id) return uso.abrir(); // o do teto é da conta, sem agente
+  if (v.tipo === 'cobranca') return config.abrir('cobranca', ConfigCobranca.LIBERAR);
   if (vivo(v.id) || v.pendente) return escolher(v.missao, v.id);
   // ler um aviso não abre processo: reabrir a conversa é o clique no Histórico
   if (!missaoDe(v.missao)) return;
@@ -144,7 +145,24 @@ const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => 
   if (abas.has(v.id)) mostrarTerminal(v.id);
   if (v.codigo) avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele no Histórico.`);
 });
-ponte.aoConfig(c => avisos.config(c));
+// O que tenta trocar a assinatura: vai ao sino, e o projeto liberado, ao quadro dos limites. Espera a configuração e a leitura.
+let configLida: import('../comum/ipc').Config | null | undefined;
+let cobrancaLida: CobrancaTela | null = null;
+function verCobranca() {
+  if (configLida === undefined || !cobrancaLida) return;
+  const liberado = projetoLiberado(configLida, cobrancaLida);
+  avisos.cobranca(cobrancaLida, liberado);
+  uso.projeto(liberado);
+}
+ponte.aoCobranca?.(c => {
+  cobrancaLida = c;
+  verCobranca();
+});
+ponte.aoConfig(c => {
+  avisos.config(c);
+  configLida = c;
+  verCobranca();
+});
 const uso = Uso.criar(document.getElementById('uso')!, document.getElementById('uso-quadro')!, {
   atualizar: () => ponte.atualizarUso?.(),
   ajustar: () => config.abrir('limite', ConfigLimite.TETO),
@@ -448,6 +466,7 @@ ponte.aoEstado(cru => {
   document.getElementById('versao')!.textContent = e.versao ? `v${e.versao}` : '';
   if (!projeto.isConnected) document.getElementById('projetos')!.prepend(projeto);
   avisos.estado(cru.missoes);
+  if (primeiro) ponte.lerCobranca?.();
   aplicarEstado();
   conferirPedidos();
   const criada = querVer ? missaoChamada(querVer) : undefined;
@@ -477,6 +496,7 @@ ponte.aoEstado(cru => {
 });
 
 ponte.aoAbrirAba((ID, titulo, numero) => {
+  ponte.lerCobranca?.(); // os arquivos do projeto podem ter mudado desde o último terminal
   const conhecida = ultimo?.missoes.find(m => m.agentes.some(a => a.id === ID));
   const missao = conhecida?.codigo ?? `M${numero}`;
   const pedida = [pedidos.aba(ID), pedidos.aba(missao)].includes(true);

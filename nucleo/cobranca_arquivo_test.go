@@ -75,7 +75,6 @@ func TestArquivosQueCobram(t *testing.T) {
 			"claude pessoa settings.json env.ANTHROPIC_API_KEY chave",
 			"claude pessoa settings.json env.ANTHROPIC_AUTH_TOKEN chave",
 			"claude pessoa settings.json env.ANTHROPIC_CUSTOM_HEADERS chave",
-			"claude pessoa settings.json env.CLAUDE_CODE_OAUTH_TOKEN chave",
 			"claude pessoa settings.json env.CLAUDE_CODE_USE_VERTEX endereco",
 			"claude pessoa settings.json env.anthropic_base_url endereco",
 		}},
@@ -190,6 +189,19 @@ func TestCobrancaCodexHomeEProjetoNaRede(t *testing.T) {
 	quer := []string{"codex pessoa .env OPENAI_BASE_URL endereco", "claude projeto settings.json !",
 		"claude projeto settings.local.json !", "codex projeto config.toml !"}
 	if !slices.Equal(tem, quer) {
+		t.Errorf("tem %q, quer %q", tem, quer)
+	}
+}
+
+// A pasta da pessoa aberta como projeto: o settings.json dela não aparece duas vezes, nem como se fosse de um projeto.
+func TestCobrancaNaPastaDaPessoa(t *testing.T) {
+	p := pastasDeTeste(t, map[string]string{
+		"casa/.claude/settings.json":       `{"env":{"ANTHROPIC_API_KEY":"§","NODE_EXTRA_CA_CERTS":"§"}}`,
+		"casa/.claude/settings.local.json": `{"env":{"ANTHROPIC_BASE_URL":"§"}}`,
+	})
+	p.projeto = strings.ToUpper(p.casa) + `\`
+	quer := []string{"claude pessoa settings.json env.ANTHROPIC_API_KEY chave", "claude projeto settings.local.json env.ANTHROPIC_BASE_URL endereco"}
+	if tem := resumo(t, arquivosQueCobram(p)); !slices.Equal(tem, quer) {
 		t.Errorf("tem %q, quer %q", tem, quer)
 	}
 }

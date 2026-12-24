@@ -226,6 +226,8 @@ test('o que força a assinatura no avulso é o mesmo que o servidor põe nos age
   const go = fs.readFileSync(path.join(__dirname, '../../../nucleo/cobranca.go'), 'utf8');
   const bloco = /const soAssinatura = ((?:`[^`]*`[\s+]*)+)/.exec(go)?.[1] ?? '';
   assert.equal([...bloco.matchAll(/`([^`]*)`/g)].map(m => m[1]).join(''), SO_ASSINATURA);
+  // o token do claude setup-token é a assinatura da própria pessoa
+  assert.ok(!SO_ASSINATURA.includes('CLAUDE_CODE_OAUTH_TOKEN'));
 });
 
 test('certificado: vale o do settings.json da pessoa, senão o do Windows, senão nenhum', t => {
