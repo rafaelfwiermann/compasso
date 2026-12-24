@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -343,6 +344,39 @@ func TestMemoriaRestaurar(t *testing.T) {
 	}
 }
 
+// Várias no mesmo segundo ficam todas, a mais nova primeiro, mesmo depois de o rodízio levar a que tinha a hora do relógio.
+// E restaurar com o limite cheio não troca nem apaga a cópia em uso.
+func TestMemoriaCopiasNoMesmoSegundo(t *testing.T) {
+	c := novaCenaMemoria(t)
+	c.hora.Store(time.Date(2026, 12, 1, 9, 0, 0, 0, time.Local).UnixNano())
+	c.guardar()
+	c.pronta()
+	ler := func(nome string) string { return conteudo(t, filepath.Join(c.m.pastaCopias(), nome)) }
+	var feitas []string // a mais velha primeiro
+	for i := range memoriaCopias + 2 {
+		c.linha("mais uma")
+		if err := c.m.Copiar(false); err != nil {
+			t.Fatal(err)
+		}
+		ns := c.nomesCopias()
+		if len(ns) != min(i+1, memoriaCopias) || slices.Contains(feitas, ns[0]) {
+			t.Fatal("cópia", i, "tomou o lugar de outra:", ns)
+		}
+		feitas = append(feitas, ns[0])
+	}
+
+	usada := c.nomesCopias()[memoriaCopias-1] // a mais velha: a primeira que o limite levaria
+	antes := ler(usada)
+	if err := c.trocando(func() error { return c.m.Restaurar(usada, livre) }); err != nil {
+		t.Fatal(err)
+	}
+	c.nossa()
+	// uma linha do guardar e três até a terceira cópia, a mais velha que sobrou
+	if ns := c.nomesCopias(); len(ns) != memoriaCopias+1 || ler(usada) != antes || c.linha("") != 4 {
+		t.Fatal("mexeu na cópia em uso:", c.nomesCopias(), c.linha(""))
+	}
+}
+
 func TestMemoriaApagar(t *testing.T) {
 	c := novaCenaMemoria(t)
 	c.guardar()
@@ -543,7 +577,9 @@ func (b *bancada) dadosMemoria(rota string, corpo any) (int, string, dadosMemori
 }
 
 func TestMemoriaDadosHTTP(t *testing.T) {
-	b := bancadaMemoria(t, nil)
+	var hora atomic.Int64 // o nome da cópia vem do relógio: parado, só anda quando o teste manda
+	hora.Store(time.Date(2026, 12, 1, 9, 0, 0, 0, time.Local).UnixNano())
+	b := bancadaMemoria(t, func(n *Nucleo) { n.mem.agora = func() time.Time { return time.Unix(0, hora.Load()) } })
 	c := &cenaMemoria{t: t, n: b.n, m: b.n.mem}
 	r, _ := b.orq(pedidoOrq{})
 	const slug = "aplicacao-loja-dev"
@@ -580,6 +616,7 @@ func TestMemoriaDadosHTTP(t *testing.T) {
 	if cod, txt, d = b.dadosMemoria("/api/memoria/restaurar", map[string]any{"copia": copia, "confirma": copia}); cod != 200 || d.Modo != "nossa" {
 		t.Fatal(cod, txt)
 	}
+	hora.Add(int64(time.Hour)) // as cópias saem junto: sem isto, a nova pode repetir o nome da que saiu
 	if cod, txt, d = b.dadosMemoria("/api/memoria/apagar", map[string]any{"projeto": slug, "confirma": slug}); cod != 200 || d.Modo != "nossa" || len(d.Projetos) != 0 ||
 		d.Projetos == nil || d.Pendente != "" || len(d.Copias) != 1 || d.Copias[0].Nome == copia {
 		t.Fatal(cod, txt)
@@ -732,7 +769,6 @@ func TestMemoriaRealDados(t *testing.T) {
 		t.Fatal(segunda)
 	}
 	pagina("beta", "decisions/depois.md", "# depois\nmelancia8beta")
-	time.Sleep(time.Second) // o nome da cópia vai até o segundo
 	medir("restaurar", func() error { return m.Restaurar(segunda, livre) })
 	m.esperar(ctx)
 	preparar("beta")
