@@ -123,11 +123,15 @@ export const SO_ASSINATURA =
 /** As variáveis que dizem em que certificado o Claude confia: valem as da pessoa. As mesmas de nucleo\cobranca.go. */
 export const CERTIFICADOS = ['NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED'];
 
+/** Onde o Claude guarda a configuração: o app nunca passa CLAUDE_CONFIG_DIR adiante (envLimpo). */
+export const pastaDoClaude = (env: Env = process.env) => path.join(env.USERPROFILE ?? os.homedir(), '.claude');
+
 /** O settings.json da pessoa. Sem arquivo, ou ilegível: vazio, como no próprio Claude. */
 export function settingsDaPessoa(env: Env = process.env): Record<string, unknown> {
   try {
-    const arquivo = path.join(env.USERPROFILE ?? os.homedir(), '.claude', 'settings.json');
-    return JSON.parse(fs.readFileSync(arquivo, 'utf8').replace(/^\ufeff/, '')) ?? {};
+    return (
+      JSON.parse(fs.readFileSync(path.join(pastaDoClaude(env), 'settings.json'), 'utf8').replace(/^\ufeff/, '')) ?? {}
+    );
   } catch {
     return {};
   }
@@ -224,6 +228,19 @@ interface Comando {
   acabou(): void;
 }
 
+const COMANDOS = {
+  atualizar: {
+    titulo: 'Atualizar o Claude Code',
+    args: ['update'],
+    repetido: 'A atualização já está rodando num terminal.',
+  },
+  entrar: {
+    titulo: 'Entrar na conta do Claude',
+    args: ['auth', 'login'],
+    repetido: 'O login já está aberto num terminal.',
+  },
+};
+
 /** A abertura de um avulso. chave: a do item dele na caixinha, a mesma a cada nova tentativa. */
 interface Abertura {
   /** No Claude, já com o modelo e o effort resolvidos. */
@@ -267,12 +284,12 @@ export class Avulsos {
     return this.lista.find(a => a.id === id);
   }
 
-  /** O "claude update" num terminal à vista, no projeto aberto. Quem já está aberto segue na versão antiga. */
-  async atualizarClaude(acabou: () => void): Promise<void> {
-    if (this.lista.some(a => a.vivo && this.aberturas.get(a.id)?.comando))
-      throw new Error('A atualização já está rodando num terminal.');
+  /** O "claude update" ou o "claude auth login" num terminal à vista, no projeto aberto. */
+  async comandoClaude(qual: keyof typeof COMANDOS, acabou: () => void): Promise<void> {
+    const { titulo, args, repetido } = COMANDOS[qual];
+    if (this.lista.some(a => a.vivo && this.aberturas.get(a.id)?.comando?.titulo === titulo)) throw new Error(repetido);
     await exigirPrograma('claude', this.o.env ?? process.env);
-    const comando = { titulo: 'Atualizar o Claude Code', args: ['update'], acabou };
+    const comando = { titulo, args, acabou };
     await this.abrir({ tipo: 'terminal', modelo: '', effort: '', missao: '' }, undefined, comando);
   }
 

@@ -442,6 +442,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
 | `…/config-ias.ts`          | a página "Suas IAs": as que este computador tem                                              |
 | `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                 |
+| `…/config-claude*`         | a página do Claude nela: a página, as escolhas simples, os modelos e a CLI (conta, versão)   |
+| `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os da página do Claude                     |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                        |
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                   |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                               |

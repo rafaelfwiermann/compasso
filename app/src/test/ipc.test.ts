@@ -118,6 +118,7 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
       null,
       { tipo: 'outro' },
       { tipo: 'versao' },
+      { tipo: ['conta'] },
       { tipo: 'adicionar-modelo', id: 7 },
       { tipo: 'modelos' },
       { tipo: 'modelos', mudanca: { lista: [] } },

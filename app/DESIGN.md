@@ -177,7 +177,7 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 | o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                                                                                      | painel (só no código)                 |
 | avulso sem IA              | Terminal de comandos                                                                                                                                             | PowerShell como nome                  |
 | trabalho de um ajudante    | task                                                                                                                                                             | tarefa                                |
-| IA neste computador        | instalada, não instalada                                                                                                                                         | ligada                                |
+| IA neste computador        | instalada, não instalada; a do Claude, que se desliga no compasso: ligada, desligada, falta entrar                                                               | conectada                             |
 | opção que já vem escolhida | Padrão                                                                                                                                                           | padrão, automático                    |
 
 **Ainda não:** quase todas as palavras da última coluna aparecem em algum lugar do app.
@@ -262,6 +262,10 @@ Peça ou tela nova só está pronta com os oito:
   com o Salvar a caminho, não, e a recusa que chega depois vira aviso.
 - **Liberar um projeto** (Cobrança): a pergunta abre dentro do cartão, no lugar do botão, com o foco em Cancelar; `Esc` desiste.
   Voltar à assinatura não pergunta. O aviso do sino leva a chave, sem cor: nada parou, e ninguém espera o dono.
+- **Página de uma IA** (`config-claude.ts`): dentro de Suas IAs, com o caminho no alto. O que vale "só no compasso" vem separado do
+  que muda "no computador inteiro". Nada abre janela: o que roda um comando leva ao terminal, no projeto, e a pergunta antes de
+  desligar aparece na própria página, com o teclado em Cancelar e Esc para desistir. Diz "assinatura", nunca "OAuth". Os limites são
+  as barras do quadro da barra de cima. Modelo tirado da lista fica no lugar, em `--texto-suave`, com "Pôr de volta".
 - **Workflows** (`config-workflows.ts`): a página tem telas dentro, com o caminho no alto ("Workflows › nome"). Uma placa por passo;
   os que andam juntos, lado a lado, com um fio à esquerda; a pausa é uma linha própria entre eles, com `--borda-ativo`, sem
   amarelo, porque ali ninguém chama. O amarelo só entra no que o dono decide naquela tela: o aviso antes de aprovar. A decisão

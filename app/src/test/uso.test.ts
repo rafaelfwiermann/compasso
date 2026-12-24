@@ -14,12 +14,13 @@ const fonte = ['agentes', 'marcas', 'uso', 'avisos-limite', 'avisos', 'config-li
   .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
   .join('\n');
 const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { tempoAteRenovar, usoNaBarra, usoDaIa, fraseUso, juntarTeto, ConfigLimite }; })`,
+  `(function (window) {${fonte}\nreturn { tempoAteRenovar, usoNaBarra, usoDaIa, fraseUso, resumoDaBarra, juntarTeto, ConfigLimite }; })`,
 )({}) as {
   tempoAteRenovar: typeof tempoAteRenovar;
   usoNaBarra: typeof usoNaBarra;
   usoDaIa: typeof usoDaIa;
   fraseUso: typeof fraseUso;
+  resumoDaBarra: typeof resumoDaBarra;
   juntarTeto: typeof juntarTeto;
   ConfigLimite: typeof ConfigLimite;
 };
@@ -78,6 +79,25 @@ test('o limite de um modelo só fica no quadro, menos na IA que não tem outro',
     ia: 'antigravity',
   });
   assert.deepEqual([so.nivel, so.conta.map(j => j.grupo), so.janelas.length], ['perto', ['Outros'], 2]);
+});
+
+test('a barra mostra só os limites do Claude que o dono escolheu; sem a escolha, os da conta', () => {
+  const u = recebe([claude(semana(85), cinco(17), { ...semana(99), grupo: 'Fable' })]);
+  const inteiro = t.usoNaBarra(u, AGORA)![0];
+  const com = (h5: boolean, sem: boolean, fable: boolean) => {
+    const r = t.resumoDaBarra(inteiro, { claude_barra_5h: h5, claude_barra_semana: sem, claude_barra_fable: fable }, u);
+    return { usos: r.conta.map(j => j.usado), nivel: r.nivel, frase: t.fraseUso(r, AGORA) };
+  };
+  assert.deepEqual([com(true, true, false).usos, com(true, true, false).nivel], [[17, 85], 'perto']);
+  assert.deepEqual([com(true, false, false).usos, com(true, false, false).nivel], [[17], 'livre']); // a cor é do que se vê
+  const tudo = com(true, true, true);
+  assert.deepEqual([tudo.usos, tudo.nivel], [[17, 85, 99], 'teto']);
+  assert.match(tudo.frase, /no teto, usou 17% das 5 horas e 85% da semana e 99% da semana do Fable/);
+  assert.equal(com(false, false, false).frase, 'Claude Code: nenhum limite escolhido para a barra');
+  assert.deepEqual([inteiro.nivel, inteiro.conta.length], ['perto', 2]); // o quadro e o aviso do teto não mudam
+  for (const antiga of [null, {}]) assert.equal(t.resumoDaBarra(inteiro, antiga, u), inteiro);
+  const codex = t.usoNaBarra(recebe([{ ...claude(semana(50)), ia: 'codex' }]), AGORA)![0];
+  assert.equal(t.resumoDaBarra(codex, { claude_barra_5h: false, claude_barra_semana: false }, u), codex);
 });
 
 test('livre, perto (10 pontos) e no teto, pelo teto de cada janela', () => {
@@ -198,12 +218,10 @@ test('a tela pede a leitura sem argumento, e os ajustes só passam dentro da fai
 
 test('configurações: ligado, desligado e servidor antigo', () => {
   const base = { bypass_orquestrador: true };
-  const cheia = { ...base, uso_ligado: true, uso_a_cada_min: 7, uso_teto_5h_pct: 80, uso_teto_semana_pct: 95 };
-  assert.deepEqual([t.ConfigLimite.estado(cheia).uso, t.ConfigLimite.estado(cheia).numeros], [true, [7, 80, 95]]);
+  const cheia = { ...base, uso_ligado: true, uso_a_cada_min: 7 };
+  assert.deepEqual([t.ConfigLimite.estado(cheia).uso, t.ConfigLimite.estado(cheia).numeros], [true, [7]]);
   assert.match(t.ConfigLimite.estado({ ...cheia, uso_ligado: false }).fraseUso, /nenhuma IA é lida/);
   for (const c of [null, base]) assert.equal(t.ConfigLimite.estado(c).uso, undefined);
-  // a busca das Configurações acha cada ajuste pelo nome que a linha tem na tela
-  assert.ok(t.ConfigLimite.categoria.ajustes.some(([nome]) => nome === t.ConfigLimite.TETO));
 });
 
 /** O sino, com o que fica guardado entre uma leitura e outra. */

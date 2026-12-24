@@ -105,6 +105,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
     'avisos',
     'pecas',
     'config',
+    'config-claude',
     'config-tabela',
     'abrir',
     'inicio',
@@ -130,7 +131,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
 });
 
 const [c, p, limite, ajudantes] = runInThisContext(
-  `(function (window) {${['avisos-cobranca.js', 'config-ias.js', 'config-cobranca.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
+  `(function (window) {${['avisos-cobranca.js', 'config-claude-campos.js', 'config-claude-modelos.js', 'config-claude-cli.js', 'config-claude.js', 'config-ias.js', 'config-cobranca.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
 return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes]; })`,
 )({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite, typeof ConfigAjudantes];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
@@ -141,9 +142,13 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
     ['ias', 'cobranca', 'orquestrador', 'ajudantes', 'limite', 'memoria', 'terminal', 'aparencia'].map(id => [id, '']),
   );
   assert.deepEqual(achados(' APARENCIA '), [['aparencia', '']]);
-  assert.deepEqual(achados('bypass'), [['orquestrador', 'Trabalhar sem pedir permissão']]);
-  // já está na frase do menu das duas
+  assert.deepEqual(achados('bypass'), [
+    ['ias', 'Permissões'],
+    ['orquestrador', 'Trabalhar sem pedir permissão'],
+  ]);
+  // na página do Claude; e já está na frase do menu das outras duas
   assert.deepEqual(achados('permiss'), [
+    ['ias', 'Permissões'],
     ['orquestrador', ''],
     ['ajudantes', ''],
   ]);
@@ -161,10 +166,22 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   for (const palavra of ['print', 'imagem', 'arrastar', 'alt+v'])
     assert.equal(achados(palavra)[0][0], 'terminal', palavra);
   assert.deepEqual(achados('print'), [['terminal', 'Ao colar imagem']]);
-  assert.deepEqual(achados('limite'), [['limite', '']]);
-  assert.deepEqual(achados('semana'), [['limite', 'Continuar quando o limite voltar']]);
-  assert.deepEqual(achados('teto'), [['limite', '']]);
-  assert.deepEqual(achados('barra de cima'), [['limite', 'Mostrar os limites na barra de cima']]);
+  assert.deepEqual(achados('limite'), [
+    ['ias', 'Teto das 5 horas'],
+    ['limite', ''],
+  ]);
+  assert.deepEqual(achados('semana'), [
+    ['ias', 'Teto da semana'],
+    ['limite', 'Continuar quando o limite voltar'],
+  ]);
+  assert.deepEqual(achados('teto'), [
+    ['ias', 'Teto das 5 horas'],
+    ['limite', 'Tetos de uso'],
+  ]);
+  assert.deepEqual(achados('barra de cima'), [
+    ['ias', 'Limites na barra'],
+    ['limite', 'Mostrar os limites na barra de cima'],
+  ]);
   assert.deepEqual(achados('fila'), [['ajudantes', '']]);
   assert.deepEqual(achados('memória'), [
     ['ajudantes', 'Deixar livre na memória'],
@@ -184,12 +201,24 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   assert.deepEqual(achados('cofre'), []);
 });
 
+test('o que está na página do Claude leva até ela; o resto, à página da categoria', () => {
+  assert.deepEqual(
+    c.buscar('auto-compact').map(a => [a.para, a.ajuste]),
+    [['ias/claude', 'Auto-compact']],
+  );
+  assert.equal(c.buscar('codex')[0].para, 'ias');
+  assert.equal(c.buscar('fonte')[0].para, 'terminal');
+});
+
 test('categoria que o servidor não tem fica fora do menu e da busca', () => {
   const tabela = c.categorias.find(x => x.id === 'tabela')!;
   assert.deepEqual(achados('quem faz'), []);
   tabela.oculta = false;
   assert.deepEqual(achados('quem faz'), [['tabela', '']]);
-  assert.deepEqual(achados('sonnet'), [['tabela', 'Linhas da tabela']]);
+  assert.deepEqual(achados('sonnet'), [
+    ['ias', 'Modelos'],
+    ['tabela', 'Linhas da tabela'],
+  ]);
   tabela.oculta = true;
 });
 

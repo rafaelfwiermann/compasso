@@ -12,7 +12,8 @@ interface CategoriaConfig {
   icone: NomeIcone;
   frase: string; // a do alto da página
   oculta?: boolean; // o servidor não tem o que ela mostra
-  ajustes: [titulo: string, outrasPalavras: string][]; // o que a busca acha dentro dela; a página marca data-ajuste=titulo
+  // o que a busca acha dentro dela; a página marca data-ajuste=titulo. pagina: a de dentro em que está, se não é a primeira
+  ajustes: [titulo: string, outrasPalavras: string, pagina?: string][];
 }
 
 const Configuracoes = {
@@ -67,9 +68,9 @@ const Configuracoes = {
     const b = simples(texto.trim());
     return Configuracoes.categorias.flatMap(c => {
       if (c.oculta) return [];
-      if (simples(`${c.nome} ${c.curta}`).includes(b)) return [{ c, ajuste: '' }];
+      if (simples(`${c.nome} ${c.curta}`).includes(b)) return [{ c, ajuste: '', para: c.id }];
       const a = c.ajustes.find(([t, mais]) => simples(`${t} ${mais}`).includes(b));
-      return a ? [{ c, ajuste: a[0] }] : [];
+      return a ? [{ c, ajuste: a[0], para: a[2] ?? c.id }] : [];
     });
   },
 
@@ -79,6 +80,7 @@ const Configuracoes = {
     aoAparencia: () => void,
     avisar: (texto: string) => void,
     dosWorkflows: AcoesWorkflows,
+    doClaude: AcoesClaude,
   ) {
     const { h, icone, botaoIcone, cabecalho, cartao, chave, linha, seletor } = Pecas;
     const CHAVE = 'compasso.config'; // 'avista', 'aberta' (atrás dos terminais) ou '': volta depois da recarga
@@ -127,7 +129,7 @@ const Configuracoes = {
 
     const cobranca = ConfigCobranca.criar(gravar, INDISPONIVEL);
     const ajudantes = ConfigAjudantes.criar(gravar, INDISPONIVEL);
-    const limite = ConfigLimite.criar(gravar, INDISPONIVEL);
+    const limite = ConfigLimite.criar(gravar, INDISPONIVEL, () => ir('ias/claude', CamposClaude.TETO));
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
     const perguntas = PrazoPergunta.criar(gravar);
@@ -153,6 +155,7 @@ const Configuracoes = {
       memoria.pintar(real, aviso);
       imagem.pintar(real, aviso);
       perguntas.pintar(real);
+      ias.pintar(real, aviso);
     }
     let semResposta: ReturnType<typeof setTimeout>;
     function gravar(m: Partial<ConfigServidor>) {
@@ -204,7 +207,7 @@ const Configuracoes = {
       );
     };
 
-    const ias = ConfigIas.criar(ir, () => rota.split('/')[1]);
+    const ias = ConfigIas.criar(ir, () => rota.split('/')[1], gravar, doClaude);
 
     // ---------- páginas
     const paginas: Record<string, () => Node[]> = {
@@ -320,14 +323,14 @@ const Configuracoes = {
             h('h2', { 'aria-hidden': 'true' }, g),
             achados
               .filter(a => a.c.grupo === g)
-              .map(({ c, ajuste }) =>
+              .map(({ c, ajuste, para }) =>
                 h(
                   'button',
                   {
                     type: 'button',
                     'data-k': c.id,
                     'aria-current': c.id === atual() && 'true',
-                    onclick: () => ir(c.id, ajuste),
+                    onclick: () => ir(para, ajuste),
                   },
                   h('span', { class: 'config-quadro' }, icone(c.icone, 16)),
                   h('span', null, h('b', null, c.nome), h('span', null, ajuste || c.curta)),
@@ -475,6 +478,7 @@ const Configuracoes = {
         if (!secao.hidden) mostrar(false);
       },
       avista: () => !secao.hidden,
+      passarTempo: () => !secao.hidden && ias.passarTempo(),
     };
   },
 };
