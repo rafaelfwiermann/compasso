@@ -27,15 +27,17 @@ export function avisoSaida(vivos: string[], estado?: EstadoTela): AvisoSaida {
     : '';
   const n = vivos.length;
   return {
-    titulo: 'Fechar o compasso?',
-    texto: `${n} ${n > 1 ? 'processos vão' : 'processo vai'} encerrar: ${juntar(partes)}.${parada}`,
+    titulo: 'Tem certeza que deseja sair do compasso?',
+    // sem nenhum: acabaram com o aviso à vista
+    texto: n ? `${juntar(partes)}.${parada}` : 'Os processos já encerraram.',
+    acao: n ? `Encerrar ${n} ${n > 1 ? 'processos' : 'processo'}` : 'Sair',
   };
 }
 
 interface Opcoes {
   vivos(): string[];
-  /** null: tira o aviso da tela. */
-  naTela(aviso: AvisoSaida | null): void;
+  /** null: tira o aviso da tela. mudou: já está à vista, só o texto e o botão. */
+  naTela(aviso: AvisoSaida | null, mudou?: boolean): void;
   /** O aviso do próprio Windows. true: fechar. */
   doWindows(aviso: AvisoSaida): Promise<boolean>;
   sair(): void;
@@ -47,10 +49,25 @@ export class Saida {
   private perguntando: '' | 'tela' | 'windows' = '';
   private prazo?: NodeJS.Timeout;
   private ultimo?: EstadoTela;
+  private mostrado = '';
   constructor(private o: Opcoes) {}
 
   estado(e: EstadoTela): void {
     this.ultimo = e;
+    this.atualizar();
+  }
+
+  /** Um terminal abriu ou saiu, ou o estado mudou: o aviso à vista acompanha. */
+  atualizar(): void {
+    if (this.perguntando !== 'tela') return;
+    const aviso = this.aviso();
+    if (JSON.stringify(aviso) === this.mostrado) return;
+    this.mostrado = JSON.stringify(aviso);
+    this.o.naTela(aviso, true);
+  }
+
+  private aviso(): AvisoSaida {
+    return avisoSaida(this.o.vivos(), this.ultimo);
   }
 
   /** Daqui em diante, fecha sem perguntar. */
@@ -60,16 +77,16 @@ export class Saida {
 
   /** Alguém pediu para fechar o app. true: pode fechar já; false: a pergunta está à vista, e quem fecha é o sair(). */
   pedir(): boolean {
-    const vivos = this.o.vivos();
-    if (!vivos.length) this.livre = true;
+    if (!this.o.vivos().length) this.livre = true;
     if (this.livre) return true;
     if (this.perguntando === 'windows') return false;
     this.perguntando = 'tela';
-    const aviso = avisoSaida(vivos, this.ultimo);
+    const aviso = this.aviso();
+    this.mostrado = JSON.stringify(aviso);
     // de novo, mesmo com o aviso à vista: a tela pode ter recarregado ou travado depois dele
     this.o.naTela(aviso);
     clearTimeout(this.prazo);
-    this.prazo = setTimeout(() => void this.semTela(aviso), this.o.prazoMs ?? 3000);
+    this.prazo = setTimeout(() => void this.semTela(this.aviso()), this.o.prazoMs ?? 3000);
     return false;
   }
 

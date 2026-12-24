@@ -77,8 +77,9 @@ export interface ParaMain {
 }
 
 export type PassoSaida = 'vista' | 'fechar' | 'cancelar';
-/** O aviso antes de fechar o app (main/saida.ts). */
+/** O aviso antes de fechar o app (main/saida.ts). acao: o botão que encerra; sem ele (lado principal antigo), "Fechar". */
 export interface AvisoSaida {
+  acao?: string;
   titulo: string;
   texto: string;
 }

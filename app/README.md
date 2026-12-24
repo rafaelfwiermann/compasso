@@ -52,8 +52,8 @@ Ajudante que parou sem entregar porque o app, o servidor ou o computador fechou 
 erro sozinho segue "falhou", e quem você ou o orquestrador fechou, "encerrado". O × de um ajudante que ainda não entregou
 avisa antes.
 
-**Fechar o app** com algum terminal aberto pergunta antes: quantos processos vão encerrar, de que tipo, e se algum ajudante
-para no meio. `Esc` ou Cancelar volta para onde você estava, sem mexer em ninguém. Se a tela não responde em 3 s, quem
+**Fechar o app** com algum terminal aberto pergunta antes: de que tipo eles são, se algum ajudante para no meio e, no botão
+vermelho, quantos processos vão encerrar. `Esc` ou Cancelar volta para onde você estava, sem mexer em ninguém. Se a tela não responde em 3 s, quem
 pergunta é o Windows; desligar ou reiniciar o computador não espera resposta.
 
 **Ao abrir**, aparece a última missão usada (orquestrador aberto, task pedida ou resposta sua a uma pergunta; a arquivada
