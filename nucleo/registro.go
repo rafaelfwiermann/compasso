@@ -263,9 +263,14 @@ func regMudou(res sql.Result, err error) error {
 
 // ---------- banco do projeto ----------
 
-func abrirRegistro(caminho string) (*Registro, error) {
+// regMigracoesProjeto: migração nova entra no fim.
+func regMigracoesProjeto() []string {
 	_, projeto, _ := strings.Cut(regEsquema, "-- @projeto")
-	db, err := regAbrir(caminho, []string{projeto, regEsquema2, regEsquema3})
+	return []string{projeto, regEsquema2, regEsquema3}
+}
+
+func abrirRegistro(caminho string) (*Registro, error) {
+	db, err := regAbrir(caminho, regMigracoesProjeto())
 	if err != nil {
 		return nil, err
 	}

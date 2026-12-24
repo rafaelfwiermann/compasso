@@ -105,7 +105,7 @@ func (n *Nucleo) Handler() http.Handler {
 		}
 	})
 	api.HandleFunc("POST /interno/encerrar", func(w http.ResponseWriter, _ *http.Request) {
-		total, err := n.encerrarApp()
+		total, err := n.encerrarNoApp(n.projetos())
 		responder(w, map[string]any{"encerrados": total}, err)
 	})
 	api.HandleFunc("POST /api/orquestrador", n.segurando(func(w http.ResponseWriter, r *http.Request) {
@@ -150,6 +150,12 @@ func (n *Nucleo) Handler() http.Handler {
 		}
 		responder(w, v, err)
 	})
+	api.HandleFunc("GET /api/projetos", n.projetosHTTP)
+	api.HandleFunc("GET /api/projeto", n.conferirPastaHTTP)
+	api.HandleFunc("POST /api/projeto/abrir", n.segurando(projetoHTTP(n.abrirProjeto)))
+	api.HandleFunc("POST /api/projeto/procurar", n.segurando(projetoHTTP(n.procurarProjeto)))
+	api.HandleFunc("POST /api/projeto/fechar", n.segurando(projetoHTTP(n.fecharProjeto)))
+	api.HandleFunc("POST /api/projeto/esquecer", n.segurando(projetoHTTP(n.esquecerProjeto)))
 	api.HandleFunc("GET /api/prints", n.printsHTTP)
 	api.HandleFunc("GET /api/eventos", n.eventos)
 	api.HandleFunc("GET /api/conversa", n.conversaHTTP)

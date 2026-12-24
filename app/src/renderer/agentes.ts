@@ -225,6 +225,9 @@ function textoProva(p: ProvaTela | null) {
   return { texto: `${p.passaram} ${p.passaram > 1 ? 'conferências' : 'conferência'}`, classe: '' };
 }
 
+/** A missão que ninguém retomou: o que o clique nela faz. */
+const CONTINUAR = 'clique para continuar';
+
 /** O número, o selo e a situação da linha da missão. */
 function resumoMissao(m: MissaoTela, vivo: (id: string) => boolean) {
   const abertos = m.agentes.filter(a => !estaEncerrado(a, vivo(a.id)));
@@ -233,20 +236,22 @@ function resumoMissao(m: MissaoTela, vivo: (id: string) => boolean) {
   const parouNoMeio = conta('interrompido');
   const n = abertos.length - naFila; // quem está na fila ainda não abriu: conta à parte
   const v = URGENCIA.find(conta);
+  // quem parou no meio só volta depois do orquestrador: a linha diz o que o clique faz
+  const espera = !m.aberta && (!v || v === 'interrompido');
   return {
     codigo: m.codigo,
     nome: m.nome,
     abertos: n,
     naFila,
     selo: precisam ? 'precisa' : falharam ? 'falhou' : '',
-    /** Em poucas palavras, só a mais importante: "3 trabalhando", "parada". */
-    situacao: !v
-      ? m.aberta
+    /** Em poucas palavras, só a mais importante: "3 trabalhando"; o orquestrador de pé e sem turno, "aberta". */
+    situacao: espera
+      ? CONTINUAR
+      : !v
         ? 'abrindo'
-        : 'fechada'
-      : v === 'parado' && conta(v) === 1
-        ? 'parada'
-        : quantosEm(conta(v), v),
+        : v === 'parado' && conta(v) === 1 && m.aberta
+          ? 'aberta'
+          : quantosEm(conta(v), v),
     frase: [
       `${n} ${n === 1 ? 'agente aberto' : 'agentes abertos'}`,
       precisam && quantosEm(precisam, 'precisa'),

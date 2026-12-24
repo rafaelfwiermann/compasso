@@ -63,7 +63,7 @@ dela; a setinha só abre e fecha a lista. Ajudante e avulso nunca voltam sozinho
 A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta) e as missões. No pé, o Histórico.
 
 - **Missão**: uma linha com a IA do orquestrador, o nome, quantos estão abertos, o "⋯" e, embaixo, a situação mais
-  importante ("3 trabalhando", "1 precisa de você", "parada"). O clique a leva à vista; a setinha só abre e fecha. O botão ao
+  importante ("3 trabalhando", "1 precisa de você", "aberta", "clique para continuar"). O clique a leva à vista; a setinha só abre e fecha. O botão ao
   lado de "Missões" recolhe ou abre todas. Missão nova nasce aberta, e o que você fechou continua fechado ao reabrir o app.
 - **Aberta**, mostra o orquestrador e, um nível para dentro, os ajudantes e os terminais avulsos: a IA, o nome, o modelo e o
   esforço, e à direita o sinal da situação. Código, tempo e o nome inteiro ficam na dica; código e tempo aparecem também no
@@ -89,7 +89,7 @@ desse terminal fica todo amarelo. Se ele não está à vista (outra missão, out
 Configurações na frente), a agulha aponta para o "N precisam de você" da barra, que acende e leva até ele. O orquestrador
 tem uma agulha pequena ao lado do código. Com "reduzir movimento" no Windows, a agulha muda sem girar.
 
-A barra de cima é uma só: a marca, o botão que recolhe a lateral, a aba do projeto, uma divisa, o **+** ("Nova missão ou
+A barra de cima é uma só: a marca, o botão que recolhe a lateral, as abas (Home e projetos abertos), uma divisa, o **+** ("Nova missão ou
 terminal": o mesmo menu da seta de "Nova missão", aberto logo abaixo dele), os limites das contas, "Conversa |
 Terminais" e o menu "⋯" da missão à vista, "Mapa", o "N precisam de você", a versão, os avisos e, por último,
 Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px de largura somem o nome da marca, a palavra
@@ -202,6 +202,18 @@ não dá para saber se sobrou texto (depois de um Esc, um Ctrl+C ou um Enter com
 A pergunta aberta diz quanto falta ("vence em 12 min"), "só você decide" ou "esperando você", na lateral, no painel Missão
 e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você falar com o orquestrador.
 
+## Home e abas dos projetos
+
+- **Home** (`home.html`): os projetos, os "Abertos da última vez" em cima e os outros por uso, com quem trabalha e quem precisa
+  de você em cada um; o que não se sabe fica sem número. Um clique abre. Com mais de 8 há busca. Pasta que sumiu tem "Procurar"
+  e "Tirar da lista"; disco desligado e pasta sem permissão dizem isso, e o clique tenta de novo.
+- **Abrir pasta**: a pasta nova mostra o que o compasso vai gravar nela, e nada é gravado antes de "Gravar e abrir".
+- **Abas**: a Home, os projetos abertos e as Configurações. As que não cabem vão para "mais N", com o sinal de quem precisa de
+  você; a que está em uso nunca some. O × pergunta se há alguém trabalhando ou esperando você: "Manter trabalhando" tira só a aba.
+- Cada projeto é uma página, com a barra dela. As Configurações abrem na página em que você está; na Home, sem "Cobrança", que é
+  do projeto aberto, e o que precisa de terminal pede para abrir um projeto. A paleta e a letra mudam em todas.
+- Lado principal ou servidor antigo: na página do projeto fica só a aba dele; a Home pede para fechar e abrir o compasso.
+
 ## Início, Mapa e terminais avulsos
 
 - **Início** ("Nova missão"): a caixa do pedido cria a missão, e o orquestrador começa por ele. Abaixo,
@@ -229,6 +241,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | setas, na lateral          | andam pelas linhas; para os lados, fecham e abrem a missão                       |
 | `F6` na conversa           | da caixa ao painel ao lado, à lateral e de volta                                 |
 | `F5`                       | reorganiza a tela sem parar os terminais (desliga nas Configurações)             |
+| setas, nas abas e na Home  | andam pelas abas e pelos projetos                                                |
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
 | arrastar o cabeçalho       | muda o terminal de lugar (`Esc` cancela)                                         |
@@ -251,7 +264,7 @@ sem missão, para `<projeto>\.compasso\prints` (dev: `.compasso\dev\prints`). O 
 
 ## Configurações
 
-A engrenagem no fim da barra de cima abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
+A engrenagem no fim da barra de cima abre "Configurações" numa aba depois das dos projetos, em tela cheia abaixo das abas, com um
 menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workflows, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória,
 Terminal e Aparência; os terminais seguem rodando atrás.
 
@@ -410,6 +423,11 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |
 | `src/comum/workflows.ts`   | os workflows: tipos, conferência e limite do texto, que pode ser de fora                     |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
+| `src/renderer/home.*`      | a Home: a lista, a primeira vez e a pasta nova                                               |
+| `…/home-pagina.ts`         | liga a Home, a barra, os limites e as Configurações na página dela                           |
+| `src/renderer/barra.*`     | as abas da barra, nas duas páginas: quais cabem, "mais N" e o ×                              |
+| `…/fechar-projeto.ts`      | a pergunta antes de fechar um projeto com alguém trabalhando                                 |
+| `src/renderer/aviso.ts`    | o recado que some sozinho                                                                    |
 | `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
 | `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
 | `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, tamanho e saída                                       |

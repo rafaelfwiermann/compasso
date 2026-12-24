@@ -105,6 +105,9 @@ func (n *Nucleo) carregar(pasta string, registrar func(*Registro) (RegWorkspace,
 	if st, err := os.Stat(pasta); err != nil || !st.IsDir() {
 		return nil, fmt.Errorf("pasta do projeto não existe: %s", pasta)
 	}
+	if mesmaPasta(pasta, n.Casa) { // o banco dela é o global
+		return nil, errPastaDoUsuario
+	}
 	reg, err := abrirRegistro(filepath.Join(n.dados(pasta), "compasso.db"))
 	if err != nil {
 		return nil, err
@@ -147,16 +150,25 @@ func (n *Nucleo) espacoID(id string) (*espaco, error) {
 	if n.global == nil {
 		return nil, errors.New("servidor ainda não iniciado")
 	}
-	todos, err := n.global.Workspaces(time.Time{})
+	w, err := n.workspace(id)
 	if err != nil {
 		return nil, err
 	}
+	return n.espaco(w.Caminho)
+}
+
+// workspace: o projeto da lista, sem abri-lo; sql.ErrNoRows se não está nela.
+func (n *Nucleo) workspace(id string) (RegWorkspace, error) {
+	todos, err := n.global.Workspaces(time.Time{})
+	if err != nil {
+		return RegWorkspace{}, err
+	}
 	for _, w := range todos {
 		if w.ID == id {
-			return n.espaco(w.Caminho)
+			return w, nil
 		}
 	}
-	return nil, fmt.Errorf("workspace %q: %w", id, sql.ErrNoRows)
+	return RegWorkspace{}, fmt.Errorf("workspace %q: %w", id, sql.ErrNoRows)
 }
 
 // slugNoCanal: os dois canais numeram desde M1-O1; sem o do dev marcado, o nome de sessão se repetiria.

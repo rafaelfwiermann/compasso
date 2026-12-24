@@ -46,6 +46,8 @@ type Config struct {
 	AjudantePermissao string `json:"ajudante_permissao"`
 	// F5 no app redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro
 	F5Reorganiza bool `json:"f5_reorganiza"`
+	// abrir um projeto retoma a conversa do orquestrador da missão mais recente (projetos.go); desligada, espera o clique
+	ProjetoRetomar bool `json:"projeto_retomar"`
 	// projetos (chavePasta) em que o Claude usa a chave, o endereço ou o comando que os arquivos de configuração mandam; nos
 	// outros, só a assinatura (cobranca.go). Vale na próxima abertura. É pela pasta, e não pelo id do projeto, porque o id
 	// fica no banco dele, que um repositório baixado pode trazer pronto
@@ -78,7 +80,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
 	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
-	F5Reorganiza: true,
+	F5Reorganiza: true, ProjetoRetomar: true,
 	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
 	ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeModelos: modelosPadrao}
 
@@ -121,6 +123,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.MemoriaLigada, nome, valor)
 	case "f5_reorganiza":
 		return ligaDesliga(&c.F5Reorganiza, nome, valor)
+	case "projeto_retomar":
+		return ligaDesliga(&c.ProjetoRetomar, nome, valor)
 	case "uso_ligado":
 		return ligaDesliga(&c.UsoLigado, nome, valor)
 	case "uso_a_cada_min":

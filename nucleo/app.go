@@ -6,6 +6,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -20,6 +21,7 @@ import (
 
 type pedidoApp struct {
 	Projeto, Missao string // Projeto vazio: o último usado; sem nenhum, a tela de boas-vindas
+	Home            bool   // abre na lista de projetos, sem nenhum: ninguém passou -projeto
 	Sumida          string // a pasta do último projeto, se ela não existe mais: a tela de boas-vindas diz qual era
 	App             string // pasta do app: a do código-fonte (app\) ou a do programa instalado
 	DoZero          bool
@@ -50,7 +52,7 @@ func dirApp(exe string) (string, error) {
 	return "", fmt.Errorf("não achei o app (a pasta com o package.json). Procurei em: %s. Deixe o nucleo.exe em nucleo\\bin do repositório, ou abra com nucleo app -app <pasta do app>", strings.Join(vistas, "; "))
 }
 
-// pastaProjeto: o caminho inteiro da pasta, que tem de existir.
+// pastaProjeto: o caminho inteiro da pasta, que tem de existir e não ser a do usuário.
 func pastaProjeto(p string) (string, error) {
 	pasta, err := filepath.Abs(p)
 	if err != nil {
@@ -59,14 +61,19 @@ func pastaProjeto(p string) (string, error) {
 	if st, err := os.Stat(pasta); err != nil || !st.IsDir() {
 		return "", fmt.Errorf("pasta do projeto não existe: %s", pasta)
 	}
+	if casa, err := os.UserHomeDir(); err == nil && mesmaPasta(pasta, casa) {
+		return "", errPastaDoUsuario
+	}
 	return pasta, nil
 }
 
-// comandoApp confere as pastas e monta a linha do Electron, ou a do programa instalado, que já traz o app dentro. Sem
-// --pasta, o app abre na tela de boas-vindas (app\src\main\primeira.ts).
+// comandoApp confere as pastas e monta a linha do Electron, ou a do programa instalado, que já traz o app dentro. Com
+// --home, o app abre na lista de projetos; sem ela e sem --pasta, na tela de boas-vindas (app\src\main\primeira.ts).
 func comandoApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
 	var projeto []string
-	if p.Projeto != "" {
+	if p.Home {
+		projeto = []string{"--home"}
+	} else if p.Projeto != "" {
 		pasta, err := pastaProjeto(p.Projeto)
 		if err != nil {
 			return nil, err
@@ -187,6 +194,26 @@ func caixaErro(texto string) {
 	pCaixa.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(titulo)), 0x10|0x10000) // ICONERROR, SETFOREGROUND
 }
 
+// lerPedidoApp lê as opções do "nucleo app" que fs ainda não tem. Sem -projeto é a Home; -projeto= , vazio, continua sendo o
+// último usado. projeto é a opção que quem chama já declarou em fs.
+func lerPedidoApp(fs *flag.FlagSet, projeto *string, args []string) (pedidoApp, error) {
+	missao := fs.String("missao", "", "M<n>, o nome de uma missão ou um nome novo (sem ela, a última usada); pede -projeto")
+	doZero := opcaoDoZero(fs)
+	dir := fs.String("app", "", "pasta do app Electron ou do programa instalado (vazio: procura perto do nucleo.exe)")
+	if err := fs.Parse(args); err != nil {
+		return pedidoApp{}, err
+	}
+	p := pedidoApp{Projeto: *projeto, Missao: *missao, App: *dir, DoZero: *doZero, Home: true}
+	fs.Visit(func(f *flag.Flag) { p.Home = p.Home && f.Name != "projeto" })
+	if p.Home {
+		if p.Missao != "" || p.DoZero {
+			return p, errors.New("-missao e -do-zero são de um projeto: diga qual com -projeto <pasta> (-projeto . é a pasta de agora)")
+		}
+		p.Projeto = ""
+	}
+	return p, nil
+}
+
 // abrirApp: o "nucleo app". O orquestrador, quem pede é o próprio app (POST /api/orquestrador, terminal=app).
 func abrirApp(exe string, porta int, p pedidoApp) error {
 	c, err := prepararApp(exe, porta, p)
@@ -199,7 +226,7 @@ func abrirApp(exe string, porta int, p pedidoApp) error {
 // prepararApp confere tudo, registra o projeto e devolve o que abrir. Sem projeto anterior, ou com a pasta dele apagada,
 // é a tela de boas-vindas, que chama o "nucleo preparar" depois que a pessoa escolhe a pasta.
 func prepararApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
-	if p.Projeto == "" {
+	if p.Projeto == "" && !p.Home {
 		p.Projeto = ultimoProjeto()
 		if st, err := os.Stat(p.Projeto); err != nil || !st.IsDir() {
 			p.Projeto, p.Sumida = "", p.Projeto
@@ -219,6 +246,21 @@ func prepararApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
 	return c, err
 }
 
+// instalarSeFalta registra o MCP na pasta que ainda não o tem; na que tem, não grava nada.
+func instalarSeFalta(exe string, porta int, pasta string) error {
+	if instalado(pasta, porta) {
+		return nil
+	}
+	if _, err := instalar(optsInstalar{Projeto: pasta, Porta: porta, Exe: exe, SemWT: true}); err != nil {
+		if errors.Is(err, errMCPSoLeitura) { // o recado já diz o arquivo e o que fazer
+			return err
+		}
+		return fmt.Errorf("Não consegui preparar a pasta %s. Confira se você pode criar arquivos nela, ou escolha outra. (%w)", pasta, err)
+	}
+	fmt.Println("MCP " + nomeServidor() + " registrado em " + pasta)
+	return nil
+}
+
 // prepararProjeto: o "nucleo preparar". Registra o MCP na pasta e a guarda como o último projeto.
 func prepararProjeto(exe string, porta int, projeto string) error {
 	pasta, err := pastaProjeto(projeto)
@@ -228,14 +270,8 @@ func prepararProjeto(exe string, porta int, projeto string) error {
 	if _, err := servidorNoAr(porta); err != nil {
 		return err
 	}
-	if !instalado(pasta, porta) {
-		if _, err := instalar(optsInstalar{Projeto: pasta, Porta: porta, Exe: exe, SemWT: true}); err != nil {
-			if errors.Is(err, errMCPSoLeitura) { // o recado já diz o arquivo e o que fazer
-				return err
-			}
-			return fmt.Errorf("Não consegui preparar a pasta %s. Confira se você pode criar arquivos nela, ou escolha outra. (%w)", pasta, err)
-		}
-		fmt.Println("MCP " + nomeServidor() + " registrado em " + pasta)
+	if err := instalarSeFalta(exe, porta, pasta); err != nil {
+		return err
 	}
 	// depois do registro: a pasta que não aceitou gravar não vira o projeto que abre sozinho da próxima vez
 	if err := gravarJSON(arqUltimo(), config{Ultimo: pasta}); err != nil {
