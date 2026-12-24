@@ -341,7 +341,8 @@ const Mapa = {
     function falaPergunta(p: MissaoTela['perguntas'][number], m: MissaoTela) {
       const quando = h('span', { class: 'mapa-fraco' });
       porSituacao(quando, p);
-      return h('div', { class: 'mapa-fala' }, `${p.texto} `, quando, p.tipo && PerguntaOk.botoes(m, p));
+      const frente = p.frente && h('b', null, `${p.frente} · `);
+      return h('div', { class: 'mapa-fala' }, frente, `${p.texto} `, quando, p.tipo && PerguntaOk.botoes(m, p));
     }
 
     function desenharDetalhe() {
@@ -428,7 +429,7 @@ const Mapa = {
             ? [['Limite', textoVolta(a.limite.volta) || 'não se sabe quando volta'] as [string, string]]
             : [['Desde', a.desde ? tempoDe(a.desde, true) : 'não se sabe'] as [string, string | HTMLElement]]),
           ['IA', h('span', { class: 'marca-nome' }, marcaComNome(IA_DO_AGENTE))],
-          ['Modelo', [a.modelo, a.effort].filter(Boolean).join(' ') || 'não informado'],
+          ['Modelo', modeloEsforco(a) || 'não informado'],
           ['Missão', nomeGrupo(g)],
         ),
         ...(fala ? [h('h3', null, fala[0]), h('p', { class: 'mapa-fala' }, fala[1])] : []),

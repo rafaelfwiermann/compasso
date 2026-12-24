@@ -116,6 +116,33 @@ test('sobre o fundo de quem está com o foco ou abrindo, a letra de apoio passa 
   }
 });
 
+test('contraste no foco do menu e no "⋯" do terminal ativo, com o fundo misturado: 4,5:1 em toda paleta', () => {
+  const corDe = (arquivo: string, seletor: string) => {
+    const css = ler(arquivo);
+    const i = css.indexOf(`\n${seletor} {`);
+    assert.ok(i >= 0, `falta a regra ${seletor}`);
+    return /[^-]color: var\(--([\w-]+)\)/.exec(css.slice(i, css.indexOf('}', i)))![1];
+  };
+  const nota = corDe('pecas.css', '.p-menu-item:focus > .p-menu-nota');
+  const opcoes = corDe('paineis.css', '.quadro.ativo .opcoes:not(:hover)');
+  const misturar = (de: string, peso: number, para: number[]) =>
+    canais(de).map((c, i) => c * peso + para[i] * (1 - peso));
+  for (const paleta of Object.keys(temas)) {
+    const v = variaveis(paleta);
+    const alta = canais(v['superficie-alta']);
+    const cabeca = v['topo-ativo'][0] === '#' ? canais(v['topo-ativo']) : misturar(v.texto, 0.05, alta); // --tecla
+    const brilho = v.luz[0] === '#' ? v.luz : v.texto;
+    for (const [onde, letra, fundo] of [
+      ['atalho no item com foco', nota, misturar(v.texto, 0.15, alta)], // --apertado
+      ['"⋯" do ativo', opcoes, misturar(brilho, 0.03 * Number(v['luz-forca']), cabeca)], // --relevo, no alto
+    ] as const) {
+      const [a, b] = [luz(v[letra]), luzDe(fundo)].sort((x, y) => y - x);
+      const razao = (a + 0.05) / (b + 0.05);
+      assert.ok(razao >= 4.5, `${paleta}: ${onde} dá ${razao.toFixed(2)}`);
+    }
+  }
+});
+
 test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => {
   const folhas = [
     'tema',

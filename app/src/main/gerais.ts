@@ -79,7 +79,10 @@ export class Gerais {
     const { servidor } = l;
     this.paginas.set(p, l);
     if (this.ultimoUso !== undefined) p.enviar('uso', this.ultimoUso);
-    p.receber('ias-ler', this.procurarIas);
+    p.receber('ias-ler', () => {
+      this.mandarIas(); // procurar leva segundos: a página que recarregou já mostra as de antes
+      this.procurarIas();
+    });
     p.receber('uso-ler', () => void this.uso.atualizar());
     p.receber('config-ler', () => void servidor.lerConfig());
     p.receber('config-mudar', mudancas => void servidor.mudarConfig(mudancas));

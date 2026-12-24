@@ -9,9 +9,10 @@ const fonte = ['agentes', 'marcas', 'avisos']
   .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
   .join('\n');
 const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { montarLateral, dicaAgente, resumoMissao, proximoQuePrecisa, comPergunta, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva, destinoDaAba }; })`,
+  `(function (window) {${fonte}\nreturn { montarLateral, dicaAgente, resumoMissao, proximoQuePrecisa, comPergunta, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva, destinoDaAba, apoioAvulso }; })`,
 )({}) as {
   montarLateral: typeof montarLateral;
+  apoioAvulso: typeof apoioAvulso;
   dicaAgente: typeof dicaAgente;
   resumoMissao: typeof resumoMissao;
   proximoQuePrecisa: typeof proximoQuePrecisa;
@@ -525,4 +526,28 @@ test('a aba do projeto leva à missão que estava à vista; sem nada o que mostr
   assert.equal(t.destinoDaAba([fechada('M1')], [avulso], 'M1', de(['v1'])), 'M0');
   // nada à vista: a aberta
   assert.equal(t.destinoDaAba([missao('M1'), { ...missao('M2'), atual: true }], [], '', sem), 'M2');
+});
+
+test('pausas de texto igual: o cartão diz a frente; sem ela (lado principal antigo), fica como era', () => {
+  const pausa = (codigo: string, frente?: string) => ({
+    codigo,
+    texto: 'posso?',
+    vence: '',
+    por: '' as const,
+    tipo: 'pausa' as const,
+    frente,
+  });
+  const m = comPerguntas(missao('M1', agente('O1')), pausa('P1', 'F1'), pausa('P2', 'F2'), pausa('P3'));
+  assert.deepEqual(
+    t.montarLateral([m], 'M1', todosVivos).decisoes.map(d => d.quantas),
+    ['pausa do workflow · F1', 'pausa do workflow · F2', 'pausa do workflow'],
+  );
+});
+
+test('terminal de comando do Claude Code não se apresenta como PowerShell', () => {
+  const de = (p: Partial<AvulsoTela>) => t.apoioAvulso({ ...avulso('v1'), ...p });
+  assert.equal(de({ tipo: 'terminal', comando: true }), 'Claude Code');
+  assert.equal(de({ tipo: 'terminal' }), 'PowerShell');
+  assert.equal(de({ modelo: 'opus' }), 'Opus');
+  assert.equal(de({}), 'modelo padrão');
 });

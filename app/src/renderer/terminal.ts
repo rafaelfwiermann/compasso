@@ -39,6 +39,16 @@ const Terminais = {
       allowProposedApi: true,
       scrollback: 5000,
       cursorBlink: false,
+      // sem isto, o xterm pergunta em inglês e abre uma janela que o main nega; aqui só chega http e https
+      linkHandler: {
+        activate: (_e, uri) => {
+          if (term.hasSelection()) return; // selecionou o texto do link: é ele que se copia
+          const endereco = new URL(uri).href; // letra que imita outra ou inverte o texto aparece como é
+          void copiar(endereco).then(ok =>
+            avisar(ok ? `Endereço do link copiado: ${endereco}` : `Não copiei o endereço do link: ${endereco}`, 8000),
+          );
+        },
+      },
     });
     const fit = new FitAddon.FitAddon();
     term.loadAddon(fit);
@@ -120,6 +130,9 @@ const Terminais = {
       });
     };
   },
+
+  /** Mudou o terminal ativo: ele leva o teclado? Sem o dono pedir, só se o teclado estava solto ou em outro terminal. */
+  levaTeclado: (pedido: boolean, foco: Element | null) => pedido || !foco || !!foco.matches('body, .xterm *'),
 
   /** Ganchos do autoteste (lidos pelo main via executeJavaScript), sempre sobre o painel ativo. */
   ganchos(ativo: () => Aba | undefined) {

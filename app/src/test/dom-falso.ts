@@ -62,6 +62,12 @@ export class El {
   get children() {
     return this.childNodes.filter((n): n is El => n instanceof El);
   }
+  get firstElementChild(): El | null {
+    return this.children[0] ?? null;
+  }
+  get lastElementChild(): El | null {
+    return this.children.at(-1) ?? null;
+  }
   append(...ns: (El | string)[]) {
     for (const n of ns) {
       if (n instanceof El) {

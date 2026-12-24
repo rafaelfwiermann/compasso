@@ -78,7 +78,8 @@
   background: var(--erro);
 }
 
-.uso-ia.apagada {
+/* só a marca apaga: o "–" ao lado é texto */
+.uso-ia.apagada > .icone {
   opacity: 0.45;
 }
 

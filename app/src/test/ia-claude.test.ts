@@ -272,6 +272,7 @@ test('atualizar: um terminal à vista com claude update, um por vez, sem as chav
   await a.comandoClaude('atualizar', () => acabou++);
   assert.deepEqual(abertos, [{ id: 'v1', args: ['update'], pasta: casa, chave: false }]);
   assert.equal(lista[0].pasta, casa); // a tela não diz que é a do projeto
+  assert.equal(lista[0].comando, true); // nem que é um PowerShell
   assert.deepEqual([lista[0].titulo, lista[0].tipo, a.conversa('v1')], ['Atualizar o Claude Code', 'terminal', '']);
   await assert.rejects(
     a.comandoClaude('atualizar', () => {}),

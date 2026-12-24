@@ -158,6 +158,8 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 - No resto fala baixo: na lateral e no botão da barra só o ícone é `--aviso`; o selo da missão é cinza, com o "?". Não crie outro lugar.
 - A pausa e a proposta de workflow têm um cartão cada na lateral, com a pergunta e os botões, que são neutros. As
   outras perguntas seguem numa linha só, e nenhuma aparece nos dois.
+- A pausa diz a frente dela ("pausa do workflow · F3"; no painel da missão e no Mapa, junto da pergunta): o mesmo workflow
+  usado duas vezes repete o texto. Vai na linha que já existe, sem aumentar o cartão.
 - A exceção é a faixa acima da caixa da conversa, só para o orquestrador: diz a pergunta inteira e leva ao terminal, em `--aviso-fundo`, mais fraca que o botão da barra.
 - A frase é sempre "precisa de você": "1 precisa de você" na barra, com o código e a pergunta ao lado.
 - Pergunta aberta diz, em letra fraca, "vence em 12 min", "só você decide" ou "esperando você". A que o prazo decidiu é um

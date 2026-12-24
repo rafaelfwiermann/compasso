@@ -25,6 +25,7 @@ type arvorePergunta struct {
 	Resposta string `json:"resposta,omitempty"`  // o que valeu, na decidida pelo prazo
 	NaoVista bool   `json:"nao_vista,omitempty"` // o prazo decidiu, e o dono ainda não falou com o orquestrador
 	Tipo     string `json:"tipo,omitempty"`      // pausa ou workflow (POST /api/pergunta/ok); vazio = pergunta comum
+	Frente   string `json:"frente,omitempty"`    // F3, na pausa: o mesmo workflow usado duas vezes repete o texto
 }
 
 // arvoreFrentes: as frentes e, das perguntas, as abertas e as decididas pelo prazo (o app avisa estas).
@@ -39,9 +40,11 @@ func (e *espaco) arvoreFrentes(m RegMissao) ([]arvoreFrente, []arvorePergunta, e
 
 func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
 	fs, ps := []arvoreFrente{}, []arvorePergunta{}
+	frenteDa := map[int64]string{} // etapa -> F<n>
 	for _, f := range q.Frentes {
 		af := arvoreFrente{Codigo: f.Codigo(), Nome: f.Nome, Parada: f.Parada, Etapas: []arvoreEtapa{}}
 		for _, et := range f.Etapas {
+			frenteDa[et.ID] = f.Codigo()
 			s, t := situacaoEtapa(et, q.Perguntas)
 			af.Etapas = append(af.Etapas, arvoreEtapa{et.Codigo(), et.Nome, s, q.agente(t).ID})
 		}
@@ -57,6 +60,9 @@ func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
 			}
 			if p.Tipo != "pergunta" {
 				ap.Tipo = p.Tipo
+			}
+			if p.Tipo == "pausa" {
+				ap.Frente = frenteDa[p.EtapaID]
 			}
 			ps = append(ps, ap)
 		}

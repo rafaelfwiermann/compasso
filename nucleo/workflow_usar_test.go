@@ -497,3 +497,70 @@ func TestPausaQueAVersaoAntigaDeixou(t *testing.T) {
 	voltar()
 	abertas("P5" + texto)
 }
+
+// A versão antiga cancela o passo com pausa sem perguntar. Se a frente acabou, não há o que perguntar nem o que esperar; se
+// ela volta a ter passo aberto (c-step, c-plan ou o não de outra pausa), a pergunta aparece, porque a pausa segura o passo.
+func TestPausaDeEtapaCanceladaEmFrenteAcabada(t *testing.T) {
+	c := novaCenaWorkflow(t, "formato: 2\nnome: Duas\nentrega: x\npassos:\n"+
+		"  - {nome: A, area: registro, quem: orquestrador, pronto: [a], pausa: \"A?\"}\n"+
+		"  - {nome: B, area: registro, quem: orquestrador, pronto: [b], pausa: \"B?\"}\n")
+	abertas := func(quer string) {
+		t.Helper()
+		var l []string
+		for _, p := range regOk(c.reg(c.r.WS).reg.Perguntas(1, true))(t) {
+			l = append(l, p.Codigo()+" "+p.Texto)
+		}
+		if x := strings.Join(l, "|"); x != quer {
+			t.Fatalf("abertas: %q, quero %q", x, quer)
+		}
+	}
+	antiga := func(frente, num int, estado string) { // fecha sem abrir a pausa
+		t.Helper()
+		reg := c.reg(c.r.WS).reg
+		regOk(reg.MudarEtapa(regOk(reg.Etapa(1, frente, num))(t).ID, estado, "x"))(t)
+	}
+	voltar := func() {
+		c.reiniciar()
+		c.ligarRelogio()
+	}
+
+	// frente toda cancelada: nada a perguntar, e a etapa não fica "esperando você"
+	c.usar(map[string]any{"workflow": "Duas"}, "F1 criada.")
+	antiga(1, 1, "cancelada")
+	antiga(1, 2, "cancelada")
+	voltar()
+	abertas("")
+	if x := situacoes(c.arvore(c.r.WS), 0); x != "F1.1 cancelada|F1.2 cancelada|" {
+		t.Fatal(x)
+	}
+	// reaberto o passo de depois, a pausa do cancelado volta a segurar, e por isso é perguntada
+	c.step("F1.2", "aberta", "F1.2 B: aberta")
+	abertas("P1 A?")
+
+	// passo novo pelo plano: o mesmo
+	c.usar(map[string]any{"workflow": "Duas"}, "F2 criada.")
+	antiga(2, 1, "cancelada")
+	antiga(2, 2, "cancelada")
+	voltar()
+	abertas("P1 A?")
+	c.usar(map[string]any{"frente": "F2", "etapas": []any{map[string]any{"nome": "A"}, map[string]any{"nome": "B"}, map[string]any{"nome": "C"}}}, "F2.3")
+	abertas("P1 A?|P2 A?|P3 B?")
+
+	// o não de uma pausa reabre o passo dela: a do cancelado que vem antes aparece junto
+	c.usar(map[string]any{"workflow": "Duas"}, "F3 criada.")
+	antiga(3, 1, "cancelada")
+	antiga(3, 2, "feita")
+	voltar()
+	abertas("P1 A?|P2 A?|P3 B?|P4 B?")
+	c.dono("ainda não")
+	c.ask(okDe("P4", false, "falta"), "F3.2 reabriu")
+	abertas("P1 A?|P2 A?|P3 B?|P5 A?")
+	// na árvore, cada pausa diz a frente: os textos se repetem
+	var frentes []string
+	for _, p := range c.arvore(c.r.WS).Missoes[0].Perguntas {
+		frentes = append(frentes, p.Codigo+" "+p.Frente)
+	}
+	if x := strings.Join(frentes, "|"); x != "P1 F1|P2 F2|P3 F2|P5 F3" {
+		t.Fatal(x)
+	}
+}

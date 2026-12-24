@@ -74,10 +74,11 @@ const PrazoPergunta = (() => {
       controle.disabled = !p.disponivel;
       controle.checked = p.ligado;
       minutos.disabled = !p.ligado;
+      efeito.textContent = p.frase;
+      if (minutos === document.activeElement) return; // a resposta de outro ajuste não apaga o que se digita aqui
       minutos.value = p.minutos;
       minutos.removeAttribute('aria-invalid');
       erro.textContent = '';
-      efeito.textContent = p.frase;
     }
     pintar(null);
     return { opcao, pintar };

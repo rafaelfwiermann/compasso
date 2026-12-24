@@ -254,6 +254,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | setas, nas abas e na Home  | andam pelas abas e pelos projetos                                                |
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
+| clique num link            | copia o endereço de verdade e o mostra; não abre o navegador                     |
 | arrastar o cabeçalho       | muda o terminal de lugar (`Esc` cancela)                                         |
 | `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
 | `Ctrl+V`                   | cola texto; imagem é guardada, e o caminho dela entra na linha                   |
@@ -501,6 +502,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
 | `…/avisos-cobranca.ts`     | o aviso de arquivo que tenta trocar a assinatura: quando nasce e o que diz                   |
 | `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                          |
+| `…/clique-inteiro.ts`      | segura o estado novo enquanto o mouse está apertado num botão, para o clique não se perder   |
 | `src/renderer/copiar.ts`   | copiar nos terminais: ao selecionar, pelo teclado e o "Copiar tudo"                          |
 | `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria      |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |

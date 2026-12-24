@@ -126,6 +126,10 @@ const modeloEsforco = ({ modelo, effort }: { modelo?: string; effort?: string })
     .filter(Boolean)
     .join(', ');
 
+/** A segunda linha do terminal avulso. */
+const apoioAvulso = (a: AvulsoTela) =>
+  a.comando ? MARCAS.claude.nome : a.tipo === 'terminal' ? 'PowerShell' : modeloEsforco(a) || 'modelo padrão';
+
 /** "agora", "4 min", "2 h", "3 d"; '' quando não se sabe desde quando. */
 function tempo(desde: string, agora = Date.now()): string {
   const min = Math.floor((agora - Date.parse(desde)) / 60000);
@@ -300,7 +304,8 @@ function montarLateral(
     decisoes: missoes.flatMap(m =>
       perguntasDeBotao(m).map(p => ({
         ...perguntasAbertas({ ...m, perguntas: [p] })!,
-        quantas: p.tipo === 'pausa' ? 'pausa do workflow' : 'workflow para você ver',
+        // a frente: o mesmo workflow usado duas vezes deixa pausas de texto igual
+        quantas: p.tipo === 'pausa' ? `pausa do workflow${p.frente ? ` · ${p.frente}` : ''}` : 'workflow para você ver',
         p,
         aberta: m.aberta,
         em: em(m),

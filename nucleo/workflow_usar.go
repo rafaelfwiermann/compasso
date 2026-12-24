@@ -40,10 +40,10 @@ func (e RegEtapa) passo() (p passoEmUso) {
 	return p
 }
 
-// pausada: a pausa da etapa está aberta, à espera do dono.
+// pausada: a etapa fechada tem a pergunta da pausa esperando o dono. Sem pergunta não há o que esperar.
 func (e RegEtapa) pausada(ps []RegPergunta) bool {
-	_, espera := e.pausa(ps)
-	return espera && e.Estado != "aberta"
+	p, espera := e.pausa(ps)
+	return espera && p.ID != 0 && p.Aberta() && e.Estado != "aberta"
 }
 
 // pausa: a última da etapa e se ela ainda segura quem vem depois. Só o sim do dono solta.
