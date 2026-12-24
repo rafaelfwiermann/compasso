@@ -4,7 +4,7 @@ import * as path from 'path';
 import type { EstadoTela } from '../comum/ipc';
 import { Avulsos, lerIas, soAssinatura, soPadrao } from './avulsos';
 import { Falhas } from './falhas';
-import { arrumarIas } from './ia-claude';
+import { arrumarIas } from './ias';
 import type { Pagina } from './pagina';
 import { Terminais } from './terminais';
 

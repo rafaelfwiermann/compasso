@@ -11,7 +11,8 @@ import { Avulsos, soPadrao } from '../main/avulsos';
 import { ConfigServidor } from '../main/config';
 import { lerDiagnostico } from '../main/diagnostico';
 import { Falhas } from '../main/falhas';
-import { arrumarIas, enderecoDaVersao, iaClaude, lerConta } from '../main/ia-claude';
+import { enderecoDaVersao, lerConta } from '../main/ia-claude';
+import { arrumarIas, paginaIas } from '../main/ias';
 import { ErroHttp } from '../main/pedido';
 
 const pasta = (t: TestContext) => {
@@ -29,7 +30,7 @@ function pagina(o: {
 }) {
   const feito: string[] = [];
   let ultima: RespostaIaClaude | null | undefined;
-  const pedir = iaClaude({
+  const pedir = paginaIas({
     servidor: {
       pedir: async <T>(rota: string, corpo?: object) => {
         feito.push(`${rota} ${JSON.stringify(corpo)}`);
@@ -37,7 +38,7 @@ function pagina(o: {
       },
       lerConfig: async () => void feito.push('config'),
     },
-    comando: async qual => void feito.push(`terminal ${qual}`),
+    comando: async (ia, qual) => void feito.push(`terminal ${ia} ${qual}`),
     abrirPasta: async p => (feito.push(p), o.pastaNaoAbre ?? ''),
     buscar: async endereco => {
       feito.push(endereco);
@@ -124,7 +125,7 @@ test('conta: só a situação e o plano saem do claude auth status, nunca o e-ma
   });
   assert.deepEqual(await p.mandar({ tipo: 'entrar' }), { pedido: 'entrar', ok: true });
   assert.deepEqual(await p.mandar({ tipo: 'pasta' }), { pedido: 'pasta', ok: true });
-  assert.deepEqual(p.feito, ['resposta 3', 'terminal entrar', 'resposta 3', daPessoa, 'resposta 3']);
+  assert.deepEqual(p.feito, ['resposta 3', 'terminal claude entrar', 'resposta 3', daPessoa, 'resposta 3']);
   assert.deepEqual(await pagina({ env, pastaNaoAbre: 'não existe' }).mandar({ tipo: 'pasta' }), {
     pedido: 'pasta',
     erro: 'Não abri a pasta: não existe',
@@ -269,13 +270,13 @@ test('atualizar: um terminal à vista com claude update, um por vez, sem as chav
     },
     env: { COMPASSO_APP_CLAUDE: exe, USERPROFILE: casa, ANTHROPIC_API_KEY: 'inventada' },
   });
-  await a.comandoClaude('atualizar', () => acabou++);
+  await a.comandoIa('claude', 'atualizar', () => acabou++);
   assert.deepEqual(abertos, [{ id: 'v1', args: ['update'], pasta: casa, chave: false }]);
   assert.equal(lista[0].pasta, casa); // a tela não diz que é a do projeto
   assert.equal(lista[0].comando, true); // nem que é um PowerShell
   assert.deepEqual([lista[0].titulo, lista[0].tipo, a.conversa('v1')], ['Atualizar o Claude Code', 'terminal', '']);
   await assert.rejects(
-    a.comandoClaude('atualizar', () => {}),
+    a.comandoIa('claude', 'atualizar', () => {}),
     /já está rodando/,
   );
   a.saiu('v1', 1); // na hora e com erro: a caixinha tenta o mesmo comando, e não um terminal comum
@@ -284,13 +285,13 @@ test('atualizar: um terminal à vista com claude update, um por vez, sem as chav
   assert.deepEqual([abertos[1].id, abertos[1].args, abertos[1].pasta], ['v2', ['update'], casa]);
   a.saiu('v2', 0);
   assert.equal(acabou, 2);
-  await a.comandoClaude('atualizar', () => {});
+  await a.comandoIa('claude', 'atualizar', () => {});
   assert.equal(abertos.length, 3);
   // o login não espera a atualização, e também é um por vez
-  await a.comandoClaude('entrar', () => acabou++);
+  await a.comandoIa('claude', 'entrar', () => acabou++);
   assert.deepEqual([abertos[3].args, abertos[3].pasta, abertos[3].chave], [['auth', 'login'], casa, false]);
   await assert.rejects(
-    a.comandoClaude('entrar', () => {}),
+    a.comandoIa('claude', 'entrar', () => {}),
     /login já está aberto/,
   );
   a.saiu('v4', 0);
@@ -349,14 +350,20 @@ test('como abrir o avulso: o que o servidor diz; recusa vira erro; o padrão que
   });
   const aberto = { permissao: 'default', settings: { verbose: true }, modelo: 'sonnet', effort: 'high' };
   resposta = { ...aberto, arquivo_manda: true, padrao_mudou: true, nao_guardei: 'não guardei' };
-  assert.deepEqual(await c.modoAvulso({ modelo: '', effort: '' }, true), { ...aberto, arquivoManda: true });
+  assert.deepEqual(await c.modoAvulso({ tipo: 'claude', modelo: '', effort: '' }, true), {
+    ...aberto,
+    arquivoManda: true,
+  });
   assert.equal(rotas[0], '/api/ia/claude/abrir {"projeto":"C:\\\\p","modelo":"","effort":"","do_menu":true}');
   await c.pedir();
   assert.deepEqual([configs.length, erros], [2, ['não guardei']]);
   resposta = new ErroHttp(409, 'desligado');
-  await assert.rejects(c.modoAvulso({ modelo: '', effort: '' }, true), /desligado/);
+  await assert.rejects(c.modoAvulso({ tipo: 'claude', modelo: '', effort: '' }, true), /desligado/);
   resposta = Object.assign(new Error('x'), { code: 'ECONNREFUSED' }); // sem resposta: nunca em bypass
-  assert.deepEqual(await c.modoAvulso({ modelo: 'opus', effort: '' }, true), soPadrao({ modelo: 'opus', effort: '' }));
+  assert.deepEqual(
+    await c.modoAvulso({ tipo: 'claude', modelo: 'opus', effort: '' }, true),
+    soPadrao({ modelo: 'opus', effort: '' }),
+  );
 });
 
 test('as IAs vêm na ordem do dono, com o Claude marcado se está desligado; config antiga não muda nada', () => {

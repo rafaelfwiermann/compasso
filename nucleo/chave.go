@@ -93,10 +93,17 @@ var donoDaRota = map[string]string{
 	"POST /api/workflows/proposta":      "app",
 	"POST /api/pergunta/ok":             "app",
 
-	"POST /api/ia/claude/abrir":             "app",
-	"POST /api/ia/claude/modelos":           "app",
-	"POST /api/ia/claude/modelos/atualizar": "app",
-	"POST /api/ia/claude/modelos/adicionar": "app",
+	"POST /api/ia/claude/abrir":                  "app",
+	"POST /api/ia/claude/modelos":                "app",
+	"POST /api/ia/claude/modelos/atualizar":      "app",
+	"POST /api/ia/claude/modelos/adicionar":      "app",
+	"POST /api/ia/codex/abrir":                   "app",
+	"POST /api/ia/codex/modelos":                 "app",
+	"POST /api/ia/codex/modelos/atualizar":       "app",
+	"GET /api/ia/codex/plano":                    "app",
+	"POST /api/ia/antigravity/abrir":             "app",
+	"POST /api/ia/antigravity/modelos":           "app",
+	"POST /api/ia/antigravity/modelos/atualizar": "app",
 }
 
 // rotas: o mux da API, que não aceita rota sem dono.

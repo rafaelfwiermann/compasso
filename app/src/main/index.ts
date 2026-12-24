@@ -301,7 +301,7 @@ function ligarProjetos(): Projetos {
   });
   gerais.ligar(casa, {
     servidor,
-    comandoClaude: async () => {
+    comandoIa: async () => {
       throw new Error('Abra um projeto primeiro: o terminal abre dentro dele.');
     },
   });

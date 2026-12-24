@@ -84,7 +84,7 @@ export interface ParaMain extends ParaMainProjetos {
   tabela: [pedido: PedidoTabela];
   /** n identifica o pedido na resposta, que vem em 'workflows'. */
   workflows: [n: number, pedido: PedidoWorkflows];
-  /** A página do Claude em "Suas IAs". n identifica o pedido na resposta, que vem em 'ia-claude'. */
+  /** A página de uma IA em "Suas IAs". n identifica o pedido na resposta, que vem em 'ia-claude'. */
   'ia-claude': [n: number, pedido: PedidoIaClaude];
   /** O que tenta trocar a assinatura no projeto aberto; a resposta vem em 'cobranca'. */
   'cobranca-ler': [];
@@ -121,7 +121,7 @@ export interface AvulsoTela {
   effort?: string;
   desde?: string; // ISO: quando o processo abriu
   pasta?: string; // onde ele roda, se não é a do projeto
-  comando?: boolean; // roda um comando do Claude Code (entrar, atualizar), e não o PowerShell
+  comando?: boolean; // roda um comando de uma IA (entrar, atualizar), e não o PowerShell
 }
 export interface IaTela {
   chave: 'claude' | 'codex' | 'antigravity';
@@ -130,6 +130,8 @@ export interface IaTela {
   versao: string; // '' se não respondeu no prazo
   caminho: string;
   desligada?: boolean; // o dono a desligou no compasso: nada novo abre com ela
+  /** O lado principal atende a página dela. O antigo não manda, e responderia a um pedido de outra IA como se fosse do Claude. */
+  pagina?: boolean;
 }
 
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado' | 'interrompido';
@@ -388,7 +390,11 @@ function cor(v: unknown): string {
 
 const TIPOS: readonly string[] = ['claude', 'codex', 'antigravity', 'terminal'] satisfies TipoAvulso[];
 const EFFORTS: readonly unknown[] = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
-// o --effort do agy também aceita "none"; o do claude, não
+// O "none" o servidor recusa com uma frase, porque nenhum modelo do agy o tem; aqui, o pedido sumiria calado.
+const EFFORTS_DE: { [T in TipoAvulso]?: readonly unknown[] } = {
+  codex: ['ultra', 'persistent'],
+  antigravity: ['none'],
+};
 // vai como argumento da CLI: nada de espaço nem de começar com "-" (viraria opção)
 const MODELO = /^([a-z0-9][a-z0-9._:/@[\]-]{0,99})?$/i;
 function pedidoAvulso(v: unknown): PedidoAvulso {
@@ -399,7 +405,7 @@ function pedidoAvulso(v: unknown): PedidoAvulso {
   const { tipo, modelo, effort, missao: m } = v as Record<string, unknown>;
   if (typeof tipo !== 'string' || !TIPOS.includes(tipo)) throw new Error(`tipo de avulso invalido: ${String(tipo)}`);
   if (typeof modelo !== 'string' || !MODELO.test(modelo)) throw new Error(`modelo invalido: ${String(modelo)}`);
-  if (!EFFORTS.includes(effort) && !(tipo === 'antigravity' && effort === 'none'))
+  if (!EFFORTS.includes(effort) && !EFFORTS_DE[tipo as TipoAvulso]?.includes(effort))
     throw new Error(`effort invalido: ${String(effort)}`);
   return { tipo: tipo as TipoAvulso, modelo, effort: effort as string, missao: m === '' ? '' : missao(m) };
 }

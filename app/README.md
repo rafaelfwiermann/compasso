@@ -414,9 +414,12 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
-| `src/main/ia-claude.ts`    | a página do Claude: modelos, versão instalada e nova, e o que o `claude doctor` diz          |
+| `src/main/ias.ts`          | as páginas de "Suas IAs": o que é comum às três (modelos, versão, conta, terminais)          |
+| `src/main/ia-claude.ts`    | o que é só do Claude: a conta, de onde vem a versão nova e o `claude doctor`                 |
+| `src/main/ia-codex.ts`     | o mesmo do Codex, com o `codex doctor`                                                       |
+| `…/ia-antigravity.ts`      | o mesmo do Antigravity, que não tem diagnóstico                                              |
 | `src/main/diagnostico.ts`  | a saída do `claude doctor` em lista; o que não se reconhece vira aviso, com o texto dele     |
-| `src/main/config.ts`       | as configurações do servidor: lê e muda, em fila, e como abrir o Claude avulso               |
+| `src/main/config.ts`       | as configurações do servidor: lê e muda, em fila, e como abrir uma IA avulsa                 |
 | `src/main/aberturas.ts`    | a abertura de um agente: conta a queda ao servidor e espera o programa em troca              |
 | `src/main/pedido.ts`       | um pedido HTTP ao servidor, a recusa dele como erro, e a escuta dos eventos                  |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
@@ -441,7 +444,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
 | `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                  |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
-| `src/comum/ia-claude.ts`   | a página do Claude: tipos dos modelos, pedidos e respostas, e a conferência do pedido        |
+| `src/comum/ia-claude.ts`   | a página de cada IA: tipos dos modelos, pedidos e respostas, e a conferência do pedido       |
 | `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
 | `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                    |

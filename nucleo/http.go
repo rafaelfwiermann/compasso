@@ -206,8 +206,13 @@ func (n *Nucleo) Handler() http.Handler {
 	api.HandleFunc("POST /api/uso/vivo", n.vivosHTTP)
 	api.HandleFunc("POST /interno/uso", n.vivosHTTP)
 	api.HandleFunc("POST /api/ia/claude/abrir", n.abrirClaudeHTTP)
-	api.HandleFunc("POST /api/ia/claude/modelos", n.mudarModelosHTTP)
-	api.HandleFunc("POST /api/ia/claude/modelos/atualizar", n.segurando(n.atualizarModelosHTTP))
+	api.HandleFunc("POST /api/ia/codex/abrir", n.abrirIAHTTP(usoCodex))
+	api.HandleFunc("POST /api/ia/antigravity/abrir", n.abrirIAHTTP(usoAntigravity))
+	for _, ia := range iasConhecidas {
+		api.HandleFunc("POST /api/ia/"+ia+"/modelos", n.mudarModelosHTTP(ia))
+		api.HandleFunc("POST /api/ia/"+ia+"/modelos/atualizar", n.segurando(n.atualizarModelosHTTP(ia)))
+	}
+	api.HandleFunc("GET /api/ia/codex/plano", n.segurando(n.planoCodexHTTP))
 	api.HandleFunc("POST /api/ia/claude/modelos/adicionar", n.segurando(n.adicionarModeloHTTP))
 	if n.Canal != "stable" {
 		api.HandleFunc("POST /interno/recarregar", n.recarregar)

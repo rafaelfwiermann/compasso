@@ -167,8 +167,18 @@ test('a resposta do servidor é conferida: o que falta vira padrão e o que não
     ],
   });
   assert.deepEqual([u.lendo, u.teto5h, u.tetoSemana, u.ias.length], [false, 90, 90, 1]);
+  assert.deepEqual([u.ias[0].teto5h, u.ias[0].tetoSemana], [90, 90]);
   assert.deepEqual(u.ias[0].janelas, [{ nome: 'semana', grupo: '', usado: 100, volta: '' }]);
   assert.deepEqual([u.ias[0].velha, u.ias[0].usoPago, u.ias[0].semLeitura], [false, false, '']);
+  const tetos = { teto5h: 70, tetoSemana: 80 };
+  const ias = [{ ia: 'claude' }, { ia: 'codex', teto5h: 60, tetoSemana: 101 }];
+  assert.deepEqual(
+    usoTela({ ligado: true, ...tetos, ias }).ias.map(i => [i.teto5h, i.tetoSemana]),
+    [
+      [70, 80], // servidor antigo: um teto para as três
+      [60, 80],
+    ],
+  );
   for (const ruim of [null, 'x', {}, { ligado: true }]) assert.throws(() => usoTela(ruim));
 });
 

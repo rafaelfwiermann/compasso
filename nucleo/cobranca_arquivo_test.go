@@ -131,9 +131,12 @@ openai_base_url = "§"
 			"codex pessoa config.toml openai_base_url endereco",
 		}},
 		{"codex em tabela numa linha só", map[string]string{
-			"casa/.codex/config.toml": `model_providers = { a = { name = "§", base_url = "§" } }` + "\n" +
+			"casa/.codex/config.toml": "model_provider = \"a\"\n" + `model_providers = { a = { name = "§", base_url = "§" } }` + "\n" +
 				`model_providers.b = { experimental_bearer_token = "§" }`,
-		}, []string{"codex pessoa config.toml model_providers.base_url endereco", "codex pessoa config.toml model_providers.experimental_bearer_token chave"}},
+		}, []string{"codex pessoa config.toml model_provider endereco", "codex pessoa config.toml model_providers.base_url endereco", "codex pessoa config.toml model_providers.experimental_bearer_token chave"}},
+		{"codex com provedor descrito e não escolhido", map[string]string{
+			"casa/.codex/config.toml": "[model_providers.ollama]\nbase_url = \"§\"\n",
+		}, nil},
 		{"codex do projeto: só o modo de entrar", map[string]string{
 			"projeto/.codex/config.toml": "model_provider = \"§\"\nopenai_base_url = \"§\"\nforced_login_method = \"api\"\n",
 		}, []string{"codex projeto config.toml forced_login_method chave"}},
