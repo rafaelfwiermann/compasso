@@ -1,5 +1,6 @@
-// A página "Suas IAs" das Configurações (config.ts): os programas de IA que o compasso achou neste computador, e onde cada um
-// está. Script comum (sem import), depois de pecas.js.
+// A página "Suas IAs" das Configurações (config.ts): os programas de IA que o compasso achou neste computador, e a página de
+// cada um. A do Claude é a do config-claude.ts; as outras dizem a versão e onde o programa está. Script comum (sem import),
+// depois de config-claude.js.
 
 type IaTela = import('../comum/ipc').IaTela;
 
@@ -16,11 +17,17 @@ const ConfigIas = (() => {
       ['Claude Code', 'anthropic versão caminho'],
       ['Codex', 'openai gpt versão caminho'],
       ['Antigravity', 'google gemini versão caminho'],
+      ...ConfigClaude.ajustes,
     ],
   };
 
   /** ir: abre uma página das Configurações. qual: a IA aberta dentro desta, se há uma. */
-  function criar(ir: (para: string) => void, qual: () => string | undefined) {
+  function criar(
+    ir: (para: string) => void,
+    qual: () => string | undefined,
+    gravar: (m: Partial<ConfigServidor>) => unknown,
+    acoes: AcoesClaude,
+  ) {
     const { h, icone, botao, cabecalho, cartao, etiqueta, linha } = Pecas;
     const areaIas = h('div');
     let ias: IaTela[] | null = null; // null: ainda não respondeu
@@ -36,12 +43,37 @@ const ConfigIas = (() => {
       }, 15000);
       desenharIas();
       ponte.lerIas?.();
+      claude.ler();
     }
     const deNovo = () =>
       botao(procurando ? 'Procurando…' : 'Procurar de novo', procurar, '', {
         'data-k': 'procurar',
         'aria-disabled': procurando && 'true',
       });
+    const migalha = (texto: string, para: string) =>
+      h('button', { type: 'button', 'data-k': `ir:${texto}`, onclick: () => ir(para) }, texto);
+    const migalhas = (atual: string) =>
+      h(
+        'nav',
+        { class: 'config-caminho', 'aria-label': 'Caminho' },
+        migalha('Configurações', categoria.id),
+        ' › ',
+        migalha(categoria.nome, categoria.id),
+        ' › ',
+        h('span', { 'aria-current': 'page' }, atual),
+      );
+    const claude = ConfigClaude.criar(ir, gravar, acoes, migalhas, deNovo, () => !qual() && desenharIas());
+
+    /** O que o cartão do Claude diz a mais: a situação, com que modelo abre e o limite mais perto do teto. */
+    function doClaude(i: IaTela) {
+      const { palavra, classe } = claude.situacao();
+      return [
+        etiqueta(palavra, classe),
+        h('span', { class: 'p-ajuda' }, i.versao),
+        h('span', { class: 'p-ajuda' }, palavra === 'ligada' && claude.abreCom()),
+        palavra === 'ligada' && usoNoMenu(i.chave),
+      ];
+    }
     const cartaoIa = (i: IaTela) =>
       h(
         'button',
@@ -54,8 +86,12 @@ const ConfigIas = (() => {
         },
         icone(i.chave, 24),
         h('b', null, i.nome),
-        i.instalada ? etiqueta('instalada', 'ok') : etiqueta('não instalada'),
-        h('span', { class: 'p-ajuda' }, i.instalada ? i.versao : 'não encontrada neste computador'),
+        i.chave === 'claude' && i.instalada
+          ? doClaude(i)
+          : [
+              i.instalada ? etiqueta('instalada', 'ok') : etiqueta('não instalada'),
+              h('span', { class: 'p-ajuda' }, i.instalada ? i.versao : 'não encontrada neste computador'),
+            ],
       );
     const grupoIas = (nome: string, frase: string, lista: IaTela[]) =>
       lista.length > 0 && [
@@ -68,6 +104,10 @@ const ConfigIas = (() => {
         ? (document.activeElement as HTMLElement).dataset.k
         : undefined;
       const chaveIa = qual();
+      if (chaveIa === 'claude') {
+        if (!areaIas.contains(claude.raiz)) areaIas.replaceChildren(claude.raiz);
+        return claude.desenhar();
+      }
       const ia = ias?.find(i => i.chave === chaveIa);
       const semResposta = !ias && !procurando;
       const estado = h(
@@ -77,24 +117,13 @@ const ConfigIas = (() => {
         semResposta && 'Nada respondeu: feche e abra o compasso para usar.',
       );
       if (ia) {
-        const migalha = (texto: string, para: string) =>
-          h('button', { type: 'button', 'data-k': para, onclick: () => ir(para) }, texto);
         areaIas.replaceChildren(
-          h(
-            'nav',
-            { class: 'config-caminho', 'aria-label': 'Caminho' },
-            migalha('Configurações', categoria.id),
-            ' › ',
-            migalha(categoria.nome, categoria.id),
-            ' › ',
-            h('span', { 'aria-current': 'page' }, ia.nome),
-          ),
+          migalhas(ia.nome),
           cabecalho(
             ia.nome,
             ia.instalada ? 'Instalada neste computador.' : 'Não encontrada neste computador.',
             deNovo(),
           ),
-          // seções novas da IA (contas, limites: task 068) entram depois deste cartão
           ...(ia.instalada
             ? [
                 cartao(
@@ -118,7 +147,7 @@ const ConfigIas = (() => {
           estado,
           ...[
             ias && !ligadas.length && h('p', { class: 'config-estado' }, 'Nenhuma IA instalada neste computador.'),
-            grupoIas('Ligadas', 'Clique numa para ver onde está instalada.', ligadas),
+            grupoIas('Instaladas', 'Clique numa para ver e ajustar.', ligadas),
             grupoIas(
               'Não instaladas',
               'O compasso não as achou.',
@@ -135,10 +164,20 @@ const ConfigIas = (() => {
       ias = lista;
       procurando = false;
       clearTimeout(mudo);
+      claude.achou(lista.find(i => i.chave === 'claude'));
       desenharIas();
     });
 
-    return { pagina: [areaIas], procurar, desenhar: desenharIas };
+    return {
+      pagina: [areaIas],
+      procurar,
+      desenhar: desenharIas,
+      pintar(c: ConfigServidor | null, aviso: string) {
+        claude.config(c, aviso);
+        if (!qual()) desenharIas();
+      },
+      passarTempo: claude.passarTempo,
+    };
   }
 
   return { categoria, criar };

@@ -26,6 +26,8 @@ const botaoMapa = document.getElementById('ver-mapa')!;
 let inicioSozinho = false; // o Início abriu por falta do que mostrar: o primeiro terminal toma o lugar dele
 const pedirFechar = (id: string) => fechar.pedir(id); // o × do painel e o da lateral
 const pedirWorkflows = PedidosWorkflows.criar(ponte);
+// o diagnóstico pode levar um minuto
+const pedirIaClaude: PedirIaClaude = PedidosNumerados.criar(ponte.iaClaude, ponte.aoIaClaude, 75000);
 PerguntaOk.ligar({ pedir: pedirWorkflows, avisar, verPassos: (missao, p) => config.verPergunta(missao, p) });
 const paineis = Paineis.criar(
   document.getElementById('paineis')!,
@@ -144,10 +146,13 @@ const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => 
   if (abas.has(v.id)) mostrarTerminal(v.id);
   if (v.codigo) avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele no Histórico.`);
 });
-ponte.aoConfig(c => avisos.config(c));
+ponte.aoConfig(c => {
+  avisos.config(c);
+  uso.config(c);
+});
 const uso = Uso.criar(document.getElementById('uso')!, document.getElementById('uso-quadro')!, {
   atualizar: () => ponte.atualizarUso?.(),
-  ajustar: () => config.abrir('limite', ConfigLimite.TETO),
+  ajustar: () => config.abrir('ias/claude', CamposClaude.TETO),
 });
 ponte.aoUso?.(u => {
   uso.mostrar(u);
@@ -182,6 +187,17 @@ const config = Configuracoes.criar(
   aplicarAparencia,
   texto => avisar(texto, 8000, 'erro'),
   { pedir: pedirWorkflows, usar: w => usarWorkflow.abrir(w) },
+  {
+    pedir: pedirIaClaude,
+    async levar(p) {
+      avulsoPedido = true; // o terminal chega antes da resposta
+      const r = await pedirIaClaude(p);
+      if (r && 'ok' in r) config.ocultar();
+      else avulsoPedido = false;
+      return r;
+    },
+    abrirTerminal: () => pedirAvulso({ tipo: 'claude', modelo: '', effort: '', missao: missaoAVista() }),
+  },
 );
 
 // A missão à vista tem duas caras: os terminais e a conversa com o orquestrador, com um painel ao lado.
@@ -541,6 +557,7 @@ setInterval(() => {
   pintarTempos();
   avisos.passarTempo();
   uso.passarTempo();
+  config.passarTempo();
 }, 10000);
 
 Terminais.ganchos(() => ativa);

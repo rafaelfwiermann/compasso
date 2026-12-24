@@ -224,6 +224,7 @@
 
 /* ---------- conteúdo */
 .config-conteudo {
+  position: relative; /* os .oculto rolam com ela: soltos, empurram a janela inteira para cima */
   flex: 1;
   min-width: 0;
   overflow: auto;

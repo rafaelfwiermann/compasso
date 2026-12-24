@@ -1,8 +1,8 @@
-// A página do Claude em "Suas IAs", do lado do app: a lista de modelos (no servidor), a versão instalada e a mais nova, o
-// terminal que atualiza e o diagnóstico. Sem Electron aqui: quem busca na internet vem de fora (index.ts).
+// A página do Claude em "Suas IAs", do lado do app: a conta, a lista de modelos (no servidor), a versão instalada e a mais
+// nova, os terminais que atualizam e que entram na conta, e o diagnóstico. Sem Electron aqui: quem busca na internet vem de fora (index.ts).
 import type { Config, IaTela } from '../comum/ipc';
-import type { MudancaModelos, PedidoIaClaude, RespostaIaClaude, VersaoClaude } from '../comum/ia-claude';
-import { lerVersao, rodar, settingsDaPessoa } from './avulsos';
+import type { ContaClaude, MudancaModelos, PedidoIaClaude, RespostaIaClaude, VersaoClaude } from '../comum/ia-claude';
+import { lerVersao, pastaDoClaude, rodar, settingsDaPessoa } from './avulsos';
 import { acharClaude, exigirClaude } from './claude';
 import { lerDiagnostico, semCores } from './diagnostico';
 import { SEM_RESPOSTA, semSegredo } from './falhas';
@@ -12,11 +12,14 @@ import { envLimpo } from './ptys';
 import type { Servidor } from './servidor';
 
 const PRAZO_DOCTOR = 60000;
+const PRAZO_CONTA = 15000;
 
 interface Opcoes {
   servidor: Pick<Servidor, 'pedir' | 'lerConfig'>;
-  /** Abre o terminal da atualização; o erro diz por que não abriu. */
-  atualizar(): Promise<void>;
+  /** Abre o terminal da atualização ou do login; o erro diz por que não abriu. */
+  comando(qual: 'atualizar' | 'entrar'): Promise<void>;
+  /** Abre a pasta no Explorador; devolve por que não abriu, ou ''. */
+  abrirPasta(pasta: string): Promise<string>;
   /** O texto de um endereço; erro se não veio. */
   buscar(endereco: string): Promise<string>;
   /** null: o servidor não tem a rota (antigo). */
@@ -63,6 +66,26 @@ async function verVersao(o: Opcoes, checar: boolean): Promise<VersaoClaude> {
   return v;
 }
 
+/** Do "claude auth status" só saem a situação e o plano: o texto traz o e-mail, e ele não é guardado nem repassado. */
+export function lerConta(codigo: number | null, saida: string): Omit<ContaClaude, 'pasta'> {
+  if (codigo === 1) return { situacao: 'fora', plano: '' };
+  try {
+    const c = JSON.parse(saida) as Record<string, unknown>;
+    if (codigo !== 0 || c.loggedIn !== true) throw new Error('resposta que não entendi');
+    // storedClaudeAiLogin: há uma chave em vigor aqui, mas o compasso a deixa de fora, e o login da assinatura vale
+    const assinatura = c.authMethod === 'claude.ai' || c.storedClaudeAiLogin === true;
+    const plano = typeof c.subscriptionType === 'string' ? c.subscriptionType.slice(0, 40) : '';
+    return assinatura ? { situacao: 'assinatura', plano } : { situacao: 'outra', plano: '' };
+  } catch {
+    return { situacao: 'duvida', plano: '' };
+  }
+}
+
+async function verConta(env: NodeJS.ProcessEnv): Promise<ContaClaude> {
+  const { codigo, saida } = await rodar(exigirClaude(env), ['auth', 'status'], envLimpo(env), PRAZO_CONTA);
+  return { ...lerConta(codigo, saida), pasta: pastaDoClaude(env) };
+}
+
 async function diagnosticar(env: NodeJS.ProcessEnv) {
   const { codigo, saida } = await rodar(exigirClaude(env), ['doctor'], envLimpo(env), PRAZO_DOCTOR);
   if (codigo === null) throw new Error('O claude doctor não abriu ou demorou mais de um minuto. Tente de novo.');
@@ -98,8 +121,16 @@ export function iaClaude(o: Opcoes) {
       case 'versao':
         return { pedido: p.tipo, ok: await verVersao(o, p.checar) };
       case 'atualizar':
-        await o.atualizar();
+      case 'entrar':
+        await o.comando(p.tipo);
         return { pedido: p.tipo, ok: true };
+      case 'conta':
+        return { pedido: p.tipo, ok: await verConta(o.env ?? process.env) };
+      case 'pasta': {
+        const erro = await o.abrirPasta(pastaDoClaude(o.env));
+        if (erro) throw new Error(`Não abri a pasta: ${erro}`);
+        return { pedido: p.tipo, ok: true };
+      }
       case 'diagnostico':
         return { pedido: p.tipo, ok: await diagnosticar(o.env ?? process.env) };
     }

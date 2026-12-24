@@ -11,7 +11,7 @@ import { Avulsos, soPadrao } from '../main/avulsos';
 import { ConfigServidor } from '../main/config';
 import { lerDiagnostico } from '../main/diagnostico';
 import { Falhas } from '../main/falhas';
-import { arrumarIas, enderecoDaVersao, iaClaude } from '../main/ia-claude';
+import { arrumarIas, enderecoDaVersao, iaClaude, lerConta } from '../main/ia-claude';
 import { ErroHttp } from '../main/pedido';
 
 const pasta = (t: TestContext) => {
@@ -21,7 +21,12 @@ const pasta = (t: TestContext) => {
 };
 
 /** O que a página recebe. pedir: o servidor de mentira; feito: a ordem do que aconteceu. */
-function pagina(o: { pedir?: (rota: string, corpo?: object) => unknown; env?: NodeJS.ProcessEnv; nova?: string }) {
+function pagina(o: {
+  pedir?: (rota: string, corpo?: object) => unknown;
+  env?: NodeJS.ProcessEnv;
+  nova?: string;
+  pastaNaoAbre?: string;
+}) {
   const feito: string[] = [];
   let ultima: RespostaIaClaude | null | undefined;
   const pedir = iaClaude({
@@ -32,7 +37,8 @@ function pagina(o: { pedir?: (rota: string, corpo?: object) => unknown; env?: No
       },
       lerConfig: async () => void feito.push('config'),
     },
-    atualizar: async () => void feito.push('terminal'),
+    comando: async qual => void feito.push(`terminal ${qual}`),
+    abrirPasta: async p => (feito.push(p), o.pastaNaoAbre ?? ''),
     buscar: async endereco => {
       feito.push(endereco);
       if (!o.nova) throw new Error('fetch failed');
@@ -85,6 +91,45 @@ test('modelos: a recusa diz o campo; servidor antigo responde null; fora do ar, 
     await com(Object.assign(new Error('x'), { code: 'ECONNREFUSED' })),
     erro('O servidor do compasso não respondeu. Tente de novo.'),
   );
+});
+
+test('conta: só a situação e o plano saem do claude auth status, nunca o e-mail', async t => {
+  const status = (mais: object) => JSON.stringify({ loggedIn: true, email: 'x@example.com', ...mais });
+  const assinatura = { authMethod: 'claude.ai', subscriptionType: 'max' };
+  assert.deepEqual(lerConta(0, status(assinatura)), { situacao: 'assinatura', plano: 'max' });
+  assert.deepEqual(lerConta(0, status({ authMethod: 'api_key' })), { situacao: 'outra', plano: '' });
+  // com uma chave em vigor, o login da assinatura continua lá, e é com ele que o compasso abre
+  const comChave = { authMethod: 'api_key', storedClaudeAiLogin: true };
+  assert.deepEqual(lerConta(0, status(comChave)), { situacao: 'assinatura', plano: '' });
+  assert.equal(lerConta(1, '{"loggedIn":false}').situacao, 'fora');
+  for (const [codigo, saida] of [
+    [0, 'Logged in'],
+    [0, '{}'],
+    [0, 'null'],
+    [null, ''],
+    [2, status(assinatura)],
+  ] as const)
+    assert.equal(lerConta(codigo, saida).situacao, 'duvida', `${codigo} ${saida}`);
+
+  const dir = pasta(t);
+  const cmd = path.join(dir, 'claude.cmd');
+  fs.writeFileSync(path.join(dir, 'saida.txt'), status(assinatura));
+  fs.writeFileSync(cmd, '@echo off\r\nif not %1=="auth" exit /b 9\r\ntype "%~dp0saida.txt"\r\n');
+  const env = { ...process.env, COMPASSO_APP_CLAUDE: cmd, USERPROFILE: dir };
+  const p = pagina({ env });
+  const daPessoa = path.join(dir, '.claude');
+  assert.deepEqual(await p.mandar({ tipo: 'conta' }), {
+    pedido: 'conta',
+    ok: { situacao: 'assinatura', plano: 'max', pasta: daPessoa },
+  });
+  assert.deepEqual(await p.mandar({ tipo: 'entrar' }), { pedido: 'entrar', ok: true });
+  assert.deepEqual(await p.mandar({ tipo: 'pasta' }), { pedido: 'pasta', ok: true });
+  assert.deepEqual(p.feito, ['resposta 3', 'terminal entrar', 'resposta 3', daPessoa, 'resposta 3']);
+  assert.deepEqual(await pagina({ env, pastaNaoAbre: 'não existe' }).mandar({ tipo: 'pasta' }), {
+    pedido: 'pasta',
+    erro: 'Não abri a pasta: não existe',
+    campo: '',
+  });
 });
 
 test('versão: instalada, mais nova, sem internet e sem o programa', async t => {
@@ -223,11 +268,11 @@ test('atualizar: um terminal à vista com claude update, um por vez, sem as chav
     },
     env: { COMPASSO_APP_CLAUDE: exe, USERPROFILE: dir, ANTHROPIC_API_KEY: 'inventada' },
   });
-  await a.atualizarClaude(() => acabou++);
+  await a.comandoClaude('atualizar', () => acabou++);
   assert.deepEqual(abertos, [{ id: 'v1', args: ['update'], pasta: dir, chave: false }]);
   assert.deepEqual([lista[0].titulo, lista[0].tipo, a.conversa('v1')], ['Atualizar o Claude Code', 'terminal', '']);
   await assert.rejects(
-    a.atualizarClaude(() => {}),
+    a.comandoClaude('atualizar', () => {}),
     /já está rodando/,
   );
   a.saiu('v1', 1); // na hora e com erro: a caixinha tenta o mesmo comando, e não um terminal comum
@@ -236,8 +281,17 @@ test('atualizar: um terminal à vista com claude update, um por vez, sem as chav
   assert.deepEqual([abertos[1].id, abertos[1].args], ['v2', ['update']]);
   a.saiu('v2', 0);
   assert.equal(acabou, 2);
-  await a.atualizarClaude(() => {});
+  await a.comandoClaude('atualizar', () => {});
   assert.equal(abertos.length, 3);
+  // o login não espera a atualização, e também é um por vez
+  await a.comandoClaude('entrar', () => acabou++);
+  assert.deepEqual([abertos[3].args, abertos[3].chave], [['auth', 'login'], false]);
+  await assert.rejects(
+    a.comandoClaude('entrar', () => {}),
+    /login já está aberto/,
+  );
+  a.saiu('v4', 0);
+  assert.equal(acabou, 3);
 });
 
 test('Claude desligado: o avulso não abre, a frase do servidor aparece e o botão da falha volta', async t => {

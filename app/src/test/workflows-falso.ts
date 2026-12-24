@@ -21,7 +21,16 @@ export const menus: ItemDeMenu[][] = [];
 export const avisos: string[] = [];
 export const prazos: { f: () => void; ms: number }[] = [];
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const SCRIPTS = ['agentes', 'marcas', 'pecas', 'workflows-pedidos', 'workflow-regras', 'pergunta-ok', 'abrir'].concat([
+const SCRIPTS = [
+  'agentes',
+  'marcas',
+  'pecas',
+  'pedidos-numerados',
+  'workflows-pedidos',
+  'workflow-regras',
+  'pergunta-ok',
+  'abrir',
+].concat([
   'tabela-regras',
   'config-tabela-linha',
   'workflow-passos',

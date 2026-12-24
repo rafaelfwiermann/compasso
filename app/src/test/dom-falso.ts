@@ -9,6 +9,7 @@ export class El {
   value = '';
   innerHTML = '';
   inert = false;
+  style: Record<string, string> = {};
   [k: string]: unknown;
   constructor(public tag: string) {}
   dataset = new Proxy({} as Record<string, string | undefined>, {
