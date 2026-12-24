@@ -283,6 +283,7 @@ usa o `tasks\` da raiz. O que fazer com esses arquivos está na decisão D5.
   eventos-2026-12.jsonl     novo: início, fim e recarga do servidor, reconciliação (resolve P9)
   serve.log                 novo lugar do stdout do serve (hoje ~\.nucleo\serve.log)
   servidor-<porta>.chave    a chave do servidor (6.3); só o usuário do Windows abre, e muda a cada partida
+  vivos\                    o último limite que cada Claude aberto mandou (5.2.2); sai depois de uma semana parado
   nucleo\nucleo.exe         stable (já existe; continua aqui)
   dev\                      novo: compasso.db, eventos e serve.log do canal dev
   — restos do harness antigo, intocados: orquestra\ (orq.ps1), bin\compasso.exe, compasso\, config\, skills\,
@@ -461,6 +462,23 @@ quem ele desistiu de esperar e quem perdeu a hora com o computador dormindo.
   continuar (cancelaria a espera) nem com pergunta aberta. No Windows Terminal não há quem o mande: o orquestrador pede ao dono.
 - **App fechado:** a leitura só roda com ele aberto. Os agentes no Windows Terminal seguem vivos: os que o Claude Code espera
   continuam; os outros são acordados na primeira leitura depois que o app abrir.
+
+#### 5.2.2 O número vivo do Claude (`nucleo\linha.go` e `nucleo\limites_vivos.go`)
+
+- **De onde vem:** o Claude Code entrega `rate_limits` (5 horas e semana) ao comando da linha de status, uns instantes depois de
+  cada resposta. O `--settings` da sessão põe ali `nucleo linha <url>`, que manda só esses números. Conferido na 2.1.357.
+- **A linha da pessoa:** o Claude Code soma os `statusLine` campo a campo, então só o `command` é trocado; `padding`,
+  `refreshInterval` e o resto seguem os dela. O `nucleo linha` acha o comando que valeria (local, projeto, pessoa) a cada
+  chamada e o roda no mesmo Git Bash, com a mesma entrada, saída e código. A gerenciada vence o `--settings`: aí não há número vivo.
+- **Sem Git Bash** o Claude Code abriria um PowerShell a cada resposta: a linha não é posta.
+- **Leve:** cada Claude guarda o último número mandado em `vivos\`, na pasta do usuário; igual, não há pedido. O envio corre junto
+  com a linha da pessoa. Quem tem uma espera uns 60 ms a mais por ela (um programa e um bash), e até outros 50 com o servidor
+  travado. Falhou: o número vai de novo na próxima vez.
+- **O que vale:** na mesma janela, só número maior; janela mais nova vence, mais velha é ignorada. Assim uma sessão parada não
+  traz de volta o número antigo. Quem baixa um número é a leitura completa, que tira os vivos que chegaram antes dela.
+- **A leitura completa** (`limites.go`) segue como reserva. Com número vivo chegando ela espera até 15 min, menos com alguma
+  janela cheia ou acordando quem parou: a volta do limite (5.2.1) só aceita a leitura completa como prova.
+- **De quem é:** a rota e a chave dizem quem mandou, e o número é da conta dele. Hoje há uma conta só (`vivosHTTP`).
 
 ### 5.3 Mandar um ajudante continuar (`nucleo\continuar.go`)
 
@@ -721,6 +739,8 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /interno/sessao?ws=&agente=` | `nucleo hook` (SessionStart) e hook http (SessionEnd) | SessionStart/SessionEnd |
 | `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado. Responde 204, menos ao barrar a volta do limite (5.2) e ao recusar a permissão de um ajudante (6.4) |
 | `GET /interno/aguardar?ws=&agente=&ab=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso ou, no ajudante, pelo `c-continue` (5.3) |
+| `POST /interno/uso?ws=&agente=&ab=` | `nucleo linha` do agente | os limites da linha de status (5.2.2): `{five_hour?, seven_day?}`, cada um com `used_percentage` e `resets_at`. 204; 400 se não der para entender |
+| `POST /api/uso/vivo` | `nucleo linha` do Claude avulso, com a chave do servidor | o mesmo. O app recebe o comando pronto no campo opcional `linha` de `GET /api/uso` |
 | `POST /interno/encerrar` | app ao fechar | passo 7 |
 | `POST /interno/recarregar` | `dev.ps1` (só canal dev) | seção 7 |
 

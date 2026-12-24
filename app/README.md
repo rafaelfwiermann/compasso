@@ -277,7 +277,8 @@ Terminal e Aparência; os terminais seguem rodando atrás.
 - **Avisar quando o limite acabar e voltar**: ligado por padrão, na mesma página. Desligado, só o aviso do sino some. Vale
   também para o aviso de conta que passou do teto: um por janela até ela renovar, sem repetir ao reabrir o app.
 - **Mostrar os limites na barra de cima** (mesma página): ligado por padrão. Desligado, nenhuma IA é lida e o botão some na
-  hora. Ajusta de quanto em quanto tempo ler (5 min) e os tetos das 5 horas e da semana (90%), que só avisam. Com servidor
+  hora. O Claude aberto pelo compasso também atualiza o número
+  a cada resposta. Ajusta de quanto em quanto tempo ler (5 min) e os tetos das 5 horas e da semana (90%), que só avisam. Com servidor
   antigo, o cartão não aparece.
 
 Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Vale também para

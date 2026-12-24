@@ -178,6 +178,8 @@ func (n *Nucleo) Handler() http.Handler {
 	api.HandleFunc("GET /api/uso", n.usoHTTP)
 	api.HandleFunc("GET /api/cobranca", n.cobrancaHTTP)
 	api.HandleFunc("POST /api/uso/ler", n.lerUsoHTTP)
+	api.HandleFunc("POST /api/uso/vivo", n.vivosHTTP)
+	api.HandleFunc("POST /interno/uso", n.vivosHTTP)
 	if n.Canal != "stable" {
 		api.HandleFunc("POST /interno/recarregar", n.recarregar)
 	}

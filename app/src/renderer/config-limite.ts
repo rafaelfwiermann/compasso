@@ -23,7 +23,8 @@ const ConfigLimite = (() => {
       campo: 'uso_a_cada_min',
       titulo: 'Ler a cada',
       palavras: 'tempo intervalo atualizar',
-      ajuda: 'Com algum agente aberto. Sem nenhum, a cada 15 min ou mais.',
+      ajuda:
+        'Com algum agente aberto. Sem nenhum, a cada 15 min ou mais. O Claude aberto aqui também atualiza a cada resposta.',
       unidade: ' min',
       opcoes: [5, 10, 15, 30, 60],
       padrao: 5,

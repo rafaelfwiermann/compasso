@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -15,6 +17,10 @@ func TestMain(m *testing.M) {
 	}
 	if pids := os.Getenv("NUCLEO_TESTE_JOB"); pids != "" {
 		donoDoJob(pids)
+		return
+	}
+	if os.Getenv("COMPASSO_TESTE_ECO") == "1" { // linha_test.go
+		fmt.Print(strings.Join(os.Args[1:], "|"))
 		return
 	}
 	os.Exit(m.Run())
