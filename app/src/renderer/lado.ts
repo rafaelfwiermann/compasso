@@ -303,7 +303,6 @@ const Lado = (() => {
           ? 'Nenhum ajudante aberto. O terminal de cada um aparece aqui quando o orquestrador delegar uma task.'
           : 'Missão fechada. Clique no orquestrador dela, na lateral, para continuar.';
         vazio.hidden = !conversando && missao()?.aberta !== false;
-        vazio.classList.toggle('fechada', !conversando); // com a faixa dos que fecharam, ela sai (caidos.css)
         if (conversando && frente) conversa.mostrar(missao());
         else conversa.ocultar();
       },

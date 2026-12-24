@@ -386,6 +386,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
 | `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                  |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
+| `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |
