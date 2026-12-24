@@ -13,7 +13,18 @@ import type {
 } from '../comum/ipc';
 import type { Ptys } from './ptys';
 import type { Arvore } from './estado';
-import { apertou, confirmou, ficou, respondida, sujo, teclas, vazio, type Rascunho } from './rascunho';
+import {
+  apertou,
+  confirmou,
+  ficou,
+  porEnviar,
+  respondida,
+  sujo,
+  teclas,
+  vazio,
+  type PorEnviar,
+  type Rascunho,
+} from './rascunho';
 import { servidorAntigo } from './pedido';
 import type { Servidor } from './servidor';
 
@@ -31,6 +42,8 @@ interface Opcoes {
   ptys: Pick<Ptys, 'escrever' | 'vivos' | 'saida'>;
   servidor: Pick<Servidor, 'pedir' | 'alvo' | 'ws'>;
   enviar<C extends 'conversa' | 'conversa-envio' | 'erro'>(canal: C, ...a: ParaRenderer[C]): void;
+  /** A mensagem ficou, ou pode ter ficado, escrita no terminal. */
+  ficouNoTerminal?(id: string): void;
   relogio?: Relogio;
 }
 
@@ -170,6 +183,13 @@ export class Conversa {
     }
   }
 
+  /** O que as teclas do dono deixaram por enviar neste terminal. */
+  porEnviar(id: string): PorEnviar {
+    const sessao = this.sessao(id);
+    const r = sessao && this.rascunhos.get(sessao);
+    return r ? porEnviar(r) : 'nao';
+  }
+
   private rascunho(sessao: object): Rascunho {
     const r = this.rascunhos.get(sessao) ?? vazio();
     this.rascunhos.set(sessao, r);
@@ -207,6 +227,7 @@ export class Conversa {
         r = ['recusada', !this.sessao(id) ? 'fechado' : servidorAntigo(e) ? 'servidor-antigo' : 'servidor'];
       }
       this.o.enviar('conversa-envio', n, ...r);
+      if (r[0] === 'no-terminal' || r[0] === 'sem-confirmacao') this.o.ficouNoTerminal?.(id);
     });
   }
 

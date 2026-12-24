@@ -122,6 +122,7 @@ function montar() {
     envios: [] as string[],
     paginas: [] as [string, PaginaConversa][],
     erros: [] as string[],
+    ficaram: [] as string[],
   };
   const pedir = async (rota: string, _corpo?: object, _prazo?: number, sinal?: AbortSignal): Promise<unknown> => {
     m.pedidos.push(rota);
@@ -149,6 +150,7 @@ function montar() {
   };
   const c = new Conversa({
     relogio,
+    ficouNoTerminal: id => m.ficaram.push(id),
     ptys: {
       escrever: (id, d) => do_(id)!.escrever(d),
       vivos: () => agentes.filter(x => x.processo).map(x => x.painel),
@@ -177,6 +179,21 @@ async function mandar(m: Montado, texto: string | ParteEnvio[]) {
 }
 const perguntando = (sim: boolean, situacao = 'trabalhando') =>
   ({ missoes: [{ agentes: [{ id: 'ab-1', papel: 'orquestrador', precisa: sim, situacao }] }] }) as EstadoTela;
+
+test('o que há por enviar no terminal, e a mensagem que ficou lá é avisada', async () => {
+  const m = montar();
+  assert.equal(m.c.porEnviar('ab-1'), 'nao');
+  m.c.digitou('ab-1', 'meio de uma');
+  assert.equal(m.c.porEnviar('ab-1'), 'sim');
+  m.a.sair();
+  assert.equal(m.c.porEnviar('ab-1'), 'nao');
+
+  const outro = montar();
+  outro.a.confirma = false;
+  await mandar(outro, 'oi');
+  assert.equal(outro.c.porEnviar('ab-1'), 'talvez');
+  assert.deepEqual(outro.ficaram, ['ab-1']);
+});
 
 // ---------- a tabela 3.3 do plano ----------
 
@@ -780,6 +797,7 @@ test('pelo HTTP: renomeia a missão, reconhece o servidor antigo e cancela o ped
         const longa = JSON.parse(txt).nome.length > 80;
         return void res.writeHead(longa ? 400 : 200).end(longa ? '{"erro":"nome longo"}' : '{"nome":"x"}');
       }
+      if (u.pathname === '/api/missao/arquivar') return void res.writeHead(405).end();
       if (antigo) return void res.writeHead(404).end('404 page not found\n');
       assert.equal(u.searchParams.get('ws') + u.searchParams.get('agente')!, 'ab1');
       if (u.searchParams.get('depois') === 'sé:1:x y') {

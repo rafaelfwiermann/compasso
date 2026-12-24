@@ -292,7 +292,7 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 	if m.Objetivo != "" {
 		b.WriteString("\n## Objetivo da missão\n" + m.Objetivo + "\n")
 	}
-	frentes, err := e.resumoFrentes(m)
+	frentes, err := e.resumoFrentes(m, n.horaLimite())
 	if err != nil {
 		return "", err
 	}

@@ -89,6 +89,7 @@ test('situação da missão: quem precisa do dono ganha; sem ninguém, aberta ou
 test('contagem: missões e terminais de pé, de agente e avulsos', () => {
   const vivo = (id: string) => id !== 'A2';
   assert.equal(t.contagemInicio([], [], vivo), 'Nenhuma missão ainda, nenhum painel aberto.');
+  assert.equal(t.contagemInicio([], [], vivo, 3), 'Nenhuma missão na lista, nenhum painel aberto.');
   const ms = [missao(true, agente('A1'), agente('A2'), agente('A3', { fechado: true }))];
   assert.equal(t.contagemInicio(ms, [], vivo), '1 missão, 1 painel aberto.');
   assert.equal(t.contagemInicio(ms, [{ vivo: true }, { vivo: false }], vivo), '1 missão, 2 painéis abertos.');

@@ -244,6 +244,8 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) (recus
 	if !ocupado && v.conversa.ocupado { // turno novo
 		v.recusas = 0
 	}
+	falou := falaDoDono(a, h)
+	v.ouvindo = v.conversa.ocupado && (v.ouvindo || falou)
 	if recusa = recusa && v.recusas < maxRecusas; recusa {
 		v.recusas++
 		h.Evento = "" // daqui em diante não há diálogo: só conta como trabalho
@@ -261,6 +263,9 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) (recus
 	n.trava.Unlock()
 	if guardar {
 		n.guardarDialogos(e, a, v)
+	}
+	if falou {
+		n.donoFalou(e, a)
 	}
 	n.mudouLimite(e, a, v, limite, limiteNovo, h.Aviso == avisoVoltou || continuacaoLimite(h.Prompt))
 	if mudou {

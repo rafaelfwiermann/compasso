@@ -199,10 +199,13 @@ type arvoreFrente struct {
 }
 
 type arvorePergunta struct {
-	Codigo  string `json:"codigo"`
-	Texto   string `json:"texto"`
-	VenceEm string `json:"vence_em,omitempty"`
-	Por     string `json:"por"`
+	Codigo   string `json:"codigo"`
+	Texto    string `json:"texto"`
+	VenceEm  string `json:"vence_em,omitempty"`
+	Por      string `json:"por"`
+	SoDono   bool   `json:"so_dono"`             // vai sempre: é por ele que a tela sabe que os dois de baixo existem
+	Resposta string `json:"resposta,omitempty"`  // o que valeu, na decidida pelo prazo
+	NaoVista bool   `json:"nao_vista,omitempty"` // o prazo decidiu, e o dono ainda não falou com o orquestrador
 }
 
 // arvoreFrentes: as frentes e, das perguntas, as abertas e as decididas pelo prazo (o app avisa estas).
@@ -227,9 +230,11 @@ func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
 	}
 	for _, p := range q.Perguntas {
 		if p.Aberta() || p.Por == "prazo" {
-			ap := arvorePergunta{Codigo: p.Codigo(), Texto: p.Texto, Por: p.Por}
+			ap := arvorePergunta{Codigo: p.Codigo(), Texto: p.Texto, Por: p.Por, SoDono: p.SoDono, NaoVista: p.NaoVista()}
 			if p.Aberta() {
 				ap.VenceEm = p.VenceEm
+			} else {
+				ap.Resposta = p.Resposta
 			}
 			ps = append(ps, ap)
 		}
@@ -239,16 +244,17 @@ func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
 
 // ---------- resumo (c-status e briefing) ----------
 
-// resumoFrentes: uma linha por frente aberta, as perguntas abertas e quantas frentes já acabaram. "" = nada disso.
-func (e *espaco) resumoFrentes(m RegMissao) (string, error) {
+// resumoFrentes: uma linha por frente aberta, as perguntas abertas ou decididas sem o dono saber e quantas frentes já
+// acabaram. "" = nada disso.
+func (e *espaco) resumoFrentes(m RegMissao, agora time.Time) (string, error) {
 	q, err := e.quadro(m)
 	if err != nil {
 		return "", err
 	}
-	return q.resumo(), nil
+	return q.resumo(agora), nil
 }
 
-func (q quadro) resumo() string {
+func (q quadro) resumo(agora time.Time) string {
 	var b strings.Builder
 	concluidas := 0
 	for _, f := range q.Frentes {
@@ -289,14 +295,11 @@ func (q quadro) resumo() string {
 		b.WriteString(" · " + strings.Join(agora, "; ") + "\n")
 	}
 	for _, p := range q.Perguntas {
-		if !p.Aberta() {
-			continue
+		if p.Aberta() {
+			fmt.Fprintf(&b, "pergunta aberta %s (%s): %s\n", p.Codigo(), p.situacaoPrazo(agora), umaLinha(p.Texto, 120))
+		} else if p.NaoVista() {
+			fmt.Fprintf(&b, "decidida pelo prazo, conte ao dono: %s %s → %s\n", p.Codigo(), umaLinha(p.Texto, 120), umaLinha(p.Resposta, 120))
 		}
-		prazo := "não vence"
-		if p.VenceEm != "" {
-			prazo = "vence " + quandoCurto(p.VenceEm)
-		}
-		fmt.Fprintf(&b, "pergunta aberta %s (%s): %s\n", p.Codigo(), prazo, umaLinha(p.Texto, 120))
 	}
 	if concluidas > 0 {
 		fmt.Fprintf(&b, "%d frente(s) concluída(s), no missao.md.\n", concluidas)
@@ -751,7 +754,12 @@ func (q quadro) linhaPergunta(p RegPergunta) string {
 		if p.Recomendada != "" {
 			s += "; recomendado: " + md(p.Recomendada, 200)
 		}
-		if p.VenceEm != "" {
+		switch {
+		case p.SoDono:
+			s += "; só você decide"
+		case p.Segurada:
+			s += "; você pediu para esperar"
+		case p.VenceEm != "":
 			s += "; vence " + quandoCurto(p.VenceEm)
 		}
 		return s
@@ -770,6 +778,9 @@ func (q quadro) linhaPergunta(p RegPergunta) string {
 	s += " — **" + md(resposta, 300) + "**"
 	if p.Por == "prazo" {
 		return s + " (prazo; você não respondeu)"
+	}
+	if p.VenceEm != "" { // só fica na respondida se o prazo a decidiu antes
+		return s + " (você, depois do prazo, que tinha decidido " + md(p.Recomendada, 200) + ")"
 	}
 	if p.Recomendada != "" && !strings.EqualFold(p.Recomendada, resposta) {
 		return s + " (você; recomendado era " + md(p.Recomendada, 200) + ")"

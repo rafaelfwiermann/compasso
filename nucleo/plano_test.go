@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 const (
@@ -149,7 +150,7 @@ func TestPlanoCriarMudarReabrir(t *testing.T) {
 	// parada
 	sim := true
 	regOk(n.planejar(c, argsPlano{Nome: "Menu", Parada: &sim}))(t)
-	res := regOk(c.e.resumoFrentes(c.m))(t)
+	res := regOk(c.e.resumoFrentes(c.m, time.Now()))(t)
 	plTem(t, res, "F1 Arquivos na tela (0 de 3) · F1.1 Ver **.md**: andando (A1)\n", "F2 Menu (0 de 0) · parada\n")
 	md := plLer(t, filepath.Join(c.e.dirMissao(c.m), "missao.md"))
 	plTem(t, md, "## Paradas", "### F2 Menu (0 de 0)", "### F1 Arquivos na tela (0 de 3) · plano: frentes\\F1.md", "andando (A1)\n")
@@ -257,8 +258,8 @@ Gerado pelo compasso a cada mudança. Não edite; anotações vão no fim, abaix
 	if len(arv) != 2 || arv[1].Etapas[1].Agente != 1 || len(ps) != 2 || ps[0].Codigo != "P2" || ps[0].VenceEm != "" || ps[1].VenceEm != plT3 {
 		t.Errorf("árvore: %+v %+v", arv, ps)
 	}
-	plTem(t, q.resumo(), "F3 Arquivos na tela (0 de 3) · F3.1 Plano: conferir; F3.2 Ver .md e texto: andando (A59)\n",
-		"pergunta aberta P5 (vence 22/12 12:00): Cor?\n", "1 frente(s) concluída(s)")
+	plTem(t, q.resumo(regOk(time.Parse(time.RFC3339, plT2))(t)), "F3 Arquivos na tela (0 de 3) · F3.1 Plano: conferir; F3.2 Ver .md e texto: andando (A59)\n",
+		"pergunta aberta P5 (vence em 60 min, ", "decidida pelo prazo, conte ao dono: P2 Abrir arquivo? → sim\n", "1 frente(s) concluída(s)")
 }
 
 func TestPlanoMantemTextoAntigo(t *testing.T) {

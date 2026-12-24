@@ -10,20 +10,24 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
+import { arquivador } from './arquivar';
 import { argsNucleo, chamarNucleo } from './atalho';
 import { Avulsos, lerIas } from './avulsos';
 import { exigirClaude } from './claude';
 import { Conversa } from './conversa';
 import { copiador } from './copia';
+import { Escrevendo } from './escrevendo';
 import { Falhas } from './falhas';
 import { aplicarIcone } from './icone';
 import { imagens } from './imagens';
 import { memoria } from './memoria';
 import { Primeira } from './primeira';
 import { envLimpo, Ptys } from './ptys';
+import { reabrirNaVez } from './reabrir';
 import { aplicar, ehF5, f5Ligado, scriptTrocarCss, Tela, vigiar } from './recarga';
 import { Recomeco } from './recomeco';
 import { Servidor } from './servidor';
+import { tabela } from './tabela';
 import { limites } from './uso';
 
 const autoteste = process.argv.includes('--autoteste');
@@ -31,6 +35,7 @@ let win: BrowserWindow | null = null;
 let servidor: Servidor | null = null;
 let avulsos: Avulsos | null = null;
 let conversa: Conversa | null = null;
+let escrevendo: Escrevendo | null = null;
 let recomeco: Recomeco | null = null;
 let primeira: Primeira | null = null;
 
@@ -249,6 +254,7 @@ function receberTerminais(): void {
   receber('pty-escrever', (id, d) => {
     conversa?.digitou(id, d);
     ptys.escrever(id, d);
+    escrevendo?.digitou(id, d);
   });
   receber('pty-redimensionar', (id, cols, rows) => ptys.redimensionar(id, cols, rows));
   receber('tela-reorganizar', () => void recarregar());
@@ -304,19 +310,24 @@ async function iniciar(): Promise<void> {
       aviso: (id, texto) => enviar('pty-dados', id, `\r\n[${texto}]\r\n`),
       estado: e => {
         conversa?.estado(e);
+        escrevendo?.estado(e);
         recomeco?.estado(e);
         meus.estado(e);
       },
       config: c => {
         f5Reorganiza = f5Ligado(c, f5Reorganiza);
-        enviar('config', c);
+        void escrevendo!.config(c, x => enviar('config', x));
       },
       uso: () => void dosLimites.ler(),
     });
     const dosLimites = limites(servidor, { uso: u => enviar('uso', u), erro: mensagem => enviar('erro', mensagem) });
     receber('uso-ler', () => void dosLimites.atualizar());
-    const ponte = new Conversa({ ptys, servidor, enviar });
+    const ponte = new Conversa({ ptys, servidor, enviar, ficouNoTerminal: id => escrevendo?.tocou(id) });
     conversa = ponte;
+    const aviso = new Escrevendo({ terminal: id => ponte.porEnviar(id), servidor });
+    escrevendo = aviso;
+    setInterval(() => aviso.passo(), 1000);
+    receber('conversa-rascunho', (missao, tem) => aviso.caixa(missao, tem));
     receber('conversa-ver', id => ponte.ver(id));
     receber('conversa-antes', (id, posicao) => void ponte.antigos(id, posicao));
     receber('conversa-fechar', () => ponte.fechar());
@@ -347,7 +358,12 @@ async function iniciar(): Promise<void> {
     abrirPty = (id, cols, rows) => void servidor!.abrirPty(id, cols, rows);
     receber('missao-abrir', missao => void servidor!.abrirMissao(missao));
     receber('missao-criar', (nome, objetivo) => void servidor!.criarMissao(nome, objetivo));
-    receber('agente-reabrir', id => void servidor!.reabrir(id));
+    const arquivar = arquivador(servidor, mensagem => enviar('erro', mensagem));
+    receber('missao-arquivar', (missao, sim) => void arquivar(missao, sim));
+    receber('agente-reabrir', (id, naVez) => {
+      if (!naVez) return void servidor!.reabrir(id);
+      void reabrirNaVez(servidor!, id).then(motivo => enviar('reabertura', id, motivo));
+    });
     receber('agente-fechar', id => void servidor!.fechar(id));
     receber('agente-abrir-agora', id => void servidor!.abrirAgora(id));
     receber('config-ler', () => void servidor!.lerConfig());
@@ -364,6 +380,8 @@ async function iniciar(): Promise<void> {
       erro: mensagem => enviar('erro', mensagem),
     });
     receber('memoria', pedido => void daMemoria(pedido));
+    const daTabela = tabela(servidor, r => enviar('tabela', r));
+    receber('tabela', pedido => void daTabela(pedido));
   } else {
     try {
       claude = exigirClaude();
@@ -373,6 +391,7 @@ async function iniciar(): Promise<void> {
     }
     receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
     receber('memoria', () => enviar('memoria', null));
+    receber('tabela', () => enviar('tabela', null));
     const SO_COM_NUCLEO = 'Isto só funciona com o compasso aberto pelo "nucleo app".';
     receber('sessao-recomecar', () => enviar('erro', SO_COM_NUCLEO));
     receber('conversa-copiar', id => enviar('conversa-copiada', id, SO_COM_NUCLEO));

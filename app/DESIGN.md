@@ -27,7 +27,7 @@ Só por variável, e a mesma variável serve às três paletas: **Preto** (padr�
 | `--aviso-cheio`, `--aviso-letra`               | o amarelo que preenche e o que se lê nele       | ícone e letra, que são `--aviso` |
 | `--erro`, `--erro-fundo`                       | falhou, não tem volta, ou a conta está no teto  | recado neutro, fechar comum      |
 | `--ok`                                         | terminou bem: entregou, instalada               | "trabalhando", que é `--texto`   |
-| `--destaque`                                   | foco do teclado e agulha (o resto, a decidir)   | botão, texto, enfeite            |
+| `--destaque`                                   | foco, agulha e a linha de onde o terminal cai   | botão, texto, enfeite            |
 | `--ajudante`                                   | código do agente; botão forte sob o mouse       | texto comum                      |
 | `--texto`, `--texto-suave`, `--texto-fraco`    | o que se lê; apoio; ícone, rótulo e tempo       | um tom mais apagado que o fraco  |
 | `--fundo`, `--superficie`, `--superficie-alta` | página; caixa sobre ela; o escolhido            | um quarto nível                  |
@@ -105,7 +105,8 @@ A marca diz qual IA está ali, e só isso: nunca vira logo do compasso nem suger
 - **Cor:** a do arquivo, nas três paletas e também no cabeçalho de quem chama. Não pinte com variável do tema.
 - **Tamanho:** `colorido(escala, …)` encolhe cada desenho em volta do centro, para os três pesarem igual no mesmo lado.
 - **`id` no SVG** (degradê, máscara, filtro) leva `{n}`, trocado a cada uso: repetido, um ícone perde a cor quando o primeiro está escondido.
-- **Onde não vai:** nos agentes da lateral e nos cartões de agente do Mapa. Hoje todos são Claude Code: seria o mesmo ícone em todas as linhas, e no cartão ele cortaria o modelo. No cabeçalho do terminal ele fica ao lado do modelo, e some com ele quando aperta.
+- **Na lateral vai em toda linha** (pedido do dono, 23/12/2026): orquestrador, ajudante, avulso e, na missão, a do orquestrador dela. Recolhida, o agente troca a marca pelo sinal e o código.
+- **Onde não vai:** nos cartões de agente do Mapa, onde ela cortaria o modelo. No cabeçalho do terminal ele fica ao lado do modelo, e some com ele quando aperta.
 - Marca nova: leia a regra do dono antes, use a versão colorida e anote aqui e em `THIRD_PARTY_LICENSES`.
 
 ## Efeitos
@@ -121,6 +122,7 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 | alguém chama                             | o cabeçalho e o contorno acendem; o botão da barra surge   | `--tempo-entrada` |
 | alguém entrega ou falha                  | um fio corre pela base do cabeçalho e fica                 | `--tempo-entrada` |
 | a chave liga                             | o miolo desliza                                            | `--tempo-entrada` |
+| o dono arrasta um terminal               | ele fica a meia força, e uma linha pula para onde vai cair | na hora           |
 | alguém trabalha                          | o halo do ponto, na lateral, respira duas vezes e descansa | `--tempo-vida`    |
 | o pedido do clique não voltou            | um fio corre no botão até a resposta                       | `--tempo-espera`  |
 | os limites das contas estão sendo lidos  | o ícone de atualizar gira, só com o quadro aberto          | `--tempo-espera`  |
@@ -135,7 +137,7 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 ## A agulha
 
 - **Na marca** ela aponta para quem precisa do dono. A conta é `apontarAgulha` (`bussola.ts`), e nenhum outro desenho gira para apontar.
-- **Pequena**, ao lado do código, ela diz "quem comanda": só no orquestrador atual, no terminal, na lateral e no Mapa (`.agulha`). Ajudante não tem desenho de papel.
+- **Pequena**, ao lado do código, ela diz "quem comanda": só no orquestrador atual, no terminal, no cartão de quem chama (lateral) e no Mapa (`.agulha`). Na árvore da lateral, quem comanda é a primeira linha e se chama "orquestrador". Ajudante não tem desenho de papel.
 
 | Situação                                                                                                                   | Para onde aponta                                    |
 | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
@@ -156,6 +158,8 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 - No resto fala baixo: na lateral e no botão da barra só o ícone é `--aviso`; o selo da missão é cinza, com o "?". Não crie outro lugar.
 - A exceção é a faixa acima da caixa da conversa, só para o orquestrador: diz a pergunta inteira e leva ao terminal, em `--aviso-fundo`, mais fraca que o botão da barra.
 - A frase é sempre "precisa de você": "1 precisa de você" na barra, com o código e a pergunta ao lado.
+- Pergunta aberta diz, em letra fraca, "vence em 12 min", "só você decide" ou "esperando você". A que o prazo decidiu é um
+  aviso no sino, com a agulha e sem cor: não é alarme nem erro.
 
 ## Voz e nomes
 
@@ -163,15 +167,15 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 - Erro diz o que houve e o que fazer. Vazio diz o que vai aparecer ali. Espera usa gerúndio: "Procurando…".
 - Valor interno não chega à tela: "Sonnet, esforço alto", não "sonnet high"; "orquestrador novo", não "085-orquestrador-novo".
 
-| O que é                    | Nome na tela                                                                                                                                       | Não use                               |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, trabalhando, abrindo, na fila, esperando o limite, parado, entregou, não abriu, encerrado | travou, esperando você, saiu, fechado |
-| missão                     | aberta, fechada                                                                                                                                    | encerrada                             |
-| o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                                                                        | painel (só no código)                 |
-| avulso sem IA              | Terminal de comandos                                                                                                                               | PowerShell como nome                  |
-| trabalho de um ajudante    | task                                                                                                                                               | tarefa                                |
-| IA neste computador        | instalada, não instalada                                                                                                                           | ligada                                |
-| opção que já vem escolhida | Padrão                                                                                                                                             | padrão, automático                    |
+| O que é                    | Nome na tela                                                                                                                                                     | Não use                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, interrompido, trabalhando, abrindo, na fila, esperando o limite, parado, entregou, não abriu, encerrado | travou, esperando você, saiu, fechado |
+| missão                     | aberta, fechada                                                                                                                                                  | encerrada                             |
+| o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                                                                                      | painel (só no código)                 |
+| avulso sem IA              | Terminal de comandos                                                                                                                                             | PowerShell como nome                  |
+| trabalho de um ajudante    | task                                                                                                                                                             | tarefa                                |
+| IA neste computador        | instalada, não instalada                                                                                                                                         | ligada                                |
+| opção que já vem escolhida | Padrão                                                                                                                                                           | padrão, automático                    |
 
 **Ainda não:** quase todas as palavras da última coluna aparecem em algum lugar do app.
 
@@ -199,7 +203,7 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 | o que se consulta de relance na barra  | um `popover` preso ao botão, como `#avisos` e `#uso-quadro`: Esc, clique fora e foco de volta  |
 | recado que some                        | `avisar()` (`renderer.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro` |
 
-- Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.projeto` (`tema.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`lateral.ts`), e diga no PR que faltou a peça.
+- Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.projeto` (`tema.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`setinha`, em `lateral.ts`), e diga no PR que faltou a peça.
 - Peça nova vai em arquivo próprio: `pecas.ts` está no teto de linhas.
 - **Ainda não:** a janela de fechar ajudante foi feita à mão no `index.html`; há três desenhos de abre-e-fecha.
 
@@ -215,7 +219,7 @@ Peça ou tela nova só está pronta com os oito:
 - **Vazio:** uma frase e, se houver, a ação que preenche. Nunca área em branco.
 - **Erro:** em `--erro`, junto de onde aconteceu, sem perder o que a pessoa escreveu.
 
-**Ainda não:** missão à vista marca o escolhido de outro jeito (só negrito e bandeira); reabrir conversa não responde ao clique; lateral sem missão fica em branco; "A missão não apareceu" sai em cinza.
+**Ainda não:** reabrir conversa não responde ao clique; lateral sem missão fica em branco; "A missão não apareceu" sai em cinza.
 
 ## Telas
 
@@ -223,19 +227,33 @@ Peça ou tela nova só está pronta com os oito:
 - **Limites das contas, na barra:** discretos (`--texto-fraco`) até perto do teto. Encolhem antes de empurrar o vizinho, nesta ordem: o tempo, as barras; ficam os ícones, com um fio embaixo de quem está perto ou no teto. O lugar de "Conversa | Terminais" fica guardado quando ele some, para o + e o botão não andarem.
 - **Uso no menu de abrir:** ao lado de cada IA, no nível de cima, a janela mais perto do teto (barrinha, % e tempo), com as cores da barra; sem leitura, nada. Entra pela `nota` do item (`usoNoMenu`, `uso.ts`).
 - **Conversa:** texto em até 820 px de largura. O dono num balão à direita; o orquestrador sem balão, para tabela e código terem a largura toda. O painel ao lado tem de 300 a 720 px, e a conversa continua legível com 300.
-- **Lateral:** quem precisa do dono, depois missões e agentes. Uma linha por item, duas para agente aberto; quem está na
-  fila ganha uma terceira, com o motivo, e leva o lugar onde os outros levam o tempo. Sem amarelo: ninguém precisa do dono.
-  Quem espera o limite da conta segue o mesmo jeito, com a hora da volta no lugar do tempo; só quem não continua sozinho
-  é "precisa de você".
+- **Lateral** (decisão do dono, 23/12/2026: "mais minimalistas e cada missão ser retrátil"): quem precisa do dono, depois as
+  missões. Missão e agente têm duas linhas: o nome e, em `--texto-fraco`, uma coisa só (na missão, a situação mais importante;
+  no agente, modelo e esforço). Frente, encerrado e número novo não entram nela: vão para Informações ou para o Histórico.
+  - O sinal da situação fica à direita, em 12, com a palavra na dica e em `.oculto`. Só o de quem chama é `--aviso`.
+  - Código e tempo ficam na dica e no foco do teclado (`.quem`); o dono pode pedi-los de volta, e são duas regras do CSS.
+  - O escolhido é a linha mais funda à vista: o agente ou, com a missão fechada, ela. A missão à vista fica em `--peso-forte`.
+  - A linha que liga os níveis é um fio de `--borda-media`. O nome da missão ocupa até duas linhas; o do agente, uma.
+  - A largura muda pela borda (`role="separator"`), por cima dos terminais: eles recebem um tamanho só, ao soltar.
+  - A missão fixada no topo leva o alfinete de 12, em `--texto-fraco`, ao lado do número; sem cor e sem rótulo à vista.
+  - **Arquivadas** é uma linha recolhida no fim da lista, com a conta, em `--texto-fraco`; sem nenhuma, não existe. Aberta,
+    cada uma tem o nome e "Trazer de volta". Arquivar não apaga: confirma com uma frase, em janela, sem botão de perigo.
+- **Histórico:** um `popover` preso ao botão do pé da lateral, ao lado dela. Lista longa mostra um tanto por vez, com "Mostrar
+  mais", e fechada não deixa nada na página.
 - **O que não abriu** fica no pé da lateral, nunca sobre um terminal: ali não cobre a linha onde se digita nem tira coluna. Só
   o fio, o ícone e o título são em `--erro`: "precisa de você" continua mais forte. Recolhida, vira um selo com a conta.
 - **Painel:** cabeçalho de uma linha. Quando aperta, some o modelo e, ao lado de uma palavra como "precisa de você", a
   setinha ↵; depois o tempo e a setinha em todos; por último o "⋯". Situação, código e nome ficam. Ação do terminal que não
   cabe em ícone conhecido vai no "⋯" dele, em quatro grupos: Conversa (ou Texto, sem conversa gravada), Quem faz, Janela e
   Avançado. O que não se aplica não aparece.
+- **Terminais que fecharam** (`caidos.ts`): faixa de uma linha no alto dos terminais, só quando há o que reabrir e só da
+  missão à vista. Em `--superficie`, sem amarelo, e não pega o teclado. Aberta, a lista tem altura máxima e rola.
 - **Busca no terminal** (`busca.ts`): flutua no canto do painel e não tira linha dele. As achadas têm contorno cinza e a da vez,
   branco (`BUSCA_CORES`, em `tema.ts`): amarelo ali pareceria chamado.
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.
+- **Página que se salva** (Quem faz cada tarefa): só quando um ajuste depende de outros e não dá para valer na hora. Uma barra
+  no pé da página, que não some ao rolar, diz o que falta salvar, com Descartar e Salvar; sem isso nem um recado, ela não existe.
+  A linha nova ou mudada leva uma etiqueta neutra. A recusa abre a linha e fica no campo. Sair com algo por salvar pergunta.
 - **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.
 - Cada tela tem um jeito visível de sair, mais o `Esc` em janela e menu.
 - Nome cortado tem o texto inteiro no `title`. Pergunta para o dono aparece inteira em algum lugar a um clique.
@@ -258,6 +276,6 @@ Cores escritas em `tema.ts` (o xterm exige); terminal sem foco mais apagado e ci
 
 ## A decidir com o dono
 
-| Assunto        | Até lá                                                                                              |
-| -------------- | --------------------------------------------------------------------------------------------------- |
-| Quanto laranja | foco, agulha e etiqueta do orquestrador, aba à frente e bandeira da missão à vista; nenhum uso novo |
+| Assunto        | Até lá                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Quanto laranja | foco, agulha e etiqueta do orquestrador e aba à frente; o único uso novo é a linha de onde o terminal arrastado cai (23/12/2026) |

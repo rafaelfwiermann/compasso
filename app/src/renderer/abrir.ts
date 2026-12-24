@@ -249,6 +249,14 @@ const Abrir = (() => {
     return Pecas.h('div', { class: 'abrir-nova' }, principal, seta);
   }
 
-  return { botaoNova, janela, itens, ultima, ESFORCO, instaladas: () => instaladas(ias ?? []) };
+  return {
+    botaoNova,
+    janela,
+    itens,
+    ultima,
+    ESFORCO,
+    CLAUDE: CATALOGO.claude,
+    instaladas: () => instaladas(ias ?? []),
+  };
 })();
 Object.assign(window, { Abrir });

@@ -10,12 +10,14 @@
     <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css" />
     <link rel="stylesheet" href="tema.css" />
     <link rel="stylesheet" href="lateral.css" />
+    <link rel="stylesheet" href="historico.css" />
     <link rel="stylesheet" href="paineis.css" />
     <link rel="stylesheet" href="avisos.css" />
     <link rel="stylesheet" href="pecas.css" />
     <link rel="stylesheet" href="conversa.css" />
     <link rel="stylesheet" href="lado.css" />
     <link rel="stylesheet" href="config.css" />
+    <link rel="stylesheet" href="config-tabela.css" />
     <link rel="stylesheet" href="abrir.css" />
     <link rel="stylesheet" href="inicio.css" />
     <link rel="stylesheet" href="mapa.css" />
@@ -23,6 +25,7 @@
     <link rel="stylesheet" href="falhas.css" />
     <link rel="stylesheet" href="uso.css" />
     <link rel="stylesheet" href="busca.css" />
+    <link rel="stylesheet" href="caidos.css" />
     <!-- no head: a paleta guardada vale no primeiro quadro -->
     <script src="tema.js"></script>
     <style>
@@ -99,6 +102,7 @@
       <div id="lado">
         <header id="lado-topo" hidden></header>
         <div id="lado-missao" class="p-tela" role="tabpanel" hidden></div>
+        <section id="caidos" class="caidos" aria-label="Terminais que fecharam" hidden></section>
         <section id="paineis" aria-label="Terminais">
           <div id="fora" hidden></div>
           <p id="vazio" class="paineis-vazio" hidden></p>
@@ -113,7 +117,7 @@
       <form method="dialog">
         <div class="p-janela-topo"><h2 id="fechar-titulo"></h2></div>
         <div class="p-janela-corpo">
-          <p id="fechar-texto">Ele para onde está. A conversa pode ser reaberta pela lateral.</p>
+          <p id="fechar-texto">Ele para onde está. A conversa pode ser reaberta pelo Histórico.</p>
         </div>
         <div class="p-janela-rodape">
           <button type="submit" class="p-botao liso" value="" autofocus>Cancelar</button>
@@ -130,10 +134,12 @@
     <script src="marcas.js"></script>
     <script src="pecas.js"></script>
     <script src="lateral.js"></script>
+    <script src="missoes-lista.js"></script>
     <script src="uso.js"></script>
     <script src="avisos-limite.js"></script>
     <script src="avisos.js"></script>
     <script src="grade.js"></script>
+    <script src="arrastar.js"></script>
     <script src="paineis.js"></script>
     <script src="copiar.js"></script>
     <script src="emenda.js"></script>
@@ -142,8 +148,13 @@
     <script src="config-limite.js"></script>
     <script src="config-memoria.js"></script>
     <script src="config-imagem.js"></script>
+    <script src="tabela-regras.js"></script>
+    <script src="config-tabela-linha.js"></script>
+    <script src="config-tabela.js"></script>
     <script src="config.js"></script>
     <script src="abrir.js"></script>
+    <script src="menu-missao.js"></script>
+    <script src="historico.js"></script>
     <script src="busca.js"></script>
     <script src="opcoes.js"></script>
     <script src="inicio.js"></script>
@@ -158,6 +169,7 @@
     <script src="terminal.js"></script>
     <script src="fechar.js"></script>
     <script src="fila.js"></script>
+    <script src="caidos.js"></script>
     <script src="falhas.js"></script>
     <script src="renderer.js"></script>
   </body>

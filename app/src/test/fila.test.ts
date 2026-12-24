@@ -79,7 +79,7 @@ test('na fila não conta como agente aberto, entra na frase e fica na lista da m
   const r = t.resumoMissao(m, () => true);
   assert.deepEqual([r.abertos, r.naFila, r.frase], [1, 2, '1 agente aberto, 2 na fila']);
   assert.deepEqual(
-    t.montarLateral([m], 'M1', id => id === 'a1').agentes.map(a => a.codigo),
+    t.montarLateral([m], 'M1', id => id === 'a1').missoes[0].dentro!.ajudantes.map(a => a.codigo),
     ['A1', 'A2', 'A3'],
   );
   const sem = t.resumoMissao(missao(agente('A1')), () => false);
@@ -93,7 +93,7 @@ test('na fila: o clique mostra a espera e o tirar pergunta, mesmo sem processo',
   assert.ok(t.fechaSemPerguntar(agente('A2'), false));
 });
 
-test('não abriu: palavra e motivo próprios, vai a Encerrados, não conta como falha e o clique não reabre', () => {
+test('não abriu: palavra e motivo próprios, sai da lateral, não conta como falha e o clique não reabre', () => {
   const a = agente('A2', { situacao: 'encerrado', naoAbriu: 'dono' });
   assert.deepEqual([t.visual(a), t.situacaoAgente(a)], ['nao-abriu', 'não abriu']);
   assert.deepEqual(
@@ -107,10 +107,7 @@ test('não abriu: palavra e motivo próprios, vai a Encerrados, não conta como 
     ],
   );
   const m = missao(a);
-  assert.deepEqual(
-    t.montarLateral([m], 'M1', () => false).encerrados.map(x => x.codigo),
-    ['A2'],
-  );
+  assert.deepEqual(t.montarLateral([m], 'M1', () => false).missoes[0].dentro!.ajudantes, []);
   const r = t.resumoMissao(m, () => false);
   assert.deepEqual([r.abertos, r.selo, r.frase], [0, '', '0 agentes abertos']);
   assert.equal(t.decidirClique(a, null), 'nao-abriu');

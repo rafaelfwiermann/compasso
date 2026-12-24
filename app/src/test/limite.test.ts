@@ -238,3 +238,26 @@ test('opção desligada: a situação continua nos agentes, e nada vai ao sino',
   assert.deepEqual(s.ver(um(), em(23, 40)), []);
   assert.equal(t.visual(um(cancelada)[0].agentes[0]), 'precisa');
 });
+
+test('missão arquivada sai do sino, e trazida de volta não repete o que já tinha avisado', () => {
+  const agente = {
+    id: 'ab-2',
+    codigo: 'A1',
+    papel: 'ajudante',
+    situacao: 'entregou',
+    precisa: false,
+    task: '001-x',
+    desde: iso(em(10)),
+    resumo: 'feito',
+    prova: null,
+  } as AgenteTela;
+  const missao = (extra: Partial<MissaoTela> = {}, agentes = [agente]) =>
+    ({ codigo: 'M1', nome: 'm', agentes, frentes: [], perguntas: [], ...extra }) as MissaoTela;
+  let r = t.avisosDoEstado(null, [missao({}, [])], true, em(9));
+  r = t.avisosDoEstado(r, [missao()], true, em(10));
+  assert.equal(r.lista.length, 1);
+  r = t.avisosDoEstado(r, [missao({ arquivada: true })], true, em(11));
+  assert.deepEqual(r.lista, []);
+  r = t.avisosDoEstado(r, [missao()], true, em(12));
+  assert.deepEqual(r.lista, []);
+});

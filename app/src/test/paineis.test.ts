@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 
-// paineis.js é script comum, depois de agentes.js, marcas.js, pecas.js e grade.js: avaliados dentro de uma função, com um window
+// paineis.js é script comum, depois de agentes.js, marcas.js, pecas.js, grade.js e arrastar.js: avaliados dentro de uma função, com um window
 // de mentira.
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas', 'grade', 'paineis'].map(ler).join('\n');
+const fonte = ['agentes', 'marcas', 'pecas', 'grade', 'arrastar', 'paineis'].map(ler).join('\n');
 const [arranjar, grade, fora, caber, montarGrade, repor] = runInThisContext(
   `(function (window) {${fonte}\nreturn [arranjarPaineis, gradePaineis, foraDaTela, caberPaineis, montarPaineis, reporArranjo]; })`,
 )({}) as [

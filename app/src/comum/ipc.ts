@@ -1,9 +1,12 @@
 // Contrato do IPC entre main e renderer. O preload (sandbox) so importa tipos daqui; o main valida tudo que chega.
 import { mudancas, type Config } from './config';
 import { imagensColadas, type ImagemColada } from './imagens';
+import { ACOES_PRIMEIRA, type AcaoPrimeira, type EstadoPrimeira } from './primeira';
+import { pedidoTabela, type PedidoTabela, type RespostaTabela } from './tabela';
 import type { UsoTela } from './uso';
 
 export type { Config } from './config';
+export type { AcaoPrimeira, CuidadoPasta, EstadoPrimeira } from './primeira';
 
 /** Mensagens renderer -> main (ipcRenderer.send). */
 export interface ParaMain {
@@ -16,8 +19,10 @@ export interface ParaMain {
   'missao-abrir': [missao: string];
   /** Nome novo cria a missão; nome que já existe abre a missão. */
   'missao-criar': [nome: string, objetivo: string];
-  /** Reabre o ajudante encerrado; o id é o do painel. */
-  'agente-reabrir': [id: string];
+  /** false traz de volta. A recusa vem em 'erro'; o que mudou, no estado. */
+  'missao-arquivar': [missao: string, arquivar: boolean];
+  /** Reabre o ajudante encerrado; o id é o do painel. naVez: só se a fila deixar, e a resposta vem em 'reabertura'. */
+  'agente-reabrir': [id: string, naVez?: boolean];
   /** Fecha o ajudante; o id é o do painel, que some quando a árvore o marcar fechado. */
   'agente-fechar': [id: string];
   /** Abre quem está na fila, sem esperar a vez. Tirar da fila é o 'agente-fechar'. */
@@ -45,6 +50,8 @@ export interface ParaMain {
   /** Os itens anteriores à posição ('antes' da página mais antiga). */
   'conversa-antes': [id: string, posicao: string];
   'conversa-fechar': [];
+  /** A caixa da conversa da missão tem texto, ou deixou de ter. O texto não vai. */
+  'conversa-rascunho': [missao: string, tem: boolean];
   /** n identifica o envio na resposta, que vem em 'conversa-envio'; não se repete, nem depois da recarga da tela. */
   'conversa-enviar': [n: number, id: string, partes: ParteEnvio[]];
   'conversa-interromper': [id: string];
@@ -58,53 +65,10 @@ export interface ParaMain {
   'falha-fechar': [chave: string];
   /** Ler o estado, tentar de novo ou abrir a pasta que o servidor informar (main/memoria.ts). */
   memoria: [pedido: 'ler' | 'tentar' | 'pasta'];
+  /** Ler, salvar ou desfazer a tabela "Quem faz cada tarefa"; a resposta vem em 'tabela'. */
+  tabela: [pedido: PedidoTabela];
   /** Ler já os limites das contas; a resposta vem em 'uso'. */
   'uso-ler': [];
-}
-
-const ACOES_PRIMEIRA = [
-  'procurar', // o Claude Code, de novo
-  'instalar',
-  'atualizar',
-  'pagina', // a página oficial, no navegador
-  'entrar',
-  'conferir', // a conta, de novo
-  'cancelar', // o que está rodando no terminal
-  'escolher',
-  'sugerida',
-  'abrir',
-  'pular', // abrir sem a conta conferida
-] as const;
-/** Os botões da tela "Vamos começar". O caminho da pasta nunca vem da tela. */
-export type AcaoPrimeira = (typeof ACOES_PRIMEIRA)[number];
-
-/** Por que a pasta pede cuidado: não impede, avisa. */
-export type CuidadoPasta = 'onedrive' | 'raiz' | 'usuario' | 'windows';
-/** A tela "Vamos começar" (main/primeira.ts): o que falta para abrir o primeiro projeto. */
-export interface EstadoPrimeira {
-  /** false: já há projeto, e só o Claude Code ou a conta trouxeram a pessoa de volta. */
-  novo: boolean;
-  /** A versão do Claude Code a partir da qual o compasso funciona. */
-  minimo: string;
-  claude: {
-    /** variavel: COMPASSO_APP_CLAUDE aponta para o nada; mudo: está lá e não diz a versão. */
-    situacao:
-      'procurando' | 'falta' | 'variavel' | 'mudo' | 'antiga' | 'instalando' | 'atualizando' | 'falhou' | 'pronto';
-    versao: string; // '' se não se sabe
-    /** denovo: a pessoa mandou procurar e nada mudou; rede: o site não respondeu; saida: o motivo está no terminal. */
-    motivo: '' | 'denovo' | 'rede' | 'saida';
-  };
-  /** espera: só se confere com o Claude Code pronto; duvida: ele não respondeu. */
-  conta: 'espera' | 'conferindo' | 'fora' | 'entrando' | 'falhou' | 'duvida' | 'pronto';
-  pasta: { caminho: string; cuidados: CuidadoPasta[]; erro: string };
-  sugerida: { caminho: string; existe: boolean };
-  /** A pasta do último projeto, se ela não existe mais. */
-  sumida: string;
-  /** De quem é o terminal à vista. */
-  terminal: '' | 'claude' | 'conta';
-  abrir: 'falta' | 'pronto' | 'abrindo';
-  /** Por que a pasta escolhida não abriu. */
-  erro: string;
 }
 
 /** Pedaço da mensagem. colado: texto que o dono colou; o Claude o recebe marcado como colado. */
@@ -189,7 +153,7 @@ export interface IaTela {
   caminho: string;
 }
 
-export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado';
+export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado' | 'interrompido';
 export interface AgenteTela {
   id: string; // o mesmo id de 'aba-abrir' e 'pty-*'
   pai: string | null; // id do orquestrador que o abriu; null no orquestrador
@@ -219,6 +183,7 @@ export interface AgenteTela {
    * manda, e ele aparece como 'falhou'.
    */
   naoAbriu?: string;
+  caiu?: string; // quando fechou sem querer (app ou computador) e pode voltar: entra na faixa (caidos.ts)
 }
 export interface LimiteTela {
   situacao: string; // esperando, falta-enter, parou ou cancelada
@@ -253,6 +218,10 @@ export interface PerguntaTela {
   texto: string;
   vence: string; // ISO; '': não vence (ou já decidida)
   por: '' | 'dono' | 'prazo'; // quem decidiu; '': aberta
+  // os três de baixo, o servidor ou o lado principal antigo não mandam
+  soDono?: boolean; // nunca vence
+  resposta?: string; // o que valeu, na decidida pelo prazo
+  naoVista?: boolean; // decidida pelo prazo, e o dono ainda não falou com o orquestrador
 }
 export interface MissaoTela {
   codigo: string;
@@ -262,6 +231,7 @@ export interface MissaoTela {
   agentes: AgenteTela[];
   frentes: FrenteTela[]; // vazias com o servidor antigo
   perguntas: PerguntaTela[];
+  arquivada?: boolean; // fora da lista até o dono trazer de volta
 }
 export interface EstadoTela {
   projeto: string;
@@ -270,6 +240,7 @@ export interface EstadoTela {
   avulsos?: AvulsoTela[];
   /** Versão do app. Campo novo do estado é sempre opcional: a tela recarrega antes do lado principal. */
   versao?: string;
+  arquiva?: boolean; // o servidor sabe arquivar; o antigo, não
 }
 
 /** Algo que não abriu (main/falhas.ts); fica até abrir ou o dono fechar. */
@@ -300,6 +271,7 @@ export interface ParaRenderer {
   /** textos: o que colar no terminal, cada um numa colagem. erro: o que não entrou e por quê; '' se entrou tudo. */
   'imagens-guardadas': [id: string, textos: string[], erro: string];
   estado: [estado: EstadoTela];
+  reabertura: [id: string, motivo: string]; // motivo: por que não abriu; '' se o servidor aceitou
   /** Recusa ou falha de um pedido da tela, para mostrar ao dono. */
   erro: [mensagem: string];
   /** null: não há servidor com configurações (antigo, ou app sem núcleo). */
@@ -316,6 +288,7 @@ export interface ParaRenderer {
   falhas: [falhas: FalhasTela];
   /** A resposta de /api/memoria. null: servidor sem ela. modo '': não deu para saber, e o motivo diz por quê. */
   memoria: [estado: { modo: string; motivo: string } | null];
+  tabela: [resposta: RespostaTabela | null]; // null: servidor sem ela
   /** Os limites das contas, a cada mudança. null: servidor sem eles. */
   uso: [uso: UsoTela | null];
 }
@@ -330,6 +303,7 @@ export interface Ponte {
   reabrir(...a: ParaMain['agente-reabrir']): void;
   fechar(...a: ParaMain['agente-fechar']): void;
   abrirAgora?(...a: ParaMain['agente-abrir-agora']): void;
+  aoReabertura?(f: (...a: ParaRenderer['reabertura']) => void): void;
   recomecar?(...a: ParaMain['sessao-recomecar']): void;
   copiarConversa?(...a: ParaMain['conversa-copiar']): void;
   aoCopiada?(f: (...a: ParaRenderer['conversa-copiada']) => void): void;
@@ -348,7 +322,9 @@ export interface Ponte {
   fecharConversa?(): void;
   enviarConversa?(...a: ParaMain['conversa-enviar']): void;
   interromper?(...a: ParaMain['conversa-interromper']): void;
+  rascunho?(...a: ParaMain['conversa-rascunho']): void;
   renomearMissao?(...a: ParaMain['missao-renomear']): void;
+  arquivarMissao?(...a: ParaMain['missao-arquivar']): void;
   lerPrimeira?(): void;
   fazerPrimeira?(...a: ParaMain['primeira-fazer']): void;
   aoPrimeira?(f: (...a: ParaRenderer['primeira']) => void): void;
@@ -359,6 +335,8 @@ export interface Ponte {
   aoEnvio?(f: (...a: ParaRenderer['conversa-envio']) => void): void;
   memoria?(...a: ParaMain['memoria']): void;
   aoMemoria?(f: (...a: ParaRenderer['memoria']) => void): void;
+  tabela?(...a: ParaMain['tabela']): void;
+  aoTabela?(f: (...a: ParaRenderer['tabela']) => void): void;
   atualizarUso?(): void;
   aoUso?(f: (...a: ParaRenderer['uso']) => void): void;
   guardarImagens?(...a: ParaMain['imagens-guardar']): void;
@@ -486,9 +464,15 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     const [n, o] = qtd(a, 2, 'missao-criar');
     return [nomeMissao(n), objetivo(o)];
   },
+  'missao-arquivar': a => {
+    const [m, v] = qtd(a, 2, 'missao-arquivar');
+    if (typeof v !== 'boolean') throw new Error(`arquivar invalido: ${String(v)}`);
+    return [missao(m), v];
+  },
   'agente-reabrir': a => {
-    const [i] = qtd(a, 1, 'agente-reabrir');
-    return [id(i)];
+    const [i, v = false] = a.length === 1 ? a : qtd(a, 2, 'agente-reabrir');
+    if (typeof v !== 'boolean') throw new Error(`agente-reabrir: naVez invalido: ${String(v)}`);
+    return v ? [id(i), v] : [id(i)];
   },
   'agente-fechar': a => {
     const [i] = qtd(a, 1, 'agente-fechar');
@@ -540,6 +524,11 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     const [i, p] = qtd(a, 2, 'conversa-antes');
     return [id(i), posicao(p)];
   },
+  'conversa-rascunho': a => {
+    const [m, t] = qtd(a, 2, 'conversa-rascunho');
+    if (typeof t !== 'boolean') throw new Error('conversa-rascunho: esperava verdadeiro ou falso');
+    return [missao(m), t];
+  },
   'conversa-fechar': a => {
     qtd(a, 0, 'conversa-fechar');
     return [];
@@ -583,6 +572,7 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     if (p !== 'ler' && p !== 'tentar' && p !== 'pasta') throw new Error(`pedido de memoria invalido: ${String(p)}`);
     return [p];
   },
+  tabela: a => [pedidoTabela(qtd(a, 1, 'tabela')[0])],
   'uso-ler': a => {
     qtd(a, 0, 'uso-ler');
     return [];

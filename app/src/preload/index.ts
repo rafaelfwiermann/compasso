@@ -17,7 +17,10 @@ const ponte: Ponte = {
   redimensionar: (id, cols, rows) => enviar('pty-redimensionar', id, cols, rows),
   abrirMissao: missao => enviar('missao-abrir', missao),
   criarMissao: (nome, objetivo) => enviar('missao-criar', nome, objetivo),
-  reabrir: id => enviar('agente-reabrir', id),
+  reabrir: (id, naVez) => enviar('agente-reabrir', id, naVez),
+  aoReabertura: f => {
+    ouvir('reabertura', f);
+  },
   fechar: id => enviar('agente-fechar', id),
   abrirAgora: id => enviar('agente-abrir-agora', id),
   recomecar: id => enviar('sessao-recomecar', id),
@@ -46,7 +49,9 @@ const ponte: Ponte = {
   fecharConversa: () => enviar('conversa-fechar'),
   enviarConversa: (n, id, partes) => enviar('conversa-enviar', n, id, partes),
   interromper: id => enviar('conversa-interromper', id),
+  rascunho: (missao, tem) => enviar('conversa-rascunho', missao, tem),
   renomearMissao: (missao, nome) => enviar('missao-renomear', missao, nome),
+  arquivarMissao: (missao, arquivar) => enviar('missao-arquivar', missao, arquivar),
   lerPrimeira: () => enviar('primeira-ler'),
   fazerPrimeira: acao => enviar('primeira-fazer', acao),
   aoPrimeira: f => {
@@ -60,6 +65,10 @@ const ponte: Ponte = {
   memoria: pedido => enviar('memoria', pedido),
   aoMemoria: f => {
     ouvir('memoria', f);
+  },
+  tabela: pedido => enviar('tabela', pedido),
+  aoTabela: f => {
+    ouvir('tabela', f);
   },
   atualizarUso: () => enviar('uso-ler'),
   aoUso: f => {
