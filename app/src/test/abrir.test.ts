@@ -17,7 +17,7 @@ type Entrada = Extract<Item, { texto: string }>;
 const ia = (chave: Ia['chave'], instalada = true): Ia => ({ chave, nome: chave, instalada, versao: '', caminho: '' });
 const TRES = [ia('claude'), ia('codex'), ia('antigravity')];
 
-function montar(ias: Ia[], modelos?: Modelos) {
+function montar(ias: Ia[] | undefined, modelos?: Modelos) {
   const feito: unknown[] = [];
   const itens = Abr.itens(
     ias,
@@ -40,6 +40,10 @@ test('menu com 0, 1 e 3 IAs: só as instaladas', () => {
   assert.deepEqual(textos(montar([]).itens), [...INICIO, ...FIM]);
   assert.deepEqual(textos(montar([ia('claude', false), ia('codex')]).itens), [...INICIO, 'Codex', ...FIM]);
   assert.deepEqual(textos(montar(TRES).itens), [...INICIO, 'Claude', 'Codex', 'Antigravity', ...FIM]);
+});
+
+test('antes de a resposta chegar, o menu diz que procura as IAs', () => {
+  assert.deepEqual(textos(montar(undefined).itens), [...INICIO, 'Procurando as IAs…', ...FIM]);
 });
 
 const LISTA: Modelos = {
@@ -151,6 +155,11 @@ test('o + da barra abre o mesmo menu da seta, preso a ele, e cada item faz o mes
     achar(itens, 'Terminal de comandos').fazer!();
   }
   assert.equal(novas, 2);
+  const procura = (i: number) => textos(abertos[i].itens).includes('Procurando as IAs…');
+  assert.equal(procura(0), false, 'lado principal antigo, que nunca responde');
+  Object.assign(ponte, { lerIas: () => {} });
+  mais.onclick!();
+  assert.equal(procura(2), true);
   assert.deepEqual(pedidos[0], pedidos[1]);
   assert.deepEqual(pedidos[0], { ...pedido('terminal'), missao: 'M1' });
 });

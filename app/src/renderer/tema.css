@@ -16,7 +16,6 @@
   --texto-suave: #a3a3a3;
   --texto-fraco: #8a8a8a; /* ícone, rótulo de seção e tempo */
   --destaque: #d97757; /* foco, seleção e o orquestrador */
-  --destaque-alto: #ea8e70; /* botão sob o mouse */
   --ajudante: #d6d6d6;
   --ok: #86c96a;
   --erro: #ff6492;
@@ -65,7 +64,6 @@
   --texto-suave: #c2c2c2;
   --texto-fraco: #adadad;
   --destaque: #e08562;
-  --destaque-alto: #ee9d7e;
   --ajudante: #d8d8d8;
   --ok: #8fd073;
   --erro: #ff8aab;
@@ -110,7 +108,6 @@
   --texto-suave: #4b4a47;
   --texto-fraco: #605e5b;
   --destaque: #ad4826;
-  --destaque-alto: #963c1e;
   --ajudante: #3b3a38;
   --ok: #28661b;
   --erro: #a21122;

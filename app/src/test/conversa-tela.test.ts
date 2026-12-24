@@ -868,6 +868,30 @@ test('chamar mostrar a cada estado não recomeça; oculta e de volta, sim, na me
   assert.equal(onde(t, 'm20'), antes);
 });
 
+test('de volta à conversa, as antigas já lidas e o ponto da leitura ficam, e o que chegou entra no fim', () => {
+  const recentes = muitas(40);
+  const antigas = Array.from({ length: 40 }, (_, i) => item('dono', { texto: `velha${i}` }));
+  const t = conectada(recentes, { antes: 'p2' });
+  t.rolar(0);
+  t.pagina('antigos', antigas, { antes: 'p1' });
+  t.rolar(1000);
+  const antes = onde(t, 'velha20');
+  t.rolar(0); // pede mais antigas, e sai antes da resposta
+  t.rolar(1000);
+  t.tela.ocultar();
+  t.tela.mostrar(missao());
+  t.pagina('inicio', [...recentes.slice(10), item('dono', { texto: 'nova' })], { antes: 'p3' });
+  assert.equal(onde(t, 'velha20'), antes);
+  assert.equal(t.lista.children.length, 81);
+  assert.ok(t.lista.textContent.endsWith('nova'));
+  t.rolar(0);
+  assert.deepEqual(
+    t.pedidos.filter(p => p[0] === 'antes').map(p => p[2]),
+    ['p2', 'p1', 'p1'],
+    'segue de onde as antigas pararam',
+  );
+});
+
 test('orquestrador trocado na mesma missão: conversa nova, mesmo rascunho', () => {
   const t = conectada(muitas(2));
   t.escrever('meio');

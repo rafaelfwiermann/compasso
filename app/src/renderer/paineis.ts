@@ -523,6 +523,8 @@ const Paineis = {
           q.missao = missao;
           if (aplicar(missao, 'adicionar', a.id) || trocou) avisar();
         }
+        const cara = () => [q.codigo.textContent, q.nome.textContent, q.el.dataset.situacao].join('|');
+        const antes = cara();
         const v = visual(a);
         q.el.setAttribute('aria-label', `${a.codigo} ${a.task ?? a.papel}, ${situacaoAgente(a)}`);
         q.papel.hidden = !orquestradorAtual(a);
@@ -538,9 +540,13 @@ const Paineis = {
         else porTempo(q.tempo, a.desde);
         // "trabalhando" não se escreve: é o normal, e o ponto já diz
         situar(q, v, v === 'trabalhando' ? '' : PALAVRA[v]);
-        aplicar(q.missao, v === 'precisa' ? v : v === 'entregou' || v === 'encerrado' ? 'pronto' : 'livre', a.id);
-        // o orquestrador substituído não toma de volta o lugar do atual
-        if (aplicar(q.missao, a.anterior ? 'ajudante' : a.papel, a.id)) avisar();
+        // a grade só se refaz se algo dela mudou: a cada estado, por agente, custava dezenas de milissegundos
+        const marca = v === 'precisa' ? v : v === 'entregou' || v === 'encerrado' ? 'pronto' : 'livre';
+        const comanda = !a.anterior && a.papel === 'orquestrador'; // o substituído não toma de volta o lugar do atual
+        const { marcas, orq } = arranjo(q.missao);
+        if (marcas?.[a.id] !== marca) aplicar(q.missao, marca, a.id);
+        else if (cara() !== antes) desenhar(); // a linha "Fora da tela" e o botão de ampliar dizem quem é
+        if (comanda !== (orq === a.id) && aplicar(q.missao, comanda ? 'orquestrador' : 'ajudante', a.id)) avisar();
       },
       /** o processo terminou */
       saiu(id: string): void {

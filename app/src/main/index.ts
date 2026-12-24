@@ -343,7 +343,10 @@ async function iniciar(): Promise<void> {
     void lerIas()
       .then(ias => (achadas = ias))
       .then(mandarIas);
-  receber('ias-ler', procurarIas);
+  receber('ias-ler', () => {
+    mandarIas(); // procurar leva segundos: a página que recarregou já mostra as de antes
+    procurarIas();
+  });
   if (nucleo) {
     servidor = new Servidor({
       porta,

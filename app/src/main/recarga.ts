@@ -40,8 +40,10 @@ interface Aba {
 
 /* eslint-disable no-control-regex */
 const MODO = /\x1b\[\?([\d;]+)([hl])/g;
-// Perguntas ao terminal (DA, DSR, XTVERSION, DECRQM, cor): repetidas, o xterm responderia de novo dentro do processo.
-const PERGUNTA = /\x1b\[[?>=]?[\d;]*(?:c|n|\$p)|\x1b\[>[\d;]*q|\x1b\]\d+;(?:\d+;)?\?(?:\x07|\x1b\\)/g;
+// O que não se repete: perguntas ao terminal (DA, DSR, XTVERSION, DECRQM, cor), que o xterm responderia de novo dentro do
+// processo, e a cópia de um programa (OSC 52), que tomaria o lugar do que o dono copiou depois.
+const SO_UMA_VEZ =
+  /\x1b\]52;[^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[?>=]?[\d;]*(?:c|n|\$p)|\x1b\[>[\d;]*q|\x1b\]\d+;(?:\d+;)?\?(?:\x07|\x1b\\)/g;
 /* eslint-enable no-control-regex */
 
 /** Fica entre o main e a pagina: repassa as mensagens e guarda o necessario para repor a tela depois da recarga. */
@@ -151,7 +153,7 @@ export class Tela {
     const { saiu } = a; // saiu com a pagina fora: o aviso vai depois da saida
     const fila: (() => void)[] = (a.fila = saiu === undefined ? [] : [() => this.mandar('pty-saiu', id, saiu)]);
     const modos = [...a.modos].map(([n, v]) => `\x1b[?${n}${v}`).join('');
-    const trechos = a.trechos.map((t, i) => ({ ...t, dados: (i ? '' : modos) + t.dados.replace(PERGUNTA, '') }));
+    const trechos = a.trechos.map((t, i) => ({ ...t, dados: (i ? '' : modos) + t.dados.replace(SO_UMA_VEZ, '') }));
     // executeJavaScript e send nao chegam na ordem em que sao chamados: o resto espera a confirmacao da pagina
     const seguir = (falha?: Error) => {
       if (a.fila !== fila) return; // recarregou de novo no meio

@@ -123,6 +123,18 @@ test('saida guardada respeita o limite, mantem os modos do terminal e nao repete
   assert.ok(d.length <= 100 + '\x1b[?2004h'.length);
 });
 
+test('a recarga não repete a cópia de um programa (OSC 52): o que o dono copiou depois fica', () => {
+  const { t, msgs, recarregar } = tela();
+  t.enviar('aba-abrir', 'p1', 'claude', 1);
+  const copias = '\x1b]52;c;dGV4dG8=\x07 meio \x1b]52;c;dGV4dG8=\x1b\\';
+  t.enviar('pty-dados', 'p1', `antes ${copias} \x1b]8;;https://exemplo.invalid\x07link\x1b]8;;\x07 depois`);
+  assert.ok((msgs.at(-1)![2] as string).includes(copias), 'ao vivo, a cópia chega à tela');
+  recarregar();
+  msgs.length = 0;
+  t.abrir('p1', true);
+  assert.equal(msgs[0][2], 'antes  meio  \x1b]8;;https://exemplo.invalid\x07link\x1b]8;;\x07 depois');
+});
+
 test('a saida e reposta nos tamanhos em que foi gerada; so a primeira entrega deixa o tamanho com a pagina', async () => {
   const { t, msgs, recarregar } = tela();
   t.enviar('aba-abrir', 'a', 'A', 1);

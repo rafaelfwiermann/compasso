@@ -196,8 +196,10 @@ const Opcoes = {
       },
       /** Antes de trocar o terminal do id: se é um recomeço, devolve quem o repõe no lugar. */
       trocando: (id: string): (() => void) | undefined => (soltar(id) ? paineis.guardarLugar(id) : undefined),
-      /** O erro do lado principal não diz de qual pedido é. */
-      soltarTodos: () => [...recomecando.keys()].forEach(soltar),
+      /** Erro do lado principal: só o de um recomeço (main/recomeco.ts) os solta, e ele não diz de qual é. */
+      erro(mensagem: string): void {
+        if (/^(Não recomecei|Para recomeçar)/.test(mensagem)) [...recomecando.keys()].forEach(soltar);
+      },
     };
   },
 };
