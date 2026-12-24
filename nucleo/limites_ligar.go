@@ -107,11 +107,18 @@ func (n *Nucleo) mudouUso(ligado bool) {
 }
 
 type respostaUso struct {
-	Ligado     bool    `json:"ligado"`
-	Lendo      bool    `json:"lendo"`
-	Teto5h     int     `json:"teto5h"`
-	TetoSemana int     `json:"tetoSemana"`
-	IAs        []UsoIA `json:"ias"`
+	Ligado bool `json:"ligado"`
+	Lendo  bool `json:"lendo"`
+	// os do Claude, para a tela antiga, que não olha o de cada IA
+	Teto5h     int         `json:"teto5h"`
+	TetoSemana int         `json:"tetoSemana"`
+	IAs        []usoNaTela `json:"ias"`
+}
+
+type usoNaTela struct {
+	UsoIA
+	Teto5h     int `json:"teto5h"`
+	TetoSemana int `json:"tetoSemana"`
 }
 
 // usoHTTP: GET /api/uso. Só o que já se sabe: não roda programa nem espera leitura.
@@ -119,7 +126,7 @@ func (n *Nucleo) usoHTTP(w http.ResponseWriter, _ *http.Request) {
 	c := n.config()
 	r := respostaUso{Ligado: c.UsoLigado, Lendo: c.UsoLigado && n.uso.lendo.Load(), Teto5h: c.UsoTeto5hPct, TetoSemana: c.UsoTetoSemanaPct}
 	for _, ia := range c.IasOrdem {
-		r.IAs = append(r.IAs, n.uso.leitor.Ultima(ia))
+		r.IAs = append(r.IAs, usoNaTela{n.uso.leitor.Ultima(ia), c.ia(ia).teto5h, c.ia(ia).tetoSemana})
 	}
 	responder(w, r, nil)
 }

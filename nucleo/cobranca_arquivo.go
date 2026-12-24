@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,6 +39,7 @@ type campoPago struct {
 	fonteCobranca
 	Campo string `json:"campo"`
 	Tipo  string `json:"tipo"`
+	Vale  bool   `json:"vale,omitempty"` // o compasso não consegue desfazer: vale mesmo sem o dono liberar o projeto
 }
 
 type naoLido struct {
@@ -53,6 +55,16 @@ type respostaCobranca struct {
 // pastasCobranca: de onde ler. projeto vazio = só o que é da pessoa e do computador.
 type pastasCobranca struct{ casa, appData, codexHome, programas, projeto string }
 
+func (n *Nucleo) pastasCobranca(projeto string) pastasCobranca {
+	return pastasCobranca{casa: n.Casa, appData: os.Getenv("APPDATA"), codexHome: os.Getenv("CODEX_HOME"),
+		programas: os.Getenv("ProgramFiles"), projeto: projeto}
+}
+
+// codex: onde o Codex da pessoa guarda a configuração.
+func (p pastasCobranca) codex() string {
+	return cmp.Or(p.codexHome, filepath.Join(p.casa, ".codex"))
+}
+
 const (
 	maxConfig    = 1 << 20
 	prazoLeitura = 2 * time.Second
@@ -62,8 +74,7 @@ var reNuvem = regexp.MustCompile(`(?i)^CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY|A
 
 // cobrancaHTTP: GET /api/cobranca?projeto=<pasta>. Sem projeto, só os arquivos da pessoa e do computador.
 func (n *Nucleo) cobrancaHTTP(w http.ResponseWriter, r *http.Request) {
-	p := pastasCobranca{casa: n.Casa, appData: os.Getenv("APPDATA"), codexHome: os.Getenv("CODEX_HOME"),
-		programas: os.Getenv("ProgramFiles"), projeto: r.URL.Query().Get("projeto")}
+	p := n.pastasCobranca(r.URL.Query().Get("projeto"))
 	if p.projeto != "" && !filepath.IsAbs(p.projeto) {
 		responder(w, nil, errors.New("projeto: mande o caminho completo da pasta"))
 		return
@@ -79,21 +90,22 @@ func arquivosQueCobram(p pastasCobranca) respostaCobranca {
 	}
 	r.claude("pessoa", filepath.Join(p.casa, ".claude", "settings.json"))
 	r.perfil(filepath.Join(p.appData, "Anthropic"))
-	codex := p.codexHome
-	if codex == "" {
-		codex = filepath.Join(p.casa, ".codex")
-	}
-	r.codexEnv(filepath.Join(codex, ".env"))
-	r.codexToml("pessoa", filepath.Join(codex, "config.toml"))
-	r.antigravity(filepath.Join(p.casa, ".gemini", "antigravity-cli", "settings.json"))
 	if p.projeto != "" {
 		r.claudeDoProjeto(p.projeto, p.casa)
-		// o .codex de um projeto que é a própria pasta da pessoa é o dela, já lido
-		if de := filepath.Join(p.projeto, ".codex"); !strings.EqualFold(de, filepath.Clean(codex)) {
-			r.codexToml("projeto", filepath.Join(de, "config.toml"))
-		}
 	}
+	r.codex(p)
+	r.antigravity(p)
 	return r
+}
+
+func (r *respostaCobranca) codex(p pastasCobranca) {
+	pasta := p.codex()
+	r.codexEnv(filepath.Join(pasta, ".env"))
+	r.codexToml("pessoa", filepath.Join(pasta, "config.toml"))
+	// o .codex de um projeto que é a própria pasta da pessoa é o dela, já lido
+	if de := filepath.Join(p.projeto, ".codex"); p.projeto != "" && !strings.EqualFold(de, filepath.Clean(pasta)) {
+		r.codexToml("projeto", filepath.Join(de, "config.toml"))
+	}
 }
 
 func (r *respostaCobranca) claudeDoProjeto(projeto, casa string) {
@@ -204,7 +216,7 @@ func preenchido(v any) bool {
 }
 
 func (r *respostaCobranca) achei(f fonteCobranca, campo, tipo string) {
-	a := campoPago{f, campo, tipo}
+	a := campoPago{f, campo, tipo, f.IA == usoAntigravity && campo != campoProvedorAgy}
 	if !slices.Contains(r.Achados, a) {
 		r.Achados = append(r.Achados, a)
 	}
@@ -382,6 +394,12 @@ func (r *respostaCobranca) codexToml(de, arquivo string) {
 			r.campoToml(f, chave+"."+d[1], "{")
 		}
 	}
+	escolheu := slices.ContainsFunc(r.Achados, func(a campoPago) bool { return a.fonteCobranca == f && a.Campo == "model_provider" })
+	if !escolheu { // provedor descrito e não escolhido não cobra nada
+		r.Achados = slices.DeleteFunc(r.Achados, func(a campoPago) bool {
+			return a.fonteCobranca == f && strings.HasPrefix(a.Campo, "model_providers.")
+		})
+	}
 }
 
 func (r *respostaCobranca) campoToml(f fonteCobranca, chave, valor string) {
@@ -413,8 +431,8 @@ func semAspas(nome string) string {
 }
 
 // antigravity: só o que a documentação do agy confirma (antigravity.google/docs, cli-settings e cli/install).
-func (r *respostaCobranca) antigravity(arquivo string) {
-	f := fonteCobranca{"antigravity", "pessoa", arquivo}
+func (r *respostaCobranca) antigravity(p pastasCobranca) {
+	f := fonteCobranca{"antigravity", "pessoa", filepath.Join(p.casa, ".gemini", "antigravity-cli", "settings.json")}
 	m, ok := r.lerJSON(f)
 	if !ok {
 		return

@@ -1,9 +1,9 @@
 // O que é um só para todos os projetos: a configuração, os limites das contas e as IAs desta máquina. O que muda vai a
-// todas as páginas. A tabela, os workflows, a memória e a página do Claude também servem na Home, e cada página pergunta pelo
+// todas as páginas. A tabela, os workflows, a memória e a página de cada IA também servem na Home, e cada página pergunta pelo
 // servidor do projeto dela. Sem Electron aqui.
 import type { Config, IaTela } from '../comum/ipc';
-import { lerIas } from './avulsos';
-import { arrumarIas, iaClaude } from './ia-claude';
+import { type ComandoIa, lerIas } from './avulsos';
+import { arrumarIas, paginaIas } from './ias';
 import { memoria } from './memoria';
 import type { Mandar, Pagina } from './pagina';
 import { f5Ligado } from './recarga';
@@ -27,8 +27,8 @@ interface Ligacao {
   servidor: Pick<Servidor, 'pedir' | 'ws' | 'lerConfig' | 'mudarConfig'>;
   /** Põe a configuração na página, e resolve quando ela chegou; sem ela, vai como veio. */
   config?(c: Config | null): Promise<void>;
-  /** Abre o terminal da atualização ou do login do Claude; o erro diz por que não abriu. */
-  comandoClaude(qual: 'atualizar' | 'entrar', acabou: () => void): Promise<void>;
+  /** Abre o terminal da atualização ou do login de uma IA; o erro diz por que não abriu. */
+  comandoIa(ia: IaTela['chave'], qual: ComandoIa, acabou: () => void): Promise<void>;
 }
 
 export class Gerais {
@@ -66,7 +66,12 @@ export class Gerais {
   }
 
   private mandarIas(): void {
-    if (this.achadas) this.aTodas('ias', arrumarIas(this.achadas, this.config));
+    if (!this.achadas) return;
+    const ias = arrumarIas(this.achadas, this.config);
+    this.aTodas(
+      'ias',
+      ias.map(i => ({ ...i, pagina: true })),
+    );
   }
 
   private procurarIas = () =>
@@ -96,15 +101,15 @@ export class Gerais {
     p.receber('tabela', pedido => void daTabela(pedido));
     const dosWorkflows = workflows(servidor, (n, r) => p.enviar('workflows', n, r));
     p.receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
-    const doClaude = iaClaude({
+    const dasIas = paginaIas({
       servidor,
-      comando: qual => l.comandoClaude(qual, this.procurarIas), // acabou: a versão ou a conta pode ser outra
+      comando: (ia, qual) => l.comandoIa(ia, qual, this.procurarIas), // acabou: a versão ou a conta pode ser outra
       abrirPasta: pasta => this.o.abrirPasta(pasta),
       buscar: endereco => this.o.buscar(endereco),
       // a tela conta com a config, que traz a lista de modelos, antes da resposta
       responder: (n, r) => void Promise.resolve(this.configNaTela.get(p)).then(() => p.enviar('ia-claude', n, r)),
     });
-    p.receber('ia-claude', (n, pedido) => void doClaude(n, pedido));
+    p.receber('ia-claude', (n, pedido) => void dasIas(n, pedido));
   }
 
   /** O projeto fechou. */

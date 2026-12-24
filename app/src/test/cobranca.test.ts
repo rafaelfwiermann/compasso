@@ -63,12 +63,12 @@ type Tela = {
 };
 const t = montar({}, documento, {}) as Tela;
 
-test('um item por arquivo do Claude, só com nomes: outra IA, a política do computador e o valor ficam de fora', () => {
+test('um item por arquivo, só com nomes: IA desconhecida, a política do computador e o valor ficam de fora', () => {
   const r = arquivosCobranca({
     achados: [
       { ...doProjeto('env.ANTHROPIC_BASE_URL', 'endereco'), valor: SEGREDO },
       doProjeto('env.ANTHROPIC_API_KEY', 'chave'),
-      { ...doProjeto('x', 'chave'), ia: 'codex' },
+      { ...doProjeto('x', 'chave'), ia: 'gemini' },
       { ...doProjeto('x', 'chave'), de: 'computador' },
       doProjeto('campo novo', 'tipo que esta tela não conhece', 'settings.local.json'),
       {
@@ -115,6 +115,42 @@ test('a leitura vai com a pasta; servidor antigo vira null, a falha diz o motivo
   assert.deepEqual([veio[1], veio[2]!.erro, veio[2]!.arquivos], [null, 'o disco falhou', []]);
   assert.deepEqual(validar('cobranca-ler', []), []);
   assert.throws(() => validar('cobranca-ler', ['C:\\']));
+});
+
+const doCodex = (campo: string, tipo: string, de = 'pessoa') => ({
+  ...{ ia: 'codex', de, arquivo: 'C:\\Users\\eu\\.codex\\config.toml', campo, tipo },
+});
+const doAgy = (campo: string, tipo: string, vale?: boolean) => ({
+  ...{ ia: 'antigravity', de: 'pessoa', campo, tipo, vale },
+  arquivo: 'C:\\Users\\eu\\.gemini\\antigravity-cli\\settings.json',
+});
+
+test('Codex e Antigravity entram no mesmo aviso, com o nome delas e o que o compasso não desfaz', () => {
+  const [codex] = sino()(recebe([doCodex('model_provider', 'endereco')]));
+  assert.equal(codex.titulo, 'O seu arquivo troca o endereço do Codex');
+  assert.match(codex.texto, /^Na sua pasta de usuário, \.codex\\config\.toml manda .* Fora dele, nada muda\.$/);
+  assert.doesNotMatch(codex.texto, /Continua valendo|não abre/);
+  const [tres] = sino()(
+    recebe([
+      daPessoa('env.ANTHROPIC_API_KEY', 'chave'),
+      doCodex('model_provider', 'endereco'),
+      doAgy('modelProvider', 'chave'),
+      doAgy('gcp', 'endereco', true),
+    ]),
+  );
+  assert.equal(tres.titulo, 'O seu arquivo troca a chave e o endereço do Claude, do Codex e do Antigravity');
+  assert.match(tres.texto, /\.gemini\\antigravity-cli\\settings\.json manda/);
+  assert.match(tres.texto, /Continua valendo, porque o compasso não consegue desfazer: gcp\. Fora dele/);
+  // entrar com chave: o Codex nem abre, e o aviso não diz só que ignorou
+  const forcado = doCodex('forced_login_method', 'chave', 'projeto');
+  assert.match(sino()(recebe([forcado]))[0].texto, /O Codex não abre enquanto forced_login_method/);
+  assert.doesNotMatch(sino()(recebe([forcado]), true)[0].texto, /não abre/);
+  const { pessoa, projeto } = t.ConfigCobranca.estado(
+    { bypass_orquestrador: true },
+    recebe([doAgy('gcp', 'endereco', true), forcado]),
+  );
+  assert.match(pessoa[0].frase, /^Manda mandar.*No arquivo: gcp\. Continua valendo/);
+  assert.match(projeto[0].frase, /^Tenta usar uma chave.*O Codex não abre/);
 });
 
 /** Uma leitura depois da outra, como em várias aberturas do app. */

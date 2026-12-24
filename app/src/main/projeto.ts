@@ -137,7 +137,7 @@ export class Projeto {
     gerais.ligar(pagina, {
       servidor,
       config: c => escrevendo.config(c, x => enviar('config', x)),
-      comandoClaude: (qual, acabou) => avulsos.comandoClaude(qual, acabou),
+      comandoIa: (...a) => avulsos.comandoIa(...a),
     });
     terminais.abrirPty = (id, cols, rows) => void servidor.abrirPty(id, cols, rows);
     this.receberConversa(escrevendo, recomeco);

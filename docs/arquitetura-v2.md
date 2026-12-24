@@ -746,7 +746,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `GET /api/memoria/dados` | app | `{modo, motivo, projetos, tamanho, copias, aviso, pendente}`. `projetos` (`{nome, pasta, paginas, atividade}`) é `null` se a memória não está funcionando; `copias` (`{nome, quando, versao, tamanho}`) vem da mais nova para a mais velha. Em `do_dono`, tudo vazio |
 | `POST /api/memoria/copiar`, `restaurar`, `apagar` | app | corpo `{}`, `{copia, confirma}` e `{projeto, confirma}` ou `{tudo: true, confirma: "apagar tudo"}`; `confirma` repete o nome. Respondem como o `GET` acima, já com o resultado. 409: `do_dono`, agente aberto com a memória ou memória ocupada; 400: o resto |
 | `POST /api/memoria/tentar?ws=` | app | abre de novo a que parou, ou troca a que não responde, espera até 8 s e responde como o `GET`. Funcionando, `do_dono` ou `desligada`: não faz nada |
-| `GET /api/cobranca?projeto=` | app | os arquivos de configuração que fariam uma IA cobrar por uso ou falar com outro endereço (`nucleo\cobranca_arquivo.go`): `{achados: [{ia, de, arquivo, campo, tipo}], nao_lidos: [{ia, de, arquivo, motivo}]}`. `ia` é `claude`, `codex` ou `antigravity`; `de` é `pessoa`, `projeto` ou `computador`; `tipo` é `chave`, `endereco`, `comando` ou `certificado` (este só do projeto); nenhum valor sai. `projeto` é o caminho completo da pasta; sem ele, só o que não é de projeto. Só lê: não registra o projeto, não roda o `apiKeyHelper` e não muda a abertura de ninguém |
+| `GET /api/cobranca?projeto=` | app | os arquivos de configuração que fariam uma IA cobrar por uso ou falar com outro endereço (`nucleo\cobranca_arquivo.go`): `{achados: [{ia, de, arquivo, campo, tipo, vale?}], nao_lidos: [{ia, de, arquivo, motivo}]}`. `ia` é `claude`, `codex` ou `antigravity`; `de` é `pessoa`, `projeto` ou `computador`; `tipo` é `chave`, `endereco`, `comando` ou `certificado` (este só do projeto); `vale` marca o que o compasso não consegue desfazer; nenhum valor sai. `projeto` é o caminho completo da pasta; sem ele, só o que não é de projeto. Só lê: não registra o projeto, não roda o `apiKeyHelper` e não muda a abertura de ninguém |
 | `GET /api/tabela?ws=` | app | a tabela "Quem faz cada tarefa" do dono (`nucleo\tabela.go`, `nucleo\tabela_http.go`): `{versao, padrao, linhas, avisos, historico, erro?}`. `avisos` vai por id de linha (`""` é o padrão) e diz o que está quebrado e o que vale no lugar; `historico` diz se há cópia para desfazer; `erro`, que o arquivo está estragado e vale a vazia. `ws`, opcional nas três que conferem, soma as CLIs e as skills do projeto |
 | `POST /api/tabela?ws=` | app | `{versao, padrao, linhas}`, com a `versao` lida; responde como o `GET`. 400: "linha 2 (Título): campo: motivo", e nada é gravado; 409: mudou desde a leitura, releia; 500: o disco |
 | `GET /api/tabela/historico` | app | `[{id, quando, versao, linhas}]`, da mais nova à mais velha, até 20 |
@@ -763,9 +763,12 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /api/missao/arquivar` | app, CLI | `{ws, missao: "M2" ou o nome, arquivar: true ou false}` → `{missao, estado}`; recusa com 409 e a frase do porquê. Publica o evento `missao`. A árvore continua trazendo todas as missões, e a arquivada tem `estado: "arquivada"` e o campo opcional `arquivada_em` |
 | `POST /api/ia/claude/abrir` | app | `{projeto, modelo, effort, do_menu}`: como abrir um Claude avulso, com as escolhas do dono (`nucleo\ia_claude.go`). Responde `{modelo, effort, permissao, arquivo_manda, settings}`; `permissao` é o valor do `--permission-mode` e `settings`, o que somar ao `--settings`, com a `statusLine` dos limites se há Git Bash. 409: o Claude está desligado |
-| `POST /api/ia/claude/modelos` | app | só o que muda na lista: `{ordem?, padrao?, modelo?, effort?, fora?}` (`nucleo\ia_claude_modelos.go`). Responde `{modelos, novos, conferida, aviso?}`. 400: `{erro, campo}` |
+| `POST /api/ia/claude/modelos` | app | só o que muda na lista: `{ordem?, padrao?, modelo?, effort?, fora?}` (`nucleo\ia_modelos.go`). Responde `{modelos, novos, conferida, aviso?}`. 400: `{erro, campo}` |
 | `POST /api/ia/claude/modelos/atualizar` | app | `{}`: pergunta ao Claude Code e põe no fim os modelos novos; `conferida` diz se a Anthropic respondeu. Leva de 1 a 45 s; 409: já há uma leitura andando |
 | `POST /api/ia/claude/modelos/adicionar` | app | `{id}`: confere o ID com um pedido mínimo e o põe na lista |
+| `POST /api/ia/codex/abrir`, `POST /api/ia/antigravity/abrir` | app | o corpo do Claude (`nucleo\ia.go`). Responde `{modelo, effort, args, padrao_mudou?, nao_guardei?, aviso?}`: `args` são os argumentos prontos, e o app só junta `--no-daemon` ou `--no-server`; `aviso`, uma escolha que não deu para aplicar. 400: `{erro, campo}`, também para esforço que o modelo não tem; 409: a IA está desligada, ou o arquivo manda o Codex entrar com chave |
+| `POST /api/ia/codex/modelos`, `.../modelos/atualizar`, e as do Antigravity | app | as mesmas do Claude; não há `adicionar` |
+| `GET /api/ia/codex/plano` | app | `{plano}`: do `account/read` do `codex app-server`, sem o e-mail; `""` = não se sabe. Precisa de internet |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}`; de agente do Windows Terminal, a resposta traz a chave dele (6.1) |
 | `POST /interno/caiu` | app | `{ws, agente, pid, codigo, digitou}`: o processo saiu com erro logo ao abrir. Devolve `{de_novo}`; `true` = o servidor manda abrir de novo |
 | `POST /interno/sessao?ws=&agente=` | `nucleo hook` (SessionStart) e hook http (SessionEnd) | SessionStart/SessionEnd |
@@ -784,7 +787,7 @@ passagem, conserta o P16 (caminho entre aspas).
 
 **O `config.json` com erro** (`nucleo\config.go`): ilegível, vale inteira a última configuração lida sem erro; com um campo errado, só
 ele vale o da última. Ela fica em memória: sem nenhuma desde que o servidor subiu, `bypass_orquestrador`, `limite_continuar`
-e `pergunta_prazo_ligado` ficam desligados, `claude_permissao` em `perguntar`, nenhum projeto liberado, e o resto no padrão. O
+e `pergunta_prazo_ligado` ficam desligados, a permissão das três IAs em `perguntar`, nenhum projeto liberado, e o resto no padrão. O
 `GET /api/config` traz `estragado`, com o arquivo e o motivo; a cada mudança dele sai o evento `config`, o app lê de novo e a
 página à vista põe um aviso no sino. Gravar pela tela com o arquivo ilegível copia-o antes para `config.json.estragado-<data>` e
 escreve o que estava valendo; sem conseguir a cópia, não grava.
@@ -802,6 +805,24 @@ a cada abertura o Claude busca os modelos extras em `/api/claude_cli/bootstrap` 
 da vez anterior. Por isso o servidor espera a linha `[Bootstrap]` do `--debug-file` (um temporário, apagado em seguida) e
 repete o pedido. Nada disso é documentado: sem a linha, a lista vale com `conferida: false`. Os apelidos (`opus`, `sonnet`) apontam
 para a versão que o programa instalado conhece, e só mudam ao atualizar o Claude Code.
+
+**O Codex e o Antigravity** (`codex_*` e `antigravity_*`, `nucleo\ia_codex.go` e `nucleo\ia_antigravity.go`): só o avulso. O que é comum
+às três está em `nucleo\ia.go` e `nucleo\ia_modelos.go`. No padrão não vai argumento nenhum. No Codex cada escolha é um `-c`, e cada um
+soma um aviso no rodapé dele; no Antigravity elas vão num `--settings` só, e uma chave que ele não conhece impede de abrir. Conferido
+no Codex 0.180.0 e no agy 1.6.3, com servidores de mentira:
+- **Idioma do Codex:** `developer_instructions` toma o lugar da instrução da pessoa. O servidor lê a dela com `config/read` e manda as duas
+  juntas; sem conseguir ler, abre sem o idioma e avisa.
+- **Esforço:** o que o modelo não tem é recusado aqui, porque o Codex o rebaixa calado e o agy não abre.
+- **Modelos:** `model/list` do `codex app-server` e `agy models`, sem mensagem. Sem internet, o Codex responde com a lista que vem nele: quem diz
+  se ela veio da OpenAI é a hora do `models_cache.json`. O modelo com substituto entra já fora do menu, porque abre com uma pergunta.
+- **Assinatura:** `model_provider`, `openai_base_url` e `chatgpt_base_url` da pessoa são desfeitos com `-c`, e `modelProvider` do agy, com `""`; só
+  quando estão no arquivo, ou quando ele não deu para ler. `forced_login_method` **nunca** é mandado: apaga o login de quem entrou com
+  chave. Se está no arquivo com `api`, abrir apagaria o login do ChatGPT, então o servidor recusa.
+- **Conta do agy:** mora no cofre do Windows, e trocar a pasta do usuário não o isola. Teste com o programa de verdade precisa barrar a internet.
+
+**O teto de cada IA:** `uso_teto_*` são os do Claude e não mudaram de nome, para a versão anterior continuar certa. `codex_teto_*` e
+`antigravity_teto_*`, sem escolha, seguem os dele, que já foram os das três; a primeira mudança no do Claude grava neles o que valia
+(`herdados`, em `nucleo\config.go`, a mesma regra do `claude_permissao`). Cada item de `ias` em `GET /api/uso` traz `teto5h` e `tetoSemana`.
 
 **Só a assinatura:** o `settings.json` dos dois papéis leva também o `soAssinatura` de `nucleo\cobranca.go`, que desliga a chave,
 o endereço, o provedor e o comando de acesso vindos dos arquivos da pessoa e do projeto, em toda abertura (nova, reaberta,

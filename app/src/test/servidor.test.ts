@@ -911,7 +911,7 @@ test('o avulso só usa o que o arquivo manda no projeto escolhido; sem o campo o
       await m.s.partir(m.pasta, '', false);
       const modo = async (arquivo_manda?: Record<string, boolean>) => {
         await m.s.mudarConfig({ bypass_orquestrador: true, arquivo_manda });
-        return m.s.modoAvulso({ modelo: 'opus', effort: '' }, true);
+        return m.s.modoAvulso({ tipo: 'claude', modelo: 'opus', effort: '' }, true);
       };
       const pasta = m.pasta.toLowerCase();
       const quer = {
@@ -937,7 +937,10 @@ test('a linha de status do avulso vem do servidor, no settings de como abrir', a
   try {
     await m.s.conectar();
     await m.s.partir(m.pasta, '', false);
-    assert.deepEqual(await m.s.modoAvulso({ modelo: '', effort: '' }, true), { ...aberto, arquivoManda: false });
+    assert.deepEqual(await m.s.modoAvulso({ tipo: 'claude', modelo: '', effort: '' }, true), {
+      ...aberto,
+      arquivoManda: false,
+    });
   } finally {
     await m.fim();
   }

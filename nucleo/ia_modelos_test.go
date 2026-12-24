@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-func idsDe(m ModelosClaude) string {
+func idsDe(m ModelosIA) string {
 	var ids []string
 	for _, x := range m.Lista {
 		s := x.ID
@@ -92,11 +92,11 @@ func TestModelosEstragadosNoArquivo(t *testing.T) {
 
 // O modelo novo entra no fim; ordem, padrão, effort e quem o dono tirou ficam como estavam.
 func TestAtualizarModelos(t *testing.T) {
-	lidos := leituraModelos{versao: "9.9.9", busca: buscaFeita, modelos: []ModeloClaude{
+	lidos := leituraModelos{versao: "9.9.9", busca: buscaFeita, modelos: []ModeloIA{
 		{ID: "opus", Nome: "Opus", Hoje: "Opus 9", Efforts: []string{"low", "high"}}, {ID: "fable", Nome: "Fable"}, {ID: "claude-novo-9", Nome: "Novo 9", Frase: "new"}}}
 	var erro error
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) {
-		n.LerModelos = func(context.Context, string) (leituraModelos, error) { return lidos, erro }
+		n.LerModelos = func(context.Context, string, string) (leituraModelos, error) { return lidos, erro }
 	})
 	for _, c := range []string{`{"ordem":["haiku","opus","fable","sonnet"],"padrao":"opus"}`, `{"modelo":"fable","fora":true}`, `{"modelo":"opus","effort":"high"}`} {
 		if cod, _, x := b.modelos("", json.RawMessage(c)); cod != 200 {
@@ -136,7 +136,7 @@ func TestAdicionarModelo(t *testing.T) {
 	var perguntou []string
 	preso, solto := make(chan struct{}), make(chan struct{})
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) {
-		n.LerModelos = func(_ context.Context, id string) (leituraModelos, error) {
+		n.LerModelos = func(_ context.Context, _, id string) (leituraModelos, error) {
 			perguntou = append(perguntou, id)
 			if id == "claude-lento-1" {
 				close(preso)
@@ -226,7 +226,7 @@ func claudeDeModelos(t *testing.T, listas ...string) (entrada io.WriteCloser, sa
 func TestFalarModelos(t *testing.T) {
 	const velha = `[{"value":"default","resolvedModel":"claude-opus-5-6","displayName":"Default"},{"value":"opus","resolvedModel":"claude-opus-5-6","displayName":"Opus","description":"d","supportedEffortLevels":["max","low","outro"]},{"value":"--ruim","displayName":"x"}]`
 	const nova = `[{"value":"opus","resolvedModel":"claude-opus-5-6","displayName":"Opus"},{"value":"claude-opus-9","resolvedModel":"claude-opus-9","displayName":"Opus 9"}]`
-	ids := func(l leituraModelos) string { return idsDe(ModelosClaude{Lista: l.modelos}) }
+	ids := func(l leituraModelos) string { return idsDe(ModelosIA{Lista: l.modelos}) }
 	for _, x := range []struct {
 		nome   string
 		listas []string

@@ -110,6 +110,37 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
       [{ [nome]: v }],
       new RegExp(`configuracao invalida: ${nome}`),
     ]),
+    ...Object.entries({
+      codex_ligado: 1,
+      codex_permissao: 'edicoes', // o Codex não tem
+      codex_verbose: null,
+      codex_idioma: 'fr',
+      codex_compactar: '400k', // passa da janela dele
+      codex_rapido: 'sim',
+      codex_barra_5h: 0,
+      codex_barra_semana: 0,
+      codex_ultimo_padrao: 'x',
+      antigravity_ligado: 1,
+      antigravity_permissao: 'auto',
+      antigravity_verbose: null,
+      antigravity_barra_5h: 0,
+      antigravity_barra_semana: 0,
+      antigravity_ultimo_padrao: 'x',
+      antigravity_idioma: 'pt', // nem o Antigravity
+    }).map(([nome, v]): [Parameters<typeof validar>[0], unknown[], RegExp] => [
+      'config-mudar',
+      [{ [nome]: v }],
+      new RegExp(`configuracao invalida: ${nome}`),
+    ]),
+    ...['codex', 'antigravity'].flatMap((ia): [Parameters<typeof validar>[0], unknown[], RegExp][] => [
+      ['config-mudar', [{ [`${ia}_teto_5h_pct`]: 49 }], /o teto das 5 horas vai de 50%/],
+      ['config-mudar', [{ [`${ia}_teto_semana_pct`]: 101 }], /o teto da semana vai de 50%/],
+      ['config-mudar', [{ [`${ia}_modelos`]: { lista: [] } }], /muda pela página do/],
+      ['ia-claude', [1, { ia, tipo: 'adicionar-modelo', id: 'x' }], /não há no/],
+    ]),
+    ['ia-claude', [1, { ia: 'antigravity', tipo: 'diagnostico' }], /não há no antigravity/],
+    ['ia-claude', [1, { ia: 'gemini', tipo: 'conta' }], /invalido/],
+    ['ia-claude', [1, { ia: null, tipo: 'conta' }], /invalido/],
     ['config-mudar', [{ ias_ordem: ['gemini'] }], /ias_ordem/],
     ['config-mudar', [{ claude_modelos: { lista: [] } }], /muda pela página do Claude/],
     ['ia-claude', [{ tipo: 'atualizar' }], /esperava 2 argumentos/],
@@ -128,7 +159,7 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ].map((v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
       'ia-claude',
       [1, v],
-      /pagina do Claude invalido/,
+      /pagina de uma IA invalido/,
     ]),
     ...[true, null, ['C:\\p'], { p: true }, { 'C:\\p': 1 }].map(
       (v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
@@ -175,7 +206,16 @@ test('avulso: so tipo e effort da lista, modelo sem virar opcao, nada de comando
   assert.deepEqual(validar('avulso-abrir', [p]), [p]);
   const vazio = { tipo: 'terminal', modelo: '', effort: '', missao: '' };
   assert.deepEqual(validar('avulso-abrir', [vazio]), [vazio]);
-  // o menu oferece "nenhum" no Antigravity, e o agy aceita; o claude não tem esse esforço
+  const codex = { tipo: 'codex', modelo: 'gpt-9', effort: 'persistent', missao: '' };
+  assert.deepEqual(validar('avulso-abrir', [codex]), [codex]);
+  assert.throws(() => validar('avulso-abrir', [{ ...p, effort: 'ultra' }]), /effort invalido/);
+  for (const pedido of [
+    { ia: 'codex', tipo: 'conta' },
+    { ia: 'antigravity', tipo: 'versao', checar: true },
+    { tipo: 'conta' },
+  ])
+    assert.deepEqual(validar('ia-claude', [1, pedido]), [1, pedido]); // sem ia, o Claude: a tela antiga
+  // o menu oferece "nenhum" no Antigravity: passa daqui, e quem recusa, com uma frase, é o servidor
   const nenhum = { tipo: 'antigravity', modelo: '', effort: 'none', missao: '' };
   assert.deepEqual(validar('avulso-abrir', [nenhum]), [nenhum]);
   assert.throws(() => validar('avulso-abrir', [{ ...p, effort: 'none' }]), /effort invalido/);

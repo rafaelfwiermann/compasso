@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,7 +40,7 @@ type Config struct {
 	// quanto já se usou do limite em cada IA (limites_ligar.go); desligada, nenhum programa é aberto para ler
 	UsoLigado   bool `json:"uso_ligado"`
 	UsoACadaMin int  `json:"uso_a_cada_min"` // com agente vivo
-	// a partir daqui o app avisa; não impede abrir ajudante
+	// a partir daqui o app avisa; não impede abrir ajudante. São os do Claude
 	UsoTeto5hPct     int `json:"uso_teto_5h_pct"`
 	UsoTetoSemanaPct int `json:"uso_teto_semana_pct"`
 	// ajudante que pede permissão para um comando (permissao.go); esperar: a pergunta fica na tela até o dono responder
@@ -67,16 +68,51 @@ type Config struct {
 	ClaudeBarraSemana bool `json:"claude_barra_semana"`
 	ClaudeBarraFable  bool `json:"claude_barra_fable"`
 	// o modelo que o dono abre pelo menu vira o padrão
-	ClaudeUltimoPadrao bool          `json:"claude_ultimo_padrao"`
-	ClaudeModelos      ModelosClaude `json:"claude_modelos"` // só muda pelas rotas dela (ia_claude_modelos.go)
+	ClaudeUltimoPadrao bool      `json:"claude_ultimo_padrao"`
+	ClaudeModelos      ModelosIA `json:"claude_modelos"` // só muda pelas rotas dela (ia_modelos.go)
+	// as páginas do Codex (ia_codex.go) e do Antigravity (ia_antigravity.go). Valem no próximo terminal que o dono abrir; no
+	// padrão, nada vai na linha de comando, e vale o que está no programa da pessoa
+	CodexLigado       bool      `json:"codex_ligado"`
+	CodexPermissao    string    `json:"codex_permissao"`
+	CodexVerbose      bool      `json:"codex_verbose"`
+	CodexIdioma       string    `json:"codex_idioma"`
+	CodexCompactar    string    `json:"codex_compactar"`
+	CodexRapido       bool      `json:"codex_rapido"` // responde mais depressa e gasta mais do limite
+	CodexBarra5h      bool      `json:"codex_barra_5h"`
+	CodexBarraSemana  bool      `json:"codex_barra_semana"`
+	CodexUltimoPadrao bool      `json:"codex_ultimo_padrao"`
+	CodexModelos      ModelosIA `json:"codex_modelos"`
+
+	AntigravityLigado       bool      `json:"antigravity_ligado"`
+	AntigravityPermissao    string    `json:"antigravity_permissao"`
+	AntigravityVerbose      bool      `json:"antigravity_verbose"`
+	AntigravityBarra5h      bool      `json:"antigravity_barra_5h"`
+	AntigravityBarraSemana  bool      `json:"antigravity_barra_semana"`
+	AntigravityUltimoPadrao bool      `json:"antigravity_ultimo_padrao"`
+	AntigravityModelos      ModelosIA `json:"antigravity_modelos"`
+	// o teto de cada IA; o do Claude é o uso_teto_*. Sem escolha (0), segue o dele, que já foi o das três (herdados)
+	CodexTeto5hPct           int `json:"codex_teto_5h_pct"`
+	CodexTetoSemanaPct       int `json:"codex_teto_semana_pct"`
+	AntigravityTeto5hPct     int `json:"antigravity_teto_5h_pct"`
+	AntigravityTetoSemanaPct int `json:"antigravity_teto_semana_pct"`
 	// só na resposta: o arquivo que não deu para ler, ou o campo errado nele, e por quê; "" = está certo
 	Estragado string `json:"estragado,omitempty"`
 }
 
-const (
-	campoPermissao = "claude_permissao"
-	campoModelos   = "claude_modelos"
-)
+// herdados: o campo que ninguém escolheu segue outro, de que se separou; ao mudar o outro, fica com o valor que tinha.
+var herdados = map[string]string{"claude_permissao": "bypass_orquestrador",
+	"codex_teto_5h_pct": "uso_teto_5h_pct", "codex_teto_semana_pct": "uso_teto_semana_pct",
+	"antigravity_teto_5h_pct": "uso_teto_5h_pct", "antigravity_teto_semana_pct": "uso_teto_semana_pct"}
+
+func (c *Config) herdar() {
+	if c.ClaudePermissao == "" {
+		c.ClaudePermissao = permissaoHerdada(c.BypassOrquestrador)
+	}
+	c.CodexTeto5hPct = cmp.Or(c.CodexTeto5hPct, c.UsoTeto5hPct)
+	c.CodexTetoSemanaPct = cmp.Or(c.CodexTetoSemanaPct, c.UsoTetoSemanaPct)
+	c.AntigravityTeto5hPct = cmp.Or(c.AntigravityTeto5hPct, c.UsoTeto5hPct)
+	c.AntigravityTetoSemanaPct = cmp.Or(c.AntigravityTetoSemanaPct, c.UsoTetoSemanaPct)
+}
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
@@ -84,13 +120,18 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
 	F5Reorganiza: true, ProjetoRetomar: true,
 	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
-	ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeModelos: modelosPadrao}
+	ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeModelos: modelosPadrao,
+	CodexLigado: true, CodexPermissao: permissaoPadrao, CodexIdioma: opcoesIdioma[0], CodexCompactar: opcoesCompactaCodex[0],
+	CodexBarra5h: true, CodexBarraSemana: true, CodexModelos: semModelos,
+	AntigravityLigado: true, AntigravityPermissao: permissaoPadrao, AntigravityBarra5h: true, AntigravityBarraSemana: true,
+	AntigravityModelos: semModelos}
 
 // configSegura é a reserva de quando o arquivo não diz e ainda não houve leitura boa: o que amplia permissão, gasta ou decide sem
 // o dono fica desligado.
 func configSegura() Config {
 	c := configPadrao
-	c.BypassOrquestrador, c.LimiteContinuar, c.PerguntaPrazoLigado, c.ClaudePermissao = false, false, false, permissaoPerguntar
+	c.BypassOrquestrador, c.LimiteContinuar, c.PerguntaPrazoLigado = false, false, false
+	c.ClaudePermissao, c.CodexPermissao, c.AntigravityPermissao = permissaoPerguntar, permissaoPerguntar, permissaoPerguntar
 	return c
 }
 
@@ -155,7 +196,7 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.ClaudeLigado, nome, valor)
 	case "ias_ordem":
 		return ordemDasIas(&c.IasOrdem, nome, valor)
-	case campoPermissao:
+	case "claude_permissao":
 		return umDe(&c.ClaudePermissao, nome, valor, permissaoBypass, permissaoEdicoes, permissaoPerguntar)
 	case "claude_verbose":
 		return ligaDesliga(&c.ClaudeVerbose, nome, valor)
@@ -173,8 +214,50 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.ClaudeBarraFable, nome, valor)
 	case "claude_ultimo_padrao":
 		return ligaDesliga(&c.ClaudeUltimoPadrao, nome, valor)
-	case campoModelos:
-		return modelosDoArquivo(&c.ClaudeModelos, nome, valor)
+	case "claude_modelos":
+		return modelosDoArquivo(&c.ClaudeModelos, usoClaude, valor)
+	case "codex_modelos":
+		return modelosDoArquivo(&c.CodexModelos, usoCodex, valor)
+	case "antigravity_modelos":
+		return modelosDoArquivo(&c.AntigravityModelos, usoAntigravity, valor)
+	case "codex_ligado":
+		return ligaDesliga(&c.CodexLigado, nome, valor)
+	case "codex_permissao":
+		return umDe(&c.CodexPermissao, nome, valor, permissaoPadrao, permissaoBypass, permissaoPerguntar)
+	case "codex_verbose":
+		return ligaDesliga(&c.CodexVerbose, nome, valor)
+	case "codex_idioma":
+		return umDe(&c.CodexIdioma, nome, valor, opcoesIdioma...)
+	case "codex_compactar":
+		return umDe(&c.CodexCompactar, nome, valor, opcoesCompactaCodex...)
+	case "codex_rapido":
+		return ligaDesliga(&c.CodexRapido, nome, valor)
+	case "codex_barra_5h":
+		return ligaDesliga(&c.CodexBarra5h, nome, valor)
+	case "codex_barra_semana":
+		return ligaDesliga(&c.CodexBarraSemana, nome, valor)
+	case "codex_ultimo_padrao":
+		return ligaDesliga(&c.CodexUltimoPadrao, nome, valor)
+	case "codex_teto_5h_pct":
+		return inteiro(&c.CodexTeto5hPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
+	case "codex_teto_semana_pct":
+		return inteiro(&c.CodexTetoSemanaPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
+	case "antigravity_ligado":
+		return ligaDesliga(&c.AntigravityLigado, nome, valor)
+	case "antigravity_permissao":
+		return umDe(&c.AntigravityPermissao, nome, valor, permissaoPadrao, permissaoBypass, permissaoEdicoes, permissaoPerguntar)
+	case "antigravity_verbose":
+		return ligaDesliga(&c.AntigravityVerbose, nome, valor)
+	case "antigravity_barra_5h":
+		return ligaDesliga(&c.AntigravityBarra5h, nome, valor)
+	case "antigravity_barra_semana":
+		return ligaDesliga(&c.AntigravityBarraSemana, nome, valor)
+	case "antigravity_ultimo_padrao":
+		return ligaDesliga(&c.AntigravityUltimoPadrao, nome, valor)
+	case "antigravity_teto_5h_pct":
+		return inteiro(&c.AntigravityTeto5hPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
+	case "antigravity_teto_semana_pct":
+		return inteiro(&c.AntigravityTetoSemanaPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
 	}
 	return fmt.Errorf("%w: %s", errCampo, nome)
 }
@@ -317,12 +400,10 @@ func (n *Nucleo) montarConfig(campos map[string]json.RawMessage, err error) (Con
 		problema = strings.Join(ruins, "; ")
 	}
 	if err == nil {
-		boa := c // antes da herança: a permissão que ninguém escolheu segue a do orquestrador de agora
+		boa := c // antes da herança: o que ninguém escolheu segue o valor de agora do outro campo
 		n.configBoa = &boa
 	}
-	if c.ClaudePermissao == "" {
-		c.ClaudePermissao = permissaoHerdada(c.BypassOrquestrador)
-	}
+	c.herdar()
 	if problema != "" {
 		c.Estragado = n.arqConfig() + ": " + problema
 	}
@@ -373,9 +454,11 @@ func (n *Nucleo) mudarConfigCom(f func(Config) (map[string]json.RawMessage, erro
 	}
 	const porProjeto = "arquivo_manda"
 	antes := campos[porProjeto]
-	// o avulso começou igual ao orquestrador; daqui em diante, mudar um não muda o outro
-	if _, tem := campos[campoPermissao]; !tem && mudancas["bypass_orquestrador"] != nil {
-		campos[campoPermissao], _ = json.Marshal(atual.ClaudePermissao)
+	valem := camposDe(atual)
+	for campo, outro := range herdados {
+		if _, tem := campos[campo]; !tem && mudancas[outro] != nil {
+			campos[campo] = valem[campo]
+		}
 	}
 	maps.Copy(campos, mudancas)
 	if muda, tem := mudancas[porProjeto]; tem {
@@ -407,8 +490,8 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 	var confere Config
 	for nome, v := range mudancas {
 		err := confere.aplicar(nome, v)
-		if nome == campoModelos { // a lista inteira apagaria o modelo que entrou no meio
-			err = fmt.Errorf("%s: muda por POST /api/ia/claude/modelos", nome)
+		if ia, ok := strings.CutSuffix(nome, "_modelos"); ok && slices.Contains(iasConhecidas, ia) { // a lista inteira apagaria o modelo que entrou no meio
+			err = fmt.Errorf("%s: muda por POST /api/ia/%s/modelos", nome, ia)
 		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -425,7 +508,7 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	n.conferirPerguntas() // o prazo delas pode ter mudado
 	for nome := range mudancas {
-		if strings.HasPrefix(nome, "uso_") || nome == "ias_ordem" {
+		if strings.HasPrefix(nome, "uso_") || strings.Contains(nome, "_teto_") || nome == "ias_ordem" {
 			n.mudouUso(c.UsoLigado)
 			break
 		}

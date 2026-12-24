@@ -26,19 +26,13 @@ const (
 	semSinal    = ""
 )
 
-var avisosDaBusca = map[string]string{
+var avisosDoClaude = map[string]string{
 	buscaFalhou: "Não consegui falar com a Anthropic: esta é a lista que o Claude instalado já tinha. Confira a internet e tente de novo.",
 	buscaPulada: "O Claude Code não procurou modelos novos. Confira se você entrou na conta: sem ela, a lista é a que vem no programa.",
 	semSinal:    "O Claude Code respondeu, mas não deu para saber se procurou modelos novos.",
 }
 
 var reBusca = regexp.MustCompile(`\[Bootstrap\] (Fetch ok|Fetch failed|Skipped|Response failed)`)
-
-// leituraModelos: o que o Claude Code respondeu. busca é uma das de cima.
-type leituraModelos struct {
-	modelos       []ModeloClaude
-	versao, busca string
-}
 
 // lerModelosClaude abre o Claude Code. Com id, só confere se aquele modelo existe para a conta da pessoa.
 func lerModelosClaude(ctx context.Context, casa, id string) (l leituraModelos, err error) {
@@ -101,7 +95,7 @@ type respostaControle struct {
 func (r respostaControle) leitura() leituraModelos {
 	l := leituraModelos{versao: umaLinha(r.Response.Response.Versao, 40)}
 	for _, x := range r.Response.Response.Modelos {
-		m := ModeloClaude{ID: x.Valor, Nome: umaLinha(x.Nome, 60), Frase: umaLinha(x.Frase, 200)}
+		m := ModeloIA{ID: x.Valor, Nome: umaLinha(x.Nome, 60), Frase: umaLinha(x.Frase, 200)}
 		if x.Valor == "default" || !reIDModelo.MatchString(x.Valor) { // "default" é o "Padrão" do menu
 			continue
 		}

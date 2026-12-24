@@ -169,7 +169,7 @@ test('o login do Claude abre só no projeto que pediu, na pasta do usuário; a r
       mudarConfig: async () => {},
     },
     config: () => new Promise<void>(ok => (chegar = ok)),
-    comandoClaude: async () => {},
+    comandoIa: async () => {},
   });
   pg.tela('ia-claude', 2, { tipo: 'modelos', mudanca: { padrao: 'opus' } });
   await new Promise(r => setTimeout(r, 50));

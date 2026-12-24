@@ -65,9 +65,11 @@ type Nucleo struct {
 	configAvisado string     // o último problema do config.json que foi para o log
 	configBoa     *Config    // a última que deu para ler; nil = nenhuma desde que o servidor subiu
 
-	// LerModelos pergunta os modelos ao Claude Code, ou confere um id (o teste troca)
-	LerModelos   func(ctx context.Context, id string) (leituraModelos, error)
-	lendoModelos sync.Mutex // um Claude Code por vez
+	// LerModelos pergunta os modelos ao programa da IA ou, no Claude, confere um id (o teste troca)
+	LerModelos   func(ctx context.Context, ia, id string) (leituraModelos, error)
+	lendoModelos map[string]*sync.Mutex // por IA: um programa por vez
+	// InstrucoesCodex lê as instruções que a pessoa já tem no Codex (o teste troca)
+	InstrucoesCodex func(ctx context.Context, projeto string) (string, error)
 
 	// Medir: a leitura de memória e processador (o teste troca). O laço guarda as leituras no medidor.
 	Medir   func() (Amostra, error)
@@ -116,7 +118,8 @@ func NovoNucleo() *Nucleo {
 		abertos: map[string]*abrindoEspaco{}, porID: map[string]*espaco{}, processos: map[string]*processo{},
 		aberturas: map[string]*aberturaAgente{}, copias: map[string]*sync.Mutex{}, esperas: map[string]*espera{}, assinantes: map[chan Evento]struct{}{}}
 	n.uso = n.novoUso()
-	n.LerModelos = func(ctx context.Context, id string) (leituraModelos, error) { return lerModelosClaude(ctx, n.Casa, id) }
+	n.LerModelos, n.InstrucoesCodex = n.lerModelosDoPrograma, lerInstrucoesCodex
+	n.lendoModelos = map[string]*sync.Mutex{usoClaude: {}, usoCodex: {}, usoAntigravity: {}}
 	return n
 }
 
