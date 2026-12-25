@@ -156,6 +156,9 @@ func (n *Nucleo) eventoAgente(e *espaco, a RegAgente, acao string, err error) {
 func (n *Nucleo) abrirAgente(e *espaco, f func() (RegAgente, error)) (RegAgente, *aberturaAgente, error) {
 	e.transicao.Lock()
 	defer e.transicao.Unlock()
+	if err := n.segurar(e); err != nil {
+		return RegAgente{}, nil, err
+	}
 	a, err := f()
 	if err != nil {
 		return a, nil, err

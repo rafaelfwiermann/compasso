@@ -8,6 +8,7 @@ type PonteTela = import('../comum/ipc').Ponte & import('../comum/projetos').Pont
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa são o renderer.js e o home-pagina.js
 const Barra = (() => {
   const MINIMA = 128; // aba mais estreita que isto não deixa ler o nome
+  const PERGUNTA = 96; // com menos que isto, da pergunta ao lado do "precisa de você" sobraria um "O…"
 
   /**
    * Quais abas ficam à vista. Cada uma encolhe até MINIMA; o que ainda não couber vai para "mais", que ocupa lugar também.
@@ -150,7 +151,16 @@ const Barra = (() => {
       return { larguras, dela, livre: nav.clientWidth - fixas };
     }
 
-    /** Esconde as que não cabem. Antes de esconder, a barra cede os enfeites dela (.apertada, em barra.css). */
+    /** O texto da pergunta aparece cortado antes de dar para ler alguma coisa. */
+    function perguntaCortada() {
+      const texto = nav.parentElement!.querySelector<HTMLElement>('#chamada > span');
+      return !!texto && texto.clientWidth < Math.min(PERGUNTA, texto.scrollWidth);
+    }
+
+    /**
+     * Esconde as que não cabem. Antes de esconder, a barra cede (barra.css), nesta ordem: os enfeites (.apertada) e o texto da
+     * pergunta (.sem-pergunta), que também sai quando não dá para ler. A conta de quem precisa do dono fica.
+     */
     function repartirAbas() {
       const foco = document.activeElement;
       const barra = nav.parentElement!;
@@ -160,13 +170,21 @@ const Barra = (() => {
       for (const el of deProjeto) el.style.minWidth = '';
       const dividir = () => {
         const m = medir();
-        return { ...m, cabe: repartir(m.larguras, m.livre, m.dela, atual) };
+        const falta = m.larguras.reduce((a, l) => a + Math.min(l, MINIMA), 0) > m.livre;
+        return { ...m, falta, cabe: repartir(m.larguras, m.livre, m.dela, atual) };
       };
-      barra.classList.remove('apertada');
+      barra.classList.remove('apertada', 'sem-pergunta');
       let d = dividir();
-      if (d.larguras.reduce((a, l) => a + Math.min(l, MINIMA), 0) > d.livre) {
+      if (d.falta || perguntaCortada()) {
         barra.classList.add('apertada');
         d = dividir();
+      }
+      if (d.falta) {
+        barra.classList.add('sem-pergunta');
+        const sem = dividir();
+        if (sem.falta)
+          barra.classList.remove('sem-pergunta'); // vai haver "mais" de todo jeito, e então ela pode caber
+        else d = sem;
       }
       const resto = (abas ?? []).filter((_, i) => !d.cabe[i]);
       deProjeto.forEach((el, i) => {
@@ -177,6 +195,7 @@ const Barra = (() => {
       });
       mais.hidden = !resto.length;
       escreverMais(resto);
+      if (perguntaCortada()) barra.classList.add('sem-pergunta');
       // a aba que tinha o teclado foi para "mais"
       if (foco && nav.contains(foco) && foco.closest('[hidden]'))
         (mais.hidden ? casa.querySelector('button')! : mais).focus();

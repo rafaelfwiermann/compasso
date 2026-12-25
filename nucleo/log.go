@@ -52,6 +52,9 @@ func gravarLog(projeto string, ev map[string]any) {
 	trava, _ := travasLog.LoadOrStore(projeto, &sync.Mutex{})
 	trava.(*sync.Mutex).Lock()
 	defer trava.(*sync.Mutex).Unlock()
+	if _, err := os.Stat(projeto); err != nil {
+		return // a pasta mudou de nome ou de lugar: criá-la de novo faria dela um projeto vazio
+	}
 	caminho := arqLog(projeto, agora)
 	if err := os.MkdirAll(filepath.Dir(caminho), 0o755); err != nil {
 		return

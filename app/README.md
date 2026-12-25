@@ -208,8 +208,8 @@ e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você 
 
 ## Home e abas dos projetos
 
-- **Home** (`home.html`): os projetos, os "Abertos da última vez" em cima e os outros por uso, com quem trabalha e quem precisa
-  de você em cada um; o que não se sabe fica sem número. Um clique abre. Com mais de 8 há busca. Pasta que sumiu tem "Procurar"
+- **Home** (`home.html`): os projetos, os "Abertos da última vez" em cima e os outros por uso, com quem precisa de
+  você, quem trabalha e quantos estão abertos sem trabalhar ("2 abertos") em cada um; o que não se sabe fica sem número. Um clique abre. Com mais de 8 há busca. Pasta que sumiu tem "Procurar"
   e "Tirar da lista"; disco desligado e pasta sem permissão dizem isso, e o clique tenta de novo. Achada no lugar novo, as
   conversas continuam de onde pararam.
 - **Abrir pasta**: a pasta nova mostra o que o compasso vai gravar nela, e nada é gravado antes de "Gravar e abrir". A de um
@@ -222,6 +222,8 @@ e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você 
 - **Aviso do teto**: um só, no sino da página à vista. Na Home, o sino só aparece quando há aviso.
 - **Abas**: a Home, os projetos abertos e as Configurações. As que não cabem vão para "mais N", com o sinal de quem precisa de
   você; a que está em uso nunca some. O × pergunta se há alguém trabalhando ou esperando você: "Manter trabalhando" tira só a aba.
+- **Mantido trabalhando**: a linha dele na Home ganha um ×, igual ao da aba. Quando o último acaba, ele fecha sozinho e a pasta
+  do projeto fica solta.
 - Cada projeto é uma página, com a barra dela. As Configurações abrem na página em que você está; na Home, sem "Cobrança", que é
   do projeto aberto, e o que precisa de terminal pede para abrir um projeto. A paleta e a letra mudam em todas.
 - Lado principal ou servidor antigo: na página do projeto fica só a aba dele; a Home pede para fechar e abrir o compasso.

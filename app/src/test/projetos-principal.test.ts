@@ -232,6 +232,47 @@ test('fechar com gente: pergunta; Cancelar não mexe, Manter tira só a aba, Enc
   );
 });
 
+test('mantido trabalhando: a Home sabe, e ele fecha sozinho quando o último acaba, sem deixar ninguém para trás', async t => {
+  const m = montar(t);
+  m.home.tela('projeto-ir', SITE);
+  await assentar();
+  const mantido = () =>
+    m.home
+      .de('projetos')
+      .at(-1)![0]!
+      .find(p => p.ws === SITE)!.mantido;
+  const mudou = async (contas: object | null, vivos: string[]) => {
+    m.contas[SITE] = contas;
+    m.vivos[SITE] = vivos;
+    m.p.mexeu();
+    await new Promise(r => setTimeout(r, 20)); // a pausa entre as leituras é de 1 ms
+    await assentar();
+  };
+  await mudou({ vivos: 0, trabalham: 0, precisam: 0 }, []);
+  assert.deepEqual([mantido(), m.parados], [false, []], 'com aba, fica aberto mesmo sem ninguém');
+
+  await mudou({ vivos: 1, trabalham: 1, precisam: 0 }, ['ag-1']);
+  m.home.tela('projeto-fechar', SITE, 'perguntar');
+  await assentar();
+  m.home.tela('projeto-fechar', SITE, 'manter');
+  await assentar();
+  assert.equal(mantido(), true);
+  await mudou({ vivos: 0, trabalham: 1, precisam: 0 }, []); // um na fila
+  await mudou({ vivos: 0, trabalham: 0, precisam: 0 }, ['v1']); // um avulso
+  await mudou({ vivos: 1, trabalham: 0, precisam: 0 }, []); // um fora do app
+  await mudou(null, []); // não se sabe
+  await mudou({ vivos: 0, trabalham: 0, precisam: 0 }, ['ag-1']); // o servidor já sabe do fim, e o terminal ainda sai
+  assert.deepEqual([m.parados, m.destruidos], [[], []]);
+  m.vivos[SITE] = [];
+  m.p.atualizar();
+  await assentar();
+  assert.deepEqual([m.parados, m.destruidos, mantido()], [['site'], ['site'], false]);
+  assert.deepEqual(
+    m.pedidos.filter(p => p.rota === '/api/projeto/fechar').map(p => p.corpo),
+    [{ ws: SITE }],
+  );
+});
+
 test('sem saber quem trabalha, ou com avulso aberto, fechar pergunta', async t => {
   const m = montar(t);
   m.home.tela('projeto-ir', LOJA);

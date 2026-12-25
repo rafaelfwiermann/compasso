@@ -88,11 +88,12 @@ const Home = (() => {
   }
 
   function criar(raiz: HTMLElement, ponte: PonteTela) {
-    const { h, icone, botao, etiqueta, cabecalho } = Pecas;
+    const { h, icone, botao, botaoIcone, etiqueta, cabecalho } = Pecas;
     let projetos: ProjetoTela[] | null | undefined = ponte.lerProjetos ? undefined : null; // undefined: ainda não veio
     let nova: PastaNova | null = null;
     /** O pedido do dono sem resposta ainda; ws '' é o da pasta nova. */
-    let pedido: { oque: 'abrir' | 'procurar' | 'esquecer' | 'gravar'; ws: string; nome: string } | null = null;
+    let pedido: { oque: 'abrir' | 'procurar' | 'esquecer' | 'gravar' | 'fechar'; ws: string; nome: string } | null =
+      null;
     let prazo: ReturnType<typeof setTimeout> | undefined;
     let desenhado = '';
 
@@ -137,7 +138,8 @@ const Home = (() => {
     // ---------- pedidos
     function pedir(p: NonNullable<typeof pedido>, mandar: () => void) {
       if (pedido?.oque === 'abrir' || pedido?.oque === 'gravar') return; // um por vez: o segundo clique abriria outro
-      if (p.oque === 'esquecer' && pedido?.oque === p.oque && pedido.ws === p.ws) return; // o segundo não acharia o projeto
+      // o segundo clique não acharia o projeto, ou pediria outra vez a mesma coisa
+      if (['esquecer', 'fechar'].includes(p.oque) && pedido?.oque === p.oque && pedido.ws === p.ws) return;
       soltar();
       pedido = p;
       erro.textContent = '';
@@ -174,12 +176,33 @@ const Home = (() => {
     function contas(p: ProjetoTela) {
       const conta = (n: number, v: 'precisa' | 'trabalhando') =>
         n > 0 && h('span', { class: 'home-conta' }, icone(v, 14, `sit-${v}`), quantosEm(n, v));
+      const espera = pedido?.ws === p.ws && { abrir: 'abrindo…', fechar: 'fechando…' }[pedido.oque as string];
+      const parados = p.contas?.parados ?? 0;
       return h(
         'span',
         { class: 'home-estado' },
-        pedido?.oque === 'abrir' && pedido.ws === p.ws
-          ? h('span', { class: 'home-conta' }, icone('abrindo', 14, 'sit-abrindo'), 'abrindo…')
-          : p.contas && [conta(p.contas.precisam, 'precisa'), conta(p.contas.trabalham, 'trabalhando')],
+        espera
+          ? h('span', { class: 'home-conta' }, icone('abrindo', 14, 'sit-abrindo'), espera)
+          : p.contas && [
+              conta(p.contas.precisam, 'precisa'),
+              conta(p.contas.trabalham, 'trabalhando'),
+              parados > 0 &&
+                h(
+                  'span',
+                  { class: 'home-conta', title: 'Com o processo aberto, sem trabalhar' },
+                  icone('parado', 14, 'sit-parado'),
+                  `${parados} ${parados === 1 ? 'aberto' : 'abertos'}`,
+                ),
+            ],
+      );
+    }
+    /** O × da aba que não existe mais: fecha, ou pergunta se há alguém no meio de algo. */
+    function fechar({ ws, nome }: ProjetoTela) {
+      return botaoIcone(
+        'fechar',
+        `Fechar ${nome}`,
+        () => pedir({ oque: 'fechar', ws, nome }, () => ponte.fecharProjeto?.(ws, 'perguntar')),
+        { 'data-k': `fechar ${ws}` },
       );
     }
     function linha(p: ProjetoTela) {
@@ -222,7 +245,7 @@ const Home = (() => {
         );
       return h(
         'li',
-        { 'data-ws': ws },
+        { 'data-ws': ws, class: p.mantido && 'home-mantido' },
         h(
           'button',
           {
@@ -237,6 +260,7 @@ const Home = (() => {
           contas(p),
           h('span', { class: 'home-uso' }, haQuanto(p.usadoEm)),
         ),
+        p.mantido && fechar(p),
       );
     }
 
@@ -357,7 +381,7 @@ const Home = (() => {
       const p = pedido;
       const agora = novos?.find(x => x.ws === p?.ws);
       const [achou, saiu] = [p?.oque === 'procurar' && agora?.pasta === '', p?.oque === 'esquecer' && !agora];
-      if (achou || saiu) soltar();
+      if (achou || saiu || (p?.oque === 'fechar' && !agora?.mantido)) soltar();
       desenhar();
       if (achou) avisar(`${p!.nome} está na lista de novo, com as missões e o histórico.`);
       if (saiu) avisar(`${p!.nome} saiu da lista. Nenhum arquivo foi apagado.`);
@@ -376,6 +400,11 @@ const Home = (() => {
       if (p) pedir({ oque: 'abrir', ws, nome: p.nome }, () => {}); // o lado principal já está abrindo
     });
     ponte.aoPastaNova?.(trocarNova);
+    ponte.aoFechando?.(() => {
+      if (pedido?.oque !== 'fechar') return; // a pergunta está na tela: quem fala agora é ela
+      soltar();
+      desenhar();
+    });
 
     raiz.addEventListener('keydown', e => {
       const passo = { ArrowUp: -1, ArrowDown: 1 }[e.key];

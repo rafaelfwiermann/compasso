@@ -91,6 +91,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* a pergunta não dá para ler (barra.ts): fica a conta, e a dica tem o texto */
+.sem-pergunta #chamada {
+  flex: none;
+  min-width: max-content;
+  padding: 0;
+}
+
+.sem-pergunta #chamada > span {
+  display: none;
+}
+
+.sem-pergunta #chamada b {
+  padding-right: var(--esp-8);
+}
+
 /* ---------- as abas não cabem (barra.ts): cedem os enfeites, os mesmos e na mesma ordem de quando a aba das
    Configurações aperta a barra (config.css). Nenhum botão some */
 @media (max-width: 1500px) {
