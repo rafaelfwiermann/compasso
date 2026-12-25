@@ -532,6 +532,7 @@ func TestAvisoSemNomeInterno(t *testing.T) {
 		"⚠ A5 espera há 2 min para abrir. Já entregaram e seguem abertos: A1. O c-close deles libera espaço.":     "Fechar os painéis deles libera espaço.",
 		"O limite da conta voltou; siga de onde parou. Precisam de você (c-continue): A1.":                        "O limite da conta voltou. Esperam o orquestrador mandar continuar: A1.",
 		"O limite da conta voltou. O compasso faz continuar, um de cada vez: A2. Não chame c-continue para eles.": "um de cada vez: A2.",
+
 		"⚠ P4: o dono respondeu pelo app, e disse ainda não (\"falta o total\"). F1.1 reabriu com o que ele disse: ajuste e feche de novo com c-step, e a pausa volta.": "⚠ P4: você respondeu “ainda não” (\"falta o total\").",
 		"⚠ P5" + venceu + " sem resposta do dono (Qual cor (a do topo)?). Não é resposta dele: é o prazo que ele deixou ligado no compasso. Siga com a recomendada: Azul. " +
 			"Comece a sua próxima mensagem ao dono dizendo o que foi decidido sem ele. Se ele já respondeu na conversa, vale a resposta dele: grave com c-ask.": "⚠ P5 venceu sem a sua resposta (Qual cor (a do topo)?). Vale a recomendada: Azul.",
