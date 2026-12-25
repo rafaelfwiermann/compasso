@@ -38,7 +38,7 @@ jobs:
       - run: ./testar.ps1
 
   corrida:
-    name: Go, detector de corrida (só avisa)
+    name: Go, detector de corrida
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -52,9 +52,8 @@ jobs:
         with:
           go-version-file: nucleo/go.mod
           cache-dependency-path: nucleo/go.sum
-      # só avisa, até os achados dele serem tratados; o prazo do go é menor que o do job, para falhar o passo e não cancelar
+      # o prazo do go é menor que o do job, para falhar o passo e não cancelar
       - run: go test -race -timeout 20m ./...
-        continue-on-error: true
         env:
           CGO_ENABLED: '1'
 

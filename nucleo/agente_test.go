@@ -81,7 +81,7 @@ func TestMorteSemEntrega(t *testing.T) {
 	b.recusa, b.demora = errors.New("wt não existe"), 200*time.Millisecond // senão o aviso já vem na resposta do c-delegate
 	b.mu.Unlock()
 	id = b.delegar(orq, "Não abrir")
-	if x := b.aviso(r.WS, r.Agente); !strings.Contains(x, "[orq:002] sem_entrega — A2 não abriu (nao_abriu)") {
+	if x := b.aviso(r.WS, r.Agente); !strings.Contains(x, "[orq:002] sem_entrega — A2 não abriu: o terminal dele não chegou a abrir. Delegue de novo se ainda precisar") {
 		t.Fatal(x)
 	}
 	b.ate(r.WS, id, "falhou")
@@ -186,7 +186,7 @@ func TestOlaAtrasado(t *testing.T) {
 	id := b.delegar(orq, "Demorar")
 	rel.vencerAte(b.n, b.n.Prazo) // o do orquestrador, já vivo, não faz nada
 	velho := b.ate(r.WS, id, "falhou")
-	if x := b.aviso(r.WS, r.Agente); !strings.Contains(x, "A1 não abriu (prazo)") {
+	if x := b.aviso(r.WS, r.Agente); !strings.Contains(x, "A1 não abriu: não ficou pronto a tempo. Delegue de novo se ainda precisar") {
 		t.Fatal(x)
 	}
 	if cod, corpo := b.ola(r.WS, velho.ID, os.Getpid()); cod != 400 {
