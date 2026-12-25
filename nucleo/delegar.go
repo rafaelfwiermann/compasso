@@ -3,6 +3,7 @@ package main
 // Task para um ajudante: criar (c-prepare-task), delegar (c-delegate) e reabrir a conversa de um que já acabou.
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -24,6 +25,7 @@ type argsDelegar struct {
 	Effort string   `json:"effort,omitempty" jsonschema:"low, medium, high, xhigh ou max"`
 	Porque string   `json:"porque,omitempty" jsonschema:"o motivo, se trocar algo da linha"`
 	Skills []string `json:"skills,omitempty" jsonschema:"para o ajudante carregar, além das da linha"`
+	Pasta  string   `json:"pasta,omitempty" jsonschema:"caminho completo da cópia de trabalho (git worktree) em que ele abre; vazio: a do projeto"`
 	Etapa  string   `json:"etapa,omitempty" jsonschema:"F3.2: a etapa a que a task pertence; vazio: avulsa ou, se redelegada, a mesma"`
 }
 
@@ -110,6 +112,10 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	pasta, err := n.pastaPedida(c.e.Caminho, a.Pasta)
+	if err != nil {
+		return "", err
+	}
 	partes, err := moldeDe(c.e.dir, r.CLI)
 	if err == nil {
 		err = n.claudeBarrado(partes[0])
@@ -141,9 +147,12 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 		if err := gravarGuardando(filepath.Join(c.e.dirTask(c.m, t), "task.md"), a.Task+anexo); err != nil {
 			return err
 		}
-		return n.guardarEscolha(c, t, aj, r)
+		return n.guardarEscolha(c, t, aj, r, pasta)
 	}
-	fim := recibo(r, tab) + n.ignorados(c.e.Caminho, partes[0]) + lembrete
+	fim := recibo(r, tab) + n.ignorados(c.e.Caminho, cmp.Or(pasta, c.e.Caminho), partes[0]) + lembrete
+	if pasta != "" {
+		fim = "\nEle trabalha em " + pasta + "." + fim
+	}
 	if n.config().FilaLigada {
 		txt, err := n.delegarNaFila(c, t, novo, gravar)
 		return txt + fim, err
@@ -245,6 +254,9 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return aj, recusado("%s não tem conversa gravada para continuar", aj.Codigo())
 	} else if err != nil {
+		return aj, err
+	}
+	if _, err := e.pastaParaAbrir(aj); err != nil {
 		return aj, err
 	}
 	if err := n.semApp(); err != nil {

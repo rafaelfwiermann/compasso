@@ -155,6 +155,9 @@ func (e *espaco) linhaTask(t RegTask) string {
 				s += fmt.Sprintf(" (%dº)", l.posicao)
 			}
 		}
+		if p := e.outraPasta(a); p != "" {
+			s += " em " + p
+		}
 	}
 	nome := t.Nome
 	if nome == "" {

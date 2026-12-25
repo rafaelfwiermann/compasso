@@ -839,6 +839,8 @@ test('saiu da fila sem abrir não é falha; sem o campo, como antes', () => {
   );
   const antigo = tela({});
   assert.deepEqual([antigo.situacao, 'naoAbriu' in antigo], ['falhou', false]);
+  // a pasta de quem trabalha numa cópia: só quando vem
+  assert.deepEqual([tela({ pasta: 'C:\\cópia' }).pasta, 'pasta' in antigo], ['C:\\cópia', false]);
 });
 
 test('fila: abrir agora vai ao servidor, a recusa vira mensagem e o evento na_fila relê a árvore', async () => {

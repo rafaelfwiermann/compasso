@@ -164,6 +164,8 @@ export interface AgenteTela {
    * manda, e ele aparece como 'falhou'.
    */
   naoAbriu?: string;
+  /** Só no ajudante que trabalha fora da pasta do projeto (cópia de trabalho). O servidor antigo não manda. */
+  pasta?: string;
 }
 export interface LimiteTela {
   situacao: string; // esperando, falta-enter, parou ou cancelada

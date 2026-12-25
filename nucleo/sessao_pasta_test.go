@@ -39,7 +39,7 @@ func (c *cenaPasta) claude(cmd comandoJSON, fala string) string {
 	c.t.Helper()
 	sessao, source := cmd.Args[1], "startup"
 	daqui := func(id string) string {
-		return c.n.transcricaoPadrao(&espaco{RegWorkspace: RegWorkspace{Caminho: cmd.Cwd}}, id)
+		return c.n.transcricaoPadrao(cmd.Cwd, id)
 	}
 	arq := daqui(sessao)
 	if cmd.Args[0] == "--resume" {
@@ -201,7 +201,7 @@ func TestConversaQueAVersaoAnteriorDividiu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	outro := c.n.transcricaoPadrao(e, s.SessionID)
+	outro := c.n.transcricaoPadrao(e.Caminho, s.SessionID)
 	anotar := func(arq string) {
 		t.Helper()
 		if err := c.reg(c.ws).reg.AbrirSessao(RegSessao{AgenteID: c.orq, SessionID: s.SessionID, Origem: "resume", Transcricao: arq}); err != nil {
