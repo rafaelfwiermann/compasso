@@ -287,7 +287,7 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 		if a.NaFila() { // não tem processo nem prazo: fica para depois de se saber quem está de pé
 			continue
 		}
-		if a.Estado == "abrindo" { // o pedido de abrir pode ainda chegar ao olá: o prazo recomeça
+		if a.Estado == estadoAbrindo { // o pedido de abrir pode ainda chegar ao olá: o prazo recomeça
 			n.recuperar(e, a, n.nasceu(e, a, time.Time{}))
 			continue
 		}

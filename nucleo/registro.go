@@ -69,8 +69,19 @@ type RegAgente struct {
 	MotivoFim, FecharEm     string
 	Inbox                   string
 	CriadoEm, VivoEm, FimEm string
-	FilaEm                  string // quando entrou na fila; só vale com o Estado: use NaFila
+	// Quando entrou na fila; só vale com o Estado: use NaFila. Situação nova de agente (uma pausa, por exemplo) faz igual:
+	// uma coluna de hora, e não um quinto estado. O CHECK do banco só aceita os quatro, mudá-lo exige refazer a tabela, e a
+	// tela antiga segue mostrando um estado que ela conhece.
+	FilaEm string
 }
+
+// Os estados do agente: os mesmos do CHECK da tabela agente.
+const (
+	estadoAbrindo   = "abrindo"
+	estadoVivo      = "vivo"
+	estadoEncerrado = "encerrado"
+	estadoFalhou    = "falhou"
+)
 
 // Codigo é o O<n> / A<n> do agente.
 func (a RegAgente) Codigo() string {
@@ -99,6 +110,20 @@ type RegEntrega struct {
 	LidaEm                 string
 	LidaPor                int64
 	Prova                  *RegProva // nil = entregou sem prova
+}
+
+// RegUltimaEntrega é a entrega sem o texto da prova: para quem lê a de todas as tasks de uma vez.
+type RegUltimaEntrega struct {
+	TaskID     int64
+	N          int
+	Resumo, Em string
+	Prova      RegContaProva
+}
+
+// RegContaProva: quantas conferências passaram e falharam, e se algo ficou sem conferir. Zerada = nada declarado.
+type RegContaProva struct {
+	Passaram, Falharam int
+	Ressalva           bool
 }
 
 type RegMensagem struct {

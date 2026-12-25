@@ -516,3 +516,23 @@ func TestRegistroGlobal(t *testing.T) {
 		t.Fatal("servidor não encerrado")
 	}
 }
+
+func TestDePe(t *testing.T) {
+	for estado, quero := range map[string]bool{estadoAbrindo: true, estadoVivo: true, estadoEncerrado: false, estadoFalhou: false, "": false} {
+		if a := (RegAgente{Estado: estado, FilaEm: "h"}); a.DePe() != quero {
+			t.Errorf("%q: %v", estado, a.DePe())
+		}
+	}
+}
+
+func TestMissaoPorCodigo(t *testing.T) {
+	r, m, _ := regTeste(t)
+	if x := regOk(r.MissaoPorCodigo("m1"))(t); x.ID != m.ID {
+		t.Fatalf("%+v", x)
+	}
+	for _, c := range []string{"", "M2", "1", m.Nome} {
+		if _, err := r.MissaoPorCodigo(c); !errors.Is(err, sql.ErrNoRows) {
+			t.Errorf("%q: %v", c, err)
+		}
+	}
+}

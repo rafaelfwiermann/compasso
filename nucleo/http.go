@@ -231,13 +231,9 @@ func (n *Nucleo) Handler() http.Handler {
 		nome := ""
 		if err == nil {
 			var m RegMissao
-			ms, _ := e.reg.Missoes()
-			for _, x := range ms {
-				if strings.EqualFold(p.Missao, fmt.Sprintf("M%d", x.Num)) {
-					m = x
-				}
+			if m, err = e.reg.MissaoPorCodigo(p.Missao); err == nil || errors.Is(err, sql.ErrNoRows) { // sem ela, o renomear diz se faz falta
+				nome, err = n.renomear(e, m, p.argsRenomear)
 			}
-			nome, err = n.renomear(e, m, p.argsRenomear)
 		}
 		responder(w, map[string]any{"nome": nome}, err)
 	})

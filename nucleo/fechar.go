@@ -37,7 +37,7 @@ func (n *Nucleo) fechar(c chamador, a argsID) (string, error) {
 	switch {
 	case aj.NaFila():
 		msg = fmt.Sprintf("%s saiu da fila; não chegou a abrir (task %s).", aj.Codigo(), t.Codigo)
-	case depois.Estado != "vivo" && aj.Estado != "abrindo":
+	case depois.Estado != estadoVivo && aj.Estado != estadoAbrindo:
 		msg = fmt.Sprintf("%s já estava encerrado; o painel dele sai do app (task %s: %s).", aj.Codigo(), t.Codigo, t.Estado)
 	}
 	for _, x := range abertos {
@@ -69,15 +69,15 @@ func (n *Nucleo) pedirFechamento(e *espaco, id int64, dono bool) (antes, depois 
 		}
 		v.dono = v.dono || dono
 		switch {
-		case depois.Estado == "vivo":
-		case antes.Estado == "abrindo": // virou falhou agora; um olá atrasado é morto
+		case depois.Estado == estadoVivo:
+		case antes.Estado == estadoAbrindo: // virou falhou agora; um olá atrasado é morto
 			n.acabouDeAbrir(e, depois, v)
 		default: // já tinha acabado: o evento faz o app reler a árvore e tirar o painel
 			n.publicar(Evento{Tipo: depois.Estado, WS: e.ID, Agente: id})
 		}
 		return depois, nil
 	})
-	if err == nil && depois.Estado == "vivo" {
+	if err == nil && depois.Estado == estadoVivo {
 		n.fundo(func() { n.matar(e, antes, v) })
 	}
 	return antes, depois, err
@@ -113,7 +113,7 @@ func (n *Nucleo) fecharAnteriores(e *espaco, t RegTask, atual int64) (abertos []
 			if err != nil {
 				return a, err
 			}
-			if a.Estado == "vivo" || a.Estado == "abrindo" {
+			if a.DePe() {
 				abertos = append(abertos, a.Codigo())
 				return a, nil
 			}

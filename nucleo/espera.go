@@ -283,9 +283,9 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) (recus
 // pendente: o que o agente espera do dono. Só de quem está vivo: agente encerrado não espera ninguém.
 func (n *Nucleo) pendente(e *espaco, a RegAgente) pendencia {
 	switch a.Estado {
-	case "abrindo":
+	case estadoAbrindo:
 		return pendencia{trava: "abrindo"}
-	case "vivo":
+	case estadoVivo:
 	default:
 		return pendencia{}
 	}

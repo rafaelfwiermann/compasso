@@ -272,7 +272,7 @@ func TestEtapaTasksEProva(t *testing.T) {
 		t.Fatalf("prova: %+v", ent.Prova)
 	}
 	fs := regOk(r.Frentes(m.ID))(t)
-	if u := fs[0].Etapas[0].Tasks[0].Entrega; u == nil || u.N != 3 || u.Prova == nil || u.Prova.NaoConferi != "a tela" {
+	if u := fs[0].Etapas[0].Tasks[0].Entrega; u == nil || u.N != 3 || u.Prova != (RegContaProva{Passaram: 1, Ressalva: true}) {
 		t.Fatalf("última: %+v", u)
 	}
 	if tk := regOk(r.Task(avulsa.ID))(t); tk.EtapaID != 0 {

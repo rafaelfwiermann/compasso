@@ -175,9 +175,9 @@ func (a *AbridorWT) lerArvore(e *espaco, missao int64) (arq string, t arvoreWT, 
 		t = arvoreWT{}
 	}
 	antes := folhas(t.Raiz)
-	t.Raiz = podar(t.Raiz, func(id string) bool { return de[id].Estado == "abrindo" || de[id].Estado == "vivo" })
+	t.Raiz = podar(t.Raiz, func(id string) bool { return de[id].DePe() })
 	for _, f := range antes {
-		if x := de[f.ID]; x.Estado != "abrindo" && x.Estado != "vivo" {
+		if x := de[f.ID]; !x.DePe() {
 			logPainel(e.Caminho, "fechado", codigoTask(e, x), x.PID, "", len(folhas(t.Raiz)))
 		}
 	}
@@ -193,7 +193,7 @@ func codigoTask(e *espaco, a RegAgente) string {
 func (a *AbridorWT) janelaDaArvore(t arvoreWT, de map[string]RegAgente) uintptr {
 	pids := map[uint32]bool{}
 	for _, ag := range de {
-		if ag.Estado == "vivo" && (ag.ID == t.Orq || ag.PaiID == t.Orq) {
+		if ag.Estado == estadoVivo && (ag.ID == t.Orq || ag.PaiID == t.Orq) {
 			pids[uint32(ag.PID)] = true
 		}
 	}
@@ -257,7 +257,7 @@ func (a *AbridorWT) arrumar(k chaveWT) bool {
 	}
 	// shortcut: o olá que chega depois do prazo volta à árvore no lugar que escolher() daria, não no que o wt dividiu
 	for nome, ag := range de {
-		if ag.Estado == "vivo" && ag.PaiID == t.Orq && ag.Terminal == "wt" && !na[nome] {
+		if ag.Estado == estadoVivo && ag.PaiID == t.Orq && ag.Terminal == "wt" && !na[nome] {
 			_, dir, alvo := escolher(t.Raiz)
 			t.Raiz = inserir(t.Raiz, alvo, nome, dir)
 		}
@@ -268,7 +268,7 @@ func (a *AbridorWT) arrumar(k chaveWT) bool {
 	fs := folhas(t.Raiz)
 	orqVivo := false
 	for _, x := range de {
-		orqVivo = orqVivo || (x.ID == t.Orq && x.Estado == "vivo")
+		orqVivo = orqVivo || (x.ID == t.Orq && x.Estado == estadoVivo)
 	}
 	if len(fs) < 2 || !orqVivo { // sem o painel do orquestrador a contagem do nextInOrder muda
 		return false

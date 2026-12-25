@@ -92,7 +92,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	// a sessão é conferida antes de o registro mudar: recusado, o orquestrador continua como estava
 	velho, volta := orqAtual(antes), retomada{}
 	switch {
-	case velho.Estado == "vivo" || velho.Estado == "abrindo":
+	case velho.DePe():
 		return r, recusado("a M%d já tem %s vivo", m.Num, velho.Codigo())
 	case velho.ID != 0 && !p.DoZero:
 		if volta, err = e.sessaoParaRetomar(velho); errors.Is(err, ErrRegTransicao) {
@@ -205,7 +205,7 @@ func (e *espaco) perguntaInicial(m RegMissao, a RegAgente, retomada bool) (strin
 		return "", err
 	}
 	vivo := slices.ContainsFunc(as, func(x RegAgente) bool {
-		return x.Papel == "ajudante" && (x.Estado == "vivo" || x.Estado == "abrindo")
+		return x.Papel == "ajudante" && x.DePe()
 	})
 	if len(avisos) == 0 && len(nao) == 0 && !vivo {
 		return "", nil
@@ -324,11 +324,11 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 	if m.Objetivo != "" {
 		b.WriteString("\n## Objetivo da missão\n" + m.Objetivo + "\n")
 	}
-	frentes, err := e.resumoFrentes(m, n.horaLimite())
+	q, err := e.quadro(m)
 	if err != nil {
 		return "", err
 	}
-	if frentes != "" {
+	if frentes := q.resumo(n.horaLimite()); frentes != "" {
 		b.WriteString("\n## Frentes\n" + frentes)
 	}
 	b.WriteString(n.workflowsNaAbertura(e))
@@ -336,7 +336,7 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 	if len(ts) == 0 {
 		b.WriteString("Nenhuma ainda.\n")
 	}
-	linhas, feitas, abertos := e.tarefas(m, ts, false)
+	linhas, feitas, abertos := e.tarefas(m, ts, q.Agentes, false)
 	for _, l := range linhas {
 		b.WriteString("- " + l + "\n")
 	}

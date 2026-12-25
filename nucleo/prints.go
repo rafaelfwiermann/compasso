@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
-	"strings"
 )
 
 // dirPrints: a pasta de prints da missão do agente ou, no terminal avulso, da missão dele (M<n>); vazia, a do projeto.
@@ -28,16 +27,11 @@ func (e *espaco) dirPrints(agente int64, missao string) (string, error) {
 	if missao == "" {
 		return filepath.Join(e.dir, "prints"), nil
 	}
-	ms, err := e.reg.Missoes()
-	if err != nil {
-		return "", err
+	m, err := e.reg.MissaoPorCodigo(missao)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("missão desconhecida: %s", missao)
 	}
-	for _, m := range ms {
-		if strings.EqualFold(missao, fmt.Sprintf("M%d", m.Num)) {
-			return filepath.Join(e.dirMissao(m), "prints"), nil
-		}
-	}
-	return "", fmt.Errorf("missão desconhecida: %s", missao)
+	return filepath.Join(e.dirMissao(m), "prints"), err
 }
 
 func (n *Nucleo) printsHTTP(w http.ResponseWriter, r *http.Request) {

@@ -27,7 +27,7 @@ func (r *Registro) Entregar(ajudanteID int64, estado, resumo string, prova ...Re
 		if err != nil {
 			return err
 		}
-		if a.Papel != "ajudante" || a.Estado != "vivo" || superado {
+		if a.Papel != "ajudante" || a.Estado != estadoVivo || superado {
 			return fmt.Errorf("c-deliver recusado: %s não é o ajudante vivo de uma task: %w", a.Codigo(), ErrRegTransicao)
 		}
 		var n int
@@ -92,23 +92,23 @@ func (r *Registro) Entregas(taskID int64) ([]RegEntrega, error) {
 	return regLinhas(r.db, regCamposEntrega, regColEntrega+"WHERE e.task_id = ? ORDER BY e.n", taskID)
 }
 
-// regUltimasEntregas: a última entrega de cada task da missão, por task.
-func regUltimasEntregas(q regQ, missaoID int64) (map[int64]*RegEntrega, error) {
-	es, err := regLinhas(q, regCamposEntrega, regColEntrega+`JOIN task t ON t.id = e.task_id
-		WHERE t.missao_id = ? AND e.n = (SELECT MAX(n) FROM entrega WHERE task_id = t.id)`, missaoID)
+// regUltimasEntregas: a última entrega de cada task da missão, por task. Não marca como lida, ao contrário do LerEntrega. A
+// prova é contada no banco: trazer o texto de todas era quase todo o custo da árvore.
+func regUltimasEntregas(q regQ, missaoID int64) (map[int64]*RegUltimaEntrega, error) {
+	es, err := regLinhas(q, func(e *RegUltimaEntrega) []any {
+		return []any{&e.TaskID, &e.N, &e.Resumo, &e.Em, &e.Prova.Passaram, &e.Prova.Falharam, &e.Prova.Ressalva}
+	}, `SELECT e.task_id, e.n, e.resumo, e.em, COALESCE(SUM(p.value ->> 'passou'),0), COALESCE(SUM(NOT p.value ->> 'passou'),0),
+		TRIM(COALESCE(e.prova ->> 'nao_conferi','')) <> ''
+		FROM task t JOIN entrega e ON e.task_id = t.id LEFT JOIN json_each(e.prova, '$.provas') p
+		WHERE t.missao_id = ? AND e.n = (SELECT MAX(n) FROM entrega WHERE task_id = t.id) GROUP BY e.id`, missaoID)
 	if err != nil {
 		return nil, err
 	}
-	ultima := map[int64]*RegEntrega{}
+	ultima := map[int64]*RegUltimaEntrega{}
 	for i := range es {
 		ultima[es[i].TaskID] = &es[i]
 	}
 	return ultima, nil
-}
-
-// UltimasEntregas não marca como lida, ao contrário do LerEntrega.
-func (r *Registro) UltimasEntregas(missaoID int64) (map[int64]*RegEntrega, error) {
-	return regUltimasEntregas(r.db, missaoID)
 }
 
 // EntregasNaoLidas de uma missão (0 = todas).

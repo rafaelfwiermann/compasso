@@ -96,7 +96,7 @@ func (e RegEtapa) Codigo() string { return fmt.Sprintf("F%d.%d", e.FrenteNum, e.
 
 type RegEtapaTask struct {
 	RegTask
-	Entrega *RegEntrega // a última; nil se ainda não houve
+	Entrega *RegUltimaEntrega // nil se ainda não houve
 }
 
 type RegEtapaPlano struct{ Nome, Pronto, Passo string } // Passo é JSON
@@ -121,23 +121,24 @@ func regCamposEtapa(e *RegEtapa) []any {
 	return []any{&e.ID, &e.FrenteID, &e.FrenteNum, &e.Num, &e.Ordem, &e.Nome, &e.Pronto, &e.Passo, &e.Estado, &e.Nota, &e.FechadaEm}
 }
 
-// regFrentes monta a árvore das frentes da missão (num 0 = todas).
-func regFrentes(q regQ, missaoID int64, num int) ([]RegFrente, error) {
+// regFrentes monta a árvore das frentes da missão (num 0 = todas). Devolve também a última entrega de cada task, inclusive as
+// avulsas, que não estão em frente nenhuma.
+func regFrentes(q regQ, missaoID int64, num int) ([]RegFrente, map[int64]*RegUltimaEntrega, error) {
 	fs, err := regLinhas(q, regCamposFrente, regColFrente+"WHERE missao_id = ?1 AND (?2 = 0 OR num = ?2) ORDER BY num", missaoID, num)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	etapas, err := regLinhas(q, regCamposEtapa, regColEtapa+"WHERE f.missao_id = ?1 AND (?2 = 0 OR f.num = ?2) ORDER BY f.num, e.ordem", missaoID, num)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tasks, err := regLinhas(q, regCamposTask, regColTask+"WHERE missao_id = ? AND etapa_id IS NOT NULL ORDER BY num", missaoID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ultima, err := regUltimasEntregas(q, missaoID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, e := range etapas {
 		for _, t := range tasks {
@@ -148,7 +149,7 @@ func regFrentes(q regQ, missaoID int64, num int) ([]RegFrente, error) {
 		i := slices.IndexFunc(fs, func(f RegFrente) bool { return f.ID == e.FrenteID })
 		fs[i].Etapas = append(fs[i].Etapas, e)
 	}
-	return fs, nil
+	return fs, ultima, nil
 }
 
 // regGravarEtapas aplica o plano: etapa de mesmo nome (sem contar maiúscula) mantém id, número, estado e tasks;
@@ -240,7 +241,7 @@ func (r *Registro) CriarFrente(missaoID int64, p RegPlano) (f RegFrente, err err
 		if err := regGravarEtapas(tx, id, p.Etapas); err != nil {
 			return err
 		}
-		fs, err := regFrentes(tx, missaoID, num)
+		fs, _, err := regFrentes(tx, missaoID, num)
 		if err == nil {
 			f = fs[0]
 		}
@@ -268,7 +269,7 @@ func (r *Registro) MudarFrente(id int64, p RegPlano) (f RegFrente, err error) {
 		if err != nil {
 			return err
 		}
-		fs, err := regFrentes(tx, atual.MissaoID, atual.Num)
+		fs, _, err := regFrentes(tx, atual.MissaoID, atual.Num)
 		if err == nil {
 			f = fs[0]
 		}
@@ -281,12 +282,18 @@ func (r *Registro) MudarFrente(id int64, p RegPlano) (f RegFrente, err error) {
 }
 
 // Frentes lista as da missão, com etapas, tasks e a última entrega de cada.
-func (r *Registro) Frentes(missaoID int64) (fs []RegFrente, err error) {
+func (r *Registro) Frentes(missaoID int64) ([]RegFrente, error) {
+	fs, _, err := r.FrentesEEntregas(missaoID)
+	return fs, err
+}
+
+// FrentesEEntregas: as Frentes e a última entrega de cada task da missão, lidas uma vez só.
+func (r *Registro) FrentesEEntregas(missaoID int64) (fs []RegFrente, ultima map[int64]*RegUltimaEntrega, err error) {
 	err = regTx(r.db, func(tx *sql.Tx) error {
-		fs, err = regFrentes(tx, missaoID, 0)
+		fs, ultima, err = regFrentes(tx, missaoID, 0)
 		return err
 	})
-	return fs, err
+	return fs, ultima, err
 }
 
 // Frente é a F<num> da missão, completa como em Frentes; sql.ErrNoRows se não há.

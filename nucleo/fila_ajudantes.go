@@ -187,7 +187,7 @@ func (n *Nucleo) contar(es []*espaco) (k pesagem, erro error) {
 				continue
 			}
 			vivo, _ := time.Parse(time.RFC3339, a.VivoEm)
-			if a.Estado == "abrindo" || time.Since(vivo).Abs() < tempoRecente { // Abs: o relógio do Windows pode ter voltado
+			if a.Estado == estadoAbrindo || time.Since(vivo).Abs() < tempoRecente { // Abs: o relógio do Windows pode ter voltado
 				k.recentes++
 			}
 			if a.Papel != "ajudante" {
@@ -447,7 +447,7 @@ func (n *Nucleo) reconciliarFila(e *espaco) error {
 		if err != nil {
 			return err
 		}
-		if orq := orqAtual(as); orq.Estado == "vivo" || orq.Estado == "abrindo" {
+		if orq := orqAtual(as); orq.DePe() {
 			continue
 		}
 		if _, err := n.sairDaFila(e, a, "sumiu", saiuParou); err != nil {
@@ -484,7 +484,7 @@ func (n *Nucleo) quemFechar(e *espaco, missao int64, motivo string) string {
 	}
 	var codigos []string
 	for _, a := range as {
-		if a.Papel != "ajudante" || a.Estado != "vivo" || e.reaberto(a) {
+		if a.Papel != "ajudante" || a.Estado != estadoVivo || e.reaberto(a) {
 			continue
 		}
 		if t, err := e.reg.Task(a.TaskID); err == nil && t.Estado != "delegada" {
