@@ -216,6 +216,20 @@ test('cada missão lembra a vista e a aba, na recarga e, com "como eu deixei", d
   assert.equal(pronta({ abrir_missao_em: 'terminais' }).vista(), 'terminais');
 });
 
+test('dois projetos abertos: a escolha de um não apaga a que o outro guardou depois', () => {
+  const a = pronta();
+  sessao = deposito();
+  const b = janela(); // aberta antes de o projeto A escolher, como outra aba do app
+  b.lado.estado({ projeto: 'q', caminho: 'C:\\q', missoes: [missao('M1')] } as EstadoTela);
+  b.config({});
+  b.ver('M1');
+  a.lado.alternar();
+  b.lado.alternar();
+  b.lado.mostrarAgentes();
+  const salvo = JSON.parse(guardado.getItem('compasso.vistas')!);
+  assert.deepEqual(salvo, { 'C:\\p|M1': { vista: 'conversa' }, 'C:\\q|M1': { vista: 'conversa', aba: 'agentes' } });
+});
+
 test('guardado estragado, ou de uma versão com outra aba, não derruba a tela', () => {
   sessao.setItem('compasso.vistas', '{');
   guardado.setItem('compasso.vistas', JSON.stringify({ 'C:\\p|M1': { vista: 'conversa', aba: 'arquivos' } }));
