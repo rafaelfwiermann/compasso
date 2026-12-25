@@ -91,6 +91,7 @@ export function pedir<T>(
         },
         res =>
           lerTexto(res, erro, txt => {
+            if (res.statusCode === 204) return ok(undefined as T); // aceito, sem nada a dizer
             if (res.statusCode !== 200) return erro(recusa(res, txt));
             try {
               ok(JSON.parse(txt) as T);

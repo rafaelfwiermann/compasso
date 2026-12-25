@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -46,7 +47,7 @@ var assinaturaCodex = []struct{ campo, valor string }{
 
 const (
 	prazoCodex = 10 * time.Second
-	// maxInstrucoes: em bytes. A linha de comando do Windows tem 32 mil letras, com tudo o mais.
+	// maxInstrucoes: em bytes, já com as barras de escape. A linha de comando do Windows tem 32 mil letras, com tudo o mais.
 	maxInstrucoes = 20_000
 	entraPorChave = "forced_login_method"
 )
@@ -89,10 +90,10 @@ func (n *Nucleo) somarInstrucoes(projeto, frase string) (valor, aviso string) {
 	if err != nil {
 		return "", "O Codex abriu sem o idioma escolhido: não consegui ler as instruções que você já tem nele, e não quis passar por cima."
 	}
-	if len(dela) > maxInstrucoes {
+	texto, _ := json.Marshal(strings.TrimSpace(dela + "\n\n" + frase)) // o texto do JSON vale também no TOML
+	if len(syscall.EscapeArg(string(texto))) > maxInstrucoes {         // as aspas ainda ganham barra na linha de comando
 		return "", "O Codex abriu sem o idioma escolhido: as instruções que você já tem nele são longas demais para ir junto."
 	}
-	texto, _ := json.Marshal(strings.TrimSpace(dela + "\n\n" + frase)) // o texto do JSON vale também no TOML
 	return string(texto), ""
 }
 

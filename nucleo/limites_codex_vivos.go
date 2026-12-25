@@ -23,16 +23,22 @@ import (
 )
 
 const (
-	maxLerCodex  = 256 << 10              // por vez, do fim do arquivo; a linha dos números tem menos de 1 KB
-	juntaCodex   = 200 * time.Millisecond // uma resposta vira uma leitura ou duas, e não vinte
-	olhaCodex    = time.Second
-	esperaPastaC = time.Second // a pasta das conversas só nasce na primeira
+	maxLerCodex = 256 << 10              // por vez, do fim do arquivo; a linha dos números tem menos de 1 KB
+	juntaCodex  = 200 * time.Millisecond // uma resposta vira uma leitura ou duas, e não vinte
+	olhaCodex   = time.Second
+	// o arquivo que se mostrou de fora e não para de crescer: a pergunta de quem usa custa processador
+	olhaForaCodex = 10 * time.Second
+	pausaCodex    = 5 * time.Second // parado por isso e voltando, quem escreve pode ser outro
+	esperaPastaC  = time.Second     // a pasta das conversas só nasce na primeira
+	// a conversa mexida há menos disso é olhada quando a vigia começa: o Codex pode já estar aberto e ter respondido
+	recenteCodex = 10 * time.Minute
 )
 
 type codexAbertos struct {
 	mu    sync.Mutex
 	pids  map[int]codexAberto
 	parar context.CancelFunc // a vigia; nil = parada
+	vez   int                // quantos já chegaram
 }
 
 type codexAberto struct {
@@ -80,6 +86,7 @@ func (n *Nucleo) abriuCodex(pid int) error {
 		c.pids = map[int]codexAberto{}
 	}
 	c.pids[pid] = codexAberto{procHora(h.Inicio()), context.AfterFunc(n.ctx, h.Fechar)}
+	c.vez++
 	n.acertarVigia(ligado)
 	return nil
 }
@@ -108,17 +115,17 @@ func (n *Nucleo) acertarVigia(ligado bool) {
 	}
 }
 
-// donoCodex: quando abriu o Codex nosso que está entre os pids. false = nenhum é nosso.
-func (n *Nucleo) donoCodex(pids []int) (time.Time, bool) {
+// donoCodex: quando abriu o Codex nosso que está entre os pids (false = nenhum é nosso), e quantos já chegaram.
+func (n *Nucleo) donoCodex(pids []int) (desde time.Time, nosso bool, vez int) {
 	c := &n.uso.codex
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, pid := range pids {
 		if a, ok := c.pids[pid]; ok {
-			return a.inicio, true
+			return a.inicio, true, c.vez
 		}
 	}
-	return time.Time{}, false
+	return time.Time{}, false, c.vez
 }
 
 // vigiarCodex: o aviso do Windows diz em que arquivo se mexeu, e a olhada confere o tamanho dos que já apareceram. As duas coisas porque o
@@ -131,11 +138,14 @@ func (n *Nucleo) vigiarCodex(ctx context.Context, pasta string) {
 	defer olhar.Stop()
 	vistos := map[string]*arquivoCodex{}
 	estranho := false
+	comeco := time.After(juntaCodex) // um instante, para a lista do app chegar inteira
 	for {
 		var arqs []string
 		select {
 		case <-ctx.Done():
 			return
+		case <-comeco:
+			arqs = conversasCodex(pasta, time.Now().Add(-recenteCodex))
 		case arqs = <-avisos:
 		case <-olhar.C:
 			arqs = slices.Collect(maps.Keys(vistos))
@@ -165,15 +175,23 @@ func avisarCodex(ctx context.Context, pasta string, avisos chan<- []string) {
 	for faltava := false; ctx.Err() == nil; faltava = true {
 		_ = vigiarPasta(ctx, pasta, func() { // sem a pasta, ou sem poder vigiar: tenta de novo
 			if faltava { // a pasta acabou de nascer, e do que já há nela ninguém avisou
-				achados, _ := fs.Glob(os.DirFS(pasta), "*/*/*/*.jsonl")
-				for i := range achados {
-					achados[i] = filepath.Join(pasta, achados[i])
-				}
-				mudou(achados)
+				mudou(conversasCodex(pasta, time.Time{}))
 			}
 		}, mudou)
 		dormirAte(ctx, esperaPastaC)
 	}
+}
+
+// conversasCodex: os arquivos de conversa da pasta mexidos depois de desde.
+func conversasCodex(pasta string, desde time.Time) (arqs []string) {
+	achados, _ := fs.Glob(os.DirFS(pasta), "*/*/*/*.jsonl")
+	for _, a := range achados {
+		a = filepath.Join(pasta, a)
+		if i, err := os.Stat(a); err == nil && i.ModTime().After(desde) {
+			arqs = append(arqs, a)
+		}
+	}
+	return arqs
 }
 
 func dormirAte(ctx context.Context, d time.Duration) {
@@ -189,6 +207,9 @@ type arquivoCodex struct {
 	lido      int64     // até onde
 	pids      []int     // quem o tinha aberto
 	perguntou time.Time // quando se soube
+	vez       int       // quantos dos nossos já tinham chegado então
+	visto     int64     // o tamanho na última olhada, lido ou não
+	cresceu   time.Time // quando ele mudou
 }
 
 // lerCodexVivo lê o que cresceu no arquivo, se quem o tem aberto é um Codex nosso. O erro nunca traz texto do arquivo.
@@ -206,7 +227,24 @@ func (n *Nucleo) lerCodexVivo(arq string, vistos map[string]*arquivoCodex) error
 		a = &arquivoCodex{}
 		vistos[arq] = a
 	}
+	agora := n.uso.leitor.agora()
+	if i.Size() != a.visto {
+		if agora.Sub(a.cresceu) >= pausaCodex {
+			a.perguntou = time.Time{}
+		}
+		a.visto, a.cresceu = i.Size(), agora
+	}
 	if i.Size() == a.tamanho {
+		return nil
+	}
+	// O Codex só solta o arquivo ao sair, então a resposta vale enquanto ele estiver aberto. Perguntar custa uns 40 ms de
+	// processador: o arquivo de um Codex de fora, que cresce o tempo todo, não pode custar isso a cada linha.
+	desde, nosso, vez := n.donoCodex(a.pids)
+	espera := olhaCodex
+	if len(a.pids) > 0 && a.vez == vez { // é de fora, e não chegou nenhum dos nossos desde então
+		espera = olhaForaCodex
+	}
+	if !nosso && agora.Sub(a.perguntou) < espera {
 		return nil
 	}
 	f, err := abrirDividido(arq)
@@ -214,18 +252,12 @@ func (n *Nucleo) lerCodexVivo(arq string, vistos map[string]*arquivoCodex) error
 		return nil // idem, ou preso por um instante: a próxima olhada tenta de novo
 	}
 	defer f.Close()
-	// O Codex só solta o arquivo ao sair, então a resposta vale enquanto ele estiver aberto. Perguntar custa uns 40 ms de
-	// processador: o arquivo de um Codex de fora, que cresce o tempo todo, não pode custar isso a cada linha.
-	desde, nosso := n.donoCodex(a.pids)
-	if agora := n.uso.leitor.agora(); !nosso {
-		if agora.Sub(a.perguntou) < olhaCodex {
-			return nil
-		}
-		a.perguntou = agora
+	if !nosso {
+		a.perguntou, a.vez = agora, vez
 		if a.pids, err = quemUsa(f); err != nil {
 			return err
 		}
-		desde, nosso = n.donoCodex(a.pids)
+		desde, nosso, _ = n.donoCodex(a.pids)
 	}
 	if !nosso {
 		a.tamanho = i.Size()

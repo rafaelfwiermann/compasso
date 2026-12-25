@@ -268,7 +268,7 @@ func TestCodexVivoSoLeOsNossos(t *testing.T) {
 	if err := ler(deFora); err != nil || lido(deFora) {
 		t.Fatal("perguntou cedo demais:", err)
 	}
-	c.passar(olhaCodex)
+	c.passar(olhaForaCodex)
 	if err := ler(deFora); err != nil || c.daIA(1) != "5 horas=31 semana=50" {
 		t.Fatal(err, c.daIA(1))
 	}
@@ -312,4 +312,52 @@ func TestAbertosCodexRecusa(t *testing.T) {
 			t.Errorf("%s: %d", corpo, w.Code)
 		}
 	}
+}
+
+// O de fora que escreve sem parar é perguntado poucas vezes; a pausa na escrita ou um Codex nosso novo fazem perguntar logo.
+func TestCodexDeForaPerguntaEspacada(t *testing.T) {
+	c, sessoes, _ := cenaCodex(t)
+	volta := c.hora.Add(2 * time.Hour)
+	deFora := abrirCodexFalso(t)
+	arq := filepath.Join(sessoes, `2030\01\01\rollout-a.jsonl`)
+	deFora.manda("abrir " + arq)
+	vistos := map[string]*arquivoCodex{}
+	// escreve, passa o tempo e olha; diz se perguntou quem usa
+	olhar := func(depois time.Duration) bool {
+		t.Helper()
+		c.passar(depois)
+		deFora.manda(linhaCodex(c.hora, 30, volta))
+		if err := c.n.lerCodexVivo(arq, vistos); err != nil {
+			t.Fatal(err)
+		}
+		return vistos[arq].perguntou.Equal(c.n.uso.leitor.agora())
+	}
+	if !olhar(0) {
+		t.Fatal("arquivo novo: perguntar já")
+	}
+	for i := time.Second; i < olhaForaCodex; i += time.Second {
+		if olhar(time.Second) {
+			t.Fatal("perguntou de novo depois de", i)
+		}
+	}
+	if !olhar(time.Second) {
+		t.Fatal("não voltou a perguntar")
+	}
+	if !olhar(pausaCodex) {
+		t.Fatal("parou de escrever e voltou: pode ser outro")
+	}
+	c.n.uso.codex.vez++ // o app abriu mais um
+	if !olhar(olhaCodex) {
+		t.Fatal("com um Codex nosso novo, perguntar")
+	}
+}
+
+// O servidor que volta com o Codex já aberto mostra o que ele já tinha gravado, sem esperar outra linha.
+func TestCodexVivoJaAberto(t *testing.T) {
+	c, sessoes, _ := cenaCodex(t)
+	um := abrirCodexFalso(t)
+	um.manda("abrir " + filepath.Join(sessoes, `2030\01\01\rollout-a.jsonl`))
+	um.manda(linhaCodex(c.hora.Add(time.Hour), 20, c.hora.Add(2*time.Hour))) // a hora dele é depois de o processo abrir
+	c.abertos(`C:\p`, um)
+	c.codexMostra("o que já estava gravado", "5 horas=20 semana=50")
 }
