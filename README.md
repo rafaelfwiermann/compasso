@@ -130,7 +130,7 @@ O app é achado sozinho a partir da pasta do `nucleo.exe` (`..\app`, `..\..\app`
 No programa instalado, ele acha o `Compasso.exe` duas pastas acima. `-projeto=`, vazio, abre o último projeto usado; sem nenhum, a tela "Vamos começar".
 `-missao` e `-do-zero` pedem `-projeto` (`-projeto .` é a pasta de agora). A pasta do usuário do Windows não pode ser um projeto.
 Se outro programa estiver na porta do compasso, nada abre, e a mensagem diz qual é.
-`nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. O "⋯" no cabeçalho dele o fixa na lateral, de cima a baixo. Arrastar um terminal pelo cabeçalho muda o lugar dele. Fechar o app encerra tudo; com algum terminal aberto, ele antes diz quantos processos vão encerrar e pergunta.
+`nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. O "⋯" no cabeçalho dele o fixa na lateral, de cima a baixo. Arrastar um terminal pelo cabeçalho muda o lugar dele. "Abrir em nova janela", no "⋯", leva qualquer terminal para uma janela só dele, em outro monitor por exemplo, sem parar o trabalho; "Trazer de volta", ou fechar a janela, o devolve à grade. Fechar o app encerra tudo; com algum terminal aberto, ele antes diz quantos processos vão encerrar e pergunta.
 Aberto por atalho, sem terminal, ele fica em segundo plano, sem janela preta, e a saída vai para `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
 
 Atalho do app na Área de Trabalho (também no OneDrive): `nucleo\bin\nucleo.exe instalar -projeto . -atalho-app`.

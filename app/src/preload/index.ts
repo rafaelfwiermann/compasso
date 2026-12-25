@@ -119,6 +119,13 @@ const ponte: Required<Ponte> = {
   aoFechando: f => {
     ouvir('projeto-fechando', f);
   },
+  terminalJanela: (id, acao) => enviar('terminal-janela', id, acao),
+  aoFora: f => {
+    ouvir('aba-fora', f);
+  },
+  aoIr: f => {
+    ouvir('aba-ir', f);
+  },
   // corpo em bloco: o retorno do Map.set nao pode voltar pelo contextBridge (nao e clonavel)
   aoAbrirAba: f => {
     ouvir('aba-abrir', f);

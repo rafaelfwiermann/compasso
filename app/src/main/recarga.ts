@@ -20,11 +20,18 @@ export interface Trecho {
   cols: number;
   rows: number;
   dados: string;
+  /** Tamanho de cada pedaço que chegou logo depois de mudar para este tamanho: é onde a página emenda o histórico. */
+  lotes?: number[];
 }
+/** O mesmo prazo da emenda na tela viva: EMENDA_MS, em renderer/emenda.ts. */
+const LOGO_DEPOIS_MS = 1500;
 
-interface Aba {
+/** Um terminal e a saída dele, como a página que o mostra precisa para repor. */
+export interface Aba {
   titulo: string;
   missao: number;
+  /** Está numa janela própria: aqui fica só o lugar dele. */
+  fora?: boolean;
   trechos: Trecho[];
   /** Soma dos dados dos trechos. */
   total: number;
@@ -32,8 +39,10 @@ interface Aba {
   modos: Map<string, string>;
   /** Pagina nova ainda sem a saida: o que chega so e guardado, senao sairia em dobro. */
   presa: boolean;
+  /** Quando mudou de tamanho pela última vez. */
+  mudou?: number;
   /** Reposicao a caminho: o que chegou depois dela, para mandar quando a pagina confirmar. */
-  fila?: (() => void)[];
+  fila?: { dados: string; saiu?: number };
   /** Codigo de saida do processo. */
   saiu?: number;
 }
@@ -65,6 +74,7 @@ export class Tela {
     private mandar: Mandar,
     private executar: (script: string) => Promise<unknown>, // roda na pagina
     private limite = 2 * 1024 * 1024, // caracteres por sessao
+    private agora = Date.now,
   ) {}
 
   enviar: Mandar = (canal, ...a) => {
@@ -72,7 +82,7 @@ export class Tela {
     let presa = false;
     if (canal === 'estado') this.esquecerFechados(x as EstadoTela);
     if (SITUACAO.includes(canal)) this.situacao.set(canal, a);
-    else if (canal === 'aba-abrir')
+    else if (canal === 'aba-abrir' || canal === 'aba-fora')
       // id reaberto: entra no lugar da aba velha, sem a saída dela
       this.abas.set(x as string, {
         titulo: y as string,
@@ -80,7 +90,8 @@ export class Tela {
         trechos: [{ cols: 0, rows: 0, dados: '' }],
         total: 0,
         modos: new Map(),
-        presa: this.carregando, // criada durante a recarga: a página ainda não a tem
+        fora: canal === 'aba-fora',
+        presa: this.carregando && canal === 'aba-abrir', // criada durante a recarga: a página ainda não a tem
       });
     else {
       const id = x as string;
@@ -89,12 +100,12 @@ export class Tela {
         if (canal === 'pty-dados') {
           this.guardar(aba, y as string);
           presa = aba.presa;
-          aba.fila?.push(() => this.mandar(canal, ...a));
+          if (aba.fila) aba.fila.dados += y as string;
         } else if (canal === 'pty-saiu') {
           if (!this.carregando) this.soltar(id, aba); // saiu antes de a pagina nova pedir: a saida vai na frente
           aba.saiu = y as number;
           presa = !!aba.fila;
-          aba.fila?.push(() => this.mandar(canal, ...a));
+          if (aba.fila) aba.fila.saiu = aba.saiu;
         }
       }
     }
@@ -112,14 +123,31 @@ export class Tela {
     this.abas.delete(id);
   }
 
+  /** O terminal vai para outra página, com a saída guardada. undefined: não está aqui. */
+  ceder(id: string): Aba | undefined {
+    const a = this.abas.get(id);
+    if (!a || a.fora) return undefined;
+    this.abas.delete(id);
+    a.presa = true; // a página nova ainda não tem a saída: o que chegar só se guarda
+    a.fila = undefined;
+    return a;
+  }
+
+  /** Recebe o terminal cedido por outra: a página o cria e a saída volta, como depois de uma recarga. */
+  adotar(id: string, a: Aba): void {
+    this.abas.set(id, a);
+    if (!this.carregando) this.mandar('aba-abrir', id, a.titulo, a.missao);
+  }
+
   /** O pty do id abriu ou mudou de tamanho: o que vier depois foi desenhado para ele. */
   tamanho(id: string, cols: number, rows: number): void {
     const a = this.abas.get(id);
     if (!a || a.saiu !== undefined) return;
     const t = a.trechos[a.trechos.length - 1];
     if (t.cols === cols && t.rows === rows) return;
-    if (t.dados) a.trechos.push({ cols, rows, dados: '' });
-    else Object.assign(t, { cols, rows });
+    a.mudou = this.agora();
+    if (t.dados) a.trechos.push({ cols, rows, dados: '', lotes: [] });
+    else Object.assign(t, { cols, rows, lotes: [] });
   }
 
   /** A pagina ainda nao recebeu a saida do id: quem acerta o tamanho e a reposicao, nao o pedido dela. */
@@ -131,7 +159,7 @@ export class Tela {
   prender(): void {
     this.carregando = true;
     for (const a of this.abas.values()) {
-      a.presa = true;
+      a.presa = !a.fora;
       a.fila = undefined; // reposicao para a pagina velha: nada dela vale mais
     }
   }
@@ -140,7 +168,10 @@ export class Tela {
   repor(): void {
     if (!this.carregando) return;
     this.carregando = false;
-    for (const [id, a] of this.abas) this.mandar('aba-abrir', id, a.titulo, a.missao);
+    for (const [id, a] of this.abas) {
+      this.mandar(a.fora ? 'aba-fora' : 'aba-abrir', id, a.titulo, a.missao);
+      if (a.fora && a.saiu !== undefined) this.mandar('pty-saiu', id, a.saiu); // nos outros, vai depois da saída
+    }
     this.repetir();
   }
 
@@ -160,27 +191,50 @@ export class Tela {
 
   private soltar(id: string, a: Aba): void {
     if (!a.presa || a.fila) return;
-    const { saiu } = a; // saiu com a pagina fora: o aviso vai depois da saida
-    const fila: (() => void)[] = (a.fila = saiu === undefined ? [] : [() => this.mandar('pty-saiu', id, saiu)]);
     const modos = [...a.modos].map(([n, v]) => `\x1b[?${n}${v}`).join('');
-    const trechos = a.trechos.map((t, i) => ({ ...t, dados: (i ? '' : modos) + t.dados.replace(SO_UMA_VEZ, '') }));
-    // executeJavaScript e send nao chegam na ordem em que sao chamados: o resto espera a confirmacao da pagina
-    const seguir = (falha?: Error) => {
-      if (a.fila !== fila) return; // recarregou de novo no meio
-      a.fila = undefined;
-      a.presa = false;
-      if (falha) {
-        console.error(`[recarga] ${id}: ${falha.message}`); // sem os tamanhos, mas sem perder a saida
-        this.mandar('pty-dados', id, trechos.map(t => t.dados).join(''));
+    const trechos = a.trechos.map((t, i) => {
+      const limpo = { ...t, ...semRepetir(t.dados, t.lotes) };
+      return i ? limpo : { ...limpo, dados: modos + limpo.dados, lotes: [] }; // antes do primeiro não há o que emendar
+    });
+    void this.levar(id, a, trechos);
+  }
+
+  /**
+   * Repoe a saida na pagina e, no mesmo tamanho, o que saiu enquanto isso; so entao ela ajusta o terminal ao painel. Antes,
+   * o que o processo desenhou no tamanho velho cairia num terminal ja mudado, e linhas se perderiam.
+   */
+  private async levar(id: string, a: Aba, trechos: Trecho[]): Promise<void> {
+    const fila: Aba['fila'] = (a.fila = { dados: '', saiu: a.saiu }); // saiu com a pagina fora: o aviso vai no fim
+    const vale = () => a.fila === fila; // recarregou de novo, ou mudou de pagina, no meio
+    let falha: Error | undefined;
+    try {
+      await this.executar(scriptRepor(id, trechos));
+      // um processo que nao para de escrever nao segura a pagina para sempre
+      for (let vez = 0; vez < 50 && vale() && fila.dados; vez++) {
+        const { dados } = fila;
+        fila.dados = '';
+        await this.executar(scriptEscrever(id, dados));
       }
-      for (const mandar of fila) mandar();
-    };
-    this.executar(scriptRepor(id, trechos)).then(() => seguir(), seguir);
+      if (vale()) await this.executar(scriptAjustar(id));
+    } catch (e) {
+      falha = e as Error;
+    }
+    if (!vale()) return;
+    a.fila = undefined;
+    a.presa = false;
+    if (falha) {
+      console.error(`[recarga] ${id}: ${falha.message}`); // sem os tamanhos, mas sem perder a saida
+      this.mandar('pty-dados', id, trechos.map(t => t.dados).join(''));
+    }
+    if (fila.dados) this.mandar('pty-dados', id, fila.dados);
+    if (fila.saiu !== undefined) this.mandar('pty-saiu', id, fila.saiu);
   }
 
   // Passou do limite: corta para 3/4 dele (nao copia o buffer inteiro a cada lote), de preferencia num fim de linha.
   private guardar(a: Aba, d: string): void {
-    a.trechos[a.trechos.length - 1].dados += d;
+    const ultimo = a.trechos[a.trechos.length - 1];
+    ultimo.dados += d;
+    if (a.mudou !== undefined && this.agora() - a.mudou <= LOGO_DEPOIS_MS) ultimo.lotes?.push(d.length);
     a.total += d.length;
     if (a.total <= this.limite) return;
     let sobra = a.total - Math.floor((this.limite * 3) / 4);
@@ -200,17 +254,28 @@ export class Tela {
   }
 }
 
+/** Tira o que não se repete, inteiro mesmo que tenha chegado partido, e acerta o tamanho dos lotes. */
+function semRepetir(dados: string, lotes: number[] = []): { dados: string; lotes: number[] } {
+  const tirados = [...dados.matchAll(SO_UMA_VEZ)].map(m => ({ de: m.index, n: m[0].length }));
+  let ate = 0;
+  const limites = lotes.map(n => {
+    ate += n;
+    return ate - tirados.reduce((soma, t) => soma + Math.max(0, Math.min(t.n, ate - t.de)), 0);
+  });
+  return { dados: dados.replace(SO_UMA_VEZ, ''), lotes: limites.map((l, i) => l - (limites[i - 1] ?? 0)) };
+}
+
 /**
  * Roda na pagina: repoe a saida redimensionando o xterm como a tela viva fez (repassada num tamanho so, o que o ConPTY
- * posicionou em outro cai no lugar errado), com a mesma emenda do historico (renderer/emenda.ts). No fim, ajustar() leva
- * o terminal ao tamanho do painel e avisa o pty; painel oculto fica no tamanho do pty.
- * Usa o `abas` de renderer/renderer.ts. A promessa devolvida diz ao main quando mandar o resto.
+ * posicionou em outro cai no lugar errado), com a mesma emenda do historico (renderer/emenda.ts). Usa o `abas` de
+ * renderer/renderer.ts e o de renderer/janela-terminal.ts. A promessa devolvida diz ao main quando mandar o resto.
  */
-export const scriptRepor = (id: string, trechos: Trecho[]) => `(async () => {
-const aba = abas.get(${JSON.stringify(id)});
-await aba.emenda.repor(${JSON.stringify(trechos)});
-aba.ajustar();
-})()`;
+export const scriptRepor = (id: string, trechos: Trecho[]) =>
+  `abas.get(${JSON.stringify(id)}).emenda.repor(${JSON.stringify(trechos)})`;
+const scriptEscrever = (id: string, dados: string) =>
+  `abas.get(${JSON.stringify(id)}).emenda.escrever(${JSON.stringify(dados)})`;
+/** Leva o terminal ao tamanho do painel e avisa o pty; painel oculto fica no tamanho do pty. */
+const scriptAjustar = (id: string) => `void abas.get(${JSON.stringify(id)}).ajustar()`;
 
 /** Vigia as pastas e entrega os arquivos de tela mudados, uma rajada por vez. Devolve como parar. */
 export function vigiar(dirs: string[], aoMudar: (arquivos: string[]) => unknown, juntarMs = 200): () => void {

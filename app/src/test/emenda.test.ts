@@ -159,6 +159,34 @@ test('a saída reposta depois da recarga sai igual à tela viva', async () => {
   assert.deepEqual(linhas(term), [...texto, ...RODAPE]);
 });
 
+test('repor com o Claude trabalhando: o que saiu depois do redesenho não é tomado por sobra', async () => {
+  // trabalhando ele não mostra o cursor, então nada separa os quadros além dos lotes; e os blocos se repetem de verdade
+  const bloco = (n: number) => [`fala ${n}`, '', 'Bash(sleep)', '  (sem saída)', ''];
+  const blocos = (de: number, ate: number) => Array.from({ length: ate - de + 1 }, (_, i) => bloco(de + i)).flat();
+  const redesenhar = (l: string[], rows: number) => `\x1b[H${l.slice(-rows).join('\x1b[K\r\n')}\x1b[K`;
+  const linha = (l: string[]) => l.map(x => `\r\n${x}`).join('');
+  let texto = blocos(1, 20);
+  const trechos: { cols: number; rows: number; dados: string; lotes: number[] }[] = [
+    { cols: 80, rows: 24, dados: texto.join('\r\n'), lotes: [] },
+  ];
+  for (const [cols, rows] of [
+    [60, 12],
+    [90, 30],
+    [60, 12],
+  ]) {
+    const novos = [1, 2, 3, 4, 5, 6].map(k => bloco(texto.length / 5 + k));
+    const lotes = [redesenhar(texto, rows), ...novos.map(linha)];
+    trechos.push({ cols, rows, dados: lotes.join(''), lotes: lotes.map(l => l.length) });
+    texto = [...texto, ...novos.flat()];
+  }
+  const term = new Terminal({ ...base, cols: 80, rows: 24, scrollback: 1000, allowProposedApi: true });
+  const emenda = criar(term, () => 0);
+  await emenda.repor(trechos);
+  await emenda.escrever('');
+  while (!texto.at(-1)) texto.pop();
+  assert.deepEqual(linhas(term), texto);
+});
+
 test('o plano: nada a fazer, sem prova, e texto que só existe no histórico nunca sai', () => {
   const nada = { tirar: 0, por: [0, 0], sobras: [] };
   const c = ['a', 'b', 'c', 'd', 'e', '', 'f'];

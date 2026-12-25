@@ -80,7 +80,7 @@ A luz vem de cima, e a altura diz o que a coisa é: nas três paletas, o mais al
 ## Ícone
 
 - `Pecas.icone(nome, lado)`: 12 em situação, seta que abre e botão do cabeçalho, 14 na lateral e em linha, 16 em botão, 20 em cartão de escolha, 24 em destaque. Não use outro lado. A grossura do traço sai do lado (`grossura`), para todos ficarem perto de 1 px.
-- Todos os desenhos moram em `TRACOS` (`agentes.ts`). Desenho novo é do Lucide, copiado sem mudar, e diz uma coisa só: `fechar` fecha e `falhou` é situação, `engrenagem` é Configurações e `ajustes` são mais opções, `ampliar` é o painel e `ajustar` é caber na tela, `atualizar` lê de novo e `recomecar` reabre a sessão.
+- Todos os desenhos moram em `TRACOS` (`agentes.ts`). Desenho novo é do Lucide, copiado sem mudar, e diz uma coisa só: `fechar` fecha e `falhou` é situação, `engrenagem` é Configurações e `ajustes` são mais opções, `ampliar` é o painel e `ajustar` é caber na tela, `atualizar` lê de novo e `recomecar` reabre a sessão, `novaJanela` leva o terminal para uma janela e `voltar` o traz à grade.
 - Ícone sozinho só quando o gesto é conhecido (fechar, ampliar, avisos, Configurações). No resto, leva palavra.
 - Cada situação tem um desenho próprio, com a cor da classe `sit-*`. Não crie outro.
 
@@ -268,6 +268,10 @@ Peça ou tela nova só está pronta com os oito:
   setinha ↵; depois o tempo e a setinha em todos; por último o "⋯". Situação, código e nome ficam. Ação do terminal que não
   cabe em ícone conhecido vai no "⋯" dele, em quatro grupos: Conversa (ou Texto, sem conversa gravada), Quem faz, Janela e
   Avançado. O que não se aplica não aparece.
+- **Terminal em janela própria** (`janela-terminal.*`): o cabeçalho dele é a barra da janela, na altura de `--barra`, sem
+  outra em cima. Tem a situação, o "⋯" e "Trazer de volta", com palavra; fixar, ampliar, ↵ e o × de fechar são da grade e não
+  aparecem. O lugar dele na grade (`em-janela.ts`) é uma página em `--fundo` com uma frase e dois botões neutros; o teclado cai
+  em "Mostrar a janela". Quem chama acende nos dois: na janela é onde se responde, e na grade é o caminho até ela.
 - **Fechar o app** (`saida.ts`): a janela de confirmar de sempre. O corpo diz os tipos e quem para no meio; o total vai no botão
   de perigo ("Encerrar 6 processos"), e os dois mudam com o aviso aberto. Sem nada aberto, não aparece.
 - **Busca no terminal** (`busca.ts`): flutua no canto do painel e não tira linha dele. As achadas têm contorno cinza e a da vez,
