@@ -67,6 +67,18 @@
   text-align: left;
 }
 
+/* sem aba e com terminais abertos: o × fica na linha, ao lado do botão dela */
+.home-mantido {
+  display: flex;
+  align-items: center;
+  padding-right: var(--esp-8);
+}
+
+.home-mantido > .home-linha {
+  flex: 1;
+  min-width: 0;
+}
+
 /* a placa corta o contorno de fora */
 .home-linha:focus-visible {
   outline-offset: -2px;

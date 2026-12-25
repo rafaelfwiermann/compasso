@@ -27,6 +27,8 @@ type espaco struct {
 	lugares   atomic.Pointer[map[int64]lugarFila]
 	parados   guardaLimite // quem parou pelo limite da conta (limite_volta.go)
 	perguntas relogioPerguntas
+	doDono    bool     // com a trava do Nucleo: aberto na tela; senão, sai da memória quando ninguém está de pé (soltar.go)
+	solto     bool     // com a trava do Nucleo: já saiu
 	pastas    sync.Map // a outraPasta de quem já acabou, por id: a árvore passa por todos a cada mudança
 }
 
@@ -139,6 +141,9 @@ func (n *Nucleo) carregar(pasta string, registrar func(*Registro) (RegWorkspace,
 	for _, m := range pausas {
 		n.atualizarMissao(e, m)
 	}
+	if vivos, err := reg.AgentesVivos(); err == nil && len(vivos) == 0 {
+		reg.Soltar() // carregado só para consulta, não segura a pasta; quem abre o projeto ou um agente o prende
+	}
 	n.trava.Lock()
 	defer n.trava.Unlock()
 	if n.parado { // a pasta demorou, e o Parar já fechou os bancos dos outros
@@ -163,7 +168,8 @@ func (n *Nucleo) espacoID(id string) (*espaco, error) {
 	if err != nil {
 		return nil, err
 	}
-	return n.espaco(w.Caminho)
+	// sem AbrirWorkspace: a tela consulta até o projeto fechado, e isso não conta como uso
+	return n.abrirEspaco(w.Caminho, func(*Registro) (RegWorkspace, error) { return n.continuaNaLista(w) })
 }
 
 // workspace: o projeto da lista, sem abri-lo; sql.ErrNoRows se não está nela.

@@ -10,6 +10,7 @@ export interface ContasProjeto {
   vivos: number; // agentes com processo; os terminais avulsos são do app, e o servidor não os conhece
   trabalham: number;
   precisam: number;
+  parados?: number; // com processo, sem trabalhar nem esperar o dono; falta no servidor antigo
 }
 export interface ProjetoTela {
   ws: string;
@@ -20,6 +21,7 @@ export interface ProjetoTela {
   contas: ContasProjeto | null; // null: não se sabe
   erro: string; // por que não se sabe, para o dono ler; '' se a pasta já explica
   aba: boolean; // tem aba neste app
+  mantido?: boolean; // sem aba, com os terminais ainda neste app ("Manter trabalhando")
   daUltimaVez: boolean; // o grupo "Abertos da última vez"
 }
 export interface AbaProjeto {
@@ -135,8 +137,8 @@ export const validadoresProjetos: { [C in keyof ParaMainProjetos]: (a: unknown[]
 
 // ---------- as respostas do servidor ----------
 
-/** GET /api/projetos. O que falta para o ProjetoTela (aba e daUltimaVez) é do lado principal. */
-export type ProjetoServidor = Omit<ProjetoTela, 'aba' | 'daUltimaVez'>;
+/** GET /api/projetos. O que falta para o ProjetoTela (aba, mantido e daUltimaVez) é do lado principal. */
+export type ProjetoServidor = Omit<ProjetoTela, 'aba' | 'mantido' | 'daUltimaVez'>;
 /** GET /api/projeto?caminho= */
 export interface PastaConferida {
   caminho: string;
@@ -162,10 +164,10 @@ const MOTIVOS: readonly unknown[] = ['sumiu', 'sem_acesso', 'fora_do_ar'] satisf
 const COMO: readonly unknown[] = ['cria', 'acrescenta', 'move'] satisfies GravaPasta['como'][];
 
 function contas(v: unknown): ContasProjeto | null {
-  const { vivos, trabalham, precisam } = objeto(v);
-  const todas = [vivos, trabalham, precisam];
-  if (!todas.every(n => Number.isSafeInteger(n) && (n as number) >= 0)) return null;
-  return { vivos, trabalham, precisam } as ContasProjeto;
+  const { vivos, trabalham, precisam, parados } = objeto(v);
+  const conta = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
+  if (![vivos, trabalham, precisam].every(conta)) return null;
+  return { vivos, trabalham, precisam, ...(conta(parados) && { parados }) } as ContasProjeto;
 }
 
 /** Projeto sem id ou sem caminho não serve para nada na tela, e fica de fora. */

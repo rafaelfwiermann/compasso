@@ -233,10 +233,11 @@ Peça ou tela nova só está pronta com os oito:
 - **Abas da barra** (`barra.ts`): Home, projetos e Configurações, nesta ordem. A aba encolhe até 128 px; as que ainda não cabem vão
   para "mais N", que leva o "?" em `--aviso` se alguém ali precisa do dono. A que está em uso nunca some. Antes de esconder
   aba, a barra cede os enfeites (`.apertada`): versão, "Mapa" e o tempo dos limites; mais estreita, o nome na marca, "Home" e as
-  barras dos limites. Só no limite (até 840 px, com as Configurações atrás e pergunta aberta) o × da aba em uso dá o lugar ao nome.
-- **Home** (`home.ts`): uma coluna de 860 px. Linha inteira clicável, com o nome, a pasta e, à direita, quem precisa do dono e quem
-  trabalha; o que não se sabe fica sem número, nunca zero. Cada motivo de a pasta não servir tem a sua frase na linha. A recusa
-  fica em `--erro` no alto da lista até o próximo pedido: ela diz o que fazer, e não pode sumir sozinha. Pasta nova é tela, e
+  barras dos limites. O texto da pergunta também ganha esses enfeites; com menos de 96 px ele sai inteiro, em vez de virar "O…",
+  e "1 precisa de você" fica. Só no limite (até 840 px, com as Configurações atrás e pergunta aberta) o × da aba em uso dá o lugar ao nome.
+- **Home** (`home.ts`): uma coluna de 860 px. Linha inteira clicável, com o nome, a pasta e, à direita, quem precisa do dono, quem
+  trabalha e quantos estão abertos sem trabalhar; sem aba e com terminais abertos, a linha tem o × da aba. O que não se sabe
+  fica sem número, nunca zero. Cada motivo de a pasta não servir tem a sua frase na linha. A recusa fica em `--erro` no alto da lista até o próximo pedido: ela diz o que fazer, e não pode sumir sozinha. Pasta nova é tela, e
   não janela (decisão do dono, 24/12/2026). O sino só entra na barra dela com um aviso do limite para mostrar.
 - **Fechar um projeto** (`fechar-projeto.ts`): a janela de confirmar, com "Cancelar" (onde começa o teclado), "Manter trabalhando"
   e, em vermelho, "Encerrar 3 processos". O número muda com ela aberta.

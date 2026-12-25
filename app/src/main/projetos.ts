@@ -128,6 +128,16 @@ export class Projetos {
     this.vigiando = false;
   }
 
+  /** O mantido em que o último acabou fecha sozinho: aberto, ele seguraria a pasta do projeto. */
+  private largarAcabados(): void {
+    if (this.fim) return;
+    for (const p of this.todos()) {
+      const contas = this.item(p.ws)?.contas;
+      const acabou = contas && !contas.vivos && !contas.trabalham && !p.vivos().length; // trabalham conta a fila
+      if (acabou && this.mantido(p)) void this.encerrar(p, this.o.home);
+    }
+  }
+
   /** false: o servidor não respondeu, e vale a lista de antes. */
   private async ler(): Promise<boolean> {
     let leu = false;
@@ -151,9 +161,17 @@ export class Projetos {
     const { abas } = this.o;
     return (
       (this.itens ?? null) &&
-      this.itens!.map(i => ({ ...i, aba: abas.tem(i.ws), daUltimaVez: abas.daUltimaVez.has(i.ws) }))
+      this.itens!.map(i => ({
+        ...i,
+        aba: abas.tem(i.ws),
+        mantido: this.mantido(this.abertos.get(i.ws)),
+        daUltimaVez: abas.daUltimaVez.has(i.ws),
+      }))
     );
   }
+
+  /** O dono fechou a aba e deixou os terminais trabalhando. */
+  private mantido = (p?: Projeto): boolean => !!p && !p.saindo && !this.o.abas.tem(p.ws);
 
   private abas(): AbaProjeto[] {
     const { abas } = this.o;
@@ -388,8 +406,10 @@ export class Projetos {
     this.atualizar();
   }
 
-  /** Um processo abriu ou saiu, ou a conta mudou: o popup à vista acompanha. */
+  /** Um processo abriu ou saiu, ou a conta mudou: o popup à vista acompanha. O servidor pode dizer que o agente
+   * acabou antes de o terminal dele sair: o que vier por último é que fecha o mantido. */
   atualizar(): void {
+    this.largarAcabados();
     const { fechando: f } = this;
     if (!f) return;
     const nome = this.item(f.p.ws)?.nome ?? f.p.nome;

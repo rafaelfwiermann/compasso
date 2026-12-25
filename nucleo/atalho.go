@@ -27,11 +27,21 @@ func atalhoDeOrigem() string {
 	return windows.UTF16PtrToString(si.Title)
 }
 
-// semProjetoDoAtalho tira o -projeto dos argumentos (os de depois do "app") que o próprio compasso gravou naquele atalho. Só
-// na forma exata em que ele os grava: um atalho que o dono mudou faz o que o dono escreveu.
+// semProjetoDoAtalho tira o -projeto dos argumentos (os de depois do "app") do atalho do próprio compasso. Só quando não há
+// nada além do que ele já gravou ali, em qualquer ordem: com outro argumento, o atalho faz o que o dono escreveu.
 func semProjetoDoAtalho(lnk string, args []string) []string {
-	if len(args) == 4 && args[0] == "-projeto" && args[2] == "-porta" && strings.EqualFold(filepath.Base(lnk), nomeAtalhoApp()+".lnk") {
-		return slices.Clone(args[2:])
+	if len(args)%2 != 0 || !strings.EqualFold(filepath.Base(lnk), nomeAtalhoApp()+".lnk") {
+		return args
 	}
-	return args
+	var resto []string
+	for par := range slices.Chunk(args, 2) {
+		switch par[0] {
+		case "-projeto":
+		case "-app", "-porta":
+			resto = append(resto, par...)
+		default:
+			return args
+		}
+	}
+	return resto
 }

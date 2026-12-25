@@ -61,6 +61,10 @@ test('a lista do servidor', () => {
       { ...sai, pasta: '', contas: null, erro: 'Outra versão.' },
     ],
   );
+  const parados = (n: unknown) =>
+    projetosDoServidor({ itens: [{ ...item, existe: true, contas: { ...contas, parados: n } }] })[0].contas;
+  assert.deepEqual(parados(2), { ...contas, parados: 2 });
+  assert.deepEqual(parados(-1), contas, 'o servidor antigo não manda, e o que não é conta não vale');
   // de outra versão: motivo novo, contas pela metade, sem nome; e o que não dá para mostrar
   assert.deepEqual(
     projetosDoServidor({

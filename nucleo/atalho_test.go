@@ -37,7 +37,8 @@ func TestLinhaDoAppComESemProjeto(t *testing.T) {
 	home, noProjeto := append(slices.Clone(base), "--home"), append(slices.Clone(base), "--pasta", projeto)
 
 	// a Home não prepara pasta nenhuma, nem a do atalho
-	for nome, args := range map[string][]string{"sem nada": {"-porta", p}, meu: {"-projeto", projeto, "-porta", p}, strings.ToUpper(meu): {"-projeto", projeto, "-porta", p}} {
+	for nome, args := range map[string][]string{"sem nada": {"-porta", p}, meu: {"-projeto", projeto, "-porta", p}, strings.ToUpper(meu): {"-projeto", projeto, "-porta", p},
+		`D:\Compasso dev.lnk`: {"-porta", p, "-projeto", projeto}} {
 		if got, err := rodar(nome, args...); err != nil || !slices.Equal(got, home) {
 			t.Fatalf("%s %q: %q %v", nome, args, got, err)
 		}
@@ -68,6 +69,27 @@ func TestLinhaDoAppComESemProjeto(t *testing.T) {
 	}
 }
 
+func TestSemProjetoDoAtalho(t *testing.T) {
+	const meu = `C:\Users\João\Desktop\Compasso dev.lnk`
+	for _, x := range []struct{ lnk, args, quer string }{
+		{meu, "-projeto X -porta 9", "-porta 9"},
+		{meu, "-projeto X -app Y", "-app Y"},
+		{meu, "-projeto X -app Y -porta 9", "-app Y -porta 9"},
+		{meu, "-porta 9 -app Y -projeto X", "-porta 9 -app Y"},
+		{meu, "-app Y -porta 9", "-app Y -porta 9"},
+		// com qualquer outra coisa, vale o que está escrito
+		{meu, "-projeto X -app Y -missao M1", "-projeto X -app Y -missao M1"},
+		{meu, "-projeto X -app Y -do-zero", "-projeto X -app Y -do-zero"},
+		{meu, "-projeto=X -app Y", "-projeto=X -app Y"},
+		{"", "-projeto X -app Y", "-projeto X -app Y"}, // do terminal
+		{`C:\x\Minha loja.lnk`, "-projeto X -app Y", "-projeto X -app Y"},
+	} {
+		if got := strings.Join(semProjetoDoAtalho(x.lnk, strings.Fields(x.args)), " "); got != x.quer {
+			t.Errorf("%s %q: %q, quero %q", x.lnk, x.args, got, x.quer)
+		}
+	}
+}
+
 // O atalho que o próprio instalar grava, aberto pelo Windows como nos dois cliques: o processo sabe de qual .lnk veio, e o
 // projeto some da linha. O binário de teste faz o papel do nucleo.exe (TestMain).
 func TestAtalhoAbreNaHome(t *testing.T) {
@@ -80,10 +102,11 @@ func TestAtalhoAbreNaHome(t *testing.T) {
 	if err := os.WriteFile(exe, eu, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	args := `app -projeto "C:\João e cia" -porta 7999`
 	abrir := func(nome string) string {
 		t.Helper()
 		lnk, saida := filepath.Join(dir, nome+".lnk"), filepath.Join(t.TempDir(), "args")
-		if err := criarAtalho(lnk, exe, `app -projeto "C:\João e cia" -porta 7999`, dir, 7); err != nil {
+		if err := criarAtalho(lnk, exe, args, dir, 7); err != nil {
 			t.Fatal(err)
 		}
 		c := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Start-Process -Wait -FilePath $env:LNK")
@@ -96,6 +119,11 @@ func TestAtalhoAbreNaHome(t *testing.T) {
 	if got := abrir(nomeAtalhoApp()); got != "-porta|7999" {
 		t.Errorf("pelo atalho do compasso: %q", got)
 	}
+	args = `app -projeto "C:\João e cia" -app "C:\João e cia\app"` // o que o dono tem, gravado à mão
+	if got := abrir(nomeAtalhoApp()); got != `-app|C:\João e cia\app` {
+		t.Errorf("pelo atalho com a pasta do app: %q", got)
+	}
+	args = `app -projeto "C:\João e cia" -porta 7999`
 	if got := abrir("Minha loja"); got != `-projeto|C:\João e cia|-porta|7999` {
 		t.Errorf("por outro atalho: %q", got)
 	}

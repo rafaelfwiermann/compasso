@@ -225,6 +225,34 @@ test('contas que não se sabe não viram zero, e a frase do servidor aparece', t
   assert.equal(m.achar(`procurar ${ws(3)}`), undefined, 'Procurar só ajuda quando a pasta sumiu');
 });
 
+test('quem está aberto sem trabalhar aparece, e o projeto mantido fecha pela Home, com um pedido só', t => {
+  const m = home(t);
+  const contas = { vivos: 2, trabalham: 0, precisam: 0 };
+  const site = projeto(2, 'site', { contas: { ...contas, parados: 2 }, mantido: true });
+  const loja = projeto(1, 'loja', { contas: { ...contas, vivos: 1, parados: 1 }, aba: true });
+  m.chegou.aoProjetos([loja, site, projeto(3, 'antigo', { contas })]);
+  assert.deepEqual(
+    m.texto().filter(x => /aberto/.test(String(x))),
+    ['aberto', '1 aberto', '2 abertos'],
+    'a etiqueta da aba e as duas contas; o servidor antigo não diz quantos',
+  );
+  assert.equal(m.achar(`fechar ${ws(1)}`), undefined, 'com aba, o × é o dela');
+  const pedidos = () => m.pedidos.filter(p => p[0] === 'fecharProjeto');
+  m.clicar(`fechar ${ws(2)}`);
+  m.clicar(`fechar ${ws(2)}`);
+  assert.deepEqual(pedidos(), [['fecharProjeto', ws(2), 'perguntar']]);
+  assert.ok(m.texto().includes('fechando…'));
+  m.chegou.aoFechando({ ws: ws(2), titulo: '', texto: '', acao: '' });
+  assert.ok(!m.texto().includes('fechando…'), 'a pergunta já está na tela');
+
+  m.clicar(`fechar ${ws(2)}`);
+  m.tela.recusar('Não fechei site.', ws(2));
+  assert.ok(m.texto().includes('2 abertos'));
+  m.clicar(`fechar ${ws(2)}`);
+  m.chegou.aoProjetos([loja, projeto(2, 'site')]);
+  assert.ok(!m.texto().some(x => /fechando|2 abertos/.test(String(x))));
+});
+
 test('pasta que sumiu: Procurar e Tirar dizem quando deu certo, e o teclado não se perde', t => {
   const m = home(t);
   const [a, b, c] = [projeto(1, 'a', { pasta: 'sumiu' }), projeto(2, 'b', { pasta: 'sumiu' }), projeto(3, 'c')];
@@ -367,6 +395,36 @@ test('barra: a Home primeiro, a aba da página marcada, e cada clique vai aonde 
   assert.deepEqual(h.abas(), ['*Home', 'loja'], 'na página da Home, quem está à vista é ela');
   h.clicar(ws(1));
   assert.deepEqual([h.voltas(), h.pedidos], [0, [['irProjeto', ws(1)]]]);
+});
+
+test('barra apertada: cedem os enfeites, depois a pergunta inteira, depois as abas; a conta nunca', () => {
+  const m = barra();
+  const caixa = m.nav.pai!;
+  const classes = new Set<string>();
+  caixa.classList = {
+    add: (c: string) => classes.add(c),
+    remove: (...cs: string[]) => cs.forEach(c => classes.delete(c)),
+  };
+  const texto = { scrollWidth: 180, clientWidth: 0 };
+  caixa.querySelector = (s: string) => (s === '#chamada > span' ? texto : null) as unknown as El;
+  let n = 0;
+  /** cabe: o lugar das abas e o do texto, sem nada cedido, com os enfeites e sem a pergunta. */
+  const medir = (...cabe: [abas: number, texto: number][]) => {
+    const agora = () => cabe[classes.has('sem-pergunta') ? 2 : classes.has('apertada') ? 1 : 0];
+    Object.defineProperty(m.nav, 'clientWidth', { configurable: true, get: () => agora()[0] });
+    Object.defineProperty(texto, 'clientWidth', { configurable: true, get: () => agora()[1] });
+    m.chegou.aoAbas([aba(1, 'loja', { aqui: true, precisam: ++n }), aba(2, 'api'), aba(3, 'site')]); // redesenha
+    return [[...classes].join(' '), m.abas().length];
+  };
+  // no DOM de mentira tudo mede 100: Home e Configurações, 200; as três abas, 300
+  assert.deepEqual(medir([600, 180], [600, 180], [600, 0]), ['', 4]);
+  assert.deepEqual(medir([600, 100], [600, 180], [600, 0]), ['', 4], 'cortado, mas dá para ler');
+  assert.deepEqual(medir([600, 12], [600, 120], [600, 0]), ['apertada', 4]);
+  assert.deepEqual(medir([600, 12], [600, 66], [600, 0]), ['apertada sem-pergunta', 4], 'nunca só "O."');
+  assert.deepEqual(medir([450, 148], [480, 148], [510, 0]), ['apertada sem-pergunta', 4], 'ela sai antes de uma aba');
+  assert.deepEqual(medir([400, 148], [420, 148], [440, 0]), ['apertada', 3], 'com "mais", ela volta se couber');
+  texto.scrollWidth = 40;
+  assert.deepEqual(medir([600, 40], [600, 40], [600, 0]), ['', 4], 'texto curto inteiro fica');
 });
 
 test('quem troca de aba leva o teclado: a página avisa quando o dono chega nela, e só então', () => {

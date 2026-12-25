@@ -330,7 +330,7 @@ func TestContasDeQuemEstaVivo(t *testing.T) {
 	c.sinal("PermissionRequest", map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "dir"}})
 	quer("com um diálogo", contasProjeto{Vivos: 1, Precisam: 1})
 	c.sinal("Stop", nil)
-	quer("parado", contasProjeto{Vivos: 1})
+	quer("parado", contasProjeto{Vivos: 1, Parados: 1})
 }
 
 // ---------- fechar ----------
@@ -563,6 +563,7 @@ func TestMudarDePastaComOProjetoCarregado(t *testing.T) {
 	})
 	r, _ := b.orqEm(b.projeto, 1)
 	b.pede("fechar", pedidoProjeto{WS: r.WS}, 200, "")
+	b.pede("abrir", pedidoProjeto{WS: r.WS}, 200, "") // com a aba aberta e ninguém de pé, ele fica carregado
 	nova := filepath.Join(t.TempDir(), "nova")
 	regOk(b.reg(r.WS).reg.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"))(t)
 	if err := os.CopyFS(nova, os.DirFS(b.projeto)); err != nil {

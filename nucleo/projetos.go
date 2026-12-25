@@ -21,6 +21,7 @@ import (
 type contasProjeto struct {
 	Vivos     int `json:"vivos"`     // agentes com processo
 	Trabalham int `json:"trabalham"` // com turno em curso, ou ajudante que ainda vai abrir
+	Parados   int `json:"parados"`   // com processo, sem trabalhar nem esperar o dono
 	Precisam  int `json:"precisam"`  // cada pergunta aberta e cada agente que espera o dono
 }
 
@@ -334,6 +335,7 @@ func (n *Nucleo) contas(reg *Registro, e *espaco) (c contasProjeto, err error) {
 		if e == nil {
 			if a.PID != 0 && inicioProc(a.PID) == uint64(a.InicioProc) {
 				c.Vivos++
+				c.Parados++
 			}
 			continue
 		}
@@ -351,6 +353,8 @@ func (n *Nucleo) contas(reg *Registro, e *espaco) (c contasProjeto, err error) {
 			}
 		case !limite && p.parado == "" && !precisam[a.ID]:
 			c.Trabalham++
+		case !precisam[a.ID]:
+			c.Parados++
 		}
 	}
 	c.Precisam = perguntas + len(precisam)
@@ -502,7 +506,7 @@ func (n *Nucleo) abrirProjeto(p pedidoProjeto) (v projetoAberto, err error) {
 	if err := instalarSeFalta(n.Exe, n.Porta, c.Caminho); err != nil {
 		return v, err
 	}
-	e, err := n.abrirEspaco(c.Caminho, func(reg *Registro) (RegWorkspace, error) { return n.global.AbrirWorkspace(c.Caminho, reg) })
+	e, err := n.abrirPeloDono(c.Caminho)
 	if err != nil {
 		return v, err
 	}
@@ -566,7 +570,8 @@ func (n *Nucleo) mudarDePasta(ws, pasta string) error {
 	return mover()
 }
 
-// fecharProjeto encerra os agentes do app só deste projeto; ele continua na lista e carregado.
+// fecharProjeto encerra os agentes do app só deste projeto, que continua na lista. Sem ninguém de pé, a pasta
+// fica solta já; com alguém (do Windows Terminal, ou acabando), quando o último acabar.
 func (n *Nucleo) fecharProjeto(p pedidoProjeto) (map[string]any, error) {
 	if _, err := n.daLista(p.WS); err != nil {
 		return nil, err
@@ -574,7 +579,14 @@ func (n *Nucleo) fecharProjeto(p pedidoProjeto) (map[string]any, error) {
 	total := 0
 	var err error
 	if e := n.aberto(p.WS); e != nil { // o que não foi carregado não tem agente deste servidor
+		n.trava.Lock()
+		e.doDono = false
+		n.trava.Unlock()
 		total, err = n.encerrarNoApp([]*espaco{e})
+		n.conferirPerguntasDe(e, 0)              // sem o orquestrador, o prazo delas para
+		if e2 := n.soltarSeVazio(e); e2 != nil { // os agentes já foram: não é motivo para a tela dizer que não fechou
+			n.evento(n.Casa, map[string]any{"ev": "projeto", "acao": "soltar", "projeto": e.Caminho, "erro": e2.Error()})
+		}
 	}
 	return map[string]any{"encerrados": total}, err
 }
@@ -619,8 +631,9 @@ func (n *Nucleo) descarregar(e *espaco, f func() error) error {
 		return err
 	}
 	n.trava.Lock()
-	delete(n.porID, e.ID)
-	delete(n.abertos, chavePasta(e.Caminho))
+	if n.porID[e.ID] == e {
+		n.esquecerEspaco(e)
+	}
 	n.trava.Unlock()
 	return e.reg.Fechar()
 }
