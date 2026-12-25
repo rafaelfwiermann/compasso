@@ -9,12 +9,12 @@ import type { Config, MissaoTela } from '../comum/ipc';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const carregar = runInThisContext(
-  `(function (document, Lado, window) {${['agentes', 'marcas', 'pecas', 'lateral', 'missoes-lista', 'menu-missao'].map(ler).join('\n')}\nreturn MenuMissao; })`,
-) as (documento: object, lado: object, janela: object) => typeof MenuMissao;
+  `(function (document, Lado, window, navigator) {${['agentes', 'marcas', 'copiar', 'pecas', 'lateral', 'missoes-lista', 'menu-missao'].map(ler).join('\n')}\nreturn MenuMissao; })`,
+) as (documento: object, lado: object, janela: object, navegador: object) => typeof MenuMissao;
 
 const missao = (codigo: string) => ({ codigo, nome: `Missão ${codigo}` }) as MissaoTela;
 
-function montar(antigo = false) {
+function montar(antigo = false, area: object = {}) {
   const passos: string[] = [];
   let janelaAberta = false;
   let f5: (() => void) | undefined;
@@ -32,6 +32,7 @@ function montar(antigo = false) {
     { querySelector: () => (janelaAberta ? {} : null) },
     { REABRIR: 'reabra' },
     { localStorage },
+    { clipboard: area },
   ).criar(
     {
       aoConfig: f => (aoConfig = f),
@@ -108,4 +109,17 @@ test('fixar vira soltar e redesenha; servidor ou lado principal antigo não most
   const antigo = montar(true);
   antigo.estado({ arquiva: true });
   assert.ok(!antigo.itens().some(i => i.texto === 'Arquivar'));
+});
+
+test('copiar o código só diz "copiado" relendo a área: o Windows pode recusar calado', async () => {
+  let fica = '';
+  const recado = async (area: object) => {
+    const m = montar(false, area);
+    m.fazer('Copiar código');
+    await new Promise(setImmediate);
+    return m.passos;
+  };
+  const writeText = async (t: string) => void (fica = t);
+  assert.deepEqual(await recado({ writeText, readText: async () => fica }), ['undefined: M2 copiado']);
+  assert.deepEqual(await recado({ writeText: async () => {}, readText: async () => '' }), ['erro: Não consegui cop']);
 });

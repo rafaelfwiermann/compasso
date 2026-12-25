@@ -97,11 +97,10 @@ const MenuMissao = (() => {
     ponte.aoF5?.(reorganizar);
     ponte.aoConfig(c => (f5Reorganiza = c?.f5_reorganiza !== false));
 
-    const copiar = (texto: string) =>
-      navigator.clipboard.writeText(texto).then(
-        () => acoes.avisar(`${texto} copiado`, 1500),
-        () => acoes.avisar(`Não consegui copiar. O código da missão é ${texto}.`, 8000, 'erro'),
-      );
+    const copiar = async (texto: string) =>
+      (await copiarConferido(texto))
+        ? acoes.avisar(`${texto} copiado`, 1500)
+        : acoes.avisar(`Não consegui copiar. O código da missão é ${texto}.`, 8000, 'erro');
 
     function informar(m: MissaoTela) {
       const orq = m.agentes.find(orquestradorAtual);
@@ -114,7 +113,9 @@ const MenuMissao = (() => {
         ['Situação', m.aberta ? 'aberta' : 'fechada'],
         [
           'Orquestrador',
-          orq ? [orq.codigo, modeloEsforco(orq), situacaoAgente(orq)].filter(Boolean).join(', ') : 'nenhum',
+          orq
+            ? [orq.codigo, modeloEsforco(orq), situacaoAgente(comPergunta(m, orq))].filter(Boolean).join(', ')
+            : 'nenhum',
         ],
         ['Agentes abertos', String(resumo.abertos)],
         ...(resumo.naFila ? [['Na fila', String(resumo.naFila)] as [string, string]] : []),

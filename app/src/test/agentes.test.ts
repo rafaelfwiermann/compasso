@@ -418,7 +418,7 @@ test('perguntas: uma linha do orquestrador, a que vence primeiro, e cada uma con
   );
   assert.deepEqual(dentro(v), ['O1', 'A1']);
   // a pergunta é do orquestrador: a missão, mesmo fechada, diz que ele chama
-  assert.deepEqual([v.missoes[0].situacao, v.missoes[0].selo], ['2 precisam de você', 'precisa']);
+  assert.deepEqual([v.missoes[0].situacao, v.missoes[0].selo], ['4 precisam de você', 'precisa']);
 
   const seguinte = (ativo: string) => {
     const p = t.proximoQuePrecisa([m], ativo)!;
@@ -550,4 +550,18 @@ test('terminal de comando do Claude Code não se apresenta como PowerShell', () 
   assert.equal(de({ tipo: 'terminal' }), 'PowerShell');
   assert.equal(de({ modelo: 'opus' }), 'Opus');
   assert.equal(de({}), 'modelo padrão');
+});
+
+test('pergunta aberta: o resumo da missão já conta, sem ninguém aplicar a regra por fora; 0, 1 e 2', () => {
+  const com = (...p: MissaoTela['perguntas']) => comPerguntas(missao('M1', agente('O1', { parado: true })), ...p);
+  const diz = (m: MissaoTela) => {
+    const r = t.resumoMissao(m, todosVivos);
+    return [r.situacao, r.selo, r.frase, t.proximoQuePrecisa([m], '')?.total ?? 0]; // o último é o da barra
+  };
+  assert.deepEqual(diz(com()), ['aberta', '', '1 agente aberto', 0]);
+  const uma = ['1 precisa de você', 'precisa', '1 agente aberto, 1 precisa de você', 1];
+  assert.deepEqual(diz(com(duvida('P1'))), uma);
+  const duas = ['2 precisam de você', 'precisa', '1 agente aberto, 2 precisam de você', 2];
+  assert.deepEqual(diz(com(duvida('P1'), duvida('P2'))), duas);
+  assert.equal(t.montarLateral([com(duvida('P1'))], 'M1', todosVivos).missoes[0].dentro!.orq!.precisa, true);
 });

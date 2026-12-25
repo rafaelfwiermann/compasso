@@ -63,10 +63,11 @@ function ordemMissoes<T extends NomeDeMissao>(missoes: T[]): T[] {
 
 /** O que a linha da missão diz; quem precisa do dono ganha de tudo. */
 function situacaoMissao(m: MissaoTela, vivo: (id: string) => boolean): { visual: Visual; texto: string } {
-  const precisa = m.agentes.filter(a => a.precisa);
-  if (precisa.length) {
-    const [a] = precisa;
-    const mais = precisa.length > 1 ? ` (e mais ${precisa.length - 1})` : '';
+  const a = m.agentes.map(x => comPergunta(m, x)).find(x => x.precisa);
+  if (a) {
+    // chamado pelas perguntas, o texto dele já diz todas: o "e mais" é o resto
+    const resto = quantosPrecisam(m) - (m.agentes.includes(a) ? 1 : perguntasAbertas(m)!.n);
+    const mais = resto ? ` (e mais ${resto})` : '';
     return { visual: 'precisa', texto: `precisa de você · ${a.codigo}: ${a.pergunta || nomeAgente(a)}${mais}` };
   }
   const r = resumoMissao(m, vivo);
