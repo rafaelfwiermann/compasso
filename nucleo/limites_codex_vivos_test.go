@@ -277,7 +277,7 @@ func TestCodexVivoSoLeOsNossos(t *testing.T) {
 	// junto da leitura completa, com as regras do Claude
 	c.volta = volta
 	c.passar(time.Second)
-	c.leu("a completa", ordemUso...)
+	c.leu("a completa", iasConhecidas...)
 	manda := func(usado float64, v time.Time, quer string) {
 		t.Helper()
 		nosso.manda(linhaCodex(c.hora, usado, v))

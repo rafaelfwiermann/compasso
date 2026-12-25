@@ -2,6 +2,7 @@
 // diagnóstico. As escolhas simples (idioma, permissão...) vão por 'config-mudar'. A lista de modelos chega pela 'config'
 // (<ia>_modelos) e só muda por aqui: a tela manda a mudança, e não a lista (nucleo/ia_modelos.go). Os nomes ficaram os do
 // Claude, que veio primeiro; valem para as três.
+import { IAS } from './ias';
 import type { IaTela } from './ipc';
 
 export interface ModeloClaude {
@@ -100,7 +101,6 @@ const campos: { [C in keyof MudancaModelos]-?: (v: unknown) => boolean } = {
 const SEM_MAIS_NADA = ['atualizar-modelos', 'atualizar', 'diagnostico', 'conta', 'entrar', 'pasta'] as const;
 type SemMaisNada = (typeof SEM_MAIS_NADA)[number];
 
-const IAS: readonly unknown[] = ['claude', 'codex', 'antigravity'] satisfies IaTela['chave'][];
 /** O que nem toda IA tem. */
 const SO_DE: { [T in PedidoIaClaude['tipo']]?: IaTela['chave'][] } = {
   'adicionar-modelo': ['claude'],
@@ -109,7 +109,7 @@ const SO_DE: { [T in PedidoIaClaude['tipo']]?: IaTela['chave'][] } = {
 
 /** O pedido da tela. Se o id existe e o effort serve, quem diz é o servidor. */
 export function pedidoIaClaude(v: unknown): PedidoIaClaude {
-  if (objeto(v) && (v.ia === undefined || IAS.includes(v.ia))) {
+  if (objeto(v) && (v.ia === undefined || (IAS as readonly unknown[]).includes(v.ia))) {
     const { tipo, mudanca } = v;
     const ia = v.ia as IaTela['chave'] | undefined;
     const de = ia && { ia };

@@ -50,7 +50,12 @@ const Abrir = (() => {
     ponte.aoIas?.(lista => (ias = lista));
     ponte.lerIas?.();
     (ponte as Partial<typeof ponte>).aoConfig?.(
-      c => (modelos = { claude: c?.claude_modelos, codex: c?.codex_modelos, antigravity: c?.antigravity_modelos }),
+      c =>
+        (modelos = {
+          claude: c?.claude_modelos,
+          codex: c?.codex_modelos,
+          antigravity: c?.antigravity_modelos,
+        } satisfies Record<Ia['chave'], Modelos | undefined>),
     );
   }
   /** As que abrem: a que o dono desligou fica de fora. */

@@ -1,4 +1,5 @@
 // Contrato do IPC entre main e renderer. O preload (sandbox) so importa tipos daqui; o main valida tudo que chega.
+import { IAS, type ChaveIa } from './ias';
 import type { CobrancaTela } from './cobranca';
 import { mudancas, type Config } from './config';
 import {
@@ -102,7 +103,7 @@ export interface AvisoSaida {
   texto: string;
 }
 
-export type TipoAvulso = 'claude' | 'codex' | 'antigravity' | 'terminal';
+export type TipoAvulso = ChaveIa | 'terminal';
 /** '' = padrão da CLI. missao: 'M1' ou '' (nenhuma). */
 export interface PedidoAvulso {
   tipo: TipoAvulso;
@@ -124,7 +125,7 @@ export interface AvulsoTela {
   comando?: boolean; // roda um comando de uma IA (entrar, atualizar), e não o PowerShell
 }
 export interface IaTela {
-  chave: 'claude' | 'codex' | 'antigravity';
+  chave: ChaveIa;
   nome: string;
   instalada: boolean;
   versao: string; // '' se não respondeu no prazo
@@ -390,12 +391,14 @@ function cor(v: unknown): string {
   return v;
 }
 
-const TIPOS: readonly string[] = ['claude', 'codex', 'antigravity', 'terminal'] satisfies TipoAvulso[];
+const TIPOS: readonly string[] = [...IAS, 'terminal'] satisfies TipoAvulso[];
 const EFFORTS: readonly unknown[] = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
 // O "none" o servidor recusa com uma frase, porque nenhum modelo do agy o tem; aqui, o pedido sumiria calado.
-const EFFORTS_DE: { [T in TipoAvulso]?: readonly unknown[] } = {
+const EFFORTS_DE: Record<TipoAvulso, readonly unknown[]> = {
+  claude: [],
   codex: ['ultra', 'persistent'],
   antigravity: ['none'],
+  terminal: [],
 };
 // vai como argumento da CLI: nada de espaço nem de começar com "-" (viraria opção)
 const MODELO = /^([a-z0-9][a-z0-9._:/@[\]-]{0,99})?$/i;
@@ -407,7 +410,7 @@ function pedidoAvulso(v: unknown): PedidoAvulso {
   const { tipo, modelo, effort, missao: m } = v as Record<string, unknown>;
   if (typeof tipo !== 'string' || !TIPOS.includes(tipo)) throw new Error(`tipo de avulso invalido: ${String(tipo)}`);
   if (typeof modelo !== 'string' || !MODELO.test(modelo)) throw new Error(`modelo invalido: ${String(modelo)}`);
-  if (!EFFORTS.includes(effort) && !EFFORTS_DE[tipo as TipoAvulso]?.includes(effort))
+  if (!EFFORTS.includes(effort) && !EFFORTS_DE[tipo as TipoAvulso].includes(effort))
     throw new Error(`effort invalido: ${String(effort)}`);
   return { tipo: tipo as TipoAvulso, modelo, effort: effort as string, missao: m === '' ? '' : missao(m) };
 }

@@ -406,3 +406,22 @@ func TestModelosDoAntigravity(t *testing.T) {
 		t.Fatal(x)
 	}
 }
+
+// IA nova em iasConhecidas sem o resto: este teste diz o que falta, em vez de ela usar calada a configuração do Claude.
+func TestCadaIATemTudo(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	for _, ia := range iasConhecidas {
+		if programasUso[ia].nome == "" {
+			t.Errorf("%s: falta em programasUso (limites.go)", ia)
+		}
+		var c Config
+		if err := c.aplicar(ia+"_ligado", json.RawMessage("true")); err != nil || !c.ia(ia).ligada {
+			t.Errorf("%s: falta o campo %s_ligado (config.go) ou o caso em Config.ia (ia.go): %v", ia, ia, err)
+		}
+		for _, rota := range []string{"/abrir", "/modelos", "/modelos/atualizar"} {
+			if cod, _ := b.post("/api/ia/"+ia+rota, map[string]any{}); cod == http.StatusNotFound {
+				t.Errorf("%s: falta a rota /api/ia/%s%s (http.go)", ia, ia, rota)
+			}
+		}
+	}
+}

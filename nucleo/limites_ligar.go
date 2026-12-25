@@ -139,7 +139,7 @@ func (n *Nucleo) usoHTTP(w http.ResponseWriter, _ *http.Request) {
 func (n *Nucleo) lerUsoHTTP(w http.ResponseWriter, r *http.Request) {
 	if n.semApp() == nil && n.uso.leitor.permitida() {
 		pediu := false
-		for _, ia := range ordemUso {
+		for _, ia := range iasConhecidas {
 			pediu = n.uso.leitor.Pedir(ia) || pediu
 		}
 		if pediu {

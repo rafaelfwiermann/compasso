@@ -1,5 +1,6 @@
 // Quanto já se usou do limite em cada IA: o que a tela recebe e a conferência da resposta do servidor
 // (nucleo/limites_ligar.go, GET /api/uso).
+import { IAS } from './ias';
 import type { IaTela } from './ipc';
 
 export interface JanelaUso {
@@ -32,7 +33,6 @@ export interface UsoTela {
   ias: UsoIa[];
 }
 
-const IAS: readonly unknown[] = ['claude', 'codex', 'antigravity'] satisfies IaTela['chave'][];
 const objeto = (v: unknown) => (typeof v === 'object' && v ? (v as Record<string, unknown>) : {});
 const lista = (v: unknown) => (Array.isArray(v) ? v.map(objeto) : []);
 const texto = (v: unknown) => (typeof v === 'string' ? v.slice(0, 300) : '');
@@ -51,7 +51,7 @@ export function usoTela(v: unknown): UsoTela {
     teto5h,
     tetoSemana,
     ias: lista(r.ias)
-      .filter(i => IAS.includes(i.ia))
+      .filter(i => (IAS as readonly unknown[]).includes(i.ia))
       .map(i => ({
         ia: i.ia as IaTela['chave'],
         janelas: lista(i.janelas)

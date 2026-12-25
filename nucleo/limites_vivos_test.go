@@ -67,7 +67,7 @@ func TestVivoSoAceitaNumeroMaisNovo(t *testing.T) {
 	c.manda(30, 50, volta, semana)
 	c.mostra("antes de qualquer leitura", "5 horas=30 semana=50")
 	c.passar(time.Second)
-	c.leu("a primeira leitura não é adiada", ordemUso...)
+	c.leu("a primeira leitura não é adiada", iasConhecidas...)
 	c.mostra("a leitura que começou depois vale", "5 horas=40")
 
 	c.passar(time.Minute)
@@ -134,7 +134,7 @@ func TestVivoEspacaALeitura(t *testing.T) {
 	volta := c.hora.Add(4 * time.Hour)
 	c.volta = volta
 	outras := []string{usoCodex, usoAntigravity}
-	c.leu("primeira", ordemUso...)
+	c.leu("primeira", iasConhecidas...)
 	usado := 40.0
 	mais := func() { usado++; c.manda(usado, 50, volta, volta.Add(48*time.Hour)) }
 	for range 2 {
@@ -144,7 +144,7 @@ func TestVivoEspacaALeitura(t *testing.T) {
 		c.leu("com número vivo", outras...)
 	}
 	c.passar(5 * time.Minute)
-	c.leu("15 min da leitura do Claude", ordemUso...)
+	c.leu("15 min da leitura do Claude", iasConhecidas...)
 
 	c.passar(time.Minute)
 	mais()
@@ -159,11 +159,11 @@ func TestVivoEspacaALeitura(t *testing.T) {
 		"acordando": func() { mais(); c.n.uso.acordando = true },
 	} {
 		c.passar(time.Hour / 4)
-		c.leu(nome+": em dia", ordemUso...)
+		c.leu(nome+": em dia", iasConhecidas...)
 		c.passar(time.Minute)
 		prepara()
 		c.passar(4 * time.Minute)
-		c.leu(nome, ordemUso...)
+		c.leu(nome, iasConhecidas...)
 		c.n.uso.acordando = false
 	}
 }
@@ -175,11 +175,11 @@ func TestVivoQuandoALeituraFalha(t *testing.T) {
 	volta := c.hora.Add(4 * time.Hour)
 	c.volta = volta
 	l := c.n.uso.leitor
-	c.leu("primeira", ordemUso...)
+	c.leu("primeira", iasConhecidas...)
 	l.ias[usoClaude].dados.janelas = append(l.ias[usoClaude].dados.janelas, JanelaUso{Nome: janelaSemana, Grupo: "Opus", Usado: 70})
 	c.falha[usoClaude] = errSemConsulta
 	c.passar(5 * time.Minute)
-	c.leu("falhou", ordemUso...)
+	c.leu("falhou", iasConhecidas...)
 	c.mostra("falhou", "5 horas=40 semanaOpus=70 velha")
 	c.passar(time.Minute)
 	c.manda(45, 50, volta, volta)
