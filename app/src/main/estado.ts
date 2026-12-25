@@ -44,7 +44,15 @@ export interface Arvore {
       /** Só em quem está parado pelo limite da conta (nucleo/limite.go). */
       limite?: { situacao: string; volta?: string; sozinho: boolean };
     }[];
-    tasks: { codigo: string; estado: string; resumo?: string; entregue_em?: string; prova?: ProvaTela }[];
+    // motivo: por que ficou sem entrega; o sino o lê (servidor.ts)
+    tasks: {
+      codigo: string;
+      estado: string;
+      motivo?: string;
+      resumo?: string;
+      entregue_em?: string;
+      prova?: ProvaTela;
+    }[];
     // o servidor antigo não manda; em Go, lista vazia pode vir null
     frentes?:
       | (Omit<FrenteTela, 'etapas'> & {

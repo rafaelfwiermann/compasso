@@ -183,6 +183,19 @@ export const motivoDoPrazo: Motivo = {
   detalhe: 'O servidor não recebeu o olá no prazo.',
 };
 
+/**
+ * O agente que o servidor deu por falho. daTask: o motivo da task dele. Só vale a frase dita deste agente, sem a ordem ao
+ * orquestrador que vem depois; só com o código ("(prazo)"), de outro agente ou sem motivo (servidor antigo), o do prazo.
+ */
+export function motivoDoServidor(codigo: string, daTask = ''): Motivo {
+  const inicio = `${codigo} não abriu: `;
+  const frase = daTask.startsWith(inicio)
+    ? semSegredo(daTask.slice(inicio.length).split('. ')[0].replace(/\.$/, ''))
+    : '';
+  if (!frase) return motivoDoPrazo;
+  return { motivo: `${frase[0].toUpperCase()}${frase.slice(1)}. Tente de novo.`, detalhe: `${inicio}${frase}.` };
+}
+
 /** O processo abriu, e o servidor não ficou com ele. */
 export const motivoDoOla = (e: Error, status: number): Motivo => ({
   motivo: `O servidor do compasso ${status === 503 ? 'não respondeu' : 'não aceitou este terminal'}, e ele foi fechado. Tente de novo.`,
