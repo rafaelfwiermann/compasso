@@ -3,21 +3,23 @@
 // Instalado e sem --nucleo, e o atalho do dono: so chama o nucleo (atalho.ts).
 // Com --nucleo, se falta o Claude Code, a conta ou a pasta, a mesma janela mostra antes a tela "Vamos começar" (primeira.ts).
 // Uso: electron . [--pasta <dir>] [--autoteste]
-//      | --nucleo <exe> --porta <n> [--pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
+//      | --nucleo <exe> --porta <n> [--chave <arquivo>] [--pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
 import { execFile } from 'child_process';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, IpcMainEvent, Menu, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, IpcMainEvent, Menu, net, shell } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { ParaMain, ParaRenderer, validar } from '../comum/ipc';
+import { Config, IaTela, ParaMain, ParaRenderer, validar } from '../comum/ipc';
 import { arquivador } from './arquivar';
 import { argsNucleo, chamarNucleo } from './atalho';
-import { Avulsos, lerIas } from './avulsos';
+import { Avulsos, lerIas, soAssinatura, soPadrao } from './avulsos';
 import { exigirClaude } from './claude';
+import { cobranca } from './cobranca';
 import { Conversa } from './conversa';
 import { copiador } from './copia';
 import { Escrevendo } from './escrevendo';
 import { Falhas } from './falhas';
+import { arrumarIas, iaClaude } from './ia-claude';
 import { aplicarIcone } from './icone';
 import { imagens } from './imagens';
 import { memoria } from './memoria';
@@ -29,6 +31,7 @@ import { Saida } from './saida';
 import { Servidor } from './servidor';
 import { tabela } from './tabela';
 import { limites } from './uso';
+import { workflows } from './workflows';
 
 const autoteste = process.argv.includes('--autoteste');
 let win: BrowserWindow | null = null;
@@ -327,15 +330,27 @@ async function iniciar(): Promise<void> {
     saiu: (id, c) => enviar('pty-saiu', id, c),
     tirar: id => tela.tirar(id),
     erro: mensagem => enviar('erro', mensagem),
-    bypass: async () => (await servidor?.bypass()) ?? false,
+    modo: async (p, doMenu) => (await servidor?.modoAvulso(p, doMenu)) ?? soPadrao(p),
   });
   avulsos = meus;
   receber('avulso-abrir', pedido => void meus.abrir(pedido));
   receber('avulso-fechar', id => meus.fechar(id));
-  receber('ias-ler', () => void lerIas().then(ias => enviar('ias', ias)));
+  let achadas: IaTela[] | undefined;
+  let ultimaConfig: Config | null = null;
+  let configNaTela = Promise.resolve();
+  const mandarIas = () => achadas && enviar('ias', arrumarIas(achadas, ultimaConfig));
+  const procurarIas = () =>
+    void lerIas()
+      .then(ias => (achadas = ias))
+      .then(mandarIas);
+  receber('ias-ler', () => {
+    mandarIas(); // procurar leva segundos: a página que recarregou já mostra as de antes
+    procurarIas();
+  });
   if (nucleo) {
     servidor = new Servidor({
       porta,
+      chave: opcao('--chave'), // o caminho do arquivo, nunca a chave
       ptys,
       falhas,
       subir: () => chamar(nucleo, 'subir'),
@@ -353,12 +368,16 @@ async function iniciar(): Promise<void> {
       },
       config: c => {
         f5Reorganiza = f5Ligado(c, f5Reorganiza);
-        void escrevendo!.config(c, x => enviar('config', x));
+        ultimaConfig = c;
+        mandarIas();
+        configNaTela = escrevendo!.config(c, x => enviar('config', x));
       },
       uso: () => void dosLimites.ler(),
     });
     const dosLimites = limites(servidor, { uso: u => enviar('uso', u), erro: mensagem => enviar('erro', mensagem) });
     receber('uso-ler', () => void dosLimites.atualizar());
+    const daCobranca = cobranca(servidor, pasta, c => enviar('cobranca', c));
+    receber('cobranca-ler', () => void daCobranca());
     const ponte = new Conversa({ ptys, servidor, enviar, ficouNoTerminal: id => escrevendo?.tocou(id) });
     conversa = ponte;
     const aviso = new Escrevendo({ terminal: id => ponte.porEnviar(id), servidor });
@@ -416,6 +435,22 @@ async function iniciar(): Promise<void> {
     receber('memoria', pedido => void daMemoria(pedido));
     const daTabela = tabela(servidor, r => enviar('tabela', r));
     receber('tabela', pedido => void daTabela(pedido));
+    const dosWorkflows = workflows(servidor, (n, r) => enviar('workflows', n, r));
+    receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
+    const doClaude = iaClaude({
+      servidor,
+      comando: qual => meus.comandoClaude(qual, procurarIas), // acabou: a versão ou a conta pode ser outra
+      abrirPasta: pasta => shell.openPath(pasta),
+      // o fetch do Electron passa pelo proxy do Windows, que o do Node ignora
+      buscar: async endereco => {
+        const r = await net.fetch(endereco, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.text();
+      },
+      // a tela conta com a config, que traz a lista de modelos, antes da resposta
+      responder: (n, r) => void configNaTela.then(() => enviar('ia-claude', n, r)),
+    });
+    receber('ia-claude', (n, pedido) => void doClaude(n, pedido));
   } else {
     try {
       claude = exigirClaude();
@@ -425,14 +460,17 @@ async function iniciar(): Promise<void> {
     }
     receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
     receber('memoria', () => enviar('memoria', null));
+    receber('cobranca-ler', () => enviar('cobranca', null));
     receber('tabela', () => enviar('tabela', null));
+    receber('workflows', n => enviar('workflows', n, null));
+    receber('ia-claude', n => enviar('ia-claude', n, null));
     const SO_COM_NUCLEO = 'Isto só funciona com o compasso aberto pelo "nucleo app".';
     receber('sessao-recomecar', () => enviar('erro', SO_COM_NUCLEO));
     receber('conversa-copiar', id => enviar('conversa-copiada', id, SO_COM_NUCLEO));
     abrirPty = (id, cols, rows) => {
       if (Avulsos.dono(id)) return;
       try {
-        ptys.abrir(id, claude, [], pasta, cols, rows);
+        ptys.abrir(id, claude, ['--settings', soAssinatura()], pasta, cols, rows);
       } catch (e) {
         enviar('pty-dados', id, `\r\n[falha ao abrir ${claude}: ${(e as Error).message}]\r\n`);
         enviar('pty-saiu', id, -1);

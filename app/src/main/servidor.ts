@@ -4,7 +4,9 @@ import * as http from 'http';
 import * as path from 'path';
 import type { Config, EstadoTela } from '../comum/ipc';
 import { temArquivar } from './arquivar';
+import type { ModoAvulso } from './avulsos';
 import { acharExe } from './claude';
+import { ConfigServidor } from './config';
 import { Arvore, estadoTela, idPainel } from './estado';
 import {
   Falha,
@@ -21,7 +23,7 @@ import {
   SERVIDOR,
   soArquivadas,
 } from './falhas';
-import { ErroHttp, escutar, pedir, semResposta } from './pedido';
+import { comChave, Destino, ErroHttp, escutar, pedir, semResposta } from './pedido';
 import { envLimpo, Ptys } from './ptys';
 
 /** O que abrir: env são só os acréscimos ("NOME=valor"). */
@@ -59,8 +61,7 @@ interface Abertura {
 
 const PARTIDA = 'missao:'; // o orquestrador da missão que abre com o app: qual é, só o servidor sabe
 
-interface Opcoes {
-  porta: number;
+interface Opcoes extends Destino {
   /** Sobe o servidor se ninguém escuta na porta ("nucleo subir"). */
   subir(): Promise<void>;
   ptys: Ptys;
@@ -100,11 +101,18 @@ export class Servidor {
   private fechando = false;
   private meu?: { ws: string; missao: number }; // do último orquestrador que este app abriu
   private projeto = '';
-  private filaConfig: Promise<void> = Promise.resolve();
+  private config: ConfigServidor;
   private mudou = false;
   private buscando = false;
   private enviado = ''; // último EstadoTela mandado, em JSON
-  constructor(private o: Opcoes) {}
+  constructor(private o: Opcoes) {
+    this.config = new ConfigServidor({
+      pedir: (...a) => this.pedir(...a),
+      projeto: () => this.projeto,
+      chegou: c => o.config?.(c),
+      erro: e => this.recado(e),
+    });
+  }
 
   /**
    * Sobe o servidor e assina os eventos. Só com a assinatura de pé um c-delegate com terminal=app é aceito. Uma tentativa
@@ -222,45 +230,27 @@ export class Servidor {
   readonly ws = () => this.meu?.ws ?? '';
 
   lerConfig(): Promise<void> {
-    return this.pedirConfig();
+    return this.config.pedir();
   }
 
   mudarConfig(mudancas: Partial<Config>): Promise<void> {
-    return this.pedirConfig(mudancas);
+    return this.config.pedir(mudancas);
   }
 
-  /** O Claude avulso segue o modo do orquestrador. Sem resposta (ou servidor antigo): sem bypass. */
-  async bypass(): Promise<boolean> {
-    try {
-      return (await this.pedir<Config>('/api/config', undefined, 5000)).bypass_orquestrador === true;
-    } catch (e) {
-      console.error(`[servidor] config: ${(e as Error).message}`);
-      return false;
-    }
-  }
-
-  // Em fila: dois cliques seguidos chegam ao servidor na ordem, e a última resposta é a que vale.
-  private pedirConfig(mudancas?: Partial<Config>): Promise<void> {
-    this.filaConfig = this.filaConfig.then(() =>
-      this.ouErro(async () => {
-        let c: Config | null = null;
-        try {
-          c = await this.pedir<Config>('/api/config', mudancas, 15000);
-        } catch (e) {
-          if (!(e instanceof ErroHttp && e.status === 404)) throw e; // 404: servidor antigo, sem a rota
-        }
-        this.o.config?.(c);
-      }),
-    );
-    return this.filaConfig;
+  modoAvulso(...a: Parameters<ConfigServidor['modoAvulso']>): Promise<ModoAvulso> {
+    return this.config.modoAvulso(...a);
   }
 
   private async ouErro(f: () => Promise<void>): Promise<void> {
     try {
       await f();
     } catch (e) {
-      this.o.erro(semResposta(e as Error) ? SEM_RESPOSTA : (e as Error).message);
+      this.recado(e as Error);
     }
+  }
+
+  private recado(e: Error): void {
+    this.o.erro(semResposta(e) ? SEM_RESPOSTA : e.message);
   }
 
   private async abrirOrquestrador(pedido: object): Promise<void> {
@@ -530,21 +520,23 @@ export class Servidor {
   }
 
   private assinar(): Promise<void> {
-    return new Promise((ok, erro) => {
-      this.eventos = escutar(this.o.porta, {
-        abriu: () => {
-          this.assinado = true;
-          this.o.uso?.(); // o que mudou sem a assinatura
-          ok();
-        },
-        erro,
-        evento: json => this.evento(json),
-        fechou: () => {
-          this.assinado = false;
-          void this.reassinar();
-        },
+    const assinar = (chave: string) =>
+      new Promise<void>((ok, erro) => {
+        this.eventos = escutar(this.o.porta, chave, {
+          abriu: () => {
+            this.assinado = true;
+            this.o.uso?.(); // o que mudou sem a assinatura
+            ok();
+          },
+          erro,
+          evento: json => this.evento(json),
+          fechou: () => {
+            this.assinado = false;
+            void this.reassinar();
+          },
+        });
       });
-    });
+    return comChave(this.o, assinar);
   }
 
   private async reassinar(): Promise<void> {
@@ -595,6 +587,6 @@ export class Servidor {
   }
 
   pedir<T>(rota: string, corpo?: object, prazoMs?: number, sinal?: AbortSignal): Promise<T> {
-    return pedir<T>(this.o.porta, rota, corpo, prazoMs, sinal);
+    return pedir<T>(this.o, rota, corpo, prazoMs, sinal);
   }
 }

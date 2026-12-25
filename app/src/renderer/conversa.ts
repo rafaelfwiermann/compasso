@@ -56,6 +56,7 @@ const Conversa = (() => {
     const caixas = new Map<string, CaixaConversa>();
     let caixa = vazia();
     let ultimoN = 0;
+    const fins = new Map<number, (situacao: string, motivo: string) => void>(); // de quem mandou por mandar()
 
     // shortcut: os itens lidos ficam todos na memória (só texto; a página tem até 300 linhas), trocar se alguém rolar
     // por dezenas de milhares deles
@@ -191,7 +192,7 @@ const Conversa = (() => {
         l.tipo === 'envio'
           ? `${l.envio.situacao} ${l.envio.motivo}`
           : l.tipo === 'acoes'
-            ? `${l.cabeca} ${l.acoes.map(a => a.id + a.erro).join()}`
+            ? `${l.cabeca} ${l.acoes.map(a => `${a.id} ${a.erro} ${a.espera}`).join()}`
             : String(l.tipo === 'fala' && l.cabeca);
       const feita = feitas.get(l.k);
       if (feita?.sinal === sinal) return feita.el;
@@ -373,14 +374,22 @@ const Conversa = (() => {
       if (tempoTrabalho.textContent !== t) tempoTrabalho.textContent = t;
     }
 
-    function enviar(partes: ParteEnvio[]) {
+    function enviar(partes: ParteEnvio[], id = vendo, c = caixa) {
       const n = (ultimoN = Math.max(Date.now(), ultimoN + 1));
-      caixa.envios.push({ n, partes, em: Date.now(), situacao: '', motivo: '' });
-      irAoFim();
-      ponte.enviarConversa?.(n, vendo, partes);
+      c.envios.push({ n, partes, em: Date.now(), situacao: '', motivo: '' });
+      if (c === caixa) irAoFim();
+      ponte.enviarConversa?.(n, id, partes);
+      return n;
+    }
+    function caixaDe(codigo: string) {
+      const c = caixas.get(codigo) ?? (codigo ? lerCaixa(codigo) : vazia());
+      caixas.set(codigo, c);
+      return c;
     }
 
     ponte.aoEnvio?.((n, situacao, motivo) => {
+      fins.get(n)?.(situacao, motivo);
+      fins.delete(n);
       const achada = [...caixas].find(([, c]) => c.envios.some(e => e.n === n));
       if (!achada) return; // a mensagem já apareceu na conversa
       const [onde, c] = achada;
@@ -486,8 +495,12 @@ const Conversa = (() => {
       }
       clearTimeout(prazoResposta);
       if (p.parte === 'inicio') {
-        esvaziar();
-        antes = p.antes;
+        // voltou à mesma conversa: o que já se leu fica, e a leitura não sai do lugar
+        if (p.itens.length && chaves.has(chaveItem(p.itens[0]))) pedindo = falhouAntigas = false;
+        else {
+          esvaziar();
+          antes = p.antes;
+        }
       }
       if (p.parte !== 'situacao' || p.aviso === '') recebeu = true;
       aviso = p.aviso;
@@ -542,8 +555,7 @@ const Conversa = (() => {
         const outra = (m?.codigo ?? '') !== missao;
         if (outra) {
           missao = m?.codigo ?? '';
-          caixa = caixas.get(missao) ?? (missao ? lerCaixa(missao) : vazia());
-          caixas.set(missao, caixa);
+          caixa = caixaDe(missao);
           // o rascunho que sobreviveu à recarga da tela ainda está por enviar
           if (missao && caixa.texto.trim()) ponte.rascunho?.(missao, true);
         }
@@ -564,6 +576,22 @@ const Conversa = (() => {
         segundos = undefined;
       },
       focar: () => escrever.focar(),
+      /**
+       * Manda uma mensagem pronta ao orquestrador (id) da missão, à vista ou não, pelo mesmo caminho da caixa. A recusada
+       * volta para a caixa dela. fim: o que aconteceu.
+       */
+      mandar(codigo: string, id: string, texto: string, fim: (situacao: string, motivo: string) => void) {
+        const c = caixaDe(codigo);
+        fins.set(enviar([{ texto }], id, c), fim);
+        guardar(codigo, c);
+      },
+      /** Deixa a mensagem na caixa da missão, com o motivo de não ter ido. */
+      deixar(codigo: string, texto: string, motivo: string) {
+        const c = caixaDe(codigo);
+        devolver(c, { n: 0, partes: [{ texto }], em: 0, situacao: '', motivo: '' }, motivo);
+        guardar(codigo, c);
+        if (c === caixa) pintarPe();
+      },
     };
   }
 

@@ -94,7 +94,7 @@ func comandoApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
 			}
 		}
 	}
-	args = append(append(args, "--nucleo", exe, "--porta", strconv.Itoa(porta)), projeto...)
+	args = append(append(args, "--nucleo", exe, "--porta", strconv.Itoa(porta), "--chave", arqChave(dirUsuario(), porta)), projeto...)
 	if p.Missao != "" {
 		args = append(args, "--missao", p.Missao)
 	}
@@ -230,6 +230,9 @@ func prepararProjeto(exe string, porta int, projeto string) error {
 	}
 	if !instalado(pasta, porta) {
 		if _, err := instalar(optsInstalar{Projeto: pasta, Porta: porta, Exe: exe, SemWT: true}); err != nil {
+			if errors.Is(err, errMCPSoLeitura) { // o recado já diz o arquivo e o que fazer
+				return err
+			}
 			return fmt.Errorf("Não consegui preparar a pasta %s. Confira se você pode criar arquivos nela, ou escolha outra. (%w)", pasta, err)
 		}
 		fmt.Println("MCP " + nomeServidor() + " registrado em " + pasta)

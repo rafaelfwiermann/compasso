@@ -27,6 +27,8 @@ test('aceita mensagens bem formadas', () => {
     assert.deepEqual(validar('config-mudar', [{ abrir_missao_em: v }]), [{ abrir_missao_em: v }]);
   assert.deepEqual(validar('config-mudar', [{ limite_continuar: false }]), [{ limite_continuar: false }]);
   assert.deepEqual(validar('config-mudar', [{ limite_avisar: false }]), [{ limite_avisar: false }]);
+  const porPasta = { arquivo_manda: { 'C:\\João e cia\\p': true, '\\\\servidor\\p': false } };
+  assert.deepEqual(validar('config-mudar', [porPasta]), [porPasta]);
   for (const v of ['arquivo', 'area'] as const)
     assert.deepEqual(validar('config-mudar', [{ colar_imagem: v }]), [{ colar_imagem: v }]);
   for (const v of ['recusar', 'esperar'] as const)
@@ -91,6 +93,50 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['config-mudar', [{ colar_imagem: 'sim' }], /configuracao invalida: colar_imagem/],
     ['config-mudar', [{ ajudante_permissao: true }], /configuracao invalida: ajudante_permissao/],
     ['config-mudar', [{ f5_reorganiza: 'sim' }], /configuracao invalida: f5_reorganiza/],
+    ...Object.entries({
+      claude_ligado: 1,
+      ias_ordem: ['claude', 'claude'],
+      claude_permissao: 'auto',
+      claude_verbose: null,
+      claude_idioma: 'fr',
+      claude_compactar: '50k',
+      claude_assinar: 'nao',
+      claude_barra_5h: 0,
+      claude_barra_semana: 0,
+      claude_barra_fable: 0,
+      claude_ultimo_padrao: 'opus',
+    }).map(([nome, v]): [Parameters<typeof validar>[0], unknown[], RegExp] => [
+      'config-mudar',
+      [{ [nome]: v }],
+      new RegExp(`configuracao invalida: ${nome}`),
+    ]),
+    ['config-mudar', [{ ias_ordem: ['gemini'] }], /ias_ordem/],
+    ['config-mudar', [{ claude_modelos: { lista: [] } }], /muda pela página do Claude/],
+    ['ia-claude', [{ tipo: 'atualizar' }], /esperava 2 argumentos/],
+    ['ia-claude', [0, { tipo: 'atualizar' }], /n invalido/],
+    ...[
+      null,
+      { tipo: 'outro' },
+      { tipo: 'versao' },
+      { tipo: ['conta'] },
+      { tipo: 'adicionar-modelo', id: 7 },
+      { tipo: 'modelos' },
+      { tipo: 'modelos', mudanca: { lista: [] } },
+      { tipo: 'modelos', mudanca: { ordem: [1] } },
+      { tipo: 'modelos', mudanca: { fora: 'sim' } },
+      { tipo: 'modelos', mudanca: { constructor: 'x' } },
+    ].map((v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
+      'ia-claude',
+      [1, v],
+      /pagina do Claude invalido/,
+    ]),
+    ...[true, null, ['C:\\p'], { p: true }, { 'C:\\p': 1 }].map(
+      (v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
+        'config-mudar',
+        [{ arquivo_manda: v }],
+        /configuracao invalida: a escolha por projeto/,
+      ],
+    ),
     ['tela-reorganizar', [1], /tela-reorganizar/],
     ['imagens-guardar', ['../x', [{ nome: 'a', dados: new Uint8Array(1) }]], /id de sessao invalido/],
     ['imagens-guardar', ['v1', [{ nome: 'a', dados: 'C:\\x.png' }]], /imagens invalidas/],
@@ -129,6 +175,10 @@ test('avulso: so tipo e effort da lista, modelo sem virar opcao, nada de comando
   assert.deepEqual(validar('avulso-abrir', [p]), [p]);
   const vazio = { tipo: 'terminal', modelo: '', effort: '', missao: '' };
   assert.deepEqual(validar('avulso-abrir', [vazio]), [vazio]);
+  // o menu oferece "nenhum" no Antigravity, e o agy aceita; o claude não tem esse esforço
+  const nenhum = { tipo: 'antigravity', modelo: '', effort: 'none', missao: '' };
+  assert.deepEqual(validar('avulso-abrir', [nenhum]), [nenhum]);
+  assert.throws(() => validar('avulso-abrir', [{ ...p, effort: 'none' }]), /effort invalido/);
   assert.deepEqual(validar('avulso-fechar', ['v12']), ['v12']);
   assert.deepEqual(validar('ias-ler', []), []);
   const hostis: [object, RegExp][] = [

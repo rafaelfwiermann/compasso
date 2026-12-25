@@ -1,0 +1,268 @@
+/* A página do Claude em "Suas IAs" (config-claude*.ts). O resto vem de pecas.css, config.css e uso.css. */
+
+.claude-pagina {
+  display: grid;
+  gap: var(--esp-24);
+}
+
+/* os espaços são os da grade */
+.claude-pagina > :is(.config-caminho, .config-estado),
+.claude-pagina .p-cartao {
+  margin: 0;
+}
+
+.claude-pagina > :is([hidden], .config-estado:empty, div:empty) {
+  display: none;
+}
+
+.claude-pagina > .config-caminho {
+  margin-bottom: calc(-1 * var(--esp-12));
+}
+
+/* ---------- o alto */
+.claude-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-12) var(--esp-16);
+}
+
+.claude-topo > div:nth-child(2) {
+  flex: 1 1 260px;
+}
+
+.claude-topo h1 {
+  font: var(--peso-forte) var(--letra-24)/32px var(--fonte-titulo);
+}
+
+.ia-quadro {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--fundo);
+  box-shadow: var(--sulco);
+}
+
+.claude-confirmar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8) var(--esp-16);
+  margin-top: var(--esp-16);
+  padding: var(--esp-12) var(--esp-16);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--placa);
+}
+
+.claude-confirmar > p {
+  flex: 1 1 320px;
+  font-weight: var(--peso-medio);
+}
+
+.claude-parte {
+  padding-top: var(--esp-20);
+  border-top: 1px solid;
+  border-image: var(--fio) 1;
+}
+
+.claude-parte h2 {
+  font: var(--peso-forte) var(--letra-20)/28px var(--fonte-titulo);
+}
+
+.claude-erro {
+  display: block;
+}
+
+/* ---------- limites: as barras do quadro da barra de cima (uso.css) */
+.claude-pagina .uso-lista :is(ul, p) {
+  margin: 0;
+  padding: 0;
+}
+
+/* ---------- modelos */
+.claude-lista-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.claude-pagina .p-caixa > :is(p, div):empty {
+  display: none;
+}
+
+.claude-modelos {
+  padding: 0;
+  list-style: none;
+}
+
+.claude-pagina .p-caixa > .claude-modelos {
+  margin-block: 0;
+}
+
+.claude-modelos > li {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-12);
+  padding-block: var(--esp-10);
+  border-top: 1px solid;
+  border-image: var(--vinco) 1;
+}
+
+.claude-modelos > li > .tempo {
+  flex: none;
+  width: 16px;
+  font-size: var(--letra-13);
+  text-align: right;
+}
+
+.claude-modelo {
+  flex: 1;
+  min-width: 0;
+}
+
+.claude-modelos .p-acoes {
+  flex: none;
+  gap: var(--esp-4);
+}
+
+.claude-modelos .p-seletor {
+  min-height: 32px;
+  padding-block: var(--esp-4);
+}
+
+/* apagado pelo tom: com transparência, a letra perderia contraste */
+.claude-modelos > .fora .p-titulo {
+  color: var(--texto-suave);
+  font-weight: var(--peso-normal);
+}
+
+/* ---------- o que abre e fecha */
+.claude-dobra > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  width: max-content;
+  max-width: 100%;
+  padding: var(--esp-6) var(--esp-8) var(--esp-6) 0;
+  border-radius: var(--p-raio);
+  font-weight: var(--peso-forte);
+  list-style: none;
+  cursor: pointer;
+}
+
+.claude-dobra > summary:hover {
+  background: var(--sobre);
+}
+
+.claude-dobra > summary:active {
+  background: var(--apertado);
+}
+
+.claude-dobra > summary .icone {
+  color: var(--texto-fraco);
+  transition: transform var(--tempo-entrada);
+}
+
+.claude-dobra[open] > summary .icone {
+  transform: rotate(90deg);
+}
+
+.claude-dobra > :is(.p-linha, .p-cartao) {
+  margin-top: var(--esp-10);
+}
+
+/* ---------- diagnóstico e comando de instalar */
+.claude-diagnostico ul {
+  display: grid;
+  gap: var(--esp-6);
+  margin: 0 0 var(--esp-8);
+  padding: 0;
+  list-style: none;
+}
+
+.claude-diagnostico li {
+  display: flex;
+  gap: var(--esp-8);
+}
+
+.claude-diagnostico li > div {
+  min-width: 0;
+}
+
+.claude-diagnostico li > .icone {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 20px; /* a da primeira linha do texto */
+  color: var(--texto-suave);
+}
+
+.claude-diagnostico li.ok > .icone {
+  color: var(--ok);
+}
+
+.claude-diagnostico li.erro > .icone {
+  color: var(--erro);
+}
+
+.claude-pagina pre {
+  margin: var(--esp-12) 0;
+  padding: var(--esp-10) var(--esp-12);
+  overflow: auto;
+  border-radius: var(--p-raio);
+  background: var(--fundo);
+  box-shadow: var(--sulco);
+  color: var(--texto);
+  font: var(--letra-12)/18px var(--fonte-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+/* ---------- o cartão em Suas IAs */
+.config-ia > .uso-menu {
+  align-self: stretch;
+  justify-content: flex-start;
+  margin-top: var(--esp-4);
+  padding: 0;
+  font-size: var(--letra-13);
+}
+
+@media (max-width: 1100px) {
+  .claude-modelos > li {
+    flex-wrap: wrap;
+  }
+
+  .claude-modelo {
+    flex-basis: 60%;
+  }
+
+  .claude-modelos .p-botao.liso {
+    padding-inline: var(--esp-8);
+  }
+
+  .claude-modelos .p-acoes {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .claude-pagina .p-linha {
+    flex-wrap: wrap;
+    gap: var(--esp-8) var(--esp-24);
+  }
+
+  .claude-pagina .p-chave {
+    flex-wrap: nowrap;
+  }
+
+  .claude-pagina .p-controle {
+    max-width: 100%;
+  }
+}

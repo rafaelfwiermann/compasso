@@ -175,9 +175,15 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
   frentes com etapas, perguntas abertas) e **Agentes** (os terminais dos ajudantes e avulsos, na mesma grade, sem o
   orquestrador). O botão no canto fecha e abre o painel. Ele começa aberto em Missão, que não mexe no tamanho dos terminais;
   em janela com menos de 1000 px, começa fechado.
+- **O que o compasso escreve** na conversa (a pergunta de abertura ou reabertura e os avisos das tarefas) aparece como recado do
+  compasso, em palavras, sem nome de ferramenta, e não como mensagem sua. O que o compasso recusa porque ainda não é a hora
+  (esperar o seu ok, a vez de um passo) aparece na ação como "ainda não feita", e não como falha.
 - **Pergunta e permissão** se respondem no terminal: "Responder no terminal", "Ver no terminal" e o "precisa de você" da barra
   levam ao orquestrador ampliado, e "Voltar à conversa" toma o lugar de "Conversa" na barra. Ajudante que chama aparece na aba
   Agentes.
+- **A pausa de um workflow e a proposta** têm botões onde a pergunta já aparece (lateral, painel Missão e Mapa):
+  "Pode seguir" e "Ainda não", com espaço para dizer o que falta; na proposta, também "Ver os passos". Respondida em outro
+  lugar, a tela diz, e o que você escreveu continua na janela. Também dá para responder na conversa.
 - **Quando a caixa não envia**: com texto, menu ou pergunta aberta no terminal, ou quando não dá para saber. Tecla que não
   deixa texto lá, e texto digitado e apagado até o fim, não seguram. A mensagem recusada continua na caixa, e "Ver no
   terminal" leva até lá.
@@ -203,7 +209,10 @@ e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você 
   missão que estava à vista, com os terminais ou a conversa; só abre o Início se não há missão aberta nem terminal.
 - **Terminais avulsos** (o **+** da barra, a seta ao lado de "Nova missão", ou "Eu abro os terminais" no Início): Claude, Codex, Antigravity
   (só as instaladas) ou PowerShell, sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
-  estiver vivo. Sobrevivem à recarga da tela, não a fechar o app.
+  estiver vivo. Sobrevivem à recarga da tela, não a fechar o app. No Claude, quem diz como abrir (modelo padrão, permissão,
+  idioma e o resto) é o servidor, em `POST /api/ia/claude/abrir`; com servidor antigo, vale a permissão do orquestrador. O
+  "claude update" e o login da conta abrem num painel desses, mas rodam na pasta do usuário (os Detalhes dizem qual): na do
+  projeto, os arquivos dele escolheriam em que conta entrar. As IAs são lidas de novo quando eles acabam.
 - **Mapa**: missões, orquestradores, ajudantes e avulsos em árvore, com o detalhe ao lado.
 
 A tela recarrega antes do lado principal: campo novo do estado é opcional no tipo, e método novo da ponte também.
@@ -222,6 +231,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `F5`                       | reorganiza a tela sem parar os terminais (desliga nas Configurações)             |
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
+| clique num link            | copia o endereço de verdade e o mostra; não abre o navegador                     |
 | arrastar o cabeçalho       | muda o terminal de lugar (`Esc` cancela)                                         |
 | `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
 | `Ctrl+V`                   | cola texto; imagem é guardada, e o caminho dela entra na linha                   |
@@ -243,10 +253,19 @@ sem missão, para `<projeto>\.compasso\prints` (dev: `.compasso\dev\prints`). O 
 ## Configurações
 
 A engrenagem no fim da barra de cima abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
-menu de categorias e busca (`Ctrl+F`): Suas IAs, Orquestrador, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória, Terminal e
-Aparência; os terminais seguem rodando atrás.
+menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workflows, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória,
+Terminal e Aparência; os terminais seguem rodando atrás.
 
 - **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
+
+- **Cobrança**: o que os arquivos de configuração do projeto aberto e os da pessoa tentam pôr no lugar da assinatura, com o nome do
+  arquivo e dos campos, nunca o valor. "Liberar este projeto" pergunta na própria página e vale nos terminais novos; os abertos
+  continuam como estão. "Voltar à assinatura" desfaz, também nos outros projetos liberados. Padrão: nenhum liberado. Com servidor
+  antigo, a página diz que está indisponível.
+  - O sino avisa uma vez por projeto e a cada mudança do que o arquivo tenta, também num projeto liberado. O clique leva à opção.
+  - A pergunta avisa que o login da conta também pode ir para o endereço do projeto.
+  - Com o projeto liberado, o quadro dos limites diz, no Claude, que o gasto pode ficar fora daqueles números, e os terminais dele
+    não mandam número para a barra.
 
 - **Paleta de cores**: Preto (padrão), Grafite ou Claro. Vale na hora, inclusive nos botões da janela, que ficam no tom da barra de cima.
   No Claro, os terminais seguem pretos. Quem usava Vivo ou Quente, que saíram, fica no Grafite.
@@ -271,7 +290,8 @@ Aparência; os terminais seguem rodando atrás.
 - **Avisar quando o limite acabar e voltar**: ligado por padrão, na mesma página. Desligado, só o aviso do sino some. Vale
   também para o aviso de conta que passou do teto: um por janela até ela renovar, sem repetir ao reabrir o app.
 - **Mostrar os limites na barra de cima** (mesma página): ligado por padrão. Desligado, nenhuma IA é lida e o botão some na
-  hora. Ajusta de quanto em quanto tempo ler (5 min) e os tetos das 5 horas e da semana (90%), que só avisam. Com servidor
+  hora. O Claude aberto pelo compasso também atualiza o número
+  a cada resposta. Ajusta de quanto em quanto tempo ler (5 min) e os tetos das 5 horas e da semana (90%), que só avisam. Com servidor
   antigo, o cartão não aparece.
 
 Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Vale também para
@@ -285,13 +305,35 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
 
 - **Quem faz cada tarefa**: a tabela que diz com que modelo, esforço e skills nasce o ajudante de cada tipo de tarefa. Vem vazia,
   e "Usar um exemplo" preenche 3 linhas sem salvar. Ao contrário das outras páginas, nada vale na hora: a barra de baixo diz o que
-  falta salvar, e sair com algo por salvar pergunta. O que falta salvar fica num rascunho na tela (`localStorage`) e volta depois
+  falta salvar, e sair com algo por salvar pergunta (com o Salvar a caminho, não: se ele for recusado, aparece um aviso). O que falta salvar fica num rascunho na tela (`localStorage`) e volta depois
   do `F5` ou de fechar o app.
   - A recusa do servidor abre a linha e aparece no campo. Skill se digita pelo nome: o servidor não lista as que existem.
   - Se outra janela salvou antes, "Recarregar" traz a dela e mantém o que você mudou, campo a campo; a tela diz em quais linhas os
     dois mexeram.
   - "Desfazer a última mudança" e o Histórico (até 20) também se desfazem. Com algo por salvar, ficam parados.
   - Conta, agente e outra CLI, escritos no arquivo, não aparecem e são mantidos. Com servidor antigo, a categoria não aparece.
+
+- **Workflows**: as propostas que esperam o seu ok, os Seus, os do projeto e os do compasso; os com erro ficam no fim, com a
+  frase e sem "Usar". Com servidor antigo, a categoria não aparece.
+  - Aberto, mostra as perguntas, os passos em ordem (os que andam juntos, lado a lado), as pausas e o que você recebe no fim. O
+    texto fica em "Ver o arquivo".
+  - "Usar" pergunta o que você quer e manda ao orquestrador da missão à vista, pelo mesmo caminho da caixa da Conversa. Do
+    workflow vai só o nome: o resto pode ser texto de fora. Com ele fechado, abre a missão, e o pedido espera até 3 minutos
+    (também na recarga da tela). O que não for enviado fica na caixa da Conversa.
+  - A proposta mostra o que muda, e a pausa que sai vem primeiro. Se algo mudou depois da leitura, nada é gravado, e a tela lê
+    de novo.
+  - Seus e os do projeto têm Histórico e Apagar. Os últimos 20 apagados, e os nomes trocados, ficam no fim da lista, com "Trazer
+    de volta".
+  - "Novo workflow", "Duplicar" e "Editar" abrem o formulário; o do compasso só se duplica. Novo e cópia vão para Seus. O
+    servidor gera o YAML e confere com o mesmo validador; cada erro aparece no campo dele, com o passo aberto. Os passos sobem,
+    descem, se duplicam e saem (até 12); tirar um com pausa avisa que ela sai junto.
+  - O que não foi salvo é um rascunho só do app (`localStorage`), que volta na recarga e depois de fechar. Um por vez; o de um
+    workflow do projeto só continua com aquele projeto aberto. Sair com algo por salvar pergunta.
+  - Se o arquivo mudou por fora, nada é gravado: a janela mostra a diferença e oferece gravar por cima (a outra vai para o
+    histórico) ou salvar como cópia.
+  - "Editar o texto" abre o YAML numa caixa, com a mesma conferência. É o que mantém os comentários escritos à mão: o formulário
+    não os guarda, e avisa antes de salvar. Também é por ela que se conserta o que está com erro.
+  - Com um servidor que não grava pelos campos, só somem criar, duplicar, editar e os apagados.
 
 Paleta, letra, o orquestrador fixado, a ordem dos terminais, a largura da lateral e as missões fechadas ficam no `localStorage` da
 tela; o resto, no `config.json` do servidor.
@@ -335,11 +377,16 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
+| `src/main/ia-claude.ts`    | a página do Claude: modelos, versão instalada e nova, e o que o `claude doctor` diz          |
+| `src/main/diagnostico.ts`  | a saída do `claude doctor` em lista; o que não se reconhece vira aviso, com o texto dele     |
+| `src/main/config.ts`       | as configurações do servidor: lê e muda, em fila, e como abrir o Claude avulso               |
 | `src/main/pedido.ts`       | um pedido HTTP ao servidor, a recusa dele como erro, e a escuta dos eventos                  |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar    |
+| `src/main/cobranca.ts`     | o que tenta trocar a assinatura no projeto aberto: pergunta ao servidor quando a tela pede   |
 | `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar  |
 | `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico          |
+| `src/main/workflows.ts`    | os workflows: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor       |
 | `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                    |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
@@ -356,9 +403,13 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
 | `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                  |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
+| `src/comum/ia-claude.ts`   | a página do Claude: tipos dos modelos, pedidos e respostas, e a conferência do pedido        |
+| `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
+| `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                    |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |
+| `src/comum/workflows.ts`   | os workflows: tipos, conferência e limite do texto, que pode ser de fora                     |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
 | `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
@@ -393,15 +444,29 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado e a memória de como cada missão ficou                |
 | `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
+| `…/config-ias.ts`          | a página "Suas IAs": as que este computador tem                                              |
+| `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                 |
+| `…/config-claude*`         | a página do Claude nela: a página, as escolhas simples, os modelos e a CLI (conta, versão)   |
+| `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os da página do Claude                     |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                        |
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                   |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                               |
 | `…/tabela-regras.ts`       | as contas dela: o que mudou, juntar com outra janela, onde está o erro, os exemplos          |
+| `…/config-workflows.*`     | a página "Workflows": um aberto, a proposta, o histórico e apagar                            |
+| `…/workflows-lista.ts`     | a lista dela, só o desenho                                                                   |
+| `…/workflow-passos.ts`     | o desenho dos passos e do que muda, o mesmo para ver e para aprovar                          |
+| `…/workflow-regras.ts`     | as contas dela: os grupos, o que muda numa proposta e o texto do pedido                      |
+| `…/workflows-pedidos.ts`   | os pedidos ao lado principal, cada um com a resposta dele                                    |
+| `…/workflow-editor*`       | criar, copiar e editar: a página (`.ts`), um passo, as outras partes e as contas dela        |
+| `…/usar-workflow.ts`       | o "Usar": a janela e a entrega ao orquestrador, aberto ou fechado                            |
+| `…/pergunta-ok.*`          | "Pode seguir" e "Ainda não": a pausa e a proposta                                            |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
 | `…/config-prazo.ts`        | o cartão "Perguntas" da página Orquestrador: o prazo                                         |
 | `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto) |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                              |
+| `…/avisos-cobranca.ts`     | o aviso de arquivo que tenta trocar a assinatura: quando nasce e o que diz                   |
 | `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                          |
+| `…/clique-inteiro.ts`      | segura o estado novo enquanto o mouse está apertado num botão, para o clique não se perder   |
 | `src/renderer/copiar.ts`   | copiar nos terminais: ao selecionar, pelo teclado e o "Copiar tudo"                          |
 | `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria      |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |

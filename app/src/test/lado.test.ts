@@ -292,13 +292,16 @@ test('painel Missão: etapas de quem está aberto, uma linha para a guardada, e 
         { codigo: 'F1', nome: 'Tela', parada: false, etapas: [etapa('F1.1', 'Balões', 'andando')] },
         { codigo: 'F2', nome: 'Contas', parada: false, etapas: [etapa('F2.1', 'Guardar', 'feita')] },
       ],
-      perguntas: [{ codigo: 'P1', texto: 'Qual banco?', vence: '', por: '' }],
+      perguntas: [
+        { codigo: 'P1', texto: 'Qual banco?', vence: '', por: '' },
+        { codigo: 'P2', texto: 'Posso?', vence: '', por: '', frente: 'F2' },
+      ],
     }),
   ]);
   j.ver('M1');
   const texto = j.nos['lado-missao'].textContent;
   assert.match(texto, /F1 Tela0\/1andando: BalõesA1F2 Contasconcluída1\/1/);
-  assert.match(texto, /P1 Qual banco\?/);
+  assert.match(texto, /P1 Qual banco\?.*P2 · F2 Posso\?/);
   assert.doesNotMatch(texto, /Guardar/);
 });
 

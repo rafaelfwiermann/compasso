@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -182,10 +183,15 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	cmd := func(sub, rota string, timeout int) map[string]any {
 		return map[string]any{"type": "command", "command": n.Exe, "args": []string{sub, n.url() + rota + quem}, "timeout": timeout}
 	}
+	// a chave vai pelo ambiente do processo, e aqui só o nome da variável
+	web := func(rota string) map[string]any {
+		return map[string]any{"type": "http", "url": n.url() + rota + quem, "timeout": 5,
+			"headers": map[string]string{HeaderChave: "$" + envChave}, "allowedEnvVars": []string{envChave}}
+	}
 	um := func(h map[string]any) []any { return []any{map[string]any{"hooks": []any{h}}} }
 	hooks := map[string]any{
 		"SessionStart": um(cmd("hook", "/interno/sessao", 10)),
-		"SessionEnd":   um(map[string]any{"type": "http", "url": n.url() + "/interno/sessao" + quem, "timeout": 5}),
+		"SessionEnd":   um(web("/interno/sessao")),
 	}
 	// diálogo aberto na tela (testado na 2.1.355, em bypass): PermissionRequest vem antes da pergunta, do plano e do pedido
 	// de permissão; o PreToolUse dá o id da pergunta e do plano. O que cada um dos demais fecha está em dialogos.sinal: o
@@ -194,7 +200,7 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	// A resposta só decide algo na volta do limite de uso (limite.go) e na permissão do ajudante (permissao.go). O timeout (em segundos) descarta o aviso de quem
 	// demora: com a máquina cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado,
 	// recusa na hora.
-	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 5}
+	aviso := web("/interno/espera")
 	so := func(filtro string) []any { return []any{map[string]any{"matcher": filtro, "hooks": []any{aviso}}} }
 	hooks["PreToolUse"] = so("AskUserQuestion|ExitPlanMode")
 	hooks["Notification"] = so(avisoVoltou + "|" + avisoEnter + "|" + avisoDesistiu)
@@ -213,6 +219,11 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	// o servidor do canal também aqui: a aprovação do settings.local.json do projeto depende de o Claude Code rodar o Git
 	s := map[string]any{"hooks": hooks, "enabledMcpjsonServers": []string{n.nomeMCP()},
 		"autoContinueAtUsageLimit": n.config().LimiteContinuar} // vence a configuração da pessoa, ligada ou desligada
+	if !n.arquivoManda(e.Caminho) {
+		forcarAssinatura(s, n.Casa)
+	}
+	maps.Copy(s, opcoesClaude(n.config()))
+	n.porStatusLine(s, e.Caminho, "/interno/uso"+quem)
 	if a.Papel == "orquestrador" {
 		// ele delega pelo c-delegate, onde o dono vê: sem subagente nem workflow (o deny tira a ferramenta da lista; visto na 2.1.357)
 		s["disableWorkflows"] = true

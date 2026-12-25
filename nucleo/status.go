@@ -16,12 +16,12 @@ type argsStatus struct {
 }
 
 func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
-	if a.Frente != "" && c.m.ID != 0 {
+	if a.Frente != "" {
 		txt, err := c.e.frenteInteira(c.m, a.Frente)
 		return c.cabecalho() + "\n\n" + txt, err
 	}
 	missoes := []RegMissao{c.m}
-	if a.Todas || c.a.ID == 0 {
+	if a.Todas {
 		var err error
 		if missoes, err = c.e.reg.Missoes(); err != nil {
 			return "", err

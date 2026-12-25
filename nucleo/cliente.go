@@ -18,6 +18,7 @@ func hookCliente(url string, entrada io.Reader) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(HeaderChave, os.Getenv(envChave))
 	req.Header.Set("X-Compasso-Inbox", os.Getenv("CLAUDE_CODE_MESSAGING_SOCKET"))
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
 	if err != nil {
@@ -39,6 +40,7 @@ func aguardarCliente(ctx context.Context, url string, subir func() error) (strin
 		if err != nil {
 			return "", err
 		}
+		req.Header.Set(HeaderChave, os.Getenv(envChave))
 		cod := 0
 		var corpo []byte
 		if resp, err := http.DefaultClient.Do(req); err == nil {
@@ -56,7 +58,7 @@ func aguardarCliente(ctx context.Context, url string, subir func() error) (strin
 		case cod == http.StatusNoContent:
 			falhas = 0
 			continue
-		case cod >= 400 && cod < 500: // 410, ou um agente que este servidor não conhece
+		case cod >= 400 && cod < 500: // 410, 401 de quem já encerrou, ou um agente que este servidor não conhece
 			return "", nil
 		}
 		if falhas++; falhas%3 == 0 {

@@ -42,6 +42,7 @@ type itemConversa struct {
 	Nome    string   `json:"nome,omitempty"`
 	Resumo  string   `json:"resumo,omitempty"`
 	Erro    bool     `json:"erro,omitempty"`
+	Espera  bool     `json:"espera,omitempty"` // no uso-fim: recusada porque ainda não é a hora (aindaNao), e não falha
 }
 
 // filaVolta é só daqui: o dono puxou a fila de volta para a caixa.
@@ -86,8 +87,9 @@ type registroConversa struct {
 type blocoConversa struct {
 	Type, Text, ID, Name string
 	Input                map[string]json.RawMessage
-	ToolUseID            string `json:"tool_use_id"`
-	IsError              bool   `json:"is_error"`
+	ToolUseID            string          `json:"tool_use_id"`
+	IsError              bool            `json:"is_error"`
+	Content              json.RawMessage // do tool_result
 }
 
 // naoLidos: o que não virou item, para o log dizer por que a conversa não foi lida.
@@ -216,7 +218,8 @@ func itensDaLinha(id string, l []byte, c *naoLidos) []itemConversa {
 	var itens []itemConversa
 	for _, b := range bs {
 		if b.Type == "tool_result" { // a saída da ferramenta não sai daqui
-			itens = append(itens, itemConversa{ID: b.ToolUseID, Tipo: "uso-fim", Em: r.Timestamp, Erro: b.IsError})
+			espera := b.IsError && recusaEsperada(b.Content)
+			itens = append(itens, itemConversa{ID: b.ToolUseID, Tipo: "uso-fim", Em: r.Timestamp, Erro: b.IsError && !espera, Espera: espera})
 		}
 	}
 	if len(itens) > 0 {
@@ -265,10 +268,14 @@ func itensFila(base itemConversa, bs []blocoConversa, operacao string) []itemCon
 func itensFala(base itemConversa, bs []blocoConversa, origem string, meta, digitada bool) []itemConversa {
 	texto, imagens := falaDe(bs)
 	nossa := strings.HasPrefix(texto, "Voce e o ") && strings.Contains(texto, chamadaInicial) // a pergunta inicial do ajudante
-	if nossa || origem != "" && origem != "human" {
+	abertura := reAbertura.MatchString(strings.TrimSpace(texto))                              // a pergunta inicial do orquestrador
+	if nossa || abertura || origem != "" && origem != "human" {
 		base.Tipo, base.Nome, base.Resumo = "aviso", origem, resumoAviso(texto)
-		if nossa {
+		if nossa || reCompasso.MatchString(texto) {
 			base.Nome = "compasso"
+		}
+		if abertura {
+			base.Nome, base.Resumo = "compasso", resumoAbertura(texto)
 		}
 		return []itemConversa{base}
 	}
@@ -318,15 +325,6 @@ func separarColado(texto string) (string, []string) {
 		return fmt.Sprintf("[Texto colado %d]", len(colado))
 	})
 	return texto, colado
-}
-
-func resumoAviso(texto string) string {
-	for _, re := range []*regexp.Regexp{reCompasso, reSumario} {
-		if m := re.FindStringSubmatch(texto); m != nil && strings.TrimSpace(m[1]) != "" {
-			return umaLinha(m[1], maxResumo)
-		}
-	}
-	return umaLinha(reMarcas.ReplaceAllString(texto, " "), maxResumo)
 }
 
 // resumoUso: o campo que melhor diz o que a ferramenta fez. A descrição vem antes do comando, que pode ter segredo.

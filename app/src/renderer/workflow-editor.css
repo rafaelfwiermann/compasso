@@ -1,0 +1,171 @@
+/* O editor de workflow (workflow-editor*.ts), dentro da página "Workflows"; o resto dela está em config-workflows.css. */
+.wf-editor,
+.wf-ed-corpo,
+.wf-ed-secao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-16);
+}
+
+.wf-editor > .p-cabecalho {
+  margin: 0;
+}
+
+/* a barra do pé flutua: quem recebe o teclado para acima dela */
+.wf-ed-corpo :is(input, select, textarea, button, .p-campo, .wf-ed-topo, .wf-ed-grupo) {
+  scroll-margin-block: var(--esp-24) calc(4 * var(--esp-24));
+}
+
+.wf-ed-secao {
+  gap: var(--esp-10);
+  margin-top: var(--esp-8);
+}
+
+.wf-ed-secao h2 {
+  font-size: var(--letra-16);
+  font-weight: var(--peso-forte);
+}
+
+.wf-ed-secao > .wf-acoes {
+  align-items: center;
+}
+
+.wf-ed-lista {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-8);
+}
+
+.wf-ed-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-16);
+}
+
+.p-caixa.wf-ed-form {
+  padding-block: var(--esp-16);
+}
+
+.p-caixa.wf-ed-form > * {
+  margin-block: 0;
+}
+
+/* ---------- uma pergunta: os dois campos e o "Tirar" na mesma linha, enquanto cabem */
+.wf-ed-pergunta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--esp-12) var(--esp-16);
+  padding-block: var(--esp-12);
+}
+
+.wf-ed-pergunta > * {
+  margin-block: 0;
+}
+
+.wf-ed-pergunta > .p-campo {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.wf-ed-pergunta > .p-botao {
+  margin-top: var(--esp-24); /* na altura dos campos, embaixo dos nomes deles */
+}
+
+/* ---------- um passo: a linha que abre e, aberto, os campos embaixo do nome */
+.p-caixa.wf-ed-passo {
+  padding: var(--esp-4) var(--esp-6);
+}
+
+.wf-ed-passo > * {
+  margin-block: 0;
+}
+
+.wf-ed-topo {
+  display: flex;
+  align-items: center;
+}
+
+.wf-ed-abre {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--esp-10);
+  min-width: 0;
+  min-height: 36px;
+  padding: var(--esp-6) var(--esp-10);
+  border-radius: var(--p-raio);
+  text-align: left;
+}
+
+.wf-ed-abre > .icone {
+  flex: none;
+  color: var(--texto-fraco);
+  transition: transform var(--tempo);
+}
+
+.wf-ed-abre[aria-expanded='true'] > .icone {
+  transform: rotate(90deg);
+}
+
+.wf-ed-nome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-8);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wf-ed-nome > * {
+  min-width: 0;
+}
+
+.wf-ed-nome > b {
+  font-weight: var(--peso-forte);
+}
+
+.wf-ed-passo > .wf-ed-form {
+  padding: var(--esp-8) var(--esp-10) var(--esp-16);
+}
+
+.wf-ed-grupo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-10);
+}
+
+.wf-ed-grupo > .wf-ed-abre {
+  justify-self: start;
+  margin-left: calc(-1 * var(--esp-10)); /* a seta alinha com os campos */
+}
+
+/* ---------- o texto do arquivo, o rascunho e a barra */
+.p-campo > textarea.wf-ed-texto {
+  font: var(--letra-13) / 1.5 var(--fonte-mono);
+  white-space: pre;
+}
+
+.wf-ed-rascunho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8) var(--esp-24);
+  padding-block: var(--esp-12);
+  overflow-wrap: anywhere;
+}
+
+.wf-ed-rascunho > * {
+  min-width: 0;
+  margin-block: 0;
+}
+
+.wf-ed-rascunho b {
+  font-weight: var(--peso-forte);
+}
+
+.wf-barra > div:first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}

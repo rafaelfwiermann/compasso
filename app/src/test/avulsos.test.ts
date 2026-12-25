@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { EstadoTela, PedidoAvulso } from '../comum/ipc';
-import { argumentos, Avulsos, lerIas } from '../main/avulsos';
+import { argumentos, Avulsos, CERTIFICADOS, lerIas, SO_ASSINATURA, soAssinatura, soPadrao } from '../main/avulsos';
 import { Falhas } from '../main/falhas';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
@@ -73,16 +73,34 @@ test('CLI no PATH mostra versao; a que nao responde no prazo fica sem versao e n
   assert.ok(Date.now() - antes < 15000);
 });
 
-test('argumentos de cada CLI', () => {
-  const de = (tipo: PedidoAvulso['tipo'], bypass = false) =>
-    argumentos(pedido({ tipo, modelo: 'm', effort: 'high' }), bypass);
-  assert.deepEqual(de('claude', true).args, ['--dangerously-skip-permissions', '--model', 'm', '--effort', 'high']);
-  assert.deepEqual(argumentos(pedido({ tipo: 'claude' }), false), {
+test('argumentos de cada CLI', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { USERPROFILE: dir };
+  const de = (tipo: PedidoAvulso['tipo'], bypass = false) => {
+    const p = pedido({ tipo, modelo: 'm', effort: 'high' });
+    return argumentos(p, { ...soPadrao(p), permissao: bypass ? 'bypassPermissions' : '' }, env);
+  };
+  const nada = soPadrao(pedido());
+  const claude = ['--dangerously-skip-permissions', '--model', 'm', '--effort', 'high'];
+  assert.deepEqual(de('claude', true).args, ['--settings', soAssinatura(env), ...claude]);
+  // o dono mandou valer o que está nos arquivos do projeto: abre como antes
+  assert.deepEqual(argumentos(pedido({ tipo: 'claude' }), { ...nada, arquivoManda: true }, env), {
     args: [],
     aviso: '',
   });
+  // as escolhas do dono e a linha de status vão no mesmo --settings da assinatura, e sem ela quando o arquivo manda
+  const settings = { language: 'English', statusLine: { type: 'command', command: "'C:/n é.exe' linha 'http://x'" } };
+  const opcoes = { settings, permissao: 'acceptEdits', modelo: 'opus', effort: 'low' };
+  const escolhido = ['--permission-mode', 'acceptEdits', '--model', 'opus', '--effort', 'low'];
+  for (const arquivoManda of [false, true])
+    assert.deepEqual(argumentos(pedido({ tipo: 'claude' }), { ...opcoes, arquivoManda }, env).args, [
+      '--settings',
+      JSON.stringify({ ...(arquivoManda ? {} : JSON.parse(soAssinatura(env))), ...settings }),
+      ...escolhido,
+    ]);
   assert.deepEqual(de('codex', true).args, ['--no-daemon', '-m', 'm', '-c', 'model_reasoning_effort=high']);
-  assert.deepEqual(argumentos(pedido({ tipo: 'codex' }), false).args, ['--no-daemon']);
+  assert.deepEqual(argumentos(pedido({ tipo: 'codex' }), nada, env).args, ['--no-daemon']);
   assert.deepEqual(de('antigravity', true).args, ['--no-server', '--model', 'm', '--effort', 'high']);
   assert.deepEqual(de('terminal').args, []);
   assert.match(de('terminal').aviso, /não aceita modelo nem effort/);
@@ -114,7 +132,7 @@ test('ids v1, v2; estado junta missoes e avulsos; sair sozinho; fechar; recarga'
     saiu: () => {},
     tirar: id => tela.tirar(id),
     erro: m => void erros.push(m),
-    bypass: async () => false,
+    modo: async p => soPadrao(p),
   });
   t.after(() => ptys.fecharTodos());
   const ultimo = () => estados[estados.length - 1];
@@ -199,9 +217,46 @@ test('chave paga do Windows: os agentes avulsos abrem sem ela; o terminal do don
     saiu: () => {},
     tirar: () => {},
     erro: () => {},
-    bypass: async () => false,
+    modo: async p => soPadrao(p),
     env: { ...ambiente(dir), USERPROFILE: dir, ...chaves },
   });
   for (const tipo of ['claude', 'codex', 'antigravity', 'terminal'] as const) await avulsos.abrir(pedido({ tipo }));
   assert.deepEqual(abertos, [[], [], [], Object.keys(chaves)]);
+});
+
+test('o que força a assinatura no avulso é o mesmo que o servidor põe nos agentes', () => {
+  const go = fs.readFileSync(path.join(__dirname, '../../../nucleo/cobranca.go'), 'utf8');
+  const bloco = /const soAssinatura = ((?:`[^`]*`[\s+]*)+)/.exec(go)?.[1] ?? '';
+  assert.equal([...bloco.matchAll(/`([^`]*)`/g)].map(m => m[1]).join(''), SO_ASSINATURA);
+  // o token do claude setup-token é a assinatura da própria pessoa
+  assert.ok(!SO_ASSINATURA.includes('CLAUDE_CODE_OAUTH_TOKEN'));
+});
+
+test('certificado: vale o do settings.json da pessoa, senão o do Windows, senão nenhum', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, '.claude'));
+  const casos: [arquivo: string | undefined, windows: NodeJS.ProcessEnv, ca: string, verificar: string][] = [
+    [undefined, {}, '', ''],
+    [undefined, { NODE_EXTRA_CA_CERTS: 'C:\\João e cia\\ca.pem' }, 'C:\\João e cia\\ca.pem', ''],
+    ['{"env":{"node_extra_ca_certs":"C:\\\\p.pem"}}', { NODE_EXTRA_CA_CERTS: 'C:\\w.pem' }, 'C:\\p.pem', ''],
+    [
+      '\ufeff{"env":{"NODE_EXTRA_CA_CERTS":"","NODE_TLS_REJECT_UNAUTHORIZED":0}}',
+      { NODE_EXTRA_CA_CERTS: 'w' },
+      '',
+      '0',
+    ],
+    ['{"env":{"NODE_EXTRA_CA_CERTS":null}}', { node_extra_ca_certs: 'w' }, 'w', ''],
+    ['{ quebrado', { NODE_TLS_REJECT_UNAUTHORIZED: '0' }, '', '0'],
+  ];
+  const { env: fixo, ...resto } = JSON.parse(SO_ASSINATURA);
+  for (const [arquivo, windows, ca, verificar] of casos) {
+    if (arquivo) fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), arquivo);
+    assert.deepEqual(JSON.parse(soAssinatura({ USERPROFILE: dir, ...windows })), {
+      ...resto,
+      env: { ...fixo, NODE_EXTRA_CA_CERTS: ca, NODE_TLS_REJECT_UNAUTHORIZED: verificar },
+    });
+  }
+  const go = fs.readFileSync(path.join(__dirname, '../../../nucleo/cobranca.go'), 'utf8');
+  assert.deepEqual(JSON.parse(`[${/var certificados = \[\]string\{(.*)\}/.exec(go)?.[1]}]`), CERTIFICADOS);
 });

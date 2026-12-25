@@ -6,9 +6,10 @@ const Abrir = (() => {
   type Ia = import('../comum/ipc').IaTela;
   type Entrada = Extract<ItemMenu, { texto: string }>;
   type Pedir = (p: Pedido) => void;
+  type Modelos = import('../comum/ia-claude').ModelosClaude;
   type Escolhido = Pick<Pedido, 'tipo' | 'modelo' | 'effort'>;
 
-  // Único lugar dos modelos e esforços. Só o que o --help confirma (claude 2.1.355, codex 0.179.0, agy 1.6.1): o do
+  // Os modelos e esforços que o compasso conhece; os do Claude, no menu, são os da lista do dono (doTipo). Só o que o --help confirma (claude 2.1.355, codex 0.179.0, agy 1.6.1): o do
   // Codex não lista nomes e o do Antigravity não lista modelos, então abrem no padrão deles. '' = padrão.
   const NIVEIS = ['low', 'medium', 'high', 'xhigh', 'max'];
   const CATALOGO: Record<Tipo, { nome: string; modelos: [string, string][]; efforts: string[] }> = {
@@ -41,15 +42,33 @@ const Abrir = (() => {
   const CHAVE = 'compasso.abrir';
 
   let ias: Ia[] | undefined; // undefined: a resposta ainda não chegou
+  let modelos: Modelos | undefined; // a lista do dono; undefined: servidor sem ela
   if (typeof ponte !== 'undefined') {
     // lado principal antigo (a tela recarregou antes dele): a ponte não tem estes métodos
     ponte.aoIas?.(lista => (ias = lista));
     ponte.lerIas?.();
+    (ponte as Partial<typeof ponte>).aoConfig?.(c => (modelos = c?.claude_modelos));
   }
-  const instaladas = (lista: Ia[]) => lista.filter(i => i.instalada).map(i => i.chave);
+  /** As que abrem: a que o dono desligou fica de fora. */
+  const instaladas = (lista: Ia[]) => lista.filter(i => i.instalada && !i.desligada).map(i => i.chave);
+
+  /** O que se pode escolher em cada tipo. No Claude, a lista do dono, sem os que ele tirou. Pura. */
+  function doTipo(tipo: Tipo, m: Modelos | undefined): (typeof CATALOGO)[Tipo] {
+    if (tipo !== 'claude' || !m) return CATALOGO[tipo];
+    const dele = m.lista.filter(x => !x.fora).map((x): [string, string] => [x.id, x.nome]);
+    return { ...CATALOGO.claude, modelos: [['', 'Padrão'], ...dele] };
+  }
+  /** Os esforços que o modelo aceita; sem saber, todos. Pura. */
+  function esforcosDe(tipo: Tipo, modelo: string, m: Modelos | undefined): string[] {
+    const { efforts } = CATALOGO[tipo];
+    const aceita = tipo === 'claude' && m?.lista.find(x => x.id === (modelo || m.padrao))?.efforts;
+    return aceita ? efforts.filter(e => !e || aceita.includes(e)) : efforts;
+  }
+  /** Qual modelo é o padrão, por extenso. Pura. */
+  const nomePadrao = (m: Modelos) => m.lista.find(x => x.id === m.padrao)?.nome ?? 'o do seu Claude';
 
   /** A última escolha guardada; estragada, fora do catálogo ou de IA que sumiu volta ao padrão. Pura. */
-  function ultima(guardado: string | null, lista: Ia[] | undefined): Escolhido {
+  function ultima(guardado: string | null, lista: Ia[] | undefined, m = modelos): Escolhido {
     const tem: Tipo[] | undefined = lista && [...instaladas(lista), 'terminal'];
     let v: Partial<Record<keyof Escolhido, unknown>> = {};
     try {
@@ -60,12 +79,9 @@ const Abrir = (() => {
     const tipo = v.tipo as Tipo;
     if (!Object.hasOwn(CATALOGO, String(tipo)) || (tem && !tem.includes(tipo)))
       return { tipo: tem ? tem[0] : 'claude', modelo: '', effort: '' };
-    const c = CATALOGO[tipo];
-    return {
-      tipo,
-      modelo: c.modelos.some(m => m[0] === v.modelo) ? (v.modelo as string) : '',
-      effort: c.efforts.includes(v.effort as string) ? (v.effort as string) : '',
-    };
+    const modelo = doTipo(tipo, m).modelos.some(x => x[0] === v.modelo) ? (v.modelo as string) : '';
+    const effort = esforcosDe(tipo, modelo, m).includes(v.effort as string) ? (v.effort as string) : '';
+    return { tipo, modelo, effort };
   }
   const lerUltima = () => ultima(window.localStorage.getItem(CHAVE), ias);
 
@@ -75,12 +91,16 @@ const Abrir = (() => {
     pedir({ tipo, modelo, effort, missao });
   }
 
-  /** Os itens do menu da seta e do +. Pura: só chama o que recebeu quando um item é escolhido. */
+  /**
+   * Os itens do menu da seta e do +. lista undefined: ainda procurando. Pura: só chama o que recebeu quando um item é
+   * escolhido.
+   */
   function itens(
-    lista: Ia[],
+    lista: Ia[] | undefined,
     novaMissao: () => void,
     escolher: (e: Escolhido) => void,
     maisOpcoes: () => void,
+    m = modelos,
   ): ItemMenu[] {
     const item = (tipo: Tipo, texto: string, modelo = '', effort = ''): Entrada => ({
       texto,
@@ -88,17 +108,21 @@ const Abrir = (() => {
     });
     const esforcos = (tipo: Tipo, modelo: string): ItemMenu[] => [
       { titulo: 'Esforço' },
-      ...CATALOGO[tipo].efforts.map(e => item(tipo, ESFORCO[e], modelo, e)),
+      ...esforcosDe(tipo, modelo, m).map(e => item(tipo, ESFORCO[e], modelo, e)),
     ];
     const ia = (tipo: Tipo): Entrada => {
-      const c = CATALOGO[tipo];
+      const c = doTipo(tipo, m);
       // modelo com `fazer` e `filhos`: onde o menu separa os dois, o nome abre no esforço padrão e a seta leva aos
       // esforços; onde não separa, abre os esforços com "padrão" já focado
       if (c.modelos.length > 1)
         return {
           texto: c.nome,
           icone: tipo,
-          filhos: c.modelos.map(([m, nome]) => ({ ...item(tipo, nome, m), filhos: esforcos(tipo, m) })),
+          filhos: c.modelos.map(([id, nome]) => ({
+            ...item(tipo, nome, id),
+            nota: id || !m ? undefined : nomePadrao(m),
+            filhos: esforcos(tipo, id),
+          })),
         };
       return c.efforts.length > 1
         ? { texto: c.nome, icone: tipo, filhos: esforcos(tipo, '') }
@@ -109,7 +133,8 @@ const Abrir = (() => {
       'divisa',
       { titulo: 'Abrir um terminal' },
       // o uso da conta só aqui, no nível de cima
-      ...instaladas(lista).map(t => ({ ...ia(t), nota: () => usoNoMenu(t) })),
+      ...(lista ? [] : [{ titulo: 'Procurando as IAs…' }]),
+      ...instaladas(lista ?? []).map(t => ({ ...ia(t), nota: () => usoNoMenu(t) })),
       { ...item('terminal', CATALOGO.terminal.nome), icone: 'terminal', nota: 'PowerShell' },
       { texto: 'Mais opções…', icone: 'ajustes', dica: 'IA, modelo, esforço e onde abrir', fazer: maisOpcoes },
     ];
@@ -125,18 +150,31 @@ const Abrir = (() => {
 
     const detalhes = Pecas.h('details', { class: 'abrir-detalhes' });
     function desenharDetalhes() {
-      const c = CATALOGO[tipo];
+      const c = doTipo(tipo, modelos);
+      const esforcos = esforcosDe(tipo, modelo, modelos);
+      if (!esforcos.includes(effort)) effort = '';
       const linhas: HTMLElement[] = [];
       if (c.modelos.length > 1)
         linhas.push(
           Pecas.linha(
             'Modelo',
             '',
-            Pecas.seletor(c.modelos, modelo, e => (modelo = valor(e))),
+            Pecas.seletor(
+              c.modelos.map(([id, nome]) => [
+                id,
+                id || tipo !== 'claude' || !modelos ? nome : `Padrão: ${nomePadrao(modelos)}`,
+              ]),
+              modelo,
+              e => {
+                modelo = valor(e);
+                desenharDetalhes(); // outro modelo pode aceitar outros esforços
+                detalhes.querySelector('select')?.focus();
+              },
+            ),
           ),
         );
-      if (c.efforts.length > 1) {
-        const opcoes = c.efforts.map((e): [string, string] => [e, ESFORCO[e]]);
+      if (esforcos.length > 1) {
+        const opcoes = esforcos.map((e): [string, string] => [e, ESFORCO[e]]);
         linhas.push(
           Pecas.linha(
             'Esforço',
@@ -211,7 +249,7 @@ const Abrir = (() => {
       Pecas.menu(
         ancora,
         itens(
-          ias ?? [],
+          ias ?? (ponte.lerIas ? undefined : []), // lado principal antigo: a lista nunca chega
           aoNovaMissao,
           e => abrir(pedir, e, missao()),
           () => janela(pedir, missao()),

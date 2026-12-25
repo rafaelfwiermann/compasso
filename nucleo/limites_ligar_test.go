@@ -62,6 +62,7 @@ func (c *cenaUso) leu(quando string, quer ...string) {
 	c.lidas = nil
 	c.mu.Unlock()
 	c.n.rodadaUso()
+	c.n.fila.Wait() // a rodada da volta, que a leitura do Claude começa
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !slices.Equal(c.lidas, quer) {

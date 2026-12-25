@@ -62,6 +62,7 @@ const MOTIVOS = new Map([
   ['processador', 'esperando o processador'],
   ['medindo', 'medindo o computador'],
   ['app', 'esperando o app'],
+  ['desligado', 'o Claude está desligado nas Configurações'],
 ]);
 // só para quem está na fila
 const posicaoFila = (a: AgenteTela) => `${a.fila!.posicao}º na fila`;
@@ -125,6 +126,10 @@ const modeloEsforco = ({ modelo, effort }: { modelo?: string; effort?: string })
     .filter(Boolean)
     .join(', ');
 
+/** A segunda linha do terminal avulso. */
+const apoioAvulso = (a: AvulsoTela) =>
+  a.comando ? MARCAS.claude.nome : a.tipo === 'terminal' ? 'PowerShell' : modeloEsforco(a) || 'modelo padrão';
+
 /** "agora", "4 min", "2 h", "3 d"; '' quando não se sabe desde quando. */
 function tempo(desde: string, agora = Date.now()): string {
   const min = Math.floor((agora - Date.parse(desde)) / 60000);
@@ -185,6 +190,9 @@ function perguntasAbertas(m: MissaoTela) {
     espera: semPrazo(abertas.some(p => p.soDono === undefined) ? undefined : abertas.every(p => p.soDono)),
   };
 }
+
+/** As que se respondem com um botão (pergunta-ok.ts): na lateral, cada uma tem o cartão dela, com o texto. */
+const perguntasDeBotao = (m: MissaoTela) => (m.perguntas ?? []).filter(p => !p.por && p.tipo);
 
 /**
  * As frentes da missão: as abertas, com quem pede o dono na frente, e as guardadas (paradas e concluídas). Etapa
@@ -279,14 +287,25 @@ function montarLateral(
   aberta: (codigo: string) => boolean = () => true,
 ) {
   const em = (m: MissaoTela) => (m.codigo === vista ? '' : m.nome);
+  const comuns = (m: MissaoTela) => perguntasAbertas({ ...m, perguntas: (m.perguntas ?? []).filter(p => !p.tipo) });
   const soltos = avulsos.filter(a => !a.missao);
   const vivos = (lista: AvulsoTela[]) => lista.filter(a => a.vivo).length;
   return {
     // orquestrador que já está na lista por um diálogo leva as perguntas na mesma linha
     perguntas: missoes.flatMap(m => {
-      const p = perguntasAbertas(m);
+      const p = comuns(m);
       return p && !p.orq?.precisa ? [{ ...p, em: em(m) }] : [];
     }),
+    decisoes: missoes.flatMap(m =>
+      perguntasDeBotao(m).map(p => ({
+        ...perguntasAbertas({ ...m, perguntas: [p] })!,
+        // a frente: o mesmo workflow usado duas vezes deixa pausas de texto igual
+        quantas: p.tipo === 'pausa' ? `pausa do workflow${p.frente ? ` · ${p.frente}` : ''}` : 'workflow para você ver',
+        p,
+        aberta: m.aberta,
+        em: em(m),
+      })),
+    ),
     precisam: missoes.flatMap(m =>
       m.agentes
         .filter(a => a.precisa)
@@ -294,7 +313,7 @@ function montarLateral(
           a,
           missao: m.codigo,
           em: em(m),
-          perguntas: orquestradorAtual(a) ? perguntasAbertas(m) : null,
+          perguntas: orquestradorAtual(a) ? comuns(m) : null,
         })),
     ),
     missoes: missoes.map(crua => {

@@ -163,8 +163,12 @@ export function motivoDoErro(e: Error, pasta: string): Motivo {
   return { motivo: 'O Windows não abriu o programa. Tente de novo; se repetir, veja os detalhes.', detalhe };
 }
 
-/** e: o que o "nucleo subir" disse (nucleo/porta.go diz quem ocupa a porta). */
+/** O servidor é de outra versão, ou outro programa: ele mesmo diz para fechar e abrir o compasso. */
+const semChave = (e: Error) => e instanceof ErroHttp && e.status === 401;
+
+/** e: o que o "nucleo subir" disse (nucleo/porta.go diz quem ocupa a porta), ou por que o servidor não deixou ligar. */
 export function motivoForaDoAr(e: Error): Motivo {
+  if (semChave(e)) return { motivo: e.message, detalhe: '/api/eventos: HTTP 401' };
   const quem = /está ocupada por (.+?) \(PID/.exec(e.message)?.[1];
   return {
     motivo: quem
@@ -202,6 +206,7 @@ export function motivoDaRecusa(e: Error, orquestrador: boolean): Motivo & { acao
     recado,
   });
   if (semResposta(e)) return como(SEM_RESPOSTA);
+  if (semChave(e)) return como(e.message);
   if (!(e instanceof ErroHttp) || e.status !== 409)
     return como('O servidor do compasso não conseguiu abrir. Tente de novo; se repetir, veja os detalhes.');
   if (!/^a conversa do \S+ não existe mais|não tem conversa gravada/.test(e.message))

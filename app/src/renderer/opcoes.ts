@@ -83,11 +83,11 @@ function detalhesDoTerminal({ agente, avulso }: DonoTerminal, pasta: string, ago
   const modelo = dono?.modelo ?? '';
   const effort = dono?.effort ?? '';
   const linhas: [string, string | undefined][] = [
-    ['IA', ia ? MARCAS[ia].nome : 'nenhuma: terminal de comandos (PowerShell)'],
+    ['IA', ia ? MARCAS[ia].nome : avulso?.comando ? MARCAS.claude.nome : 'nenhuma: terminal de comandos (PowerShell)'],
     ['Modelo', ia ? comMaiuscula(modelo) || 'Padrão' : ''],
     ['Esforço', ia ? comMaiuscula(effort ? (Abrir.ESFORCO[effort] ?? effort) : 'padrão') : ''],
     ['Task', agente?.task ? nomeAgente(agente) : ''],
-    ['Pasta', pasta],
+    ['Pasta', avulso?.pasta ?? pasta],
     ['Aberto desde', passou && `${hora}${passou === 'agora' ? '' : ` (há ${passou})`}`],
   ];
   return linhas.filter((l): l is [string, string] => !!l[1]);
@@ -196,8 +196,10 @@ const Opcoes = {
       },
       /** Antes de trocar o terminal do id: se é um recomeço, devolve quem o repõe no lugar. */
       trocando: (id: string): (() => void) | undefined => (soltar(id) ? paineis.guardarLugar(id) : undefined),
-      /** O erro do lado principal não diz de qual pedido é. */
-      soltarTodos: () => [...recomecando.keys()].forEach(soltar),
+      /** Erro do lado principal: só o de um recomeço (main/recomeco.ts) os solta, e ele não diz de qual é. */
+      erro(mensagem: string): void {
+        if (/^(Não recomecei|Para recomeçar)/.test(mensagem)) [...recomecando.keys()].forEach(soltar);
+      },
     };
   },
 };

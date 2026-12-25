@@ -24,7 +24,8 @@ const (
 	motivoMemoria     = "memoria"
 	motivoProcessador = "processador"
 	motivoMedindo     = "medindo"
-	motivoApp         = "app" // o terminal dele é do app, que não está conectado
+	motivoApp         = "app"       // o terminal dele é do app, que não está conectado
+	motivoDesligado   = "desligado" // o dono desligou o Claude Code no compasso
 )
 
 // regraFila decide por um ajudante. recentes: abertos há pouco, que ainda não pesam por inteiro na medida;
@@ -44,13 +45,14 @@ func regraFila(m Medida, c Config, recentes, trabalhando, esperando int) (abrir 
 	return false, motivo
 }
 
-// motivosFila: por que cada um da fila, na ordem de chegada, ainda espera; vazio = abre agora. doApp diz quais precisam do
-// app. Quem abre já pesa na conta do seguinte, e só é pulado quem precisa do app desconectado.
-func motivosFila(m Medida, c Config, recentes, trabalhando int, doApp []bool, app bool) []string {
-	motivos, presos := make([]string, len(doApp)), 0
-	for i, precisa := range doApp {
-		if precisa && !app {
-			motivos[i] = motivoApp
+// motivosFila: por que cada um da fila, na ordem de chegada, ainda espera; vazio = abre agora. impedidos traz, para
+// cada um, o motivo que não é do computador (o app, ou o Claude desligado); vazio = nenhum. Quem abre já pesa na conta do
+// seguinte, e só o impedido é pulado.
+func motivosFila(m Medida, c Config, recentes, trabalhando int, impedidos []string) []string {
+	motivos, presos := make([]string, len(impedidos)), 0
+	for i, impedido := range impedidos {
+		if impedido != "" {
+			motivos[i] = impedido
 			continue
 		}
 		abrir, motivo := regraFila(m, c, recentes, trabalhando, presos)
@@ -114,8 +116,11 @@ func fraseMedida(m Medida, c Config) string {
 
 // porqueEspera: a frase da medida, com o que ela sozinha não explica.
 func porqueEspera(motivo string, m Medida, c Config) string {
-	if motivo == motivoApp {
+	switch motivo {
+	case motivoApp:
 		return "o app do compasso não está conectado"
+	case motivoDesligado:
+		return "o dono desligou o Claude Code no compasso"
 	}
 	s := fraseMedida(m, c)
 	if motivo == motivoMemoria && m.Livre >= minimoLivre(m, c) || motivo == motivoProcessador && m.Processador <= c.FilaProcessadorPct {

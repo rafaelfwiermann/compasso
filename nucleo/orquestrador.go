@@ -58,6 +58,9 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if p.Terminal != "wt" && p.Terminal != "app" {
 		return r, fmt.Errorf("terminal %q: use wt ou app", p.Terminal)
 	}
+	if err := n.claudeBarrado("claude"); err != nil { // antes de criar a missão
+		return r, err
+	}
 	e, err := n.espaco(p.Projeto)
 	if err != nil {
 		return r, err
@@ -156,8 +159,16 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err != nil {
 		return r, err
 	}
+	cmd := liga.no(n.comando(e, a, exe, args))
+	if p.Terminal == "app" { // no wt, quem a recebe é o abrir.ps1, na resposta do olá
+		chave, err := n.darChave(e, a, 0)
+		if err != nil {
+			return r, err
+		}
+		cmd.Env = append(cmd.Env, envChave+"="+chave)
+	}
 	return respostaOrq{WS: e.ID, Slug: e.Slug, Agente: a.ID, Codigo: a.Codigo(), Missao: m.Num, SessaoNome: a.SessaoNome, Nome: nome,
-		Dir: ab.Dir, Comando: comandoJSON(liga.no(n.comando(e, a, exe, args)))}, nil
+		Dir: ab.Dir, Comando: comandoJSON(cmd)}, nil
 }
 
 // perguntaInicial: numa conversa nova, sempre (a 1ª resposta arma o hook Stop, que recebe os avisos). Na retomada, só se
@@ -316,6 +327,7 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 	if frentes != "" {
 		b.WriteString("\n## Frentes\n" + frentes)
 	}
+	b.WriteString(n.workflowsNaAbertura(e))
 	b.WriteString("\n## Tasks\n")
 	if len(ts) == 0 {
 		b.WriteString("Nenhuma ainda.\n")

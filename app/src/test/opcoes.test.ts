@@ -75,6 +75,12 @@ test('o menu de cada tipo de terminal', () => {
   assert.deepEqual(pedidos, [false, true]);
 });
 
+test('detalhes: o terminal de um comando do Claude Code diz Claude Code', () => {
+  const avulso = { id: 'v1', tipo: 'terminal' as const, titulo: 'x', missao: '', vivo: true, comando: true };
+  const d = Object.fromEntries(t.detalhesDoTerminal({ avulso }, 'C:\\exemplo'));
+  assert.deepEqual([d.IA, d.Modelo], ['Claude Code', undefined]);
+});
+
 test('detalhes: só o que se sabe, em português', () => {
   const agora = Date.parse('2026-12-23T14:30:00Z');
   const linhas = (d: DonoTerminal) => Object.fromEntries(t.detalhesDoTerminal(d, 'C:\\exemplo', agora));
@@ -101,6 +107,9 @@ test('detalhes: só o que se sabe, em português', () => {
     [p.IA, p.Modelo, p['Esforço']],
     ['nenhuma: terminal de comandos (PowerShell)', undefined, undefined],
   );
+  // o login e a atualização do Claude não rodam na pasta do projeto
+  const login = linhas({ avulso: { ...avulso('terminal'), pasta: 'C:\\Users\\exemplo' } });
+  assert.deepEqual([p.Pasta, login.Pasta], ['C:\\exemplo', 'C:\\Users\\exemplo']);
 });
 
 test('antes de recomeçar: quem trabalha é interrompido, e só o ajudante com task continua sozinho', () => {
@@ -167,7 +176,14 @@ test('recomeçar: um pedido por vez, e o terminal que volta é reposto uma vez s
   t2.mock.timers.tick(40000);
   assert.match(feito[2], /^A1 não abriu de novo/);
   confirmar();
-  opcoes.soltarTodos(); // veio erro
+  opcoes.erro('Não recomecei. O servidor não respondeu.');
   t2.mock.timers.tick(60000);
-  assert.equal(feito.length, 5);
+  assert.equal(feito.length, 5, 'o erro já disse: o prazo não repete');
+
+  feito.length = 0;
+  pedir();
+  confirmar();
+  opcoes.erro('Não copiei a conversa.'); // de outra coisa
+  opcoes.trocando('ws-2')!();
+  assert.deepEqual(feito.slice(2), ['repôs ws-2'], 'o recomeço em curso segue guardando o lugar');
 });

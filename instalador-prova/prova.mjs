@@ -84,6 +84,11 @@ const portaLivre = () =>
   });
 // instalado, o clique é o de verdade, sem argumento: a porta é a do compasso
 const porta = modo === 'instalado' ? 7777 : await portaLivre();
+/** Um GET ao servidor, como o app faz: com a chave que ele deixa na pasta dele. */
+const doServidor = async rota => {
+  const headers = { 'X-Compasso-Chave': ler(path.join(dados, `servidor-${porta}.chave`)) };
+  return (await fetch(`http://127.0.0.1:${porta}${rota}`, { headers })).json();
+};
 const argsClique = modo === 'instalado' ? [] : ['-porta', String(porta)];
 
 // O computador de quem não programa: nada de Go, Node, npm ou Git no PATH.
@@ -267,7 +272,7 @@ async function abrirEConferir() {
   });
   await conferir('um ajudante delegado e entregue', async () => {
     await noLog('o ajudante entregar', /\[ajudante\] Entregue \(done\)/);
-    const arvore = await (await fetch(`http://127.0.0.1:${porta}/api/arvore?projeto=${encodeURIComponent(projeto)}`)).json();
+    const arvore = await doServidor(`/api/arvore?projeto=${encodeURIComponent(projeto)}`);
     const m = arvore.missoes?.[0];
     const papeis = m?.agentes.map(a => `${a.codigo} ${a.papel} ${a.estado}`).join(', ');
     exigir(m?.agentes.some(a => a.papel === 'ajudante'), `o servidor não registrou o ajudante: ${papeis}`);
@@ -276,7 +281,7 @@ async function abrirEConferir() {
   await conferir('a memória é a do compasso, e os dois agentes abrem com ela', async () => {
     let v;
     await ate('GET /api/memoria responder "nossa"', async () => {
-      v = await (await fetch(`http://127.0.0.1:${porta}/api/memoria`)).json();
+      v = await doServidor('/api/memoria');
       return v.modo === 'nossa';
     }).catch(x => {
       throw new Error(`${x.message}; veio ${JSON.stringify(v)}`);

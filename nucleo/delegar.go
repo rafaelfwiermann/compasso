@@ -99,11 +99,22 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	r, tab, err := n.escolher(c.e, a)
+	et, err := c.e.etapaDaTask(c.m, t, a.Etapa)
+	if err != nil {
+		return "", err
+	}
+	passo, anexo, lembrete, err := c.passoDaTask(t, et)
+	if err != nil {
+		return "", err
+	}
+	r, tab, err := n.escolher(c.e, a, passo)
 	if err != nil {
 		return "", err
 	}
 	partes, err := moldeDe(c.e.dir, r.CLI)
+	if err == nil {
+		err = n.claudeBarrado(partes[0])
+	}
 	if err != nil {
 		return "", err
 	}
@@ -114,10 +125,6 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 		return "", fmt.Errorf("effort %q não existe. Use %s", r.Effort, strings.Join(esforcos, ", "))
 	case !reToken.MatchString(r.Modelo) || !reToken.MatchString(r.Effort):
 		return "", fmt.Errorf("modelo %q ou effort %q inválido", r.Modelo, r.Effort)
-	}
-	et, err := c.e.etapaDaTask(c.m, t, a.Etapa)
-	if err != nil {
-		return "", err
 	}
 	if c.a.Terminal == "wt" && n.Abridor == nil {
 		return "", errors.New("este servidor não tem abridor de terminal wt")
@@ -132,14 +139,15 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 				return err
 			}
 		}
-		if err := gravarTask(c.e.dirTask(c.m, t), a.Task); err != nil {
+		if err := gravarTask(c.e.dirTask(c.m, t), a.Task+anexo); err != nil {
 			return err
 		}
 		return n.guardarEscolha(c, t, aj, r)
 	}
+	fim := recibo(r, tab) + n.ignorados(c.e.Caminho, partes[0]) + lembrete
 	if n.config().FilaLigada {
 		txt, err := n.delegarNaFila(c, t, novo, gravar)
-		return txt + recibo(r, tab), err
+		return txt + fim, err
 	}
 	aj, v, err := n.abrirAgente(c.e, func() (RegAgente, error) { return c.e.reg.Delegar(t.ID, c.a.ID, novo) })
 	if err != nil {
@@ -154,7 +162,7 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err := n.lancar(c.e, c.m, t, aj, v, partes); err != nil {
 		return "", err
 	}
-	return textoAbrindo(aj, t) + recibo(r, tab), nil
+	return textoAbrindo(aj, t) + fim, nil
 }
 
 func textoAbrindo(aj RegAgente, t RegTask) string {
@@ -230,6 +238,9 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 	partes, err := partir(moldes[aj.CLI])
 	if err != nil || !ehClaude(partes[0]) {
 		return aj, recusado("%s usa a CLI %q, e só o claude volta a uma conversa", aj.Codigo(), aj.CLI)
+	}
+	if err := n.claudeBarrado(partes[0]); err != nil {
+		return aj, err
 	}
 	retomar, err := e.sessaoParaRetomar(aj)
 	if errors.Is(err, sql.ErrNoRows) {

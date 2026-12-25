@@ -274,13 +274,8 @@ func TestMissaoArquivadaFicaDeFora(t *testing.T) {
 		t.Fatal(cod, corpo)
 	}
 
-	for _, s := range []string{
-		deve(t, o2, "c-status", map[string]any{"todas": true}, "M2 Nova"),
-		deve(t, conectar(t, b.srv.URL, b.projeto, ""), "c-status", nil, "M2 Nova"),
-	} {
-		if strings.Contains(s, "M1 Velha") {
-			t.Fatal("c-status mostra a arquivada:\n", s)
-		}
+	if s := deve(t, o2, "c-status", map[string]any{"todas": true}, "M2 Nova"); strings.Contains(s, "M1 Velha") {
+		t.Fatal("c-status mostra a arquivada:\n", s)
 	}
 	b.encerrar(r2.WS, r2.Agente)
 	if r, _ := b.orq(pedidoOrq{}); r.Missao != 2 {

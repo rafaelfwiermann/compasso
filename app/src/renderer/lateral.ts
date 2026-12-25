@@ -275,6 +275,14 @@ const Lateral = {
       return b;
     }
 
+    /** A que se responde com um botão: a pergunta inteira e, embaixo, os botões. O clique nela vai ao orquestrador. */
+    function cartaoDecisao(d: ReturnType<typeof montarLateral>['decisoes'][number]) {
+      const b = linhaPerguntas(d, d.em);
+      b.dataset.k = `p ${d.missao} ${d.p.codigo}`;
+      b.append(novo('span', 'pergunta', d.p.texto));
+      return [b, PerguntaOk.botoes({ codigo: d.missao, aberta: d.aberta }, d.p)];
+    }
+
     function juntarPerguntas(b: HTMLElement, p: NonNullable<ReturnType<typeof perguntasAbertas>>) {
       b.append(novo('span', 'nome', p.quantas));
       if (!p.vence && !p.espera) return;
@@ -343,7 +351,7 @@ const Lateral = {
       const codigo = a.id.toUpperCase();
       const quando = novo('span', 'tempo');
       if (a.desde) porTempo(quando, a.desde);
-      const apoio = a.tipo === 'terminal' ? 'PowerShell' : modeloEsforco(a) || 'modelo padrão';
+      const apoio = apoioAvulso(a);
       const quem = [novo('span', 'codigo', codigo), quando];
       const b = linha(a.id, missao, a.tipo, a.titulo, a.vivo ? '' : 'encerrado', apoio, quem);
       b.classList.add('avulso');
@@ -476,10 +484,14 @@ const Lateral = {
       const comFoco = rolo.contains(document.activeElement);
       redesenhar(rolo, () => {
         rolo.replaceChildren();
-        if (v.precisam.length || v.perguntas.length) {
+        if (v.precisam.length || v.perguntas.length || v.decisoes.length) {
           const caixa = rolo.appendChild(novo('div', 'precisam'));
           caixa.append(novo('h2', 'rotulo', 'Precisa de você'));
-          caixa.append(...v.perguntas.map(p => linhaPerguntas(p, p.em)), ...v.precisam.map(cartaoAgente));
+          caixa.append(
+            ...v.decisoes.flatMap(cartaoDecisao),
+            ...v.perguntas.map(p => linhaPerguntas(p, p.em)),
+            ...v.precisam.map(cartaoAgente),
+          );
         }
         if (v.missoes.length) rolo.append(titulo(v.missoes.length, codigos().some(aberta)));
         rolo.append(...v.missoes.flatMap(m => blocoMissao(m, vista)));

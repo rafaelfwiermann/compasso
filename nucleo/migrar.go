@@ -26,10 +26,11 @@ type Migracao struct {
 }
 
 // migHarness: os nomes que o orq.ps1 e o compasso.exe antigo gravam na raiz do .compasso (vale também "<nome>.*":
-// travas e temporários). Lista fechada: nome desconhecido fica onde está.
+// travas e temporários). Lista fechada: nome desconhecido fica onde está. A pasta workflows não entra: hoje é a dos
+// workflows do projeto.
 var migHarness = []string{"projeto.json", "workspace.json", "config.json", "migracao.json", "catalogo.yaml",
 	"caixa.jsonl", "caixa.cursor", "decisor-log.jsonl", "varredura.json", "mass_death.json", "despacho",
-	"tasks", "workflows", "contexto", "sessoes-orq"}
+	"tasks", "contexto", "sessoes-orq"}
 
 var reMissaoV2 = regexp.MustCompile(`^M[0-9]+$`)
 

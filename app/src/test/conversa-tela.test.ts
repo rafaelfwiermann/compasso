@@ -170,7 +170,15 @@ const app = runInThisContext(
     observe() {}
   },
 ) as {
-  Conversa: { criar(...a: unknown[]): { mostrar(m: unknown): void; ocultar(): void; focar(): void } };
+  Conversa: {
+    criar(...a: unknown[]): {
+      mostrar(m: unknown): void;
+      ocultar(): void;
+      focar(): void;
+      mandar(codigo: string, id: string, texto: string, fim: (s: string, m: string) => void): void;
+      deixar(codigo: string, texto: string, motivo: string): void;
+    };
+  };
   CaixaDaConversa: typeof CaixaDaConversa;
   LinhasDaConversa: typeof LinhasDaConversa;
 };
@@ -290,6 +298,7 @@ test('cada tipo de item aparece do seu jeito', () => {
     item('uso-fim', { id: 'u1', erro: true }),
     item('uso', { id: 'u2', nome: 'mcp__compasso-dev__c-delegate' }),
     item('aviso', { nome: 'task-notification', resumo: 'A3 entregou' }),
+    item('aviso', { nome: 'compasso', resumo: 'Tarefa 1 acabou sem entregar: A1 sumiu' }),
     item('comando', { nome: '/model', texto: 'opus' }),
     item('resumo', { texto: 'o que houve' }),
     item('interrompida'),
@@ -303,6 +312,7 @@ test('cada tipo de item aparece do seu jeito', () => {
     'Orquestradorvou já',
     '2 açõesBash, c-delegate1 falhou',
     'Aviso: A3 entregou',
+    'Aviso do compasso: Tarefa 1 acabou sem entregar: A1 sumiu',
     'Comando /model opus',
     'Conversa resumida para continuar',
     'Trabalho interrompido',
@@ -317,6 +327,17 @@ test('cada tipo de item aparece do seu jeito', () => {
   }
   assert.match(colado.textContent, /a\nb$/);
   assert.match(acoes.textContent, /Bash Roda os testes falhouc-delegate/);
+});
+
+test('recusa porque ainda não é a hora não é falha, e a ação não passa por feita', () => {
+  const t = conectada([item('uso', { id: 'u1', nome: 'mcp__compasso-dev__c-plan' })]);
+  t.pagina('novos', [item('uso-fim', { id: 'u1', espera: true })]);
+  assert.deepEqual(t.ver('conversa-falha'), []);
+  const [acoes] = t.classe('conversa-abre');
+  assert.match(acoes.textContent, /1 açãoc-plan1 ainda não feita/);
+  acoes.open = true;
+  (acoes.ontoggle as () => void)();
+  assert.match(acoes.textContent, /c-plan {2}ainda não feita/);
 });
 
 test('ações abertas continuam abertas, e com o foco, quando chega mais uma', () => {
@@ -847,6 +868,30 @@ test('chamar mostrar a cada estado não recomeça; oculta e de volta, sim, na me
   assert.equal(onde(t, 'm20'), antes);
 });
 
+test('de volta à conversa, as antigas já lidas e o ponto da leitura ficam, e o que chegou entra no fim', () => {
+  const recentes = muitas(40);
+  const antigas = Array.from({ length: 40 }, (_, i) => item('dono', { texto: `velha${i}` }));
+  const t = conectada(recentes, { antes: 'p2' });
+  t.rolar(0);
+  t.pagina('antigos', antigas, { antes: 'p1' });
+  t.rolar(1000);
+  const antes = onde(t, 'velha20');
+  t.rolar(0); // pede mais antigas, e sai antes da resposta
+  t.rolar(1000);
+  t.tela.ocultar();
+  t.tela.mostrar(missao());
+  t.pagina('inicio', [...recentes.slice(10), item('dono', { texto: 'nova' })], { antes: 'p3' });
+  assert.equal(onde(t, 'velha20'), antes);
+  assert.equal(t.lista.children.length, 81);
+  assert.ok(t.lista.textContent.endsWith('nova'));
+  t.rolar(0);
+  assert.deepEqual(
+    t.pedidos.filter(p => p[0] === 'antes').map(p => p[2]),
+    ['p2', 'p1', 'p1'],
+    'segue de onde as antigas pararam',
+  );
+});
+
 test('orquestrador trocado na mesma missão: conversa nova, mesmo rascunho', () => {
   const t = conectada(muitas(2));
   t.escrever('meio');
@@ -864,4 +909,25 @@ test('o leitor de tela ouve a resposta nova, e não as antigas', () => {
   assert.equal(dito.textContent, 'Orquestrador: pronto');
   t.pagina('antigos', [item('resposta', { texto: 'antiga' })]);
   assert.equal(dito.textContent, 'Orquestrador: pronto');
+});
+
+test('mensagem pronta para outra missão: vai ao orquestrador dela, e a recusada fica na caixa dela', () => {
+  const t = abrir();
+  t.tela.mostrar(missao());
+  t.escrever('rascunho meu');
+  const fins: string[][] = [];
+  t.tela.mandar('M2', 'o2', 'Use o workflow "Teste rápido".', (...a) => fins.push(a));
+  const [, n, id, partes] = t.enviados()[0];
+  assert.deepEqual([id, partes], ['o2', [{ texto: 'Use o workflow "Teste rápido".' }]]);
+  assert.equal(t.texto.value, 'rascunho meu'); // a caixa à vista não muda
+  t.envio(n as number, 'recusada', 'abrindo');
+  t.envio(n as number, 'recusada', 'abrindo'); // repetida não conta
+  assert.deepEqual(fins, [['recusada', 'abrindo']]);
+  t.tela.mostrar(missao('M2', 'o2'));
+  assert.equal(t.texto.value, 'Use o workflow "Teste rápido".');
+  // e a que nem chegou a sair entra na caixa à vista, antes do que já se escreveu
+  t.tela.mostrar(missao());
+  t.tela.deixar('M1', 'pedido', 'fechado');
+  assert.equal(t.texto.value, 'pedido\nrascunho meu');
+  assert.match(t.ver('conversa-recado').join(), /está fechado/);
 });

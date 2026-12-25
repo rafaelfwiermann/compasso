@@ -224,6 +224,7 @@
 
 /* ---------- conteúdo */
 .config-conteudo {
+  position: relative; /* os .oculto rolam com ela: soltos, empurram a janela inteira para cima */
   flex: 1;
   min-width: 0;
   overflow: auto;
@@ -476,4 +477,106 @@
 
 .config-caminho [aria-current] {
   color: var(--texto);
+}
+
+/* ---------- janela estreita com a aba aberta: o nome das abas vem antes dos enfeites da barra, e nenhum botão some. Cedem,
+   nesta ordem: as barras dos limites e as folgas; o seletor da missão, coberto pelas Configurações; o "precisa de você" */
+@media (max-width: 1000px) {
+  #barra:has(#aba-config:not([hidden])) .uso-barras {
+    display: none;
+  }
+
+  #barra:has(#aba-config:not([hidden])) #uso {
+    gap: var(--esp-4);
+    padding: 0 var(--esp-4);
+  }
+
+  #barra:has(#aba-config:not([hidden])) .uso-ia:is(.perto, .teto) {
+    border-bottom: 2px solid currentcolor;
+  }
+
+  #barra:has(#aba-config:not([hidden])) #projetos {
+    min-width: 136px;
+    margin-right: 0;
+  }
+
+  #barra:has(#aba-config:not([hidden])) .projeto {
+    min-width: 52px;
+    padding: 0 var(--esp-8);
+  }
+
+  /* ele já está invisível: aqui o lugar dele também sai */
+  #barra:has(#aba-config [aria-current]) #vista-missao {
+    display: none !important;
+  }
+}
+
+/* com a aba aberta, onde falta lugar para o nome das abas cedem os enfeites; com pergunta aberta, mais cedo */
+@media (max-width: 1500px) {
+  #barra:has(#aba-config:not([hidden])):has(#chamada:not([hidden])) .uso-barras {
+    display: none;
+  }
+
+  #barra:has(#aba-config:not([hidden])):has(#chamada:not([hidden])) #projetos {
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 1240px) {
+  #barra:has(#aba-config:not([hidden])) .uso-barras {
+    display: none;
+  }
+
+  #barra:has(#aba-config:not([hidden])) #projetos {
+    margin-right: 0;
+  }
+
+  #barra:has(#aba-config:not([hidden])) #marca {
+    font-size: 0;
+  }
+
+  #barra:has(#aba-config:not([hidden])) :is(#versao, #ver-mapa .texto) {
+    display: none;
+  }
+
+  #barra:has(#aba-config:not([hidden])) #ver-mapa {
+    padding: 0 var(--esp-6);
+  }
+}
+
+/* o último aperto, com a aba atrás e o seletor da missão à vista: a pergunta vira só a conta e as folgas fecham */
+@media (max-width: 1000px) {
+  #barra:has(#aba-config:not([hidden])):not(:has(#aba-config [aria-current])) {
+    gap: 0;
+    padding-left: var(--esp-4);
+  }
+
+  #barra:has(#aba-config:not([hidden])):not(:has(#aba-config [aria-current])) #chamada {
+    min-width: max-content;
+    margin: 0;
+    padding: 0;
+  }
+
+  #barra:has(#aba-config:not([hidden])):not(:has(#aba-config [aria-current])) #chamada > span,
+  #barra:has(#aba-config:not([hidden])):not(:has(#aba-config [aria-current])) .chamada-resto {
+    display: none;
+  }
+
+  #barra:has(#aba-config:not([hidden])):not(:has(#aba-config [aria-current])) #chamada b {
+    padding-right: var(--esp-8);
+  }
+
+  #barra:has(#aba-config:not([hidden])):not(:has(#aba-config [aria-current])) #marca {
+    margin-right: 0;
+  }
+
+  #barra:has(#aba-config:not([hidden])):not(:has(#aba-config [aria-current])) :is(.projeto, .lado-vistas button) {
+    padding: 0 var(--esp-4);
+  }
+}
+
+@media (max-width: 840px) {
+  #barra:has(#aba-config:not([hidden])) .chamada-resto {
+    display: none;
+  }
 }

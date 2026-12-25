@@ -25,6 +25,10 @@ const telaMapa = document.getElementById('mapa')!;
 const botaoMapa = document.getElementById('ver-mapa')!;
 let inicioSozinho = false; // o Início abriu por falta do que mostrar: o primeiro terminal toma o lugar dele
 const pedirFechar = (id: string) => fechar.pedir(id); // o × do painel e o da lateral
+const pedirWorkflows = PedidosWorkflows.criar(ponte);
+// o diagnóstico pode levar um minuto
+const pedirIaClaude: PedirIaClaude = PedidosNumerados.criar(ponte.iaClaude, ponte.aoIaClaude, 75000);
+PerguntaOk.ligar({ pedir: pedirWorkflows, avisar, verPassos: (missao, p) => config.verPergunta(missao, p) });
 const paineis = Paineis.criar(
   document.getElementById('paineis')!,
   (id, pedido) => {
@@ -33,7 +37,8 @@ const paineis = Paineis.criar(
     lerAvisos();
     desenharChamada();
     // na conversa, um ajudante que chega ou sai não tira o teclado de quem escreve
-    if (!vista.conversando() || (pedido && ativa)) ativa?.term.focus();
+    if (vista.conversando() ? pedido && ativa : Terminais.levaTeclado(pedido, document.activeElement))
+      ativa?.term.focus();
     else if (pedido) conversa.focar();
   },
   salvo.missao,
@@ -117,9 +122,13 @@ function desenharChamada() {
   const onde = p.missao.codigo === paineis.aVista() ? '' : ` em ${p.missao.nome}`;
   const pergunta = p.a.pergunta || nomeAgente(p.a);
   const quantos = novo('b', '');
-  quantos.append(icone('precisa', 12), `${p.total} ${p.total > 1 ? 'precisam' : 'precisa'} de você`);
+  const total = `${p.total} ${p.total > 1 ? 'precisam' : 'precisa'} de você`;
+  // o resto do texto cede o lugar ao nome das abas na janela estreita (config.css)
+  const resto = novo('span', 'chamada-resto', total.slice(String(p.total).length));
+  quantos.append(icone('precisa', 12), String(p.total), resto);
   chamada.replaceChildren(quantos, novo('span', '', `${p.a.codigo}${onde}: ${pergunta}`));
   chamada.title = `${p.total > 1 ? 'Ir para o próximo' : 'Ir para ele'}: ${pergunta}`;
+  chamada.setAttribute('aria-label', `${total}. ${chamada.title}`);
 }
 chamada.onclick = () => {
   const p = aSeguir();
@@ -130,6 +139,7 @@ const caixaAvisos = document.getElementById('avisos')!;
 const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => {
   caixaAvisos.hidePopover();
   if (v.tipo === 'limite' && !v.id) return uso.abrir(); // o do teto é da conta, sem agente
+  if (v.tipo === 'cobranca') return config.abrir('cobranca', ConfigCobranca.LIBERAR);
   if (vivo(v.id) || v.pendente) return escolher(v.missao, v.id);
   // ler um aviso não abre processo: reabrir a conversa é o clique no Histórico
   if (!missaoDe(v.missao)) return;
@@ -138,10 +148,28 @@ const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => 
   if (abas.has(v.id)) mostrarTerminal(v.id);
   if (v.codigo) avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele no Histórico.`);
 });
-ponte.aoConfig(c => avisos.config(c));
+// O que tenta trocar a assinatura: vai ao sino, e o projeto liberado, ao quadro dos limites. Espera a configuração e a leitura.
+let configLida: import('../comum/ipc').Config | null | undefined;
+let cobrancaLida: CobrancaTela | null = null;
+function verCobranca() {
+  if (configLida === undefined || !cobrancaLida) return;
+  const liberado = projetoLiberado(configLida, cobrancaLida);
+  avisos.cobranca(cobrancaLida, liberado);
+  uso.projeto(liberado);
+}
+ponte.aoCobranca?.(c => {
+  cobrancaLida = c;
+  verCobranca();
+});
+ponte.aoConfig(c => {
+  avisos.config(c);
+  uso.config(c);
+  configLida = c;
+  verCobranca();
+});
 const uso = Uso.criar(document.getElementById('uso')!, document.getElementById('uso-quadro')!, {
   atualizar: () => ponte.atualizarUso?.(),
-  ajustar: () => config.abrir('limite', ConfigLimite.TETO),
+  ajustar: () => config.abrir('ias/claude', CamposClaude.TETO),
 });
 ponte.aoUso?.(u => {
   uso.mostrar(u);
@@ -163,15 +191,31 @@ function aplicarAparencia() {
   paineis.remedir(); // e com outra letra cabe outra quantidade de painéis
   pintarJanela();
 }
-const config = Configuracoes.criar(avista => {
-  desenharChamada();
-  (alternarLateral as HTMLButtonElement).disabled = avista; // a lateral está coberta
-  if (avista) return projeto.removeAttribute('aria-current');
-  projeto.setAttribute('aria-current', 'page');
-  if (salvo.frente) return focarFrente();
-  lerAvisos();
-  focarMissao();
-}, aplicarAparencia);
+const config = Configuracoes.criar(
+  avista => {
+    desenharChamada();
+    (alternarLateral as HTMLButtonElement).disabled = avista; // a lateral está coberta
+    if (avista) return projeto.removeAttribute('aria-current');
+    projeto.setAttribute('aria-current', 'page');
+    if (salvo.frente) return focarFrente();
+    lerAvisos();
+    focarMissao();
+  },
+  aplicarAparencia,
+  texto => avisar(texto, 8000, 'erro'),
+  { pedir: pedirWorkflows, usar: w => usarWorkflow.abrir(w) },
+  {
+    pedir: pedirIaClaude,
+    async levar(p) {
+      avulsoPedido = true; // o terminal chega antes da resposta
+      const r = await pedirIaClaude(p);
+      if (r && 'ok' in r) config.ocultar();
+      else avulsoPedido = false;
+      return r;
+    },
+    abrirTerminal: () => pedirAvulso({ tipo: 'claude', modelo: '', effort: '', missao: missaoAVista() }),
+  },
+);
 
 // A missão à vista tem duas caras: os terminais e a conversa com o orquestrador, com um painel ao lado.
 const conversa = Conversa.criar(document.getElementById('conversa')!, ponte, { terminal: irAoTerminal, avisar });
@@ -237,11 +281,17 @@ let querVer = ''; // nome da missão criada, para ir a ela quando aparecer
 const conferirPedidos = () => ultimo && pedidos.estado(ultimo, id => !vivo(id));
 
 const missaoDe = (codigo: string) => ultimo?.missoes.find(m => m.codigo === codigo);
-// como o servidor casa o nome (núcleo, missaoPara): sem diferenciar maiúsculas, o código também vale, a última ganha
-const missaoChamada = (nome: string) =>
-  [...(ultimo?.missoes ?? [])]
-    .reverse()
-    .find(m => m.codigo === nome.toUpperCase() || m.nome.toLowerCase() === nome.toLowerCase());
+const usarWorkflow = UsarWorkflow.criar({
+  missao: () => missaoDe(paineis.aVista()),
+  missaoDe,
+  abrirMissao: codigo => pedidos.pedir(codigo, () => ponte.abrirMissao(codigo)),
+  ver: codigo => {
+    config.ocultar();
+    ver(codigo);
+  },
+  conversa,
+  avisar,
+});
 
 const inicio = Inicio.criar(telaInicio, {
   criar: (nome, objetivo) => {
@@ -369,7 +419,7 @@ function soltarPedidos() {
 }
 ponte.aoErro(mensagem => {
   fechar.soltarTodos();
-  opcoes.soltarTodos();
+  opcoes.erro(mensagem);
   soltarPedidos();
   if (!MissoesLista.oferecer(mensagem, ultimo?.arquivadas ?? [], trazerMissao)) avisar(mensagem, 8000, 'erro');
 });
@@ -413,7 +463,7 @@ function aplicarEstado() {
       else paineis.agente(comPergunta(m, a), m.codigo, m.nome);
     }
 }
-ponte.aoEstado(cru => {
+const receberEstado = semCortarClique((cru: import('../comum/ipc').EstadoTela) => {
   const primeiro = !ultimo;
   const e = MissoesLista.separar(cru); // daqui para baixo, as arquivadas não existem para a tela
   const arquivouAVista = !!e.arquivadas?.some(m => m.codigo === paineis.aVista());
@@ -421,14 +471,15 @@ ponte.aoEstado(cru => {
   vista.estado(e);
   menuMissao.estado(e);
   projeto.textContent = e.projeto;
-  projeto.title = `Voltar à missão\n${e.caminho}`;
+  projeto.title = `${e.projeto}: voltar à missão\n${e.caminho}`;
   projeto.setAttribute('aria-label', `${e.projeto}: voltar à missão`);
   document.getElementById('versao')!.textContent = e.versao ? `v${e.versao}` : '';
   if (!projeto.isConnected) document.getElementById('projetos')!.prepend(projeto);
   avisos.estado(cru.missoes);
+  if (primeiro) ponte.lerCobranca?.();
   aplicarEstado();
   conferirPedidos();
-  const criada = querVer ? missaoChamada(querVer) : undefined;
+  const criada = querVer ? missaoComNome(e.missoes, querVer) : undefined;
   const semMissao = paineis.aVista() === 'M0' && e.avulsos?.some(a => !a.missao); // fica onde o dono está
   if (criada) {
     pedidos.soltar(querVer);
@@ -449,11 +500,14 @@ ponte.aoEstado(cru => {
   sincronizar();
   if (primeiro) paineis.repor(e.caminho); // depois de uma recarga, todos os painéis chegam antes do primeiro estado
   fila.atualizar();
+  usarWorkflow.tentar();
   falhas.desenhar();
   if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada
 });
+ponte.aoEstado(receberEstado);
 
 ponte.aoAbrirAba((ID, titulo, numero) => {
+  ponte.lerCobranca?.(); // os arquivos do projeto podem ter mudado desde o último terminal
   const conhecida = ultimo?.missoes.find(m => m.agentes.some(a => a.id === ID));
   const missao = conhecida?.codigo ?? `M${numero}`;
   const pedida = [pedidos.aba(ID), pedidos.aba(missao)].includes(true);
@@ -518,6 +572,7 @@ setInterval(() => {
   pintarTempos();
   avisos.passarTempo();
   uso.passarTempo();
+  config.passarTempo();
 }, 10000);
 
 Terminais.ganchos(() => ativa);

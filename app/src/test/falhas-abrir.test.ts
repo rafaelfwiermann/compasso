@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { FalhasTela, PedidoAvulso } from '../comum/ipc';
-import { Avulsos } from '../main/avulsos';
+import { Avulsos, soPadrao } from '../main/avulsos';
 import { Falhas } from '../main/falhas';
 import type { Ptys } from '../main/ptys';
 import { Servidor } from '../main/servidor';
@@ -308,8 +308,8 @@ test('avulso: sem o programa, um item por IA; instalado, o botão abre um; o que
     saiu: () => {},
     tirar: () => {},
     erro: () => {},
-    bypass: async () => false,
-    env: { PATH: dir, LOCALAPPDATA: dir, SystemRoot: process.env.SystemRoot },
+    modo: async p => soPadrao(p),
+    env: { PATH: dir, USERPROFILE: dir, LOCALAPPDATA: dir, SystemRoot: process.env.SystemRoot },
     firmeMs: 5,
   });
   ptys.saiu = (id, codigo) => avulsos.saiu(id, codigo);

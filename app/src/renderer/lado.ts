@@ -58,7 +58,7 @@ const Lado = (() => {
 
   function criar(
     ponte: PonteLado,
-    conversa: ReturnType<typeof Conversa.criar>,
+    conversa: Pick<ReturnType<typeof Conversa.criar>, 'mostrar' | 'ocultar' | 'focar'>,
     grade: Pick<ReturnType<typeof Paineis.criar>, 'ver' | 'ampliar' | 'ampliados'>,
     acoes: AcoesLado,
   ) {
@@ -233,7 +233,7 @@ const Lado = (() => {
         ),
         bloco(
           'Perguntas abertas',
-          ...(perguntas.length ? perguntas.map(linhaPergunta) : [nada('Nenhuma pergunta esperando você.')]),
+          ...(perguntas.length ? perguntas.map(p => linhaPergunta(p, m)) : [nada('Nenhuma pergunta esperando você.')]),
         ),
       ];
     }
@@ -259,10 +259,15 @@ const Lado = (() => {
         botao('Ver no terminal', () => acoes.terminal(a.id), '', { 'data-k': 'orq' }),
       );
     }
-    function linhaPergunta(p: import('../comum/ipc').PerguntaTela) {
+    function linhaPergunta(p: import('../comum/ipc').PerguntaTela, m: MissaoTela) {
       const vence = h('span', { class: 'tempo' });
       porSituacao(vence, p);
-      return h('p', { class: 'lado-pergunta' }, h('b', null, p.codigo), ` ${p.texto} `, vence);
+      return h(
+        'div',
+        { class: 'lado-pergunta' },
+        h('p', null, h('b', null, p.frente ? `${p.codigo} · ${p.frente}` : p.codigo), ` ${p.texto} `, vence),
+        p.tipo && PerguntaOk.botoes(m, p),
+      );
     }
 
     ponte.aoConfig(c => {

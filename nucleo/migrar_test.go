@@ -106,7 +106,8 @@ func TestMigrar(t *testing.T) {
 
 	// nada apagado: cada original está no lugar ou no legado, com o mesmo conteúdo
 	ficam := map[string]bool{".compasso/.gitignore": true, ".compasso/missoes/M7/missao.md": true,
-		".compasso/wt/paineis-M1.json": true, ".compasso/dev/x": true, ".compasso/desconhecido.txt": true}
+		".compasso/wt/paineis-M1.json": true, ".compasso/dev/x": true, ".compasso/desconhecido.txt": true,
+		".compasso/workflows/w.yaml": true} // os do projeto valem hoje
 	for rel, conteudo := range antes {
 		novo := rel
 		if r, ok := strings.CutPrefix(rel, ".nucleo/"); ok {

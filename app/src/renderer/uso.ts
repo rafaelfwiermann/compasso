@@ -32,6 +32,8 @@ const porcento = (usado: number) => `${Math.floor(usado)}%`; // para baixo: "90%
 const daJanela = (nome: string) =>
   nome === 'semana' ? 'da semana' : nome === '5 horas' ? 'das 5 horas' : `de ${nome}`;
 
+const cincoHorasPrimeiro = (a: JanelaUso, b: JanelaUso) => Number(b.nome === '5 horas') - Number(a.nome === '5 horas');
+
 /**
  * As janelas que contam para a barra e para o aviso: as da conta toda, a de 5 horas primeiro. O limite de um modelo só fica
  * no quadro, menos na IA que não tem outro (o Antigravity): aí vale o grupo mais usado de cada duração.
@@ -41,7 +43,13 @@ function janelasDaConta(todas: JanelaUso[]): JanelaUso[] {
   const conta = new Map<string, JanelaUso>();
   for (const j of daConta.length ? daConta : todas)
     if (j.usado > (conta.get(j.nome)?.usado ?? -1)) conta.set(j.nome, j);
-  return [...conta.values()].sort((a, b) => Number(b.nome === '5 horas') - Number(a.nome === '5 horas'));
+  return [...conta.values()].sort(cincoHorasPrimeiro);
+}
+
+/** A que tem menos folga até o teto. */
+function maisApertada(janelas: JanelaUso[], tetos: TetosUso): JanelaUso | null {
+  const folga = (j: JanelaUso) => tetoDaJanela(j, tetos) - j.usado;
+  return janelas.length ? janelas.reduce((a, b) => (folga(b) < folga(a) ? b : a)) : null;
 }
 
 /** Uma IA como a barra e o quadro a mostram; null: não está neste computador. Pura. */
@@ -50,8 +58,7 @@ function resumoUso(ia: UsoIa, tetos: TetosUso, agora: number) {
   // a que já renovou tem o número de antes; o servidor também a tira, mas só avisa quando lê de novo
   const janelas = ia.janelas.filter(j => !j.volta || Date.parse(j.volta) > agora);
   const conta = janelasDaConta(janelas);
-  const folga = (j: JanelaUso) => tetoDaJanela(j, tetos) - j.usado;
-  const apertada = conta.length ? conta.reduce((a, b) => (folga(b) < folga(a) ? b : a)) : null;
+  const apertada = maisApertada(conta, tetos);
   const vale = !!apertada && !ia.velha && janelas.length === ia.janelas.length;
   const nivel = vale ? nivelUso(apertada.usado, tetoDaJanela(apertada, tetos)) : 'livre';
   return {
@@ -63,6 +70,30 @@ function resumoUso(ia: UsoIa, tetos: TetosUso, agora: number) {
       : ia.semLeitura ||
         (janelas.length < ia.janelas.length ? 'O limite renovou. Lendo de novo em breve' : 'falta ler de novo'),
   };
+}
+
+/** Quais limites do Claude o dono quer na barra; sem a escolha (servidor antigo), os da conta toda. */
+type EscolhaBarra = Pick<
+  import('../comum/ipc').Config,
+  'claude_barra_5h' | 'claude_barra_semana' | 'claude_barra_fable'
+> | null;
+
+/**
+ * O resumo só com o que a barra mostra: esconder um limite tira a barrinha, o tempo e a cor dele. O quadro e o aviso do teto
+ * seguem com todos. Pura.
+ */
+function resumoDaBarra(r: ResumoUso, c: EscolhaBarra, tetos: TetosUso): ResumoUso {
+  if (r.ia !== 'claude' || c?.claude_barra_5h === undefined) return r;
+  const quer = (j: JanelaUso) =>
+    j.grupo
+      ? j.grupo === 'Fable' && c.claude_barra_fable
+      : j.nome === '5 horas'
+        ? c.claude_barra_5h
+        : j.nome !== 'semana' || c.claude_barra_semana;
+  const conta = r.janelas.filter(quer).sort(cincoHorasPrimeiro);
+  const apertada = maisApertada(conta, tetos);
+  const nivel = r.vale && apertada ? nivelUso(apertada.usado, tetoDaJanela(apertada, tetos)) : 'livre';
+  return { ...r, conta, apertada, nivel, palavra: r.vale ? PALAVRA_USO[nivel] : r.palavra };
 }
 
 /** O que a barra mostra; null: nada (desligado, servidor antigo ou nenhuma IA instalada). Pura. */
@@ -113,9 +144,51 @@ function fraseUso(r: ResumoUso, agora: number): string {
   const nome = MARCAS[r.ia].nome;
   // a frase que já diz o nome da IA vai sozinha, para não repetir
   if (!r.vale) return r.motivo.includes(nome) ? r.motivo : `${nome}: ${r.motivo}`;
-  const volta = tempoAteRenovar(r.apertada!.volta, agora);
-  const usos = r.conta.map(j => `${porcento(j.usado)} ${daJanela(j.nome)}`).join(' e ');
+  if (!r.apertada) return `${nome}: nenhum limite escolhido para a barra`;
+  const volta = tempoAteRenovar(r.apertada.volta, agora);
+  const usos = r.conta.map(j => `${porcento(j.usado)} ${daJanela(j.nome)}${j.grupo && ` do ${j.grupo}`}`).join(' e ');
   return `${nome}: ${r.palavra}, usou ${usos}${volta && `, renova em ${volta}`}`;
+}
+
+/** Uma janela: o nome, quanto falta para renovar, a situação e a porcentagem, sobre a parte já usada. */
+function linhaUso(j: JanelaUso, r: ResumoUso, tetos: TetosUso, agora: number): HTMLElement {
+  const { h, icone } = Pecas;
+  const teto = tetoDaJanela(j, tetos);
+  const nivel = r.vale ? nivelUso(j.usado, teto) : 'livre';
+  const volta = tempoAteRenovar(j.volta, agora, true);
+  const marca = h('i', { class: 'uso-teto' });
+  marca.style.left = `${teto}%`;
+  return h(
+    'li',
+    { class: nivel, title: `Teto: ${teto}%` },
+    enchimentoUso(j.usado),
+    teto < 100 && marca,
+    h('span', { class: 'nome' }, j.nome[0].toUpperCase() + j.nome.slice(1), j.grupo && ` · ${j.grupo}`),
+    volta &&
+      h('span', { class: 'uso-volta' }, icone('renova', 12), h('span', { class: 'oculto' }, 'renova em '), volta),
+    h('span', { class: 'uso-palavra' }, nivel !== 'livre' && PALAVRA_USO[nivel]),
+    h('b', null, porcento(j.usado), h('span', { class: 'oculto' }, ` usado, teto de ${teto}%`)),
+  );
+}
+
+/** Os limites de uma IA por extenso, para o quadro da barra e para a página dela nas Configurações. */
+function corpoUso(r: ResumoUso, tetos: TetosUso, agora: number) {
+  const { h } = Pecas;
+  const ha = r.quando && tempo(r.quando, agora);
+  const antes = r.janelas.length && ha && ha !== 'agora' ? ` Os números são de ${ha} atrás.` : '';
+  // "Sem leitura" já está ao lado do nome
+  const motivo = r.motivo && r.motivo !== 'Sem leitura' ? `${r.motivo[0].toUpperCase()}${r.motivo.slice(1)}.` : '';
+  const frase = r.motivo ? `${motivo}${antes}`.trim() : '';
+  return [
+    frase && h('p', null, frase),
+    r.janelas.length > 0 &&
+      h(
+        'ul',
+        null,
+        r.janelas.map(j => linhaUso(j, r, tetos, agora)),
+      ),
+    r.usoPago && h('p', null, 'Uso extra pago ligado.'),
+  ];
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem chama é o renderer.js
@@ -123,7 +196,9 @@ const Uso = {
   criar(botao: HTMLElement, quadro: HTMLElement, acoes: { atualizar(): void; ajustar(): void }) {
     const { h, icone, botaoIcone } = Pecas;
     let uso: UsoTela | null = null;
+    let escolha: EscolhaBarra = null;
     let pedindo = false; // o clique em atualizar ainda não teve resposta
+    let liberado = false; // o projeto aberto usa o que os arquivos dele mandam, e não a assinatura
     let semNovidade = 0; // até quando dizer que não havia o que ler
     let desenhado = '';
 
@@ -171,43 +246,19 @@ const Uso = {
       );
     }
 
-    function linha(j: JanelaUso, r: ResumoUso, tetos: TetosUso, agora: number) {
-      const teto = tetoDaJanela(j, tetos);
-      const nivel = r.vale ? nivelUso(j.usado, teto) : 'livre';
-      const volta = tempoAteRenovar(j.volta, agora, true);
-      const marca = h('i', { class: 'uso-teto' });
-      marca.style.left = `${teto}%`;
-      return h(
-        'li',
-        { class: nivel, title: `Teto: ${teto}%` },
-        enchimentoUso(j.usado),
-        teto < 100 && marca,
-        h('span', { class: 'nome' }, j.nome[0].toUpperCase() + j.nome.slice(1), j.grupo && ` · ${j.grupo}`),
-        volta &&
-          h('span', { class: 'uso-volta' }, icone('renova', 12), h('span', { class: 'oculto' }, 'renova em '), volta),
-        h('span', { class: 'uso-palavra' }, nivel !== 'livre' && PALAVRA_USO[nivel]),
-        h('b', null, porcento(j.usado), h('span', { class: 'oculto' }, ` usado, teto de ${teto}%`)),
-      );
-    }
-
     function noQuadro(r: ResumoUso, tetos: TetosUso, agora: number) {
-      const ha = r.quando && tempo(r.quando, agora);
-      const antes = r.janelas.length && ha && ha !== 'agora' ? ` Os números são de ${ha} atrás.` : '';
-      // "Sem leitura" já está ao lado do nome
-      const motivo = r.motivo && r.motivo !== 'Sem leitura' ? `${r.motivo[0].toUpperCase()}${r.motivo.slice(1)}.` : '';
-      const frase = r.motivo ? `${motivo}${antes}`.trim() : '';
       return h(
         'section',
         { class: r.vale ? r.nivel : 'apagada' },
         h('h3', null, icone(r.ia, 20), MARCAS[r.ia].nome, h('span', { class: 'uso-situacao' }, r.palavra)),
-        frase && h('p', null, frase),
-        r.janelas.length > 0 &&
+        corpoUso(r, tetos, agora),
+        liberado &&
+          r.ia === 'claude' &&
           h(
-            'ul',
+            'p',
             null,
-            r.janelas.map(j => linha(j, r, tetos, agora)),
+            'Projeto liberado: aqui o Claude segue os arquivos dele, e o gasto pode ficar fora destes números.',
           ),
-        r.usoPago && h('p', null, 'Uso extra pago ligado.'),
       );
     }
 
@@ -227,12 +278,19 @@ const Uso = {
       lido.hidden = !!dizer || !quando;
       porTempo(ha, quando);
       // o tempo anda sozinho: só redesenha quando algum texto mudou
-      const nos = [ias.map(r => naBarra(r, agora)), ias.map(r => noQuadro(r, uso!, agora))];
-      const novoDesenho = JSON.stringify([ias, uso.teto5h, uso.tetoSemana, ...nos.map(l => l.map(n => n.textContent))]);
+      const daBarra = ias.map(r => resumoDaBarra(r, escolha, uso!));
+      const nos = [daBarra.map(r => naBarra(r, agora)), ias.map(r => noQuadro(r, uso!, agora))];
+      const novoDesenho = JSON.stringify([
+        ias,
+        daBarra,
+        uso.teto5h,
+        uso.tetoSemana,
+        ...nos.map(l => l.map(n => n.textContent)),
+      ]);
       if (novoDesenho === desenhado) return;
       desenhado = novoDesenho;
       botao.replaceChildren(...nos[0]);
-      botao.setAttribute('aria-label', `Limites das contas. ${ias.map(r => fraseUso(r, agora)).join('. ')}`);
+      botao.setAttribute('aria-label', `Limites das contas. ${daBarra.map(r => fraseUso(r, agora)).join('. ')}`);
       lista.replaceChildren(...nos[1]);
     }
 
@@ -241,6 +299,15 @@ const Uso = {
         semNovidade = pedindo && novo && !novo.lendo ? Date.now() + 6000 : 0;
         pedindo = false;
         uso = usoLido = novo;
+        pintar();
+      },
+      projeto(sim: boolean) {
+        liberado = sim;
+        pintar();
+      },
+      /** Quais limites do Claude aparecem na barra. */
+      config(c: EscolhaBarra) {
+        escolha = c;
         pintar();
       },
       passarTempo: () => pintar(),

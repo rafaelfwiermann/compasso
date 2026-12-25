@@ -217,7 +217,8 @@ func regGravarEtapas(tx *sql.Tx, frenteID int64, plano []RegEtapaPlano) error {
 			return err
 		}
 	}
-	return nil
+	_, err = regReabrirPausas(tx)
+	return err
 }
 
 // CriarFrente cria a F<n> seguinte da missão, com as etapas na ordem dada (pode vir sem nenhuma).
@@ -324,8 +325,9 @@ func (r *Registro) LigarTask(taskID, etapaID int64) error {
 }
 
 // MudarEtapa fecha ("feita"), cancela ("cancelada") ou reabre ("aberta"), com a nota.
-// Fechada só muda reabrindo: repetir ou trocar feita por cancelada é ErrRegTransicao.
-func (r *Registro) MudarEtapa(id int64, estado, nota string) (e RegEtapa, err error) {
+// Fechada só muda reabrindo: repetir ou trocar feita por cancelada é ErrRegTransicao. pausa (só a primeira vale): a pergunta
+// ao dono que abre junto com o fechamento. Reabrir retira a que ainda esperava: quando fechar de novo, abre outra.
+func (r *Registro) MudarEtapa(id int64, estado, nota string, pausa ...string) (e RegEtapa, err error) {
 	err = regTx(r.db, func(tx *sql.Tx) error {
 		if e, err = regUma(tx, regCamposEtapa, regColEtapa+"WHERE e.id = ?", id); err != nil {
 			return fmt.Errorf("etapa %d: %w", id, err)
@@ -340,6 +342,19 @@ func (r *Registro) MudarEtapa(id int64, estado, nota string) (e RegEtapa, err er
 		if _, err := tx.Exec("UPDATE etapa SET estado = ?, nota = ?, fechada_em = ? WHERE id = ?", estado, regNulo(nota), regNulo(fechada), id); err != nil {
 			return err
 		}
+		if estado == "aberta" {
+			if err = regRetirar(tx, "a etapa foi reaberta", "tipo = 'pausa' AND etapa_id = ?", id); err == nil {
+				_, err = regReabrirPausas(tx)
+			}
+		} else if len(pausa) > 0 && pausa[0] != "" {
+			p := RegPergunta{EtapaID: id, Tipo: "pausa", Texto: pausa[0], SoDono: true}
+			if err = tx.QueryRow("SELECT missao_id FROM frente WHERE id = ?", e.FrenteID).Scan(&p.MissaoID); err == nil {
+				_, err = regCriarPergunta(tx, p)
+			}
+		}
+		if err != nil {
+			return err
+		}
 		e, err = regUma(tx, regCamposEtapa, regColEtapa+"WHERE e.id = ?", id)
 		return err
 	})
@@ -347,6 +362,41 @@ func (r *Registro) MudarEtapa(id int64, estado, nota string) (e RegEtapa, err er
 		e = RegEtapa{}
 	}
 	return e, err
+}
+
+// ReabrirPausas pergunta de novo ao dono nas etapas fechadas em que falta o sim da pausa e não há pergunta aberta. Uma versão
+// antiga deixa isso: ela fecha a etapa sem pausa, ou grava a resposta como a de uma pergunta comum, sem o sim ou o não.
+// Devolve as missões que mudaram.
+func (r *Registro) ReabrirPausas() (missoes []int64, err error) {
+	err = regTx(r.db, func(tx *sql.Tx) error {
+		missoes, err = regReabrirPausas(tx)
+		return err
+	})
+	return missoes, err
+}
+
+// regReabrirPausas fica de fora a cancelada de uma frente sem passo aberto: não há o que a pausa segure. Por isso roda
+// também em quem dá um passo aberto à frente (reabrir, c-plan, o não de outra pausa).
+func regReabrirPausas(tx *sql.Tx) (missoes []int64, err error) {
+	ps, err := regLinhas(tx, func(p *RegPergunta) []any { return []any{&p.EtapaID, &p.MissaoID, &p.Texto} },
+		"SELECT e.id, f.missao_id, json_extract(e.passo, '$.pausa') FROM etapa e JOIN frente f ON f.id = e.frente_id "+
+			"WHERE e.estado <> 'aberta' AND COALESCE(json_extract(e.passo, '$.pausa'), '') <> '' AND NOT COALESCE("+
+			"(SELECT p.respondida_em IS NULL OR p.ok = 1 FROM pergunta p WHERE p.etapa_id = e.id AND p.tipo = 'pausa' ORDER BY p.num DESC LIMIT 1), 0) "+
+			"AND (e.estado = 'feita' OR EXISTS (SELECT 1 FROM etapa a WHERE a.frente_id = e.frente_id AND a.estado = 'aberta')) "+
+			"ORDER BY e.id")
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range ps {
+		p.Tipo, p.SoDono = "pausa", true
+		if _, err := regCriarPergunta(tx, p); err != nil {
+			return nil, err
+		}
+		if !slices.Contains(missoes, p.MissaoID) {
+			missoes = append(missoes, p.MissaoID)
+		}
+	}
+	return missoes, nil
 }
 
 // ---------- prova ----------
@@ -396,7 +446,7 @@ type RegPergunta struct {
 	Segurada          bool
 	Resposta          string
 	Ok                *bool
-	Por, RespondidaEm string // Por: "dono" ou "prazo"
+	Por, RespondidaEm string // Por: "dono", "prazo" ou, na que foi retirada sem resposta, ""
 	DonoFalouEm       string
 }
 
@@ -444,6 +494,17 @@ func regPergunta(q regQ, id int64) (RegPergunta, error) {
 // CriarPergunta usa MissaoID, EtapaID, Tipo ("" = pergunta), Alvo, Texto, Opcoes, Recomendada, SoDono e VenceEm (RFC3339).
 // VenceEm é ignorado no que nunca vence: pausa, workflow, só do dono ou sem recomendada.
 func (r *Registro) CriarPergunta(p RegPergunta) (out RegPergunta, err error) {
+	err = regTx(r.db, func(tx *sql.Tx) error {
+		out, err = regCriarPergunta(tx, p)
+		return err
+	})
+	if err != nil {
+		out = RegPergunta{}
+	}
+	return out, err
+}
+
+func regCriarPergunta(tx *sql.Tx, p RegPergunta) (out RegPergunta, err error) {
 	if strings.TrimSpace(p.Texto) == "" {
 		return out, errors.New("pergunta sem texto")
 	}
@@ -461,24 +522,68 @@ func (r *Registro) CriarPergunta(p RegPergunta) (out RegPergunta, err error) {
 		}
 		opcoes = string(b)
 	}
-	err = regTx(r.db, func(tx *sql.Tx) error {
-		res, err := tx.Exec("INSERT INTO pergunta (missao_id, num, etapa_id, tipo, alvo, texto, opcoes, recomendada, so_dono, criada_em, vence_em) "+
-			"SELECT ?1, COALESCE(MAX(num),0)+1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 FROM pergunta WHERE missao_id = ?1",
-			p.MissaoID, regNulo(p.EtapaID), p.Tipo, p.Alvo, p.Texto, opcoes, p.Recomendada, p.SoDono, agora(), regNulo(p.VenceEm))
-		if err != nil {
-			return err
-		}
-		id, err := res.LastInsertId()
-		if err != nil {
-			return err
-		}
-		out, err = regPergunta(tx, id)
-		return err
-	})
+	res, err := tx.Exec("INSERT INTO pergunta (missao_id, num, etapa_id, tipo, alvo, texto, opcoes, recomendada, so_dono, criada_em, vence_em) "+
+		"SELECT ?1, COALESCE(MAX(num),0)+1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 FROM pergunta WHERE missao_id = ?1",
+		p.MissaoID, regNulo(p.EtapaID), p.Tipo, p.Alvo, p.Texto, opcoes, p.Recomendada, p.SoDono, agora(), regNulo(p.VenceEm))
 	if err != nil {
-		out = RegPergunta{}
+		return out, err
 	}
-	return out, err
+	id, err := res.LastInsertId()
+	if err != nil {
+		return out, err
+	}
+	return regPergunta(tx, id)
+}
+
+// regRetirar fecha sem resposta as perguntas abertas que o filtro pega: o que elas perguntavam não vale mais.
+func regRetirar(q regQ, motivo, filtro string, args ...any) error {
+	_, err := q.Exec("UPDATE pergunta SET resposta = ?, respondida_em = ? WHERE respondida_em IS NULL AND "+filtro, append([]any{motivo, agora()}, args...)...)
+	return err
+}
+
+// RetirarPropostas tira as perguntas abertas de workflow com este começo de alvo, em todas as missões.
+func (r *Registro) RetirarPropostas(alvo, motivo string) error {
+	return regRetirar(r.db, motivo, "tipo = 'workflow' AND instr(alvo, ?) = 1", alvo)
+}
+
+// PerguntasDeWorkflow: as abertas com este começo de alvo, em todas as missões.
+func (r *Registro) PerguntasDeWorkflow(alvo string) ([]RegPergunta, error) {
+	return regLinhas(r.db, regCamposPergunta, regColPergunta+"WHERE tipo = 'workflow' AND respondida_em IS NULL AND instr(alvo, ?) = 1 ORDER BY id", alvo)
+}
+
+var errDonoCalado = errors.New("o dono ainda não escreveu nada nesta conversa depois que ela abriu")
+
+// ResponderOk grava o sim ou o não do dono numa pausa ou num workflow, uma vez só; o não da pausa reabre a etapa com o que
+// ele disse. aviso é a mensagem ao orquestrador de quem respondeu pelo app; sem ela (c-ask), o dono tem de ter falado na
+// conversa depois de a pergunta abrir.
+func (r *Registro) ResponderOk(id int64, ok bool, resposta, aviso string) error {
+	return regTx(r.db, func(tx *sql.Tx) error {
+		p, err := regPergunta(tx, id)
+		switch {
+		case err != nil:
+			return err
+		case !p.Aberta():
+			return recusado("%s não espera mais resposta", p.Codigo())
+		case aviso == "" && p.DonoFalouEm == "":
+			return fmt.Errorf("%s: %w", p.Codigo(), errDonoCalado)
+		}
+		if err := regMudou(tx.Exec("UPDATE pergunta SET resposta = ?, ok = ?, por = 'dono', respondida_em = ? WHERE id = ?", resposta, ok, agora(), id)); err != nil {
+			return err
+		}
+		if p.Tipo == "pausa" && !ok {
+			nota := strings.TrimSuffix("o dono disse ainda não: "+resposta, ": ")
+			if err := regMudou(tx.Exec("UPDATE etapa SET estado = 'aberta', nota = ?, fechada_em = NULL WHERE id = ?", nota, p.EtapaID)); err != nil {
+				return err
+			}
+			if _, err := regReabrirPausas(tx); err != nil {
+				return err
+			}
+		}
+		if aviso == "" {
+			return nil
+		}
+		return regMensagem(tx, RegMensagem{MissaoID: p.MissaoID, Tipo: "texto", Texto: aviso})
+	})
 }
 
 // Pergunta é a P<num> da missão; sql.ErrNoRows se não há.
