@@ -188,7 +188,7 @@ func (n *Nucleo) lancar(e *espaco, m RegMissao, t RegTask, aj RegAgente, v *aber
 	ab := n.aberturaDe(e, m, aj, filepath.Join(e.dirTask(m, t), aj.Codigo()))
 	cmd, err := n.comandoAjudante(e, t, ab, partes, retomada{})
 	if err != nil {
-		n.falhou(e, aj.ID, v, "nao_abriu")
+		n.falhou(e, aj.ID, v, motivoDeNaoAbrir(err))
 		return err
 	}
 	n.fundo(func() {
@@ -273,7 +273,7 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 		err = n.abrirNoApp(l.no(cmd), ab)
 	}
 	if err != nil {
-		n.falhou(e, id, v, "nao_abriu")
+		n.falhou(e, id, v, motivoDeNaoAbrir(err))
 	}
 	return aj, err
 }

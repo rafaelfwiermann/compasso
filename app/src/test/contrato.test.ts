@@ -194,7 +194,7 @@ const LEITURAS: Leitura[] = [
       'agentes[].pid': 'quem sabe do processo é o app, que o abriu',
       'tasks[].nome': SO_COMANDOS,
       'tasks[].pedido': SO_COMANDOS,
-      'tasks[].motivo': 'não vai no estado: o lado principal o lê para o item do sino (motivoDoServidor)',
+      'tasks[].motivo': 'o exemplo não tem quem falhou ao abrir; o sino o lê por estadoTela (agentes.test.ts)',
     }),
     exige: [
       ...['ws', 'missoes', 'missoes[].agentes', 'missoes[].tasks'],

@@ -166,6 +166,8 @@ export interface AgenteTela {
    * manda, e ele aparece como 'falhou'.
    */
   naoAbriu?: string;
+  /** Só no ajudante que não abriu (situacao 'falhou'): por que, para o sino. O lado principal antigo não manda. */
+  motivo?: string;
   /** Só no ajudante que trabalha fora da pasta do projeto (cópia de trabalho). O servidor antigo não manda. */
   pasta?: string;
 }

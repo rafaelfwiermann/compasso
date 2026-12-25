@@ -1,5 +1,6 @@
 // O estado da tela: traduz a árvore do servidor (GET /api/arvore) no EstadoTela que a janela mostra. Só funções puras.
 import type { AgenteTela, EstadoTela, EtapaTela, FrenteTela, PerguntaTela, ProvaTela, Situacao } from '../comum/ipc';
+import { motivoDoPrazo, motivoDoServidor } from './falhas';
 
 /** O que se usa do GET /api/arvore (nucleo/arvore.go). */
 export interface Arvore {
@@ -182,7 +183,10 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
             PARADO_NO_LIMITE.get(limite.situacao) ??
             PARADO_SEM_VOLTA)
           : '';
+        // motivoDoPrazo é também o "não sei": quem abriu e saiu sem entregar não tem motivo de não abrir
+        const porque = s === 'falhou' && t ? motivoDoServidor(x.codigo, task.get(x.task!)?.motivo) : motivoDoPrazo;
         return {
+          ...(porque !== motivoDoPrazo && { motivo: porque.motivo }),
           ...(fila && { fila: { posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou } }),
           ...(x.nao_abriu && { naoAbriu: x.nao_abriu }),
           ...(x.pasta && { pasta: x.pasta }),

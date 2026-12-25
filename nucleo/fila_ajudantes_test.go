@@ -990,3 +990,27 @@ func TestFilaFecharNoInstanteDeAbrir(t *testing.T) {
 	}
 	t.Logf("saíram da fila %d, abriram e fecharam %d", saiu, abriu)
 }
+
+// A pasta do ajudante sumiu enquanto ele esperava: o motivo diz isso, e o que fazer.
+func TestFilaPastaSumiu(t *testing.T) {
+	c := novaCenaFila(t, "wt")
+	_, a1 := c.abrir("Trabalha")
+	c.medida(5, 100)
+	pasta := filepath.Join(c.projeto, "cópia de trabalho")
+	if err := os.Mkdir(pasta, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id := strings.Fields(deve(t, c.orq, "c-prepare-task", map[string]any{"pedido": "Dois"}, "id: "))[1]
+	args := delegacaoDe(id)
+	args["pasta"] = pasta
+	deve(t, c.orq, "c-delegate", args, "na fila para "+id)
+	if err := os.Remove(pasta); err != nil {
+		t.Fatal(err)
+	}
+	c.entregar(a1)
+	c.conferirFila()
+	if a := c.ate(c.r.WS, id, "falhou"); a.MotivoFim != "nao_abriu" {
+		t.Fatalf("%+v", a)
+	}
+	c.confereTask(c.r.WS, id, "sem_entrega", "A2 não abriu: a pasta de trabalho dele não existe mais; crie a pasta de novo no mesmo lugar. Delegue de novo se ainda precisar")
+}

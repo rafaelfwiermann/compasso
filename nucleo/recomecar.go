@@ -109,7 +109,7 @@ func (n *Nucleo) recomecarAjudante(e *espaco, a RegAgente, volta retomada) (RegA
 		err = n.abrirNoApp(l.no(cmd), ab)
 	}
 	if err != nil {
-		n.falhou(e, a.ID, nova, "nao_abriu") // agora sim ele não está de pé: o orquestrador é avisado
+		n.falhou(e, a.ID, nova, motivoDeNaoAbrir(err)) // agora sim ele não está de pé: o orquestrador é avisado
 	}
 	return a, err
 }
