@@ -82,6 +82,23 @@ const UsarWorkflow = {
       const quer = h('textarea', { rows: 3, maxlength: WorkflowRegras.MAX_PEDIDO });
       const respostas = w.perguntas.map(() => h('input', { type: 'text', maxlength: WorkflowRegras.MAX_RESPOSTA }));
       const erro = h('p', { class: 'p-erro', role: 'alert' });
+      // o que foi escrito volta ao reabrir a janela. O sessionStorage é da página, e cada projeto é uma.
+      // Cada resposta vai pela pergunta dela ('' é o pedido): o workflow pode mudar no meio
+      const escrito = `compasso.workflow.usar:${w.origem}:${w.nome}`;
+      const antes: Record<string, string> = JSON.parse(window.sessionStorage.getItem(escrito) ?? '{}');
+      const campos: [string, HTMLInputElement | HTMLTextAreaElement][] = [
+        ['', quer],
+        ...w.perguntas.map((q, i): [string, HTMLInputElement] => [q.pergunta, respostas[i]]),
+      ];
+      const anotar = () =>
+        window.sessionStorage.setItem(
+          escrito,
+          JSON.stringify(Object.fromEntries(campos.map(([p, c]) => [p, c.value]))),
+        );
+      for (const [p, c] of campos) {
+        c.value = antes[p] ?? '';
+        c.oninput = anotar;
+      }
       const fazer = () => {
         const agora = tela.missaoDe(m.codigo);
         const precisa = agora?.agentes.find(orquestradorAtual)?.precisa;
@@ -93,6 +110,7 @@ const UsarWorkflow = {
               ? 'O orquestrador espera uma resposta sua no terminal. Responda a ela antes.'
               : '';
         if (erro.textContent) return false;
+        window.sessionStorage.removeItem(escrito);
         // depois que a janela fechar: ela devolve o foco para onde estava
         const texto = WorkflowRegras.pedido(
           w,
