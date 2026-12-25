@@ -40,7 +40,12 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) {
 	for _, s := range ss {
 		origem := s.Transcricao
 		if origem == "" { // o SessionStart não chegou: o lugar padrão do Claude Code
-			origem = n.transcricaoPadrao(e, s.SessionID)
+			pasta, err := e.pastaDe(a)
+			if err != nil {
+				n.eventoAgente(e, a, "copiar", err)
+				continue
+			}
+			origem = n.transcricaoPadrao(pasta, s.SessionID)
 		}
 		if _, err := os.Stat(origem); errors.Is(err, os.ErrNotExist) {
 			continue // sessão que não chegou a escrever, ou que o Claude Code já apagou
@@ -65,9 +70,9 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) {
 	}
 }
 
-// transcricaoPadrao: onde o Claude Code grava a conversa de uma sessão aberta na pasta do projeto.
-func (n *Nucleo) transcricaoPadrao(e *espaco, sessao string) string {
-	return filepath.Join(n.Casa, ".claude", "projects", reNaoAlfa.ReplaceAllString(e.Caminho, "-"), sessao+".jsonl")
+// transcricaoPadrao: onde o Claude Code grava a conversa de uma sessão aberta nesta pasta.
+func (n *Nucleo) transcricaoPadrao(pasta, sessao string) string {
+	return filepath.Join(n.Casa, ".claude", "projects", reNaoAlfa.ReplaceAllString(pasta, "-"), sessao+".jsonl")
 }
 
 // sessaoParaRetomar: a última conversa do agente e o arquivo em que ela está. sql.ErrNoRows = nenhuma sessão começou.

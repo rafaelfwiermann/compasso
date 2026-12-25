@@ -39,6 +39,8 @@ export interface Arvore {
       fila?: { posicao: number; motivo: string; desde: string; demorou?: boolean };
       /** Só em quem saiu da fila sem abrir (nucleo/arvore.go). */
       nao_abriu?: string;
+      /** Só em quem trabalha fora da pasta do projeto (nucleo/pasta_ajudante.go). */
+      pasta?: string;
       /** Só em quem está parado pelo limite da conta (nucleo/limite.go). */
       limite?: { situacao: string; volta?: string; sozinho: boolean };
     }[];
@@ -175,6 +177,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
         return {
           ...(fila && { fila: { posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou } }),
           ...(x.nao_abriu && { naoAbriu: x.nao_abriu }),
+          ...(x.pasta && { pasta: x.pasta }),
           ...(limite && {
             limite: { situacao: limite.situacao, volta: limite.volta ?? '', sozinho: !!limite.sozinho },
           }),

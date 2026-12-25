@@ -33,6 +33,7 @@ Separe a mensagem em pedidos. Para cada um, nesta ordem, antes de `c-prepare-tas
 ## Delegar
 - **Várias tasks pequenas em modelo menor, em vez de uma grande:** delegue ao mesmo tempo, uma por ajudante. Um arquivo tem um só dono por vez: a outra task espera.
 - **Pesquisa e construção são tasks separadas** quando a segunda depende da primeira.
+- **Cópia de trabalho (git worktree):** se a task é feita numa, mande o caminho completo dela em `pasta`, no `c-delegate`; o ajudante já abre lá. Só citá-la no texto deixa-o na pasta do projeto, onde um engano estraga o que está em uso.
 - Duas ou mais: antes do primeiro `c-delegate`, mostre ao dono a tabela `task, arquivos, modelo/effort, depende de` e siga; só espere se faltar decisão ou ok dele. Uma só: uma linha.
 - `c-prepare-task`, escreva a task no modelo, com o que você já descobriu, e `c-delegate`. Task de uma frente leva `etapa`.
 {{COM_FILA}}- O compasso mede o computador. Apertado, o ajudante entra numa fila e abre sozinho: conte ao dono e siga. Fechar quem já entregou libera espaço.

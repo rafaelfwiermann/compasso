@@ -110,6 +110,8 @@ test('detalhes: só o que se sabe, em português', () => {
   // o login e a atualização do Claude não rodam na pasta do projeto
   const login = linhas({ avulso: { ...avulso('terminal'), pasta: 'C:\\Users\\exemplo' } });
   assert.deepEqual([p.Pasta, login.Pasta], ['C:\\exemplo', 'C:\\Users\\exemplo']);
+  // o ajudante numa cópia de trabalho; sem o campo (servidor antigo), a do projeto, como acima
+  assert.equal(linhas({ agente: agente({ pasta: 'C:\\exemplo\\cópia' }) }).Pasta, 'C:\\exemplo\\cópia');
 });
 
 test('antes de recomeçar: quem trabalha é interrompido, e só o ajudante com task continua sozinho', () => {

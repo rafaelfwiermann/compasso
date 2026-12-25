@@ -135,7 +135,7 @@ fim. O que não se aplica a um terminal não aparece no menu dele.
 - **Copiar a conversa** (pedidos e respostas) e **Copiar com ferramentas** (também o que cada uma recebeu e mostrou): a
   conversa inteira, da transcrição, não só o que está na tela. Nos agentes, mesmo encerrados, e no Claude avulso aberto. Nos
   outros, **Copiar tudo**, que leva o texto do terminal.
-- **Detalhes**: IA, modelo e esforço da abertura, task, pasta e desde quando está aberto.
+- **Detalhes**: IA, modelo e esforço da abertura, task, pasta (a de verdade, se o ajudante trabalha numa cópia) e desde quando está aberto.
 - **Recomeçar a sessão**: fecha a IA e abre de novo na mesma conversa, no mesmo lugar, depois de perguntar. O ajudante segue
   dono da task, o orquestrador não recebe aviso, e quem estava no meio do trabalho continua sozinho. O orquestrador e o
   avulso esperam você. Sem conversa gravada para retomar, nada é fechado. Codex e Antigravity não têm o item: o app não sabe
