@@ -252,12 +252,29 @@ const Pecas = (() => {
     paradas[ev.shiftKey ? paradas.length - 1 : 0].focus();
   }
 
+  // o teclado volta a quem abriu; redesenhado, ao de mesmo data-k; senão, ao primeiro por perto. acima: os pais de antes
+  function devolverFoco(volta: HTMLElement | null, acima: HTMLElement[]) {
+    if (volta?.isConnected) volta.focus({ preventScroll: true });
+    // já está em algum lugar (a ação pode tê-lo levado ao terminal): não se mexe
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const perto = [...acima.filter(e => e.isConnected), document.body];
+    const achar = (seletor: string) => perto.flatMap(a => [...a.querySelectorAll<HTMLElement>(seletor)]);
+    const k = volta?.dataset.k;
+    const mesmos = k === undefined ? [] : achar('[data-k]').filter(e => e.dataset.k === k);
+    for (const e of [...mesmos, ...achar('button, input, select, textarea, [tabindex]')]) {
+      e.focus({ preventScroll: true });
+      if (document.activeElement === e) return; // escondido ou desligado não recebe: tenta o próximo
+    }
+  }
+
   /**
    * Janela por cima da tela. A primeira ação é a principal e recebe o Enter; "Cancelar" entra sozinho.
    * props vai no <dialog>; class: 'larga' abre com 760 px; data-cancelar troca o texto de "Cancelar".
    */
   function janela(titulo: string, corpo: FilhoPeca, acoes: AcaoJanela[], props: Record<string, unknown> = {}) {
     const volta = document.activeElement as HTMLElement | null;
+    const acima: HTMLElement[] = [];
+    for (let e = volta?.parentElement; e && e !== document.body; e = e.parentElement) acima.push(e);
     const id = `p-janela-${++contador}`;
     const fazer = (a: AcaoJanela) => {
       if (a.fazer() !== false) d.close();
@@ -300,7 +317,7 @@ const Pecas = (() => {
     });
     d.addEventListener('close', () => {
       d.remove();
-      if (volta?.isConnected) volta.focus({ preventScroll: true });
+      devolverFoco(volta, acima);
     });
     document.body.append(d);
     d.showModal();

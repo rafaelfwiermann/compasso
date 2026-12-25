@@ -10,7 +10,7 @@ const fonte = ['agentes', 'marcas', 'pecas', 'grade', 'arrastar', 'paineis'].map
 const criar = (window: object, document: object) =>
   runInThisContext(`(function (window, document) {${fonte}
 return { arranjarPaineis, reporArranjo, montarPaineis, gradePaineis, naOrdem, moverNaOrdem, semOrdem, ondeCai,
-  lerOrdens, guardarOrdem, Paineis }; })`)(window, document) as {
+  criarArraste, lerOrdens, guardarOrdem, Paineis }; })`)(window, document) as {
     arranjarPaineis: typeof arranjarPaineis;
     reporArranjo: typeof reporArranjo;
     montarPaineis: typeof montarPaineis;
@@ -19,6 +19,7 @@ return { arranjarPaineis, reporArranjo, montarPaineis, gradePaineis, naOrdem, mo
     moverNaOrdem: typeof moverNaOrdem;
     semOrdem: typeof semOrdem;
     ondeCai: typeof ondeCai;
+    criarArraste: typeof criarArraste;
     lerOrdens: typeof lerOrdens;
     guardarOrdem: typeof guardarOrdem;
     Paineis: typeof Paineis;
@@ -281,4 +282,89 @@ test('pelo menu: só o que dá, e a ordem volta ao abrir o app de novo, só no p
   assert.equal(abrirApp(guardado, 'C:\\um projeto', ids).ordem(), 'o a1 a2');
   // um terminal só não tem para onde ir
   assert.deepEqual(abrirApp(guardado, 'C:\\um projeto', ['o']).textos('o'), []);
+});
+
+// ---- o movimento
+
+/** Três painéis lado a lado e o primeiro já sendo arrastado para cima do terceiro. */
+function arrastando() {
+  const ouvintes = new Map<string, { f: (e: object) => void; capture: boolean }>();
+  const window = {
+    addEventListener: (tipo: string, f: (e: object) => void, o: { capture?: boolean; signal?: AbortSignal } | true) => {
+      const { capture, signal } = o === true ? { capture: true, signal: undefined } : o;
+      ouvintes.set(tipo, { f, capture: !!capture });
+      signal?.addEventListener('abort', () => ouvintes.delete(tipo));
+    },
+    removeEventListener: (tipo: string) => void ouvintes.delete(tipo),
+  };
+  const elemento = (x = 0) => {
+    const classes = new Set<string>();
+    return {
+      hidden: false,
+      style: {},
+      classes,
+      classList: { add: (c: string) => classes.add(c), remove: (c: string) => classes.delete(c) },
+      getBoundingClientRect: () => ({ x, y: 0, width: 99, height: 99 }),
+      setPointerCapture: () => {},
+      append: () => {},
+    };
+  };
+  let linha!: ReturnType<typeof elemento>;
+  const { criarArraste } = criar(window, { createElement: () => (linha = elemento()) });
+  const moveis = [0, 100, 200].map((x, i) => ({ id: `a${i}`, el: elemento(x) }));
+  const soltou: number[] = [];
+  let acabou = 0;
+  const raiz = elemento() as unknown as HTMLElement;
+  const arraste = criarArraste(
+    raiz,
+    () => moveis as unknown as { id: string; el: HTMLElement }[],
+    (_, para) => void soltou.push(para),
+    () => void acabou++,
+  );
+  const el = moveis[0].el;
+  const cabeca = el as unknown as HTMLElement;
+  const descer = {
+    button: 0,
+    isPrimary: true,
+    clientX: 10,
+    clientY: 10,
+    pointerId: 1,
+    target: { closest: () => null },
+  };
+  arraste.segurar('a0', cabeca, cabeca, descer as unknown as PointerEvent);
+  const enviar = (tipo: string, e: object = {}) => ouvintes.get(tipo)?.f(e);
+  enviar('pointermove', { buttons: 1, clientX: 270, clientY: 50 });
+  assert.deepEqual([el.classes.has('arrastando'), linha.hidden], [true, false]);
+  return { arraste, moveis, el, linha, soltou, ouvintes, enviar, acabou: () => acabou };
+}
+
+test('arraste: soltar muda de lugar', () => {
+  const a = arrastando();
+  a.enviar('pointerup');
+  assert.deepEqual([a.soltou, a.acabou()], [[2], 1]);
+});
+
+test('arraste: o terminal que some no meio encerra o movimento sem mudar nada', () => {
+  const a = arrastando();
+  a.moveis.shift();
+  a.arraste.medir();
+  assert.deepEqual([a.el.classes.has('arrastando'), a.linha.hidden, a.acabou()], [false, true, 1]);
+  a.enviar('pointerup');
+  assert.deepEqual(a.soltou, []);
+});
+
+test('arraste: Esc cancela e não chega ao terminal', () => {
+  const a = arrastando();
+  assert.equal(a.ouvintes.get('keydown')!.capture, true); // antes do terminal
+  const parou: string[] = [];
+  const tecla = {
+    key: 'Escape',
+    preventDefault: () => parou.push('padrão'),
+    stopPropagation: () => parou.push('propagação'),
+  };
+  a.enviar('keydown', tecla);
+  assert.deepEqual(parou, ['padrão', 'propagação']);
+  assert.deepEqual([a.el.classes.has('arrastando'), a.linha.hidden, a.acabou()], [false, true, 1]);
+  a.enviar('pointerup');
+  assert.deepEqual(a.soltou, []);
 });
