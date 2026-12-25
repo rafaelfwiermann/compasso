@@ -77,7 +77,8 @@ type Nucleo struct {
 	erroFila  string     // com a travaFila: o último erro da conferência que foi para o log
 
 	VerPasta   func(string) string // por que a pasta de um projeto não serve (projetos.go); o teste troca
-	PrazoPasta time.Duration       // quanto a lista de projetos espera por uma pasta: a de rede pode estar fora do ar
+	PrazoPasta time.Duration       // quanto a lista de projetos e a subida esperam por uma pasta: a de rede pode estar fora do ar
+	PrazoDono  time.Duration       // quanto espera quem o dono pediu para abrir ou conferir: menos que os 15 s da tela
 
 	OlhaUso time.Duration // de quanto em quanto tempo vê se está na hora de ler o limite de alguma IA
 	uso     usoLigado
@@ -97,7 +98,7 @@ type Nucleo struct {
 	vendoApp    int                        // conexões abertas no /api/eventos
 	aberturas   map[string]*aberturaAgente // chave do agente: a atual
 	nAberturas  int
-	presas      map[string]bool // chavePasta: pastas que passaram do prazo e ainda não responderam
+	presas      map[string]chan struct{} // chavePasta: passou do prazo e ainda não respondeu; o canal fecha quando responder
 }
 
 func NovoNucleo() *Nucleo {
@@ -107,7 +108,7 @@ func NovoNucleo() *Nucleo {
 	n := &Nucleo{Canal: "dev", Casa: casa, Porta: 7778, Exe: exe, Modo: "wt",
 		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute, Leitura: leituraCada,
 		EsperaMemoria: 8 * time.Second, OlhaUso: 5 * time.Second,
-		VerPasta: motivoDaPasta, PrazoPasta: time.Second, presas: map[string]bool{},
+		VerPasta: motivoDaPasta, PrazoPasta: time.Second, PrazoDono: 5 * time.Second, presas: map[string]chan struct{}{},
 		ctx: ctx, cancelar: cancelar, Medir: lerWindows,
 		Depois: func(d time.Duration, f func()) func() {
 			t := time.AfterFunc(d, f)

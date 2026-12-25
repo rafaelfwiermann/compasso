@@ -98,7 +98,7 @@ func (n *Nucleo) juntarRepetidos() error {
 	var olhando sync.WaitGroup
 	for i, w := range ws {
 		olhando.Go(func() {
-			pastas[i] = noPrazo(n, w.Caminho, nil, func() os.FileInfo { st, _ := os.Stat(w.Caminho); return st })
+			pastas[i] = noPrazo(n, w.Caminho, aLista, nil, func() os.FileInfo { st, _ := os.Stat(w.Caminho); return st })
 		})
 	}
 	olhando.Wait()
@@ -164,36 +164,61 @@ func fraseDaPasta(motivo string) string {
 	return "Essa pasta não respondeu. Confira se o disco ou a rede em que ela fica está ligado."
 }
 
-// noPrazo roda f, que mexe na pasta, e volta com tarde se ela não responder em PrazoPasta. A que não respondeu não é tentada
-// de novo enquanto o Windows ainda espera por ela: a lista é pedida a toda hora, e cada tentativa ficaria presa.
-func noPrazo[T any](n *Nucleo, pasta string, tarde T, f func() T) T {
-	k := chavePasta(pasta)
-	n.trava.Lock()
-	presa := n.presas[k]
-	n.trava.Unlock()
-	if presa {
-		return tarde
+// quemEspera: a lista é pedida a toda hora e tem de ser rápida; o dono, que pediu uma pasta, espera mais.
+type quemEspera bool
+
+const (
+	aLista quemEspera = false
+	oDono  quemEspera = true
+)
+
+// noPrazo roda f, que mexe na pasta, e volta com tarde se ela não responder no prazo de quem espera. A que não respondeu
+// não é tentada de novo enquanto o Windows ainda espera por ela, para não prender uma goroutine a cada pedido: a lista
+// desiste na hora, e o dono espera a resposta que está a caminho.
+func noPrazo[T any](n *Nucleo, pasta string, quem quemEspera, tarde T, f func() T) T {
+	prazo := n.PrazoPasta
+	if quem == oDono {
+		prazo = n.PrazoDono
 	}
-	acabou, resposta, venceu := false, make(chan T, 1), make(chan struct{})
-	parar := n.Depois(n.PrazoPasta, func() { close(venceu) })
+	k, venceu := chavePasta(pasta), make(chan struct{})
+	parar := n.Depois(prazo, func() { close(venceu) })
+	defer parar()
+	for {
+		n.trava.Lock()
+		presa := n.presas[k]
+		n.trava.Unlock()
+		if presa == nil {
+			break
+		}
+		if quem == aLista {
+			return tarde
+		}
+		select {
+		case <-presa:
+		case <-venceu:
+			return tarde
+		}
+	}
+	resposta, acabou := make(chan T, 1), make(chan struct{})
 	go func() {
 		v := f()
 		resposta <- v
 		n.trava.Lock()
 		defer n.trava.Unlock()
-		acabou = true
 		delete(n.presas, k)
+		close(acabou)
 	}()
 	select {
 	case v := <-resposta:
-		parar()
 		return v
 	case <-venceu:
 	}
 	n.trava.Lock()
 	defer n.trava.Unlock()
-	if !acabou {
-		n.presas[k] = true
+	select {
+	case <-acabou:
+	default:
+		n.presas[k] = acabou
 	}
 	return tarde
 }
@@ -219,7 +244,7 @@ func (n *Nucleo) readotarProjetos(ws []RegWorkspace) {
 }
 
 func (n *Nucleo) pastaResponde(w RegWorkspace) bool {
-	return noPrazo(n, w.Caminho, false, func() bool { return n.VerPasta(w.Caminho) != pastaForaDoAr })
+	return noPrazo(n, w.Caminho, aLista, false, func() bool { return n.VerPasta(w.Caminho) != pastaForaDoAr })
 }
 
 func (n *Nucleo) readotarProjeto(w RegWorkspace, responde bool) {
@@ -265,7 +290,7 @@ func (n *Nucleo) listarProjetos() ([]projetoJSON, error) {
 		tarde := p
 		tarde.Motivo = pastaForaDoAr
 		olhando.Go(func() {
-			out[i] = noPrazo(n, w.Caminho, tarde, func() projetoJSON {
+			out[i] = noPrazo(n, w.Caminho, aLista, tarde, func() projetoJSON {
 				if p.Motivo = n.VerPasta(w.Caminho); p.Motivo != "" {
 					return p
 				}
@@ -394,7 +419,7 @@ func (n *Nucleo) conferirPasta(caminho string) (pastaConferida, error) {
 	}
 	tarde := c
 	tarde.Motivo, tarde.Recusa = pastaForaDoAr, fraseDaPasta(pastaForaDoAr)
-	return noPrazo(n, caminho, tarde, func() pastaConferida {
+	return noPrazo(n, caminho, oDono, tarde, func() pastaConferida {
 		if c.Motivo = n.VerPasta(caminho); c.Motivo != "" {
 			c.Recusa = fraseDaPasta(c.Motivo)
 			return c
@@ -606,7 +631,7 @@ func (n *Nucleo) esquecerProjeto(p pedidoProjeto) (map[string]any, error) {
 	}
 	if e := n.aberto(w.ID); e != nil {
 		err = n.descarregar(e, esquecer)
-	} else if c := noPrazo(n, w.Caminho, contasProjeto{}, func() contasProjeto { c, _ := n.contasDe(w); return c }); c.Vivos > 0 {
+	} else if c := noPrazo(n, w.Caminho, oDono, contasProjeto{}, func() contasProjeto { c, _ := n.contasDe(w); return c }); c.Vivos > 0 {
 		err = temGente(w)
 	} else { // pasta que sumiu ou que não se lê também sai: não há a quem perguntar
 		err = esquecer()

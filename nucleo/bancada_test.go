@@ -108,6 +108,8 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 	b := &bancada{t: t, n: NovoNucleo(), projeto: projeto, proc: map[int64]*exec.Cmd{}, chaves: map[*aberturaAgente]string{}}
 	b.n.Casa, b.n.Exe, b.n.Abridor = casa, `C:\pasta x\nucleo.exe`, b
 	b.n.Ociosa = time.Hour
+	// o prazo de 1 s da pasta vence sozinho em máquina carregada; diferentes entre si, o relógio falso os distingue
+	b.n.PrazoPasta, b.n.PrazoDono = 41*time.Second, 43*time.Second
 	// nenhum teste depende da máquina: o computador é folgado, e a fila só é conferida quando o teste manda
 	b.n.Medir, b.n.Leitura = folgada, time.Hour
 	b.n.uso.leitor.instalado, b.n.OlhaUso = func(string) bool { return false }, time.Hour // nem abre as IAs dela
