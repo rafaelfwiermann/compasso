@@ -1,8 +1,8 @@
 package main
 
-// O número vivo do Claude: o que cada sessão aberta pelo compasso manda depois de uma resposta (linha.go), sem consulta nem
-// gasto. Aqui: a conferência do que chega e como ele se junta à leitura completa (limites.go), que continua sendo a reserva e a
-// única que traz o limite por modelo e o uso pago.
+// O número vivo: o que cada Claude aberto pelo compasso manda depois de uma resposta (linha.go), e o que cada Codex grava
+// (limites_codex_vivos.go), sem consulta nem gasto. Aqui: a conferência do que chega e como ele se junta à leitura completa
+// (limites.go), que continua sendo a reserva e a única que traz o limite por modelo e o uso pago.
 
 import (
 	"errors"
@@ -20,7 +20,7 @@ const (
 	voltaFolga = time.Hour
 )
 
-// limitesVivos: o rate_limits da linha de status do Claude Code. Cada janela pode faltar.
+// limitesVivos: o rate_limits da linha de status do Claude Code; o do Codex é passado para cá. Cada janela pode faltar.
 type limitesVivos struct {
 	H5     *janelaViva `json:"five_hour,omitempty"`
 	Semana *janelaViva `json:"seven_day,omitempty"`
@@ -66,10 +66,14 @@ func (n *Nucleo) vivosHTTP(w http.ResponseWriter, r *http.Request) {
 		responder(w, nil, err)
 		return
 	}
-	if n.uso.leitor.permitida() && n.uso.leitor.Chegou(usoClaude, js) {
+	n.chegaramVivos(usoClaude, js)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (n *Nucleo) chegaramVivos(ia string, js []JanelaUso) {
+	if n.uso.leitor.permitida() && n.uso.leitor.Chegou(ia, js) {
 		n.publicar(Evento{Tipo: eventoUso})
 	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // ---------- junto da leitura ----------

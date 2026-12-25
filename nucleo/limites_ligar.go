@@ -22,6 +22,7 @@ type usoLigado struct {
 	lendo     atomic.Bool
 	appDesde  time.Time // com a n.trava: quando chegou o primeiro app dos que estão ligados
 	acordando bool      // com a n.trava: a rodada da volta do limite está andando (limite_volta.go)
+	codex     codexAbertos
 }
 
 func (n *Nucleo) novoUso() usoLigado {
@@ -102,6 +103,9 @@ func (n *Nucleo) mudouUso(ligado bool) {
 	if !ligado {
 		n.uso.leitor.Interromper()
 	}
+	n.uso.codex.mu.Lock()
+	n.acertarVigia(ligado)
+	n.uso.codex.mu.Unlock()
 	n.publicar(Evento{Tipo: eventoUso})
 	n.acordarUso()
 }

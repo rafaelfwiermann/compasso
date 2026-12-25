@@ -100,6 +100,7 @@ var donoDaRota = map[string]string{
 	"POST /api/ia/codex/abrir":                   "app",
 	"POST /api/ia/codex/modelos":                 "app",
 	"POST /api/ia/codex/modelos/atualizar":       "app",
+	"POST /api/ia/codex/abertos":                 "app",
 	"GET /api/ia/codex/plano":                    "app",
 	"POST /api/ia/antigravity/abrir":             "app",
 	"POST /api/ia/antigravity/modelos":           "app",

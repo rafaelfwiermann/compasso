@@ -141,6 +141,37 @@ test('a página de um projeto não alcança nada de outro', async t => {
   assert.deepEqual(sobreB, []);
 });
 
+test('o servidor sabe dos Codex abertos: quando um abre e quando ele volta, só com os que estão de pé', async t => {
+  const m = await montar(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-'));
+  // um cmd.exe no lugar ignora os argumentos e fica aberto; só ele no PATH, para o Codex da máquina nunca abrir
+  fs.copyFileSync(path.join(process.env.SystemRoot!, 'System32', 'cmd.exe'), path.join(dir, 'codex.exe'));
+  const antes = process.env.PATH;
+  process.env.PATH = dir;
+  t.after(async () => {
+    process.env.PATH = antes;
+    await m.a.p.encerrar();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+  const contados = () => m.pedidos.filter(p => p.rota === '/api/ia/codex/abertos').map(p => p.corpo);
+  const pids = () => contados().map(c => c.pids as number[]);
+  await m.a.p.partir({ missao: '', retomar: false });
+  const abrir = () => m.a.pg.tela('avulso-abrir', { tipo: 'codex', modelo: '', effort: '', missao: '' });
+  abrir();
+  await esperar('o primeiro', () => contados().length === 1);
+  abrir();
+  await esperar('o segundo', () => contados().length === 2);
+  assert.equal(contados()[0].projeto, m.a.p.caminho);
+  const [[um], dois] = pids();
+  assert.ok(um > 0 && dois.length === 2 && dois[0] === um);
+
+  m.a.pg.tela('avulso-fechar', 'v1');
+  m.ouvintes[0].destroy(); // o servidor caiu e voltou
+  await esperar('a lista de novo', () => contados().length === 3);
+  assert.deepEqual(pids()[2], [dois[1]]);
+  assert.deepEqual(m.a.pg.de('erro'), []); // servidor antigo, sem a rota: nada na tela
+});
+
 test('o login do Claude abre só no projeto que pediu, na pasta do usuário; a resposta vem depois da config', async t => {
   const m = await montar(t);
   const falso = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'claude-')), 'claude.cmd');

@@ -38,9 +38,11 @@ func (c *cenaUso) manda(h5, semana float64, volta5h, voltaSemana time.Time) {
 }
 
 // claude: "5 horas=40 semana=50", e se o servidor o dá como velho.
-func (c *cenaUso) claude() string {
+func (c *cenaUso) claude() string { c.t.Helper(); return c.daIA(0) }
+
+func (c *cenaUso) daIA(i int) string {
 	c.t.Helper()
-	u := c.uso().IAs[0]
+	u := c.uso().IAs[i]
 	var s []string
 	for _, j := range u.Janelas {
 		s = append(s, fmt.Sprintf("%s%s=%v", j.Nome, j.Grupo, j.Usado))

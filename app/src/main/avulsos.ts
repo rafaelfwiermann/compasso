@@ -219,6 +219,8 @@ interface Opcoes {
   erro(mensagem: string): void;
   /** Como abrir esta IA; doMenu: o dono a escolheu no menu. A recusa (IA desligada) vem como erro. */
   modo(p: PedidoIa, doMenu: boolean): Promise<ModoAvulso>;
+  /** Um Codex abriu. */
+  abriuCodex?(): void;
   env?: Env;
   /** De pé por este tempo, o que tinha falhado conta como aberto. */
   firmeMs?: number;
@@ -376,8 +378,14 @@ export class Avulsos {
       this.estado(this.base);
       return this.falhou(abertura.chave, titulo, p, motivoDoErro(e as Error, pasta), id, comando);
     }
+    if (a.tipo === 'codex') this.o.abriuCodex?.();
     if (this.o.falhas.tem(abertura.chave))
       abertura.firme = setTimeout(() => this.o.falhas.resolver(abertura.chave), this.o.firmeMs ?? 3000);
+  }
+
+  /** Os pids dos Codex abertos; o terminal que atualiza ou entra na conta não é um. */
+  codexAbertos(): number[] {
+    return this.lista.flatMap(a => (a.vivo && a.tipo === 'codex' && this.aberturas.get(a.id)?.pid) || []);
   }
 
   /** A conversa do Claude no painel; '' se não há. undefined: o id não é de avulso. */

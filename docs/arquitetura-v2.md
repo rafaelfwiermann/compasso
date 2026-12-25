@@ -490,6 +490,23 @@ quem ele desistiu de esperar e quem perdeu a hora com o computador dormindo.
   janela cheia ou acordando quem parou: a volta do limite (5.2.1) só aceita a leitura completa como prova.
 - **De quem é:** a rota e a chave dizem quem mandou, e o número é da conta dele. Hoje há uma conta só (`vivosHTTP`).
 
+#### 5.2.3 O número vivo do Codex (`nucleo\limites_codex_vivos.go` e `nucleo\vigiar_pasta.go`)
+
+- **De onde vem:** o Codex grava `rate_limits` no arquivo da conversa (`CODEX_HOME\sessions\AAAA\MM\DD\rollout-*.jsonl`) junto com cada
+  resposta. É formato interno dele, conferido no 0.180.0: o que não se entende é ignorado, com uma linha no log, e vale a leitura
+  completa. As regras do que vale são as do Claude (5.2.2).
+- **A conversa fica lá:** do arquivo só saem os números. São lidos no máximo 256 KB do fim, só o que cresceu, e nenhum texto vai
+  para log, erro ou banco.
+- **De quem é o arquivo:** o app manda os pids dos Codex que abriu, ao abrir cada um e quando o servidor volta. O Codex fica com o
+  arquivo aberto até sair, e o Windows diz que processos o têm: só se lê o que está com um desses pids. Vale com dois na mesma
+  pasta, `/new`, `/resume` e na virada do dia. O de fora do compasso não é lido, nem o de projeto liberado (`arquivo_manda`).
+- **Número de antes:** numa conversa retomada, a linha gravada antes de aquele Codex abrir não conta.
+- **Como se sabe que mudou:** o Windows avisa o que mudou na pasta, e uma vez por segundo se confere o tamanho dos que já
+  apareceram. Saber quem tem o arquivo aberto custa uns 40 ms de processador: só se pergunta quando ele cresce, e uma vez por Codex. O
+  aviso sozinho não basta: num arquivo que segue aberto ele só vem se quem escreve força o disco, ou se alguém, como o antivírus,
+  o abre. Olhar a pasta inteira de tempos em tempos sairia caro com muitas conversas guardadas.
+- **Parado:** sem Codex aberto, ou com `uso_ligado` desligado, não há vigia. Quem avisa que o último saiu é o próprio Windows.
+
 ### 5.3 Mandar um ajudante continuar (`nucleo\continuar.go`)
 
 `c-continue` acorda um ajudante parado sem escrever no terminal, onde um menu aberto perderia o texto e o Enter escolheria uma
@@ -769,6 +786,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /api/ia/claude/modelos/adicionar` | app | `{id}`: confere o ID com um pedido mínimo e o põe na lista |
 | `POST /api/ia/codex/abrir`, `POST /api/ia/antigravity/abrir` | app | o corpo do Claude (`nucleo\ia.go`). Responde `{modelo, effort, args, padrao_mudou?, nao_guardei?, aviso?}`: `args` são os argumentos prontos, e o app só junta `--no-daemon` ou `--no-server`; `aviso`, uma escolha que não deu para aplicar. 400: `{erro, campo}`, também para esforço que o modelo não tem; 409: a IA está desligada, ou o arquivo manda o Codex entrar com chave |
 | `POST /api/ia/codex/modelos`, `.../modelos/atualizar`, e as do Antigravity | app | as mesmas do Claude; não há `adicionar` |
+| `POST /api/ia/codex/abertos` | app | `{projeto, pids}`: os Codex avulsos abertos, de que se lê o número vivo (5.2.3). Pode repetir; quem saiu o servidor percebe sozinho. 204 |
 | `GET /api/ia/codex/plano` | app | `{plano}`: do `account/read` do `codex app-server`, sem o e-mail; `""` = não se sabe. Precisa de internet |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}`; de agente do Windows Terminal, a resposta traz a chave dele (6.1) |
 | `POST /interno/caiu` | app | `{ws, agente, pid, codigo, digitou}`: o processo saiu com erro logo ao abrir. Devolve `{de_novo}`; `true` = o servidor manda abrir de novo |

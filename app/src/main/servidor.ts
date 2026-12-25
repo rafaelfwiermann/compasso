@@ -48,6 +48,7 @@ interface Opcoes extends Destino {
   config?(c: Config | null): void;
   /** Os limites das contas podem ter mudado. */
   uso?(): void;
+  assinou?(): void; // a assinatura ficou de pé: a primeira e cada volta
   /** Algo mudou em algum projeto, ou a assinatura voltou. */
   mexeu?(): void;
   pausaMs?: number;
@@ -529,6 +530,7 @@ export class Servidor {
           abriu: () => {
             this.assinado = true;
             this.o.uso?.(); // o que mudou sem a assinatura
+            this.o.assinou?.();
             this.o.mexeu?.();
             ok();
           },

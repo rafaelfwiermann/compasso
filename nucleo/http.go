@@ -212,6 +212,7 @@ func (n *Nucleo) Handler() http.Handler {
 		api.HandleFunc("POST /api/ia/"+ia+"/modelos", n.mudarModelosHTTP(ia))
 		api.HandleFunc("POST /api/ia/"+ia+"/modelos/atualizar", n.segurando(n.atualizarModelosHTTP(ia)))
 	}
+	api.HandleFunc("POST /api/ia/codex/abertos", n.abertosCodexHTTP)
 	api.HandleFunc("GET /api/ia/codex/plano", n.segurando(n.planoCodexHTTP))
 	api.HandleFunc("POST /api/ia/claude/modelos/adicionar", n.segurando(n.adicionarModeloHTTP))
 	if n.Canal != "stable" {
