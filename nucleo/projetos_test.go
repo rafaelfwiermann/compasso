@@ -248,7 +248,8 @@ func TestListarProjetosNaoMudaNada(t *testing.T) {
 	}
 }
 
-// A pasta de rede que não responde não segura as outras, nem é tentada de novo enquanto está presa.
+// A pasta de rede que não responde não segura as outras, nem é tentada de novo enquanto está presa: a lista desiste na
+// hora, e o pedido do dono espera a mesma resposta.
 func TestPastaPresaNaoSeguraALista(t *testing.T) {
 	casa, presa, boa := t.TempDir(), t.TempDir(), t.TempDir()
 	projetoParado(t, casa, presa, "")
@@ -284,11 +285,57 @@ func TestPastaPresaNaoSeguraALista(t *testing.T) {
 	if len(tentativas) != 0 {
 		t.Fatal("tentou de novo a pasta presa")
 	}
-	if c := b.confere(presa); c.Recusa == "" || c.Motivo != "fora_do_ar" {
-		t.Fatalf("%+v", c)
+	dono := func(d time.Duration) bool { return d == b.n.PrazoDono }
+	conferida := make(chan pastaConferida)
+	go func() { conferida <- b.confere(presa) }()
+	rel.armou(t, b.n.PrazoDono)
+	rel.soltar(dono)
+	if c := <-conferida; c.Recusa != fraseDaPasta(pastaForaDoAr) || c.Motivo != "fora_do_ar" {
+		t.Fatalf("nunca respondeu: %+v", c)
 	}
+	if len(tentativas) != 0 {
+		t.Fatal("o pedido do dono tentou de novo a pasta presa")
+	}
+	go func() { conferida <- b.confere(presa) }()
+	rel.armou(t, b.n.PrazoDono) // ainda presa: este espera, e a resposta chega dentro do prazo dele
 	close(solta)
-	ate(t, "a pasta voltar", func() bool { return b.lista()[presa].Existe })
+	if c := <-conferida; c.Recusa != "" || !c.Existe {
+		t.Fatalf("respondeu no prazo do dono: %+v", c)
+	}
+}
+
+// Quem demora mais que o prazo da lista, e menos que o do dono, abre.
+func TestPastaLentaAbre(t *testing.T) {
+	casa, lenta := t.TempDir(), t.TempDir()
+	w := projetoParado(t, casa, lenta, "")
+	rel, solta, chegou := &relogioFake{}, make(chan struct{}), make(chan bool, 10)
+	var devagar atomic.Bool
+	b := novaBancada(t, casa, t.TempDir(), func(n *Nucleo) {
+		n.Depois = rel.depois
+		n.VerPasta = func(p string) string {
+			if p == lenta && devagar.Load() {
+				chegou <- true
+				<-solta
+			}
+			return ""
+		}
+	})
+	devagar.Store(true)
+	aberto := make(chan int)
+	go func() {
+		cod, _ := b.post("/api/projeto/abrir", pedidoProjeto{WS: w.ID})
+		aberto <- cod
+	}()
+	<-chegou
+	rel.soltar(func(d time.Duration) bool { return d == b.n.PrazoPasta }) // passou o prazo da lista: o dono continua
+	if n := rel.vivos(func(d time.Duration) bool { return d == b.n.PrazoDono }); n != 1 {
+		t.Fatal("prazos do dono armados:", n)
+	}
+	devagar.Store(false)
+	close(solta)
+	if cod := <-aberto; cod != 200 {
+		t.Fatal("não abriu:", cod)
+	}
 }
 
 func TestMotivoDaPasta(t *testing.T) {
