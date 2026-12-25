@@ -161,7 +161,7 @@ func TestFluxoHTTP(t *testing.T) {
 		t.Fatalf("fim: %+v", fim)
 	}
 	copia := filepath.Join(ab.Dir, "sessoes", "s-1.jsonl")
-	for limite := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+	for limite := time.Now().Add(paciencia); ; time.Sleep(5 * time.Millisecond) {
 		if x, _ := os.ReadFile(copia); string(x) == "linha 1\nlinha 2\n" {
 			break
 		} else if time.Now().After(limite) {
@@ -206,7 +206,7 @@ func TestFluxoHTTP(t *testing.T) {
 		t.Fatal("saiu com o orquestrador vivo")
 	}
 	b.matar(r.Agente)
-	if !encerrou(saiu, 5*time.Second) {
+	if !encerrou(saiu, paciencia) {
 		t.Fatal("não saiu sem ninguém vivo")
 	}
 }
@@ -303,7 +303,7 @@ func TestAguardarCliente(t *testing.T) {
 		if x != "" {
 			t.Fatal(x)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(paciencia):
 		t.Fatal("o aguardar velho não saiu")
 	}
 }

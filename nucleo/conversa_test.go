@@ -424,7 +424,7 @@ func TestConversaEspera(t *testing.T) {
 		select {
 		case v := <-ch:
 			return v
-		case <-time.After(20 * time.Second):
+		case <-time.After(paciencia):
 			t.Fatal("a espera não acabou")
 			return volta{}
 		}

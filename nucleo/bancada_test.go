@@ -24,6 +24,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// paciencia: o prazo de quem espera algo acontecer. É folgado para a máquina cheia não dar falha falsa; só demora mais
+// quem ia falhar. Prazo que prova que algo NÃO acontece tem o seu próprio número.
+const (
+	paciencia   = time.Minute
+	pacienciaMs = uint32(paciencia / time.Millisecond)
+)
+
 // bancada: um Nucleo atrás do httptest e o abridor falso, que abre processos de verdade (o próprio binário de teste).
 type bancada struct {
 	t       *testing.T
@@ -90,7 +97,7 @@ func (b *bancada) chave(ws, agente string) string {
 	v := b.n.abertura(e, id)
 	resumo := func() string { b.n.trava.Lock(); defer b.n.trava.Unlock(); return v.acesso.Resumo }
 	// "vivo" aparece antes de o olá responder, e é nessa resposta que a chave nasce no wt
-	for fim := time.Now().Add(5 * time.Second); a.Estado == "vivo" && a.Terminal == "wt" && resumo() == "" && time.Now().Before(fim); {
+	for fim := time.Now().Add(paciencia); a.Estado == "vivo" && a.Terminal == "wt" && resumo() == "" && time.Now().Before(fim); {
 		time.Sleep(time.Millisecond)
 	}
 	b.mu.Lock()
@@ -237,7 +244,7 @@ func (b *bancada) sessao(ws string, agente int64, id, source string) string {
 func (b *bancada) espera(ws string, agente int64, estado string) RegAgente {
 	b.t.Helper()
 	var a RegAgente
-	for fim := time.Now().Add(10 * time.Second); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
 		if a, _ = b.reg(ws).reg.Agente(agente); a.Estado == estado {
 			return a
 		}
@@ -297,7 +304,7 @@ func (b *bancada) app() func(tipo string) eventoJSON {
 	<-pronto
 	return func(tipo string) eventoJSON {
 		b.t.Helper()
-		limite := time.After(10 * time.Second)
+		limite := time.After(paciencia)
 		for {
 			select {
 			case ev := <-evs:
@@ -325,7 +332,7 @@ func (b *bancada) ate(ws, codigo, estado string) RegAgente {
 	b.t.Helper()
 	e := b.reg(ws)
 	var a RegAgente
-	for fim := time.Now().Add(10 * time.Second); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
 		tk, err := e.reg.TaskPorCodigo(codigo)
 		if err != nil {
 			b.t.Fatal(err)
@@ -352,7 +359,7 @@ func (b *bancada) urlAguardar(ws string, agente int64) string {
 
 func (b *bancada) aviso(ws string, agente int64) string {
 	b.t.Helper()
-	ctx, cancelar := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancelar := context.WithTimeout(context.Background(), paciencia)
 	defer cancelar()
 	txt, err := aguardarCliente(ctx, b.urlAguardar(ws, agente), func() error { return nil })
 	if err != nil {

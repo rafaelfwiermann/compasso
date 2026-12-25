@@ -27,7 +27,7 @@ func portaLivre(t *testing.T) int {
 
 func ate(t *testing.T, que string, ok func() bool) {
 	t.Helper()
-	for fim := time.Now().Add(15 * time.Second); time.Now().Before(fim); time.Sleep(20 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(20 * time.Millisecond) {
 		if ok() {
 			return
 		}
