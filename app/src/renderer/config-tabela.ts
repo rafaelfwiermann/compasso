@@ -35,6 +35,7 @@ const ConfigTabela = (() => {
    */
   function criar(aoAparecer: (sumiu: boolean) => void, aoFalhar: (texto: string) => void) {
     const { h, icone, botao, etiqueta } = Pecas;
+    let projeto: string | undefined; // a pasta desta página, '' na Home; sem saber, o rascunho não se lê nem se grava
     let base: Tabela | null = null; // a do servidor, a que se compara
     let atual: Tabela = { versao: 0, padrao: {}, linhas: [] };
     let vista: TabelaTela | null = null; // a última resposta: avisos, histórico e arquivo estragado
@@ -131,7 +132,10 @@ const ConfigTabela = (() => {
       guardar();
     }
     function leu(t: TabelaTela) {
-      const guardado = base ? null : R.lerRascunho(window.localStorage.getItem(RASCUNHO));
+      const guardado =
+        base || projeto === undefined
+          ? null
+          : R.lerRascunho(R.rascunhoDe(window.localStorage, RASCUNHO, projeto, () => true));
       if (guardado) ({ base, atual } = guardado);
       if (!base || !falta().length) {
         const recusa = erro;
@@ -180,8 +184,19 @@ const ConfigTabela = (() => {
 
     // ---------- mudar a tabela
     function guardar() {
-      if (falta().length) window.localStorage.setItem(RASCUNHO, JSON.stringify({ base, atual }));
-      else window.localStorage.removeItem(RASCUNHO);
+      if (projeto === undefined) return;
+      const chave = `${RASCUNHO}|${projeto}`;
+      if (falta().length) window.localStorage.setItem(chave, JSON.stringify({ base, atual }));
+      else window.localStorage.removeItem(chave);
+    }
+    function abrirProjeto(caminho: string) {
+      if (projeto !== undefined) return; // uma página, um projeto
+      projeto = caminho;
+      // a tabela chegou antes: o rascunho dele entra agora
+      if (!base || falta().length) return;
+      base = null;
+      leu(vista!);
+      desenhar();
     }
     /** Troca as linhas e redesenha. foco: o data-k de quem recebe o teclado. */
     function trocar(linhas: LinhaTabela[], foco = '') {
@@ -551,7 +566,7 @@ const ConfigTabela = (() => {
     ponte.aoTabela?.(receber);
     if (!ponte.aoTabela) categoria.oculta = true; // preload antigo
     desenhar();
-    return { pagina: [pagina], ler: reler, segurar };
+    return { pagina: [pagina], ler: reler, segurar, projeto: abrirProjeto };
   }
 
   return { categoria, criar };

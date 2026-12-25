@@ -332,8 +332,8 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
 
 - **Quem faz cada tarefa**: a tabela que diz com que modelo, esforço e skills nasce o ajudante de cada tipo de tarefa. Vem vazia,
   e "Usar um exemplo" preenche 3 linhas sem salvar. Ao contrário das outras páginas, nada vale na hora: a barra de baixo diz o que
-  falta salvar, e sair com algo por salvar pergunta (com o Salvar a caminho, não: se ele for recusado, aparece um aviso). O que falta salvar fica num rascunho na tela (`localStorage`) e volta depois
-  do `F5` ou de fechar o app.
+  falta salvar, e sair com algo por salvar pergunta (com o Salvar a caminho, não: se ele for recusado, aparece um aviso). O que falta salvar fica num rascunho na tela (`localStorage`), um por projeto
+  (o da Home é à parte), e volta depois do `F5` ou de fechar o app.
   - A recusa do servidor abre a linha e aparece no campo. Skill se digita pelo nome: o servidor não lista as que existem.
   - Se outra janela salvou antes, "Recarregar" traz a dela e mantém o que você mudou, campo a campo; a tela diz em quais linhas os
     dois mexeram.
@@ -354,8 +354,8 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
   - "Novo workflow", "Duplicar" e "Editar" abrem o formulário; o do compasso só se duplica. Novo e cópia vão para Seus. O
     servidor gera o YAML e confere com o mesmo validador; cada erro aparece no campo dele, com o passo aberto. Os passos sobem,
     descem, se duplicam e saem (até 12); tirar um com pausa avisa que ela sai junto.
-  - O que não foi salvo é um rascunho só do app (`localStorage`), que volta na recarga e depois de fechar. Um por vez; o de um
-    workflow do projeto só continua com aquele projeto aberto. Sair com algo por salvar pergunta.
+  - O que não foi salvo é um rascunho só do app (`localStorage`), que volta na recarga e depois de fechar. Um por vez em cada
+    projeto, e um na Home: só aparece onde foi escrito, e um projeto não apaga o do outro. Sair com algo por salvar pergunta.
   - Se o arquivo mudou por fora, nada é gravado: a janela mostra a diferença e oferece gravar por cima (a outra vai para o
     histórico) ou salvar como cópia.
   - "Editar o texto" abre o YAML numa caixa, com a mesma conferência. É o que mantém os comentários escritos à mão: o formulário
