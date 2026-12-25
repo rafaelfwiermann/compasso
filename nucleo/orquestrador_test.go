@@ -293,11 +293,18 @@ func TestUltimaEntregaDeCadaTask(t *testing.T) {
 	if md := conteudo(t, filepath.Join(e.dirMissao(m), "missao.md")); strings.Count(md, "entrega-2.md") != quantas || strings.Contains(md, "entrega-1.md") {
 		t.Fatal(md)
 	}
-	// hoje são 2.300 e 2.200 alocações; com uma consulta por task passam de 3.700
-	arvore := testing.AllocsPerRun(3, func() { regOk(b.n.arvore(e))(t) })
-	md := testing.AllocsPerRun(3, func() { _ = e.gravarMissaoMD(m.ID) })
-	if arvore > 3000 || md > 3000 {
-		t.Errorf("voltou a consulta por task? alocações: árvore %.0f, missao.md %.0f", arvore, md)
+	e.reg.Soltar()
+	for nome, le := range map[string]func() error{
+		"árvore":    func() error { _, err := b.n.arvore(e); return err },
+		"missao.md": func() error { return e.gravarMissaoMD(m.ID) },
+	} {
+		antes := e.reg.db.Stats().MaxIdleClosed // solto, é uma conexão fechada por consulta
+		if err := le(); err != nil {
+			t.Fatal(nome, err)
+		}
+		if n := e.reg.db.Stats().MaxIdleClosed - antes; n == 0 || n >= quantas {
+			t.Errorf("%s: %d consultas para %d tasks: voltou a consulta por task?", nome, n, quantas)
+		}
 	}
 }
 
