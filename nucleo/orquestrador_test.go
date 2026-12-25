@@ -256,7 +256,7 @@ func TestTarefasNaoCrescemAoQuadrado(t *testing.T) {
 		}
 		ts := regOk(e.reg.Tasks(o.MissaoID))(t)
 		return testing.AllocsPerRun(3, func() {
-			if _, feitas, _ := e.tarefas(ts, false); feitas != len(ts) {
+			if _, feitas, _ := e.tarefas(RegMissao{ID: o.MissaoID, Num: 1}, ts, false); feitas != len(ts) {
 				t.Error(feitas)
 			}
 		})

@@ -361,3 +361,50 @@ test('caiu ao abrir e o servidor abre de novo: sem falha até a segunda queda, e
   await m.falhas.tentar('ab-1');
   assert.equal(pedidos(), antes + 1, 'o botão reabre o orquestrador, e não um ajudante');
 });
+
+test('fechado logo ao abrir por c-close, pelo × ou saindo do app: não vira "Não abriu"', async t => {
+  const m = await montar(t);
+  const ajudante = { id: 2, codigo: 'A1', papel: 'ajudante', estado: 'vivo', fechamento_pedido: false };
+  const abrir = async (id: number) => {
+    const ola = m.pedidos.filter(p => p === '/interno/ola').length;
+    m.evento({ tipo: 'abrir', ws: 'ab', agente: id, sessao_nome: `x-M1-A${id}`, missao: 1, comando: m.comando });
+    await ate(() => m.pedidos.filter(p => p === '/interno/ola').length > ola, `o olá do ${id}`);
+  };
+  await m.servidor.partir('c', '', true);
+  await ate(() => m.pedidos.includes('/interno/ola'), 'o olá do orquestrador');
+
+  await abrir(2);
+  m.s.agentes = [{ ...ajudante, estado: 'encerrado', fechamento_pedido: true }]; // c-close: o servidor mata o processo
+  assert.equal(await m.servidor.saiu('ab-2', 1), false);
+  assert.deepEqual(m.itens(), [], 'c-close');
+
+  // fechado antes de o app abrir o terminal: a árvore é o primeiro que se ouve dele
+  m.s.agentes = [{ ...ajudante, id: 3, estado: 'falhou', fechamento_pedido: true }];
+  m.evento({ tipo: 'falhou', ws: 'ab', agente: 3 });
+  await new Promise(r => setTimeout(r, 50));
+  assert.deepEqual(m.itens(), [], 'c-close ainda abrindo');
+
+  // o c-close chegou entre abrir o terminal e o olá: o servidor recusa o olá como repetido
+  m.s.ola = () => [409, { erro: 'duplicado' }];
+  m.s.agentes = [{ ...ajudante, id: 4, estado: 'falhou', fechamento_pedido: true }];
+  m.falhas.comecar([['ab-4', 'A4']]); // na partida, o "Abrindo…" dele também acaba
+  await abrir(4);
+  await ate(() => !m.ptys.vivos().includes('ab-4'), 'o terminal recusado fechar');
+  await new Promise(r => setTimeout(r, 50));
+  assert.deepEqual([m.itens(), m.andamento()], [[], null], 'c-close antes do olá');
+  m.s.ola = () => [200, {}];
+
+  m.s.agentes = [];
+  await abrir(5);
+  await m.servidor.fechar('ab-5'); // o × do painel
+  assert.equal(m.servidor.saiu('ab-5', 1), undefined);
+
+  await abrir(6); // e sem ninguém pedir, segue sendo falha
+  assert.equal(await m.servidor.saiu('ab-6', 1), false);
+  assert.deepEqual(m.itens(), ['ab-6 tentar']);
+
+  await abrir(7);
+  m.servidor.parar(); // sair do app
+  assert.equal(m.servidor.saiu('ab-7', 1), undefined);
+  assert.deepEqual(m.itens(), ['ab-6 tentar']);
+});

@@ -212,6 +212,7 @@ export class Projetos {
   private recusar(de: PaginaProjetos, ws: string, antes: string, e: unknown): void {
     const erro = e as Error;
     console.error(`[projetos] ${erro.message}`);
+    this.mexeu(); // a pasta pode ter mudado sem nada avisar: relida a lista, a linha ganha o "Procurar"
     if (servidorAntigo(e))
       return de.enviar('erro', `${antes}O servidor é de uma versão anterior. Feche e abra o compasso.`, ws);
     // o que o servidor recusa já vem escrito para o dono (paraHome, em nucleo/projetos.go); o resto é do código

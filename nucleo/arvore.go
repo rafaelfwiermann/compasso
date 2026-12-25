@@ -108,9 +108,9 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 		if err != nil {
 			return v, err
 		}
-		codigo := map[int64]string{}
+		porID := map[int64]RegTask{}
 		for _, t := range ts {
-			codigo[t.ID] = t.Codigo
+			porID[t.ID] = t
 			at := arvoreTask{Codigo: t.Codigo, Nome: t.Nome, Pedido: t.Pedido, Estado: t.Estado, Motivo: t.Motivo}
 			if ent := ultima[t.ID]; ent != nil {
 				at.Resumo, at.EntregueEm, at.Prova = ent.Resumo, ent.Em, provaNaArvore(ent.Prova)
@@ -143,8 +143,8 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 				return v, err
 			}
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
-				a.SessaoNome, a.PID, a.PaiID, codigo[a.TaskID], a.CriadoEm, a.FimEm, a.FecharEm != "",
-				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, e.outraPasta(a)})
+				a.SessaoNome, a.PID, a.PaiID, porID[a.TaskID].Codigo, a.CriadoEm, a.FimEm, a.FecharEm != "",
+				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, e.outraPasta(m, porID[a.TaskID], a)})
 		}
 		if am.Frentes, am.Perguntas, err = e.arvoreFrentes(m); err != nil {
 			return v, err

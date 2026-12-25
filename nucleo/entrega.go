@@ -49,7 +49,7 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 - Reaberto depois de entregar: converse com o dono e só chame c-deliver de novo se o resultado mudar.
 - Não feche a janela: o orquestrador fecha.
 
-`, t.Codigo, c.e.linhaPasta(c.a)+linhaSkills(filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo()))+c.e.linhaMemoria(c.a)) + string(b), nil
+`, t.Codigo, c.e.linhaPasta(c.m, t, c.a)+linhaSkills(filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo()))+c.e.linhaMemoria(c.a)) + string(b), nil
 }
 
 func (n *Nucleo) entregar(c chamador, a argsEntregar) (string, error) {
@@ -96,7 +96,7 @@ func (n *Nucleo) resultado(c chamador, a argsResultado) (string, error) {
 	}
 	ent, err := c.e.reg.LerEntrega(t.ID, a.N, c.a.ID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("%s sem essa entrega: %s", t.Codigo, c.e.linhaTask(t))
+		return "", fmt.Errorf("%s sem essa entrega: %s", t.Codigo, c.e.linhaTask(c.m, t))
 	}
 	if err != nil {
 		return "", err

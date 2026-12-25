@@ -336,7 +336,7 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 	if len(ts) == 0 {
 		b.WriteString("Nenhuma ainda.\n")
 	}
-	linhas, feitas, abertos := e.tarefas(ts, false)
+	linhas, feitas, abertos := e.tarefas(m, ts, false)
 	for _, l := range linhas {
 		b.WriteString("- " + l + "\n")
 	}
