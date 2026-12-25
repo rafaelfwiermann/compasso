@@ -8,7 +8,14 @@ import (
 	"database/sql"
 	"runtime"
 	"strings"
+	"time"
 )
+
+// fecharSolto é a folga entre ninguém mais alcançar o registro e o banco fechar. Quem está no meio de um uso guarda só o
+// *sql.DB, então o coletor pode passar com um pedido ainda na fila da conexão, que falharia com o banco fechado. O
+// database/sql não diz quantos esperam, e a fila não anda em ordem de chegada: sobra dar tempo a ela. Solto, o banco não
+// segura arquivo nenhum, e a espera não prende a pasta.
+const fecharSolto = time.Minute
 
 // Prender deixa o banco aberto entre um uso e outro, para quem trabalha nele.
 func (r *Registro) Prender() { r.db.SetMaxIdleConns(1) }
@@ -72,7 +79,8 @@ func (n *Nucleo) soltarSeVazio(e *espaco) error {
 	n.esquecerEspaco(e)
 	e.solto = true
 	e.reg.Soltar()
-	runtime.AddCleanup(e.reg, func(db *sql.DB) { _ = db.Close() }, e.reg.db) // quando o último que o usa acabar
+	depois := n.Depois
+	runtime.AddCleanup(e.reg, func(db *sql.DB) { depois(fecharSolto, func() { _ = db.Close() }) }, e.reg.db)
 	return nil
 }
 

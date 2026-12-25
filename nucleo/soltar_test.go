@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -190,5 +191,56 @@ func TestPedidoNoMeioDoFechar(t *testing.T) {
 	}
 	if a := b.reg1(v.WS, r.Agente); a.Estado == "abrindo" {
 		t.Fatalf("%+v", a)
+	}
+}
+
+// Quem está no meio de um uso guarda só o banco, e não o projeto: fechado na hora em que o coletor passa, o pedido que
+// esperava a conexão voltava com "sql: database is closed".
+func TestBancoNaoFechaComPedidoNaFila(t *testing.T) {
+	rel := &relogioFake{}
+	b := novaBancada(t, t.TempDir(), pastaNova(t, "loja"), func(n *Nucleo) { n.Depois = rel.depois })
+	v := b.pede("abrir", pedidoProjeto{Caminho: b.projeto, Gravar: true}, 200, "")
+	b.pede("fechar", pedidoProjeto{WS: v.WS}, 200, "")
+	b.n.fila.Wait()
+	e := b.reg(v.WS) // carregado como numa consulta da tela
+	b.n.fila.Wait()
+	db := e.reg.db
+	if err := b.n.soltarSeVazio(e); err != nil || b.n.aberto(v.WS) != nil {
+		t.Fatal("não saiu da memória:", err)
+	}
+	tx := regOk(db.Begin())(t) // ocupa a única conexão
+	defer tx.Rollback()
+	fila := make(chan error, 1)
+	go func() {
+		_, err := db.Exec("UPDATE missao SET nome = nome")
+		fila <- err
+	}()
+	um := func(d time.Duration) bool { return d == fecharSolto }
+	ate := func(oque string, ok func() bool) {
+		t.Helper()
+		for i := 0; !ok(); i++ {
+			select {
+			case err := <-fila:
+				t.Fatal("o banco fechou com o pedido na fila:", err)
+			default:
+			}
+			if i > 1000 {
+				t.Fatal("não aconteceu:", oque)
+			}
+			runtime.GC()
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	ate("o pedido entrar na fila", func() bool { return db.Stats().WaitCount > 0 })
+	ate("o coletor achar o projeto sem dono", func() bool { return rel.vivos(um) > 0 })
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-fila; err != nil {
+		t.Fatal(err)
+	}
+	rel.vencer(b.n, um)
+	if db.Ping() == nil {
+		t.Fatal("o banco não foi fechado depois do prazo")
 	}
 }

@@ -35,7 +35,7 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		linhas, feitas, abertos := c.e.tarefas(ts, a.Concluidas)
+		linhas, feitas, abertos := c.e.tarefas(m, ts, a.Concluidas)
 		tasks, porID := map[int64]string{}, map[int64]RegTask{}
 		for _, t := range ts {
 			tasks[t.ID], porID[t.ID] = " (task "+t.Codigo+")", t
@@ -102,7 +102,7 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 
 // tarefas: as linhas das tasks, sem as concluídas (done) a não ser que peçam; quantas são e, das que ficaram de fora,
 // quais ainda têm o ajudante aberto (falta o c-close).
-func (e *espaco) tarefas(ts []RegTask, concluidas bool) (linhas []string, feitas int, abertos []string) {
+func (e *espaco) tarefas(m RegMissao, ts []RegTask, concluidas bool) (linhas []string, feitas int, abertos []string) {
 	for _, t := range ts {
 		if t.Estado == "done" {
 			feitas++
@@ -117,7 +117,7 @@ func (e *espaco) tarefas(ts []RegTask, concluidas bool) (linhas []string, feitas
 				continue
 			}
 		}
-		linhas = append(linhas, e.linhaTask(t))
+		linhas = append(linhas, e.linhaTask(m, t))
 	}
 	return linhas, feitas, abertos
 }
@@ -127,7 +127,7 @@ func (e *espaco) ajudante(t RegTask) (RegAgente, error) {
 	return e.reg.AjudanteDePe(t.ID)
 }
 
-func (e *espaco) linhaTask(t RegTask) string {
+func (e *espaco) linhaTask(m RegMissao, t RegTask) string {
 	s := t.Codigo + " | " + t.Estado
 	if t.Motivo != "" {
 		s += " (" + t.Motivo + ")"
@@ -155,7 +155,7 @@ func (e *espaco) linhaTask(t RegTask) string {
 				s += fmt.Sprintf(" (%dº)", l.posicao)
 			}
 		}
-		if p := e.outraPasta(a); p != "" {
+		if p := e.outraPasta(m, t, a); p != "" {
 			s += " em " + p
 		}
 	}

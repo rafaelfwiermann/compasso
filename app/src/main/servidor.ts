@@ -3,14 +3,14 @@
 import * as http from 'http';
 import * as path from 'path';
 import type { Config, EstadoTela } from '../comum/ipc';
-import { Abertura, abrirProcesso, Agente, Comando, digitou, esperarPrograma, sumiu, voltaSozinho } from './aberturas';
+import type { Abertura, Agente, Comando } from './aberturas';
+import { abrirProcesso, digitou, esperarPrograma, fechamentoPedido, sumiu, voltaSozinho } from './aberturas';
 import { temArquivar } from './arquivar';
 import type { ModoAvulso } from './avulsos';
 import { ConfigServidor } from './config';
 import { agenteDoPainel, Arvore, estadoTela, idPainel } from './estado';
 import {
   Falha,
-  Falhas,
   Motivo,
   motivoDaRecusa,
   motivoDoOla,
@@ -24,40 +24,10 @@ import {
   SERVIDOR,
   soArquivadas,
 } from './falhas';
-import { comChave, Destino, ErroHttp, escutar, pedir, semResposta } from './pedido';
-import type { Ptys } from './ptys';
+import { comChave, ErroHttp, escutar, pedir, semResposta } from './pedido';
+import type { Opcoes } from './opcoes';
 
 const PARTIDA = 'missao:'; // o orquestrador da missão que abre com o app: qual é, só o servidor sabe
-
-interface Opcoes extends Destino {
-  /** O projeto deste conjunto: os eventos dos outros não são dele. '': nenhum, a Home. Sem ele (servidor antigo), todos. */
-  ws?: string;
-  /** Sobe o servidor se ninguém escuta na porta ("nucleo subir"). */
-  subir(): Promise<void>;
-  ptys: Ptys;
-  /** Pede a aba; quem mede o tamanho dela chama abrirPty. Sem resposta em reservaMs, o Servidor abre em 80x24. */
-  aba(id: string, titulo: string, missao: number): void;
-  aviso(id: string, texto: string): void;
-  /** Só quando o estado muda. */
-  estado(e: EstadoTela): void;
-  /** O que não abriu. */
-  falhas: Falhas;
-  /** Um pedido da tela que o servidor recusou ou que falhou, fora o que é de abrir (falhas). */
-  erro(mensagem: string): void;
-  /** Resposta a lerConfig e mudarConfig; null: o servidor não tem configurações. */
-  config?(c: Config | null): void;
-  /** Os limites das contas podem ter mudado. */
-  uso?(): void;
-  assinou?(): void; // a assinatura ficou de pé: a primeira e cada volta
-  /** Algo mudou em algum projeto, ou a assinatura voltou. */
-  mexeu?(): void;
-  pausaMs?: number;
-  /** Com o olá aceito e de pé por este tempo, o que tinha falhado conta como aberto. */
-  firmeMs?: number;
-  reservaMs?: number;
-  /** Janela em que uma rajada de eventos vira uma busca só. */
-  juntarMs?: number;
-}
 
 export class Servidor {
   private pendentes = new Map<string, Agente>(); // a abrir, ainda sem pty
@@ -309,8 +279,10 @@ export class Servidor {
     else await this.reabrir(id);
   }
 
-  private naoAbriu(id: string, a: Pick<Agente, 'titulo' | 'missao' | 'orquestrador'>, m: Motivo): void {
+  /** Sem m, o fechamento foi pedido: o passo da partida acaba, e não há falha. */
+  private naoAbriu(id: string, a: Pick<Agente, 'titulo' | 'missao' | 'orquestrador'>, m?: Motivo): void {
     this.o.falhas.acabou(a.orquestrador ? PARTIDA : id);
+    if (!m) return;
     this.o.falhas.registrar({
       chave: id,
       nome: nomeDaSessao(a.titulo),
@@ -347,9 +319,10 @@ export class Servidor {
 
   private async caiuAoAbrir(id: string, a: Abertura, ms: number, codigo: number): Promise<boolean> {
     const volta = await voltaSozinho(this, a, this.pids.get(id)!, ms, codigo);
+    const pedido = !volta && (await fechamentoPedido(this, a.agente));
     if (this.fechando || this.aberturas.get(id) !== a) return volta; // já abriu por outro caminho
     if (volta) this.o.aviso(id, `saiu ao abrir (código ${codigo}): o compasso abre de novo em instantes`);
-    else this.naoAbriu(id, a.agente, motivoDaSaida(a.exe, ms, codigo));
+    else this.naoAbriu(id, a.agente, pedido ? undefined : motivoDaSaida(a.exe, ms, codigo));
     return volta;
   }
 
@@ -388,7 +361,7 @@ export class Servidor {
         if (m.arquivada_em) this.encerrou(id); // arquivada: o que o servidor fechou não é falha, nem o que já falhou
         if (fechou || deFora || m.arquivada_em) falhas.resolver(id);
         if (m.arquivada_em) falhas.resolver(`missao:${m.codigo}`);
-        if (this.conferir.delete(id) && x.estado === 'falhou' && !x.nao_abriu && !fechou)
+        if (this.conferir.delete(id) && x.estado === 'falhou' && !x.nao_abriu && !x.fechamento_pedido)
           this.naoAbriu(id, { titulo: x.codigo, missao: Number(m.codigo.slice(1)), orquestrador }, motivoDoPrazo);
         if (orquestrador && !x.anterior && x.estado === 'vivo') falhas.resolver(`missao:${m.codigo}`);
       }
@@ -513,7 +486,7 @@ export class Servidor {
         abertura.fim = true;
         this.o.aviso(id, `olá recusado: ${(e as Error).message}`);
         this.o.ptys.fechar(id);
-        this.naoAbriu(id, a, motivoDoOla(e as Error, status));
+        this.naoAbriu(id, a, (await fechamentoPedido(this, a)) ? undefined : motivoDoOla(e as Error, status));
         return;
       }
     }

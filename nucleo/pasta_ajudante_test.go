@@ -402,3 +402,52 @@ func TestTravaDoApp(t *testing.T) {
 		t.Error("o orquestrador não é ajudante", err)
 	}
 }
+
+// No projeto solto cada consulta abre e fecha o arquivo: a árvore não pode fazer consultas a mais por ajudante.
+func TestArvoreSemConsultaPorAjudante(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), pastaNova(t, "loja"), nil)
+	v := b.pede("abrir", pedidoProjeto{Caminho: b.projeto, Gravar: true}, 200, "")
+	b.orqEm(b.projeto, 1)
+	b.pede("fechar", pedidoProjeto{WS: v.WS}, 200, "")
+	b.n.fila.Wait()
+	e := b.reg(v.WS)
+	b.n.fila.Wait()
+	copia := filepath.Join(b.projeto, "copia")
+	ajudante := func(i int) {
+		t.Helper()
+		cod := fmt.Sprintf("%03d-x", i)
+		regOk(e.reg.db.Exec("INSERT INTO task (id, num, codigo, missao_id, pedido, estado, criada_em, atualizada_em) VALUES (?, ?, ?, 1, 'a', 'done', 't', 't')", i, i, cod))(t)
+		regOk(e.reg.db.Exec("INSERT INTO agente (missao_id, papel, num, task_id, sessao_nome, terminal, estado, criado_em) VALUES (1, 'ajudante', ?, ?, ?, 'app', 'encerrado', 'c')", i, i, "a"+cod))(t)
+		dir := filepath.Join(b.projeto, ".compasso", "dev", "missoes", "M1", "tasks", cod, fmt.Sprintf("A%d", i))
+		if err := gravarJSON(arqEscolha(dir), escolhaGuardada{Pasta: copia}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.reg.Soltar()
+	consultas := func(ajudantes int) int64 {
+		t.Helper()
+		antes := e.reg.db.Stats().MaxIdleClosed // solto, é uma conexão fechada por consulta
+		a, err := b.n.arvore(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, x := range a.Missoes[0].Agentes {
+			if x.Pasta == copia {
+				n++
+			}
+		}
+		if n != ajudantes {
+			t.Fatalf("a árvore mostrou a pasta de %d de %d ajudantes", n, ajudantes)
+		}
+		return e.reg.db.Stats().MaxIdleClosed - antes
+	}
+	ajudante(1)
+	um := consultas(1)
+	for i := 2; i <= 10; i++ {
+		ajudante(i)
+	}
+	if dez := consultas(10); um == 0 || dez != um {
+		t.Fatalf("com 1 ajudante, %d consultas; com 10, %d", um, dez)
+	}
+}
