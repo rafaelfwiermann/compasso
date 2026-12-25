@@ -801,8 +801,8 @@ func TestFilaCaiuEntreSairEAbrir(t *testing.T) {
 	if a := c.espera(c.r.WS, a2.ID, "falhou"); a.MotivoFim != "prazo" {
 		t.Fatalf("%+v", a)
 	}
-	c.confereTask(c.r.WS, id2, "sem_entrega", "A2 não abriu (prazo)")
-	if got := c.pendentes(c.r.WS, c.r.Agente); !slices.Equal(got, []string{"[orq:002] sem_entrega — A2 não abriu (prazo)"}) {
+	c.confereTask(c.r.WS, id2, "sem_entrega", "A2 não abriu: não ficou pronto a tempo. Delegue de novo se ainda precisar")
+	if got := c.pendentes(c.r.WS, c.r.Agente); !slices.Equal(got, []string{"[orq:002] sem_entrega — A2 não abriu: não ficou pronto a tempo. Delegue de novo se ainda precisar"}) {
 		t.Fatalf("%q", got)
 	}
 }
@@ -825,7 +825,7 @@ func TestFilaCaiuAntesDoTaskMD(t *testing.T) {
 	if err == nil || a.Estado != "abrindo" || a.NaFila() {
 		t.Fatalf("%v, antes do task.md: %+v", err, a)
 	}
-	c.confereTask(c.r.WS, id, "sem_entrega", "A2 não abriu (nao_abriu)")
+	c.confereTask(c.r.WS, id, "sem_entrega", "A2 não abriu: o terminal dele não chegou a abrir. Delegue de novo se ainda precisar")
 }
 
 // O clis.json mudou durante a espera e o comando não pode mais ser montado: ele falha com aviso e o próximo anda.
@@ -852,7 +852,7 @@ func TestFilaComandoNaoMonta(t *testing.T) {
 	if a := c.ate(c.r.WS, id2, "falhou"); a.MotivoFim != "nao_abriu" {
 		t.Fatalf("%+v", a)
 	}
-	c.confereTask(c.r.WS, id2, "sem_entrega", "A2 não abriu (nao_abriu)")
+	c.confereTask(c.r.WS, id2, "sem_entrega", "A2 não abriu: o terminal dele não chegou a abrir. Delegue de novo se ainda precisar")
 	// quem saiu da fila para abrir e não conseguiu falhou de verdade
 	for _, a := range c.arvore(c.r.WS).Missoes[0].Agentes {
 		if a.NaoAbriu != "" {
