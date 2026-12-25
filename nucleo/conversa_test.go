@@ -521,17 +521,18 @@ func TestConversaGrande(t *testing.T) {
 func TestAvisoSemNomeInterno(t *testing.T) {
 	agora := time.Date(2026, 12, 23, 10, 0, 0, 0, time.Local)
 	avisos := map[string]string{
-		"⚠ [orq:001] done — Somei.\n  → leia com c-result(\"001-somar\")":                                         "⚠ Tarefa 1 feita: Somei.",
-		"⚠ [orq:002] sem_entrega — A2 foi fechado (c-close) sem c-deliver":                                        "⚠ Tarefa 2 acabou sem entregar: A2 foi fechado sem entregar",
-		"⚠ [orq:002] falhou_abrir — A2 não abriu (c-close)":                                                       "A2 não abriu",
-		"⚠ [orq:003] parado — A3 parou sem entregar (caiu). Para ele seguir, chame c-continue.":                   "A3 parou sem entregar (caiu).",
-		"⚠ [orq:003] parado — A3 parou sem entregar (login). Resolvido isso, chame c-continue para ele seguir.":   "A3 parou sem entregar (login).",
-		"⚠ " + fmt.Sprintf(saiuFechado, "A4"):                                                                     "⚠ A4 saiu da fila",
-		"⚠ " + fmt.Sprintf(saiuDono, "A4"):                                                                        "⚠ A4 foi tirado da fila por você antes de abrir",
-		"⚠ " + fmt.Sprintf(saiuApp, "A4"):                                                                         "⚠ A4 estava na fila e não abriu: o app foi fechado.",
-		"⚠ A5 espera há 2 min para abrir. Já entregaram e seguem abertos: A1. O c-close deles libera espaço.":     "Fechar os painéis deles libera espaço.",
-		"O limite da conta voltou; siga de onde parou. Precisam de você (c-continue): A1.":                        "O limite da conta voltou. Esperam o orquestrador mandar continuar: A1.",
-		"O limite da conta voltou. O compasso faz continuar, um de cada vez: A2. Não chame c-continue para eles.": "um de cada vez: A2.",
+		"⚠ [orq:001] done — Somei.\n  → leia com c-result(\"001-somar\")":                                                                                    "⚠ Tarefa 1 feita: Somei.",
+		"⚠ [orq:002] sem_entrega — A2 foi fechado (c-close) sem c-deliver":                                                                                   "⚠ Tarefa 2 acabou sem entregar: A2 foi fechado sem entregar",
+		"⚠ [orq:002] falhou_abrir — A2 não abriu (c-close)":                                                                                                  "A2 não abriu",
+		"⚠ [orq:002] sem_entrega — A2 não abriu: o compasso não conseguiu ler o que precisava para abrir o terminal dele. Delegue de novo se ainda precisar": "não abriu: o compasso não conseguiu ler o que precisava para abrir o terminal dele.",
+		"⚠ [orq:003] parado — A3 parou sem entregar (caiu). Para ele seguir, chame c-continue.":                                                              "A3 parou sem entregar (caiu).",
+		"⚠ [orq:003] parado — A3 parou sem entregar (login). Resolvido isso, chame c-continue para ele seguir.":                                              "A3 parou sem entregar (login).",
+		"⚠ " + fmt.Sprintf(saiuFechado, "A4"):                                                                                                                "⚠ A4 saiu da fila",
+		"⚠ " + fmt.Sprintf(saiuDono, "A4"):                                                                                                                   "⚠ A4 foi tirado da fila por você antes de abrir",
+		"⚠ " + fmt.Sprintf(saiuApp, "A4"):                                                                                                                    "⚠ A4 estava na fila e não abriu: o app foi fechado.",
+		"⚠ A5 espera há 2 min para abrir. Já entregaram e seguem abertos: A1. O c-close deles libera espaço.":                                                "Fechar os painéis deles libera espaço.",
+		"O limite da conta voltou; siga de onde parou. Precisam de você (c-continue): A1.":                                                                   "O limite da conta voltou. Esperam o orquestrador mandar continuar: A1.",
+		"O limite da conta voltou. O compasso faz continuar, um de cada vez: A2. Não chame c-continue para eles.":                                            "um de cada vez: A2.",
 
 		"⚠ P4: o dono respondeu pelo app, e disse ainda não (\"falta o total\"). F1.1 reabriu com o que ele disse: ajuste e feche de novo com c-step, e a pausa volta.": "⚠ P4: você respondeu “ainda não” (\"falta o total\").",
 		"⚠ P5" + venceu + " sem resposta do dono (Qual cor (a do topo)?). Não é resposta dele: é o prazo que ele deixou ligado no compasso. Siga com a recomendada: Azul. " +

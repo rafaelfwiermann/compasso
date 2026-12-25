@@ -19,7 +19,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -230,12 +229,7 @@ func gravarSoMeu(arq, texto string) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	err = os.Rename(tmp, arq)
-	for espera := 10 * time.Millisecond; err != nil && espera < time.Second; espera *= 2 { // alguém pode estar lendo a velha
-		time.Sleep(espera)
-		err = os.Rename(tmp, arq)
-	}
-	return err
+	return insistir(func() error { return os.Rename(tmp, arq) }) // alguém pode estar lendo a velha
 }
 
 // ---------- a chave de um agente ----------

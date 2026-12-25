@@ -375,17 +375,23 @@ func (r *Registro) Ola(id int64, pid int, inicioProc int64) (RegAgente, error) {
 	})
 }
 
-// Falhou: "abrindo" → "falhou". motivo é "prazo" (sem olá) ou "nao_abriu" (wt/pty falhou).
+// semComando: motivo do Falhou. No registro fica "nao_abriu", porque o banco só aceita os motivos do esquema.sql.
+const semComando = "sem_comando"
+
+// Falhou: "abrindo" → "falhou". motivo é "prazo" (sem olá), "nao_abriu" (wt/pty falhou) ou semComando.
 // Depois do olá devolve ErrRegTransicao: o timer do prazo pode ignorar.
 func (r *Registro) Falhou(id int64, motivo string) (RegAgente, error) {
 	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
 		if a.Estado != "abrindo" {
 			return regRecusa(a, "falhou")
 		}
-		if motivo != "prazo" && motivo != "nao_abriu" {
-			return fmt.Errorf("motivo de falha inválido: %q", motivo)
+		switch motivo {
+		case "prazo", "nao_abriu":
+			return regFalhar(tx, a, motivo, fmt.Sprintf("%s não abriu (%s)", a.Codigo(), motivo))
+		case semComando:
+			return regFalhar(tx, a, "nao_abriu", a.Codigo()+" não abriu: o compasso não conseguiu ler o que precisava para abrir o terminal dele. Delegue de novo se ainda precisar")
 		}
-		return regFalhar(tx, a, motivo, fmt.Sprintf("%s não abriu (%s)", a.Codigo(), motivo))
+		return fmt.Errorf("motivo de falha inválido: %q", motivo)
 	})
 }
 

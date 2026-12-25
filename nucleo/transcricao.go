@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // copiarTranscricao copia origem (o transcript_path, <id>.jsonl) e a pasta <id>\ ao lado, se houver, para dentro de destino.
@@ -46,7 +45,8 @@ func copiarTranscricao(origem, destino string) error {
 
 // copiarSeMaior grava num temporário e renomeia: falha no meio não estraga a cópia anterior.
 func copiarSeMaior(origem, destino string) error {
-	in, err := os.Open(origem)
+	var in *os.File
+	err := insistir(func() (err error) { in, err = os.Open(origem); return err })
 	if err != nil {
 		return err
 	}
@@ -73,11 +73,5 @@ func copiarSeMaior(origem, destino string) error {
 		return err
 	}
 	_ = os.Chtimes(tmp.Name(), o.ModTime(), o.ModTime())
-	err = os.Rename(tmp.Name(), destino)
-	// no Windows o rename dá "Access denied" enquanto alguém lê o destino
-	for i := 1; err != nil && i <= 5; i++ {
-		time.Sleep(time.Duration(i) * 20 * time.Millisecond)
-		err = os.Rename(tmp.Name(), destino)
-	}
-	return err
+	return insistir(func() error { return os.Rename(tmp.Name(), destino) })
 }

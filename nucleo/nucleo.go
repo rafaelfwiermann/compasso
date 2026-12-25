@@ -35,6 +35,23 @@ type Abridor interface {
 	Abrir(Comando, Abertura) error
 }
 
+// A ordem das travas. Quem segura uma só pega as que estão à direita dela:
+//
+//	travaFila → e.transicao → a guarda da abertura → trava
+//	travaFila, e.transicao, e.nomes ou e.perguntas → e.missaoMD → trava
+//	e.parados.mu → trava
+//	mem.uso (só com Try) → mem.trava → mem.copiando
+//
+// As que fecham qualquer linha, porque com elas na mão não se pega outra além da do log: travaConfig, travaAssinantes, muMCP,
+// muPlugin, travaTabela, travaWorkflow, a da Vida, a do medidor e a de cada processo. Por isso n.config() e n.publicar() não
+// prendem ninguém, seja qual for a trava na mão. Mesmo assim, com a trava não se lê nem grava nada, nem o config.json: ela
+// para o servidor inteiro.
+//
+// A gravarAtomico pode esperar 2 s por um arquivo preso, e segura quem quer a mesma trava: config.json (travaConfig), task.md
+// e escolha.json de quem entra na fila (travaFila), acesso.json de quem abre de novo (e.transicao e guarda), dialogos.json
+// (guarda), limite.json (e.parados.mu), a tabela e os workflows. O missao.md, regravado a cada mudança, não espera
+// (gravarUmaVez).
+
 // Nucleo: preencha os campos entre NovoNucleo e Iniciar.
 type Nucleo struct {
 	Canal   string // "stable" ou "dev": separa os dados, os nomes de sessão e o nome do MCP
@@ -75,7 +92,7 @@ type Nucleo struct {
 	Medir   func() (Amostra, error)
 	medidor medidor
 
-	travaFila sync.Mutex // decidir e gravar quem entra e quem sai da fila de ajudantes; vem antes das outras travas
+	travaFila sync.Mutex // decidir e gravar quem entra e quem sai da fila de ajudantes
 	erroFila  string     // com a travaFila: o último erro da conferência que foi para o log
 
 	VerPasta   func(string) string // por que a pasta de um projeto não serve (projetos.go); o teste troca
@@ -87,15 +104,17 @@ type Nucleo struct {
 	// Depois: o relógio dos prazos do olá e do parado (o teste troca); devolve a função que desarma.
 	Depois func(d time.Duration, f func()) (parar func())
 
+	travaAssinantes sync.Mutex
+	assinantes      map[chan Evento]struct{}
+
 	trava       sync.Mutex // só em volta do que está abaixo, nunca de I/O
 	resumoChave string     // o da chave do servidor (chave.go)
 	parado      bool
 	abertos     map[string]*abrindoEspaco // caminho em minúsculas
 	porID       map[string]*espaco
-	processos   map[string]*processo   // chave do agente
-	copias      map[string]*sync.Mutex // chave do agente
-	esperas     map[string]*espera     // chave do agente
-	assinantes  map[chan Evento]struct{}
+	processos   map[string]*processo       // chave do agente
+	copias      map[string]*sync.Mutex     // chave do agente
+	esperas     map[string]*espera         // chave do agente
 	vendoApp    int                        // conexões abertas no /api/eventos
 	aberturas   map[string]*aberturaAgente // chave do agente: a atual
 	nAberturas  int
@@ -140,7 +159,7 @@ func (n *Nucleo) nomeMCP() string {
 
 func (n *Nucleo) url() string { return fmt.Sprintf("http://127.0.0.1:%d", n.Porta) }
 
-// evento grava no log do projeto. O log.go ainda não separa os canais: o dev marca a linha.
+// evento grava no log do projeto. O do dev fica em outra pasta (dirLog, em log.go), e a linha também diz o canal.
 func (n *Nucleo) evento(base string, ev map[string]any) {
 	if n.Canal != "stable" {
 		ev["canal"] = n.Canal
@@ -296,9 +315,12 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 		return err
 	}
 	for _, s := range semCopia {
-		if a, err := e.reg.Agente(s.AgenteID); err == nil {
-			n.fundo(func() { n.copiar(e, a) })
+		a, err := e.reg.Agente(s.AgenteID)
+		if err != nil {
+			n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "copiar", "id": s.AgenteID, "erro": err.Error()})
+			continue
 		}
+		n.fundo(func() { n.copiar(e, a) })
 	}
 	return nil
 }

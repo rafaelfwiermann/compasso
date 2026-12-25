@@ -30,11 +30,12 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) {
 	defer mu.Unlock()
 
 	ss, err := e.reg.Sessoes(a.ID)
-	if err != nil || len(ss) == 0 {
-		return
+	var dir string
+	if err == nil && len(ss) > 0 {
+		dir, err = e.dirAgente(a)
 	}
-	dir, err := e.dirAgente(a)
 	if err != nil {
+		n.eventoAgente(e, a, "copiar", err)
 		return
 	}
 	for _, s := range ss {
@@ -52,11 +53,6 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) {
 		}
 		copia := filepath.Join(dir, "sessoes", filepath.Base(origem))
 		err := copiarTranscricao(origem, filepath.Dir(copia))
-		// o Windows recusa trocar a cópia enquanto alguém a lê (app, antivírus), e esta pode ser a última chance
-		for espera := 50 * time.Millisecond; err != nil && espera < time.Second; espera *= 2 {
-			time.Sleep(espera)
-			err = copiarTranscricao(origem, filepath.Dir(copia))
-		}
 		if err == nil {
 			var st os.FileInfo
 			if st, err = os.Stat(copia); err == nil {

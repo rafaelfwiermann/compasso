@@ -431,3 +431,27 @@ func TestConfigEstragadoChamaATela(t *testing.T) {
 		}
 	}
 }
+
+// Ler a configuração com a trava principal na mão não prende o servidor, nem no dia em que o arquivo estraga e a tela é avisada.
+func TestConfigEstragadoComATravaNaMao(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	evs, sair := b.n.Assinar()
+	defer sair()
+	escrever(t, b.n.arqConfig(), `{"fila_ligada":true,}`)
+	lida := make(chan Config, 1)
+	b.n.trava.Lock()
+	go func() { lida <- b.n.config() }()
+	select {
+	case c := <-lida:
+		b.n.trava.Unlock()
+		if c.Estragado == "" {
+			t.Fatal("o arquivo não está estragado: o teste não prova nada")
+		}
+	case <-time.After(10 * time.Second):
+		b.n.trava.Unlock() // senão o fim do teste também para
+		t.Fatal("preso")
+	}
+	if ev := <-evs; ev.Tipo != "config" {
+		t.Fatalf("%+v", ev)
+	}
+}

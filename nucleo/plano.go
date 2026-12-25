@@ -498,7 +498,7 @@ func (e *espaco) gravarMissaoMD(missaoID int64) error {
 	if novo == string(velho) {
 		return nil
 	}
-	return gravarAtomico(arq, novo)
+	return gravarUmaVez(arq, novo) // quem chama pode ter o e.transicao e a travaFila na mão, e a próxima mudança tenta de novo
 }
 
 // notas é o que se mantém do arquivo que já existe: o que está abaixo da marca ou, sem marca, ele inteiro (menos o
