@@ -3,6 +3,7 @@
 // sozinho). Sem Electron aqui (test/aberturas.test.ts).
 import * as fs from 'fs';
 import { acharExe } from './claude';
+import type { Arvore } from './estado';
 import { saiuNaHora } from './falhas';
 import { envLimpo, type Ptys } from './ptys';
 import { teclas } from './rascunho';
@@ -70,6 +71,21 @@ export async function voltaSozinho(
     return (await servidor.pedir<{ de_novo?: boolean }>('/interno/caiu', queda, 5000)).de_novo === true;
   } catch (e) {
     console.error(`[servidor] queda ao abrir: ${(e as Error).message}`); // servidor antigo ou fora do ar: é falha
+    return false;
+  }
+}
+
+/**
+ * O c-close e o × do painel matam o processo: quem sai assim não caiu. Pergunta ao servidor, porque o app pode ainda não ter
+ * visto a árvore com o pedido.
+ */
+export async function fechamentoPedido(servidor: Pick<Servidor, 'pedir'>, { ws, agente }: Agente): Promise<boolean> {
+  try {
+    const rota = `/api/arvore?ws=${encodeURIComponent(ws)}`;
+    const { missoes } = await servidor.pedir<Arvore>(rota, undefined, 5000);
+    return missoes.some(m => m.agentes.some(x => x.id === agente && !!x.fechamento_pedido));
+  } catch (e) {
+    console.error(`[servidor] fechamento pedido: ${(e as Error).message}`); // sem saber, é falha: o erro aparece
     return false;
   }
 }

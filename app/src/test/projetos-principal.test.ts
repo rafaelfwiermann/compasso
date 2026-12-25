@@ -502,3 +502,25 @@ test('eventos em rajada: uma leitura por vez, e a última não se perde', async 
   await assentar();
   assert.deepEqual([leituras, juntas], [2, 1]);
 });
+
+test('pasta que mudou com o app parado: a recusa de abrir relê a lista, e a Home ganha o Procurar', async t => {
+  const m = montar(t);
+  let existe = true;
+  m.rotas['/api/projetos'] = () => ({
+    itens: [{ ws: LOJA, nome: 'loja', caminho: pasta(LOJA), existe, ...(!existe && { motivo: 'sumiu' }) }],
+  });
+  m.rotas['/api/projeto/abrir'] = () => {
+    throw new ErroHttp(409, 'Essa pasta não existe mais.');
+  };
+  await m.p.comecar();
+  const assentou = async () => {
+    await new Promise(r => setTimeout(r, 20)); // a pausa entre as leituras é de 1 ms
+    await assentar();
+  };
+  await assentou();
+  existe = false; // nada avisa o app: nenhum agente, nenhum evento
+  m.home.tela('projeto-ir', LOJA);
+  await assentou();
+  assert.deepEqual(m.erros(), ['Essa pasta não existe mais.']);
+  assert.equal(m.home.de('projetos').at(-1)![0]![0].pasta, 'sumiu');
+});

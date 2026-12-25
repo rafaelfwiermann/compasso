@@ -107,16 +107,21 @@ func (e *espaco) pastaParaAbrir(a RegAgente) (string, error) {
 	return p, nil
 }
 
-// outraPasta: a pasta do agente para mostrar; "" = a do projeto, ou não se sabe.
-func (e *espaco) outraPasta(a RegAgente) string {
+// outraPasta: a pasta do agente para mostrar; "" = a do projeto, ou não se sabe. Quem chama já tem a missão e a task dele:
+// procurá-las no banco eram duas consultas por ajudante, e no projeto solto cada uma abre o arquivo.
+func (e *espaco) outraPasta(m RegMissao, t RegTask, a RegAgente) string {
+	if a.TaskID == 0 { // o orquestrador trabalha sempre na do projeto
+		return ""
+	}
 	acabou := a.Estado == "encerrado" || a.Estado == "falhou" // antes disso o escolha.json pode ainda não estar gravado
 	if p, sabe := e.pastas.Load(a.ID); acabou && sabe {
 		return p.(string)
 	}
-	p, err := e.pastaDe(a)
+	g, err := lerEscolha(filepath.Join(e.dirTask(m, t), a.Codigo()))
 	if err != nil {
 		return ""
 	}
+	p := g.Pasta
 	if p == e.Caminho {
 		p = ""
 	}
@@ -127,8 +132,8 @@ func (e *espaco) outraPasta(a RegAgente) string {
 }
 
 // linhaPasta é a do c-my-task.
-func (e *espaco) linhaPasta(a RegAgente) string {
-	p := e.outraPasta(a)
+func (e *espaco) linhaPasta(m RegMissao, t RegTask, a RegAgente) string {
+	p := e.outraPasta(m, t, a)
 	if p == "" {
 		return ""
 	}
