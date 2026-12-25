@@ -190,7 +190,7 @@ func TestParadoPeloLimite(t *testing.T) {
 	stop := func(c cenaParado) { c.disparar("Stop", fundo()) }
 	erro := func(c cenaParado) { c.disparar("StopFailure", map[string]any{"error": rateLimitErro}) }
 	em := time.Now().Add(time.Minute)       // os casos rodam juntos: tem de ser depois de cada agente abrir
-	volta := time.Now().Add(26 * time.Hour) // longe da virada do dia não dá para garantir: a hora exata está no TestAvisoLimite
+	volta := time.Now().Add(26 * time.Hour) // longe da virada do dia não dá para garantir: a hora exata está no TestDescreverLimite
 	for nome, c := range map[string]struct {
 		config []string
 		linhas []string

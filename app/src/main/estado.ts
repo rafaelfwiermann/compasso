@@ -1,7 +1,7 @@
 // O estado da tela: traduz a árvore do servidor (GET /api/arvore) no EstadoTela que a janela mostra. Só funções puras.
 import type { AgenteTela, EstadoTela, EtapaTela, FrenteTela, PerguntaTela, ProvaTela, Situacao } from '../comum/ipc';
 
-/** O que se usa do GET /api/arvore (nucleo/interno.go). */
+/** O que se usa do GET /api/arvore (nucleo/arvore.go). */
 export interface Arvore {
   ws: string;
   nome: string;

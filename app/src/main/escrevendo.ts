@@ -1,5 +1,5 @@
 // Avisa o servidor de que o dono está escrevendo ao orquestrador, para a pergunta com prazo não vencer no meio da frase
-// (POST /api/orquestrador/escrevendo). Sem Electron aqui; quem marca o passo é o index.ts. O texto nunca é mandado.
+// (POST /api/orquestrador/escrevendo). Sem Electron aqui; quem marca o passo é o projeto.ts. O texto nunca é mandado.
 import type { Config, EstadoTela } from '../comum/ipc';
 import { servidorAntigo } from './pedido';
 import { teclas, type PorEnviar } from './rascunho';

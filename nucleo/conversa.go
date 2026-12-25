@@ -1,7 +1,8 @@
 package main
 
 // A conversa de um agente em itens prontos para a tela (GET /api/conversa), lida da transcrição da sessão. Só este
-// arquivo, o conversa_texto.go, o conferir.go e o limite.go conhecem o formato dos registros: ele é interno do Claude Code.
+// arquivo, o conversa_texto.go, o conferir.go, o limite.go e o parado.go conhecem o formato dos registros: ele é interno
+// do Claude Code.
 
 import (
 	"bytes"
