@@ -74,9 +74,10 @@ const Falhas = {
 
     function detalhes(f: FalhaTela, nome: string) {
       const copiar = () => {
-        navigator.clipboard.writeText(`${nome}\n${f.motivo}\n${f.detalhe}`).then(
-          () => tela.avisar('copiado', 1500),
-          () => tela.avisar('Não consegui copiar. Selecione o texto e use Ctrl+C.', 8000, 'erro'),
+        void copiarConferido(`${nome}\n${f.motivo}\n${f.detalhe}`).then(copiou =>
+          copiou
+            ? tela.avisar('copiado', 1500)
+            : tela.avisar('Não consegui copiar. Selecione o texto e use Ctrl+C.', 8000, 'erro'),
         );
         return false; // a janela continua aberta
       };

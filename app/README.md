@@ -520,7 +520,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/avisos-cobranca.ts`     | o aviso de arquivo que tenta trocar a assinatura: quando nasce e o que diz                   |
 | `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                          |
 | `…/clique-inteiro.ts`      | segura o estado novo enquanto o mouse está apertado num botão, para o clique não se perder   |
-| `src/renderer/copiar.ts`   | copiar nos terminais: ao selecionar, pelo teclado e o "Copiar tudo"                          |
+| `src/renderer/copiar.ts`   | copiar conferido, para a tela toda, e o copiar dos terminais                                 |
 | `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria      |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |
 

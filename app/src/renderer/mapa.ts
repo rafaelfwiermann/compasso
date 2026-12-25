@@ -314,14 +314,17 @@ const Mapa = {
             [texto('avulso'), texto(avulso.vivo ? 'aberto' : PALAVRA.encerrado)],
           ],
         };
-      const a = g.orquestrador?.id === id ? g.orquestrador : g.ajudantes.find(x => x.id === id)!;
+      // a pergunta aberta da missão é do orquestrador, mesmo que ele siga trabalhando
+      const a = comPergunta(
+        g.missao!,
+        g.orquestrador?.id === id ? g.orquestrador : g.ajudantes.find(x => x.id === id)!,
+      );
       const v = visual(a);
-      // parado no limite, o cartão diz uma coisa só: as duas frases juntas não cabem nele
+      // parado no limite ou com pergunta aberta, o cartão não tem lugar para o modelo
       const volta = v === 'limite' ? textoVolta(a.limite!.volta) : '';
-      // pergunta aberta da missão é do orquestrador, mesmo que ele siga trabalhando
       const p = a.papel === 'orquestrador' ? perguntasAbertas(g.missao!) : null;
       return {
-        classe: `mapa-${a.papel} mapa-${p ? 'precisa' : v}`,
+        classe: `mapa-${a.papel} mapa-${v}`,
         linhas: [
           [
             ...(orquestradorAtual(a) ? [icone('orquestrador', 14, 'agulha')] : []),
@@ -332,7 +335,7 @@ const Mapa = {
             icone(v, 12, `sit-${v}`),
             texto(volta ? `limite: ${volta}` : PALAVRA[v], `sit-${v}`),
             ...(p ? [texto(p.quantas, 'sit-precisa')] : []),
-            ...(a.limite ? [] : [texto(a.modelo, 'nome'), tempoDe(a.desde)]),
+            ...(a.limite ? [] : [texto(p ? '' : a.modelo, 'nome'), tempoDe(a.desde)]),
           ],
         ],
       };
@@ -413,7 +416,8 @@ const Mapa = {
       }
 
       const a = g.orquestrador?.id === sel ? g.orquestrador : g.ajudantes.find(x => x.id === sel)!;
-      const v = visual(a);
+      const chamando = comPergunta(m!, a); // a fala abaixo é a do próprio agente: as perguntas têm a lista delas
+      const v = visual(chamando);
       const anteriores = a.papel === 'orquestrador' ? m!.agentes.filter(x => x.anterior) : [];
       const fala =
         a.precisa && a.pergunta ? ['Pergunta', a.pergunta] : a.resumo ? ['Resumo da entrega', a.resumo] : null;
@@ -427,7 +431,12 @@ const Mapa = {
           ...(v === 'nao-abriu' ? [['Motivo', motivoSaida(a)] as [string, string]] : []),
           ...(a.limite
             ? [['Limite', textoVolta(a.limite.volta) || 'não se sabe quando volta'] as [string, string]]
-            : [['Desde', a.desde ? tempoDe(a.desde, true) : 'não se sabe'] as [string, string | HTMLElement]]),
+            : [
+                ['Desde', chamando.desde ? tempoDe(chamando.desde, true) : 'não se sabe'] as [
+                  string,
+                  string | HTMLElement,
+                ],
+              ]),
           ['IA', h('span', { class: 'marca-nome' }, marcaComNome(IA_DO_AGENTE))],
           ['Modelo', modeloEsforco(a) || 'não informado'],
           ['Missão', nomeGrupo(g)],

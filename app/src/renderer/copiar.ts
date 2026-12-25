@@ -1,5 +1,6 @@
-// Copiar nos terminais: selecionar com o mouse ja copia; Ctrl+C com selecao copia em vez de interromper; OSC 52 de
-// escrita vai para a area de transferencia (leitura, nunca). Script comum (sem import).
+// Copiar, conferido (copiarConferido, para a tela toda) e nos terminais: selecionar com o mouse ja copia; Ctrl+C com
+// selecao copia em vez de interromper; OSC 52 de escrita vai para a area de transferencia (leitura, nunca). Script comum
+// (sem import).
 // Com o rastreio de mouse ligado (Claude Code em tela cheia) o arrasto e dele, que seleciona e copia sozinho.
 
 const JANELA_CTRL_C_MS = 1000; // apos copiar, um Ctrl+C sem selecao ainda nao interrompe (o redesenho pode te-la tirado)
@@ -55,6 +56,17 @@ function textoDoTerminal(term: Pick<import('@xterm/xterm').Terminal, 'selectAll'
   return texto;
 }
 
+/** false: não copiou. O writeText resolve mesmo com a área negada ou ocupada: só relendo se sabe. */
+async function copiarConferido(texto: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texto);
+    const lido = await navigator.clipboard.readText();
+    return lido.replace(/\r/g, '') === texto.replace(/\r/g, '');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Liga o copiar num terminal ja aberto em el. aoCopiar so e chamado quando o texto foi mesmo para a area. Devolve o copiar,
  * para o menu do terminal: false se nao foi.
@@ -64,16 +76,9 @@ function ligarCopia(term: import('@xterm/xterm').Terminal, el: HTMLElement, aoCo
   let copiadoEm = -Infinity;
   const copiar = async (texto: string): Promise<boolean> => {
     copiadoEm = performance.now(); // ja na tentativa: falhando, o Ctrl+C seguinte tambem nao pode interromper
-    try {
-      await navigator.clipboard.writeText(texto);
-      // o writeText resolve mesmo com a area negada ou ocupada: so relendo se sabe se copiou
-      const lido = await navigator.clipboard.readText();
-      if (lido.replace(/\r/g, '') !== texto.replace(/\r/g, '')) return false;
-    } catch {
-      return false;
-    }
-    aoCopiar();
-    return true;
+    const copiou = await copiarConferido(texto);
+    if (copiou) aoCopiar();
+    return copiou;
   };
 
   el.addEventListener(

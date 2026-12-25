@@ -52,6 +52,7 @@ const Conversa = (() => {
     let vendo = ''; // o orquestrador que o lado principal acompanha; '': nenhum
     let mostrado = ''; // de quem são os itens da lista
     let orq: AgenteTela | undefined;
+    let chamando: AgenteTela | undefined; // o orq com a pergunta aberta: só a faixa; a caixa só trava com diálogo na tela
     let missao = '';
     const caixas = new Map<string, CaixaConversa>();
     let caixa = vazia();
@@ -166,11 +167,10 @@ const Conversa = (() => {
       if (onde) ponte.rascunho?.(onde, !!c.texto.trim());
     }
 
-    const copiar = (t: string) =>
-      navigator.clipboard.writeText(t).then(
-        () => acoes.avisar('copiado', 1500),
-        () => acoes.avisar('Não consegui copiar. Selecione o texto e use Ctrl+C.', 8000, 'erro'),
-      );
+    const copiar = async (t: string) =>
+      (await copiarConferido(t))
+        ? acoes.avisar('copiado', 1500)
+        : acoes.avisar('Não consegui copiar. Selecione o texto e use Ctrl+C.', 8000, 'erro');
 
     const desenharLinha = LinhasDaConversa.criar(
       {
@@ -358,7 +358,7 @@ const Conversa = (() => {
         segundos = undefined;
       }
       pintarSegundos();
-      const p = temPergunta() ? orq!.pergunta || 'Veja a pergunta no terminal.' : '';
+      const p = chamando?.precisa ? chamando.pergunta || 'Veja a pergunta no terminal.' : '';
       pergunta.hidden = !p;
       const rotuloResponder = orq?.limite ? 'Ver no terminal' : 'Responder no terminal';
       if (responder.textContent !== rotuloResponder) responder.textContent = rotuloResponder;
@@ -552,6 +552,7 @@ const Conversa = (() => {
       /** A missão à vista. Pode ser chamada a cada estado: só recomeça se o orquestrador mudou ou se estava oculta. */
       mostrar(m: MissaoTela | undefined) {
         orq = m?.agentes.find(orquestradorAtual);
+        chamando = orq && comPergunta(m!, orq);
         const outra = (m?.codigo ?? '') !== missao;
         if (outra) {
           missao = m?.codigo ?? '';

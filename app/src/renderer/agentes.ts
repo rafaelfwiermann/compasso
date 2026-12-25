@@ -238,8 +238,8 @@ const CONTINUAR = 'clique para continuar';
 
 /** O número, o selo e a situação da linha da missão. */
 function resumoMissao(m: MissaoTela, vivo: (id: string) => boolean) {
-  const abertos = m.agentes.filter(a => !estaEncerrado(a, vivo(a.id)));
-  const conta = (v: Visual) => abertos.filter(a => visual(a) === v).length;
+  const abertos = m.agentes.map(a => comPergunta(m, a)).filter(a => !estaEncerrado(a, vivo(a.id)));
+  const conta = (v: Visual) => (v === 'precisa' ? quantosPrecisam(m) : abertos.filter(a => visual(a) === v).length);
   const [precisam, falharam, naFila] = [conta('precisa'), conta('falhou'), conta('fila')];
   const parouNoMeio = conta('interrompido');
   const n = abertos.length - naFila; // quem está na fila ainda não abriu: conta à parte
@@ -275,9 +275,10 @@ function resumoMissao(m: MissaoTela, vivo: (id: string) => boolean) {
 /** Quem trabalha na missão, na ordem da lateral: o orquestrador e, um nível para dentro, os ajudantes por urgência. */
 function equipe(m: MissaoTela, vivo: (id: string) => boolean) {
   const urgencia = (a: AgenteTela) => URGENCIA.indexOf(visual(a));
+  const orq = m.agentes.find(orquestradorAtual);
   return {
     // fica mesmo encerrado: é nele que se clica para continuar a missão
-    orq: m.agentes.find(orquestradorAtual),
+    orq: orq && comPergunta(m, orq),
     ajudantes: m.agentes
       .filter(a => !orquestradorAtual(a) && !estaEncerrado(a, vivo(a.id)))
       .sort((a, b) => urgencia(a) - urgencia(b)),
@@ -325,8 +326,7 @@ function montarLateral(
           perguntas: orquestradorAtual(a) ? comuns(m) : null,
         })),
     ),
-    missoes: missoes.map(crua => {
-      const m = { ...crua, agentes: crua.agentes.map(a => comPergunta(crua, a)) };
+    missoes: missoes.map(m => {
       const daqui = avulsos.filter(a => a.missao === m.codigo);
       const r = resumoMissao(m, vivo);
       const n = vivos(daqui);
@@ -372,13 +372,19 @@ function comPergunta(m: MissaoTela, a: AgenteTela): AgenteTela {
 }
 
 /**
+ * Quantos precisam do dono na missão: cada agente parado nele e cada pergunta aberta. É a conta do servidor (a da Home),
+ * e a de toda a tela.
+ */
+const quantosPrecisam = (m: MissaoTela) => m.agentes.filter(a => a.precisa).length + (perguntasAbertas(m)?.n ?? 0);
+
+/**
  * Quem o botão da barra mostra: o próximo da fila depois do agente ativo, em qualquer missão, do que espera há mais tempo
  * para o mais novo. primeiro: o começo da fila, para quem a agulha aponta.
  */
 function proximoQuePrecisa(missoes: MissaoTela[], ativo: string) {
   let total = 0;
   const fila = missoes.flatMap(m => {
-    total += m.agentes.filter(a => a.precisa).length + (perguntasAbertas(m)?.n ?? 0); // cada pergunta conta
+    total += quantosPrecisam(m);
     // o orquestrador entra uma vez só na fila: o id repetido prenderia a volta nele
     return m.agentes.map(a => ({ a: comPergunta(m, a), missao: m })).filter(x => x.a.precisa);
   });
