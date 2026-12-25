@@ -290,7 +290,7 @@ func (n *Nucleo) olharNaVolta(e *espaco, id int64, u UsoIA) (x naVolta, err erro
 	if x.a, err = e.reg.Agente(id); err != nil {
 		return x, err
 	}
-	f := fatosVolta{modelo: x.a.Modelo, vivo: x.a.Estado == "vivo"}
+	f := fatosVolta{modelo: x.a.Modelo, vivo: x.a.Estado == estadoVivo}
 	if s, err := e.reg.UltimaSessao(id); err == nil && s.Modelo != "" { // o id que o Claude Code diz que usa
 		f.modelo = s.Modelo
 	}
@@ -442,7 +442,7 @@ func (n *Nucleo) avisarVolta(m missaoVolta, orq *naVolta, ajs []naVolta) bool {
 		n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "limite", "erro": err.Error()})
 		return false
 	}
-	if !slices.ContainsFunc(as, func(a RegAgente) bool { return a.Papel == "orquestrador" && a.Estado == "vivo" }) {
+	if !slices.ContainsFunc(as, func(a RegAgente) bool { return a.Papel == "orquestrador" && a.Estado == estadoVivo }) {
 		return false
 	}
 	agora := n.horaLimite()

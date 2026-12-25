@@ -80,7 +80,7 @@ func (n *Nucleo) aguardar(ctx context.Context, e *espaco, a RegAgente, marca str
 		if a, err = e.reg.Agente(a.ID); err != nil {
 			return "", false, err
 		}
-		if a.Estado != "vivo" && a.Estado != "abrindo" {
+		if !a.DePe() {
 			return "", true, nil
 		}
 		if ctx.Err() != nil { // quem pediu já foi: não gastar o aviso com ele

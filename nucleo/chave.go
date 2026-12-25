@@ -279,7 +279,7 @@ func (n *Nucleo) recuperarAcesso(e *espaco, a RegAgente, marca string) (g acesso
 	switch {
 	case err == nil && g.Marca == marca:
 		return g
-	case a.Estado != "vivo": // ainda abre: a chave pode nem ter sido dada
+	case a.Estado != estadoVivo: // ainda abre: a chave pode nem ter sido dada
 		return acesso{}
 	case e.abertoSemChave(a):
 		return acesso{antigo: true}
@@ -312,7 +312,7 @@ func (n *Nucleo) agenteCom(ws, id, chave string) (*espaco, RegAgente, error) {
 		a, err = e.reg.Agente(num)
 	}
 	switch {
-	case errors.Is(err, sql.ErrNoRows) || err == nil && a.Estado == "encerrado":
+	case errors.Is(err, sql.ErrNoRows) || err == nil && a.Estado == estadoEncerrado:
 		return nil, RegAgente{}, errForaDoCompasso
 	case err != nil:
 		return nil, RegAgente{}, err

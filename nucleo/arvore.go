@@ -2,10 +2,7 @@ package main
 
 // A árvore de missões, tasks e agentes que a tela mostra (GET /api/arvore).
 
-import (
-	"fmt"
-	"time"
-)
+import "time"
 
 // arvoreFila: o lugar de quem espera para abrir. Sem os números da medida, que mudam a cada 5 s e redesenhariam a tela.
 type arvoreFila struct {
@@ -98,13 +95,13 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 		return v, err
 	}
 	for _, m := range ms {
-		am := arvoreMissao{Codigo: fmt.Sprintf("M%d", m.Num), Nome: m.Nome, Estado: m.Estado, ArquivadaEm: m.ArquivadaEm,
+		am := arvoreMissao{Codigo: m.Codigo(), Nome: m.Nome, Estado: m.Estado, ArquivadaEm: m.ArquivadaEm,
 			Agentes: []arvoreAgente{}, Tasks: []arvoreTask{}}
 		ts, err := e.reg.Tasks(m.ID)
 		if err != nil {
 			return v, err
 		}
-		ultima, err := e.reg.UltimasEntregas(m.ID)
+		q, err := e.quadro(m)
 		if err != nil {
 			return v, err
 		}
@@ -112,17 +109,13 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 		for _, t := range ts {
 			porID[t.ID] = t
 			at := arvoreTask{Codigo: t.Codigo, Nome: t.Nome, Pedido: t.Pedido, Estado: t.Estado, Motivo: t.Motivo}
-			if ent := ultima[t.ID]; ent != nil {
+			if ent := q.Entregas[t.ID]; ent != nil {
 				at.Resumo, at.EntregueEm, at.Prova = ent.Resumo, ent.Em, provaNaArvore(ent.Prova)
 			}
 			am.Tasks = append(am.Tasks, at)
 		}
-		as, err := e.reg.Agentes(m.ID)
-		if err != nil {
-			return v, err
-		}
-		atual := orqAtual(as)
-		for _, a := range as {
+		atual := orqAtual(q.Agentes)
+		for _, a := range q.Agentes {
 			p := n.pendente(e, a)
 			if a.Papel != "orquestrador" { // o ajudante parado sem entregar tem aviso próprio (parado.go)
 				p.parado = ""
@@ -146,9 +139,7 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 				a.SessaoNome, a.PID, a.PaiID, porID[a.TaskID].Codigo, a.CriadoEm, a.FimEm, a.FecharEm != "",
 				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, e.outraPasta(m, porID[a.TaskID], a)})
 		}
-		if am.Frentes, am.Perguntas, err = e.arvoreFrentes(m); err != nil {
-			return v, err
-		}
+		am.Frentes, am.Perguntas = q.arvore()
 		v.Missoes = append(v.Missoes, am)
 	}
 	return v, nil

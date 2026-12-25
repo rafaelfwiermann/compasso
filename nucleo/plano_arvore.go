@@ -28,16 +28,7 @@ type arvorePergunta struct {
 	Frente   string `json:"frente,omitempty"`    // F3, na pausa: o mesmo workflow usado duas vezes repete o texto
 }
 
-// arvoreFrentes: as frentes e, das perguntas, as abertas e as decididas pelo prazo (o app avisa estas).
-func (e *espaco) arvoreFrentes(m RegMissao) ([]arvoreFrente, []arvorePergunta, error) {
-	q, err := e.quadro(m)
-	if err != nil {
-		return nil, nil, err
-	}
-	fs, ps := q.arvore()
-	return fs, ps, nil
-}
-
+// arvore: as frentes e, das perguntas, as abertas e as decididas pelo prazo (o app avisa estas).
 func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
 	fs, ps := []arvoreFrente{}, []arvorePergunta{}
 	frenteDa := map[int64]string{} // etapa -> F<n>

@@ -65,7 +65,7 @@ func (c chamador) pode(papel string) error {
 		return nil
 	case c.a.Papel != papel:
 		return fmt.Errorf("ferramenta de %s, e você é %s (%s)", papel, c.a.Codigo(), c.a.Papel)
-	case papel == "orquestrador" && c.a.Estado != "vivo" && c.a.Estado != "abrindo":
+	case papel == "orquestrador" && !c.a.DePe():
 		return fmt.Errorf("%s está %s: reabra pelo app ou pelo `nucleo orquestrador`", c.a.Codigo(), c.a.Estado)
 	}
 	return nil

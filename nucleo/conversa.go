@@ -646,7 +646,7 @@ func (n *Nucleo) turnoConversa(e *espaco, id int64) (vivo bool, t turnoConversa)
 	v := n.abertura(e, id)
 	n.trava.Lock()
 	defer n.trava.Unlock()
-	return err == nil && a.Estado == "vivo", v.conversa
+	return err == nil && a.Estado == estadoVivo, v.conversa
 }
 
 // temResposta: há resposta escrita desde então. Hora que não se entende conta como sim: o texto foi lido.

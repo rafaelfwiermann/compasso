@@ -199,7 +199,7 @@ func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
 	}
 	_, err := n.mudar(e, id, v, func() (RegAgente, error) {
 		a, err := e.reg.Agente(id)
-		if err != nil || a.Estado != "vivo" || a.FecharEm != "" || e.reaberto(a) { // reaberto é conversa com o dono
+		if err != nil || a.Estado != estadoVivo || a.FecharEm != "" || e.reaberto(a) { // reaberto é conversa com o dono
 			return a, err
 		}
 		n.trava.Lock()
@@ -320,7 +320,7 @@ func lerFundo(r io.ReaderAt, tam int64, inicio time.Time) (map[string]bool, erro
 
 // paradoAgora: o motivo e desde quando, do ajudante vivo cujo aviso já saiu e que continua parado.
 func (n *Nucleo) paradoAgora(e *espaco, a RegAgente) (motivo, desde string) {
-	if a.Estado != "vivo" {
+	if a.Estado != estadoVivo {
 		return "", ""
 	}
 	v := n.abertura(e, a.ID)

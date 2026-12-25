@@ -325,7 +325,7 @@ func (n *Nucleo) acertarPrazos(e *espaco, agora time.Time, doZero int64) error {
 func (n *Nucleo) orquestradorSegue(e *espaco, missao int64) (segue, ouvindo bool, err error) {
 	as, err := e.reg.Agentes(missao)
 	for _, a := range as {
-		if a.Papel != "orquestrador" || a.Estado != "vivo" {
+		if a.Papel != "orquestrador" || a.Estado != estadoVivo {
 			continue
 		}
 		v := n.abertura(e, a.ID)

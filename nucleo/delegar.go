@@ -227,11 +227,11 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 		return aj, recusado("%s é um orquestrador anterior da M%d e não reabre; o atual é o %s", aj.Codigo(), m.Num, atual.Codigo())
 	case aj.Papel == "orquestrador":
 		return aj, recusado("%s é o orquestrador da M%d: reabra a missão, não o ajudante", aj.Codigo(), m.Num)
-	case aj.Estado != "encerrado" && aj.Estado != "falhou":
+	case aj.DePe():
 		return aj, recusado("%s já está aberto", aj.Codigo())
 	}
 	if i := slices.IndexFunc(as, func(x RegAgente) bool {
-		return x.TaskID == aj.TaskID && (x.Estado == "vivo" || x.Estado == "abrindo")
+		return x.TaskID == aj.TaskID && x.DePe()
 	}); i >= 0 {
 		return aj, recusado("a task está com o %s", as[i].Codigo())
 	}

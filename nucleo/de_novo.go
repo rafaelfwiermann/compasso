@@ -21,8 +21,7 @@ const (
 
 // caiuAoAbrir é a regra. falou: já deu sinal, já é a segunda vez, ou alguém mexeu nele (aberturaAgente.firme).
 func caiuAoAbrir(a RegAgente, falou bool, codigo int, durou time.Duration) bool {
-	return codigo != 0 && durou < cedoDemais && !falou && a.Terminal == "app" && a.FecharEm == "" && !a.NaFila() &&
-		(a.Estado == "vivo" || a.Estado == "abrindo")
+	return codigo != 0 && durou < cedoDemais && !falou && a.Terminal == "app" && a.FecharEm == "" && !a.NaFila() && a.DePe()
 }
 
 // firmar: daqui em diante, a queda desta abertura é fim.
@@ -44,7 +43,7 @@ func (n *Nucleo) largar(e *espaco, id int64) {
 // está, e o comando sai de novo daqui a pouco. a é como ele estava; false = é o fim dele.
 func (n *Nucleo) tentarDeNovo(e *espaco, a RegAgente, v *aberturaAgente, pid, codigo int) (RegAgente, bool, error) {
 	var durou time.Duration // sem olá, nem chegou a viver
-	if a.Estado == "vivo" {
+	if a.Estado == estadoVivo {
 		durou = time.Since(procHora(uint64(a.InicioProc)))
 	}
 	n.trava.Lock()
@@ -55,7 +54,7 @@ func (n *Nucleo) tentarDeNovo(e *espaco, a RegAgente, v *aberturaAgente, pid, co
 	}
 	caiu := a
 	caiu.PID, caiu.CodigoSaida = pid, &codigo
-	if a.Estado == "vivo" {
+	if a.Estado == estadoVivo {
 		var err error
 		if a, err = e.reg.VoltarAAbrir(a.ID); err != nil {
 			return caiu, false, err
@@ -81,7 +80,7 @@ func (n *Nucleo) abrirDeNovo(e *espaco, id int64, v *aberturaAgente) {
 		if err != nil {
 			return a, err
 		}
-		if a.Estado != "abrindo" {
+		if a.Estado != estadoAbrindo {
 			return a, regRecusa(a, "abrindo de novo")
 		}
 		n.eventoAgente(e, a, "abrindo_de_novo", semApp)
@@ -143,8 +142,8 @@ func (n *Nucleo) receberQueda(e *espaco, q quedaNoApp) (deNovo bool, desistir *a
 	case marcada && q.Digitou:
 		return false, v, nil
 	case marcada:
-		return a.Estado == "abrindo", nil, nil
-	case a.Estado == "vivo" && a.PID != q.PID: // de outra abertura
+		return a.Estado == estadoAbrindo, nil, nil
+	case a.Estado == estadoVivo && a.PID != q.PID: // de outra abertura
 		return false, nil, nil
 	case q.Digitou:
 		n.firmar(v)

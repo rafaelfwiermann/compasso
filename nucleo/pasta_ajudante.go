@@ -113,7 +113,7 @@ func (e *espaco) outraPasta(m RegMissao, t RegTask, a RegAgente) string {
 	if a.TaskID == 0 { // o orquestrador trabalha sempre na do projeto
 		return ""
 	}
-	acabou := a.Estado == "encerrado" || a.Estado == "falhou" // antes disso o escolha.json pode ainda não estar gravado
+	acabou := !a.DePe() // antes disso o escolha.json pode ainda não estar gravado
 	if p, sabe := e.pastas.Load(a.ID); acabou && sabe {
 		return p.(string)
 	}
