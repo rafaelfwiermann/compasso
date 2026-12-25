@@ -27,6 +27,7 @@ type espaco struct {
 	lugares   atomic.Pointer[map[int64]lugarFila]
 	parados   guardaLimite // quem parou pelo limite da conta (limite_volta.go)
 	perguntas relogioPerguntas
+	pastas    sync.Map // a outraPasta de quem já acabou, por id: a árvore passa por todos a cada mudança
 }
 
 type abrindoEspaco struct {

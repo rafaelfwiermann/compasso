@@ -14,10 +14,11 @@ import (
 	"strings"
 )
 
-// escolhaGuardada é o escolha.json. Só existe se a delegação disse uma linha ou skills; cli, modelo e effort valem os do registro.
+// escolhaGuardada é o escolha.json. Só existe se a delegação disse uma linha, skills ou pasta; cli, modelo e effort valem os do registro.
 type escolhaGuardada struct {
 	Resolvido
-	Quem string `json:"quem"` // quem escolheu a linha
+	Quem  string `json:"quem"`            // quem escolheu a linha
+	Pasta string `json:"pasta,omitempty"` // onde ele trabalha, se não é a pasta do projeto (pasta_ajudante.go)
 }
 
 func arqEscolha(dirAjudante string) string { return filepath.Join(dirAjudante, "escolha.json") }
@@ -201,12 +202,12 @@ func recibo(r Resolvido, t Tabela) string {
 
 // ---------- guardar e ler de volta ----------
 
-// guardarEscolha põe a escolha na pasta do ajudante e no log. Sem linha nem skills não há o que guardar: o resto está no registro.
-func (n *Nucleo) guardarEscolha(c chamador, t RegTask, aj RegAgente, r Resolvido) error {
-	if r.Linha == "" && len(r.Skills) == 0 {
+// guardarEscolha põe a escolha na pasta do ajudante e no log. Sem linha, skills nem pasta não há o que guardar: o resto está no registro.
+func (n *Nucleo) guardarEscolha(c chamador, t RegTask, aj RegAgente, r Resolvido, pasta string) error {
+	if r.Linha == "" && len(r.Skills) == 0 && pasta == "" {
 		return nil
 	}
-	g := escolhaGuardada{r, c.a.Papel}
+	g := escolhaGuardada{r, c.a.Papel, pasta}
 	if err := gravarJSON(arqEscolha(filepath.Join(c.e.dirTask(c.m, t), aj.Codigo())), g); err != nil {
 		return err
 	}
@@ -214,13 +215,11 @@ func (n *Nucleo) guardarEscolha(c chamador, t RegTask, aj RegAgente, r Resolvido
 	return nil
 }
 
-func skillsGuardadas(dirAjudante string) ([]string, error) {
-	var g escolhaGuardada
-	err := lerJSON(arqEscolha(dirAjudante), &g)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+func lerEscolha(dirAjudante string) (g escolhaGuardada, err error) {
+	if err = lerJSON(arqEscolha(dirAjudante), &g); errors.Is(err, os.ErrNotExist) {
+		err = nil
 	}
-	return g.Skills, err
+	return g, err
 }
 
 // skillsDe: as que a delegação deu ao ajudante. O arquivo ilegível é contado a ele pelo c-my-task.
@@ -229,18 +228,18 @@ func (e *espaco) skillsDe(a RegAgente) []string {
 	if err != nil {
 		return nil
 	}
-	skills, _ := skillsGuardadas(dir)
-	return skills
+	g, _ := lerEscolha(dir)
+	return g.Skills
 }
 
 // linhaSkills é a do c-my-task.
 func linhaSkills(dirAjudante string) string {
-	skills, err := skillsGuardadas(dirAjudante)
+	g, err := lerEscolha(dirAjudante)
 	switch {
 	case err != nil:
 		return fmt.Sprintf("- As skills desta task não puderam ser lidas (%v): siga sem elas e diga isso na entrega.\n", err)
-	case len(skills) == 0:
+	case len(g.Skills) == 0:
 		return ""
 	}
-	return "- Antes de começar, carregue as skills: " + strings.Join(skills, ", ") + ". Se alguma não abrir, siga sem ela e diga na entrega.\n"
+	return "- Antes de começar, carregue as skills: " + strings.Join(g.Skills, ", ") + ". Se alguma não abrir, siga sem ela e diga na entrega.\n"
 }

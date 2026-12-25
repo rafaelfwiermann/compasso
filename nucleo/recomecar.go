@@ -65,6 +65,9 @@ func (n *Nucleo) recomecarAjudante(e *espaco, a RegAgente, volta retomada) (RegA
 	if !ehClaude(partes[0]) {
 		return a, recusado("%s usa a CLI %q, e só o claude volta a uma conversa", a.Codigo(), a.CLI)
 	}
+	if _, err := e.pastaParaAbrir(a); err != nil { // antes de matar
+		return a, err
+	}
 	if volta.origem, err = e.origemDaSessao(a.ID, volta.sessao); err != nil {
 		return a, err
 	}

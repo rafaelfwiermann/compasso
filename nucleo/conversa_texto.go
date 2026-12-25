@@ -186,5 +186,5 @@ func (n *Nucleo) leitorDaURL(w http.ResponseWriter, r *http.Request) (*leitorCon
 		responder(w, nil, err)
 		return nil, false
 	}
-	return &leitorConversa{ss: []RegSessao{{SessionID: sessao, Transcricao: n.transcricaoPadrao(e, sessao)}}}, true
+	return &leitorConversa{ss: []RegSessao{{SessionID: sessao, Transcricao: n.transcricaoPadrao(e.Caminho, sessao)}}}, true
 }

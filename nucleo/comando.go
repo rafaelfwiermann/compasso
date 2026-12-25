@@ -117,6 +117,10 @@ type retomada struct {
 // inicial, a não ser que ele deva seguir.
 func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []string, volta retomada) (Comando, error) {
 	aj := ab.Agente
+	pasta, err := e.pastaParaAbrir(aj)
+	if err != nil {
+		return Comando{}, err
+	}
 	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
 		return Comando{}, err
 	}
@@ -143,8 +147,20 @@ func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []str
 			return Comando{}, err
 		}
 		args = comBloqueio(append(opcoes, args...))
+		if pasta != e.Caminho {
+			mcp, err := n.mcpDaPasta(e, ab.Dir)
+			if err != nil {
+				return Comando{}, err
+			}
+			args = append(mcp, args...) // na frente, como o da memória (ligacao.no)
+		}
 	}
-	return n.comando(e, aj, exe, args), nil
+	cmd := n.comando(e, aj, exe, args)
+	cmd.Cwd = pasta
+	if n.appNoProjeto(e) != "" {
+		cmd.Env = append(cmd.Env, voltaParaCasa)
+	}
+	return cmd, nil
 }
 
 func (n *Nucleo) aberturaDe(e *espaco, m RegMissao, a RegAgente, dir string) Abertura {
@@ -236,6 +252,10 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 		s["permissions"] = map[string]any{"deny": []string{"Agent"}}
 	} else {
 		enxugar(s)
+		if app := n.appNoProjeto(e); app != "" {
+			nega := s["permissions"].(map[string]any)
+			nega["deny"] = append(nega["deny"].([]string), negadasDoApp(app)...)
+		}
 		// a skill que a delegação escolheu volta, mesmo sendo das que saem
 		fora := s["skillOverrides"].(map[string]string)
 		for _, nome := range e.skillsDe(a) {
