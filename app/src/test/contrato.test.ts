@@ -26,7 +26,7 @@ import { Falhas, saiuNaHora } from '../main/falhas';
 import { paginaIas } from '../main/ias';
 import { memoria } from '../main/memoria';
 import { pedir as pedirHttp } from '../main/pedido';
-import type { Projeto } from '../main/projeto';
+import { Projeto } from '../main/projeto';
 import { Projetos } from '../main/projetos';
 import { Recomeco } from '../main/recomeco';
 import { Servidor } from '../main/servidor';
@@ -412,7 +412,7 @@ test('contrato: os valores chegam ao lugar certo da tela', () => {
   assert.deepEqual([codex.ausente, codex.semLeitura], [true, 'não está conectado']);
 
   const [loja, site] = projetosDoServidor(contrato('projetos'));
-  assert.deepEqual([loja.pasta, loja.contas], ['', { vivos: 3, trabalham: 2, precisam: 1 }]);
+  assert.deepEqual([loja.pasta, loja.contas], ['', { vivos: 4, trabalham: 2, precisam: 1, parados: 1 }]);
   assert.deepEqual([site.pasta, site.contas, site.erro], ['sem_acesso', null, 'não li']);
 
   const [chave, naoLido] = arquivosCobranca(contrato('cobranca'));
@@ -511,6 +511,9 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   await s.mudarConfig(validar('config-mudar', [{ claude_verbose: true }])[0]);
   for (const tipo of ['claude', 'codex', 'antigravity'] as const)
     await s.modoAvulso({ tipo, modelo: 'opus', effort: 'high' }, true);
+
+  const comCodex = { servidor, caminho: pasta.caminho, avulsos: { codexAbertos: () => [1234] } };
+  await Projeto.prototype['contarCodex'].call(comCodex as unknown as Projeto);
 
   const nada = async () => '';
   const ias = paginaIas({ servidor, responder: () => {}, comando: async () => {}, abrirPasta: nada, buscar: nada });

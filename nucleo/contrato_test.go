@@ -61,7 +61,7 @@ func exemplos() map[string]any {
 	outra := fonteCobranca{usoCodex, "pessoa", `C:\Users\alguem\.codex\config.toml`}
 	comando := comandoJSON{`C:\claude\claude.exe`, []string{"--resume", "x"}, []string{"COR=azul"}, pastaContrato}
 	escolha := escolhaModelo{Modelo: "opus", Effort: "high", PadraoMudou: true, NaoGuardei: "não guardei o padrão"}
-	contas := contasProjeto{Vivos: 3, Trabalham: 2, Precisam: 1}
+	contas := contasProjeto{Vivos: 4, Trabalham: 2, Parados: 1, Precisam: 1}
 
 	return map[string]any{
 		"arvore": exemploArvore(),

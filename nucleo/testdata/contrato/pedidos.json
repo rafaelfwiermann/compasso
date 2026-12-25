@@ -51,6 +51,12 @@
     "id": "texto"
   },
   "/api/ia/claude/modelos/atualizar": "nada",
+  "/api/ia/codex/abertos": {
+    "pids": [
+      "número"
+    ],
+    "projeto": "texto"
+  },
   "/api/ia/codex/abrir": {
     "do_menu": "sim ou não",
     "effort": "texto",

@@ -8,8 +8,9 @@
       "existe": true,
       "aberto": true,
       "contas": {
-        "vivos": 3,
+        "vivos": 4,
         "trabalham": 2,
+        "parados": 1,
         "precisam": 1
       }
     },
