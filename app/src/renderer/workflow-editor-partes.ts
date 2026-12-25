@@ -62,8 +62,8 @@ const EditorPartes = (() => {
     );
   };
 
-  /** Na lista: o que ficou sem salvar quando o app fechou. de: a pasta do projeto dele, se não é a aberta. */
-  function rascunho(titulo: string, de: string, continuar: () => void, descartar: () => void): HTMLElement {
+  /** Na lista: o que ficou sem salvar quando o app fechou. */
+  function rascunho(titulo: string, continuar: () => void, descartar: () => void): HTMLElement {
     const { h, botao } = Pecas;
     const perguntar = () =>
       Pecas.confirmar(
@@ -75,17 +75,12 @@ const EditorPartes = (() => {
     return h(
       'div',
       { class: 'p-caixa wf-ed-rascunho' },
-      h(
-        'div',
-        null,
-        h('b', null, `Rascunho por salvar: "${titulo}"`),
-        de && h('p', { class: 'p-ajuda' }, `É do projeto em ${de}. Abra aquela pasta para continuar.`),
-      ),
+      h('div', null, h('b', null, `Rascunho por salvar: "${titulo}"`)),
       h(
         'div',
         { class: 'p-acoes' },
         botao('Descartar', perguntar, 'liso', { 'data-k': 'descartar-rascunho' }),
-        !de && botao('Continuar', continuar, '', { 'data-k': 'continuar' }),
+        botao('Continuar', continuar, '', { 'data-k': 'continuar' }),
       ),
     );
   }
@@ -120,7 +115,7 @@ const EditorPartes = (() => {
       return janela(
         'Este workflow não está mais aqui',
         h('p', null, `"${meu.nome}" foi apagado ou trocou de nome enquanto você editava. Nada foi salvo ainda.`),
-        [{ texto: 'Salvar como novo', fazer: depois({ modo: 'novo', nome: '', versao: '' }) }],
+        [{ texto: 'Salvar como novo', fazer: depois({ modo: 'novo', origem: 'dono', nome: '', versao: '' }) }],
         { 'data-cancelar': 'Continuar editando' },
       );
     return janela(

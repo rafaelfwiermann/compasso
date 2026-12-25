@@ -47,7 +47,8 @@ const vista = (versao: number, linhas: LinhaTabela[], mais: Partial<TabelaTela> 
   ...mais,
 });
 
-function abrir({ ponteAntiga = false } = {}) {
+/** projeto: a pasta da página, '' na Home; null: ainda não se sabe. */
+function abrir({ ponteAntiga = false, projeto = 'C:\\exemplo\\horta' as string | null } = {}) {
   const pedidos: PedidoTabela[] = [];
   const sumiu: boolean[] = [];
   const prazos: (() => void)[] = [];
@@ -74,6 +75,7 @@ function abrir({ ponteAntiga = false } = {}) {
     s => sumiu.push(s),
     f => falhas.push(f),
   );
+  if (projeto !== null) p.projeto(projeto);
   const raiz = p.pagina[0] as unknown as El;
   const visivel = (e: El): boolean => !e.hidden && (!e.pai || visivel(e.pai));
   const k = (chave: string) => raiz.todos().find(e => e.dataset.k === chave);
@@ -288,6 +290,56 @@ test('o rascunho volta depois da recarga; se a tabela mudou nesse meio, avisa', 
   outra.apertar(outra.botao('Descartar'));
   janelas.at(-1)!.acoes[0].fazer();
   assert.deepEqual([outra.nomes(), local.size], [['A dela'], 0]);
+});
+
+/** Uma página de projeto que já leu a tabela. Todas dividem o armazenamento, como no app. */
+function paginaDe(projeto: string): Tela {
+  const t = abrir({ projeto });
+  t.p.ler();
+  t.ok('ler', vista(4, [linha('a', 'A')]));
+  return t;
+}
+function renomear(t: Tela, nome: string) {
+  if (!t.k('titulo:a')) t.apertar(t.k('abre:a'));
+  t.digitar('titulo:a', nome);
+}
+
+test('dois projetos abertos e a Home: nenhum grava nem apaga o rascunho do outro', () => {
+  renomear(paginaDe('C:\\a'), 'Do A');
+  const b = paginaDe('C:\\b'); // abrir no outro não apaga o do primeiro
+  assert.deepEqual(b.nomes(), ['A']);
+  assert.deepEqual(paginaDe('C:\\a').nomes(), ['Do A']);
+  renomear(b, 'Do B');
+  assert.deepEqual(paginaDe('C:\\a').nomes(), ['Do A']);
+  const home = paginaDe('');
+  assert.deepEqual(home.nomes(), ['A']);
+  renomear(home, 'Da Home');
+  b.apertar(b.botao('Descartar'));
+  janelas.at(-1)!.acoes[0].fazer();
+  assert.deepEqual(
+    ['C:\\a', 'C:\\b', ''].map(p => paginaDe(p).nomes()[0]),
+    ['Do A', 'A', 'Da Home'],
+  );
+});
+
+test('o rascunho da chave única, de antes, vai uma vez para a primeira página que ler', () => {
+  renomear(paginaDe('C:\\a'), 'De antes');
+  const [[chave, guardado]] = [...local];
+  local.delete(chave);
+  local.set('compasso.tabela', guardado);
+  assert.deepEqual(paginaDe('C:\\b').nomes(), ['De antes']);
+  assert.deepEqual([...local.keys()], ['compasso.tabela|C:\\b']);
+  assert.deepEqual(paginaDe('C:\\a').nomes(), ['A']);
+});
+
+test('a tabela lida antes de saber o projeto recebe o rascunho dele quando se sabe', () => {
+  renomear(paginaDe('C:\\a'), 'Do A');
+  const t = abrir({ projeto: null });
+  t.p.ler();
+  t.ok('ler', vista(4, [linha('a', 'A')]));
+  assert.deepEqual(t.nomes(), ['A']);
+  t.p.projeto('C:\\a');
+  assert.deepEqual(t.nomes(), ['Do A']);
 });
 
 test('histórico e desfazer: voltam pelo id, e ficam parados com algo por salvar', () => {

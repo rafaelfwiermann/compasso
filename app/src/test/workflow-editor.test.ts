@@ -34,13 +34,13 @@ const comEditor = (itens: WorkflowTela[], mais = {}) => ({
 });
 type Gravar = Extract<PedidoWorkflows, { tipo: 'gravar' }>;
 /** A página com o editor. gravar: a resposta de cada tentativa; sem ela, grava. */
-function abrir(itens: () => WorkflowTela[], gravar?: (p: Gravar) => RespostaWorkflows, mais = {}) {
+function abrir(itens: () => WorkflowTela[], gravar?: (p: Gravar) => RespostaWorkflows, mais = {}, caminho?: string) {
   const t = abrirPagina(p => {
     if (p.tipo === 'ler') return comEditor(itens(), mais);
     if (p.tipo !== 'gravar') return { feito: true };
     return gravar?.(p) ?? { gravado: 'workflow' in p ? p.workflow.nome : 'do texto' };
   });
-  t.estado(missao());
+  t.estado(missao(), caminho);
   const achar = (k: string) => t.raiz.todos().find(e => e.dataset.k === k);
   const k = (nome: string) => {
     const el = achar(nome);
@@ -241,23 +241,92 @@ test('o rascunho volta depois da recarga e de fechar o app, e só vai ao servido
   assert.ok([t, recarregada, outroDia].every(x => x.pedidos.every(p => p.tipo === 'ler')));
 });
 
-test('o rascunho de um workflow do projeto só continua naquele projeto', async () => {
-  const doTime = wf('Do time', { origem: 'projeto' });
-  const t = abrir(() => [doTime]);
+const [A, B] = ['C:\\exemplo\\a', 'C:\\exemplo\\b'];
+/** Outra página, com o armazenamento de todas e o que é só da janela vazio. */
+async function paginaDe(caminho: string) {
+  sessao.clear();
+  const t = abrir(() => [TESTE], undefined, {}, caminho);
   await t.ler();
-  await t.clicar('Ver Do time');
+  return t;
+}
+const rascunhoDe = async (caminho: string) =>
+  /Rascunho por salvar: "([^"]*)"/.exec((await paginaDe(caminho)).raiz.textContent)?.[1] ?? '';
+
+test('dois projetos abertos: nenhum grava nem apaga o rascunho do outro', async () => {
+  const a = await paginaDe(A);
+  await a.clicar('Novo workflow');
+  a.digitar('nome', 'Do A');
+  const b = await paginaDe(B);
+  assert.doesNotMatch(b.raiz.textContent, /Rascunho/);
+  await b.clicar('Novo workflow'); // abrir em branco no outro
+  assert.equal(janelas.length, 0);
+  assert.equal(await rascunhoDe(A), 'Do A');
+  b.digitar('nome', 'Do B');
+  assert.equal(await rascunhoDe(A), 'Do A');
+  await b.apertar('salvar');
+  assert.equal(await rascunhoDe(A), 'Do A');
+  assert.equal(await rascunhoDe(B), '');
+  const b2 = await paginaDe(B);
+  await b2.clicar('Novo workflow');
+  b2.digitar('nome', 'Outro do B');
+  await b2.apertar('descartar');
+  await b2.escolher('Descartar');
+  b2.pagina.segurar(() => {});
+  assert.equal(await rascunhoDe(A), 'Do A');
+});
+
+test('o rascunho da chave única, de antes, volta uma vez, e só no projeto em que foi começado', async () => {
+  const a = await paginaDe(A);
+  await a.clicar('Novo workflow');
+  a.digitar('nome', 'De antes');
+  const [[chave, guardado]] = [...local];
+  local.delete(chave);
+  local.set('compasso.workflow.rascunho', guardado);
+  assert.equal(await rascunhoDe(B), '');
+  assert.equal(await rascunhoDe(A), 'De antes');
+  assert.deepEqual([...local.keys()], [`compasso.workflow.rascunho|${A}`]);
+});
+
+test('depois da recarga com o editor aberto, o botão do texto volta', async () => {
+  const jornal = () => [wf('Jornal', { texto: '# nota\nnome: Jornal\n', comentarios: true })];
+  const t = abrir(jornal);
+  await t.ler();
+  await t.clicar('Ver Jornal');
   await t.apertar('editar');
   t.digitar('entrega', 'Outra.');
-  sessao.clear();
-  const outro = abrir(() => [TESTE]);
-  outro.estado(missao(), 'C:\\exemplo\\outro');
-  await outro.ler();
-  assert.match(outro.raiz.textContent, /É do projeto em C:\\exemplo\\horta\. Abra aquela pasta/);
-  assert.equal(outro.achar('continuar'), undefined);
-  await outro.apertar('descartar-rascunho');
-  await outro.escolher('Descartar');
-  assert.doesNotMatch(outro.raiz.textContent, /Rascunho/);
-  assert.equal(local.size, 0);
+  const recarregada = abrir(jornal);
+  await recarregada.ler();
+  assert.equal(recarregada.k('entrega').value, 'Outra.');
+  assert.ok(recarregada.achar('modo'), 'sem o botão "Editar o texto"');
+});
+
+test('o editor estava aberto e o rascunho dele não existe mais: volta a lista', async () => {
+  sessao.set('compasso.config.workflow', '{"tela":"editor"}');
+  const t = abrir(() => [TESTE]);
+  await t.ler();
+  assert.equal(t.raiz.querySelector('h1')!.textContent, 'Workflows');
+});
+
+test('recusado num campo que sai da tela: a barra para de cobrar', async () => {
+  const problemas = ['modelo', 'effort', 'para_cada'].map(campo => ({
+    ...{ linha: 0, pergunta: 0, passo: 1, campo, texto: 'não serve' },
+  }));
+  const t = abrir(
+    () => [TESTE],
+    () => ({ erro: 'x', mudou: false, problemas }),
+  );
+  await t.ler();
+  await t.clicar('Novo workflow');
+  await t.apertar('salvar');
+  assert.match(t.raiz.querySelector('.wf-barra')!.textContent, /Falta corrigir 3 campos/);
+  t.mudar('quem:1', 'orquestrador');
+  assert.doesNotMatch(t.raiz.querySelector('.wf-barra')!.textContent, /Falta corrigir/);
+});
+
+test('a cópia não troca o nome que a pessoa escreveu', () => {
+  const form = { ...E.vazio(), nome: 'Meu nome novo' };
+  const r = { modo: 'editar', origem: 'projeto', nome: 'Jornal', versao: 'a1', form } as never;
+  assert.equal(E.comoCopia(r, 'Jornal (cópia)').form!.nome, 'Meu nome novo');
 });
 
 test('sair com algo por salvar pergunta; sem nada, só sai', async () => {
@@ -336,8 +405,8 @@ test('mudou por fora com o dono nos terminais: avisa, sem abrir janela por cima'
 });
 
 /** Abre "Jornal", muda a entrega e salva, com o arquivo mudado por fora. */
-async function comConflito(agora: WorkflowTela[]) {
-  let itens = [wf('Jornal')];
+async function comConflito(agora: WorkflowTela[], origem: 'dono' | 'projeto' = 'dono') {
+  let itens = [wf('Jornal', { origem })];
   const t = abrir(
     () => itens,
     p => (p.versao === 'a1' ? { erro: 'o workflow mudou', mudou: true } : { gravado: 'Jornal' }),
@@ -377,6 +446,11 @@ test('mudou por fora: salva como cópia, com outro nome; apagado, salva como nov
   assert.equal(janelas.at(-1)!.titulo, 'Este workflow não está mais aqui');
   await sumiu.escolher('Salvar como novo');
   assert.deepEqual([sumiu.gravados().at(-1)!.nome, sumiu.gravados().at(-1)!.versao], ['', '']);
+  limpar();
+  // o do projeto, apagado por fora, também vai para "Seus"
+  const doTime = await comConflito([TESTE], 'projeto');
+  await doTime.escolher('Salvar como novo');
+  assert.equal(doTime.gravados().at(-1)!.origem, 'dono');
 });
 
 test('comentários escritos à mão: avisa, oferece o texto, e nada se perde calado', async () => {

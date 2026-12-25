@@ -2,13 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { runInNewContext, runInThisContext } from 'node:vm';
 
 // marcacao.js é script comum. Um Pecas.h de mentira escreve o que seria criado: [tag, ...filhos].
 type No = string | [string, ...No[]];
 const criados = new Set<string>();
+let celulas = 0;
 const h = (tag: string, props: Record<string, unknown> | null, ...filhos: unknown[]) => {
   criados.add(tag);
+  if (tag === 'td' || tag === 'th') celulas++;
   for (const p of Object.keys(props ?? {})) assert.ok(['class', 'start', 'scope'].includes(p), `atributo ${p}`);
   return [props?.start ? `${tag}@${String(props.start)}` : tag, ...filhos.flatMap(f => achatar(f))];
 };
@@ -87,6 +89,50 @@ test('listas de dois níveis, com número e com código dentro', () => {
   ]);
 });
 
+test('o que vem depois de um bloco num item sai depois dele', () => {
+  const codigo = ['pre', ['code', 'npm test']];
+  assert.deepEqual(ver('1. Rode:\n   ```\n   npm test\n   ```\n   Depois, confira\n\n   a tela.\n2. Fim'), [
+    ['ol@1', ['li', 'Rode:', codigo, ['p', 'Depois, confira\na tela.']], ['li', 'Fim']],
+  ]);
+  // citação e tabela ficam como texto dentro do item, e também não podem passar à frente
+  assert.deepEqual(ver('- a\n  ```\n  npm test\n  ```\n  > citado\n  | x | y |'), [
+    ['ul', ['li', 'a', codigo, ['p', '> citado\n| x | y |']]],
+  ]);
+  // lista de dentro: com linha em branco e sem o recuo dela, o texto é do item de cima
+  assert.deepEqual(ver('- a\n  - b\n\n  volta ao a\n  - c'), [
+    ['ul', ['li', 'a', ['ul', ['li', 'b']], ['p', 'volta ao a'], ['ul', ['li', 'c']]]],
+  ]);
+  // sem linha em branco, ou com o recuo, continua no item de dentro
+  assert.deepEqual(ver('- a\n  - b\n  segue\n\n    ainda b'), [
+    ['ul', ['li', 'a', ['ul', ['li', 'b\nsegue\nainda b']]]],
+  ]);
+  // código depois do item de dentro: o texto seguinte não volta para antes dele
+  assert.deepEqual(ver('- a\n  - b\n    ```\n    npm test\n    ```\n    segue'), [
+    ['ul', ['li', 'a', ['ul', ['li', 'b']], codigo, ['p', 'segue']]],
+  ]);
+});
+
+test('tabela grande continua tabela; a que passa do teto aparece como foi escrita', () => {
+  const tabela = (colunas: number, linhas: number) =>
+    [`${'a|'.repeat(colunas)}`, '-|'.repeat(colunas), ...Array<string>(linhas).fill('|')].join('\n');
+  const contar = (t: string) => {
+    celulas = 0;
+    const saida = ver(t);
+    return [celulas, saida] as const;
+  };
+  assert.equal(contar(tabela(10, 200))[0], 2010);
+  // poucos KB que viravam mais de um milhão de células
+  const larga = tabela(750, 1500);
+  const [criadas, saida] = contar(`${larga}\n\n**fim**`);
+  assert.equal(criadas, 0);
+  assert.deepEqual(saida, [
+    ['p', larga],
+    ['p', ['strong', 'fim']],
+  ]);
+  // o teto vale para a soma: muitas tabelas que cabem, juntas, também param
+  assert.ok(contar(`${tabela(100, 99)}\n\n`.repeat(40))[0] <= 50_000);
+});
+
 test('tabela: célula que falta fica vazia e a que sobra não some', () => {
   assert.deepEqual(ver('| a | b |\n|---|:-:|\n| 1 |\n| 2 | **3** | 4 |\n| x \\| y | z |'), [
     [
@@ -135,6 +181,34 @@ test('texto hostil só cria elemento da lista, e o HTML dele aparece como texto'
   for (const tag of criados) assert.ok(podem.includes(tag), tag);
 });
 
+test('cerca que não fecha, em lista, não lê o resto do texto a cada vez', () => {
+  // o custo é em linhas lidas: cada uma passa por trim
+  const original = String.prototype.trim;
+  const custo = (n: number) => {
+    let lidas = 0;
+    String.prototype.trim = function (this: string) {
+      lidas++;
+      return original.call(this);
+    };
+    try {
+      montar(`- a\n${'  ```x\n'.repeat(n)}`);
+      montar(`- a\n${'  ~~~~\n  x\n  `````x\n'.repeat(n)}`);
+    } finally {
+      String.prototype.trim = original;
+    }
+    return lidas;
+  };
+  const [um, dois] = [custo(500), custo(1000)];
+  assert.ok(dois <= um * 2.5, `${um} e ${dois}`);
+});
+
+test('expressões que voltavam atrás acabam num texto grande', () => {
+  // o vai e volta é por dentro da expressão, sem passo que se conte: o corte é folgado dos dois lados
+  // (em linha reta são milissegundos; voltando atrás, dezenas de segundos)
+  for (const t of [`${'~'.repeat(400_000)}\``, `\` ${'a'.repeat(400_000)}\``])
+    assert.doesNotThrow(() => runInNewContext('montar(t)', { montar, t }, { timeout: 5000 }), t.slice(0, 3));
+});
+
 test('texto montado para travar a leitura cresce em linha reta', () => {
   // o custo é medido em leituras de texto, não em tempo: não depende da máquina
   const original = String.prototype.indexOf;
@@ -152,8 +226,15 @@ test('texto montado para travar a leitura cresce em linha reta', () => {
     }
     return n;
   };
-  for (const p of ['*a ', '**a ', '_a ', '`', '`a ``b ', '[a](', '***a *b ']) {
-    const [um, dois] = [custo(p.repeat(2000)), custo(p.repeat(4000))];
-    assert.ok(dois <= um * 2.5 + 100, `${p}: ${um} e ${dois}`);
+  // crases cada vez mais compridas: cada tamanho novo procurava o fecho até o fim
+  const crescentes = (n: number) => {
+    let t = '';
+    for (let i = 1; t.length < n; i++) t += `${'`'.repeat(i)}a`;
+    return t;
+  };
+  const repetidos = ['*a ', '**a ', '_a ', '`', '`a ``b ', '[a](', '***a *b '].map(p => (n: number) => p.repeat(n / 4));
+  for (const texto of [...repetidos, crescentes]) {
+    const [um, dois] = [custo(texto(8000)), custo(texto(16000))];
+    assert.ok(dois <= um * 2.5 + 100, `${texto(20)}: ${um} e ${dois}`);
   }
 });

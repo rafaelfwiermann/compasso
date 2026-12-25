@@ -53,6 +53,9 @@ export class El {
     if (sim) this.attrs[k] = '';
     else delete this.attrs[k];
   }
+  get isConnected(): boolean {
+    return this === documento.body || !!this.pai?.isConnected;
+  }
   get parentElement() {
     return this.pai;
   }

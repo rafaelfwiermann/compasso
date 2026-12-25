@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
+import { El, guardado } from './dom-falso';
 
 // scripts comuns, como no agentes.test.ts
 const fonte = ['agentes', 'mapa'].map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
@@ -129,4 +130,51 @@ test('o traço cinza é só das linhas da árvore: o ícone do cartão fica com 
   const css = readFileSync(join(__dirname, '../renderer/mapa.css'), 'utf8');
   assert.match(css, /\.mapa-mundo > svg \{/);
   assert.doesNotMatch(css, /\.mapa-mundo (svg|path)/); // sem o ">" pega também os ícones
+});
+
+/** A tela do Mapa de verdade, sem missão nenhuma, já com a câmera em 100%. */
+function telaDoMapa() {
+  const criados: El[] = [];
+  let roda: (e: object) => void = () => {};
+  const createElement = (tag: string) => {
+    const el = new El(tag);
+    el.addEventListener = (tipo: string, f: typeof roda) => void (tipo === 'wheel' && (roda = f));
+    el.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    el.classList = { add: () => {}, remove: () => {} };
+    criados.push(el);
+    return el;
+  };
+  const sessionStorage = guardado(new Map([['compasso.mapa', JSON.stringify({ camera: { x: 0, y: 0, z: 1 } })]]));
+  const fontes = ['agentes', 'marcas', 'pecas', 'mapa'].map(n =>
+    readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'),
+  );
+  const Tela = runInThisContext(`(function (window, document, ResizeObserver) {${fontes.join('\n')}\nreturn Mapa; })`)(
+    { sessionStorage },
+    { createElement },
+    class {
+      observe() {}
+    },
+  ) as typeof Mapa;
+  Tela.criar(createElement('div') as unknown as HTMLElement, {} as AcoesMapa);
+  const porClasse = (classe: string) => criados.find(e => e.className.split(' ').includes(classe))!;
+  const botao = (rotulo: string) => criados.find(e => e.getAttribute('aria-label') === rotulo)!;
+  return {
+    porcento: () => porClasse('mapa-porcento').textContent,
+    clicar: (rotulo: string, vezes: number) => {
+      for (let i = 0; i < vezes; i++) (botao(rotulo).onclick as () => void)();
+    },
+    rodar: (deltaY: number) => roda({ ctrlKey: true, deltaY, clientX: 0, clientY: 0, preventDefault: () => {} }),
+  };
+}
+
+test('mapa: o zoom para em 10% e em 200%, nos botões e na roda', () => {
+  const t = telaDoMapa();
+  t.clicar('Aumentar o zoom', 20);
+  assert.equal(t.porcento(), '200%');
+  t.clicar('Diminuir o zoom', 40);
+  assert.equal(t.porcento(), '10%');
+  t.rodar(-5000);
+  assert.equal(t.porcento(), '200%');
+  t.rodar(5000);
+  assert.equal(t.porcento(), '10%');
 });

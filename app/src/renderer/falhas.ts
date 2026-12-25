@@ -81,20 +81,13 @@ const Falhas = {
         );
         return false; // a janela continua aberta
       };
-      const janela = Pecas.janela(
+      Pecas.janela(
         nome,
         [h('p', null, f.motivo), h('p', { class: 'p-ajuda falhas-detalhe' }, f.detalhe)],
         [{ texto: 'Copiar', fazer: copiar }],
         { 'data-cancelar': 'Fechar' },
       );
-      janela.addEventListener('close', () => {
-        // a lista pode ter sido refeita por trás: o botão antigo não recebe o teclado de volta
-        if (document.activeElement === document.body) focarItem(f.chave, 'detalhes');
-      });
     }
-
-    const focarItem = (chave: string, botao: string) =>
-      [...caixa.querySelectorAll<HTMLElement>('[data-k]')].find(b => b.dataset.k === `${botao} ${chave}`)?.focus();
 
     function item(f: FalhaTela) {
       const nome = nomeFalha(f, tela.estado());

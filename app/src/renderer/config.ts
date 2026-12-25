@@ -470,7 +470,8 @@ const Configuracoes = {
     });
     // Na recarga, a resposta a um pedido feito antes do primeiro estado se perde no main (recarga.ts): pede de novo.
     let primeiro = true;
-    ponte.aoEstado(() => {
+    ponte.aoEstado(e => {
+      tabela.projeto(e.caminho);
       if (primeiro && !secao.hidden) ler();
       primeiro = false;
     });
@@ -490,6 +491,11 @@ const Configuracoes = {
       abrir,
       /** Onde se ajusta o teto de cada IA. */
       abrirTetos: () => abrir(...ias.tetos()),
+      /** A Home não é de projeto nem recebe o estado: os rascunhos dela têm lugar próprio. */
+      semProjeto() {
+        tabela.projeto('');
+        workflows.projeto('');
+      },
       /** Os passos do workflow de que a pergunta fala, com o que falta decidir. */
       verPergunta(missao: string, p: PerguntaTela) {
         ConfigWorkflows.categoria.oculta = false; // só um servidor que os tem faz esta pergunta
