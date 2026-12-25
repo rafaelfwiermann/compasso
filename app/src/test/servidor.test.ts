@@ -983,7 +983,7 @@ test('tela que responde a tempo: a reserva não faz nada', async t => {
   }
 });
 
-// o 'pty-abrir' como em main/index.ts: sessão viva só é redimensionada
+// o 'pty-abrir' como em main/terminais.ts: sessão viva só é redimensionada
 test('resposta antes, junto ou depois da reserva: um processo só, redimensionado', async t => {
   const r = relogio(t);
   for (const quando of ['antes', 'junto', 'depois']) {

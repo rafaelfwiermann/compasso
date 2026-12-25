@@ -194,7 +194,7 @@ const LEITURAS: Leitura[] = [
       'agentes[].pid': 'quem sabe do processo é o app, que o abriu',
       'tasks[].nome': SO_COMANDOS,
       'tasks[].pedido': SO_COMANDOS,
-      'tasks[].motivo': SO_COMANDOS,
+      'tasks[].motivo': 'não vai no estado: o lado principal o lê para o item do sino (motivoDoServidor)',
     }),
     exige: [
       ...['ws', 'missoes', 'missoes[].agentes', 'missoes[].tasks'],
@@ -813,6 +813,11 @@ const FRASES: { app: string; trecho: string; servidor: Record<string, RegExp> }[
     app: 'main/servidor.ts',
     trecho: '/tem O\\d+ vivo|já está aberto/',
     servidor: { 'orquestrador.go': /tem O\d+ vivo/, 'delegar.go': /já está aberto/ },
+  },
+  {
+    app: 'main/falhas.ts',
+    trecho: '`${codigo} não abriu: `',
+    servidor: { 'registro_agente.go': /não abriu: o compasso/ },
   },
   {
     app: 'main/falhas.ts',

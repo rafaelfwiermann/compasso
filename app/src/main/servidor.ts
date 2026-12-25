@@ -14,7 +14,7 @@ import {
   Motivo,
   motivoDaRecusa,
   motivoDoOla,
-  motivoDoPrazo,
+  motivoDoServidor,
   motivoDaSaida,
   motivoDoErro,
   motivoForaDoAr,
@@ -361,8 +361,10 @@ export class Servidor {
         if (m.arquivada_em) this.encerrou(id); // arquivada: o que o servidor fechou não é falha, nem o que já falhou
         if (fechou || deFora || m.arquivada_em) falhas.resolver(id);
         if (m.arquivada_em) falhas.resolver(`missao:${m.codigo}`);
-        if (this.conferir.delete(id) && x.estado === 'falhou' && !x.nao_abriu && !x.fechamento_pedido)
-          this.naoAbriu(id, { titulo: x.codigo, missao: Number(m.codigo.slice(1)), orquestrador }, motivoDoPrazo);
+        if (this.conferir.delete(id) && x.estado === 'falhou' && !x.nao_abriu && !x.fechamento_pedido) {
+          const motivo = motivoDoServidor(x.codigo, m.tasks.find(t => t.codigo === x.task)?.motivo);
+          this.naoAbriu(id, { titulo: x.codigo, missao: Number(m.codigo.slice(1)), orquestrador }, motivo);
+        }
         if (orquestrador && !x.anterior && x.estado === 'vivo') falhas.resolver(`missao:${m.codigo}`);
       }
   }

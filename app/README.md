@@ -159,6 +159,8 @@ orquestrador, os ajudantes, os terminais avulsos e o servidor do compasso.
   orquestrador", que é quem pode delegar a task de novo.
 - **Servidor fora do ar**: a janela não fecha mais. O app segue tentando religar o servidor que caiu; na partida, espera o botão.
 - **Detalhes** mostra a parte técnica, com "Copiar"; chaves e senhas saem dela.
+- **Quem o servidor não conseguiu abrir**: o item diz o motivo que o servidor deu. Sem motivo (servidor antigo, ou só o prazo
+  estourado), diz "Não ficou pronto a tempo".
 - **Caiu logo ao abrir**: orquestrador e ajudante que saem com erro nos primeiros 15 s, antes de o Claude dar sinal, abrem de
   novo sozinhos, uma vez, 15 s depois. É o que acontece quando o Claude Code se atualiza bem nessa hora. Até lá aparecem como
   "abrindo"; o aviso só vem se caírem outra vez. Quem você fechou, ou em cujo terminal digitou, não volta sozinho. Se o

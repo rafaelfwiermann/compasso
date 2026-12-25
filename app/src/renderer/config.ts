@@ -179,7 +179,7 @@ const Configuracoes = {
         if (!pedido) return;
         pedido = false;
         pintarConfig(INDISPONIVEL);
-      }, 16000); // o pedido ao servidor desiste em 15 s (main/servidor.ts)
+      }, 16000); // o pedido ao servidor desiste em 15 s (main/config.ts)
     }
     // ---------- Terminal
     const letra = seletor(

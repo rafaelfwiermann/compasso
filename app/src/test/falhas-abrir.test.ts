@@ -56,6 +56,7 @@ async function montar(t: TestContext) {
     ola: (() => [200, {}]) as () => Resposta,
     caiu: (() => [200, {}]) as () => Resposta,
     agentes: [] as object[],
+    tasks: [] as object[],
   };
   const pedidos: string[] = [];
   let sse: http.ServerResponse | undefined;
@@ -63,7 +64,7 @@ async function montar(t: TestContext) {
     if (req.url === '/api/eventos') return void (sse = res).writeHead(200).write(': oi\n\n');
     if (req.url === '/api/missao/arquivar') return void res.writeHead(405).end();
     if (req.url!.startsWith('/api/arvore')) {
-      const missoes = [{ codigo: 'M1', nome: 'm', agentes: s.agentes, tasks: [] }];
+      const missoes = [{ codigo: 'M1', nome: 'm', agentes: s.agentes, tasks: s.tasks }];
       return void res.end(JSON.stringify({ ws: 'ab', nome: 'proj', caminho: 'c', missoes }));
     }
     let txt = '';
@@ -129,6 +130,7 @@ async function montar(t: TestContext) {
     pedidos,
     rede,
     itens,
+    tela: () => tela,
     motivo: () => tela.itens[0]?.motivo ?? '',
     andamentos,
     andamento: () => tela.andamento,
@@ -293,6 +295,31 @@ test('ajudante: conversa perdida manda ao orquestrador e fica mesmo fechado; o q
   m.evento({ tipo: 'encerrado', ws: 'ab', agente: 4 });
   await ate(() => !m.falhas.tem('ab-4'), 'o A2 sair');
   assert.deepEqual(m.itens(), ['ab-3 orquestrador']);
+});
+
+test('quem o servidor não abriu: o sino diz o motivo dele; só com o código, ou sem motivo, a frase do prazo', async t => {
+  const m = await montar(t);
+  await m.servidor.partir('C:/proj', '', false);
+  const frase = 'o compasso não conseguiu ler o que precisava para abrir o terminal dele';
+  const casos: [motivo: string | undefined, sino: string][] = [
+    [
+      `A2 não abriu: ${frase}. Delegue de novo se ainda precisar`,
+      'O compasso não conseguiu ler o que precisava para abrir o terminal dele. Tente de novo.',
+    ],
+    [undefined, 'Não ficou pronto a tempo. Tente de novo.'], // servidor antigo
+    ['A4 não abriu (prazo)', 'Não ficou pronto a tempo. Tente de novo.'], // só o código interno não vai à tela
+    ['A1 não abriu: era de quem ele substituiu', 'Não ficou pronto a tempo. Tente de novo.'],
+  ];
+  const aj = { papel: 'ajudante', estado: 'falhou', fechamento_pedido: false };
+  m.s.agentes = casos.map((_, i) => ({ ...aj, id: i + 2, codigo: `A${i + 2}`, task: `00${i}-x` }));
+  m.s.tasks = casos.map(([motivo], i) => ({ codigo: `00${i}-x`, estado: 'sem_entrega', ...(motivo && { motivo }) }));
+  for (const [i] of casos.entries()) m.evento({ tipo: 'falhou', ws: 'ab', agente: i + 2 });
+  await ate(() => m.itens().length === casos.length, 'os itens');
+  assert.deepEqual(
+    m.tela().itens.map(i => [i.motivo, i.acao]),
+    casos.map(([, sino]) => [sino, 'tentar']),
+  );
+  assert.equal(m.tela().itens[0].detalhe, `A2 não abriu: ${frase}.`);
 });
 
 test('avulso: sem o programa, um item por IA; instalado, o botão abre um; o que sai na hora é trocado pelo novo', async t => {

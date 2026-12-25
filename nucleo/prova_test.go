@@ -60,8 +60,8 @@ func TestProvaTextos(t *testing.T) {
 	if s := secaoProva(&p); s != "## Prova\n- passou: go test → ok\n- FALHOU: npm test → 2 falhas\n- não conferido: a tela\n- arquivos: a.go, b.go\n" {
 		t.Errorf("seção: %q", s)
 	}
-	// os nomes que o app lê (app\src\main\servidor.ts)
 	if j, err := json.Marshal(arvoreTask{Prova: provaNaArvore(RegContaProva{1, 1, true})}); err != nil || !strings.Contains(string(j), `"prova":{"passaram":1,"falharam":1,"ressalva":true}`) {
+	// os nomes que o app lê (ProvaTela, em app\src\comum\ipc.ts)
 		t.Errorf("árvore: %s %v", j, err)
 	}
 }
