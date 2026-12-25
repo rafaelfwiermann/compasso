@@ -1,0 +1,27 @@
+{
+  "modelos": {
+    "lista": [
+      {
+        "id": "opus",
+        "nome": "Opus",
+        "hoje": "Opus 9",
+        "frase": "Inventada.",
+        "efforts": [
+          "low",
+          "high"
+        ],
+        "effort": "high",
+        "fora": true,
+        "fixo": true
+      }
+    ],
+    "padrao": "opus",
+    "lida_em": "2026-01-02T10:00:00Z",
+    "versao": "9.9.9"
+  },
+  "novos": [
+    "Opus"
+  ],
+  "conferida": true,
+  "aviso": "a lista pode ser velha"
+}

@@ -1,0 +1,16 @@
+{
+  "caminho": "C:\\Projetos\\loja",
+  "nome": "loja",
+  "ws": "0f8f0000-0000-4000-8000-000000000001",
+  "era": "D:\\loja",
+  "existe": true,
+  "motivo": "sumiu",
+  "recusa": "Essa pasta não serve.",
+  "instalado": true,
+  "grava": [
+    {
+      "arquivo": ".mcp.json",
+      "como": "acrescenta"
+    }
+  ]
+}

@@ -1,0 +1,725 @@
+{
+  "arvore": {
+    "ws": "0f8f0000-0000-4000-8000-000000000001",
+    "nome": "loja",
+    "caminho": "C:\\Projetos\\loja",
+    "missoes": [
+      {
+        "codigo": "M1",
+        "nome": "travou e fechou sozinho",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 10,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o1",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 11,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "a1",
+            "pai": 10,
+            "task": "001-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "001-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "blocked",
+            "resumo": "Qual mês?",
+            "entregue_em": "2026-01-02T11:00:00Z"
+          }
+        ],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M2",
+        "nome": "travou e segue aberto",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 20,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o2",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 21,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "vivo",
+            "terminal": "app",
+            "sessao_nome": "a2",
+            "pai": 20,
+            "task": "002-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "002-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "blocked",
+            "resumo": "Qual mês?",
+            "entregue_em": "2026-01-02T11:00:00Z"
+          }
+        ],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M3",
+        "nome": "travou e foi reaberto para conversar",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 30,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o3",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 31,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "vivo",
+            "terminal": "app",
+            "sessao_nome": "a3",
+            "pai": 30,
+            "task": "003-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T12:00:00Z"
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "003-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "blocked",
+            "resumo": "Qual mês?",
+            "entregue_em": "2026-01-02T11:00:00Z"
+          }
+        ],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M4",
+        "nome": "travou e foi fechado de propósito",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 40,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o4",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 41,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "a4",
+            "pai": 40,
+            "task": "004-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": true,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "004-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "blocked",
+            "resumo": "Qual mês?",
+            "entregue_em": "2026-01-02T11:00:00Z"
+          }
+        ],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M5",
+        "nome": "travou, voltou para a fila e saiu dela",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 50,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o5",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 51,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "falhou",
+            "terminal": "app",
+            "sessao_nome": "a5",
+            "pai": 50,
+            "task": "005-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z",
+            "nao_abriu": "orquestrador"
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "005-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "blocked",
+            "resumo": "Qual mês?",
+            "entregue_em": "2026-01-02T11:00:00Z"
+          }
+        ],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M6",
+        "nome": "travou e está abrindo de novo",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 60,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o6",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 61,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "abrindo",
+            "terminal": "app",
+            "sessao_nome": "a6",
+            "pai": 60,
+            "task": "006-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "trava": "abrindo",
+            "aberto_em": "2026-01-02T10:00:00Z"
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "006-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "blocked",
+            "resumo": "Qual mês?",
+            "entregue_em": "2026-01-02T11:00:00Z"
+          }
+        ],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M7",
+        "nome": "travou e tem um diálogo na tela",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 70,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o7",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 71,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "vivo",
+            "terminal": "app",
+            "sessao_nome": "a7",
+            "pai": 70,
+            "task": "007-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": true,
+            "pergunta": "Posso apagar?",
+            "esperando_desde": "2026-01-02T10:00:00Z",
+            "aberto_em": "2026-01-02T10:00:00Z"
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "007-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "blocked",
+            "resumo": "Qual mês?",
+            "entregue_em": "2026-01-02T11:00:00Z"
+          }
+        ],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M8",
+        "nome": "entregou",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 80,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o8",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 81,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "a8",
+            "pai": 80,
+            "task": "008-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "008-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "done",
+            "resumo": "Qual mês?",
+            "entregue_em": "2026-01-02T11:00:00Z"
+          }
+        ],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M9",
+        "nome": "ajudante com um diálogo na tela",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 90,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o9",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 91,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "vivo",
+            "terminal": "app",
+            "sessao_nome": "a9",
+            "pai": 90,
+            "task": "009-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": true,
+            "pergunta": "Posso apagar?",
+            "esperando_desde": "2026-01-02T10:00:00Z",
+            "aberto_em": "2026-01-02T10:00:00Z"
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "009-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "delegada"
+          }
+        ],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M10",
+        "nome": "desistiu do limite",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 100,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o10",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 101,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "vivo",
+            "terminal": "app",
+            "sessao_nome": "a10",
+            "pai": 100,
+            "task": "010-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z",
+            "limite": {
+              "situacao": "parou",
+              "sozinho": false
+            }
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "010-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "delegada"
+          }
+        ],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M11",
+        "nome": "continua sozinho depois do limite",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 110,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o11",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 111,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "vivo",
+            "terminal": "app",
+            "sessao_nome": "a11",
+            "pai": 110,
+            "task": "011-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z",
+            "limite": {
+              "situacao": "esperando",
+              "sozinho": true
+            }
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "011-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "delegada"
+          }
+        ],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M12",
+        "nome": "orquestrador com um diálogo na tela",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 120,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "vivo",
+            "terminal": "app",
+            "sessao_nome": "o12",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": true,
+            "pergunta": "Posso apagar?",
+            "esperando_desde": "2026-01-02T10:00:00Z",
+            "aberto_em": "2026-01-02T10:00:00Z"
+          }
+        ],
+        "tasks": [],
+        "frentes": [],
+        "perguntas": []
+      },
+      {
+        "codigo": "M13",
+        "nome": "duas perguntas abertas e uma respondida",
+        "estado": "ativa",
+        "agentes": [
+          {
+            "id": 130,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o13",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          }
+        ],
+        "tasks": [],
+        "frentes": [],
+        "perguntas": [
+          {
+            "codigo": "P1",
+            "texto": "Qual cor?",
+            "por": "",
+            "so_dono": false
+          },
+          {
+            "codigo": "P2",
+            "texto": "Qual mês?",
+            "por": "",
+            "so_dono": false
+          },
+          {
+            "codigo": "P3",
+            "texto": "Já foi",
+            "por": "prazo",
+            "so_dono": false,
+            "nao_vista": true
+          }
+        ]
+      },
+      {
+        "codigo": "M14",
+        "nome": "arquivada, com travado e pergunta",
+        "estado": "arquivada",
+        "arquivada_em": "2026-01-02T12:00:00Z",
+        "agentes": [
+          {
+            "id": 140,
+            "codigo": "O1",
+            "nome": "",
+            "papel": "orquestrador",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "o14",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          },
+          {
+            "id": 141,
+            "codigo": "A1",
+            "nome": "",
+            "papel": "ajudante",
+            "estado": "encerrado",
+            "terminal": "app",
+            "sessao_nome": "a14",
+            "pai": 140,
+            "task": "014-t",
+            "criado_em": "2026-01-02T10:00:00Z",
+            "fechamento_pedido": false,
+            "anterior": false,
+            "reaberto": false,
+            "esperando": false,
+            "aberto_em": "2026-01-02T10:00:00Z"
+          }
+        ],
+        "tasks": [
+          {
+            "codigo": "014-t",
+            "nome": "",
+            "pedido": "p",
+            "estado": "blocked",
+            "resumo": "Qual mês?",
+            "entregue_em": "2026-01-02T11:00:00Z"
+          }
+        ],
+        "frentes": [],
+        "perguntas": [
+          {
+            "codigo": "P1",
+            "texto": "Qual cor?",
+            "por": "",
+            "so_dono": false
+          }
+        ]
+      }
+    ]
+  },
+  "precisam": {
+    "M1": 1,
+    "M10": 1,
+    "M11": 0,
+    "M12": 1,
+    "M13": 2,
+    "M14": 0,
+    "M2": 1,
+    "M3": 0,
+    "M4": 0,
+    "M5": 0,
+    "M6": 0,
+    "M7": 1,
+    "M8": 0,
+    "M9": 1
+  }
+}
