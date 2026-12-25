@@ -1,0 +1,11 @@
+{
+  "modelo": "opus",
+  "effort": "high",
+  "padrao_mudou": true,
+  "nao_guardei": "não guardei o padrão",
+  "args": [
+    "-m",
+    "x"
+  ],
+  "aviso": "abriu sem o idioma"
+}

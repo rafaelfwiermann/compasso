@@ -1,0 +1,366 @@
+{
+  "/api/agente/recomecar": {
+    "agente": "número",
+    "ws": "texto"
+  },
+  "/api/ajudante/abrir-agora": {
+    "agente": "número",
+    "ws": "texto"
+  },
+  "/api/ajudante/fechar": {
+    "agente": "número",
+    "ws": "texto"
+  },
+  "/api/ajudante/reabrir": {
+    "agente": "número",
+    "ws": "texto"
+  },
+  "/api/config": "campos livres",
+  "/api/ia/antigravity/abrir": {
+    "do_menu": "sim ou não",
+    "effort": "texto",
+    "modelo": "texto",
+    "projeto": "texto"
+  },
+  "/api/ia/antigravity/modelos": {
+    "effort": "texto",
+    "fora": "sim ou não",
+    "modelo": "texto",
+    "ordem": [
+      "texto"
+    ],
+    "padrao": "texto"
+  },
+  "/api/ia/antigravity/modelos/atualizar": "nada",
+  "/api/ia/claude/abrir": {
+    "do_menu": "sim ou não",
+    "effort": "texto",
+    "modelo": "texto",
+    "projeto": "texto"
+  },
+  "/api/ia/claude/modelos": {
+    "effort": "texto",
+    "fora": "sim ou não",
+    "modelo": "texto",
+    "ordem": [
+      "texto"
+    ],
+    "padrao": "texto"
+  },
+  "/api/ia/claude/modelos/adicionar": {
+    "id": "texto"
+  },
+  "/api/ia/claude/modelos/atualizar": "nada",
+  "/api/ia/codex/abrir": {
+    "do_menu": "sim ou não",
+    "effort": "texto",
+    "modelo": "texto",
+    "projeto": "texto"
+  },
+  "/api/ia/codex/modelos": {
+    "effort": "texto",
+    "fora": "sim ou não",
+    "modelo": "texto",
+    "ordem": [
+      "texto"
+    ],
+    "padrao": "texto"
+  },
+  "/api/ia/codex/modelos/atualizar": "nada",
+  "/api/memoria/apagar": {
+    "confirma": "texto",
+    "copia": "texto",
+    "projeto": "texto",
+    "tudo": "sim ou não"
+  },
+  "/api/memoria/copiar": {
+    "confirma": "texto",
+    "copia": "texto",
+    "projeto": "texto",
+    "tudo": "sim ou não"
+  },
+  "/api/memoria/restaurar": {
+    "confirma": "texto",
+    "copia": "texto",
+    "projeto": "texto",
+    "tudo": "sim ou não"
+  },
+  "/api/memoria/tentar": "nada",
+  "/api/missao/arquivar": {
+    "arquivar": "sim ou não",
+    "missao": "texto",
+    "ws": "texto"
+  },
+  "/api/orquestrador": {
+    "do_zero": "sim ou não",
+    "effort": "texto",
+    "missao": "texto",
+    "modelo": "texto",
+    "objetivo": "texto",
+    "projeto": "texto",
+    "terminal": "texto"
+  },
+  "/api/orquestrador/escrevendo": {
+    "agente": "número",
+    "ws": "texto"
+  },
+  "/api/pergunta/ok": {
+    "codigo": "texto",
+    "missao": "texto",
+    "ok": "sim ou não",
+    "resposta": "texto",
+    "ws": "texto"
+  },
+  "/api/projeto/abrir": {
+    "caminho": "texto",
+    "gravar": "sim ou não",
+    "ws": "texto"
+  },
+  "/api/projeto/esquecer": {
+    "caminho": "texto",
+    "gravar": "sim ou não",
+    "ws": "texto"
+  },
+  "/api/projeto/fechar": {
+    "caminho": "texto",
+    "gravar": "sim ou não",
+    "ws": "texto"
+  },
+  "/api/projeto/procurar": {
+    "caminho": "texto",
+    "gravar": "sim ou não",
+    "ws": "texto"
+  },
+  "/api/renomear": {
+    "alvo": "texto",
+    "missao": "texto",
+    "nome": "texto",
+    "ws": "texto"
+  },
+  "/api/tabela": {
+    "linhas": [
+      {
+        "agente": "texto",
+        "cli": "texto",
+        "conta": "texto",
+        "descricao": "texto",
+        "effort": "texto",
+        "exemplos": [
+          "texto"
+        ],
+        "id": "texto",
+        "modelo": "texto",
+        "nao_e": "texto",
+        "skills": [
+          "texto"
+        ],
+        "titulo": "texto"
+      }
+    ],
+    "padrao": {
+      "agente": "texto",
+      "cli": "texto",
+      "conta": "texto",
+      "effort": "texto",
+      "modelo": "texto",
+      "skills": [
+        "texto"
+      ]
+    },
+    "versao": "número"
+  },
+  "/api/tabela/desfazer": {
+    "id": "texto",
+    "versao": "número"
+  },
+  "/api/uso/ler": "nada",
+  "/api/uso/vivo": {
+    "five_hour": {
+      "resets_at": "número",
+      "used_percentage": "número"
+    },
+    "seven_day": {
+      "resets_at": "número",
+      "used_percentage": "número"
+    }
+  },
+  "/api/workflows": {
+    "id": "texto",
+    "nome": "texto",
+    "ok": "sim ou não",
+    "origem": "texto",
+    "resposta": "texto",
+    "texto": "texto",
+    "versao": "texto",
+    "versao_atual": "texto",
+    "workflow": {
+      "entrega": "texto",
+      "formato": "número",
+      "nome": "texto",
+      "passos": [
+        {
+          "area": "texto",
+          "effort": "texto",
+          "entrega": "texto",
+          "faz": "texto",
+          "junto": "sim ou não",
+          "modelo": "texto",
+          "nome": "texto",
+          "para_cada": "texto",
+          "pausa": "texto",
+          "pronto": [
+            "texto"
+          ],
+          "quem": "texto",
+          "skills": [
+            "texto"
+          ]
+        }
+      ],
+      "perguntas": [
+        {
+          "padrao": "texto",
+          "pergunta": "texto"
+        }
+      ]
+    }
+  },
+  "/api/workflows/apagar": {
+    "id": "texto",
+    "nome": "texto",
+    "ok": "sim ou não",
+    "origem": "texto",
+    "resposta": "texto",
+    "texto": "texto",
+    "versao": "texto",
+    "versao_atual": "texto",
+    "workflow": {
+      "entrega": "texto",
+      "formato": "número",
+      "nome": "texto",
+      "passos": [
+        {
+          "area": "texto",
+          "effort": "texto",
+          "entrega": "texto",
+          "faz": "texto",
+          "junto": "sim ou não",
+          "modelo": "texto",
+          "nome": "texto",
+          "para_cada": "texto",
+          "pausa": "texto",
+          "pronto": [
+            "texto"
+          ],
+          "quem": "texto",
+          "skills": [
+            "texto"
+          ]
+        }
+      ],
+      "perguntas": [
+        {
+          "padrao": "texto",
+          "pergunta": "texto"
+        }
+      ]
+    }
+  },
+  "/api/workflows/desfazer": {
+    "id": "texto",
+    "nome": "texto",
+    "ok": "sim ou não",
+    "origem": "texto",
+    "resposta": "texto",
+    "texto": "texto",
+    "versao": "texto",
+    "versao_atual": "texto",
+    "workflow": {
+      "entrega": "texto",
+      "formato": "número",
+      "nome": "texto",
+      "passos": [
+        {
+          "area": "texto",
+          "effort": "texto",
+          "entrega": "texto",
+          "faz": "texto",
+          "junto": "sim ou não",
+          "modelo": "texto",
+          "nome": "texto",
+          "para_cada": "texto",
+          "pausa": "texto",
+          "pronto": [
+            "texto"
+          ],
+          "quem": "texto",
+          "skills": [
+            "texto"
+          ]
+        }
+      ],
+      "perguntas": [
+        {
+          "padrao": "texto",
+          "pergunta": "texto"
+        }
+      ]
+    }
+  },
+  "/api/workflows/proposta": {
+    "id": "texto",
+    "nome": "texto",
+    "ok": "sim ou não",
+    "origem": "texto",
+    "resposta": "texto",
+    "texto": "texto",
+    "versao": "texto",
+    "versao_atual": "texto",
+    "workflow": {
+      "entrega": "texto",
+      "formato": "número",
+      "nome": "texto",
+      "passos": [
+        {
+          "area": "texto",
+          "effort": "texto",
+          "entrega": "texto",
+          "faz": "texto",
+          "junto": "sim ou não",
+          "modelo": "texto",
+          "nome": "texto",
+          "para_cada": "texto",
+          "pausa": "texto",
+          "pronto": [
+            "texto"
+          ],
+          "quem": "texto",
+          "skills": [
+            "texto"
+          ]
+        }
+      ],
+      "perguntas": [
+        {
+          "padrao": "texto",
+          "pergunta": "texto"
+        }
+      ]
+    }
+  },
+  "/interno/caiu": {
+    "agente": "número",
+    "codigo": "número",
+    "digitou": "sim ou não",
+    "pid": "número",
+    "ws": "texto"
+  },
+  "/interno/encerrar": "nada",
+  "/interno/ola": {
+    "agente": "número",
+    "pid": "número",
+    "vez": "número",
+    "ws": "texto"
+  },
+  "/interno/recarregar": "nada"
+}

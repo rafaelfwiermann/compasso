@@ -1,0 +1,883 @@
+// O contrato entre o servidor e a tela, deste lado: os arquivos de nucleo\testdata\contrato, que o servidor gera do código
+// dele (nucleo\contrato_test.go), passam pelas funções de verdade do app. Campo que ninguém lê, pedido que o servidor não
+// entende e regra diferente entre os dois lados aparecem aqui. Não precisa do Go instalado: só lê os arquivos.
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { after, test, type TestContext } from 'node:test';
+import { runInThisContext } from 'node:vm';
+import { arquivosCobranca } from '../comum/cobranca';
+import { mudancas } from '../comum/config';
+import { validar, type EstadoTela, type MissaoTela } from '../comum/ipc';
+import { pastaConferida, projetoAberto, projetosDoServidor } from '../comum/projetos';
+import { usoTela } from '../comum/uso';
+import { copiasDoWorkflow, listaRecebida, MAX_RESPOSTA, problemas } from '../comum/workflows';
+import { Abas } from '../main/abas';
+import { arquivador } from '../main/arquivar';
+import type { PedidoIa } from '../main/avulsos';
+import { ConfigServidor } from '../main/config';
+import { Conversa } from '../main/conversa';
+import { Escrevendo } from '../main/escrevendo';
+import { type Arvore, estadoTela, idPainel } from '../main/estado';
+import { Falhas, saiuNaHora } from '../main/falhas';
+import { paginaIas } from '../main/ias';
+import { memoria } from '../main/memoria';
+import { pedir as pedirHttp } from '../main/pedido';
+import type { Projeto } from '../main/projeto';
+import { Projetos } from '../main/projetos';
+import { Recomeco } from '../main/recomeco';
+import { Servidor } from '../main/servidor';
+import { tabela } from '../main/tabela';
+import { limites } from '../main/uso';
+import { workflows } from '../main/workflows';
+import { paginaFalsa } from './pagina-falsa';
+
+const NUCLEO = path.join(__dirname, '../../../nucleo');
+const FONTE = path.join(__dirname, '../../src');
+type Json = Record<string, unknown>;
+/** Uma cópia nova a cada leitura: os testes tiram campos dela. */
+const contrato = <T = Json>(nome: string) =>
+  JSON.parse(fs.readFileSync(path.join(NUCLEO, 'testdata/contrato', `${nome}.json`), 'utf8')) as T;
+const WS = contrato<Arvore>('arvore').ws;
+const assentar = async () => {
+  for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
+};
+
+// ---------- tirar um campo por vez ----------
+
+const objeto = (v: unknown): v is Json => typeof v === 'object' && !!v && !Array.isArray(v);
+
+/** Os campos do JSON: "missoes[].agentes[].codigo". */
+function campos(v: unknown, caminho = '', em = new Set<string>()): Set<string> {
+  if (Array.isArray(v)) for (const x of v) campos(x, `${caminho}[]`, em);
+  else if (objeto(v))
+    for (const [k, x] of Object.entries(v)) {
+      const c = caminho ? `${caminho}.${k}` : k;
+      em.add(c);
+      campos(x, c, em);
+    }
+  return em;
+}
+
+/** Tira o campo de todos os itens em que ele aparece. */
+function tirar(v: unknown, campo: string): void {
+  if (campo.startsWith('[]')) {
+    for (const x of v as unknown[]) tirar(x, campo.slice(2).replace(/^\./, ''));
+    return;
+  }
+  const [, nome, resto] = /^([^.[]+)\.?(.*)$/.exec(campo)!;
+  if (!objeto(v)) return;
+  if (!resto) delete v[nome];
+  else if (v[nome] !== undefined && v[nome] !== null) tirar(v[nome], resto);
+}
+
+interface Leitura {
+  arquivo: string;
+  /** A função de verdade; o que ela devolve é o que chega à tela. */
+  ler(v: never): unknown;
+  /** O que a tela não lê de propósito, e por quê. */
+  naoUsa?: Record<string, string>;
+  /** Sem estes a resposta não serve, e o app diz que não entendeu. O servidor sempre os mandou. */
+  exige?: string[];
+}
+
+async function resultado(l: Leitura, v: unknown): Promise<{ sai: string; quebrou: boolean }> {
+  try {
+    return { sai: JSON.stringify(await l.ler(v as never)) ?? '', quebrou: false };
+  } catch (e) {
+    return { sai: `erro: ${(e as Error).message}`, quebrou: true };
+  }
+}
+
+// ---------- o servidor de mentira ----------
+
+type Pedido = { rota: string; corpo?: object };
+
+const montados: Servidor[] = [];
+after(() => montados.forEach(s => s.parar())); // um prazo que sobre seguraria o fim do teste
+
+/** Um Servidor sem rede: guarda o que ele pede e responde pelos arquivos do contrato. */
+function montar(respostas: Record<string, unknown> = {}) {
+  const pedidos: Pedido[] = [];
+  const abas: { id: string; titulo: string; missao: number }[] = [];
+  const processos: unknown[][] = [];
+  const escritos: unknown[][] = [];
+  const relidos: string[] = [];
+  const pedir = async <T>(rota: string, corpo?: object): Promise<T> => {
+    const base = rota.split('?')[0];
+    if (corpo) pedidos.push({ rota: base, corpo: JSON.parse(JSON.stringify(corpo)) as object });
+    else relidos.push(base);
+    return (respostas[base] ?? {}) as T;
+  };
+  const s = new Servidor({
+    ...{ porta: 0, ws: WS, subir: async () => {}, reservaMs: 86_400_000, juntarMs: 0 },
+    ptys: {
+      abrir: (...a: unknown[]) => (processos.push([...a.slice(0, 6), (a[6] as NodeJS.ProcessEnv).COR]), 4321),
+      escrever: (...a: unknown[]) => void escritos.push(a),
+      saida: () => undefined,
+      vivos: () => [],
+      fechar: () => {},
+    } as never,
+    aba: (id, titulo, missao) => void abas.push({ id, titulo, missao }),
+    aviso: () => {},
+    estado: () => {},
+    falhas: new Falhas(() => {}),
+    erro: () => {},
+    uso: () => void relidos.push('uso'),
+  });
+  s.pedir = pedir;
+  const dentro = s as unknown as { assinado: boolean; evento(json: string): void };
+  montados.push(s);
+  dentro.assinado = true; // a assinatura é por HTTP: servidor.test.ts
+  return {
+    s,
+    pedir,
+    pedidos,
+    abas,
+    processos,
+    escritos,
+    relidos,
+    evento: (e: object) => dentro.evento(JSON.stringify(e)),
+  };
+}
+
+/** Abre a aba que o app pediu, e diz com que processo, e a quem o olá foi. */
+async function abertura(m: ReturnType<typeof montar>) {
+  await assentar();
+  const [aba] = m.abas;
+  if (!aba) throw new Error('não pediu a aba');
+  await m.s.abrirPty(aba.id, 80, 24);
+  m.s.parar();
+  return [aba, m.processos, m.pedidos.filter(p => p.rota === '/interno/ola')];
+}
+
+async function abrirIa(tipo: PedidoIa['tipo'], resposta: unknown) {
+  const saiu: unknown[] = [];
+  const c = new ConfigServidor({
+    pedir: (async (rota: string) => (rota === '/api/config' ? (saiu.push('releu a config'), {}) : resposta)) as never,
+    projeto: () => 'C:\\Projetos\\loja',
+    chegou: () => {},
+    erro: e => void saiu.push(e.message),
+  });
+  const modo = await c.modoAvulso({ tipo, modelo: '', effort: '' }, true);
+  await assentar();
+  return [modo, saiu];
+}
+
+const lerLista = (respostas: Json) =>
+  new Promise(
+    ok => void workflows({ pedir: montar(respostas).pedir, ws: () => WS }, (_n, r) => ok(r))(1, { tipo: 'ler' }),
+  );
+
+const SO_COMANDOS = 'a tela mostra o código; isto é do missao.md e dos comandos do nucleo';
+const naLista = { formato: 'o formato do arquivo é assunto do servidor' };
+const prefixar = (p: string, o: Record<string, string>) =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [`${p}${k}`, v]));
+const DO_WORKFLOW = {
+  ...prefixar('workflow.', naLista),
+  'workflow.nome': 'vale o nome do item, que existe também no arquivo estragado',
+  arquivo: 'a tela diz a origem, e não o caminho',
+};
+
+const LEITURAS: Leitura[] = [
+  {
+    arquivo: 'arvore',
+    ler: (a: Arvore) => estadoTela(a, 3),
+    naoUsa: prefixar('missoes[].', {
+      estado: 'a tela só separa as arquivadas, e para isso usa arquivada_em',
+      'agentes[].nome': SO_COMANDOS,
+      'agentes[].terminal': SO_COMANDOS,
+      'agentes[].sessao_nome': 'o nome da sessão chega no evento "abrir"',
+      'agentes[].pid': 'quem sabe do processo é o app, que o abriu',
+      'tasks[].nome': SO_COMANDOS,
+      'tasks[].pedido': SO_COMANDOS,
+      'tasks[].motivo': SO_COMANDOS,
+    }),
+    exige: [
+      ...['ws', 'missoes', 'missoes[].agentes', 'missoes[].tasks'],
+      ...['missoes[].frentes[].nome', 'missoes[].frentes[].etapas[].nome', 'missoes[].perguntas[].texto'],
+    ],
+  },
+  {
+    arquivo: 'projetos',
+    ler: projetosDoServidor,
+    naoUsa: { 'itens[].aberto': 'é o carregado no servidor; a aba é do app' },
+    exige: ['itens'],
+  },
+  {
+    arquivo: 'projeto-conferido',
+    ler: pastaConferida,
+    naoUsa: {
+      era: 'o servidor acerta a pasta sozinho ao abrir',
+      existe: 'a recusa já diz, em frase',
+      motivo: 'a recusa já diz, em frase',
+      instalado: 'a lista do que vai ser gravado já diz',
+    },
+    exige: ['caminho', 'grava', 'grava[].arquivo', 'grava[].como'],
+  },
+  { arquivo: 'projeto-aberto', ler: projetoAberto, exige: ['ws', 'caminho'] },
+  { arquivo: 'uso', ler: usoTela, exige: ['ligado', 'ias'] },
+  { arquivo: 'cobranca', ler: arquivosCobranca, exige: ['achados', 'nao_lidos'] },
+  { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v) },
+  { arquivo: 'abrir-outra', ler: v => abrirIa('codex', v) },
+  {
+    arquivo: 'modelos',
+    ler: async v => {
+      const saiu: unknown[] = [];
+      const { pedir } = montar({ '/api/ia/claude/modelos/atualizar': v });
+      const servidor = { pedir, lerConfig: async () => {} };
+      const responder = (_n: number, r: unknown) => void saiu.push(r);
+      const nada = async () => '';
+      await paginaIas({ servidor, responder, comando: async () => {}, abrirPasta: nada, buscar: nada })(1, {
+        tipo: 'atualizar-modelos',
+      });
+      return saiu;
+    },
+    naoUsa: Object.fromEntries(
+      [...campos(contrato('modelos'))].filter(c => /^modelos\b/.test(c)).map(c => [c, 'a lista chega pela config']),
+    ),
+  },
+  {
+    arquivo: 'workflows',
+    ler: v => lerLista({ '/api/workflows': v, '/api/workflows/propostas': { itens: [] } }),
+    naoUsa: prefixar('itens[].', DO_WORKFLOW),
+  },
+  {
+    arquivo: 'propostas',
+    ler: v => listaRecebida({ itens: [] }, v),
+    naoUsa: prefixar('itens[].', DO_WORKFLOW),
+    exige: ['itens'],
+  },
+  { arquivo: 'workflow-copias', ler: copiasDoWorkflow },
+  {
+    arquivo: 'recusa-workflow',
+    ler: (v: { problemas: unknown }) => problemas(v.problemas),
+    naoUsa: { erro: 'é a frase da recusa, igual em toda rota: o teste dela é o da "recusa"' },
+  },
+  { arquivo: 'recusa', ler: recusada },
+  {
+    arquivo: 'orquestrador',
+    ler: async (v: { ws?: string }) => {
+      if (!v.ws) throw new Error('sem o projeto, o app não sabe de quem é o painel'); // ele falharia fora do alcance daqui
+      const m = montar({ '/api/orquestrador': v });
+      await m.s.abrirMissao('M3');
+      return abertura(m);
+    },
+    naoUsa: {
+      slug: 'é do lançador, na linha de comando',
+      codigo: 'o nome da sessão já o traz',
+      nome: 'o nome da sessão já o traz',
+      dir: 'é do lançador, na linha de comando',
+    },
+    exige: ['ws', 'comando'],
+  },
+  {
+    arquivo: 'evento-abrir',
+    ler: v => {
+      const m = montar();
+      m.evento(v);
+      return abertura(m);
+    },
+    exige: ['tipo', 'ws', 'comando'],
+  },
+];
+
+/** A recusa como sai do pedido de verdade, por HTTP. */
+async function recusada(v: object) {
+  const srv = http.createServer((_req, res) => void res.writeHead(400).end(JSON.stringify(v)));
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok));
+  try {
+    const { port: porta } = srv.address() as AddressInfo;
+    const servidor = {
+      pedir: ((rota: string, corpo?: object) => pedirHttp({ porta }, rota, corpo, 5000)) as Servidor['pedir'],
+      lerConfig: async () => {},
+    };
+    let saiu: unknown;
+    const nada = async () => '';
+    await paginaIas({
+      ...{ servidor, comando: async () => {}, abrirPasta: nada, buscar: nada },
+      responder: (_n, r) => void (saiu = r),
+    })(1, { tipo: 'modelos', mudanca: { padrao: 'x' } });
+    return saiu;
+  } finally {
+    await new Promise(ok => srv.close(ok));
+  }
+}
+
+for (const l of LEITURAS)
+  test(`contrato: a tela lê cada campo de ${l.arquivo}.json`, async t => {
+    t.mock.method(console, 'error', () => {});
+    const { naoUsa = {}, exige = [] } = l;
+    const inteiro = await resultado(l, contrato(l.arquivo));
+    assert.ok(!inteiro.quebrou, `a tela não leu ${l.arquivo}.json: ${inteiro.sai}`);
+    const todos = [...campos(contrato(l.arquivo))];
+    const erros: string[] = [];
+    for (const campo of todos) {
+      const v = contrato(l.arquivo);
+      tirar(v, campo);
+      const sem = await resultado(l, v);
+      if (sem.sai === inteiro.sai && !naoUsa[campo])
+        erros.push(
+          `o servidor manda "${campo}", e o app não o lê. Trocou de nome num dos lados? Acerte quem lê ${l.arquivo}.json. ` +
+            'Se a tela não precisa dele, ponha-o em naoUsa (contrato.test.ts), com o motivo.',
+        );
+      if (sem.sai !== inteiro.sai && naoUsa[campo])
+        erros.push(`"${campo}" está em naoUsa, mas o app o lê: tire-o de lá.`);
+      if (sem.quebrou && !exige.includes(campo))
+        erros.push(
+          `sem "${campo}", que um servidor antigo pode não mandar, o app quebra: ${sem.sai}. Leia-o com um padrão.`,
+        );
+      if (!sem.quebrou && exige.includes(campo))
+        erros.push(`"${campo}" está em exige, mas o app vive sem ele: tire-o de lá.`);
+    }
+    for (const campo of [...Object.keys(naoUsa), ...exige])
+      if (!todos.includes(campo))
+        erros.push(`o servidor não manda mais "${campo}": tire-o da lista em contrato.test.ts.`);
+    assert.deepEqual(erros, []);
+
+    // servidor antigo: só com o que nunca faltou
+    const v = contrato(l.arquivo);
+    const listas = todos.filter(c => todos.some(x => x.startsWith(`${c}[]`) || x.startsWith(`${c}.`)));
+    for (const campo of todos) if (!exige.includes(campo) && !listas.includes(campo)) tirar(v, campo);
+    const antigo = await resultado(l, v);
+    assert.ok(!antigo.quebrou, `sem nenhum dos campos opcionais, o app quebra em ${l.arquivo}.json: ${antigo.sai}`);
+  });
+
+test('contrato: a árvore de um servidor antigo vira a mesma tela, sem o que ele não sabia', () => {
+  const a = contrato<Arvore>('arvore');
+  const base = ['id', 'codigo', 'papel', 'estado', 'task'];
+  for (const m of a.missoes) {
+    m.agentes = m.agentes.map(x => Object.fromEntries(Object.entries(x).filter(([k]) => base.includes(k)))) as never;
+    m.tasks = m.tasks.map(({ codigo, estado }) => ({ codigo, estado }));
+    delete m.frentes;
+    delete m.perguntas;
+    delete m.arquivada_em;
+  }
+  const [m] = estadoTela(a, 3).missoes;
+  assert.deepEqual([m.atual, m.aberta, m.frentes, m.perguntas], [true, true, [], []]);
+  const { id, ...a3 } = m.agentes[2];
+  assert.equal(id, idPainel(WS, 3));
+  assert.deepEqual(a3, {
+    ...{ pai: null, codigo: 'A3', papel: 'ajudante', situacao: 'travou', precisa: true, pergunta: '', desde: '' },
+    ...{
+      resumo: '',
+      prova: null,
+      fechado: false,
+      task: '001-a',
+      modelo: '',
+      effort: '',
+      anterior: false,
+      reaberto: false,
+    },
+  });
+});
+
+test('contrato: os valores chegam ao lugar certo da tela', () => {
+  const [m] = estadoTela(contrato<Arvore>('arvore'), 3).missoes;
+  const de = (codigo: string) => m.agentes.find(a => a.codigo === codigo)!;
+  const a3 = de('A3');
+  assert.deepEqual(
+    [a3.situacao, a3.modelo, a3.effort, a3.resumo, a3.prova, a3.pasta, a3.pai],
+    [
+      'travou',
+      'opus',
+      'high',
+      'Qual mês?',
+      { passaram: 3, falharam: 2, ressalva: true },
+      'C:\\copias\\a',
+      idPainel(WS, 2),
+    ],
+  );
+  assert.deepEqual(de('A4').fila, { posicao: 2, motivo: 'memoria', demorou: true });
+  assert.deepEqual([de('A5').naoAbriu, de('A5').situacao, de('A6').fechado], ['dono', 'encerrado', true]);
+  assert.deepEqual(de('A7').limite, { situacao: 'esperando', volta: '2026-01-02T11:00:00Z', sozinho: true });
+  // cada parada pelo limite tem a frase dela: um nome trocado no servidor cairia na frase genérica
+  const frases = ['A8', 'A9', 'A10'].map(c => de(c).pergunta);
+  assert.match(frases.join('\n'), /Aperte Enter[^\n]*\n[^\n]*desistiu[^\n]*\n[^\n]*cancelada/);
+  assert.deepEqual([de('A11').pergunta, de('A12').situacao, de('O2').parado], ['Posso apagar?', 'abrindo', true]);
+  assert.deepEqual(
+    m.frentes[0].etapas.map(e => e.situacao),
+    ['a fazer', 'andando', 'travou', 'esperando você', 'conferir', 'feita', 'cancelada'],
+  );
+  assert.deepEqual(m.perguntas[1], {
+    ...{ codigo: 'P2', texto: 'Azul?', vence: '', por: 'prazo', soDono: true, naoVista: true, resposta: 'azul' },
+  });
+
+  const [claude, codex] = usoTela(contrato('uso')).ias;
+  assert.deepEqual(claude.janelas, [{ nome: '5 horas', grupo: 'Opus', usado: 42.5, volta: '2026-01-02T10:30:00Z' }]);
+  assert.deepEqual([claude.usoPago, claude.velha, claude.teto5h, claude.tetoSemana], [true, true, 70, 75]);
+  assert.deepEqual([codex.ausente, codex.semLeitura], [true, 'não está conectado']);
+
+  const [loja, site] = projetosDoServidor(contrato('projetos'));
+  assert.deepEqual([loja.pasta, loja.contas], ['', { vivos: 3, trabalham: 2, precisam: 1 }]);
+  assert.deepEqual([site.pasta, site.contas, site.erro], ['sem_acesso', null, 'não li']);
+
+  const [chave, naoLido] = arquivosCobranca(contrato('cobranca'));
+  assert.deepEqual([chave.tipos, chave.valem, chave.de], [['chave'], ['ANTHROPIC_API_KEY'], 'projeto']);
+  assert.deepEqual([naoLido.ia, naoLido.de, naoLido.semLer], ['codex', 'pessoa', 'está na rede: não li']);
+});
+
+// ---------- o que passa direto, só com o tipo ----------
+
+/** Os campos de uma interface, pelo texto dela: o que o app não confere ao receber só existe no tipo. */
+function doTipo(arquivo: string, nome: string): string[] {
+  const texto = fs.readFileSync(path.join(FONTE, arquivo), 'utf8').replace(/\r/g, '');
+  const corpo = new RegExp(`^export interface ${nome} \\{\\n([\\s\\S]*?)^\\}`, 'm').exec(texto)?.[1];
+  assert.ok(corpo, `não achei a interface ${nome} em app\\src\\${arquivo}`);
+  return [...corpo.matchAll(/^ {2}(\w+)\??:/gm)].map(m => m[1]).sort();
+}
+
+test('contrato: a config, os modelos e a prova têm no app os mesmos campos que no servidor', () => {
+  const config = contrato('config');
+  const [missao] = contrato<Arvore>('arvore').missoes;
+  const modelos = config.claude_modelos as { lista: object[] };
+  const pares: [string, string, object][] = [
+    ['comum/config.ts', 'Config', config],
+    ['comum/ia-claude.ts', 'ModelosClaude', modelos],
+    ['comum/ia-claude.ts', 'ModeloClaude', modelos.lista[0]],
+    ['comum/ipc.ts', 'ProvaTela', missao.tasks[0].prova!],
+  ];
+  for (const [arquivo, nome, doServidor] of pares) {
+    const app = doTipo(arquivo, nome);
+    const servidor = Object.keys(doServidor);
+    const falta = servidor.filter(c => !app.includes(c));
+    const sobra = app.filter(c => !servidor.includes(c));
+    assert.deepEqual(
+      { falta, sobra },
+      { falta: [], sobra: [] },
+      `${nome}, em app\\src\\${arquivo}: "falta" são os campos que o servidor manda e o tipo não tem; "sobra", os que o tipo tem e o servidor não manda. Acerte o nome num dos lados.`,
+    );
+  }
+  assert.deepEqual(Object.keys(config).filter(c => /_modelos$/.test(c)).length, 3);
+});
+
+// ---------- os pedidos ----------
+
+/** O que o app manda e o servidor não lê, por rota. */
+const SOBRAM: Record<string, string> = {
+  '/api/orquestrador retomar': 'resto de uma versão antiga: sem retomar, o app nem faz o pedido (Projeto.partir)',
+};
+/** O que o servidor lê e o app não manda. */
+const NAO_MANDA: Record<string, string> = {
+  '/api/orquestrador modelo': 'é da linha de comando',
+  '/api/orquestrador effort': 'é da linha de comando',
+  '/interno/ola vez': 'é do script do Windows Terminal',
+  '/api/renomear missao': 'o app só renomeia a missão, e ela vai em alvo',
+  '/api/tabela padrao.cli': 'passa como veio',
+  '/api/tabela padrao.conta': 'passa como veio',
+  '/api/tabela padrao.agente': 'passa como veio',
+  '/api/tabela linhas[].cli': 'passa como veio',
+  '/api/tabela linhas[].conta': 'passa como veio',
+  '/api/tabela linhas[].agente': 'passa como veio',
+  '/api/workflows workflow.formato': 'o servidor o escreve',
+};
+const NAO_CHAMA: Record<string, string> = {
+  '/api/uso/vivo': 'quem chama é o comando nucleo, na linha de estado do Claude',
+  '/interno/recarregar': 'é do dev.ps1',
+  '/api/memoria/copiar': 'a tela ainda não tem',
+  '/api/memoria/restaurar': 'a tela ainda não tem',
+  '/api/memoria/apagar': 'a tela ainda não tem',
+};
+
+/** Faz o app mandar tudo o que ele manda, pelas funções de verdade. */
+async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
+  const pasta = contrato('projeto-conferido');
+  const m = montar({
+    '/api/orquestrador': contrato('orquestrador'),
+    '/api/arvore': contrato('arvore'),
+    '/api/projetos': contrato('projetos'),
+    '/api/projeto': { ...pasta, ws: '', recusa: '' },
+    '/api/projeto/abrir': contrato('projeto-aberto'),
+    '/api/ia/claude/abrir': contrato('abrir-claude'),
+    '/api/ia/codex/abrir': contrato('abrir-outra'),
+    '/api/ia/antigravity/abrir': contrato('abrir-outra'),
+    '/api/uso/ler': contrato('uso'),
+    '/api/agente/recomecar': { estado: 'vivo' },
+  });
+  const { s, pedir } = m;
+  const servidor = s as Servidor;
+
+  await s.partir('C:\\Projetos\\loja', 'M3', true, true);
+  await abertura({ ...m, s: Object.assign(Object.create(s), { parar() {} }) as Servidor });
+  await s.saiu(m.abas[0].id, 1); // caiu ao abrir
+  await s.criarMissao('Vendas', 'somar');
+  const id = idPainel(WS, 3);
+  await s.reabrir(id);
+  await s.fechar(id);
+  await s.abrirAgora(id);
+  await s.mudarConfig(validar('config-mudar', [{ claude_verbose: true }])[0]);
+  for (const tipo of ['claude', 'codex', 'antigravity'] as const)
+    await s.modoAvulso({ tipo, modelo: 'opus', effort: 'high' }, true);
+
+  const nada = async () => '';
+  const ias = paginaIas({ servidor, responder: () => {}, comando: async () => {}, abrirPasta: nada, buscar: nada });
+  for (const ia of ['claude', 'codex', 'antigravity']) {
+    const mudanca = { ordem: ['opus'], padrao: 'opus', modelo: 'opus', effort: 'high', fora: false };
+    await ias(...validar('ia-claude', [1, { ia, tipo: 'modelos', mudanca }]));
+    await ias(...validar('ia-claude', [1, { ia, tipo: 'atualizar-modelos' }]));
+  }
+  await ias(...validar('ia-claude', [1, { tipo: 'adicionar-modelo', id: 'claude-x-1' }]));
+
+  const wf = workflows(servidor, () => {});
+  const alvo = { origem: 'dono', nome: 'Vendas', versao: 'abc' };
+  const { entrega, perguntas, passos } = listaRecebida(contrato('workflows'), { itens: [] }).itens[0];
+  for (const p of [
+    { ...alvo, tipo: 'gravar', texto: 'nome: Vendas' },
+    { ...alvo, tipo: 'gravar', workflow: { nome: 'Vendas', entrega, perguntas, passos } },
+    { ...alvo, tipo: 'apagar' },
+    { ...alvo, tipo: 'desfazer', id: '20260102' },
+    { ...alvo, tipo: 'proposta', versaoAtual: 'def', ok: true, resposta: 'pode' },
+    { tipo: 'pergunta', missao: 'M3', codigo: 'P1', ok: true, resposta: 'pode' },
+  ])
+    await wf(...validar('workflows', [1, p]));
+
+  const linha = { id: 'a', titulo: 't', descricao: 'd', nao_e: 'n', exemplos: ['e'], skills: ['s'] };
+  const deQuem = { modelo: 'opus', effort: 'high' };
+  const naTabela = { versao: 1, padrao: { ...deQuem, skills: ['s'] }, linhas: [{ ...linha, ...deQuem }] };
+  await tabela(servidor, () => {})(validar('tabela', [{ tipo: 'salvar', tabela: naTabela }])[0]);
+  await tabela(servidor, () => {})(validar('tabela', [{ tipo: 'desfazer', versao: 1, id: '20260102' }])[0]);
+
+  await arquivador(servidor, () => {})('M3', true);
+  await limites(servidor, { uso: () => {}, erro: () => {} }).atualizar();
+  await memoria(servidor, { estado: () => {}, abrir: nada, erro: () => {} })('tentar');
+  const ptys = { escrever: () => {}, vivos: () => [], saida: () => undefined };
+  await new Conversa({ ptys, servidor, enviar: () => {} }).renomear('M3', 'Vendas');
+
+  const estado = estadoTela(contrato<Arvore>('arvore'), 3);
+  const escrevendo = new Escrevendo({ terminal: () => 'sim', servidor });
+  escrevendo.estado(estado);
+  escrevendo.tocou(idPainel(WS, 2));
+  const avulsos = { de: () => undefined, recomecar: async () => {} };
+  await new Recomeco({ servidor, avulsos, ptys, caiu() {}, mostrarSaida() {}, erro() {} }).pedir(id);
+
+  await pelosProjetos(t, pedir);
+  await s.encerrar();
+  return m.pedidos;
+}
+
+/** A Home: abrir, gravar numa pasta nova, procurar, tirar da lista e fechar. */
+async function pelosProjetos(t: TestContext, pedir: Servidor['pedir']) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contrato-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const home = paginaFalsa();
+  const p = new Projetos({
+    servidor: { pedir, conectar: async () => {}, encerrar: async () => {}, parar: () => {} },
+    home: home.pagina,
+    abas: new Abas(path.join(dir, 'abas.json')),
+    escolherPasta: async () => 'C:\\Projetos\\nova',
+    criar: x =>
+      ({
+        ...x,
+        pagina: paginaFalsa().pagina,
+        partir: async () => {},
+        vivos: () => [],
+        avulsosVivos: () => 0,
+        parar: () => {},
+        encerrar: async () => {},
+      }) as unknown as Projeto,
+    mostrar: () => {},
+    destruir: () => {},
+    pausaMs: 1,
+  });
+  home.tela('projeto-procurar', WS);
+  await assentar();
+  home.tela('projeto-esquecer', WS);
+  await assentar();
+  home.tela('projeto-escolher');
+  await assentar();
+  home.tela('projeto-gravar', 1);
+  await assentar();
+  home.tela('projeto-fechar', WS, 'perguntar');
+  await assentar();
+  home.tela('projeto-fechar', WS, 'encerrar'); // o projeto do contrato tem gente trabalhando: há a pergunta
+  await assentar();
+  home.tela('projeto-ir', WS);
+  await assentar();
+  await p.sair();
+}
+
+const nomeDoTipo = { string: 'texto', number: 'número', boolean: 'sim ou não' } as Record<string, string>;
+
+/** Os campos do corpo que o servidor não lê, ou lê com outro tipo. Anota em mandou os que ele lê. */
+function sobras(v: unknown, le: unknown, caminho: string, mandou: Set<string>): string[] {
+  if (Array.isArray(le))
+    return Array.isArray(v) ? v.flatMap(x => sobras(x, le[0], `${caminho}[]`, mandou)) : [`${caminho} (não é lista)`];
+  if (objeto(le)) {
+    if (!objeto(v)) return [`${caminho} (não é objeto)`];
+    return Object.entries(v).flatMap(([k, x]) => {
+      const c = caminho ? `${caminho}.${k}` : k;
+      if (!(k in le)) return [c];
+      mandou.add(c);
+      return sobras(x, le[k], c, mandou);
+    });
+  }
+  return nomeDoTipo[typeof v] === le
+    ? []
+    : [`${caminho} (o app manda ${nomeDoTipo[typeof v] ?? typeof v}; o servidor lê ${le})`];
+}
+
+test('contrato: o servidor lê tudo o que a tela manda', async t => {
+  t.mock.method(console, 'error', () => {});
+  const servidor = contrato<Record<string, unknown>>('pedidos');
+  const pedidos = await todosOsPedidos(t);
+  const erros: string[] = [];
+  const mandou = new Map<string, Set<string>>(); // por formato: rotas irmãs leem o mesmo corpo, e cada uma usa uma parte
+  const sobrou = new Set<string>();
+  for (const { rota, corpo } of pedidos) {
+    const le = servidor[rota];
+    if (le === undefined) erros.push(`${rota}: o app chama, e o servidor não tem essa rota.`);
+    if (le === undefined || le === 'campos livres') continue; // a config: o teste dela é o dos campos
+    const formato = JSON.stringify(le);
+    if (!mandou.has(formato)) mandou.set(formato, new Set());
+    for (const c of sobras(corpo, le === 'nada' ? {} : le, '', mandou.get(formato)!)) {
+      sobrou.add(`${rota} ${c}`);
+      if (!SOBRAM[`${rota} ${c}`])
+        erros.push(
+          `${rota}: a tela manda "${c}", e o servidor não o lê assim. Trocou de nome ou de tipo num dos lados?`,
+        );
+    }
+  }
+  const chamadas = new Set(pedidos.map(p => p.rota));
+  for (const rota of Object.keys(servidor))
+    if (chamadas.has(rota) === !!NAO_CHAMA[rota])
+      erros.push(
+        chamadas.has(rota)
+          ? `${rota} está em NAO_CHAMA, mas o app a chama: tire-a de lá.`
+          : `${rota}: o servidor tem a rota, e nenhum pedido deste teste passou por ela. Ponha-o em todosOsPedidos ou, se o app não a chama, em NAO_CHAMA.`,
+      );
+  const naoManda = new Set<string>();
+  for (const [formato, foram] of mandou) {
+    const rota = Object.keys(servidor).find(r => JSON.stringify(servidor[r]) === formato)!;
+    for (const c of campos(servidor[rota]))
+      if (!foram.has(c)) {
+        naoManda.add(`${rota} ${c}`);
+        if (!NAO_MANDA[`${rota} ${c}`])
+          erros.push(
+            `${rota}: o servidor lê "${c}", e a tela não o manda. Trocou de nome num dos lados? Se é assim mesmo, ponha-o em NAO_MANDA, com o motivo.`,
+          );
+      }
+  }
+  for (const c of Object.keys(SOBRAM)) if (!sobrou.has(c)) erros.push(`"${c}" não sobra mais: tire-o de SOBRAM.`);
+  for (const c of Object.keys(NAO_MANDA)) if (!naoManda.has(c)) erros.push(`"${c}": tire-o de NAO_MANDA.`);
+  assert.deepEqual(erros, []);
+});
+
+// ---------- os eventos ----------
+
+test('contrato: os eventos que o app trata são publicados pelo servidor, e fazem o que devem', async t => {
+  t.mock.method(console, 'error', () => {});
+  const publicados = contrato<string[]>('eventos');
+  const fonte = fs.readFileSync(path.join(FONTE, 'main/servidor.ts'), 'utf8');
+  const trata = new Set([...fonte.matchAll(/\be\.tipo === '(\w+)'/g)].map(m => m[1]));
+  assert.ok(trata.size >= 6, 'não achei em main\\servidor.ts os tipos de evento que ele trata (e.tipo === ...)');
+  for (const tipo of trata)
+    assert.ok(
+      publicados.includes(tipo),
+      `o app espera o evento "${tipo}", e o servidor não o publica: ${publicados.join(', ')}`,
+    );
+
+  const { ws, agente } = contrato('evento-abrir') as { ws: string; agente: number };
+  const m = montar();
+  for (const tipo of ['uso', 'config', 'fechar_menu']) m.evento({ tipo, ws, agente });
+  await assentar();
+  assert.deepEqual(m.relidos, ['uso', '/api/config']);
+  assert.deepEqual(m.escritos, [[idPainel(ws, agente), '\x1b']]);
+  m.evento(contrato('evento-abrir'));
+  m.evento({ tipo: 'encerrado', ws, agente }); // desistiu antes de abrir: a aba não vira processo
+  await m.s.abrirPty(m.abas[0].id, 80, 24);
+  assert.deepEqual(m.processos, []);
+  m.s.parar();
+});
+
+// ---------- as regras repetidas ----------
+
+interface Regras {
+  config: Record<string, string[] | { de: number; ate: number }>;
+  ias: string[];
+  esforcos: Record<string, string[]>;
+  ids_de_modelo: Record<string, boolean>;
+  queda_ao_abrir_ms: number;
+  letras_da_pergunta: number;
+  letras_da_resposta: number;
+}
+
+const passa = (f: () => unknown) => {
+  try {
+    f();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+test('regras: o app aceita em cada configuração o mesmo que o servidor', () => {
+  const { config: regras, ias } = contrato<Regras>('regras');
+  const aceita = (nome: string, valor: unknown) => passa(() => mudancas({ [nome]: valor }));
+  const opcoes = [...new Set(Object.values(regras).flatMap(r => (Array.isArray(r) ? r : [])))];
+  for (const [nome, regra] of Object.entries(regras)) {
+    const onde = `${nome}: a regra de app\\src\\comum\\config.ts é diferente da de nucleo\\config.go`;
+    if (Array.isArray(regra)) {
+      const doApp = opcoes.filter(o => aceita(nome, o));
+      assert.deepEqual(doApp.sort(), [...regra].sort(), onde);
+    } else {
+      const { de, ate } = regra;
+      const bordas = [de - 1, de, ate, ate + 1];
+      assert.deepEqual(
+        bordas.map(v => aceita(nome, v)),
+        [false, true, true, false],
+        `${onde}: vai de ${de} a ${ate}`,
+      );
+    }
+  }
+  const soLeitura = ['claude_modelos', 'codex_modelos', 'antigravity_modelos', 'estragado'];
+  for (const [nome, valor] of Object.entries(contrato('config')))
+    assert.equal(aceita(nome, valor), !soLeitura.includes(nome), `${nome}: o valor do servidor não passa no app`);
+  assert.ok(aceita('ias_ordem', ias), 'ias_ordem: o app não conhece todas as IAs do servidor');
+});
+
+test('regras: modelo e esforço que o servidor aceita, a tela consegue pedir', () => {
+  const { esforcos, ids_de_modelo: ids } = contrato<Regras>('regras');
+  const aceita = (tipo: string, modelo: string, effort: string) =>
+    passa(() => validar('avulso-abrir', [{ tipo, modelo, effort, missao: '' }]));
+  for (const [ia, niveis] of Object.entries(esforcos))
+    for (const effort of niveis)
+      assert.ok(aceita(ia, 'x', effort), `${ia}: o app recusa o esforço "${effort}" (comum\\ipc.ts)`);
+  for (const [id, serve] of Object.entries(ids))
+    assert.equal(
+      aceita('claude', id, ''),
+      serve,
+      `MODELO, em comum\\ipc.ts, e reIDModelo, em ia_modelos.go, discordam de "${id}"`,
+    );
+});
+
+test('regras: a queda ao abrir e os tamanhos são os do servidor', () => {
+  const r = contrato<Regras>('regras');
+  const ms = r.queda_ao_abrir_ms;
+  assert.deepEqual(
+    [saiuNaHora(ms - 1, 1), saiuNaHora(ms, 1)],
+    [true, false],
+    `NA_HORA (main\\falhas.ts) e cedoDemais (de_novo.go): ${ms} ms`,
+  );
+  const a = contrato<Arvore>('arvore');
+  const quem = a.missoes[0].agentes.find(x => x.esperando)!;
+  const mostra = (letras: number) => {
+    quem.pergunta = 'ç'.repeat(letras);
+    return estadoTela(a, 3).missoes[0].agentes.find(x => x.codigo === quem.codigo)!.pergunta === quem.pergunta;
+  };
+  const max = r.letras_da_pergunta;
+  assert.deepEqual(
+    [mostra(max), mostra(max + 1)],
+    [true, false],
+    `MAX_PERGUNTA (main\\estado.ts) e maxPergunta (espera.go): ${max}`,
+  );
+  assert.equal(
+    MAX_RESPOSTA,
+    r.letras_da_resposta,
+    'MAX_RESPOSTA (comum\\workflows.ts) e maxTextoPergunta (pergunta.go)',
+  );
+});
+
+test('regras: quem precisa do dono é o mesmo na Home, pelo servidor, e dentro do projeto', () => {
+  const { arvore, precisam } = contrato<{ arvore: Arvore; precisam: Record<string, number> }>('precisa');
+  // agentes.js e missoes-lista.js são scripts comuns, avaliados dentro de uma função
+  const fonte = ['agentes', 'marcas', 'missoes-lista']
+    .map(n => fs.readFileSync(path.join(__dirname, `../renderer/${n}.js`), 'utf8'))
+    .join('\n');
+  const t = runInThisContext(`(function (window) {${fonte}\nreturn { proximoQuePrecisa, MissoesLista }; })`)({}) as {
+    proximoQuePrecisa(m: MissaoTela[], ativo: string): { total: number } | null;
+    MissoesLista: { separar(e: EstadoTela): EstadoTela };
+  };
+  const estado = estadoTela(arvore, 1);
+  for (const m of estado.missoes) {
+    const { missoes } = t.MissoesLista.separar({ ...estado, missoes: [m] }); // sem as arquivadas, como na tela
+    const naTela = t.proximoQuePrecisa(missoes, '')?.total ?? 0;
+    assert.equal(
+      naTela,
+      precisam[m.codigo],
+      `"${m.nome}": a tela diz ${naTela}, e o servidor, ${precisam[m.codigo]}. A regra está em contas (nucleo\\projetos.go), Travados (registro_projetos.go) e estadoTela (app\\src\\main\\estado.ts).`,
+    );
+  }
+});
+
+// ---------- frases do servidor que o app usa como código ----------
+
+/** Onde o app as procura, como está escrito lá, e o arquivo do servidor que diz cada uma. */
+const FRASES: { app: string; trecho: string; servidor: Record<string, RegExp> }[] = [
+  {
+    app: 'main/servidor.ts',
+    trecho: '/tem O\\d+ vivo|já está aberto/',
+    servidor: { 'orquestrador.go': /tem O\d+ vivo/, 'delegar.go': /já está aberto/ },
+  },
+  {
+    app: 'main/falhas.ts',
+    trecho: '/está ocupada por (.+?) \\(PID/',
+    servidor: { 'porta.go': /está ocupada por (.+?) \(PID/ },
+  },
+  {
+    app: 'main/falhas.ts',
+    trecho: '/^todas as missões deste projeto estão arquivadas/',
+    servidor: { 'orquestrador.go': /^todas as missões deste projeto estão arquivadas/ },
+  },
+  {
+    app: 'main/falhas.ts',
+    trecho: '/^a conversa do \\S+ não existe mais|não tem conversa gravada/',
+    servidor: { 'sessao.go': /^a conversa do \S+ não existe mais/, 'delegar.go': /não tem conversa gravada/ },
+  },
+  {
+    app: 'renderer/config-memoria.ts',
+    trecho: "'a memória está abrindo'",
+    servidor: { 'memoria.go': /^a memória está abrindo$/ },
+  },
+  {
+    app: 'renderer/config-memoria.ts',
+    trecho: "'a memória ainda não foi aberta'",
+    servidor: { 'memoria_ligar.go': /^a memória ainda não foi aberta/ },
+  },
+  {
+    app: 'renderer/missoes-lista.ts',
+    trecho: '`${x.codigo} está arquivada`',
+    servidor: { 'registro_missao.go': /M\d+ está arquivada/ },
+  },
+  {
+    app: 'renderer/tabela-regras.ts',
+    trecho: '/^a skill (\\S+) \\(linha\\) não está/',
+    servidor: { 'tabela.go': /^a skill (\S+) \(linha\) não está/ },
+  },
+  {
+    app: 'renderer/tabela-regras.ts',
+    trecho: '/^a skill (\\S+) \\((linha|padrão)\\) não está nesta máquina/',
+    servidor: { 'tabela.go': /^a skill (\S+) \((linha|padrão)\) não está nesta máquina/ },
+  },
+  {
+    app: 'renderer/tabela-regras.ts',
+    trecho: '/^a skill (\\S+) não está nesta máquina$/',
+    servidor: { 'tabela.go': /^a skill (\S+) não está nesta máquina$/ },
+  },
+];
+
+/** Os textos de um arquivo do servidor, com um valor no lugar de cada %s e %d. */
+function textosDoGo(arquivo: string): string[] {
+  const go = fs
+    .readFileSync(path.join(NUCLEO, arquivo), 'utf8')
+    .replace(/(^|\s)\/\/ .*$/gm, '')
+    .replace(/" \+ \w+ \+ "/g, '%s'); // "a skill " + s + " não está"
+  const textos = [...go.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map(m => m[1].replace(/%d/g, '3'));
+  return ['O1', 'linha'].flatMap(valor => textos.map(s => s.replace(/%s/g, valor)));
+}
+
+test('frases: cada uma que o app procura ainda é dita pelo servidor', () => {
+  for (const { app, trecho, servidor } of FRASES) {
+    assert.ok(
+      fs.readFileSync(path.join(FONTE, app), 'utf8').includes(trecho),
+      `app/src/${app} não procura mais ${trecho}: acerte a linha dele em FRASES (contrato.test.ts)`,
+    );
+    for (const [arquivo, frase] of Object.entries(servidor))
+      assert.ok(
+        textosDoGo(arquivo).some(s => frase.test(s)),
+        `nenhum texto de nucleo/${arquivo} casa com ${frase}, que app/src/${app} usa para saber o que houve. Mudou a frase? Mude nos dois.`,
+      );
+  }
+});

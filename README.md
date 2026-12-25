@@ -95,6 +95,10 @@ cd nucleo; gofmt -l .; go vet ./...; go test ./...
 cd ..\app;  npm run build; npm test
 ```
 
+O que o servidor e a tela dizem um ao outro fica em `nucleo\testdata\contrato`, conferido dos dois lados (`contrato_test.go` e
+`app\src\test\contrato.test.ts`). Mudou um campo de propósito: acerte os dois lados e grave de novo com
+`cd nucleo; go test . -run TestContrato -regravar-contrato`.
+
 Ao preparar uma versão, `node atualizar-memoria.mjs` mostra se há ai-memory mais novo que o fixado e o que muda; com
 `--trocar`, troca e roda as provas de `memoria-prova\`, com o ai-memory e o Claude Code reais e uma API de mentira
 (`docs\instalador.md`).
