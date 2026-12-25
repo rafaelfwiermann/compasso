@@ -61,7 +61,7 @@ func TestProvaTextos(t *testing.T) {
 		t.Errorf("seção: %q", s)
 	}
 	if j, err := json.Marshal(arvoreTask{Prova: provaNaArvore(RegContaProva{1, 1, true})}); err != nil || !strings.Contains(string(j), `"prova":{"passaram":1,"falharam":1,"ressalva":true}`) {
-	// os nomes que o app lê (ProvaTela, em app\src\comum\ipc.ts)
+		// os nomes que o app lê (ProvaTela, em app\src\comum\ipc.ts)
 		t.Errorf("árvore: %s %v", j, err)
 	}
 }
