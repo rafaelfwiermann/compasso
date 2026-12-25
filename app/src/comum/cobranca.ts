@@ -1,6 +1,7 @@
 // O que os arquivos de configuração das IAs tentam pôr no lugar da assinatura: o que a tela recebe e a conferência da
 // resposta do servidor (nucleo/cobranca_arquivo.go, GET /api/cobranca). Nenhum valor passa por aqui, só o nome dos campos.
 
+import { IAS } from './ias';
 import type { IaTela } from './ipc';
 
 const TIPOS = ['chave', 'comando', 'endereco', 'certificado'] as const;
@@ -28,8 +29,6 @@ export interface CobrancaTela {
 const objeto = (v: unknown) => (typeof v === 'object' && v ? (v as Record<string, unknown>) : {});
 const texto = (v: unknown) => (typeof v === 'string' ? v.slice(0, 1000) : '');
 const curto = (caminho: string) => /.*\\((?:\.claude|Anthropic|\.codex|\.gemini)\\.*)$/i.exec(caminho)?.[1] ?? caminho;
-
-const IAS = ['claude', 'codex', 'antigravity'] as const satisfies IaTela['chave'][];
 
 /** Um item por arquivo. A política do computador fica de fora porque ela vence o compasso. */
 export function arquivosCobranca(v: unknown): ArquivoCobranca[] {

@@ -96,7 +96,7 @@ func TestUsoSoComApp(t *testing.T) {
 	c.n.vendoApp, c.n.uso.appDesde = 1, c.hora
 	c.leu("o app acabou de chegar")
 	c.passar(usoEsperaApp)
-	c.leu("app ligado", ordemUso...)
+	c.leu("app ligado", iasConhecidas...)
 	c.leu("nada venceu")
 
 	// o app sai e volta: só lê se venceu
@@ -115,9 +115,9 @@ func TestUsoIntervalo(t *testing.T) {
 			t.Fatalf("velha dentro do intervalo de %v", d)
 		}
 		c.passar(time.Second)
-		c.leu(fmt.Sprint("em ", d), ordemUso...)
+		c.leu(fmt.Sprint("em ", d), iasConhecidas...)
 	}
-	c.leu("primeira", ordemUso...)
+	c.leu("primeira", iasConhecidas...)
 	passa(usoSemAgente) // sem agente vivo, os 5 min do padrão viram 15
 	c.configurar(`{"uso_a_cada_min":60}`)
 	passa(time.Hour) // o do dono, por ser maior
@@ -139,21 +139,21 @@ func TestUsoIntervalo(t *testing.T) {
 func TestUsoLeDeNovoDepoisDaVolta(t *testing.T) {
 	c := cenaComApp(t)
 	c.volta = c.hora.Add(4 * time.Minute)
-	c.leu("primeira", ordemUso...)
+	c.leu("primeira", iasConhecidas...)
 	c.passar(4*time.Minute + usoDepoisVolta - time.Second)
 	c.leu("ainda não faz 1 min que voltou")
 	c.passar(time.Second)
-	c.leu("1 min depois da volta", ordemUso...)
+	c.leu("1 min depois da volta", iasConhecidas...)
 	// o programa repetiu a hora que já passou: não pode virar leitura sem parar
 	c.leu("a mesma volta de novo")
 	c.passar(usoSemAgente)
-	c.leu("segue o intervalo", ordemUso...)
+	c.leu("segue o intervalo", iasConhecidas...)
 }
 
 func TestUsoAtualizar(t *testing.T) {
 	c := cenaComApp(t)
 	c.falha[usoCodex], c.falha[usoAntigravity] = errSemConsulta, errGastou
-	c.leu("primeira", ordemUso...)
+	c.leu("primeira", iasConhecidas...)
 	c.passar(usoPiso - time.Second)
 	if r := c.atualizar(); r.Lendo {
 		t.Fatal("dentro do piso")
@@ -190,7 +190,7 @@ func TestUsoAusenteEConfigAntiga(t *testing.T) {
 		t.Fatalf("padrões: %+v", r)
 	}
 	for i, ausente := range []bool{false, true, false} {
-		if u := r.IAs[i]; u.IA != ordemUso[i] || u.Ausente != ausente || (len(u.Janelas) == 0) != ausente {
+		if u := r.IAs[i]; u.IA != iasConhecidas[i] || u.Ausente != ausente || (len(u.Janelas) == 0) != ausente {
 			t.Fatalf("%d: %+v", i, u)
 		}
 	}
@@ -267,7 +267,7 @@ func TestUsoPeloServidor(t *testing.T) {
 	if r := p.http("POST", "/api/uso/ler"); !r.Lendo {
 		t.Fatalf("%+v", r)
 	}
-	for _, ia := range ordemUso {
+	for _, ia := range iasConhecidas {
 		if x := recebe(t, "ler "+ia, p.entrou); x != ia || len(p.entrou) != 0 {
 			t.Fatalf("uma por vez, na ordem: %s, quero %s", x, ia)
 		}

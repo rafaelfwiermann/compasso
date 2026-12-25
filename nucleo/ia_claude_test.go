@@ -277,7 +277,7 @@ func TestOrdemDasIasEBarra(t *testing.T) {
 		}
 		return ias
 	}
-	if o := ordem(); !reflect.DeepEqual(o, ordemUso) {
+	if o := ordem(); !reflect.DeepEqual(o, iasConhecidas) {
 		t.Fatal(o)
 	}
 	b.config(`{"ias_ordem":["codex","claude"]}`)

@@ -138,7 +138,10 @@ func NovoNucleo() *Nucleo {
 		aberturas: map[string]*aberturaAgente{}, copias: map[string]*sync.Mutex{}, esperas: map[string]*espera{}, assinantes: map[chan Evento]struct{}{}}
 	n.uso = n.novoUso()
 	n.LerModelos, n.InstrucoesCodex = n.lerModelosDoPrograma, lerInstrucoesCodex
-	n.lendoModelos = map[string]*sync.Mutex{usoClaude: {}, usoCodex: {}, usoAntigravity: {}}
+	n.lendoModelos = map[string]*sync.Mutex{}
+	for _, ia := range iasConhecidas {
+		n.lendoModelos[ia] = &sync.Mutex{}
+	}
 	return n
 }
 

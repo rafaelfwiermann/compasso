@@ -43,8 +43,9 @@ const ConfigIa = (() => {
   type Config = import('../comum/ipc').Config;
   type Ia = IaTela['chave'];
   const BARRA = 'Limites na barra';
-  const ORDEM: Ia[] = ['claude', 'codex', 'antigravity'];
   const PAGINAS_IA: Record<Ia, PaginaIa> = { claude: IA_CLAUDE, codex: IA_CODEX, antigravity: IA_ANTIGRAVITY };
+  // a lista de comum/ias.ts não chega aqui (script sem import): sai das páginas, que o compilador cobra, na ordem delas
+  const ORDEM = Object.keys(PAGINAS_IA) as Ia[];
 
   /**
    * O lado principal e o servidor atendem a página dela. A do Claude veio antes e já trata os antigos por dentro; nas outras,

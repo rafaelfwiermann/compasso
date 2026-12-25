@@ -1,5 +1,6 @@
 // As configurações do dono: os campos e a validação do que a tela manda mudar. Quem guarda é o servidor (nucleo/config.go).
 
+import { IAS, type ChaveIa } from './ias';
 import type { ModelosClaude } from './ia-claude';
 
 /** Configurações do dono, guardadas pelo servidor (config.json na pasta do usuário do canal). */
@@ -47,7 +48,7 @@ export interface Config {
   /** Desligado, nada novo abre com o Claude; os abertos continuam. Opcional como os de cima, e todos os seguintes. */
   claude_ligado?: boolean;
   /** A ordem das IAs no menu de abrir e na barra dos limites. */
-  ias_ordem?: ('claude' | 'codex' | 'antigravity')[];
+  ias_ordem?: ChaveIa[];
   /** Só dos terminais que o dono abre; o orquestrador e os ajudantes têm a deles. Vale no próximo terminal. */
   claude_permissao?: 'bypass' | 'edicoes' | 'perguntar';
   /** Saída detalhada. Esta e as três seguintes valem para todo Claude que o compasso abrir depois. */
@@ -103,7 +104,6 @@ const umDe =
   (...opcoes: string[]) =>
   (v: unknown) =>
     opcoes.includes(v as string);
-const IAS = ['claude', 'codex', 'antigravity'];
 const entre = (min: number, max: number) => (v: unknown) =>
   Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 // um validador por campo: configuração nova entra aqui
@@ -132,7 +132,11 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
     !Array.isArray(v) &&
     Object.entries(v).every(([pasta, liga]) => /^([a-z]:[\\/]|\\\\)/i.test(pasta) && typeof liga === 'boolean'),
   claude_ligado: ligaDesliga,
-  ias_ordem: v => Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every(i => IAS.includes(i)),
+  ias_ordem: v =>
+    Array.isArray(v) &&
+    v.length > 0 &&
+    new Set(v).size === v.length &&
+    v.every(i => (IAS as readonly unknown[]).includes(i)),
   claude_permissao: umDe('bypass', 'edicoes', 'perguntar'),
   claude_verbose: ligaDesliga,
   claude_idioma: umDe('padrao', 'pt', 'en', 'es'),
