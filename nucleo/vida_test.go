@@ -92,7 +92,7 @@ func (r *relogioFake) vivos(vale func(time.Duration) bool) (n int) {
 // armou espera haver um prazo de d à espera de vencer.
 func (r *relogioFake) armou(t *testing.T, d time.Duration) {
 	t.Helper()
-	for fim := time.Now().Add(10 * time.Second); time.Now().Before(fim); time.Sleep(time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(time.Millisecond) {
 		r.mu.Lock()
 		for i := range r.ds {
 			if r.ds[i] == d && !r.parado[i] {
@@ -167,7 +167,7 @@ func TestVidaRelogioReal(t *testing.T) {
 	sai := make(chan struct{})
 	v := NovaVida(20*time.Millisecond, func() { close(sai) })
 	v.Sair("")
-	if !encerrou(sai, 2*time.Second) {
+	if !encerrou(sai, paciencia) {
 		t.Fatal("o timer real não venceu")
 	}
 }

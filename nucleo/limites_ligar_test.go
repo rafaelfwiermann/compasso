@@ -237,7 +237,7 @@ func recebe[T any](t *testing.T, que string, c <-chan T) (v T) {
 	t.Helper()
 	select {
 	case v = <-c:
-	case <-time.After(15 * time.Second):
+	case <-time.After(paciencia):
 		t.Fatal("não aconteceu:", que)
 	}
 	return v

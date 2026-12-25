@@ -231,7 +231,7 @@ func TestRodarApp(t *testing.T) {
 	if err := app.Wait(); err != nil {
 		t.Fatalf("app: %v %s", err, b.String())
 	}
-	if !morreu(neto, 5000) {
+	if !morreu(neto, pacienciaMs) {
 		t.Fatal("o neto sobreviveu à saída do app")
 	}
 
@@ -259,7 +259,7 @@ func TestRodarApp(t *testing.T) {
 	pid, _ = strconv.Atoi(string(re.FindSubmatch(b.Bytes())[1]))
 	neto = segurar(t, pid)
 	ler(regexp.MustCompile(`exit status 1`))
-	if !morreu(neto, 5000) {
+	if !morreu(neto, pacienciaMs) {
 		t.Fatal("o neto sobreviveu à queda do Electron")
 	}
 	entrada.Close()

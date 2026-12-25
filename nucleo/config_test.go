@@ -447,7 +447,7 @@ func TestConfigEstragadoComATravaNaMao(t *testing.T) {
 		if c.Estragado == "" {
 			t.Fatal("o arquivo não está estragado: o teste não prova nada")
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(paciencia):
 		b.n.trava.Unlock() // senão o fim do teste também para
 		t.Fatal("preso")
 	}

@@ -143,7 +143,7 @@ func (f *wtFalso) ajustar(jan string, _ uintptr, ids []string, ps []passo) error
 
 func (f *wtFalso) ate(oque string, ok func() bool) {
 	f.b.t.Helper()
-	for fim := time.Now().Add(10 * time.Second); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
 		f.mu.Lock()
 		v := ok()
 		f.mu.Unlock()
@@ -374,7 +374,7 @@ func TestFocoReal(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid := 0
-	for fim := time.Now().Add(15 * time.Second); pid == 0 && time.Now().Before(fim); time.Sleep(100 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); pid == 0 && time.Now().Before(fim); time.Sleep(100 * time.Millisecond) {
 		pid = lerPid(pidArq)
 	}
 	if pid == 0 {

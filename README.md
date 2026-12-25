@@ -91,7 +91,7 @@ nosso para manter. Não vai dentro do app.
 ## Testes
 
 ```powershell
-cd nucleo; gofmt -l .; go vet ./...; go test ./...
+cd nucleo; gofmt -l .; go vet ./...; .\testar.ps1
 cd ..\app;  npm run build; npm test
 ```
 
@@ -99,11 +99,15 @@ O que o servidor e a tela dizem um ao outro fica em `nucleo\testdata\contrato`, 
 `app\src\test\contrato.test.ts`). Mudou um campo de propósito: acerte os dois lados e grave de novo com
 `cd nucleo; go test . -run TestContrato -regravar-contrato`.
 
+`nucleo\testar.ps1` compila o teste do servidor uma vez, roda em partes ao mesmo tempo e mostra só o resumo e as falhas; sai com erro
+se um teste falhar ou não rodar. `-Filtro <nome>` roda só os testes cujo nome casa; `-Partes N` muda a divisão (padrão: 4).
+
 Ao preparar uma versão, `node atualizar-memoria.mjs` mostra se há ai-memory mais novo que o fixado e o que muda; com
 `--trocar`, troca e roda as provas de `memoria-prova\`, com o ai-memory e o Claude Code reais e uma API de mentira
 (`docs\instalador.md`).
 
 O GitHub roda os mesmos comandos em cada pull request e em cada push na `main` (`.github\workflows\testes.yml`, Windows).
+Lá roda também o detector de corrida do Go (`go test -race`), num job à parte que só avisa: a falha dele não reprova o PR.
 
 ## Comandos
 

@@ -29,7 +29,7 @@ O dono pode pedir ao Claude Code deste PC para fazer a instalação. Claude, sig
 | Programa | Versão | Comando | Deve aparecer ao conferir |
 |---|---|---|---|
 | Git | recente (testado 2.54) | `winget install -e --id Git.Git` | `git --version` |
-| Go | 1.26 ou mais nova | `winget install -e --id GoLang.Go` | `go version` |
+| Go | 1.27 ou mais nova | `winget install -e --id GoLang.Go` | `go version` |
 | Node.js 22 | 22.13 ou mais nova | `winget install -e --id OpenJS.NodeJS.22` | `node --version` → `v22.…` |
 | GitHub CLI | recente (testado 2.102) | `winget install -e --id GitHub.cli` | `gh --version` |
 

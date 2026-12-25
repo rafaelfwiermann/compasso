@@ -148,7 +148,7 @@ func (c *cenaMemoria) servidor() *memoria {
 
 func (c *cenaMemoria) ate(oque string, f func() bool) {
 	c.t.Helper()
-	for fim := time.Now().Add(10 * time.Second); !f(); time.Sleep(2 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); !f(); time.Sleep(2 * time.Millisecond) {
 		if time.Now().After(fim) {
 			c.t.Fatal("não aconteceu:", oque)
 		}
@@ -157,7 +157,7 @@ func (c *cenaMemoria) ate(oque string, f func() bool) {
 
 func (c *cenaMemoria) evento(acao string) map[string]any {
 	c.t.Helper()
-	limite := time.After(10 * time.Second)
+	limite := time.After(paciencia)
 	for {
 		select {
 		case ev := <-c.eventos:

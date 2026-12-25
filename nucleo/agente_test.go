@@ -205,7 +205,7 @@ func TestOlaAtrasado(t *testing.T) {
 	}
 	morto := make(chan struct{})
 	go func() { _ = b.proc[velho.ID].Wait(); close(morto) }()
-	if !encerrou(morto, 5*time.Second) {
+	if !encerrou(morto, paciencia) {
 		t.Fatal("o processo duplicado continua vivo")
 	}
 	b.ate(r.WS, id, "vivo")
@@ -221,7 +221,7 @@ func TestCloseMataNetoOrfao(t *testing.T) {
 	b.ate(r.WS, id, "vivo")
 	escrever(t, arq+".ja", "")
 	pid := 0
-	for fim := time.Now().Add(10 * time.Second); pid == 0 && time.Now().Before(fim); time.Sleep(10 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); pid == 0 && time.Now().Before(fim); time.Sleep(10 * time.Millisecond) {
 		x, _ := os.ReadFile(arq)
 		pid, _ = strconv.Atoi(string(x))
 	}
@@ -233,7 +233,7 @@ func TestCloseMataNetoOrfao(t *testing.T) {
 	t.Cleanup(func() { _ = neto.Matar() })
 	time.Sleep(200 * time.Millisecond) // o do meio sai
 	deve(t, orq, "c-close", map[string]any{"id": id}, "fechando")
-	if !encerrou(morreu, 5*time.Second) {
+	if !encerrou(morreu, paciencia) {
 		t.Fatal("o neto órfão sobreviveu ao c-close")
 	}
 }
@@ -251,7 +251,7 @@ func TestAncoraMortaLevaOJob(t *testing.T) {
 		var morreram []chan struct{}
 		for _, f := range []string{arq, arq + ".filho"} {
 			pid := 0
-			for fim := time.Now().Add(10 * time.Second); pid == 0 && time.Now().Before(fim); time.Sleep(10 * time.Millisecond) {
+			for fim := time.Now().Add(paciencia); pid == 0 && time.Now().Before(fim); time.Sleep(10 * time.Millisecond) {
 				x, _ := os.ReadFile(f)
 				pid, _ = strconv.Atoi(string(x))
 			}
@@ -273,7 +273,7 @@ func TestAncoraMortaLevaOJob(t *testing.T) {
 			if recarga && encerrou(m, 500*time.Millisecond) {
 				t.Fatalf("a recarga matou o %s", quem)
 			}
-			if !recarga && !encerrou(m, 5*time.Second) {
+			if !recarga && !encerrou(m, paciencia) {
 				t.Errorf("o %s sobreviveu à âncora morta", quem)
 			}
 		}

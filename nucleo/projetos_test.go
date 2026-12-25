@@ -727,7 +727,7 @@ func TestProjetoPresoNaoSeguraOsOutros(t *testing.T) {
 	}()
 	select {
 	case <-segue:
-	case <-time.After(10 * time.Second):
+	case <-time.After(paciencia):
 		t.Fatal("o outro projeto ficou preso")
 	}
 	if !existe(filepath.Join(outro.e.dirMissao(outro.m), "missao.md")) {

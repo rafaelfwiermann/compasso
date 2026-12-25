@@ -2,6 +2,8 @@ module nucleo
 
 go 1.26.0
 
+toolchain go1.27.0
+
 require (
 	github.com/google/uuid v1.6.0
 	github.com/modelcontextprotocol/go-sdk v1.9.0
