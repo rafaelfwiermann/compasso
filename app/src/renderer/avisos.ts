@@ -58,7 +58,7 @@ function atualizarAvisos(antes: RegistroAvisos | null, missoes: MissaoTela[], ag
       if (tipo !== 'precisa' && tipo !== 'falhou' && tipo !== 'entregou') continue;
       if (tipo === 'precisa' && a.limite) continue; // entra no aviso do limite, que é um só
       const chave = `${a.id} ${tipo} ${a.desde}`; // reaberto que entrega de novo tem outro horário
-      const texto = tipo === 'precisa' ? a.pergunta : a.resumo;
+      const texto = tipo === 'precisa' ? a.pergunta : tipo === 'falhou' ? a.motivo || a.resumo : a.resumo;
       const prova = tipo === 'entregou' ? textoProva(a.prova) : null;
       const ja = lista.find(v => v.chave === chave);
       if (ja) Object.assign(ja, { texto: texto || ja.texto, prova: prova ?? ja.prova, pendente: tipo === 'precisa' });

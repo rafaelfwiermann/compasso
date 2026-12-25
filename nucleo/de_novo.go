@@ -83,6 +83,9 @@ func (n *Nucleo) abrirDeNovo(e *espaco, id int64, v *aberturaAgente) {
 		if a.Estado != estadoAbrindo {
 			return a, regRecusa(a, "abrindo de novo")
 		}
+		if _, err := e.pastaParaAbrir(a); err != nil {
+			return a, err
+		}
 		n.eventoAgente(e, a, "abrindo_de_novo", semApp)
 		if semApp != nil {
 			return a, nil
@@ -93,7 +96,10 @@ func (n *Nucleo) abrirDeNovo(e *espaco, id int64, v *aberturaAgente) {
 		}
 		return a, err
 	})
+	motivo := motivoDeNaoAbrir(err)
 	switch {
+	case motivo == semPasta: // é recusa também: antes da transição, que desiste calada
+		n.eventoAgente(e, a, "abrindo_de_novo", err)
 	case errors.Is(err, ErrRegTransicao):
 		return
 	case err != nil:
@@ -101,7 +107,7 @@ func (n *Nucleo) abrirDeNovo(e *espaco, id int64, v *aberturaAgente) {
 	case semApp == nil:
 		return
 	}
-	n.falhou(e, id, v, "nao_abriu")
+	n.falhou(e, id, v, motivo)
 }
 
 type quedaNoApp struct {

@@ -188,7 +188,7 @@ func (n *Nucleo) mudar(e *espaco, id int64, v *aberturaAgente, f func() (RegAgen
 	return f()
 }
 
-// falhou: "prazo", "nao_abriu" ou semComando. Depois do olá, ou de outra abertura, não faz nada.
+// falhou: "prazo", "nao_abriu", semComando ou semPasta. Depois do olá, ou de outra abertura, não faz nada.
 func (n *Nucleo) falhou(e *espaco, id int64, v *aberturaAgente, motivo string) {
 	_, err := n.mudar(e, id, v, func() (RegAgente, error) {
 		a, err := e.reg.Falhou(id, motivo)

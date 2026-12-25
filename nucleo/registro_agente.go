@@ -371,10 +371,13 @@ func (r *Registro) Ola(id int64, pid int, inicioProc int64) (RegAgente, error) {
 	})
 }
 
-// semComando: motivo do Falhou. No registro fica "nao_abriu", porque o banco só aceita os motivos do esquema.sql.
-const semComando = "sem_comando"
+// semComando e semPasta: motivos do Falhou. No registro ficam "nao_abriu", porque o banco só aceita os motivos do esquema.sql.
+const (
+	semComando = "sem_comando"
+	semPasta   = "sem_pasta" // a pasta em que o ajudante trabalha sumiu
+)
 
-// Falhou: "abrindo" → "falhou". motivo é "prazo" (sem olá), "nao_abriu" (wt/pty falhou) ou semComando.
+// Falhou: "abrindo" → "falhou". motivo é "prazo" (sem olá), "nao_abriu" (wt/pty falhou), semComando ou semPasta.
 // Depois do olá devolve ErrRegTransicao: o timer do prazo pode ignorar.
 func (r *Registro) Falhou(id int64, motivo string) (RegAgente, error) {
 	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
@@ -384,7 +387,7 @@ func (r *Registro) Falhou(id int64, motivo string) (RegAgente, error) {
 		switch motivo {
 		case "prazo", "nao_abriu":
 			return regFalhar(tx, a, motivo, regNaoAbriu(a, motivo))
-		case semComando:
+		case semComando, semPasta:
 			return regFalhar(tx, a, "nao_abriu", regNaoAbriu(a, motivo))
 		}
 		return fmt.Errorf("motivo de falha inválido: %q", motivo)
@@ -397,6 +400,7 @@ func regNaoAbriu(a RegAgente, motivo string) string {
 		"prazo":     "não ficou pronto a tempo",
 		"nao_abriu": "o terminal dele não chegou a abrir",
 		semComando:  "o compasso não conseguiu ler o que precisava para abrir o terminal dele",
+		semPasta:    "a pasta de trabalho dele não existe mais; crie a pasta de novo no mesmo lugar",
 	}[motivo]
 	return a.Codigo() + " não abriu: " + porque + ". Delegue de novo se ainda precisar"
 }
