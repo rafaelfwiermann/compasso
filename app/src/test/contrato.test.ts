@@ -457,9 +457,7 @@ test('contrato: a config, os modelos e a prova têm no app os mesmos campos que 
 // ---------- os pedidos ----------
 
 /** O que o app manda e o servidor não lê, por rota. */
-const SOBRAM: Record<string, string> = {
-  '/api/orquestrador retomar': 'resto de uma versão antiga: sem retomar, o app nem faz o pedido (Projeto.partir)',
-};
+const SOBRAM: Record<string, string> = {};
 /** O que o servidor lê e o app não manda. */
 const NAO_MANDA: Record<string, string> = {
   '/api/orquestrador modelo': 'é da linha de comando',
@@ -817,7 +815,7 @@ const FRASES: { app: string; trecho: string; servidor: Record<string, RegExp> }[
   {
     app: 'main/falhas.ts',
     trecho: '`${codigo} não abriu: `',
-    servidor: { 'registro_agente.go': /não abriu: o compasso/ },
+    servidor: { 'registro_agente.go': / não abriu: / },
   },
   {
     app: 'main/falhas.ts',

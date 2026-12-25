@@ -149,6 +149,11 @@ func TestIdiomaDoCodexNaoApagaAInstrucaoDaPessoa(t *testing.T) {
 	if a := c.quer(nil); !strings.Contains(a.Aviso, "longas demais") {
 		t.Fatal(a.Aviso)
 	}
+	// curta antes do escape, longa na linha de comando, onde cada aspa vira quatro letras
+	dela = strings.Repeat(`"`, maxInstrucoes/3)
+	if a := c.quer(nil); !strings.Contains(a.Aviso, "longas demais") {
+		t.Fatal(a.Aviso)
+	}
 	dela, erro = "", errFormato
 	if a := c.quer(nil); !strings.Contains(a.Aviso, "sem o idioma escolhido") {
 		t.Fatal(a.Aviso)

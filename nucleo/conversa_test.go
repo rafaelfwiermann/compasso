@@ -525,6 +525,8 @@ func TestAvisoSemNomeInterno(t *testing.T) {
 		"⚠ [orq:002] sem_entrega — A2 foi fechado (c-close) sem c-deliver":                                                                                   "⚠ Tarefa 2 acabou sem entregar: A2 foi fechado sem entregar",
 		"⚠ [orq:002] falhou_abrir — A2 não abriu (c-close)":                                                                                                  "A2 não abriu",
 		"⚠ [orq:002] sem_entrega — A2 não abriu: o compasso não conseguiu ler o que precisava para abrir o terminal dele. Delegue de novo se ainda precisar": "não abriu: o compasso não conseguiu ler o que precisava para abrir o terminal dele.",
+		"⚠ [orq:002] sem_entrega — A2 não abriu: não ficou pronto a tempo. Delegue de novo se ainda precisar":                                                "não abriu: não ficou pronto a tempo.",
+		"⚠ [orq:002] sem_entrega — A2 não abriu: o terminal dele não chegou a abrir. Delegue de novo se ainda precisar":                                      "não abriu: o terminal dele não chegou a abrir.",
 		"⚠ [orq:003] parado — A3 parou sem entregar (caiu). Para ele seguir, chame c-continue.":                                                              "A3 parou sem entregar (caiu).",
 		"⚠ [orq:003] parado — A3 parou sem entregar (login). Resolvido isso, chame c-continue para ele seguir.":                                              "A3 parou sem entregar (login).",
 		"⚠ " + fmt.Sprintf(saiuFechado, "A4"):                                                                                                                "⚠ A4 saiu da fila",

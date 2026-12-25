@@ -100,7 +100,7 @@ export class Servidor {
         () => false,
       );
       this.o.falhas.acabou(SERVIDOR);
-      const pedido = { missao, retomar, ...(doZero && { do_zero: true }) };
+      const pedido = { missao, ...(doZero && { do_zero: true }) };
       if (ligou) this.partida = undefined;
       if (ligou && (await this.abrirOuFalha(PARTIDA, 'Orquestrador', pedido, missao))) return;
       this.o.falhas.acabou(PARTIDA);
@@ -361,7 +361,8 @@ export class Servidor {
         if (m.arquivada_em) this.encerrou(id); // arquivada: o que o servidor fechou não é falha, nem o que já falhou
         if (fechou || deFora || m.arquivada_em) falhas.resolver(id);
         if (m.arquivada_em) falhas.resolver(`missao:${m.codigo}`);
-        if (this.conferir.delete(id) && x.estado === 'falhou' && !x.nao_abriu && !x.fechamento_pedido) {
+        // só a árvore que já o dá por falho consome o id: a pedida antes do evento ainda o traz abrindo
+        if (x.estado === 'falhou' && this.conferir.delete(id) && !x.nao_abriu && !x.fechamento_pedido) {
           const motivo = motivoDoServidor(x.codigo, m.tasks.find(t => t.codigo === x.task)?.motivo);
           this.naoAbriu(id, { titulo: x.codigo, missao: Number(m.codigo.slice(1)), orquestrador }, motivo);
         }

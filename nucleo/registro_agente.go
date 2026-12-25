@@ -383,12 +383,22 @@ func (r *Registro) Falhou(id int64, motivo string) (RegAgente, error) {
 		}
 		switch motivo {
 		case "prazo", "nao_abriu":
-			return regFalhar(tx, a, motivo, fmt.Sprintf("%s não abriu (%s)", a.Codigo(), motivo))
+			return regFalhar(tx, a, motivo, regNaoAbriu(a, motivo))
 		case semComando:
-			return regFalhar(tx, a, "nao_abriu", a.Codigo()+" não abriu: o compasso não conseguiu ler o que precisava para abrir o terminal dele. Delegue de novo se ainda precisar")
+			return regFalhar(tx, a, "nao_abriu", regNaoAbriu(a, motivo))
 		}
 		return fmt.Errorf("motivo de falha inválido: %q", motivo)
 	})
+}
+
+// regNaoAbriu é o aviso (e o motivo da task) de quem não abriu. A primeira frase vai ao sino do app (falhas.ts).
+func regNaoAbriu(a RegAgente, motivo string) string {
+	porque := map[string]string{
+		"prazo":     "não ficou pronto a tempo",
+		"nao_abriu": "o terminal dele não chegou a abrir",
+		semComando:  "o compasso não conseguiu ler o que precisava para abrir o terminal dele",
+	}[motivo]
+	return a.Codigo() + " não abriu: " + porque + ". Delegue de novo se ainda precisar"
 }
 
 // regFechadoPeloDono é o aviso (e o motivo da task) de quando o dono fecha pela tela quem não entregou.
