@@ -488,7 +488,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/conversa-linhas.ts`     | quais são as linhas da conversa e como cada uma aparece                                      |
 | `…/conversa-caixa.ts`      | a caixa de escrever: rascunho, textos colados e as frases de cada situação de envio          |
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado e a memória de como cada missão ficou                |
-| `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
+| `src/renderer/marcacao.ts` | negrito, listas, tabelas e código, elemento a elemento, sem HTML; tabela enorme fica texto   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
 | `…/config-ias.ts`          | a página "Suas IAs": as que este computador tem                                              |
 | `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                 |
