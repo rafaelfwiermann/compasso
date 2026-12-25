@@ -22,7 +22,7 @@ const CliDaIa = (() => {
   function daConta(
     c: Conta | null,
     { planos, contas }: Pick<PaginaIa, 'planos' | 'contas'>,
-  ): { titulo: string; frase: string; entrar: string } {
+  ): PaginaIa['contas']['fora'] {
     if (!c) return { titulo: 'Conferindo a sua conta…', frase: '', entrar: '' };
     const dela = contas[c.situacao];
     // o nome do plano como a empresa o escreve; desconhecido, fica de fora
@@ -31,8 +31,10 @@ const CliDaIa = (() => {
   }
 
   /** A frase da versão. instalada: a que a procura achou. Pura. */
-  function daVersao(instalada: string, v: Versao | null): string {
-    const aqui = instalada ? `Instalada: ${instalada}.` : 'Instalado, mas não disse a versão. Rode o diagnóstico.';
+  function daVersao(instalada: string, v: Versao | null, { diagnostico }: Pick<PaginaIa, 'diagnostico'>): string {
+    const aqui = instalada
+      ? `Instalada: ${instalada}.`
+      : `Instalado, mas não disse a versão.${diagnostico ? ' Rode o diagnóstico.' : ''}`;
     if (!v?.disponivel) return aqui;
     const nova = v.emDia ? 'É a mais nova.' : `Disponível: ${v.disponivel}.`;
     return `${aqui} ${nova}`;
@@ -91,7 +93,7 @@ const CliDaIa = (() => {
       de.map(p => erros[p] && h('span', { class: 'p-erro ia-erro', role: 'alert' }, erros[p]));
 
     function daAreaConta() {
-      const { titulo, frase, entrar } = daConta(conta, ia);
+      const { titulo, frase, entrar, discreto } = daConta(conta, ia);
       const conectado = conta?.situacao === 'assinatura';
       return cartao(
         'Assinatura',
@@ -108,7 +110,7 @@ const CliDaIa = (() => {
                 [entrar, 'Abrindo…'],
                 andando.has('entrar'),
                 () => terminal('entrar'),
-                conectado ? 'liso' : 'forte',
+                conectado || discreto ? 'liso' : 'forte',
                 'terminal',
               ),
           ],
@@ -128,7 +130,7 @@ const CliDaIa = (() => {
           itens.map(i =>
             h(
               'li',
-              { class: i.nivel },
+              { class: i.nivel !== 'aviso' && i.nivel }, // .aviso é o cartão do sino (avisos.css)
               icone(ICONE[i.nivel], 14),
               h(
                 'div',
@@ -144,7 +146,7 @@ const CliDaIa = (() => {
           'details',
           { class: 'ia-dobra' },
           h('summary', { 'data-k': 'ver-tudo' }, icone('seta', 14), 'Ver a resposta inteira, em inglês'),
-          h('pre', { tabindex: '0', 'aria-label': `Resposta do ${ia.diagnostico}` }, saida),
+          h('pre', { tabindex: '0', 'aria-label': `Resposta do ${ia.diagnostico!.comando}` }, saida),
         ),
       );
     }
@@ -157,7 +159,7 @@ const CliDaIa = (() => {
         linha(
           'Versão',
           [
-            daVersao(instalada, versao),
+            daVersao(instalada, versao, ia),
             !emDia && ' Atualizar abre um terminal; o que já está aberto segue na versão antiga até fechar.',
             versao?.erro && h('span', { class: 'p-erro ia-erro', role: 'alert' }, versao.erro),
             erro('versao', 'atualizar'),
@@ -178,8 +180,8 @@ const CliDaIa = (() => {
         ),
         ia.diagnostico &&
           linha(
-            `Diagnóstico (${ia.diagnostico})`,
-            ['Confere a instalação, a configuração e a internet. Só lê, não muda nada.', erro('diagnostico')],
+            `Diagnóstico (${ia.diagnostico.comando})`,
+            [ia.diagnostico.ajuda, erro('diagnostico')],
             espera('diagnostico', ['Rodar', 'Rodando…'], andando.has('diagnostico'), diagnosticar),
           ),
         diagnostico && resultado(diagnostico),

@@ -129,7 +129,7 @@ test('Codex e Antigravity entram no mesmo aviso, com o nome delas e o que o comp
   const [codex] = sino()(recebe([doCodex('model_provider', 'endereco')]));
   assert.equal(codex.titulo, 'O seu arquivo troca o endereço do Codex');
   assert.match(codex.texto, /^Na sua pasta de usuário, \.codex\\config\.toml manda .* Fora dele, nada muda\.$/);
-  assert.doesNotMatch(codex.texto, /Continua valendo|não abre/);
+  assert.doesNotMatch(codex.texto, /continua valendo|não abre/);
   const [tres] = sino()(
     recebe([
       daPessoa('env.ANTHROPIC_API_KEY', 'chave'),
@@ -140,7 +140,7 @@ test('Codex e Antigravity entram no mesmo aviso, com o nome delas e o que o comp
   );
   assert.equal(tres.titulo, 'O seu arquivo troca a chave e o endereço do Claude, do Codex e do Antigravity');
   assert.match(tres.texto, /\.gemini\\antigravity-cli\\settings\.json manda/);
-  assert.match(tres.texto, /Continua valendo, porque o compasso não consegue desfazer: gcp\. Fora dele/);
+  assert.match(tres.texto, /O campo gcp continua valendo, porque o compasso não consegue desfazer\. Na sua pasta/);
   // entrar com chave: o Codex nem abre, e o aviso não diz só que ignorou
   const forcado = doCodex('forced_login_method', 'chave', 'projeto');
   assert.match(sino()(recebe([forcado]))[0].texto, /O Codex não abre enquanto forced_login_method/);
@@ -149,7 +149,7 @@ test('Codex e Antigravity entram no mesmo aviso, com o nome delas e o que o comp
     { bypass_orquestrador: true },
     recebe([doAgy('gcp', 'endereco', true), forcado]),
   );
-  assert.match(pessoa[0].frase, /^Manda mandar.*No arquivo: gcp\. Continua valendo/);
+  assert.match(pessoa[0].frase, /^Manda mandar.*No arquivo: gcp\. O campo gcp continua valendo/);
   assert.match(projeto[0].frase, /^Tenta usar uma chave.*O Codex não abre/);
 });
 

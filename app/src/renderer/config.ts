@@ -81,7 +81,7 @@ const Configuracoes = {
     aoAparencia: () => void,
     avisar: (texto: string) => void,
     dosWorkflows: AcoesWorkflows,
-    doClaude: AcoesIa,
+    dasIas: AcoesIa,
   ) {
     const { h, icone, botaoIcone, cabecalho, cartao, chave, linha, seletor } = Pecas;
     const CHAVE = 'compasso.config'; // 'avista', 'aberta' (atrás dos terminais) ou '': volta depois da recarga
@@ -139,7 +139,7 @@ const Configuracoes = {
 
     const cobranca = ConfigCobranca.criar(gravar, INDISPONIVEL);
     const ajudantes = ConfigAjudantes.criar(gravar, INDISPONIVEL);
-    const limite = ConfigLimite.criar(gravar, INDISPONIVEL, () => ir('ias/claude', CamposIa.TETO));
+    const limite = ConfigLimite.criar(gravar, INDISPONIVEL, () => ir(...ias.tetos()));
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
     const perguntas = PrazoPergunta.criar(gravar);
@@ -228,7 +228,7 @@ const Configuracoes = {
       );
     };
 
-    const ias = ConfigIas.criar(ir, () => rota.split('/')[1], gravar, doClaude);
+    const ias = ConfigIas.criar(ir, () => rota.split('/')[1], gravar, dasIas);
 
     // ---------- páginas
     const paginas: Record<string, () => Node[]> = {
@@ -488,6 +488,8 @@ const Configuracoes = {
 
     return {
       abrir,
+      /** Onde se ajusta o teto de cada IA. */
+      abrirTetos: () => abrir(...ias.tetos()),
       /** Os passos do workflow de que a pergunta fala, com o que falta decidir. */
       verPergunta(missao: string, p: PerguntaTela) {
         ConfigWorkflows.categoria.oculta = false; // só um servidor que os tem faz esta pergunta

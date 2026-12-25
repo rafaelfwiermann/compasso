@@ -85,7 +85,7 @@ test('a barra mostra só os limites do Claude que o dono escolheu; sem a escolha
   const u = recebe([claude(semana(85), cinco(17), { ...semana(99), grupo: 'Fable' })]);
   const inteiro = t.usoNaBarra(u, AGORA)![0];
   const com = (h5: boolean, sem: boolean, fable: boolean) => {
-    const r = t.resumoDaBarra(inteiro, { claude_barra_5h: h5, claude_barra_semana: sem, claude_barra_fable: fable }, u);
+    const r = t.resumoDaBarra(inteiro, { claude_barra_5h: h5, claude_barra_semana: sem, claude_barra_fable: fable });
     return { usos: r.conta.map(j => j.usado), nivel: r.nivel, frase: t.fraseUso(r, AGORA) };
   };
   assert.deepEqual([com(true, true, false).usos, com(true, true, false).nivel], [[17, 85], 'perto']);
@@ -95,9 +95,43 @@ test('a barra mostra só os limites do Claude que o dono escolheu; sem a escolha
   assert.match(tudo.frase, /no teto, usou 17% das 5 horas e 85% da semana e 99% da semana do Fable/);
   assert.equal(com(false, false, false).frase, 'Claude Code: nenhum limite escolhido para a barra');
   assert.deepEqual([inteiro.nivel, inteiro.conta.length], ['perto', 2]); // o quadro e o aviso do teto não mudam
-  for (const antiga of [null, {}]) assert.equal(t.resumoDaBarra(inteiro, antiga, u), inteiro);
+  for (const antiga of [null, {}]) assert.equal(t.resumoDaBarra(inteiro, antiga), inteiro);
   const codex = t.usoNaBarra(recebe([{ ...claude(semana(50)), ia: 'codex' }]), AGORA)![0];
-  assert.equal(t.resumoDaBarra(codex, { claude_barra_5h: false, claude_barra_semana: false }, u), codex);
+  assert.equal(t.resumoDaBarra(codex, { claude_barra_5h: false, claude_barra_semana: false }), codex);
+  // cada IA esconde os dela; no Antigravity, que só tem limite por grupo, vale o grupo mais usado
+  const agy = t.usoNaBarra(
+    recebe([
+      {
+        ...claude({ ...cinco(30), grupo: 'A' }, { ...cinco(60), grupo: 'B' }, { ...semana(85), grupo: 'A' }),
+        ia: 'antigravity',
+      },
+    ]),
+    AGORA,
+  )![0];
+  const so5h = t.resumoDaBarra(agy, { antigravity_barra_5h: true, antigravity_barra_semana: false });
+  assert.deepEqual([so5h.conta.map(j => j.usado), so5h.nivel], [[60], 'livre']);
+  assert.deepEqual(t.resumoDaBarra(codex, { codex_barra_5h: true, codex_barra_semana: false }).conta, []);
+});
+
+test('cada IA tem os tetos dela na barra, no quadro e no aviso; sem eles, valem os de todas', () => {
+  const ias = [claude(semana(75)), { ...claude(semana(75)), ia: 'codex', tetoSemana: 70 }];
+  const u = recebe(ias);
+  assert.deepEqual(
+    t.usoNaBarra(u, AGORA)!.map(r => r.nivel),
+    ['livre', 'teto'],
+  );
+  const { lista } = t.juntarTeto({}, [], u, { avisar: true, agora: AGORA });
+  assert.deepEqual(
+    lista.map(v => v.titulo),
+    ['Codex no teto da semana'],
+  );
+  assert.match(lista[0].texto, /com o teto em 70%/);
+  // lado principal antigo: um par só
+  const antigo = { ...u, tetoSemana: 70, ias: u.ias.map(i => ({ ...i, teto5h: undefined, tetoSemana: undefined })) };
+  assert.deepEqual(
+    t.usoNaBarra(antigo, AGORA)!.map(r => r.nivel),
+    ['teto', 'teto'],
+  );
 });
 
 test('livre, perto (10 pontos) e no teto, pelo teto de cada janela', () => {

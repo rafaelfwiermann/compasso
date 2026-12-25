@@ -1,18 +1,21 @@
 // A página de uma IA em "Suas IAs" das Configurações: o alto (situação, abrir, ordem e desligar), a conta, os limites e o que
-// há nos outros config-ia*.js. O que cada IA tem vem da tabela dela (PAGINAS_IA). Os pedidos ao lado principal ainda são os
-// do Claude (PedidoIaClaude). Script comum (sem import), depois deles e de uso.js; os estilos estão em config-ia.css.
+// há nos outros config-ia*.js. O que cada IA tem vem da tabela dela (PAGINAS_IA). Script comum (sem import), depois deles e de
+// uso.js; os estilos estão em config-ia.css.
 
-/** O que só uma IA sabe de si: a tabela dela. Seção que falta aqui não aparece na página. */
+/** Tudo o que a página mostra de uma IA: a tabela dela. Seção que falta aqui não aparece na página. */
 interface PaginaIa {
   nome: string;
   /** Como as frases a chamam: "o Claude". */
   curto: string;
   frase: string;
   instalador: string;
+  /** O orquestrador e os ajudantes rodam nela, e a primeira tela a instala. */
+  principal?: true;
   planos: Record<string, string>;
   contas: Record<
     import('../comum/ia-claude').ContaClaude['situacao'],
-    { titulo: string; frase: string; entrar: string }
+    /** discreto: o botão de entrar sem destaque, porque não se sabe se falta entrar. */
+    { titulo: string; frase: string; entrar: string; discreto?: true }
   >;
   tetos: CamposDaIa;
   barra: CamposDaIa;
@@ -20,11 +23,10 @@ interface PaginaIa {
   jeito: CamposDaIa;
   /** O que mais a busca acha nos modelos e nos limites na barra. */
   busca: { modelos: string; barra: string };
-  /** Os esforços de um modelo que não diz os dele. */
-  niveis: string[];
+  /** Os esforços de um modelo que não diz os dele; ausente: ele não tem nenhum. */
+  niveis?: string[];
   porId?: { exemplo: string; ajuda: string };
-  /** O comando do diagnóstico. */
-  diagnostico?: string;
+  diagnostico?: { comando: string; ajuda: string };
 }
 
 /** O que a página faz fora dela. */
@@ -33,7 +35,7 @@ interface AcoesIa {
   /** O pedido que abre um terminal: aberto, sai das Configurações e vai até ele. */
   levar: PedirIaClaude;
   /** Um avulso da IA, com o modelo padrão. */
-  abrirTerminal(): void;
+  abrirTerminal(ia: IaTela['chave']): void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o config-ias.js
@@ -42,8 +44,14 @@ const ConfigIa = (() => {
   type Ia = IaTela['chave'];
   const BARRA = 'Limites na barra';
   const ORDEM: Ia[] = ['claude', 'codex', 'antigravity'];
-  const PAGINAS_IA = { claude: IA_CLAUDE };
-  type ComPagina = keyof typeof PAGINAS_IA;
+  const PAGINAS_IA: Record<Ia, PaginaIa> = { claude: IA_CLAUDE, codex: IA_CODEX, antigravity: IA_ANTIGRAVITY };
+
+  /**
+   * O lado principal e o servidor atendem a página dela. A do Claude veio antes e já trata os antigos por dentro; nas outras,
+   * um lado principal antigo responderia como se o pedido fosse do Claude. Pura.
+   */
+  const temPagina = (chave: Ia, ia: IaTela | undefined, c: Config | null) =>
+    chave === 'claude' || (ia?.pagina === true && c?.[`${chave}_ligado`] !== undefined);
 
   /** A ordem com a IA um lugar acima (-1) ou abaixo (1); null: já está na ponta. Pura. */
   function moverIa(guardada: Ia[] | undefined, chave: Ia, passo: 1 | -1): Ia[] | null {
@@ -56,7 +64,7 @@ const ConfigIa = (() => {
 
   /** A palavra do alto da página e do cartão em Suas IAs. ia: undefined enquanto se procura. Pura. */
   function situacao(
-    chave: ComPagina,
+    chave: Ia,
     ia: IaTela | undefined,
     conta: import('../comum/ia-claude').ContaClaude | null,
     c: Config | null,
@@ -69,7 +77,7 @@ const ConfigIa = (() => {
   }
 
   function criar(
-    chave: ComPagina,
+    chave: Ia,
     ir: (para: string) => void,
     gravar: (m: Partial<Config>) => unknown,
     acoes: AcoesIa,
@@ -78,7 +86,7 @@ const ConfigIa = (() => {
     aoMudar: () => void,
   ) {
     const { h, icone, botao, cartao, etiqueta, linha } = Pecas;
-    const p: PaginaIa = PAGINAS_IA[chave];
+    const p = PAGINAS_IA[chave];
     const { nome, curto } = p;
     const LIGADO = `${chave}_ligado` as const;
     let c: Config | null = null;
@@ -89,10 +97,13 @@ const ConfigIa = (() => {
     let foco = ''; // o data-k que recebe o teclado quando a resposta chegar
 
     const campos = CamposIa.criar(p, gravar);
-    const modelos = ModelosDaIa.criar(p, acoes.pedir, campos.ultimoPadrao);
+    // o do Claude vai como sempre foi: o lado principal antigo só conhece ele
+    const daIa = (p: PedidoIaClaude): PedidoIaClaude => (chave === 'claude' ? p : { ...p, ia: chave });
+    const pedir: PedirIaClaude = p => acoes.pedir(daIa(p));
+    const modelos = ModelosDaIa.criar(p, pedir, campos.ultimoPadrao);
     const cli = CliDaIa.criar(p, {
-      pedir: acoes.pedir,
-      levar: acoes.levar,
+      pedir,
+      levar: p => acoes.levar(daIa(p)),
       mudou: () => {
         pintar();
         aoMudar();
@@ -167,7 +178,7 @@ const ConfigIa = (() => {
       pintar();
     }
     const confirmacao = () => {
-      const frase = `Desligar o ${nome}? Nada novo abre com ele, nem missão. Os terminais abertos continuam, e a sua conta não muda.`;
+      const frase = `Desligar o ${nome}? Nada novo abre com ele${p.principal ? ', nem missão' : ''}. Os terminais abertos continuam, e a sua conta não muda.`;
       return h(
         'div',
         {
@@ -205,7 +216,7 @@ const ConfigIa = (() => {
             ia?.instalada !== false &&
               botao(
                 'Abrir terminal agora',
-                acoes.abrirTerminal,
+                () => acoes.abrirTerminal(chave),
                 'forte',
                 { 'data-k': 'abrir', disabled: !s.abre, title: falta },
                 'terminal',
@@ -239,7 +250,7 @@ const ConfigIa = (() => {
           {},
           linha(
             `Não achei o ${nome} neste computador`,
-            'Feche e abra o compasso: a primeira tela instala para você. Ou rode o comando abaixo no PowerShell e procure de novo.',
+            `${p.principal ? 'Feche e abra o compasso: a primeira tela instala para você. Ou rode' : 'Rode'} o comando abaixo no PowerShell e procure de novo.`,
             deNovo(),
           ),
           h('pre', { class: 'ia-comando', tabindex: '0', 'aria-label': 'Comando de instalar' }, p.instalador),
@@ -250,7 +261,7 @@ const ConfigIa = (() => {
           {},
           linha(
             'Desligado no compasso',
-            `Nada novo abre com o ${curto}, nem missão; quem está na fila espera. As suas escolhas ficam guardadas.`,
+            `Nada novo abre com o ${curto}${p.principal ? ', nem missão; quem está na fila espera' : ''}. As suas escolhas ficam guardadas.`,
             botao(`Ligar o ${nome}`, () => ligar(true), 'forte', { 'data-k': 'ligar' }),
           ),
         );
@@ -274,7 +285,7 @@ const ConfigIa = (() => {
                   botao('Ligar em Limite de uso', () => ir('limite'), 'liso', { 'data-k': 'ligar-uso' }),
                 ]
               : r
-                ? corpoUso(r, uso, agora)
+                ? corpoUso(r, agora)
                 : [];
       // o corpoUso cala o "Sem leitura", que no quadro já está ao lado do nome
       const nos = r && !conteudo.some(Boolean) ? frase('Sem leitura por enquanto.') : conteudo;
@@ -294,8 +305,9 @@ const ConfigIa = (() => {
       soAqui.hidden = !!fora;
       cli.areaConta.hidden = cli.areaCli.hidden = computador.hidden = avancado.hidden = !!fora || antigo;
       campos.pintar(c);
-      // os tetos valem também para as outras IAs: ficam mesmo sem esta
-      limites.hidden = c?.[Object.keys(p.tetos)[0] as CampoIa] === undefined;
+      // desligada, quem está aberto ainda gasta; e o teto do Claude é o das outras que não têm escolha, mesmo sem ele aqui
+      const ausente = ia?.instalada === false && !p.principal;
+      limites.hidden = ausente || c?.[Object.keys(p.tetos)[0] as CampoIa] === undefined;
       modelos.mostrar(fora || antigo ? undefined : c?.[`${chave}_modelos` as const]);
       barra.hidden = !!fora || c?.[`${chave}_barra_5h` as const] === undefined;
       jeito.hidden = !!fora || c?.[`${chave}_permissao` as const] === undefined;
@@ -348,5 +360,5 @@ const ConfigIa = (() => {
     ].map(([titulo, palavras]): [string, string, string] => [titulo, palavras, `ias/${chave}`]),
   );
 
-  return { criar, moverIa, situacao, ajustes };
+  return { criar, moverIa, situacao, temPagina, ajustes, IAS: ORDEM };
 })();

@@ -66,7 +66,7 @@ const ConfigLimite = (() => {
     };
   }
 
-  /** aosTetos: abre onde os tetos se ajustam, na página do Claude. */
+  /** aosTetos: abre onde os tetos se ajustam, em Suas IAs. */
   function criar(gravar: (m: Partial<ConfigServidor>) => unknown, indisponivel: string, aosTetos: () => void) {
     const { h, cartao, chave } = Pecas;
     const linha = chave(
@@ -112,7 +112,7 @@ const ConfigLimite = (() => {
     });
     const linhaTetos = Pecas.linha(
       TETOS,
-      'A partir de quanto o compasso avisa. Ficam na página do Claude, em Suas IAs.',
+      'A partir de quanto o compasso avisa. Cada IA tem os seus, na página dela, em Suas IAs.',
       Pecas.botao('Ajustar tetos', aosTetos),
     );
     linhaTetos.dataset.ajuste = TETOS;

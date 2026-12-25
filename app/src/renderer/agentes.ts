@@ -128,7 +128,11 @@ const modeloEsforco = ({ modelo, effort }: { modelo?: string; effort?: string })
 
 /** A segunda linha do terminal avulso. */
 const apoioAvulso = (a: AvulsoTela) =>
-  a.comando ? MARCAS.claude.nome : a.tipo === 'terminal' ? 'PowerShell' : modeloEsforco(a) || 'modelo padrão';
+  a.comando
+    ? MARCAS[iaDoComando(a.titulo)].nome
+    : a.tipo === 'terminal'
+      ? 'PowerShell'
+      : modeloEsforco(a) || 'modelo padrão';
 
 /** "agora", "4 min", "2 h", "3 d"; '' quando não se sabe desde quando. */
 function tempo(desde: string, agora = Date.now()): string {

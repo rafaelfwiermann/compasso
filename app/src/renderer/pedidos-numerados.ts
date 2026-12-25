@@ -1,4 +1,4 @@
-// Pedidos ao lado principal que levam um número, e cada um com a resposta dele: os workflows e a página do Claude. Script
+// Pedidos ao lado principal que levam um número, e cada um com a resposta dele: os workflows e as páginas das IAs. Script
 // comum (sem import).
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o workflows-pedidos.js e o renderer.js

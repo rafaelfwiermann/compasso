@@ -99,7 +99,7 @@ Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px d
 falta para renovar a janela mais perto do teto. A 10 pontos do teto a IA fica em amarelo; no teto, em vermelho. Número velho
 ou sem leitura fica apagado, com o motivo ao passar o mouse. O menu do **+** e da seta mostra, ao lado de cada IA, a %
 e o tempo da janela mais perto do teto; sem leitura, nada. O teto não impede abrir. O clique abre o quadro: cada janela com o % usado e a marca do
-teto, o botão de atualizar e "Ajustar tetos". Limite de um modelo só aparece no quadro e não conta na barra nem no aviso, a não
+teto, o botão de atualizar e "Ajustar tetos", que leva à página da IA ou, com mais de uma, a Suas IAs: cada uma tem os seus tetos. Limite de um modelo só aparece no quadro e não conta na barra nem no aviso, a não
 ser na IA que não tem outro (o Antigravity). Sem IA instalada, com a opção desligada ou com servidor antigo, o botão não existe.
 
 O orquestrador sem nada rodando diz "parado", com o tempo desde o fim do último turno, no painel Missão, na lateral, no Mapa e
@@ -281,7 +281,9 @@ A engrenagem no fim da barra de cima abre "Configurações" numa aba depois das 
 menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workflows, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória,
 Terminal e Aparência; os terminais seguem rodando atrás.
 
-- **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
+- **Suas IAs**: quais CLIs este computador tem, e a página de cada uma, com a mesma peça: conta, limites e tetos, modelos do menu,
+  como ela trabalha, versão e atualização. O que uma IA não faz não aparece na página dela. Com servidor antigo, a do Codex e a do
+  Antigravity só dizem a versão e o caminho.
 
 - **Cobrança**: o que os arquivos de configuração do projeto aberto e os da pessoa tentam pôr no lugar da assinatura, com o nome do
   arquivo e dos campos, nunca o valor. "Liberar este projeto" pergunta na própria página e vale nos terminais novos; os abertos
@@ -492,8 +494,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
 | `…/config-ias.ts`          | a página "Suas IAs": as que este computador tem                                              |
 | `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                 |
-| `…/config-ia*`             | página de uma IA: alto, escolhas, modelos e CLI; o só do Claude, em `-claude`                |
-| `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os da página do Claude                     |
+| `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`          |
+| `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                     |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                        |
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                   |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                               |

@@ -23,9 +23,11 @@ const oQueTenta = (a: ArquivoCobranca) => comE(a.tipos.map(t => TENTA[t].faz));
 const ressalvas = (l: ArquivoCobranca[]) => {
   const campos = l.flatMap(a => a.valem ?? []);
   return [
-    campos.length && `Continua valendo, porque o compasso não consegue desfazer: ${comE(campos)}.`,
     l.some(a => a.campos.includes('forced_login_method')) &&
       'O Codex não abre enquanto forced_login_method estiver no arquivo: abrir apagaria o seu login.',
+    campos.length &&
+      `${campos.length > 1 ? 'Os campos' : 'O campo'} ${comE(campos)} ${campos.length > 1 ? 'continuam' : 'continua'} ` +
+        'valendo, porque o compasso não consegue desfazer.',
   ]
     .filter(Boolean)
     .join(' ');
@@ -42,16 +44,15 @@ type TentativasAvisadas = Record<string, string>;
 function textoCobranca(de: ArquivoCobranca['de'], arquivos: ArquivoCobranca[], liberado: boolean) {
   const troca = comE([...new Set(arquivos.flatMap(a => a.tipos.map(t => TENTA[t].troca)))]);
   const deQuem = comE([...new Set(arquivos.map(a => `do ${NOME_IA[a.ia ?? 'claude']}`))]);
-  const ressalva = liberado ? '' : ressalvas(arquivos);
+  const ressalva = liberado ? '' : ressalvas(arquivos); // vem primeiro: o sino corta o fim do texto
   const tenta = (verbo: string) => arquivos.map(a => `${a.arquivo} ${verbo} ${oQueTenta(a)}.`).join(' ');
   if (de === 'pessoa')
     return {
       titulo: `O seu arquivo troca ${troca} ${deQuem}`,
       texto: [
-        `Na sua pasta de usuário, ${tenta('manda')}`,
-        'Foi você quem escreveu, mas no compasso isso não vale: ele usa a sua assinatura.',
         ressalva,
-        'Fora dele, nada muda.',
+        `Na sua pasta de usuário, ${tenta('manda')}`,
+        'Foi você quem escreveu, mas no compasso isso não vale: ele usa a sua assinatura. Fora dele, nada muda.',
       ]
         .filter(Boolean)
         .join(' '),
@@ -63,7 +64,7 @@ function textoCobranca(de: ArquivoCobranca['de'], arquivos: ArquivoCobranca[], l
     };
   return {
     titulo: `Este projeto tenta trocar ${troca} ${deQuem}`,
-    texto: `${tenta('tenta')} O compasso ignorou e está usando a sua assinatura.${ressalva && ` ${ressalva}`}`,
+    texto: `${ressalva && `${ressalva} `}${tenta('tenta')} O compasso ignorou e está usando a sua assinatura.`,
   };
 }
 

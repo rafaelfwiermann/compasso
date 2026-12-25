@@ -150,7 +150,7 @@ function juntarTeto(
     if (!r.vale) continue; // número velho não avisa nem encerra
     for (const j of r.conta) {
       const chave = `${r.ia} ${j.nome}`;
-      const teto = tetoDaJanela(j, uso);
+      const teto = tetoDaJanela(j, r.tetos);
       const era = tetos[chave];
       if (j.usado < teto) {
         // renovou antes da hora; subir o teto não conta como renovar
@@ -166,7 +166,7 @@ function juntarTeto(
         titulo: `${MARCAS[r.ia].nome} no teto ${daJanela(j.nome)}`,
         texto:
           `${porcento(j.usado)} usado, com o teto em ${teto}%. ${volta && `O limite ${volta}. `}` +
-          'É só um aviso: os ajudantes continuam abrindo.',
+          `É só um aviso: ${r.ia === 'claude' ? 'os ajudantes' : 'os terminais'} continuam abrindo.`,
         ...{ desde: new Date(agora).toISOString(), lido: false, pendente: false },
       });
     }
