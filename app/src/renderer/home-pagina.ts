@@ -42,6 +42,7 @@
       abrirTerminal: () => avisar(SEM_PROJETO, 8000, 'erro'),
     },
   );
+  config.semProjeto();
   el('ver-config').onclick = () => config.abrir();
 
   const uso = Uso.criar(el('uso'), el('uso-quadro'), {
