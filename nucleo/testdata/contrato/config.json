@@ -121,5 +121,6 @@
   "voz_tecla": "F8",
   "voz_modo": "alternar",
   "voz_vocabulario": "compasso",
+  "voz_modelo": "whisper-large-v3-turbo",
   "estragado": "o arquivo tem um erro"
 }

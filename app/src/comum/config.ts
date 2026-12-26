@@ -103,13 +103,15 @@ export interface Config {
   /**
    * Falar em vez de digitar. groq: o app grava e o servidor transcreve (/api/voz), com a tecla, o modo e o vocabulário
    * daqui; claude: o /voice do Claude Code nos Claudes abertos depois, sempre segurando e com a tecla dele. Opcional como
-   * os de cima, e os três seguintes.
+   * os de cima, e os quatro seguintes.
    */
   voz_servico?: 'desligada' | 'groq' | 'claude';
   voz_tecla?: 'F2' | 'F4' | 'F7' | 'F8' | 'F9';
   voz_modo?: 'segurar' | 'alternar';
   /** Palavras que ajudam a transcrição a acertar a grafia; até 600 letras. */
   voz_vocabulario?: string;
+  /** O Whisper do Groq: o turbo é mais barato e rápido. */
+  voz_modelo?: 'whisper-large-v3' | 'whisper-large-v3-turbo';
   /** Só para ler: muda por 'ia-claude'. */
   claude_modelos?: ModelosClaude;
   /** Só para ler: o arquivo que o servidor não conseguiu ler, ou o campo errado nele. Ausente: está certo, ou o servidor é antigo. */
@@ -170,6 +172,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   voz_tecla: umDe('F2', 'F4', 'F7', 'F8', 'F9'),
   voz_modo: umDe('segurar', 'alternar'),
   voz_vocabulario: v => typeof v === 'string' && [...v].length <= 600,
+  voz_modelo: umDe('whisper-large-v3', 'whisper-large-v3-turbo'),
   claude_modelos: () => false,
   codex_ligado: ligaDesliga,
   codex_permissao: umDe('padrao', 'bypass', 'perguntar'),

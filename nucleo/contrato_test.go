@@ -156,7 +156,7 @@ func exemploConfig(m ModelosIA) Config {
 		AntigravityLigado: true, AntigravityPermissao: permissaoBypass, AntigravityVerbose: true, AntigravityBarra5h: true,
 		AntigravityBarraSemana: true, AntigravityUltimoPadrao: true, AntigravityModelos: m, AntigravityTeto5hPct: 70, AntigravityTetoSemanaPct: 75,
 		DecisorLigado: true, DecisorServico: "typesafe",
-		VozServico: vozGroq, VozTecla: "F8", VozModo: "alternar", VozVocabulario: "compasso",
+		VozServico: vozGroq, VozTecla: "F8", VozModo: "alternar", VozVocabulario: "compasso", VozModelo: modeloVozRapido,
 		Estragado: "o arquivo tem um erro"}
 }
 

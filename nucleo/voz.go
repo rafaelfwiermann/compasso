@@ -32,7 +32,8 @@ const vozDesligada, vozGroq, vozClaude = "desligada", "groq", "claude"
 
 const (
 	chaveDaVoz = "voz-groq" // o nome do arquivo dela
-	modeloVoz  = "whisper-large-v3"
+	// shortcut: a lista é fixa; outro modelo do Groq entra aqui e em app/src/comum/config.ts
+	modeloVozPreciso, modeloVozRapido = "whisper-large-v3", "whisper-large-v3-turbo"
 	// 5 minutos em opus a 32 kbps, como o app grava, dão 1,2 MB
 	vozMaxAudio = 2 << 20
 	// shortcut: a duração é a que o app diz (o webm do MediaRecorder não a traz no cabeçalho), e quem segura de verdade é o
@@ -79,9 +80,9 @@ func falhaDoGroq(cod int, cabecalho http.Header, corpo []byte) respostaVoz {
 	var r respostaVoz
 	switch {
 	case cod == http.StatusUnauthorized:
-		r = falhou("recusada", "O Groq recusou a chave. Confira em Configurações > Voz.")
+		r = falhou("recusada", "O Groq recusou a chave. Confira em Configurações > Ditado.")
 	case cod == http.StatusForbidden:
-		r = falhou("recusada", "O Groq não deu permissão a esta chave. Confira em Configurações > Voz.")
+		r = falhou("recusada", "O Groq não deu permissão a esta chave. Confira em Configurações > Ditado.")
 	case cod == http.StatusTooManyRequests:
 		r = falhou("limite", "Limite do Groq atingido. Tente de novo daqui a pouco.")
 		if s, err := strconv.ParseFloat(cabecalho.Get("retry-after"), 64); err == nil && s > 0 {
@@ -180,14 +181,14 @@ func lerFala(corpo []byte) respostaVoz {
 }
 
 // formularioDaFala: o multipart do pedido, montado na memória. O nome do arquivo é o que diz o formato ao serviço.
-func formularioDaFala(audio []byte, vocabulario string) (corpo []byte, tipo string, err error) {
+func formularioDaFala(audio []byte, modelo, vocabulario string) (corpo []byte, tipo string, err error) {
 	var b bytes.Buffer
 	f := multipart.NewWriter(&b)
 	arq, err := f.CreateFormFile("file", "fala.webm")
 	if err == nil {
 		_, err = arq.Write(audio)
 	}
-	campos := [][2]string{{"model", modeloVoz}, {"language", "pt"}, {"response_format", "verbose_json"}, {"prompt", vocabulario}}
+	campos := [][2]string{{"model", modelo}, {"language", "pt"}, {"response_format", "verbose_json"}, {"prompt", vocabulario}}
 	for _, c := range campos {
 		if err == nil && c[1] != "" {
 			err = f.WriteField(c[0], c[1])
@@ -206,14 +207,14 @@ func (n *Nucleo) chaveParaUsar() (string, *respostaVoz) {
 		return "", &r
 	}
 	if n.config().VozServico != vozGroq {
-		return falha("desligada", "A voz pelo Groq está desligada: escolha o serviço em Configurações > Voz.")
+		return falha("desligada", "A voz pelo Groq está desligada: escolha o serviço em Configurações > Ditado.")
 	}
 	chave, err := n.chaveServico(chaveDaVoz)
 	switch {
 	case err != nil:
 		return falha("chave", err.Error())
 	case chave == "":
-		return falha("sem_chave", "Cadastre a chave do Groq em Configurações > Voz.")
+		return falha("sem_chave", "Cadastre a chave do Groq em Configurações > Ditado.")
 	}
 	return chave, nil
 }
@@ -231,7 +232,7 @@ func (n *Nucleo) transcrever(ctx context.Context, audio []byte, duracao time.Dur
 	case utf8.RuneCountInString(vocabulario) > maxVocabulario:
 		return falhou("vocabulario", fmt.Sprintf("O vocabulário passa de %d letras.", maxVocabulario))
 	}
-	corpo, tipo, err := formularioDaFala(audio, limparTexto(vocabulario))
+	corpo, tipo, err := formularioDaFala(audio, n.config().VozModelo, limparTexto(vocabulario))
 	if err != nil {
 		return falhou("falhou", "Não consegui montar o pedido ao Groq.")
 	}

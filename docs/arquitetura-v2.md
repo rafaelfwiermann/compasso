@@ -749,7 +749,7 @@ Com `decisor_ligado`, a chave de um serviço e linhas na tabela, quem escolhe a 
 
 #### 6.2.2 A voz
 
-O app grava, o servidor transcreve (`nucleo\voz.go`): o Whisper `whisper-large-v3` do Groq, em português, com o `voz_vocabulario` como prompt. Só com `voz_servico` groq alguém é chamado.
+O app grava, o servidor transcreve (`nucleo\voz.go`): o Whisper do Groq escolhido em `voz_modelo` (`whisper-large-v3` de fábrica, ou `whisper-large-v3-turbo`), em português, com o `voz_vocabulario` como prompt. Só com `voz_servico` groq alguém é chamado.
 
 - **Áudio e texto:** só na memória. Teto de 2 MB e de 5 minutos (a duração é a que o app diz). O texto volta sem caractere de controle nem quebra de linha, e sem os trechos que o Whisper marca como silêncio.
 - **Falha:** um `caso` por tipo, com o que dizer em `motivo`; prazo de 30 s e nenhuma repetição sozinha. O log leva o `caso` e o código, nunca a chave, o áudio, o texto ou a resposta do Groq.

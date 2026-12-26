@@ -162,6 +162,21 @@ func TestVozTranscreve(t *testing.T) {
 	}
 }
 
+func TestVozModelo(t *testing.T) {
+	c := novaCenaVoz(t)
+	c.falar(fala(3000, audioTeste))
+	c.ok("/api/config", map[string]any{"voz_modelo": "whisper-large-v3-turbo"})
+	c.falar(fala(3000, audioTeste))
+	if cod, texto := c.post("/api/config", map[string]any{"voz_modelo": "whisper-inventado"}); cod != 400 {
+		t.Error("modelo inventado:", cod, texto)
+	}
+	c.falar(fala(3000, audioTeste)) // o recusado não troca o que estava
+	ps := c.groq.recebidos()
+	for i, quer := range []string{"whisper-large-v3", "whisper-large-v3-turbo", "whisper-large-v3-turbo"} {
+		dizIgual(t, ps[i].campos["model"], quer)
+	}
+}
+
 func TestVozFalhas(t *testing.T) {
 	c := novaCenaVoz(t)
 	// o serviço ecoa a chave e o texto no erro: nada disso pode voltar
@@ -178,9 +193,9 @@ func TestVozFalhas(t *testing.T) {
 			t.Error("pedidos ao Groq:", n, "(nada é repetido sozinho)")
 		}
 	}
-	recusada := `{"caso":"recusada","motivo":"O Groq recusou a chave. Confira em Configurações \u003e Voz."}`
+	recusada := `{"caso":"recusada","motivo":"O Groq recusou a chave. Confira em Configurações \u003e Ditado."}`
 	falha(diz(401, eco), recusada)
-	falha(diz(403, eco), `{"caso":"recusada","motivo":"O Groq não deu permissão a esta chave. Confira em Configurações \u003e Voz."}`)
+	falha(diz(403, eco), `{"caso":"recusada","motivo":"O Groq não deu permissão a esta chave. Confira em Configurações \u003e Ditado."}`)
 	falha(diz(429, eco, "retry-after", "37"), `{"caso":"limite","motivo":"Limite do Groq atingido. Tente de novo em 37 s.","espera_s":37}`)
 	falha(diz(429, eco, "retry-after", "1.2"), `{"caso":"limite","motivo":"Limite do Groq atingido. Tente de novo em 2 s.","espera_s":2}`)
 	falha(diz(429, eco, "retry-after", "1e99"), `{"caso":"limite","motivo":"Limite do Groq atingido. Tente de novo em 86400 s.","espera_s":86400}`)
@@ -276,13 +291,13 @@ func TestVozNaoChama(t *testing.T) {
 
 	for _, servico := range []string{"desligada", "claude"} {
 		c.ok("/api/config", map[string]any{"voz_servico": servico})
-		const fora = `"A voz pelo Groq está desligada: escolha o serviço em Configurações \u003e Voz."`
+		const fora = `"A voz pelo Groq está desligada: escolha o serviço em Configurações \u003e Ditado."`
 		dizIgual(t, c.falar(fala(3000, audioTeste)), `{"caso":"desligada","motivo":`+fora+`}`)
 		dizIgual(t, c.ok("/api/voz/chave/testar", nil), `{"ok":false,"motivo":`+fora+`}`)
 	}
 	c.ok("/api/config", map[string]any{"voz_servico": "groq"})
 	dizIgual(t, c.ok("/api/voz/chave/apagar", nil), `{"tem_chave":false}`)
-	semChave := `"Cadastre a chave do Groq em Configurações \u003e Voz."`
+	semChave := `"Cadastre a chave do Groq em Configurações \u003e Ditado."`
 	dizIgual(t, c.falar(fala(3000, audioTeste)), `{"caso":"sem_chave","motivo":`+semChave+`}`)
 	dizIgual(t, c.ok("/api/voz/chave/testar", nil), `{"ok":false,"motivo":`+semChave+`}`)
 	if ps := c.groq.recebidos(); len(ps) != 0 {
@@ -297,7 +312,7 @@ func TestVozChave(t *testing.T) {
 		t.Fatalf("%+v", ps)
 	}
 	c.groq.passaA(diz(401, chaveFalsa))
-	dizIgual(t, c.ok("/api/voz/chave/testar", nil), `{"ok":false,"motivo":"O Groq recusou a chave. Confira em Configurações \u003e Voz."}`)
+	dizIgual(t, c.ok("/api/voz/chave/testar", nil), `{"ok":false,"motivo":"O Groq recusou a chave. Confira em Configurações \u003e Ditado."}`)
 	if cod, _ := c.post("/api/voz/chave", map[string]any{"chave": "com espaço"}); cod != 400 {
 		t.Error("texto que não parece chave:", cod)
 	}

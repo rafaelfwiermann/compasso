@@ -106,6 +106,7 @@ type Config struct {
 	VozTecla       string `json:"voz_tecla"`
 	VozModo        string `json:"voz_modo"`
 	VozVocabulario string `json:"voz_vocabulario"`
+	VozModelo      string `json:"voz_modelo"` // o do Groq
 	// só na resposta: o arquivo que não deu para ler, ou o campo errado nele, e por quê; "" = está certo
 	Estragado string `json:"estragado,omitempty"`
 }
@@ -139,7 +140,8 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	// o decisor nasce desligado: manda texto para fora. O OpenRouter vem primeiro porque aceita a exigência de não guardar
 	DecisorServico: "openrouter",
 	// a voz também: manda áudio para fora
-	VozServico: vozDesligada, VozTecla: "F9", VozModo: "segurar", VozVocabulario: vocabularioPadrao}
+	VozServico: vozDesligada, VozTecla: "F9", VozModo: "segurar", VozVocabulario: vocabularioPadrao,
+	VozModelo: modeloVozPreciso}
 
 // configSegura é a reserva de quando o arquivo não diz e ainda não houve leitura boa: o que amplia permissão, gasta ou decide sem
 // o dono fica desligado.
@@ -283,6 +285,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return umDe(&c.VozTecla, nome, valor, teclasDeVoz...)
 	case "voz_modo":
 		return umDe(&c.VozModo, nome, valor, "segurar", "alternar")
+	case "voz_modelo":
+		return umDe(&c.VozModelo, nome, valor, modeloVozPreciso, modeloVozRapido)
 	case "voz_vocabulario":
 		return ateLetras(&c.VozVocabulario, nome, maxVocabulario, valor)
 	}
