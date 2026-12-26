@@ -1,7 +1,7 @@
 package main
 
-// Frentes: situação de cada etapa, o que o c-status e o briefing mostram, o c-plan e o missao.md gerado. O que o app
-// recebe delas está em plano_arvore.go.
+// Frentes: situação de cada etapa, o c-status de uma frente, o c-plan e o missao.md gerado. O estado de cada uma e a
+// lista por estado estão em frente_estado.go; o que o app recebe delas, em plano_arvore.go.
 
 import (
 	"cmp"
@@ -179,62 +179,7 @@ func quandoCurto(ts string) string {
 	return t.Format("02/01 15:04")
 }
 
-// ---------- resumo (c-status e briefing) ----------
-
-// resumo: uma linha por frente aberta, as perguntas abertas ou decididas sem o dono saber e quantas frentes já
-// acabaram. "" = nada disso.
-func (q quadro) resumo(agora time.Time) string {
-	var b strings.Builder
-	concluidas := 0
-	for _, f := range q.Frentes {
-		feitas, total, concluida := contagem(f, q.Perguntas)
-		if concluida {
-			concluidas++
-			continue
-		}
-		fmt.Fprintf(&b, "%s %s (%d de %d)", f.Codigo(), umaLinha(f.Nome, 80), feitas, total)
-		if f.Parada {
-			b.WriteString(" · parada\n")
-			continue
-		}
-		var agora []string
-		proxima := ""
-		for _, et := range f.Etapas {
-			s, t := situacaoEtapa(et, q.Perguntas)
-			linha := et.Codigo() + " " + umaLinha(et.Nome, 50) + ": " + s
-			if a := q.agente(t); a.ID != 0 {
-				linha += " (" + a.Codigo() + ")"
-			}
-			switch s {
-			case sitFeita, sitCancelada:
-			case sitAFazer:
-				if proxima == "" {
-					proxima = linha
-				}
-			default:
-				agora = append(agora, linha)
-			}
-		}
-		if len(agora) == 0 && proxima != "" {
-			agora = []string{proxima}
-		}
-		if len(agora) == 0 {
-			agora = []string{"sem etapas"}
-		}
-		b.WriteString(" · " + strings.Join(agora, "; ") + "\n")
-	}
-	for _, p := range q.Perguntas {
-		if p.Aberta() {
-			fmt.Fprintf(&b, "pergunta aberta %s (%s): %s\n", p.Codigo(), p.situacaoPrazo(agora), umaLinha(p.Texto, 120))
-		} else if p.NaoVista() {
-			fmt.Fprintf(&b, "decidida pelo prazo, conte ao dono: %s %s → %s\n", p.Codigo(), umaLinha(p.Texto, 120), umaLinha(p.Resposta, 120))
-		}
-	}
-	if concluidas > 0 {
-		fmt.Fprintf(&b, "%d frente(s) concluída(s), no missao.md.\n", concluidas)
-	}
-	return b.String()
-}
+// ---------- uma frente inteira ----------
 
 // frenteInteira é o c-status(frente): etapas com critério, tasks, entregas e as perguntas dela.
 func (e *espaco) frenteInteira(m RegMissao, codigo string) (string, error) {
@@ -248,11 +193,10 @@ func (e *espaco) frenteInteira(m RegMissao, codigo string) (string, error) {
 	}
 	var b strings.Builder
 	feitas, total, _ := contagem(f, q.Perguntas)
-	fmt.Fprintf(&b, "%s %s (%d de %d)", f.Codigo(), umaLinha(f.Nome, 120), feitas, total)
-	if f.Parada {
-		b.WriteString(" · parada")
+	fmt.Fprintf(&b, "%s %s (%d de %d) · %s\n", f.Codigo(), umaLinha(f.Nome, 120), feitas, total, estadoFrente(f, q.Perguntas))
+	if f.Espera != "" {
+		b.WriteString("falta do dono: " + f.Espera + "\n")
 	}
-	b.WriteString("\n")
 	if arq := e.arqPlano(m, f.Num); existe(arq) {
 		b.WriteString("plano: " + arq + "\n")
 	}
@@ -335,12 +279,17 @@ type argsPlano struct {
 	Plano  string      `json:"plano,omitempty" jsonschema:"texto do plano; a versão anterior é guardada"`
 	Etapas []argsEtapa `json:"etapas,omitempty" jsonschema:"a lista inteira, na ordem; a de mesmo nome mantém estado e tasks, a que sumir é cancelada"`
 	Parada *bool       `json:"parada,omitempty" jsonschema:"true: guarda para depois; false: retoma"`
+	Ideia  *bool       `json:"ideia,omitempty" jsonschema:"true: só uma ideia; false: o dono decidiu"`
+	Espera *string     `json:"espera,omitempty" jsonschema:"o que falta do dono; vazio limpa"`
 
 	Workflow  string   `json:"workflow,omitempty" jsonschema:"nome do workflow a usar numa frente nova; as etapas saem dele"`
 	Respostas []string `json:"respostas,omitempty" jsonschema:"às perguntas do workflow, na ordem; vazio = o padrão dela"`
 }
 
-const maxNome = 120
+const (
+	maxNome   = 120
+	maxEspera = 300
+)
 
 func conferirNome(oque, nome string) (string, error) {
 	nome = strings.Join(strings.Fields(nome), " ")
@@ -352,8 +301,15 @@ func conferirNome(oque, nome string) (string, error) {
 
 // planejar é o c-plan: cria ou muda a frente, grava o texto do plano e refaz o missao.md.
 func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
-	p := RegPlano{Parada: a.Parada}
+	p := RegPlano{Parada: a.Parada, Ideia: a.Ideia}
 	var err error
+	if a.Espera != nil {
+		espera := strings.Join(strings.Fields(*a.Espera), " ")
+		if n := len([]rune(espera)); n > maxEspera {
+			return "", fmt.Errorf("espera com %d caracteres: use até %d e ponha o detalhe no plano", n, maxEspera)
+		}
+		p.Espera = &espera
+	}
 	if p.Nome, err = conferirNome("nome da frente", a.Nome); err != nil {
 		return "", err
 	}
@@ -395,8 +351,8 @@ func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
 		if f, err = q.frente(a.Frente); err != nil {
 			return "", err
 		}
-		if p.Nome == "" && p.Parada == nil && len(p.Etapas) == 0 && plano == "" {
-			return "", fmt.Errorf("nada a mudar em %s: passe nome, plano, etapas ou parada", f.Codigo())
+		if p.Nome == "" && p.Parada == nil && p.Ideia == nil && p.Espera == nil && len(p.Etapas) == 0 && plano == "" {
+			return "", fmt.Errorf("nada a mudar em %s: passe nome, plano, etapas, parada, ideia ou espera", f.Codigo())
 		}
 		if err := q.mantemPausas(f, p.Etapas); err != nil {
 			return "", err

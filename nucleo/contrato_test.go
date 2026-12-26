@@ -134,7 +134,7 @@ func exemploArvore() arvore {
 		Tasks: []arvoreTask{
 			{Codigo: "001-a", Nome: "Somar", Pedido: "some", Estado: "blocked", Motivo: "parou", Resumo: "Qual mês?", EntregueEm: depois, Prova: &arvoreProva{3, 2, true}},
 			{Codigo: "002-b", Estado: "delegada"}, {Codigo: "003-c", Estado: "sem_entrega"}, {Codigo: "004-d", Estado: "done"}, {Codigo: "005-e", Estado: "sem_entrega"}},
-		Frentes: []arvoreFrente{{"F1", "Somar as vendas", true, etapas}},
+		Frentes: []arvoreFrente{{"F1", "Somar as vendas", true, estEsperando, "testar a soma", etapas}},
 		Perguntas: []arvorePergunta{
 			{Codigo: "P1", Texto: "Qual cor?", VenceEm: depois},
 			{Codigo: "P2", Texto: "Azul?", Por: "prazo", SoDono: true, Resposta: "azul", NaoVista: true},

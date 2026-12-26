@@ -298,7 +298,7 @@ func regMudou(res sql.Result, err error) error {
 // regMigracoesProjeto: migração nova entra no fim.
 func regMigracoesProjeto() []string {
 	_, projeto, _ := strings.Cut(regEsquema, "-- @projeto")
-	return []string{projeto, regEsquema2, regEsquema3}
+	return []string{projeto, regEsquema2, regEsquema3, regEsquema4}
 }
 
 func abrirRegistro(caminho string) (*Registro, error) {

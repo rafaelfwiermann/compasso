@@ -13,7 +13,7 @@
 //	                           (por atalho: sem janela de console, saída em app.log e erro numa caixa de mensagem)
 //	nucleo instalar            [-projeto .] [-porta N] [-wt <settings.json> | -sem-wt] [-sem-skill] [-atalho <pasta> | -atalho ""] [-atalho-app] [-iniciar-com-windows]
 //	nucleo log                 [-projeto .] [-task <id>] [-erros] [-n 50]  últimas linhas dos eventos do projeto
-//	nucleo hook <url>          (hook SessionStart) repassa o JSON do stdin ao servidor
+//	nucleo hook <url>          (hook SessionStart) repassa o JSON do stdin ao servidor e escreve o que ele responder
 //	nucleo aguardar <url>      (hook Stop) espera um aviso; com aviso, escreve no stderr e sai com 2
 //	nucleo linha <url>         (linha de status) manda ao servidor os limites que vieram no stdin e roda a linha da pessoa
 //	nucleo medir <pid>...      (interno) linhas e colunas do console de cada pid
@@ -78,7 +78,7 @@ func main() {
 		if len(os.Args) != 3 {
 			log.Fatal("uso: nucleo hook <url>")
 		}
-		if err := hookCliente(os.Args[2], os.Stdin); err != nil {
+		if err := hookCliente(os.Args[2], os.Stdin, os.Stdout); err != nil {
 			log.Fatal(err)
 		}
 	case "aguardar":

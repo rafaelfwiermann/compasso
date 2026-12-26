@@ -887,3 +887,15 @@ test('frases: cada uma que o app procura ainda é dita pelo servidor', () => {
       );
   }
 });
+
+test('contrato: o estado e a espera da frente chegam à tela, e sem eles (servidor antigo) a frente continua', () => {
+  const lida = () => estadoTela(a, 3).missoes[0].frentes[0];
+  const a = contrato<Arvore>('arvore');
+  assert.deepEqual([lida().estado, lida().espera], ['esperando você', 'testar a soma']);
+  const f = a.missoes[0].frentes![0];
+  f.estado = 'inventado';
+  assert.equal('estado' in lida(), false);
+  delete f.estado;
+  delete f.espera;
+  assert.deepEqual(['estado' in lida(), 'espera' in lida(), lida().nome], [false, false, 'Somar as vendas']);
+});

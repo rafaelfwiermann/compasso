@@ -148,7 +148,7 @@ func TestPlanoCriarMudarReabrir(t *testing.T) {
 	sim := true
 	regOk(n.planejar(c, argsPlano{Nome: "Menu", Parada: &sim}))(t)
 	res := regOk(c.e.quadro(c.m))(t).resumo(time.Now())
-	plTem(t, res, "F1 Arquivos na tela (0 de 3) · F1.1 Ver **.md**: andando (A1)\n", "F2 Menu (0 de 0) · parada\n")
+	plTem(t, res, "F1 Arquivos na tela (0 de 3) · F1.1 Ver **.md**: andando (A1)\n", "Adiado:\nF2 Menu (0 de 0)\n")
 	md := plLer(t, filepath.Join(c.e.dirMissao(c.m), "missao.md"))
 	plTem(t, md, "## Paradas", "### F2 Menu (0 de 0)", "### F1 Arquivos na tela (0 de 3) · plano: frentes\\F1.md", "andando (A1)\n")
 	if strings.Contains(md, " <!-- x") {

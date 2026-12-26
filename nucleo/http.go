@@ -75,6 +75,12 @@ func (n *Nucleo) Handler() http.Handler {
 			return
 		}
 		n.sinal(e, a, r.URL.Query().Get("ab"), sinalHook{Evento: h.Evento}) // /clear, --resume e fim fecham o diálogo do principal
+		// o "nucleo hook" repassa o corpo ao stdout, que entra na conversa
+		if txt := n.frentesNaConversa(e, a, h); txt != "" {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = io.WriteString(w, txt)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 	api.HandleFunc("POST /interno/espera", func(w http.ResponseWriter, r *http.Request) {

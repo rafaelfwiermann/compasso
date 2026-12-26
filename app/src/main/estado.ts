@@ -56,7 +56,8 @@ export interface Arvore {
     }[];
     // o servidor antigo não manda; em Go, lista vazia pode vir null
     frentes?:
-      | (Omit<FrenteTela, 'etapas'> & {
+      | (Omit<FrenteTela, 'etapas' | 'estado'> & {
+          estado?: string;
           etapas?: (Omit<EtapaTela, 'situacao' | 'agente'> & { situacao: string; agente?: number })[] | null;
         })[]
       | null;
@@ -92,6 +93,15 @@ const DA_ETAPA: readonly string[] = [
   'feita',
   'cancelada',
 ] satisfies EtapaTela['situacao'][];
+
+const DA_FRENTE: readonly string[] = [
+  'esperando você',
+  'andamento',
+  'decidido',
+  'pensado',
+  'adiado',
+  'concluído',
+] satisfies NonNullable<FrenteTela['estado']>[];
 
 /** O que dizer a quem precisa agir porque o agente não continua sozinho depois do limite. */
 const PARADO_NO_LIMITE = new Map([
@@ -233,6 +243,9 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
           codigo: f.codigo,
           nome: cortar(f.nome, 500),
           parada: f.parada,
+          // o servidor antigo não manda; estado que o app não conhece fica de fora
+          ...(DA_FRENTE.includes(f.estado ?? '') && { estado: f.estado as FrenteTela['estado'] }),
+          ...(f.espera && { espera: cortar(f.espera, 500) }),
           etapas: (f.etapas ?? []).map(et => ({
             codigo: et.codigo,
             nome: cortar(et.nome, 500),

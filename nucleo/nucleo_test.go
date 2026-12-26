@@ -129,7 +129,7 @@ func TestFluxoHTTP(t *testing.T) {
 	hook := fmt.Sprintf("%s/interno/sessao?ws=%s&agente=%d", b.srv.URL, r.WS, aj1.ID)
 	corpo, _ := json.Marshal(map[string]string{"hook_event_name": "SessionStart", "session_id": "s-1", "transcript_path": trans, "source": "startup"})
 	t.Setenv("CLAUDE_CODE_MESSAGING_SOCKET", `\\.\pipe\teste`)
-	if err := hookCliente(hook, bytes.NewReader(corpo)); err != nil {
+	if err := hookCliente(hook, bytes.NewReader(corpo), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
