@@ -183,7 +183,7 @@ func TestListaDeExtras(t *testing.T) {
 			t.Errorf("%s %s: %+v", q.tipo, q.nome, x)
 		}
 	}
-	if x := achar(t, r, "skill", "t-ajuda:saudar"); !strings.Contains(x.Preso, "junto com o plugin t-ajuda@t-loja") || x.Plugin != "t-ajuda@t-loja" {
+	if x := achar(t, r, "skill", "t-ajuda:saudar"); !strings.Contains(x.Preso, "junto com o plugin t-ajuda.") || x.Plugin != "t-ajuda@t-loja" {
 		t.Errorf("%+v", x)
 	}
 	if x := achar(t, r, "plugin", "t-ajuda@t-loja"); x.Descricao != "Plugin de teste" || x.Tokens != 48 || x.Preso != "" {

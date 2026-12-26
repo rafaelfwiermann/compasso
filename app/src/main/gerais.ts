@@ -5,6 +5,7 @@ import type { ConfigNaTela, TerminalComum } from '../comum/config';
 import type { Config, IaTela } from '../comum/ipc';
 import { type ComandoIa, lerIas } from './avulsos';
 import { decisor } from './decisor';
+import { extras } from './extras';
 import { arrumarIas, paginaIas } from './ias';
 import { memoria } from './memoria';
 import { acharShells } from './shells';
@@ -115,6 +116,8 @@ export class Gerais {
     p.receber('tabela', pedido => void daTabela(pedido));
     const doDecisor = decisor(servidor, r => p.enviar('decisor', r));
     p.receber('decisor', pedido => void doDecisor(pedido));
+    const dosExtras = extras(servidor, r => p.enviar('extras', r));
+    p.receber('extras', pedido => void dosExtras(pedido));
     const daVoz = voz(
       servidor,
       r => p.enviar('voz', r),

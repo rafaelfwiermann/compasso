@@ -193,5 +193,5 @@ const ConfigAjudantes = (() => {
     return { pagina: [recado, ...opcoes, permissao, mcps], pintar };
   }
 
-  return { categoria, digitado, estado, criar };
+  return { categoria, MCPS, digitado, estado, criar };
 })();

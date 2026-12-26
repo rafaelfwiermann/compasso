@@ -254,7 +254,7 @@ func montarExtras(f fatosExtras, como comoMontar) []ItemExtra {
 		if p, tem := plugins[it.Plugin]; tem {
 			it.doProjeto = p.doProjeto
 			if !p.Ligado {
-				it.Ligado, it.Preso, it.TodoAjudante = false, "Sai junto com o plugin "+it.Plugin+", que está desligado.", false
+				it.Ligado, it.Preso, it.TodoAjudante = false, "Sai junto com o plugin "+nomeSemLoja(it.Plugin)+", que está desligado.", false
 				it.TodoAjudantePreso = ""
 			}
 		}
@@ -280,7 +280,7 @@ func montarExtras(f fatosExtras, como comoMontar) []ItemExtra {
 			if tipo == extraSkill {
 				it.ForaDoAjudante = slices.Contains(foraDoAjudante(), x.Nome)
 				if it.Origem == mcpDePlugin { // o skillOverrides não alcança skill de plugin
-					it.Ligado, it.Preso = true, "No Claude, ela só sai junto com o plugin "+it.Plugin+"."
+					it.Ligado, it.Preso = true, "No Claude, ela só sai junto com o plugin "+nomeSemLoja(it.Plugin)+"."
 				}
 			}
 			juntar(it)

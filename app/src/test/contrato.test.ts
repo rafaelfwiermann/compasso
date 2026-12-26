@@ -23,6 +23,7 @@ import type { PedidoIa } from '../main/avulsos';
 import { ConfigServidor } from '../main/config';
 import { Conversa } from '../main/conversa';
 import { decisor } from '../main/decisor';
+import { extras } from '../main/extras';
 import { transcrever, voz } from '../main/voz';
 import { chaveRecebida } from '../comum/voz';
 import { Escrevendo } from '../main/escrevendo';
@@ -490,7 +491,6 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
-  '/api/extras': 'a tela ainda não tem',
 };
 
 /** Faz o app mandar tudo o que ele manda, pelas funções de verdade. */
@@ -557,6 +557,10 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   const jev = decisor(servidor, () => {});
   for (const tipo of ['gravar', 'testar', 'apagar'])
     await jev(...validar('decisor', [{ tipo, servico: 'typesafe', chave: 'sk-de-mentira-0123456789' }]));
+
+  const doClaude = extras(servidor, () => {});
+  for (const campo of ['ligado', 'todo_ajudante'])
+    await doClaude(...validar('extras', [{ tipo: 'mudar', item: 'mcp', nome: 'notas', campo, valor: false }]));
 
   const fala = voz(
     servidor,

@@ -2,7 +2,8 @@
 import { IAS, type ChaveIa } from './ias';
 import type { CobrancaTela } from './cobranca';
 import { mudancas, type Config } from './config';
-import { validadoresDecisor, type ParaMainDecisor, type ParaRendererDecisor, type PonteDecisor } from './decisor';
+import { validadoresDecisor } from './decisor';
+import { validadoresExtras, type ParaMainPaginas, type ParaRendererPaginas, type PontePaginas } from './extras';
 import {
   MAX_MENSAGEM,
   partesEnvio,
@@ -28,7 +29,7 @@ export type { ItemConversa, MotivoEnvio, PaginaConversa, ParteEnvio, SituacaoEnv
 export type { AcaoPrimeira, CuidadoPasta, EstadoPrimeira } from './primeira';
 
 /** Mensagens renderer -> main (ipcRenderer.send). */
-export interface ParaMain extends ParaMainProjetos, ParaMainDecisor, ParaMainJanela, ParaMainVoz {
+export interface ParaMain extends ParaMainProjetos, ParaMainPaginas, ParaMainJanela, ParaMainVoz {
   'pty-abrir': [id: string, cols: number, rows: number];
   'pty-escrever': [id: string, dados: string];
   'pty-redimensionar': [id: string, cols: number, rows: number];
@@ -258,7 +259,7 @@ export interface FalhasTela {
 }
 
 /** Mensagens main -> renderer (webContents.send). */
-export interface ParaRenderer extends ParaRendererProjetos, ParaRendererDecisor, ParaRendererJanela, ParaRendererVoz {
+export interface ParaRenderer extends ParaRendererProjetos, ParaRendererPaginas, ParaRendererJanela, ParaRendererVoz {
   /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
   'aba-abrir': [id: string, titulo: string, missao: number];
   'pty-dados': [id: string, dados: string];
@@ -297,7 +298,7 @@ export interface ParaRenderer extends ParaRendererProjetos, ParaRendererDecisor,
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
-export interface Ponte extends PonteProjetos, PonteDecisor, PonteJanela, PonteVoz {
+export interface Ponte extends PonteProjetos, PontePaginas, PonteJanela, PonteVoz {
   abrir(...a: ParaMain['pty-abrir']): void;
   escrever(...a: ParaMain['pty-escrever']): void;
   redimensionar(...a: ParaMain['pty-redimensionar']): void;
@@ -443,6 +444,7 @@ function qtd(a: unknown[], n: number, canal: string): unknown[] {
 const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   ...validadoresProjetos,
   ...validadoresDecisor,
+  ...validadoresExtras,
   ...validadoresVoz,
   'terminal-janela': a => [id(qtd(a, 2, 'terminal-janela')[0]), acaoJanela(a[1])],
   'pty-abrir': a => {

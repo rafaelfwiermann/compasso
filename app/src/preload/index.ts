@@ -71,6 +71,10 @@ const ponte: Required<Ponte> = {
   aoDecisor: f => {
     ouvir('decisor', f);
   },
+  extras: pedido => enviar('extras', pedido),
+  aoExtras: f => {
+    ouvir('extras', f);
+  },
   voz: pedido => enviar('voz', pedido),
   aoVoz: f => {
     ouvir('voz', f);
