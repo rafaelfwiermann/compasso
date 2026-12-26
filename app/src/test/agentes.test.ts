@@ -386,6 +386,32 @@ test('frentes: contagem sem as canceladas, selo, ordem e o que fica guardado', (
   );
 });
 
+test('frentes: com o estado do servidor, "concluída" e "parada" vêm dele; sem ele, das etapas', () => {
+  const com = (estado: FrenteTela['estado'], codigo: string, parada = false) => ({
+    ...frente(codigo, ['feita'], parada),
+    estado,
+  });
+  const v = t.montarFrentes([
+    com('esperando você', 'F1'), // tudo feito, e falta algo do dono
+    com('concluído', 'F2', true),
+    com('adiado', 'F3', true),
+    com('andamento', 'F4'), // o servidor é quem sabe
+    frente('F5', ['feita']), // servidor antigo
+    frente('F6', ['feita'], true),
+  ]);
+  const de = (l: (typeof v)['abertas']) => l.map(f => [f.codigo, f.selo, f.parada, f.concluida]);
+  assert.deepEqual(de(v.abertas), [
+    ['F1', 'precisa', false, false],
+    ['F4', '', false, false],
+  ]);
+  assert.deepEqual(de(v.guardadas), [
+    ['F2', '', false, true],
+    ['F3', '', true, false],
+    ['F5', '', false, true],
+    ['F6', '', true, true],
+  ]);
+});
+
 test('quanto falta para a pergunta vencer', () => {
   const agora = Date.parse('2026-01-10T12:00:00Z');
   const em = (s: number) => t.falta(new Date(agora + s * 1000).toISOString(), agora);

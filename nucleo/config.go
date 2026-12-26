@@ -38,6 +38,8 @@ type Config struct {
 	MemoriaLigada bool `json:"memoria_ligada"`
 	// imagem colada no terminal do app; arquivo: guardar e escrever o caminho (prints.go); area: o programa lê a área de transferência
 	ColarImagem string `json:"colar_imagem"`
+	// com que programa o app abre o terminal comum; novo: o PowerShell mais novo. Quem acha e abre é o app (shells.ts)
+	TerminalComum string `json:"terminal_comum"`
 	// quanto já se usou do limite em cada IA (limites_ligar.go); desligada, nenhum programa é aberto para ler
 	UsoLigado   bool `json:"uso_ligado"`
 	UsoACadaMin int  `json:"uso_a_cada_min"` // com agente vivo
@@ -130,7 +132,7 @@ func (c *Config) herdar() {
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
-	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo",
+	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo", TerminalComum: "novo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
 	F5Reorganiza: true, ProjetoRetomar: true,
 	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
@@ -207,6 +209,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return umDe(&c.AbrirMissaoEm, nome, valor, "terminais", "conversa", "ultima")
 	case "colar_imagem":
 		return umDe(&c.ColarImagem, nome, valor, "arquivo", "area")
+	case "terminal_comum":
+		return umDe(&c.TerminalComum, nome, valor, "novo", "windows", "gitbash", "cmd")
 	case "arquivo_manda":
 		return porPasta(&c.ArquivoManda, nome, valor)
 	case "ajudante_permissao":

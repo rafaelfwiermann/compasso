@@ -77,6 +77,14 @@ const missoes = [
   missao('M3', 'Vazia', [agente('O3')]),
 ];
 
+test('histórico: a frente feita que ainda espera o dono não vai para lá; no servidor antigo, vai', () => {
+  const feita = frente('F1', 'Preços', 'feita');
+  const com = (f: FrenteTela) => [missao('M1', 'Loja', [], [f])];
+  assert.deepEqual(ver(com({ ...feita, estado: 'esperando você' })), []);
+  assert.deepEqual(ver(com({ ...feita, estado: 'concluído' })), [['M1', 'F1']]);
+  assert.deepEqual(ver(com(feita)), [['M1', 'F1']]);
+});
+
 test('histórico: frentes paradas e feitas e os encerrados, o mais novo primeiro, a missão à vista na frente', () => {
   assert.deepEqual(ver(missoes), [
     ['M1', 'F1', 'F3', 'A4', 'A2', 'A1', 'O1'],

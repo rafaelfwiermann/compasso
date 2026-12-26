@@ -1,11 +1,13 @@
 // O que é um só para todos os projetos: a configuração, os limites das contas e as IAs desta máquina. O que muda vai a
 // todas as páginas. A tabela, os workflows, a memória e a página de cada IA também servem na Home, e cada página pergunta pelo
 // servidor do projeto dela. Sem Electron aqui.
+import type { ConfigNaTela, TerminalComum } from '../comum/config';
 import type { Config, IaTela } from '../comum/ipc';
 import { type ComandoIa, lerIas } from './avulsos';
 import { decisor } from './decisor';
 import { arrumarIas, paginaIas } from './ias';
 import { memoria } from './memoria';
+import { acharShells } from './shells';
 import type { Mandar, Pagina } from './pagina';
 import { f5Ligado } from './recarga';
 import type { Servidor } from './servidor';
@@ -59,11 +61,19 @@ export class Gerais {
     for (const p of this.paginas.keys()) p.enviar(canal, ...a);
   };
 
+  /** O programa que o dono escolheu para o terminal comum. */
+  get terminalComum(): TerminalComum | undefined {
+    return this.config?.terminal_comum;
+  }
+
   /** Chegou uma configuração, pelo pedido de qualquer página. */
   configurou(c: Config | null): void {
     this.f5 = f5Ligado(c, this.f5);
     this.config = c;
     this.mandarIas();
+    // a página só oferece o que esta máquina tem
+    if (c?.terminal_comum)
+      c = { ...c, terminal_instalados: Object.keys(acharShells(process.env)) as TerminalComum[] } as ConfigNaTela;
     for (const [p, l] of this.paginas)
       if (l.config) this.configNaTela.set(p, l.config(c));
       else p.enviar('config', c);

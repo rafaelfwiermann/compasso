@@ -45,10 +45,10 @@ const Configuracoes = {
       id: 'terminal',
       grupo: 'Aplicativo',
       nome: 'Terminal',
-      curta: 'letra, imagens coladas e F5',
+      curta: 'letra, terminal comum, imagens coladas e F5',
       icone: 'terminal',
-      frase: 'A letra dos terminais, o que acontece ao colar uma imagem e o F5.',
-      ajustes: [['Tamanho da letra', 'fonte zoom'], ...ConfigImagem.ajustes],
+      frase: 'A letra dos terminais, o programa do terminal comum, o que acontece ao colar uma imagem e o F5.',
+      ajustes: [['Tamanho da letra', 'fonte zoom'], ...ConfigShell.ajustes, ...ConfigImagem.ajustes],
     },
     {
       id: 'aparencia',
@@ -144,6 +144,7 @@ const Configuracoes = {
     const limite = ConfigLimite.criar(gravar, INDISPONIVEL, () => ir(...ias.tetos()));
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
+    const shell = ConfigShell.criar(gravar);
     const perguntas = PrazoPergunta.criar(gravar);
     const aoAparecer = (id: string) => (some: boolean) =>
       some && atual() === id ? mostrarPagina('') : redesenhar(lista, desenharMenu);
@@ -176,6 +177,7 @@ const Configuracoes = {
       limite.pintar(real, aviso);
       memoria.pintar(real, aviso);
       imagem.pintar(real, aviso);
+      shell.pintar(real);
       perguntas.pintar(real);
       jev.pintar(real, aviso);
       ditado.pintar(real, aviso);
@@ -268,6 +270,7 @@ const Configuracoes = {
           ajuste('Tamanho da letra', linha('Tamanho da letra', 'Vale para todos os terminais.', letra)),
           amostra,
         ),
+        shell.opcao,
         imagem.opcao,
         imagem.teclado,
       ],

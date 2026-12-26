@@ -200,17 +200,19 @@ const perguntasDeBotao = (m: MissaoTela) => (m.perguntas ?? []).filter(p => !p.p
 
 /**
  * As frentes da missão: as abertas, com quem pede o dono na frente, e as guardadas (paradas e concluídas). Etapa
- * cancelada não conta.
+ * cancelada não conta. "parada" e "concluída" saem do estado que o servidor calcula; o antigo não manda, e valem as etapas.
  */
 function montarFrentes(frentes: FrenteTela[]) {
   const todas = frentes.map(f => {
     const valem = f.etapas.filter(e => e.situacao !== 'cancelada');
     const tem = (s: EtapaTela['situacao']) => valem.some(e => e.situacao === s);
     const feitas = valem.filter(e => e.situacao === 'feita').length;
-    const selo: '' | 'precisa' | 'falhou' = tem('esperando você') ? 'precisa' : tem('travou') ? 'falhou' : '';
+    const pede = f.estado === 'esperando você' || tem('esperando você');
+    const selo: '' | 'precisa' | 'falhou' = pede ? 'precisa' : tem('travou') ? 'falhou' : '';
+    const parada = f.estado ? f.estado === 'adiado' : f.parada;
     // sem etapa nenhuma ainda não começou
-    const concluida = f.etapas.length > 0 && feitas === valem.length;
-    return { ...f, feitas, total: valem.length, selo, concluida };
+    const concluida = f.estado ? f.estado === 'concluído' : f.etapas.length > 0 && feitas === valem.length;
+    return { ...f, feitas, total: valem.length, selo, parada, concluida };
   });
   // quem pede o dono não se esconde na linha recolhida, mesmo parada
   const guardada = (f: (typeof todas)[number]) => !f.selo && (f.parada || f.concluida);
