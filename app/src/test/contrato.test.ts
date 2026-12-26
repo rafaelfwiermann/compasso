@@ -402,6 +402,10 @@ test('contrato: os valores chegam ao lugar certo da tela', () => {
   );
   assert.deepEqual(de('A4').fila, { posicao: 2, motivo: 'memoria', demorou: true });
   assert.deepEqual([de('A5').naoAbriu, de('A5').situacao, de('A6').fechado], ['dono', 'encerrado', true]);
+  assert.deepEqual(
+    [de('A15').situacao, de('A15').pausado],
+    ['encerrado', { desde: '2026-01-02T11:00:00Z', falha: 'não ficou pronto a tempo' }],
+  );
   assert.deepEqual(de('A7').limite, { situacao: 'esperando', volta: '2026-01-02T11:00:00Z', sozinho: true });
   // cada parada pelo limite tem a frase dela: um nome trocado no servidor cairia na frase genérica
   const frases = ['A8', 'A9', 'A10'].map(c => de(c).pergunta);
@@ -450,6 +454,7 @@ test('contrato: a config, os modelos e a prova têm no app os mesmos campos que 
     ['comum/estado.ts', 'ProvaTela', missao.tasks[0].prova!],
     ['comum/decisor.ts', 'ServicoDecisor', contrato<{ servicos: object[] }>('decisor').servicos[1]],
     ['comum/voz.ts', 'ChaveVoz', contrato('voz')],
+    ['comum/estado.ts', 'PodePausar', contrato('pode-pausar')],
     ['comum/extras.ts', 'ItemExtra', contrato<{ itens: object[] }>('extras').itens[0]],
   ];
   for (const [arquivo, nome, doServidor] of pares) {
@@ -488,6 +493,8 @@ const NAO_MANDA: Record<string, string> = {
 const NAO_CHAMA: Record<string, string> = {
   '/api/uso/vivo': 'quem chama é o comando nucleo, na linha de estado do Claude',
   '/interno/recarregar': 'é do dev.ps1',
+  '/api/agente/pausar': 'a tela ainda não tem',
+  '/api/agente/continuar': 'a tela ainda não tem',
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',

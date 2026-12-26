@@ -430,7 +430,7 @@ type missaoVolta struct {
 func (x naVolta) segue() bool { return x.destino == voltaSozinho || x.destino == voltaAcorda }
 
 // avisarVolta manda ao orquestrador da missão o aviso único da volta, que também é o que o acorda se ele parou. Sem
-// orquestrador de pé, ou com ele parado sem poder continuar, o aviso espera. false = nada a dizer.
+// orquestrador de pé nem pausado (o aviso traz este de volta), ou com ele parado sem poder continuar, o aviso espera. false = nada a dizer.
 // orq nil = ele não parou pelo limite.
 func (n *Nucleo) avisarVolta(m missaoVolta, orq *naVolta, ajs []naVolta) bool {
 	if orq != nil && !orq.segue() {
@@ -442,7 +442,7 @@ func (n *Nucleo) avisarVolta(m missaoVolta, orq *naVolta, ajs []naVolta) bool {
 		n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "limite", "erro": err.Error()})
 		return false
 	}
-	if !slices.ContainsFunc(as, func(a RegAgente) bool { return a.Papel == "orquestrador" && a.Estado == estadoVivo }) {
+	if !slices.ContainsFunc(as, func(a RegAgente) bool { return a.Papel == "orquestrador" && (a.Estado == estadoVivo || a.Pausado()) }) {
 		return false
 	}
 	agora := n.horaLimite()

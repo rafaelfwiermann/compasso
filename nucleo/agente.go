@@ -27,13 +27,15 @@ func (p *processo) soltar() {
 	}
 }
 
-// terminarJob mata o que está no job do agente; sem job não faz nada.
-func (p *processo) terminarJob() {
+// terminarJob mata o que está no job do agente. false = não matou: ele está sem job, ou o Windows recusou.
+func (p *processo) terminarJob() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.job != 0 {
-		pTerminarJob.Call(uintptr(p.job), 1)
+	if p.job == 0 {
+		return false
 	}
+	ok, _, _ := pTerminarJob.Call(uintptr(p.job), 1)
+	return ok != 0
 }
 
 func (p *processo) porNoJob() (err error) {
@@ -90,6 +92,11 @@ type aberturaAgente struct {
 	firme bool
 	caido int
 	fins  int // com a trava na mão: quantas vezes o banco recusou o fim (tentarFim)
+	// pausar.go, com a trava na mão
+	avisado  time.Time // quando o aguardar levou um aviso que ainda não virou turno
+	comeca   bool      // foi aberto com uma pergunta inicial: até o turno dela começar, só parece parado
+	pausada  bool      // o processo já foi morto pela pausa: nenhum aviso vai mais para ele
+	seguindo bool      // foi o c-continue que o tirou da pausa: se ele não voltar, o orquestrador fica sabendo
 }
 
 // Quem ainda abre tem chave própria: o prazo que vence junto com o olá não desconta o agente vivo.
@@ -209,6 +216,7 @@ func (n *Nucleo) falhou(e *espaco, id int64, v *aberturaAgente, motivo string) {
 func (n *Nucleo) acabouDeAbrir(e *espaco, a RegAgente, v *aberturaAgente) {
 	n.eventoAgente(e, a, "falhou", nil)
 	n.publicar(Evento{Tipo: "falhou", WS: e.ID, Agente: a.ID})
+	n.naoVoltou(e, a, v)
 	n.avisar(e, a.MissaoID)
 	n.vida.Sair(v.abrindo())
 }
@@ -239,6 +247,7 @@ func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codi
 		if err == nil {
 			n.eventoAgente(e, a, "encerrado", nil)
 			n.publicar(Evento{Tipo: "encerrado", WS: e.ID, Agente: id})
+			n.naoVoltou(e, a, v)
 		}
 		return a, err
 	})

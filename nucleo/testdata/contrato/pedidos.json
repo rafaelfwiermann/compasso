@@ -1,4 +1,13 @@
 {
+  "/api/agente/continuar": {
+    "agente": "número",
+    "ws": "texto"
+  },
+  "/api/agente/pausar": {
+    "agente": "número",
+    "texto": "texto",
+    "ws": "texto"
+  },
   "/api/agente/recomecar": {
     "agente": "número",
     "ws": "texto"

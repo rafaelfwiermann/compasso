@@ -100,6 +100,11 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) { // sem sessão nenhuma, abre do zero
 			return r, err
 		}
+		if volta.pausa = velho.Pausado() && volta.sessao != ""; volta.pausa {
+			if volta.origem, err = e.origemDaSessao(velho.ID, volta.sessao); err != nil {
+				return r, err
+			}
+		}
 	}
 	a, v, err := n.abrirAgente(e, func() (RegAgente, error) {
 		return e.reg.AbrirOrquestrador(m.ID, RegNovoAgente{Slug: e.Slug, Terminal: p.Terminal, CLI: "claude", Modelo: p.Modelo, Effort: p.Effort})
@@ -122,9 +127,11 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
 		return r, err
 	}
-	pergunta, err := e.perguntaInicial(m, a, volta.sessao != "")
-	if err != nil {
-		return r, err
+	pergunta := "" // o que volta da pausa volta calado: o aviso que houver chega a ele pelo hook, como sempre
+	if !volta.pausa {
+		if pergunta, err = e.perguntaInicial(m, a, volta.sessao != ""); err != nil {
+			return r, err
+		}
 	}
 	args, err := n.sessaoClaude(e, ab, volta, pergunta == "")
 	if err != nil {
@@ -153,6 +160,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 		args = append(args, "--effort", p.Effort)
 	}
 	if pergunta != "" {
+		n.vaiComecar(e, a.ID)
 		args = append(args, pergunta)
 	}
 	nome, err := e.reg.NomeLegivel(e.Nome, a.ID)

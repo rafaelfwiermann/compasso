@@ -27,6 +27,39 @@ type parada struct {
 	recusou     bool            // o dono recusou com texto o último pedido: se o turno acabar nisso, ele está ali
 	fundo       map[string]bool // ids do que roda em segundo plano; true = é um subagente
 	agendados   map[string]bool // mensagens que o Claude Code vai mandar sozinho
+	listou      bool            // um Stop desta abertura já disse o que há nos dois
+	deve        bool            // voltou da pausa sem ninguém o mandar seguir, e ainda deve a entrega
+}
+
+// segundoPlano acompanha, pelos hooks do principal, o que segue rodando ou marcado depois do turno. Vale para todo agente.
+func (p *parada) segundoPlano(h sinalHook) {
+	if h.Subagente != "" {
+		return
+	}
+	switch h.Evento {
+	case "Stop":
+		p.fundo, p.agendados, p.listou = map[string]bool{}, map[string]bool{}, h.Fundo != nil
+		for _, t := range h.Fundo {
+			p.fundo[t.ID] = t.Tipo == "subagent"
+		}
+		for _, c := range h.Agendados {
+			p.agendados[c.Prompt] = true
+		}
+	case "UserPromptSubmit":
+		if id := tarefaAcabou(h.Prompt); id != "" { // uma tarefa de fundo acordou o agente
+			delete(p.fundo, id)
+		}
+	case "PostToolUse":
+		var r struct {
+			ID string `json:"backgroundTaskId"`
+		}
+		if json.Unmarshal(h.Resposta, &r) == nil && r.ID != "" {
+			if p.fundo == nil {
+				p.fundo = map[string]bool{}
+			}
+			p.fundo[r.ID] = false
+		}
+	}
 }
 
 func (p *parada) desarmar() {
@@ -105,14 +138,11 @@ func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, aber
 	recusou := aberto || p.recusou // aberto até o fim das ferramentas ou do turno: não foi aprovado
 	p.recusou = recusou && (h.Evento == "PostToolBatch" || h.Evento == "Stop")
 	switch h.Evento {
+	case "SessionStart":
+		if p.deve { // voltou da pausa parado como estava: se ninguém o fizer seguir, o orquestrador fica sabendo
+			motivo, prazo = motivoStop, n.Tolerancia
+		}
 	case "Stop":
-		p.fundo, p.agendados = map[string]bool{}, map[string]bool{}
-		for _, t := range h.Fundo {
-			p.fundo[t.ID] = t.Tipo == "subagent"
-		}
-		for _, c := range h.Agendados {
-			p.agendados[c.Prompt] = true
-		}
 		if !recusou && len(p.fundo)+len(p.agendados) == 0 {
 			motivo, prazo = motivoStop, n.Tolerancia
 		}
@@ -126,23 +156,13 @@ func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, aber
 		p.conversa, p.interrompeu = true, true
 	case "UserPromptSubmit":
 		switch texto := strings.TrimSpace(h.Prompt); {
-		case strings.HasPrefix(texto, "<task-notification>"): // uma tarefa de fundo acordou o agente
-			delete(p.fundo, tarefaAcabou(texto))
+		case strings.HasPrefix(texto, "<task-notification>"): // uma tarefa de fundo acordou o agente (segundoPlano)
 		// shortcut: o prompt agendado é comparado inteiro e o hook o corta em 1000 letras; um longo conta como do dono
 		case !p.agendados[h.Prompt] && !continuacaoLimite(texto) && !strings.Contains(texto, chamadaInicial):
 			p.conversa, p.interrompeu = true, false
 		}
-	case "PostToolUse":
-		var r struct {
-			ID string `json:"backgroundTaskId"`
-		}
-		if json.Unmarshal(h.Resposta, &r) == nil && r.ID != "" {
-			if p.fundo == nil {
-				p.fundo = map[string]bool{}
-			}
-			p.fundo[r.ID] = false
-		}
 	}
+	p.deve = false
 	switch {
 	case motivo == "":
 		p.desarmar()

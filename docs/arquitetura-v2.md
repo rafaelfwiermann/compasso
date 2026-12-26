@@ -167,13 +167,14 @@ CREATE TABLE mensagem (                       -- os avisos que o servidor manda;
 CREATE INDEX msg_pendente ON mensagem(missao_id) WHERE entregue_em IS NULL;
 ```
 
-Esse é o `esquema.sql`, a versão 1. O banco de hoje está na versão 4; cada mudança é um arquivo novo, e o publicado não se edita:
+Esse é o `esquema.sql`, a versão 1. O banco de hoje está na versão 5; cada mudança é um arquivo novo, e o publicado não se edita:
 
 | versão | arquivo | o que traz |
 |---|---|---|
 | 2 | `esquema-2.sql` | frentes, etapas, perguntas e a prova das entregas |
 | 3 | `esquema-3.sql` | `agente.fila_em`: a hora em que o ajudante entrou na fila. **Na fila** = `estado = 'abrindo'` com `fila_em` preenchido |
 | 4 | `esquema-4.sql` | `frente.ideia` e `frente.espera` (o que falta do dono): só o que o estado da frente não dá para calcular (5.7) |
+| 5 | `esquema-5.sql` | `agente.pausado_em` e `agente.pausa_falha` (por que não voltou). **Pausado** = `estado = 'encerrado'` com `pausado_em` preenchido; de pé com ele preenchido = está voltando |
 
 Antes de migrar, o servidor guarda `compasso-v<versão>-<data>-<pid>.db` ao lado do banco (ficam as 3 últimas). Um servidor
 anterior recusa o banco migrado: para voltar a ele, é preciso voltar também essa cópia.
@@ -188,7 +189,7 @@ pastas usam só códigos fixos, e por isso nenhum vínculo quebra. O `sessao_nom
 | entidade | de → para | quem dispara |
 |---|---|---|
 | missão | (nova) → `ativa` | lançador/app ao abrir um orquestrador com uma missão nova |
-| missão | `ativa` ⇄ `arquivada` | só o dono, pelo app ou pela linha de comando. Arquivar é recusado com ajudante aberto, abrindo, na fila ou no limite, ou com o orquestrador ocupado; o parado é fechado antes. Nada é apagado, e arquivada não abre agente (o registro recusa). `concluida` não é usado |
+| missão | `ativa` ⇄ `arquivada` | só o dono, pelo app ou pela linha de comando. Arquivar é recusado com ajudante aberto, abrindo, pausado, na fila ou no limite, ou com o orquestrador ocupado; o parado é fechado antes. Nada é apagado, e arquivada não abre agente (o registro recusa). `concluida` não é usado |
 | agente | (novo) → `abrindo` | `POST /api/orquestrador` (lançador/app; desde 2026-12-22, só se a missão não tem orquestrador) ou `c-delegate` |
 | agente | `encerrado`/`falhou` → `abrindo` | **2026-12-22:** reabrir, na mesma linha (mesmo id, código e pasta). No registro já existe (`Reabrir`, `AbrirOrquestrador`); as rotas do servidor são **planejadas** |
 | agente | (novo) → na fila | `c-delegate` com a fila ligada e sem espaço (5.1): a task já fica `delegada`, sem processo e sem prazo do olá. Entra só com o `task.md` gravado: se o servidor cair antes, o seguinte o trata como `abrindo` e o prazo do olá avisa |
@@ -197,6 +198,9 @@ pastas usam só códigos fixos, e por isso nenhum vínculo quebra. O `sessao_nom
 | agente | `abrindo` → `vivo` | olá com o PID; o servidor abre o handle e confere a hora de criação |
 | agente | `abrindo` → `falhou` | prazo de 60 s sem olá (`prazo`); wt ou pty que falhou ao iniciar; c-close antes do olá |
 | agente | `vivo` ou `abrindo` → `abrindo` | caiu ao abrir (5c): o mesmo comando sai de novo, uma vez |
+| agente | `vivo` → pausado | só o dono, com ele parado (`nucleo\pausar.go`, seção 5, "Pausar"). A task e a etapa ficam como estavam, sem aviso |
+| agente | pausado → `abrindo` → `vivo` | o dono, o `c-continue` ou, no orquestrador, um aviso. `pausado_em` só some no `SessionStart`: o que falhar antes o devolve a pausado, com o motivo |
+| agente | pausado → `encerrado` | `c-close`, o dono ou o arquivar (só o orquestrador), sem abrir; a task `delegada` vai para `sem_entrega`, com o aviso de sempre |
 | agente | `falhou` → `vivo` | olá atrasado, se a task não tem outro ajudante vivo (gera mensagem `abriu_atrasado`) |
 | agente | `falhou` → `encerrado` | olá atrasado com outro ajudante vivo na task, ou com c-close já pedido: o servidor mata na hora (`duplicado`) |
 | agente | `vivo` → `encerrado` | handle sinalizado (`c-close` se havia `fechar_em`, senão `saiu`); `POST /interno/encerrar` do app (`app`); a reconciliação não achou o processo (`sumiu`) |
@@ -380,6 +384,14 @@ Os processos e as conexões:
 - O `nucleo subir` chamado de dentro de um agente abre o servidor como filho de quem abriu a âncora (o app ou o Windows Terminal): ele nasce fora do job e fica de pé.
 - Navegador: se já estava aberto, só ganha uma aba e não é do agente. Se foi um comando do agente que o abriu, acaba com ele.
 - Limites: não entra no job o que o agente pede a outro programa para abrir (serviço, tarefa agendada, WSL, contêiner). Agente aberto por uma versão anterior entra no job quando o servidor novo o readota, mas o que ele já tinha deixado rodando fica fora.
+
+**Pausar um agente** (`nucleo\pausar.go` e `nucleo\despausar.go`): encerra o processo e tudo o que está no job dele, para devolver a memória, e o traz de volta com `--resume`. Só a pedido do dono, e só o Claude aberto num terminal do app.
+- **O que impede**, na ordem: já pausado, na fila, abrindo ou voltando, fechado, fora do app, outra IA; pergunta ou permissão na tela; trabalhando (conta também o aviso ou o `c-continue` que acabou de sair e ainda não virou turno); o servidor ainda conferindo os diálogos; parado pelo limite da conta; mensagem agendada; comando ou subagente em segundo plano; texto não enviado, que só o app conhece. Sem um `Stop` nesta abertura para dizer o que roda no fundo, vale a conversa. Na dúvida, não pausa.
+- **Sem fresta:** a conversa é copiada e a cópia, conferida (`prepararPausa`). Depois, numa transação do registro, confere-se que o arquivo não mudou e, com a trava por onde passam os hooks e os avisos, que nada impede; na mesma trava o job é encerrado (`concluirPausa`). O turno que chegou antes impede; o aviso que chega depois fica pendente.
+- **Pausado** não é de pé: não conta para a fila, para a vida do servidor nem para fechar o projeto; não vira `sumiu`, queda nem "parou sem entregar"; a chave dele não vale mais. Sobrevive ao servidor e ao app.
+- **Volta:** mesmo agente, pasta, modelo, esforço, sessão e origem da sessão; MCPs, skills e permissão saem da configuração de agora, como no recomeçar; chave nova. Pelo dono ele volta calado; se era ajudante parado devendo a entrega, vale de novo a tolerância do aviso de parado, sem repetir o que já saiu. Pelo `c-continue` ele volta mandado seguir, e o recado chega no `c-my-task`.
+- **Orquestrador:** qualquer aviso pendente (entrega, falha, ajudante parado, resposta ou pergunta vencida) o traz de volta, e quem o entrega é o `aguardar` do `SessionStart`. Uma tentativa por aviso. Sem app conectado, ou com o app fechando, espera o próximo app. O prazo das perguntas corre com ele pausado.
+- **Memória:** a parte física só do agente e do que ele abriu (`memoriaDoAgente`), lida pelos pids do job numa consulta só ao Windows, quando a tela pede.
 
 **Onde a skill `planejar` entra** (substituiu a `triagem`; decisão 9):
 - O `orquestrador.md` decide pela entrada. A triagem é o primeiro passo de todo pedido: conferir no código, ver se já existe ou já foi decidido, dar destino e, em projeto no GitHub, achar ou abrir a issue antes de delegar. O já atendido ou fora do escopo não vira task; o pequeno e claro, ou de partes independentes, é delegado direto, sem plano; o grande, com partes em aberto ou com tasks que dependem entre si, passa pela skill antes de `c-prepare-task`.
@@ -740,14 +752,14 @@ O estado mora na frente e é calculado. Vale o primeiro caso:
 | `c-status` | orquestrador e ajudante | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes por estado (5.7) e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
 | `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) e, com linhas na tabela "Quem faz cada tarefa", o título, o que é e o que não é de cada uma; havendo MCP que o ajudante só leva se pedido, uma linha com os nomes; com o decisor (6.2.1), no lugar delas, o aviso de que é ele quem escolhe | task `preparada` na missão do chamador |
 | `c-delegate` | orquestrador | `id, task`, `linha?` ou `cli, modelo, effort` (**sai** `orquestrador`), `skills?`, `mcps?` (nomes dos MCPs que ele precisa além dos que todo ajudante leva; desconhecido é recusado com a lista; 6.3), `porque?` (obrigatório para trocar o que a linha usa), `pasta?` (caminho completo de onde ele abre: cópia de trabalho do mesmo repositório ou pasta dentro do projeto; vazio, a do projeto), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila. Na linha seguinte, o recibo: linha, skills, troca com o motivo e avisos; sem tabela nem skills, nada | passo 2; `A<n>\escolha.json` e o evento `escolha` |
-| `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo (com as skills a carregar, do `escolha.json`, e os MCPs que ficaram de fora, do `settings.json`) + task.md | — |
+| `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo (com as skills a carregar, do `escolha.json`, e os MCPs que ficaram de fora, do `settings.json`) + task.md; na volta de uma pausa, também o recado do `c-continue` | — |
 | `c-workflow` | orquestrador e ajudante | nada, `nome` ou `texto` (o YAML inteiro) | a lista; o texto e de onde ele veio; ou os erros, ou "Guardado como proposta, P12" com o que mostrar ao dono. A do ajudante avisa o orquestrador (5.6) | `propostas\<nome>.yaml`, `pergunta` |
 | `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?, ideia?, espera?` (5.7); ou `workflow, respostas?` (5.6) | a frente como ficou; com workflow, também cada passo e o que já pode andar | `frente`, `etapa`, `frentes\F3.md` |
 | `c-ask` | orquestrador | `perguntas?: [{pergunta, opcoes?, recomendada?, so_dono?, etapa?}]`, `respostas?: [{codigo, resposta ou segurar}]`; em pausa e workflow, `{codigo, ok, resposta?}` (5.6) | uma linha por resposta, com o que ajustar se a decisão mudou, e uma por pergunta: "P7: vence em 30 min, às 15h04." ou por que não vence (5.5) | `pergunta` |
 | `c-step` | orquestrador | `etapa, estado` (feita, cancelada ou aberta), `nota?`; feita com task sem entrega ou prova que falhou pede `nota`; passo de workflow tem regras próprias (5.6) | a etapa e quantas da frente estão feitas; num workflow, a pausa que abriu ou o que já pode andar | `etapa.estado`, `nota` |
 | `c-deliver` | ajudante | `estado, resumo, detalhes?, id?`; `arquivos?, provas?: [{rodou, resultado, passou}], nao_conferi?`: done com arquivos e sem prova é recusado uma vez por ajudante, depois passa com ressalva | "Entregue (done). O orquestrador é avisado pelo compasso." | passo 3; a prova em `entrega.prova` |
 | `c-result` | orquestrador | `id, n?` (padrão: a última) | entrega-n.md | passo 3a |
-| `c-continue` | orquestrador | `id` (005 ou A3), `recado?` (até 2000 letras) | "A3 voltou a trabalhar na task 005-slug…", ou por que não | nada (5.3) |
+| `c-continue` | orquestrador | `id` (005 ou A3), `recado?` (até 2000 letras) | "A3 voltou a trabalhar na task 005-slug…", ou por que não. O pausado é aberto de novo, e a resposta não espera por ele: se não voltar, chega um aviso | nada (5.3); no pausado, o recado em `mensagem` |
 | `c-close` | orquestrador | `id` | "fechando A3"; na fila, "A3 saiu da fila; não chegou a abrir" | passo 4 |
 | `c-rename` (nova) | orquestrador | `alvo` (M1, O2, A3 ou 005), `nome` | nome legível novo | coluna `nome` |
 
@@ -804,6 +816,9 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `GET /api/conversa?ws=&agente=` | app | a conversa do agente em itens, lida da transcrição (`nucleo\conversa.go`). Sem posição, os últimos; `&depois=<posição>` espera até 25 s por novidade; `&antes=<posição>` traz os antigos. A posição é a que veio na resposta, e a tela não a interpreta; a de sessão de outro agente é recusada (400). Saída de ferramenta nunca sai |
 | `GET /api/conversa/texto?ws=&agente=` | app | a conversa inteira em texto, para copiar (`nucleo\conversa_texto.go`); `&ferramentas=1` leva o que cada ferramenta recebeu e mostrou; `&sessao=<id>` no lugar do agente é a de um Claude avulso do projeto |
 | `POST /api/agente/recomecar` | app | `{ws, agente}`: fecha o processo e retoma a mesma conversa (`nucleo\recomecar.go`). O ajudante vai de `vivo` a `abrindo` sem passar por `encerrado`: segue dono da task, sem aviso, e o comando novo vem no evento `abrir`. O orquestrador fica `encerrado`, e o app o abre pelo `POST /api/orquestrador`. Sem conversa para retomar, 409 e nada é fechado |
+| `GET /api/agente/pausar?ws=&agente=` | app | `{agente, pode, codigo?, motivo?, memoria, processos}`: se dá para pausar, por que não, e quanto ele usa agora, em bytes. Não sabe do texto não enviado |
+| `POST /api/agente/pausar` | app | `{ws, agente, texto}`; `texto` diz se há algo escrito e não enviado no terminal, e só `nao` pausa. Responde `{agente, estado: "encerrado", memoria}`, com o que ele usava. 409: impedido, e nada foi fechado |
+| `POST /api/agente/continuar` | app | `{ws, agente}`: traz de volta o pausado; o comando vem no evento `abrir`, também o do orquestrador. Pedido de novo enquanto ele volta, responde 200 e não abre outro. O `POST /api/ajudante/reabrir` e o `POST /api/orquestrador` fazem o mesmo com um pausado |
 | `GET /api/memoria?ws=` | app | `{modo, motivo, pasta}` da memória (5.4), e `aviso` se a última cópia de segurança falhou. Sem `ws`, só o que vale para todos os projetos. `pasta` é a dos dados, vazia em `do_dono`. Enquanto ela abre, o modo é `parada` e o motivo diz que está abrindo |
 | `GET /api/memoria/dados` | app | `{modo, motivo, projetos, tamanho, copias, aviso, pendente}`. `projetos` (`{nome, pasta, paginas, atividade}`) é `null` se a memória não está funcionando; `copias` (`{nome, quando, versao, tamanho}`) vem da mais nova para a mais velha. Em `do_dono`, tudo vazio |
 | `POST /api/memoria/copiar`, `restaurar`, `apagar` | app | corpo `{}`, `{copia, confirma}` e `{projeto, confirma}` ou `{tudo: true, confirma: "apagar tudo"}`; `confirma` repete o nome. Respondem como o `GET` acima, já com o resultado. 409: `do_dono`, agente aberto com a memória ou memória ocupada; 400: o resto |

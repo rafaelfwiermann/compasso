@@ -38,6 +38,21 @@ export interface AgenteTela {
   pasta?: string;
   /** Quem escolheu a linha da tabela dele, já em frase. O servidor antigo não manda. */
   escolha?: string;
+  /** Só em quem o dono pausou para poupar memória (a task segue dele). O servidor antigo não manda. */
+  pausado?: PausadoTela;
+}
+export interface PausadoTela {
+  desde: string; // ISO
+  falha: string; // tentou voltar e não conseguiu: por quê; '': não tentou
+}
+/** O GET /api/agente/pausar (nucleo/pausar.go): o que o menu do terminal diz antes de pausar. */
+export interface PodePausar {
+  agente: number;
+  pode: boolean; // sem contar o texto não enviado, que só o app conhece
+  codigo?: string; // trabalhando, pergunta, segundo-plano...; um novo se mostra pelo motivo
+  motivo?: string; // já em frase, com o código do agente
+  memoria: number; // bytes, dele e do que ele abriu; 0: nenhum processo, ou não deu para medir
+  processos: number;
 }
 export interface LimiteTela {
   situacao: string; // esperando, falta-enter, parou ou cancelada

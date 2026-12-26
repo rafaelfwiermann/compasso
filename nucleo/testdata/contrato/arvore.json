@@ -263,6 +263,27 @@
           "anterior": false,
           "reaberto": false,
           "esperando": false
+        },
+        {
+          "id": 15,
+          "codigo": "A15",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "encerrado",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A15",
+          "pai": 2,
+          "task": "006-f",
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fim_em": "2026-01-02T11:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false,
+          "pausado": {
+            "desde": "2026-01-02T11:00:00Z",
+            "falha": "não ficou pronto a tempo"
+          }
         }
       ],
       "tasks": [
@@ -303,6 +324,12 @@
           "nome": "",
           "pedido": "",
           "estado": "sem_entrega"
+        },
+        {
+          "codigo": "006-f",
+          "nome": "",
+          "pedido": "",
+          "estado": "delegada"
         }
       ],
       "frentes": [

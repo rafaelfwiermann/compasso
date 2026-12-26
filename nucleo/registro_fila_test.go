@@ -64,7 +64,7 @@ func regConteudo(t *testing.T, db *sql.DB) map[string][]string {
 	t.Helper()
 	out := map[string][]string{}
 	for _, tab := range regTextos(t, db, "SELECT name FROM sqlite_master WHERE type = 'table'") {
-		cols := regTextos(t, db, "SELECT 'quote(' || name || ')' FROM pragma_table_info(?) WHERE name NOT IN ('fila_em','ideia','espera') ORDER BY cid", tab)
+		cols := regTextos(t, db, "SELECT 'quote(' || name || ')' FROM pragma_table_info(?) WHERE name NOT IN ('fila_em','ideia','espera','pausado_em','pausa_falha') ORDER BY cid", tab)
 		out[tab] = regTextos(t, db, "SELECT "+strings.Join(cols, "||'|'||")+" FROM "+tab+" ORDER BY rowid")
 	}
 	return out

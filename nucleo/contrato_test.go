@@ -93,6 +93,7 @@ func exemplos() map[string]any {
 		"recusa":          corpoDe(func(w http.ResponseWriter) { responder(w, nil, erroCampo{"effort", "este modelo não tem esforço"}) }),
 		"recusa-workflow": corpoDe(func(w http.ResponseWriter) { responderWorkflowHTTP(w, nil, erroWorkflow(problemas)) }),
 		"orquestrador":    respostaOrq{wsContrato, "loja", 7, "O2", 3, "loja-M3-O2", "Orquestrador", pastaContrato + `\.compasso`, comando},
+		"pode-pausar":     podePausarJSON{Agente: 5, Pode: true, Codigo: "trabalhando", Motivo: "A3 está trabalhando", Memoria: 314572800, Processos: 9},
 		"evento-abrir":    eventoJSON{"abrir", wsContrato, 9, "loja-M3-A4", 3, &comando},
 	}
 }
@@ -131,17 +132,19 @@ func exemploArvore() arvore {
 	pergunta, abrindo := aj(11, "", "vivo"), aj(12, "", "vivo")
 	pergunta.Esperando, pergunta.Pergunta, pergunta.EsperandoDesde, pergunta.Trava = true, "Posso apagar?", depois, "incerto"
 	abrindo.Trava = "abrindo"
-	interrompido, trabalhando := aj(13, "005-e", "encerrado"), aj(14, "", "vivo")
+	interrompido, trabalhando, pausado := aj(13, "005-e", "encerrado"), aj(14, "", "vivo"), aj(15, "006-f", "encerrado")
 	interrompido.Motivo, interrompido.FimEm = "app", depois
+	pausado.FimEm, pausado.Pausado = depois, &arvorePausado{Desde: depois, Falha: porqueNaoAbriu["prazo"]}
 	etapas := []arvoreEtapa{}
 	for i, s := range []string{sitAFazer, sitAndando, sitTravou, sitEsperando, sitConferir, sitFeita, sitCancelada} {
 		etapas = append(etapas, arvoreEtapa{fmt.Sprintf("F1.%d", i+1), "Etapa", s, 3})
 	}
 	return arvore{WS: wsContrato, Nome: "loja", Caminho: pastaContrato, Missoes: []arvoreMissao{{
-		Codigo: "M3", Nome: "Vendas", Estado: estadoArquivada, ArquivadaEm: depois, Agentes: append(agentes, pergunta, abrindo, interrompido, trabalhando),
+		Codigo: "M3", Nome: "Vendas", Estado: estadoArquivada, ArquivadaEm: depois, Agentes: append(agentes, pergunta, abrindo, interrompido, trabalhando, pausado),
 		Tasks: []arvoreTask{
 			{Codigo: "001-a", Nome: "Somar", Pedido: "some", Estado: "blocked", Motivo: "parou", Resumo: "Qual mês?", EntregueEm: depois, Prova: &arvoreProva{3, 2, true}},
-			{Codigo: "002-b", Estado: "delegada"}, {Codigo: "003-c", Estado: "sem_entrega"}, {Codigo: "004-d", Estado: "done"}, {Codigo: "005-e", Estado: "sem_entrega"}},
+			{Codigo: "002-b", Estado: "delegada"}, {Codigo: "003-c", Estado: "sem_entrega"}, {Codigo: "004-d", Estado: "done"}, {Codigo: "005-e", Estado: "sem_entrega"},
+			{Codigo: "006-f", Estado: "delegada"}},
 		Frentes: []arvoreFrente{{"F1", "Somar as vendas", true, estEsperando, "testar a soma", etapas}},
 		Perguntas: []arvorePergunta{
 			{Codigo: "P1", Texto: "Qual cor?", VenceEm: depois},

@@ -38,6 +38,7 @@ func (n *Nucleo) abrirPeloDono(pasta string) (*espaco, error) {
 		}
 		n.trava.Unlock()
 		if fica {
+			n.chamarPausados(e)
 			return e, nil
 		}
 	}

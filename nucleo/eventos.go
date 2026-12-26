@@ -155,6 +155,7 @@ func (n *Nucleo) eventos(w http.ResponseWriter, r *http.Request) {
 	}
 	n.vendoApp++
 	n.trava.Unlock()
+	n.chamarPausados(n.projetos()...)
 	defer func() { n.trava.Lock(); n.vendoApp--; n.trava.Unlock() }()
 
 	w.Header().Set("Content-Type", "text/event-stream")
