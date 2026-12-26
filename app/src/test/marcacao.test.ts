@@ -238,3 +238,32 @@ test('texto montado para travar a leitura cresce em linha reta', () => {
     assert.ok(dois <= um * 2.5 + 100, `${texto(20)}: ${um} e ${dois}`);
   }
 });
+
+test('num arquivo: link, imagem, caixa de marcar, citação e divisa saem de quem chama; nada vira HTML', () => {
+  const pedidos: unknown[][] = [];
+  const extras = {
+    link: (...a: unknown[]) => (pedidos.push(a), 'LINK'),
+    titulo: (nivel: number, nos: unknown[]) => h('titulo' + nivel, null, ...nos),
+    tarefa: (feita: boolean) => (feita ? 'SIM' : 'NAO'),
+  };
+  const deArquivo = montar as unknown as (t: string, x: typeof extras) => No[];
+  const texto = '# T\n[a](b.md) ![c](d.png)\n\n- [x] um\n- [ ] dois\n\n> cita **x**\n> > mais\n\n---\n<script>';
+  assert.deepEqual(deArquivo(texto, extras).slice(1), [
+    ['titulo1', 'T'],
+    ['p', 'LINK', ' ', 'LINK'],
+    ['ul', ['li', 'SIM', 'um'], ['li', 'NAO', 'dois']],
+    ['blockquote', ['p', 'cita ', ['strong', 'x']], ['blockquote', ['p', 'mais']]],
+    ['hr'],
+    ['p', '<script>'],
+  ]);
+  assert.deepEqual(pedidos, [
+    [false, 'a', 'b.md'],
+    [true, 'c', 'd.png'],
+  ]);
+  // e a conversa continua como era
+  assert.deepEqual(ver('> x\n\n---\n\n- [x] um'), [
+    ['p', '> x'],
+    ['p', '---'],
+    ['ul', ['li', '[x] um']],
+  ]);
+});

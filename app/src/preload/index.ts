@@ -1,5 +1,5 @@
 // Ponte minima main <-> renderer. Com sandbox o preload so carrega 'electron': do contrato vem apenas tipo.
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { ParaMain, ParaRenderer, Ponte } from '../comum/ipc';
 
 const enviar = <C extends keyof ParaMain>(canal: C, ...a: ParaMain[C]) => ipcRenderer.send(canal, ...a);
@@ -142,6 +142,27 @@ const ponte: Required<Ponte> = {
   aoIr: f => {
     ouvir('aba-ir', f);
   },
+  procurarArquivos: (n, pedido) => enviar('arquivo-procurar', n, pedido),
+  aoAchados: f => {
+    ouvir('arquivo-achados', f);
+  },
+  lerArquivo: (n, caminho) => enviar('arquivo-ler', n, caminho),
+  aoArquivo: f => {
+    ouvir('arquivo-lido', f);
+  },
+  vigiarArquivos: caminhos => enviar('arquivo-vigiar', caminhos),
+  aoArquivoMudou: f => {
+    ouvir('arquivo-mudou', f);
+  },
+  mostrarNaPasta: caminho => enviar('arquivo-mostrar', caminho),
+  abrirLink: endereco => enviar('arquivo-link', endereco),
+  // o caminho sai do arquivo de verdade: a página não consegue inventar um para liberar a rede
+  arrastados: arquivos =>
+    arquivos.flatMap(f => {
+      const caminho = webUtils.getPathForFile(f);
+      if (caminho) enviar('arquivo-arrastado', caminho);
+      return caminho ? [caminho] : [];
+    }),
   // corpo em bloco: o retorno do Map.set nao pode voltar pelo contextBridge (nao e clonavel)
   aoAbrirAba: f => {
     ouvir('aba-abrir', f);

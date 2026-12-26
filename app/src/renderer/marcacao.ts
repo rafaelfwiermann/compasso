@@ -1,8 +1,19 @@
-// Formatação pequena para texto que vem de fora (a conversa; depois, arquivos .md): lê o markdown que o Claude usa e
-// cria os elementos um a um, nunca HTML. Link e imagem viram texto, e nada é buscado. O que não fecha ou não se
-// reconhece aparece como foi escrito. Script comum (sem import), carregado depois de pecas.js; estilos em conversa.css.
+// Formatação pequena para texto que vem de fora (a conversa e os arquivos .md): lê o markdown que o Claude usa e cria os
+// elementos um a um, nunca HTML. Nada é buscado. Na conversa, link e imagem viram texto; num arquivo (leitor.ts), quem
+// chama diz o que são link, título e caixa de marcar, e valem também a citação e a linha de divisa. O que não fecha ou não
+// se reconhece aparece como foi escrito. Script comum (sem import), depois de pecas.js; estilos em conversa.css.
 
-type Trecho = string | { t: 'code'; texto: string } | { t: 'strong' | 'em'; filhos: Trecho[] };
+/** O que só o leitor de arquivos sabe desenhar. */
+interface ExtrasMarcacao {
+  link(imagem: boolean, texto: string, href: string): Node;
+  titulo(nivel: number, nos: (Node | string)[]): HTMLElement;
+  tarefa(feita: boolean): Node;
+}
+type Trecho =
+  | string
+  | { t: 'code'; texto: string }
+  | { t: 'strong' | 'em'; filhos: Trecho[] }
+  | { t: 'link'; imagem: boolean; texto: string; href: string };
 interface ItemLista {
   trechos: Trecho[];
   /** Listas do 2º nível e blocos de código dentro do item. */
@@ -13,13 +24,19 @@ type Bloco =
   | { t: 'titulo'; nivel: number; trechos: Trecho[] }
   | { t: 'codigo'; texto: string }
   | { t: 'lista'; inicio: number | null; itens: ItemLista[] } // inicio null: sem número
-  | { t: 'tabela'; topo: Trecho[][]; linhas: Trecho[][][] };
+  | { t: 'tabela'; topo: Trecho[][]; linhas: Trecho[][][] }
+  | { t: 'citacao'; blocos: Bloco[] }
+  | { t: 'divisa' };
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a conversa.js
 const Marcacao = (() => {
   const LINK = /(!?)\[([^[\]\n]{0,300})\]\(([^()\s]{1,2000})\)/y;
   const letra = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c);
   const branco = (c: string | undefined) => !c || /\s/.test(c);
+  // lendo um arquivo (e não a conversa); muda só dentro de ler()
+  let arquivo = false;
+  const CITACAO = /^ {0,3}> ?/;
+  const DIVISA = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 
   /** Código, negrito, itálico, link e imagem dentro de um texto. */
   function trechos(s: string, nivel = 0): Trecho[] {
@@ -80,7 +97,8 @@ const Marcacao = (() => {
         LINK.lastIndex = i;
         const m = LINK.exec(s);
         if (m) {
-          solto += m[1] ? '1 imagem' : !m[2] || m[2] === m[3] ? m[3] : `${m[2]} (${m[3]})`;
+          if (arquivo) por({ t: 'link', imagem: !!m[1], texto: m[2], href: m[3] });
+          else solto += m[1] ? '1 imagem' : !m[2] || m[2] === m[3] ? m[3] : `${m[2]} (${m[3]})`;
           i += m[0].length;
           continue;
         }
@@ -233,8 +251,9 @@ const Marcacao = (() => {
     return [raiz, i];
   }
 
-  /** O texto em blocos. Pura. */
-  function ler(texto: string): Bloco[] {
+  /** O texto em blocos. Pura. doArquivo: ver o alto. */
+  function ler(texto: string, doArquivo = false, citacoes = 0): Bloco[] {
+    arquivo = doArquivo;
     const linhas = texto.replace(/\r\n?/g, '\n').split('\n');
     const blocos: Bloco[] = [];
     let p: string[] = [];
@@ -260,6 +279,17 @@ const Marcacao = (() => {
       } else if (titulo) {
         fecharP();
         blocos.push({ t: 'titulo', nivel: titulo[1].length, trechos: trechos(titulo[2].trim()) });
+        i++;
+      } else if (doArquivo && citacoes < 3 && CITACAO.test(l)) {
+        fecharP();
+        let fim = i + 1;
+        while (fim < linhas.length && CITACAO.test(linhas[fim])) fim++;
+        const dentro = linhas.slice(i, fim).map(c => c.replace(CITACAO, ''));
+        blocos.push({ t: 'citacao', blocos: ler(dentro.join('\n'), true, citacoes + 1) });
+        i = fim;
+      } else if (doArquivo && DIVISA.test(l)) {
+        fecharP();
+        blocos.push({ t: 'divisa' });
         i++;
       } else if (ITEM.test(l)) {
         fecharP();
@@ -300,23 +330,45 @@ const Marcacao = (() => {
   }
 
   const { h } = Pecas;
-  const nos = (ts: Trecho[]): (Node | string)[] =>
+  const nos = (ts: Trecho[], x?: ExtrasMarcacao): (Node | string)[] =>
     ts.map(t =>
-      typeof t === 'string' ? t : t.t === 'code' ? h('code', null, t.texto) : h(t.t, null, ...nos(t.filhos)),
+      typeof t === 'string'
+        ? t
+        : t.t === 'code'
+          ? h('code', null, t.texto)
+          : t.t === 'link'
+            ? x!.link(t.imagem, t.texto, t.href)
+            : h(t.t, null, ...nos(t.filhos, x)),
     );
-  function no(b: Bloco): HTMLElement {
+  function item(i: ItemLista, x?: ExtrasMarcacao): HTMLElement {
+    const [primeiro, ...resto] = i.trechos;
+    const tarefa = x && typeof primeiro === 'string' ? /^\[([ xX])\]\s+/.exec(primeiro) : null;
+    const trechosDele = tarefa ? [(primeiro as string).slice(tarefa[0].length), ...resto] : i.trechos;
+    return h(
+      'li',
+      tarefa ? { class: 'md-tarefa' } : null,
+      ...(tarefa ? [x!.tarefa(tarefa[1] !== ' ')] : []),
+      ...nos(trechosDele, x),
+      i.filhos.map(b => no(b, x)),
+    );
+  }
+  function no(b: Bloco, x?: ExtrasMarcacao): HTMLElement {
     switch (b.t) {
       case 'p':
-        return h('p', null, ...nos(b.trechos));
+        return h('p', null, ...nos(b.trechos, x));
       case 'titulo':
-        return h(b.nivel < 3 ? 'h3' : 'h4', null, ...nos(b.trechos));
+        return x ? x.titulo(b.nivel, nos(b.trechos, x)) : h(b.nivel < 3 ? 'h3' : 'h4', null, ...nos(b.trechos));
+      case 'citacao':
+        return h('blockquote', null, ...b.blocos.map(c => no(c, x)));
+      case 'divisa':
+        return h('hr');
       case 'codigo':
         return h('pre', null, h('code', null, b.texto));
       case 'lista':
         return h(
           b.inicio === null ? 'ul' : 'ol',
           b.inicio === null ? null : { start: String(b.inicio) },
-          b.itens.map(i => h('li', null, ...nos(i.trechos), i.filhos.map(no))),
+          b.itens.map(i => item(i, x)),
         );
       case 'tabela':
         return h(
@@ -325,17 +377,21 @@ const Marcacao = (() => {
           h(
             'table',
             null,
-            h('thead', null, h('tr', null, ...b.topo.map(c => h('th', { scope: 'col' }, ...nos(c))))),
-            h('tbody', null, ...b.linhas.map(l => h('tr', null, ...l.map(c => h('td', null, ...nos(c)))))),
+            h('thead', null, h('tr', null, ...b.topo.map(c => h('th', { scope: 'col' }, ...nos(c, x))))),
+            h('tbody', null, ...b.linhas.map(l => h('tr', null, ...l.map(c => h('td', null, ...nos(c, x)))))),
           ),
         );
     }
   }
 
-  /** O texto formatado, dentro de uma caixa. Se a leitura falhar, o texto cru. */
-  function montar(texto: string): HTMLElement {
+  /** O texto formatado, dentro de uma caixa. Se a leitura falhar, o texto cru. extras: é um arquivo. */
+  function montar(texto: string, extras?: ExtrasMarcacao): HTMLElement {
     try {
-      return h('div', { class: 'marcacao' }, ler(texto).map(no));
+      return h(
+        'div',
+        { class: 'marcacao' },
+        ler(texto, !!extras).map(b => no(b, extras)),
+      );
     } catch (e) {
       console.error(`marcação: ${(e as Error).message}`);
       return h('div', { class: 'marcacao' }, h('p', null, texto));

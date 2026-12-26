@@ -18,6 +18,7 @@ interface AcoesTerminal {
   copiarConversa?(ferramentas: boolean): void;
   detalhes?(): void;
   recomecar?(): void;
+  citados?(): void;
 }
 
 /** O que dá para fazer neste terminal. vivo: o processo está de pé. Pura. */
@@ -39,6 +40,7 @@ function itensDoTerminal(a: AcoesTerminal, janela: ItemMenu[]): ItemMenu[] {
     { texto: 'Buscar neste terminal', icone: 'busca', nota: 'Ctrl+Shift+F', fazer: a.buscar },
     ...(a.ditar ?? []),
   ];
+  if (a.citados) itens.push({ texto: 'Arquivos citados', icone: 'arquivo', fazer: a.citados });
   if (copiarConversa)
     itens.push(
       {
@@ -125,12 +127,14 @@ interface TelaOpcoes {
   avulsoDe(id: string): AvulsoTela | undefined;
   vivo(id: string): boolean;
   avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
+  /** "Arquivos citados"; na janela separada não há leitor. */
+  citados?(id: string): void;
   ditar?(id: string): ItemMenu[];
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
 const Opcoes = {
-  criar({ ponte, abas, paineis, estado, avulsoDe, vivo, avisar, ditar }: TelaOpcoes) {
+  criar({ ponte, abas, paineis, estado, avulsoDe, vivo, avisar, citados, ditar }: TelaOpcoes) {
     const recomecando = new Map<string, ReturnType<typeof setTimeout>>();
     const donoDe = (id: string): DonoTerminal => ({
       avulso: avulsoDe(id),
@@ -185,6 +189,7 @@ const Opcoes = {
         return itensDoTerminal(
           {
             buscar: () => buscar(id),
+            citados: citados && (() => citados(id)),
             ditar: ditar?.(id),
             copiarTudo: aba && (() => void copiarTudo(aba)),
             copiarConversa: pode.conversa
