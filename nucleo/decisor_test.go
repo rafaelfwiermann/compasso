@@ -185,6 +185,10 @@ func TestDecisorEscolhe(t *testing.T) {
 				d.Servico != s.nome || len(d.Tentativas) != 1 {
 				t.Fatalf("%+v %+v", g, g.Decisor)
 			}
+			ags := c.arvore(c.r.WS).Missoes[0].Agentes
+			if i := slices.IndexFunc(ags, func(x arvoreAgente) bool { return x.ID == a.ID }); ags[i].Escolha != "Linha: Construir, 92% (Jev). Segunda: Procurar, 8%" {
+				t.Fatalf("na árvore: %q", ags[i].Escolha)
+			}
 			ps := c.jev.recebidos()
 			if len(ps) != 1 || ps[0].Servico != s.id || ps[0].Chave != "Bearer "+chaveFalsa {
 				t.Fatalf("%+v", ps)

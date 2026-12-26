@@ -120,33 +120,36 @@ func motivoDeNaoAbrir(err error) string {
 	return "nao_abriu"
 }
 
-// outraPasta: a pasta do agente para mostrar; "" = a do projeto, ou não se sabe. Quem chama já tem a missão e a task dele:
-// procurá-las no banco eram duas consultas por ajudante, e no projeto solto cada uma abre o arquivo.
-func (e *espaco) outraPasta(m RegMissao, t RegTask, a RegAgente) string {
+// doAjudante é o que a árvore mostra do escolha.json de um ajudante.
+type doAjudante struct{ pasta, escolha string }
+
+// doEscolha: a pasta do agente ("" = a do projeto) e quem escolheu a linha dele; vazios também quando não se sabe. Quem chama
+// já tem a missão e a task dele: procurá-las no banco eram duas consultas por ajudante, e no projeto solto cada uma abre o arquivo.
+func (e *espaco) doEscolha(m RegMissao, t RegTask, a RegAgente) doAjudante {
 	if a.TaskID == 0 { // o orquestrador trabalha sempre na do projeto
-		return ""
+		return doAjudante{}
 	}
 	acabou := !a.DePe() // antes disso o escolha.json pode ainda não estar gravado
-	if p, sabe := e.pastas.Load(a.ID); acabou && sabe {
-		return p.(string)
+	if d, sabe := e.escolhas.Load(a.ID); acabou && sabe {
+		return d.(doAjudante)
 	}
 	g, err := lerEscolha(filepath.Join(e.dirTask(m, t), a.Codigo()))
 	if err != nil {
-		return ""
+		return doAjudante{}
 	}
-	p := g.Pasta
-	if p == e.Caminho {
-		p = ""
+	d := doAjudante{g.Pasta, g.naTela()}
+	if d.pasta == e.Caminho {
+		d.pasta = ""
 	}
 	if acabou {
-		e.pastas.Store(a.ID, p)
+		e.escolhas.Store(a.ID, d)
 	}
-	return p
+	return d
 }
 
 // linhaPasta é a do c-my-task.
 func (e *espaco) linhaPasta(m RegMissao, t RegTask, a RegAgente) string {
-	p := e.outraPasta(m, t, a)
+	p := e.doEscolha(m, t, a).pasta
 	if p == "" {
 		return ""
 	}

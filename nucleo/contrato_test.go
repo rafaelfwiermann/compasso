@@ -72,6 +72,8 @@ func exemplos() map[string]any {
 			Recusa: "Essa pasta não serve.", Instalado: true, Grava: []gravaJSON{{".mcp.json", "acrescenta"}}},
 		"projeto-aberto": projetoAberto{wsContrato, "loja", pastaContrato, "M3", true},
 		"config":         exemploConfig(modelos),
+		"decisor": listaDecisor{[]servicoNaTela{{ID: "typesafe", Nome: "TypeSafe", TemChave: true},
+			{ID: "openrouter", Nome: "OpenRouter", Erro: errChaveFechada.Error()}}},
 		"uso": respostaUso{Ligado: true, Lendo: true, Teto5h: 80, TetoSemana: 85, IAs: []usoNaTela{
 			{UsoIA{IA: usoClaude, Janelas: []JanelaUso{{janela5h, "Opus", 42.5, horaContrato(30)}}, UsoPago: &sim, Quando: horaContrato(0), Velha: true}, 70, 75},
 			{UsoIA{IA: usoCodex, SemLeitura: "não está conectado", Ausente: true}, 60, 65}}},
@@ -108,6 +110,7 @@ func exemploArvore() arvore {
 	}
 	travou, naFila, saiu, fechado, sozinho := aj(3, "001-a", "vivo"), aj(4, "002-b", "abrindo"), aj(5, "003-c", "falhou"), aj(6, "004-d", "encerrado"), aj(7, "", "vivo")
 	travou.Modelo, travou.Effort, travou.PID, travou.AbertoEm, travou.Pasta = "opus", "high", 1234, antes, `C:\copias\a`
+	travou.Escolha = "Linha: Telas, 92% (Jev). Segunda: Textos, 5%"
 	naFila.Fila = &arvoreFila{Posicao: 2, Motivo: motivoMemoria, Desde: depois, Demorou: true}
 	saiu.NaoAbriu, saiu.FimEm = "dono", depois
 	fechado.FechamentoPedido, fechado.Motivo, fechado.FimEm = true, "app", depois
@@ -309,6 +312,7 @@ func TestContratoRotasRespondemComoOsExemplos(t *testing.T) {
 		{"projeto-conferido", "/api/projeto?caminho=" + pasta, nil},
 		{"projeto-aberto", "/api/projeto/abrir", map[string]any{"ws": e.ID}},
 		{"config", "/api/config", nil},
+		{"decisor", "/api/decisor", nil},
 		{"uso", "/api/uso", nil},
 		{"cobranca", "/api/cobranca?projeto=" + pasta, nil},
 		{"abrir-claude", "/api/ia/claude/abrir", abrir},

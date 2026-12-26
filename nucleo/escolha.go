@@ -389,6 +389,43 @@ func (n *Nucleo) donoDisse(c chamador, frase string) error {
 	return errado("dono: não achei %q nas mensagens do dono nesta missão. Copie a frase como ele escreveu, ou tire dono, linha, cli, modelo e effort e deixe o decisor escolher", frase)
 }
 
+// naTela é a frase dos Detalhes e do Mapa: quem escolheu a linha do ajudante; "" = não houve linha nem pedido do dono.
+func (g escolhaGuardada) naTela() string {
+	var pediu []string // além da linha
+	for _, c := range [][2]string{{"modelo", "modelo"}, {"effort", "esforço"}} {
+		if g.De[c[0]] == "dono" {
+			pediu = append(pediu, c[1])
+		}
+	}
+	if len(pediu) == 0 && g.De["cli"] == "dono" { // junto de um modelo, ela é deduzida dele
+		pediu = []string{"cli"}
+	}
+	dono := strings.Join(pediu, " e ")
+	d := g.Decisor
+	var s string
+	switch {
+	case g.Linha == "" && g.Dono == "":
+		return ""
+	case g.Linha == "":
+		return "pedido seu: " + dono
+	case d != nil && d.Linha != "":
+		s = fmt.Sprintf("Linha: %s, %s (Jev)", g.Titulo, porcento(d.Certeza))
+		if d.Segunda != "" {
+			s += fmt.Sprintf(". Segunda: %s, %s", d.Segunda, porcento(d.CertezaSegunda))
+		}
+	case d != nil:
+		s = fmt.Sprintf("Linha: %s, escolha do orquestrador, porque o Jev falhou: %s", g.Titulo, d.resumo())
+	case g.De["linha"] == "dono":
+		s = fmt.Sprintf("Linha: %s, pedido seu", g.Titulo)
+	default:
+		s = fmt.Sprintf("Linha: %s, escolha do orquestrador", g.Titulo)
+	}
+	if dono != "" {
+		s += ". Pedido seu: " + dono
+	}
+	return s
+}
+
 // recibo vai no fim da resposta do c-delegate, que já diz cli, modelo e effort. Sem tabela nem skills, é vazio.
 func recibo(r Resolvido, t Tabela) string {
 	var s []string

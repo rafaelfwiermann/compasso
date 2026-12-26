@@ -67,6 +67,10 @@ const ponte: Required<Ponte> = {
   aoTabela: f => {
     ouvir('tabela', f);
   },
+  decisor: pedido => enviar('decisor', pedido),
+  aoDecisor: f => {
+    ouvir('decisor', f);
+  },
   workflows: (n, pedido) => enviar('workflows', n, pedido),
   aoWorkflows: f => {
     ouvir('workflows', f);

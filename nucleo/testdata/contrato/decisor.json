@@ -1,0 +1,15 @@
+{
+  "servicos": [
+    {
+      "id": "typesafe",
+      "nome": "TypeSafe",
+      "tem_chave": true
+    },
+    {
+      "id": "openrouter",
+      "nome": "OpenRouter",
+      "tem_chave": false,
+      "erro": "a chave gravada não abre neste computador ou neste usuário do Windows: grave-a de novo"
+    }
+  ]
+}

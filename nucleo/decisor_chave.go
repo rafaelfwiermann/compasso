@@ -105,10 +105,12 @@ type servicoNaTela struct {
 	Erro     string `json:"erro,omitempty"` // há uma gravada, e ela não abre
 }
 
+type listaDecisor struct {
+	Servicos []servicoNaTela `json:"servicos"`
+}
+
 func (n *Nucleo) responderDecisor(w http.ResponseWriter, err error) {
-	v := struct {
-		Servicos []servicoNaTela `json:"servicos"`
-	}{[]servicoNaTela{}}
+	v := listaDecisor{[]servicoNaTela{}}
 	for _, s := range n.decisor.servicos {
 		chave, erro := n.chaveDecisor(s.id)
 		x := servicoNaTela{ID: s.id, Nome: s.nome, TemChave: chave != ""}

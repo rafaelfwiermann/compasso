@@ -29,7 +29,7 @@ type espaco struct {
 	perguntas relogioPerguntas
 	doDono    bool     // com a trava do Nucleo: aberto na tela; senão, sai da memória quando ninguém está de pé (soltar.go)
 	solto     bool     // com a trava do Nucleo: já saiu
-	pastas    sync.Map // a outraPasta de quem já acabou, por id: a árvore passa por todos a cada mudança
+	escolhas  sync.Map // o doEscolha de quem já acabou, por id: a árvore passa por todos a cada mudança
 }
 
 type abrindoEspaco struct {

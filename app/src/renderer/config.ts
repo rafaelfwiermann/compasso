@@ -146,7 +146,13 @@ const Configuracoes = {
     const aoAparecer = (id: string) => (some: boolean) =>
       some && atual() === id ? mostrarPagina('') : redesenhar(lista, desenharMenu);
     const naFrente = (id: string) => () => !secao.hidden && atual() === id;
-    const tabela = ConfigTabela.criar(aoAparecer('tabela'), texto => !naFrente('tabela')() && avisar(texto));
+    const jev = ConfigDecisor.criar(gravar);
+    const tabela = ConfigTabela.criar(
+      aoAparecer('tabela'),
+      texto => !naFrente('tabela')() && avisar(texto),
+      jev.linhas,
+    );
+    jev.ordem(tabela.ordem);
     const workflows = ConfigWorkflows.criar(dosWorkflows, aoAparecer('workflows'), avisar, naFrente('workflows'));
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
@@ -167,6 +173,7 @@ const Configuracoes = {
       memoria.pintar(real, aviso);
       imagem.pintar(real, aviso);
       perguntas.pintar(real);
+      jev.pintar(real, aviso);
       ias.pintar(real, aviso);
     }
     let semResposta: ReturnType<typeof setTimeout>;
@@ -243,7 +250,7 @@ const Configuracoes = {
       ],
       ajudantes: () => ajudantes.pagina,
       workflows: () => workflows.pagina,
-      tabela: () => tabela.pagina,
+      tabela: () => [...jev.pagina, ...tabela.pagina],
       limite: () => limite.pagina,
       memoria: () => memoria.pagina,
       terminal: () => [
@@ -413,6 +420,7 @@ const Configuracoes = {
     function ler() {
       ponte.lerConfig();
       tabela.ler();
+      jev.ler();
       workflows.ler();
       ias.procurar();
       cobranca.ler();

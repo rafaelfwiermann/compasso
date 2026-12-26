@@ -439,6 +439,7 @@ const Mapa = {
               ]),
           ['IA', h('span', { class: 'marca-nome' }, marcaComNome(IA_DO_AGENTE))],
           ['Modelo', modeloEsforco(a) || 'não informado'],
+          ...(a.escolha ? [['Escolha', a.escolha] as [string, string]] : []),
           ['Missão', nomeGrupo(g)],
         ),
         ...(fala ? [h('h3', null, fala[0]), h('p', { class: 'mapa-fala' }, fala[1])] : []),

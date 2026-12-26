@@ -11,6 +11,7 @@ import { after, test, type TestContext } from 'node:test';
 import { runInThisContext } from 'node:vm';
 import { arquivosCobranca } from '../comum/cobranca';
 import { mudancas } from '../comum/config';
+import { servicosRecebidos } from '../comum/decisor';
 import { validar, type EstadoTela, type MissaoTela } from '../comum/ipc';
 import { pastaConferida, projetoAberto, projetosDoServidor } from '../comum/projetos';
 import { usoTela } from '../comum/uso';
@@ -20,6 +21,7 @@ import { arquivador } from '../main/arquivar';
 import type { PedidoIa } from '../main/avulsos';
 import { ConfigServidor } from '../main/config';
 import { Conversa } from '../main/conversa';
+import { decisor } from '../main/decisor';
 import { Escrevendo } from '../main/escrevendo';
 import { type Arvore, estadoTela, idPainel } from '../main/estado';
 import { Falhas, saiuNaHora } from '../main/falhas';
@@ -220,6 +222,7 @@ const LEITURAS: Leitura[] = [
   },
   { arquivo: 'projeto-aberto', ler: projetoAberto, exige: ['ws', 'caminho'] },
   { arquivo: 'uso', ler: usoTela, exige: ['ligado', 'ias'] },
+  { arquivo: 'decisor', ler: servicosRecebidos, exige: ['servicos'] },
   { arquivo: 'cobranca', ler: arquivosCobranca, exige: ['achados', 'nao_lidos'] },
   { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v) },
   { arquivo: 'abrir-outra', ler: v => abrirIa('codex', v) },
@@ -439,6 +442,7 @@ test('contrato: a config, os modelos e a prova têm no app os mesmos campos que 
     ['comum/ia-claude.ts', 'ModelosClaude', modelos],
     ['comum/ia-claude.ts', 'ModeloClaude', modelos.lista[0]],
     ['comum/ipc.ts', 'ProvaTela', missao.tasks[0].prova!],
+    ['comum/decisor.ts', 'ServicoDecisor', contrato<{ servicos: object[] }>('decisor').servicos[1]],
   ];
   for (const [arquivo, nome, doServidor] of pares) {
     const app = doTipo(arquivo, nome);
@@ -478,9 +482,6 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
-  '/api/decisor/chave': 'a tela ainda não tem',
-  '/api/decisor/chave/apagar': 'a tela ainda não tem',
-  '/api/decisor/chave/testar': 'a tela ainda não tem',
 };
 
 /** Faz o app mandar tudo o que ele manda, pelas funções de verdade. */
@@ -543,6 +544,10 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   const naTabela = { versao: 1, padrao: { ...deQuem, skills: ['s'] }, linhas: [{ ...linha, ...deQuem }] };
   await tabela(servidor, () => {})(validar('tabela', [{ tipo: 'salvar', tabela: naTabela }])[0]);
   await tabela(servidor, () => {})(validar('tabela', [{ tipo: 'desfazer', versao: 1, id: '20260102' }])[0]);
+
+  const jev = decisor(servidor, () => {});
+  for (const tipo of ['gravar', 'testar', 'apagar'])
+    await jev(...validar('decisor', [{ tipo, servico: 'typesafe', chave: 'sk-de-mentira-0123456789' }]));
 
   await arquivador(servidor, () => {})('M3', true);
   await limites(servidor, { uso: () => {}, erro: () => {} }).atualizar();

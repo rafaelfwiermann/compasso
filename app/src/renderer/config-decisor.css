@@ -1,0 +1,24 @@
+/* A seção do Jev, no alto de "Quem faz cada tarefa" (config-decisor.ts). */
+.decisor {
+  margin-bottom: var(--esp-24);
+}
+
+/* o campo da chave desce para baixo do texto quando não cabe ao lado */
+.decisor-linha {
+  flex-wrap: wrap;
+  row-gap: var(--esp-8);
+}
+
+.decisor-linha > .p-texto {
+  flex: 1 1 260px;
+}
+
+.decisor-linha > .p-controle {
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.decisor-linha input[type='password'] {
+  width: 240px;
+  max-width: 100%;
+}

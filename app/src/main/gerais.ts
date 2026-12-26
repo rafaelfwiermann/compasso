@@ -3,6 +3,7 @@
 // servidor do projeto dela. Sem Electron aqui.
 import type { Config, IaTela } from '../comum/ipc';
 import { type ComandoIa, lerIas } from './avulsos';
+import { decisor } from './decisor';
 import { arrumarIas, paginaIas } from './ias';
 import { memoria } from './memoria';
 import type { Mandar, Pagina } from './pagina';
@@ -99,6 +100,8 @@ export class Gerais {
     p.receber('memoria', pedido => void daMemoria(pedido));
     const daTabela = tabela(servidor, r => p.enviar('tabela', r));
     p.receber('tabela', pedido => void daTabela(pedido));
+    const doDecisor = decisor(servidor, r => p.enviar('decisor', r));
+    p.receber('decisor', pedido => void doDecisor(pedido));
     const dosWorkflows = workflows(servidor, (n, r) => p.enviar('workflows', n, r));
     p.receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
     const dasIas = paginaIas({

@@ -102,6 +102,17 @@ func (d decisao) porque() string {
 
 // ---------- a pergunta ----------
 
+// resumo é o motivo para a tela: cada falha uma vez, sem a conta das tentativas.
+func (d decisao) resumo() string {
+	var s []string
+	for _, t := range d.Tentativas {
+		if x := t.Servico + ": " + t.Falha; !slices.Contains(s, x) {
+			s = append(s, x)
+		}
+	}
+	return cmp.Or(d.Motivo, strings.Join(s, "; "))
+}
+
 type linhaDecisor struct {
 	Titulo   string   `json:"titulo,omitempty"`
 	OQueE    string   `json:"o_que_e,omitempty"`
