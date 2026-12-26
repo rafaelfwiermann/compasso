@@ -148,7 +148,7 @@ func TestPlanoCriarMudarReabrir(t *testing.T) {
 	sim := true
 	regOk(n.planejar(c, argsPlano{Nome: "Menu", Parada: &sim}))(t)
 	res := regOk(c.e.quadro(c.m))(t).resumo(time.Now())
-	plTem(t, res, "F1 Arquivos na tela (0 de 3) · F1.1 Ver **.md**: andando (A1)\n", "F2 Menu (0 de 0) · parada\n")
+	plTem(t, res, "F1 Arquivos na tela (0 de 3) · F1.1 Ver **.md**: andando (A1)\n", "Adiado:\nF2 Menu (0 de 0)\n")
 	md := plLer(t, filepath.Join(c.e.dirMissao(c.m), "missao.md"))
 	plTem(t, md, "## Paradas", "### F2 Menu (0 de 0)", "### F1 Arquivos na tela (0 de 3) · plano: frentes\\F1.md", "andando (A1)\n")
 	if strings.Contains(md, " <!-- x") {
@@ -198,8 +198,8 @@ func TestPlanoMissaoMD(t *testing.T) {
 		M: RegMissao{Num: 1, Nome: "Primeira missão", Objetivo: "Linha um\n\n## não é título"},
 		Frentes: []RegFrente{
 			{Num: 1, Nome: "Cofre", Etapas: []RegEtapa{
-				{FrenteNum: 1, Num: 1, Nome: "Guardar", Estado: "feita", Nota: "conferido na tela"},
-				{FrenteNum: 1, Num: 2, Nome: "Sair", Estado: "cancelada"}}},
+				{ID: 11, FrenteNum: 1, Num: 1, Nome: "Guardar", Estado: "feita", Nota: "conferido na tela"},
+				{ID: 12, FrenteNum: 1, Num: 2, Nome: "Sair", Estado: "cancelada"}}},
 			{Num: 3, Nome: "Arquivos na tela", Etapas: []RegEtapa{
 				{ID: 31, FrenteNum: 3, Num: 1, Nome: "Plano", Estado: "aberta", Tasks: []RegEtapaTask{pronta}},
 				{ID: 32, FrenteNum: 3, Num: 2, Nome: "Ver .md e texto", Estado: "aberta", Pronto: "abre", Tasks: []RegEtapaTask{andando}},

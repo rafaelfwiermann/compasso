@@ -200,6 +200,8 @@ export interface FrenteTela {
   codigo: string; // F3
   nome: string;
   parada: boolean; // guardada para depois
+  estado?: 'esperando você' | 'andamento' | 'decidido' | 'pensado' | 'adiado' | 'concluído'; // o servidor antigo não manda
+  espera?: string; // o que falta do dono (o anotado ou a pergunta aberta); ausente: nada
   etapas: EtapaTela[];
 }
 export interface PerguntaTela {

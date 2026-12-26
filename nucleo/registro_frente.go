@@ -75,6 +75,8 @@ type RegFrente struct {
 	Num            int
 	Nome, Workflow string
 	Parada         bool
+	Ideia          bool   // só uma ideia do dono
+	Espera         string // o que falta dele; "" = nada
 	CriadaEm       string
 	Etapas         []RegEtapa // na ordem do plano
 }
@@ -104,14 +106,15 @@ type RegEtapaPlano struct{ Nome, Pronto, Passo string } // Passo é JSON
 // RegPlano é o que o c-plan manda. Ao mudar, campo vazio (ou lista vazia) não mexe no que há.
 type RegPlano struct {
 	Nome, Workflow string
-	Parada         *bool
+	Parada, Ideia  *bool
+	Espera         *string // nil não mexe; "" limpa
 	Etapas         []RegEtapaPlano
 }
 
-const regColFrente = "SELECT id, missao_id, num, nome, workflow, parada, criada_em FROM frente "
+const regColFrente = "SELECT id, missao_id, num, nome, workflow, parada, ideia, espera, criada_em FROM frente "
 
 func regCamposFrente(f *RegFrente) []any {
-	return []any{&f.ID, &f.MissaoID, &f.Num, &f.Nome, &f.Workflow, &f.Parada, &f.CriadaEm}
+	return []any{&f.ID, &f.MissaoID, &f.Num, &f.Nome, &f.Workflow, &f.Parada, &f.Ideia, &f.Espera, &f.CriadaEm}
 }
 
 const regColEtapa = "SELECT e.id, e.frente_id, f.num, e.num, e.ordem, e.nome, e.pronto, COALESCE(e.passo,''), e.estado, " +
@@ -229,8 +232,8 @@ func (r *Registro) CriarFrente(missaoID int64, p RegPlano) (f RegFrente, err err
 		if err := tx.QueryRow("SELECT COALESCE(MAX(num),0)+1 FROM frente WHERE missao_id = ?", missaoID).Scan(&num); err != nil {
 			return err
 		}
-		res, err := tx.Exec("INSERT INTO frente (missao_id, num, nome, workflow, parada, criada_em) VALUES (?,?,?,?,COALESCE(?,0),?)",
-			missaoID, num, nome, p.Workflow, p.Parada, agora())
+		res, err := tx.Exec("INSERT INTO frente (missao_id, num, nome, workflow, parada, ideia, espera, criada_em) "+
+			"VALUES (?,?,?,?,COALESCE(?,0),COALESCE(?,0),COALESCE(?,''),?)", missaoID, num, nome, p.Workflow, p.Parada, p.Ideia, p.Espera, agora())
 		if err != nil {
 			return err
 		}
@@ -253,11 +256,12 @@ func (r *Registro) CriarFrente(missaoID int64, p RegPlano) (f RegFrente, err err
 	return f, err
 }
 
-// MudarFrente muda nome, workflow, parada e, com lista, as etapas (ver regGravarEtapas).
+// MudarFrente muda nome, workflow, parada, ideia, espera e, com lista, as etapas (ver regGravarEtapas).
 func (r *Registro) MudarFrente(id int64, p RegPlano) (f RegFrente, err error) {
 	err = regTx(r.db, func(tx *sql.Tx) error {
-		if err := regMudou(tx.Exec("UPDATE frente SET nome = COALESCE(?, nome), workflow = COALESCE(?, workflow), parada = COALESCE(?, parada) WHERE id = ?",
-			regNulo(strings.TrimSpace(p.Nome)), regNulo(p.Workflow), p.Parada, id)); err != nil {
+		if err := regMudou(tx.Exec("UPDATE frente SET nome = COALESCE(?, nome), workflow = COALESCE(?, workflow), parada = COALESCE(?, parada), "+
+			"ideia = COALESCE(?, ideia), espera = COALESCE(?, espera) WHERE id = ?",
+			regNulo(strings.TrimSpace(p.Nome)), regNulo(p.Workflow), p.Parada, p.Ideia, p.Espera, id)); err != nil {
 			return fmt.Errorf("frente %d: %w", id, err)
 		}
 		if len(p.Etapas) > 0 {

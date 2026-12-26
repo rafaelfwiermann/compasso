@@ -237,7 +237,7 @@ func (b *bancada) sessao(ws string, agente int64, id, source string) string {
 		escrever(b.t, trans, "conversa "+id+"\n")
 	}
 	if cod, corpo := b.post(fmt.Sprintf("/interno/sessao?ws=%s&agente=%d", ws, agente),
-		map[string]string{"hook_event_name": "SessionStart", "session_id": id, "transcript_path": trans, "source": source}); cod != http.StatusNoContent {
+		map[string]string{"hook_event_name": "SessionStart", "session_id": id, "transcript_path": trans, "source": source}); cod != http.StatusNoContent && cod != http.StatusOK {
 		b.t.Fatal(cod, corpo)
 	}
 	return trans

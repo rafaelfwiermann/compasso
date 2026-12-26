@@ -1,6 +1,6 @@
 // A missão à vista, como conversa ou como terminais: o controle da barra, o painel ao lado da conversa (Missão e Agentes)
 // e a memória de como cada missão ficou. Nenhum terminal muda de lugar na página: a aba Agentes é a própria #paineis, mais
-// estreita. Script comum (sem import), depois de menu-missao.js e conversa.js; os estilos estão em lado.css.
+// estreita. Script comum (sem import), depois de menu-missao.js, frentes-estado.js e conversa.js; os estilos estão em lado.css.
 
 /** salto: nos terminais, vindo da conversa para responder ou olhar; o botão da barra leva de volta. */
 type VistaMissao = 'terminais' | 'conversa' | 'salto';
@@ -9,6 +9,8 @@ type AbaLado = '' | 'missao' | 'agentes';
 interface JeitoMissao {
   vista?: VistaMissao;
   aba?: AbaLado;
+  /** Grupos e frentes que ele abriu ou fechou na aba Missão (frentes-estado.ts). */
+  abertos?: Record<string, boolean>;
 }
 type ConfigTela = import('../comum/ipc').Config;
 type PonteLado = Pick<import('../comum/ipc').Ponte, 'lerConfig' | 'aoConfig'>;
@@ -226,18 +228,25 @@ const Lado = (() => {
         orq ? blocoOrquestrador(comPergunta(m, orq)) : nada('Esta missão ainda não tem orquestrador.'),
         bloco(
           'Frentes',
-          ...(m.frentes?.length
-            ? [
-                ...abertas.map(f => MenuMissao.frente(f, m, acoes.escolher)),
-                ...guardadas.map(f => MenuMissao.frente(f, m)),
-              ]
-            : [nada('Sem frentes ainda. Um assunto grande, dividido em etapas, aparece aqui.')]),
+          ...(FrentesEstado.vale(m.frentes ?? [])
+            ? porEstado(m)
+            : m.frentes?.length
+              ? [
+                  ...abertas.map(f => MenuMissao.frente(f, m, acoes.escolher)),
+                  ...guardadas.map(f => MenuMissao.frente(f, m)),
+                ]
+              : [nada('Sem frentes ainda. Um assunto grande, dividido em etapas, aparece aqui.')]),
         ),
         bloco(
           'Perguntas abertas',
           ...(perguntas.length ? perguntas.map(p => linhaPergunta(p, m)) : [nada('Nenhuma pergunta esperando você.')]),
         ),
       ];
+    }
+    function porEstado(m: MissaoTela) {
+      const abertos = () => deixadas[lugar()]?.abertos ?? {};
+      const lembrar = (chave: string, aberto: boolean) => guardar({ abertos: { ...abertos(), [chave]: aberto } });
+      return FrentesEstado.montar(m, abertos(), lembrar, acoes.escolher);
     }
     const tempoDe = (desde: string) => {
       const t = h('span', { class: 'tempo', 'data-ha': '1' });

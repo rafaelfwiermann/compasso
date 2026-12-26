@@ -167,12 +167,13 @@ CREATE TABLE mensagem (                       -- os avisos que o servidor manda;
 CREATE INDEX msg_pendente ON mensagem(missao_id) WHERE entregue_em IS NULL;
 ```
 
-Esse é o `esquema.sql`, a versão 1. O banco de hoje está na versão 3; cada mudança é um arquivo novo, e o publicado não se edita:
+Esse é o `esquema.sql`, a versão 1. O banco de hoje está na versão 4; cada mudança é um arquivo novo, e o publicado não se edita:
 
 | versão | arquivo | o que traz |
 |---|---|---|
 | 2 | `esquema-2.sql` | frentes, etapas, perguntas e a prova das entregas |
 | 3 | `esquema-3.sql` | `agente.fila_em`: a hora em que o ajudante entrou na fila. **Na fila** = `estado = 'abrindo'` com `fila_em` preenchido |
+| 4 | `esquema-4.sql` | `frente.ideia` e `frente.espera` (o que falta do dono): só o que o estado da frente não dá para calcular (5.7) |
 
 Antes de migrar, o servidor guarda `compasso-v<versão>-<data>-<pid>.db` ao lado do banco (ficam as 3 últimas). Um servidor
 anterior recusa o banco migrado: para voltar a ele, é preciso voltar também essa cópia.
@@ -314,7 +315,7 @@ O que muda fora de `~\.compasso\`:
 
 **Como obter `session_id` e `transcript_path`:**
 - O 1º `session_id` é **escolhido pelo servidor** e passado com `claude --session-id <uuid>`. Assim a linha `sessao` já sai certa no olá, antes de qualquer hook.
-- O `settings.json` de cada agente leva hooks `type: "http"` para `SessionStart` e `SessionEnd`, com a URL `http://127.0.0.1:<porta>/interno/sessao?ws=<uuid>&agente=<id>`. O Claude Code manda no corpo o JSON do hook: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `source` (startup, resume, clear, compact, fork) ou `reason` (clear, resume, logout, prompt_input_exit, other) e `model`.
+- O `settings.json` de cada agente leva um hook para `SessionStart` (`nucleo hook`, tipo `command`) e um para `SessionEnd` (`type: "http"`), com a URL `http://127.0.0.1:<porta>/interno/sessao?ws=<uuid>&agente=<id>`. O Claude Code manda no corpo o JSON do hook: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `source` (startup, resume, clear, compact, fork) ou `reason` (clear, resume, logout, prompt_input_exit, other) e `model`.
 - Um header `X-Compasso-Inbox: $CLAUDE_CODE_MESSAGING_SOCKET` (com `allowedEnvVars`) guarda o socket de mensagens da sessão em `agente.inbox`, para a S8.
 - O `/clear` gera um SessionEnd com `reason=clear` e depois um SessionStart com `source=clear` e id novo. Por isso o agente tem N sessões.
 - O SessionEnd tem orçamento de 1,5 s: o servidor responde na hora e copia depois.
@@ -697,6 +698,25 @@ pedido; sem eles, tudo segue como sem workflow.
 contra um agente de má-fé, que roda com o usuário do dono (6.1). Task delegada sem etapa foge da ordem; com pausa
 aberta, a resposta lembra dela. O passo do orquestrador não tem como ser barrado antes, só na hora de fechar.
 
+### 5.7 Estado da frente (`nucleo\frente_estado.go`)
+
+O estado mora na frente e é calculado. Vale o primeiro caso:
+
+| estado | quando |
+|---|---|
+| adiado | `frente.parada`, com etapa por fazer ou algo do dono pendente |
+| esperando você | algo do dono pendente, mesmo com tudo feito: `frente.espera` com texto, ou pergunta aberta numa etapa da frente (a pausa de workflow é uma) |
+| concluído | há etapas, nenhuma aberta |
+| andamento | alguma etapa feita, ou com task que já saiu de `preparada` |
+| pensado | `frente.ideia` |
+| decidido | o resto |
+
+- `c-plan`: `ideia` marca ou desmarca; `espera` grava o texto (até 300 letras), vazio limpa e ausente não mexe. A frente pode nascer só com o nome.
+- A lista por estado sai no `c-status` e no prompt do orquestrador, na ordem esperando você, andamento, decidido, pensado, adiado; das concluídas, só o número.
+- **Quando chega ao orquestrador:** na conversa nova e na reaberta, no `prompt.md`. O `/compact` (automático ou não) e o `/clear` mantêm o prompt da abertura, então a resposta do `SessionStart` leva a lista de agora. O `/resume` digitado dentro do Claude Code não leva: fica a do prompt.
+- Na árvore da tela, cada frente leva `estado` e, se há, `espera`: o anotado ou, sem ele, "responder P3: …" com a primeira pergunta aberta numa etapa dela. O servidor antigo não manda nenhum dos dois, e a aba Missão fica como era.
+- O `missao.md` separa em andamento, paradas e concluídas pelo mesmo estado; o `c-step` só diz "frente concluída" quando ele é concluído.
+
 ## 6. Ferramentas `c-*` e identidade
 
 ### 6.1 Como cada agente sabe quem é e a que missão pertence
@@ -717,12 +737,12 @@ aberta, a resposta lembra dela. O passo do orquestrador não tem como ser barrad
 
 | ferramenta | quem | entrada | saída | grava |
 |---|---|---|---|---|
-| `c-status` | orquestrador e ajudante | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
+| `c-status` | orquestrador e ajudante | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes por estado (5.7) e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
 | `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) e, com linhas na tabela "Quem faz cada tarefa", o título, o que é e o que não é de cada uma; com o decisor (6.2.1), no lugar delas, o aviso de que é ele quem escolhe | task `preparada` na missão do chamador |
 | `c-delegate` | orquestrador | `id, task`, `linha?` ou `cli, modelo, effort` (**sai** `orquestrador`), `skills?`, `porque?` (obrigatório para trocar o que a linha usa), `pasta?` (caminho completo de onde ele abre: cópia de trabalho do mesmo repositório ou pasta dentro do projeto; vazio, a do projeto), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila. Na linha seguinte, o recibo: linha, skills, troca com o motivo e avisos; sem tabela nem skills, nada | passo 2; `A<n>\escolha.json` e o evento `escolha` |
 | `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo (com as skills a carregar, do `escolha.json`) + task.md | — |
 | `c-workflow` | orquestrador e ajudante | nada, `nome` ou `texto` (o YAML inteiro) | a lista; o texto e de onde ele veio; ou os erros, ou "Guardado como proposta, P12" com o que mostrar ao dono. A do ajudante avisa o orquestrador (5.6) | `propostas\<nome>.yaml`, `pergunta` |
-| `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?`; ou `workflow, respostas?` (5.6) | a frente como ficou; com workflow, também cada passo e o que já pode andar | `frente`, `etapa`, `frentes\F3.md` |
+| `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?, ideia?, espera?` (5.7); ou `workflow, respostas?` (5.6) | a frente como ficou; com workflow, também cada passo e o que já pode andar | `frente`, `etapa`, `frentes\F3.md` |
 | `c-ask` | orquestrador | `perguntas?: [{pergunta, opcoes?, recomendada?, so_dono?, etapa?}]`, `respostas?: [{codigo, resposta ou segurar}]`; em pausa e workflow, `{codigo, ok, resposta?}` (5.6) | uma linha por resposta, com o que ajustar se a decisão mudou, e uma por pergunta: "P7: vence em 30 min, às 15h04." ou por que não vence (5.5) | `pergunta` |
 | `c-step` | orquestrador | `etapa, estado` (feita, cancelada ou aberta), `nota?`; feita com task sem entrega ou prova que falhou pede `nota`; passo de workflow tem regras próprias (5.6) | a etapa e quantas da frente estão feitas; num workflow, a pausa que abriu ou o que já pode andar | `etapa.estado`, `nota` |
 | `c-deliver` | ajudante | `estado, resumo, detalhes?, id?`; `arquivos?, provas?: [{rodou, resultado, passou}], nao_conferi?`: done com arquivos e sem prova é recusado uma vez por ajudante, depois passa com ressalva | "Entregue (done). O orquestrador é avisado pelo compasso." | passo 3; a prova em `entrega.prova` |
@@ -821,7 +841,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `GET /api/ia/codex/plano` | app | `{plano}`: do `account/read` do `codex app-server`, sem o e-mail; `""` = não se sabe. Precisa de internet |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}`; de agente do Windows Terminal, a resposta traz a chave dele (6.1) |
 | `POST /interno/caiu` | app | `{ws, agente, pid, codigo, digitou}`: o processo saiu com erro logo ao abrir. Devolve `{de_novo}`; `true` = o servidor manda abrir de novo |
-| `POST /interno/sessao?ws=&agente=` | `nucleo hook` (SessionStart) e hook http (SessionEnd) | SessionStart/SessionEnd |
+| `POST /interno/sessao?ws=&agente=` | `nucleo hook` (SessionStart) e hook http (SessionEnd) | SessionStart/SessionEnd. Responde 204; ao `compact` e ao `clear` do orquestrador, 200 com a lista das frentes, que o `nucleo hook` escreve no stdout (5.7) |
 | `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado. Responde 204, menos ao barrar a volta do limite (5.2) e ao recusar a permissão de um ajudante (6.4) |
 | `GET /interno/aguardar?ws=&agente=&ab=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso ou, no ajudante, pelo `c-continue` (5.3) |
 | `POST /interno/uso?ws=&agente=&ab=` | `nucleo linha` do agente | os limites da linha de status (5.2.2): `{five_hour?, seven_day?}`, cada um com `used_percentage` e `resets_at`. 204; 400 se não der para entender |

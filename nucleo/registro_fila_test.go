@@ -59,12 +59,12 @@ func regTextos(t *testing.T, db *sql.DB, consulta string, args ...any) []string 
 	return regOk(regLinhas(db, func(s *string) []any { return []any{s} }, consulta, args...))(t)
 }
 
-// regConteudo: tabela → linhas inteiras, com os tipos. Fora fila_em, para comparar com a versão 2.
+// regConteudo: tabela → linhas inteiras, com os tipos. Fora as colunas das migrações seguintes, para comparar com a antiga.
 func regConteudo(t *testing.T, db *sql.DB) map[string][]string {
 	t.Helper()
 	out := map[string][]string{}
 	for _, tab := range regTextos(t, db, "SELECT name FROM sqlite_master WHERE type = 'table'") {
-		cols := regTextos(t, db, "SELECT 'quote(' || name || ')' FROM pragma_table_info(?) WHERE name <> 'fila_em' ORDER BY cid", tab)
+		cols := regTextos(t, db, "SELECT 'quote(' || name || ')' FROM pragma_table_info(?) WHERE name NOT IN ('fila_em','ideia','espera') ORDER BY cid", tab)
 		out[tab] = regTextos(t, db, "SELECT "+strings.Join(cols, "||'|'||")+" FROM "+tab+" ORDER BY rowid")
 	}
 	return out
@@ -80,13 +80,13 @@ func regIntegro(t *testing.T, db *sql.DB) {
 	}
 }
 
-// regMigrou abre p com o código atual e confere que chegou à versão 3 com o mesmo conteúdo e ninguém na fila.
+// regMigrou abre p com o código atual e confere que chegou à última versão com o mesmo conteúdo e ninguém na fila.
 func regMigrou(t *testing.T, p string, antes map[string][]string) {
 	t.Helper()
 	r := regOk(abrirRegistro(p))(t)
 	defer r.Fechar()
-	if v, _ := regVersao(t, p); v != 3 {
-		t.Fatalf("versão %d, quero 3", v)
+	if v, _ := regVersao(t, p); v != len(regMigracoesProjeto()) {
+		t.Fatalf("versão %d", v)
 	}
 	if depois := regConteudo(t, r.db); !reflect.DeepEqual(antes, depois) {
 		t.Fatalf("conteúdo mudou:\n%q\n%q", antes, depois)
@@ -222,10 +222,11 @@ func TestFilaBancoNovoNoServidorAnterior(t *testing.T) {
 	defer r.Fechar()
 	antes := regConteudo(t, r.db)
 	_, err := regAbrir(p, regMigV2())
-	if err == nil || !strings.Contains(err.Error(), "banco na versão 3 e este nucleo só conhece até a 2: atualize o nucleo") {
+	ultima := len(regMigracoesProjeto())
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("banco na versão %d e este nucleo só conhece até a 2: atualize o nucleo", ultima)) {
 		t.Fatalf("o servidor anterior devia recusar, veio %v", err)
 	}
-	if v, _ := regVersao(t, p); v != 3 || !reflect.DeepEqual(antes, regConteudo(t, r.db)) {
+	if v, _ := regVersao(t, p); v != ultima || !reflect.DeepEqual(antes, regConteudo(t, r.db)) {
 		t.Fatal("recusou mas mexeu")
 	}
 }

@@ -391,7 +391,7 @@ func TestHooksMandamAChave(t *testing.T) {
 		}
 	}))
 	defer s.Close()
-	if err := hookCliente(s.URL, strings.NewReader("{}")); err != nil {
+	if err := hookCliente(s.URL, strings.NewReader("{}"), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := aguardarCliente(context.Background(), s.URL, nil); err != nil || n != 2 {
