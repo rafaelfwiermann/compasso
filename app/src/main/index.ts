@@ -6,7 +6,7 @@
 // Uso: electron . [--pasta <dir>] [--autoteste]
 //      | --nucleo <exe> --porta <n> [--chave <arquivo>] [--home | --pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
 import { execFile } from 'child_process';
-import { app, BrowserWindow, clipboard, dialog, Menu, net, shell, WebContentsView } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, net, session, shell, WebContentsView } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -19,6 +19,7 @@ import { aplicarIcone } from './icone';
 import { abrirJanelaTerminal } from './janela-terminal';
 import { coresGuardadas, guardarCores, opcoesDaJanela, pintar } from './moldura';
 import { Pagina, PREFERENCIAS } from './pagina';
+import { limitarPermissoes } from './permissoes';
 import { Primeira } from './primeira';
 import { Projeto } from './projeto';
 import { Projetos, type Direto } from './projetos';
@@ -161,6 +162,7 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
       const arquivo = path.join(app.getPath('userData'), 'janela-terminal.json');
       const j = abrirJanelaTerminal(arquivo, opcoesDaJanela(), fechou);
       j.pagina.ouvirF5(() => gerais.f5);
+      gerais.ditado(j.pagina);
       return j;
     },
     irAoProjeto: () => {
@@ -294,6 +296,7 @@ function ligarProjetos(): Projetos {
       return r.text();
     },
     abrirPasta: pasta => shell.openPath(pasta),
+    abrirPagina: endereco => void shell.openExternal(endereco),
   });
   gerais.ligar(casa, {
     servidor,
@@ -316,6 +319,7 @@ function ligarProjetos(): Projetos {
 
 async function iniciar(): Promise<void> {
   Menu.setApplicationMenu(null); // sem menu: Ctrl+R/Ctrl+W/F5 não viram atalhos do navegador (o F5 puro é da página)
+  limitarPermissoes(session.defaultSession, path.join(__dirname, '..', 'renderer')); // antes da primeira página
   if (!nucleo) return iniciarSemNucleo();
   const pedida = opcao('--pasta') ? await pastaDaLinha() : '';
   if (pedida === undefined) return app.quit();

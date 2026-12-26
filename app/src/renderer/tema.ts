@@ -110,3 +110,10 @@ function lerAparencia(paleta: string | null, letra: string | null): Aparencia {
 
 const aparencia = lerAparencia(window.localStorage.getItem(CHAVE_PALETA), window.localStorage.getItem(CHAVE_LETRA));
 document.documentElement.dataset.cores = aparencia.paleta;
+
+/** Os botões da janela e o fundo dela são do main: recebem as cores da paleta. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa são o renderer.js, o janela-terminal.js e o home-pagina.js
+function pintarJanela(ponte: Pick<import('../comum/ipc').Ponte, 'coresJanela'>) {
+  const cor = (nome: string) => window.getComputedStyle(document.documentElement).getPropertyValue(nome).trim();
+  ponte.coresJanela(cor('--moldura'), cor('--texto-suave')); // --moldura: a barra segue num tom só por trás deles
+}

@@ -11,6 +11,7 @@ import { f5Ligado } from './recarga';
 import type { Servidor } from './servidor';
 import { tabela } from './tabela';
 import { limites } from './uso';
+import { transcrever, voz } from './voz';
 import { workflows } from './workflows';
 
 interface Opcoes {
@@ -22,6 +23,8 @@ interface Opcoes {
   buscar(endereco: string): Promise<string>;
   /** Devolve '' ou por que não abriu. */
   abrirPasta(pasta: string): Promise<string>;
+  /** Abre um endereço no navegador; só os fixos deste lado. */
+  abrirPagina(endereco: string): void;
 }
 type PaginaLigada = Pick<Pagina, 'enviar' | 'receber'>;
 interface Ligacao {
@@ -102,6 +105,13 @@ export class Gerais {
     p.receber('tabela', pedido => void daTabela(pedido));
     const doDecisor = decisor(servidor, r => p.enviar('decisor', r));
     p.receber('decisor', pedido => void doDecisor(pedido));
+    const daVoz = voz(
+      servidor,
+      r => p.enviar('voz', r),
+      e => this.o.abrirPagina(e),
+    );
+    p.receber('voz', pedido => void daVoz(pedido));
+    this.ditado(p);
     const dosWorkflows = workflows(servidor, (n, r) => p.enviar('workflows', n, r));
     p.receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
     const dasIas = paginaIas({
@@ -113,6 +123,12 @@ export class Gerais {
       responder: (n, r) => void Promise.resolve(this.configNaTela.get(p)).then(() => p.enviar('ia-claude', n, r)),
     });
     p.receber('ia-claude', (n, pedido) => void dasIas(n, pedido));
+  }
+
+  /** A fala que vira texto: também na janela própria de um terminal, que não é uma das páginas daqui. */
+  ditado(p: PaginaLigada): void {
+    const daFala = transcrever(this.o.servidor, (n, r) => p.enviar('voz-fala', n, r));
+    p.receber('voz-fala', (n, fala) => void daFala(n, fala));
   }
 
   /** O projeto fechou. */

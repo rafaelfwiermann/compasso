@@ -12,6 +12,8 @@ interface DonoTerminal {
 /** O que cada item faz; sem a ação, o item não existe. */
 interface AcoesTerminal {
   buscar(): void;
+  /** O item do ditado (ditado-destinos.ts); vazio com ele desligado. */
+  ditar?: ItemMenu[];
   copiarTudo?(): void;
   copiarConversa?(ferramentas: boolean): void;
   detalhes?(): void;
@@ -35,6 +37,7 @@ function itensDoTerminal(a: AcoesTerminal, janela: ItemMenu[]): ItemMenu[] {
   const itens: ItemMenu[] = [
     { titulo: copiarConversa ? 'Conversa' : 'Texto' },
     { texto: 'Buscar neste terminal', icone: 'busca', nota: 'Ctrl+Shift+F', fazer: a.buscar },
+    ...(a.ditar ?? []),
   ];
   if (copiarConversa)
     itens.push(
@@ -122,11 +125,12 @@ interface TelaOpcoes {
   avulsoDe(id: string): AvulsoTela | undefined;
   vivo(id: string): boolean;
   avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
+  ditar?(id: string): ItemMenu[];
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
 const Opcoes = {
-  criar({ ponte, abas, paineis, estado, avulsoDe, vivo, avisar }: TelaOpcoes) {
+  criar({ ponte, abas, paineis, estado, avulsoDe, vivo, avisar, ditar }: TelaOpcoes) {
     const recomecando = new Map<string, ReturnType<typeof setTimeout>>();
     const donoDe = (id: string): DonoTerminal => ({
       avulso: avulsoDe(id),
@@ -181,6 +185,7 @@ const Opcoes = {
         return itensDoTerminal(
           {
             buscar: () => buscar(id),
+            ditar: ditar?.(id),
             copiarTudo: aba && (() => void copiarTudo(aba)),
             copiarConversa: pode.conversa
               ? ferramentas => {

@@ -299,7 +299,24 @@ sem missão, para `<projeto>\.compasso\prints` (dev: `.compasso\dev\prints`). O 
 
 A engrenagem no fim da barra de cima abre "Configurações" numa aba depois das dos projetos, em tela cheia abaixo das abas, com um
 menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workflows, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória,
-Terminal e Aparência; os terminais seguem rodando atrás.
+Áudio, Ditado, Terminal e Aparência; os terminais seguem rodando atrás.
+
+- **Áudio** (`config-audio.ts`): microfone e alto-falante, com "Padrão do Windows" primeiro, o nível ao vivo e "Testar", que
+  grava até 5 s e toca de volta. O microfone só abre no teste e fecha quando ele termina, ao sair da página e ao fechar as
+  Configurações. A escolha fica no `localStorage` deste computador (`compasso.voz.microfone` e `compasso.voz.alto-falante`);
+  aparelho que sumiu dá lugar ao padrão, com aviso, e volta quando religado. O teste toca por `AudioContext`, porque a CSP
+  não deixa um `<audio>` abrir o que foi gravado. O bipe do ditado se desliga ali (`compasso.voz.bipe`; de fábrica, ligado).
+- **Ditado** (`config-ditado.ts`): quem transcreve (Desligado, de fábrica; Groq; Claude Code) e só os ajustes da escolha.
+  Vale na hora. A chave do Groq usa a mesma linha das do Jev (`chave-linha.ts`). Com servidor antigo, a seção some.
+- **Ditar** (`ditado.ts`), só com o Groq: a tecla é presa antes do terminal, e nada dela chega ao programa. O destino é fixado
+  no começo (`ditado-destinos.ts`): a conversa da missão ou o terminal, inclusive na janela própria, que tem o ditado dela. A
+  faixa (`ditado-faixa.ts`) flutua no alto do terminal, sem mudar linhas nem colunas; com o destino fora da vista, vai para o
+  alto da página. O texto entra com o `paste` do xterm e um espaço, nunca Enter; terminal que fechou ou recomeçou, ou com
+  pergunta aberta (menos o avulso, que não diz se tem), segura o texto. Uma gravação por vez em todas as páginas
+  (`navigator.locks`, em `gravador.ts`). O áudio vai no pedido `voz-fala` e só existe na memória; na conversa, o texto vira
+  rascunho, guardado como o digitado. Recarregar a página ou fechar a janela própria no meio perde a gravação.
+- **Permissões** (`main/permissoes.ts`): a página do app pode usar o microfone, escolher o alto-falante e a área de
+  transferência. Câmera, o resto e qualquer outra origem são negados.
 
 - **Suas IAs**: quais CLIs este computador tem, e a página de cada uma, com a mesma peça: conta, limites e tetos, modelos do menu,
   como ela trabalha, versão e atualização. O que uma IA não faz não aparece na página dela. Com servidor antigo, a do Codex e a do
@@ -422,137 +439,148 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 
 ## Estrutura
 
-| Caminho                    | Papel                                                                                        |
-| -------------------------- | -------------------------------------------------------------------------------------------- |
-| `DESIGN.md`                | regras do design; `src/renderer/CLAUDE.md` as entrega sozinho a quem abre um arquivo da tela |
-| `src/main/index.ts`        | janela, ciclo de vida, a página de cada projeto por cima da Home, e o que junta as partes    |
-| `src/main/projetos.ts`     | os projetos abertos: lista viva, abrir, procurar a pasta, fechar um só, sair                 |
-| `src/main/abas.ts`         | quais projetos têm aba, qual está à vista, e o `abas.json` ("Abertos da última vez")         |
-| `src/main/projeto.ts`      | o conjunto de um projeto: terminais, avulsos, servidor, conversa e os pedidos da página dele |
-| `src/main/gerais.ts`       | o que é um só para todos: configuração, limites, IAs da máquina, tabela, workflows, memória  |
-| `src/main/pagina.ts`       | uma página (Home, projeto ou terminal): mensagens só do canal dela, validadas, e a recarga   |
-| `src/main/janelas.ts`      | terminal em janela própria: leva, traz e manda cada mensagem à página em que ele está        |
-| `…/janela-terminal.ts`     | a janela do Windows dele, com o lugar lembrado                                               |
-| `src/main/moldura.ts`      | o que toda janela tem igual: a barra e as cores guardadas                                    |
-| `src/main/terminais.ts`    | os processos de uma página ligados às mensagens dela                                         |
-| `src/main/sem-nucleo.ts`   | o app sem o servidor (`npm start` e autoteste)                                               |
-| `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
-| `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login      |
-| `src/main/imagens.ts`      | imagem colada ou arrastada: confere, guarda nos prints da missão e cita o caminho            |
-| `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
-| `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
-| `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
-| `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
-| `src/main/opcoes.ts`       | o que o `servidor.ts` recebe de quem o cria: a porta, os terminais e os avisos à tela        |
-| `src/main/ias.ts`          | as páginas de "Suas IAs": o que é comum às três (modelos, versão, conta, terminais)          |
-| `src/main/ia-claude.ts`    | o que é só do Claude: a conta, de onde vem a versão nova e o `claude doctor`                 |
-| `src/main/ia-codex.ts`     | o mesmo do Codex, com o `codex doctor`                                                       |
-| `…/ia-antigravity.ts`      | o mesmo do Antigravity, que não tem diagnóstico                                              |
-| `src/main/diagnostico.ts`  | a saída do `claude doctor` em lista; o que não se reconhece vira aviso, com o texto dele     |
-| `src/main/config.ts`       | as configurações do servidor: lê e muda, em fila, e como abrir uma IA avulsa                 |
-| `src/main/aberturas.ts`    | a abertura de um agente: conta a queda ao servidor e espera o programa em troca              |
-| `src/main/pedido.ts`       | um pedido HTTP ao servidor, a recusa dele como erro, e a escuta dos eventos                  |
-| `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
-| `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar    |
-| `src/main/cobranca.ts`     | o que tenta trocar a assinatura no projeto aberto: pergunta ao servidor quando a tela pede   |
-| `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar  |
-| `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico          |
-| `src/main/decisor.ts`      | as chaves do Jev: lê, grava, testa e apaga no servidor, um pedido por vez                    |
-| `src/main/workflows.ts`    | os workflows: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor       |
-| `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                    |
-| `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
-| `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                              |
-| `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas       |
-| `src/main/escrevendo.ts`   | avisa o servidor de que há texto por enviar ao orquestrador, para a pergunta não vencer      |
-| `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima         |
-| `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                  |
-| `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                           |
-| `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador           |
-| `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página             |
-| `src/main/saida.ts`        | fechar o app: a conta e o texto do aviso, e o do Windows quando a tela não responde          |
-| `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                  |
-| `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
-| `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
-| `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                  |
-| `…/janela-terminal.ts`     | as mensagens que levam o terminal a uma janela própria e o trazem                            |
-| `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
-| `src/comum/ia-claude.ts`   | a página de cada IA: tipos dos modelos, pedidos e respostas, e a conferência do pedido       |
-| `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                |
-| `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
-| `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                    |
-| `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
-| `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |
-| `src/comum/decisor.ts`     | as chaves do Jev: tipos e conferência, sem repetir a chave no erro                           |
-| `src/comum/workflows.ts`   | os workflows: tipos, conferência e limite do texto, que pode ser de fora                     |
-| `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
-| `src/renderer/home.*`      | a Home: a lista, a primeira vez e a pasta nova                                               |
-| `…/home-pagina.ts`         | liga a Home, a barra, os limites e as Configurações na página dela                           |
-| `src/renderer/barra.*`     | as abas da barra, nas duas páginas: quais cabem, "mais N" e o ×                              |
-| `…/fechar-projeto.ts`      | a pergunta antes de fechar um projeto com alguém trabalhando                                 |
-| `src/renderer/aviso.ts`    | o recado que some sozinho                                                                    |
-| `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
-| `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
-| `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, tamanho e saída                                       |
-| `src/renderer/imagens.ts`  | imagem colada ou arrastada: manda guardar e cola o caminho; na opção antiga, vira Alt+V      |
-| `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                      |
-| `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                        |
-| `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                            |
-| `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                   |
-| `src/renderer/saida.ts`    | mostra o aviso de fechar o app e devolve a resposta                                          |
-| `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                |
-| `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                |
-| `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                           |
-| `src/renderer/lateral.*`   | quem precisa do dono, as missões que abrem e fecham com quem está nelas, e a largura         |
-| `…/missoes-lista.ts`       | a ordem das fixadas, a seção Arquivadas e arquivar ou trazer de volta                        |
-| `src/renderer/historico.*` | o Histórico, no pé da lateral: frentes paradas e concluídas e os encerrados, com busca       |
-| `…/menu-missao.ts`         | o menu "⋯" da missão (barra e lateral), Informações, renomear e o desenho de frente e etapa  |
-| `…/frentes-estado.ts`      | as frentes da aba Missão em grupos por estado, com o abre e fecha                            |
-| `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela       |
-| `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar           |
-| `…/em-janela.ts`           | o lugar, na grade, de um terminal em janela própria, e os itens do menu dele                 |
-| `…/janela-terminal.*`      | a página da janela própria de um terminal                                                    |
-| `src/renderer/busca.*`     | a caixa de buscar no terminal                                                                |
-| `src/renderer/grade.ts`    | a conta da grade: quantos cabem e onde cada um fica, com o orquestrador fixado ou não        |
-| `src/renderer/arrastar.ts` | mudar um terminal de lugar: a ordem, onde ela fica guardada, onde ele cai e o movimento      |
-| `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                   |
-| `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                 |
-| `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                               |
-| `src/renderer/abrir.*`     | botão "Nova missão", o + da barra, o menu dos dois e a janela "Abrir um terminal"            |
-| `src/renderer/inicio.*`    | o Início do projeto                                                                          |
-| `src/renderer/mapa.*`      | o Mapa                                                                                       |
-| `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega, a lista e a rolagem; estilos em `conversa.css`   |
-| `…/conversa-linhas.ts`     | quais são as linhas da conversa e como cada uma aparece                                      |
-| `…/conversa-caixa.ts`      | a caixa de escrever: rascunho, textos colados e as frases de cada situação de envio          |
-| `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado e a memória de como cada missão ficou                |
-| `src/renderer/marcacao.ts` | negrito, listas, tabelas e código, elemento a elemento, sem HTML; tabela enorme fica texto   |
-| `src/renderer/config.*`    | a aba de Configurações                                                                       |
-| `…/config-ias.ts`          | a página "Suas IAs": as que este computador tem                                              |
-| `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                 |
-| `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`          |
-| `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                     |
-| `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                        |
-| `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                   |
-| `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                               |
-| `…/config-decisor.*`       | a seção do Jev no alto dela: ligar, serviço, chaves e a situação em uma frase                |
-| `…/tabela-regras.ts`       | as contas dela: o que mudou, juntar com outra janela, onde está o erro, os exemplos          |
-| `…/config-workflows.*`     | a página "Workflows": um aberto, a proposta, o histórico e apagar                            |
-| `…/workflows-lista.ts`     | a lista dela, só o desenho                                                                   |
-| `…/workflow-passos.ts`     | o desenho dos passos e do que muda, o mesmo para ver e para aprovar                          |
-| `…/workflow-regras.ts`     | as contas dela: os grupos, o que muda numa proposta e o texto do pedido                      |
-| `…/workflows-pedidos.ts`   | os pedidos ao lado principal, cada um com a resposta dele                                    |
-| `…/workflow-editor*`       | criar, copiar e editar: a página (`.ts`), um passo, as outras partes e as contas dela        |
-| `…/usar-workflow.ts`       | o "Usar": a janela e a entrega ao orquestrador, aberto ou fechado                            |
-| `…/pergunta-ok.*`          | "Pode seguir" e "Ainda não": a pausa e a proposta                                            |
-| `…/config-limite.ts`       | a página "Limite de uso"                                                                     |
-| `…/config-prazo.ts`        | o cartão "Perguntas" da página Orquestrador: o prazo                                         |
-| `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto) |
-| `src/renderer/avisos.*`    | caixa de avisos                                                                              |
-| `…/avisos-cobranca.ts`     | o aviso de arquivo que tenta trocar a assinatura: quando nasce e o que diz                   |
-| `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                          |
-| `…/clique-inteiro.ts`      | segura o estado novo enquanto o mouse está apertado num botão, para o clique não se perder   |
-| `src/renderer/copiar.ts`   | copiar conferido, para a tela toda, e o copiar dos terminais                                 |
-| `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria      |
-| `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |
+| Caminho                    | Papel                                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `DESIGN.md`                | regras do design; `src/renderer/CLAUDE.md` as entrega sozinho a quem abre um arquivo da tela   |
+| `src/main/index.ts`        | janela, ciclo de vida, a página de cada projeto por cima da Home, e o que junta as partes      |
+| `src/main/projetos.ts`     | os projetos abertos: lista viva, abrir, procurar a pasta, fechar um só, sair                   |
+| `src/main/abas.ts`         | quais projetos têm aba, qual está à vista, e o `abas.json` ("Abertos da última vez")           |
+| `src/main/projeto.ts`      | o conjunto de um projeto: terminais, avulsos, servidor, conversa e os pedidos da página dele   |
+| `src/main/gerais.ts`       | o que é um só para todos: configuração, limites, IAs da máquina, tabela, workflows, memória    |
+| `src/main/pagina.ts`       | uma página (Home, projeto ou terminal): mensagens só do canal dela, validadas, e a recarga     |
+| `src/main/janelas.ts`      | terminal em janela própria: leva, traz e manda cada mensagem à página em que ele está          |
+| `…/janela-terminal.ts`     | a janela do Windows dele, com o lugar lembrado                                                 |
+| `src/main/moldura.ts`      | o que toda janela tem igual: a barra e as cores guardadas                                      |
+| `src/main/terminais.ts`    | os processos de uma página ligados às mensagens dela                                           |
+| `src/main/sem-nucleo.ts`   | o app sem o servidor (`npm start` e autoteste)                                                 |
+| `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                                 |
+| `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login        |
+| `src/main/imagens.ts`      | imagem colada ou arrastada: confere, guarda nos prints da missão e cita o caminho              |
+| `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                  |
+| `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                      |
+| `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                            |
+| `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes                |
+| `src/main/opcoes.ts`       | o que o `servidor.ts` recebe de quem o cria: a porta, os terminais e os avisos à tela          |
+| `src/main/ias.ts`          | as páginas de "Suas IAs": o que é comum às três (modelos, versão, conta, terminais)            |
+| `src/main/ia-claude.ts`    | o que é só do Claude: a conta, de onde vem a versão nova e o `claude doctor`                   |
+| `src/main/ia-codex.ts`     | o mesmo do Codex, com o `codex doctor`                                                         |
+| `…/ia-antigravity.ts`      | o mesmo do Antigravity, que não tem diagnóstico                                                |
+| `src/main/diagnostico.ts`  | a saída do `claude doctor` em lista; o que não se reconhece vira aviso, com o texto dele       |
+| `src/main/config.ts`       | as configurações do servidor: lê e muda, em fila, e como abrir uma IA avulsa                   |
+| `src/main/aberturas.ts`    | a abertura de um agente: conta a queda ao servidor e espera o programa em troca                |
+| `src/main/pedido.ts`       | um pedido HTTP ao servidor, a recusa dele como erro, e a escuta dos eventos                    |
+| `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                           |
+| `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar      |
+| `src/main/cobranca.ts`     | o que tenta trocar a assinatura no projeto aberto: pergunta ao servidor quando a tela pede     |
+| `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar    |
+| `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico            |
+| `src/main/decisor.ts`      | as chaves do Jev: lê, grava, testa e apaga no servidor, um pedido por vez                      |
+| `src/main/voz.ts`          | a voz: a chave (lê, grava, testa, apaga), a fala que vira texto e a página do ditado do Claude |
+| `src/main/permissoes.ts`   | o que a página pode pedir ao Electron: só o app, e de mídia só áudio                           |
+| `src/main/workflows.ts`    | os workflows: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor         |
+| `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                      |
+| `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                       |
+| `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                                |
+| `src/main/conversa.ts`     | conversa em balões: escreve no terminal do orquestrador, confirma e repassa as páginas         |
+| `src/main/escrevendo.ts`   | avisa o servidor de que há texto por enviar ao orquestrador, para a pergunta não vencer        |
+| `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima           |
+| `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                    |
+| `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                             |
+| `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador             |
+| `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página               |
+| `src/main/saida.ts`        | fechar o app: a conta e o texto do aviso, e o do Windows quando a tela não responde            |
+| `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                    |
+| `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                                |
+| `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                            |
+| `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                    |
+| `…/janela-terminal.ts`     | as mensagens que levam o terminal a uma janela própria e o trazem                              |
+| `src/comum/config.ts`      | as configurações do dono: campos e validação                                                   |
+| `src/comum/ia-claude.ts`   | a página de cada IA: tipos dos modelos, pedidos e respostas, e a conferência do pedido         |
+| `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                  |
+| `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                          |
+| `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                      |
+| `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor             |
+| `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta                 |
+| `src/comum/decisor.ts`     | as chaves do Jev: tipos e conferência, sem repetir a chave no erro                             |
+| `src/comum/voz.ts`         | a voz: tipos e conferência da chave e da fala, sem repetir nada delas no erro                  |
+| `src/comum/workflows.ts`   | os workflows: tipos, conferência e limite do texto, que pode ser de fora                       |
+| `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                       |
+| `src/renderer/home.*`      | a Home: a lista, a primeira vez e a pasta nova                                                 |
+| `…/home-pagina.ts`         | liga a Home, a barra, os limites e as Configurações na página dela                             |
+| `src/renderer/barra.*`     | as abas da barra, nas duas páginas: quais cabem, "mais N" e o ×                                |
+| `…/fechar-projeto.ts`      | a pergunta antes de fechar um projeto com alguém trabalhando                                   |
+| `src/renderer/aviso.ts`    | o recado que some sozinho                                                                      |
+| `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                          |
+| `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                    |
+| `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, tamanho e saída                                         |
+| `src/renderer/imagens.ts`  | imagem colada ou arrastada: manda guardar e cola o caminho; na opção antiga, vira Alt+V        |
+| `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                        |
+| `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                          |
+| `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                              |
+| `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                     |
+| `src/renderer/saida.ts`    | mostra o aviso de fechar o app e devolve a resposta                                            |
+| `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                  |
+| `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                  |
+| `src/renderer/marcas.*`    | o ícone colorido de cada IA; as regras de uso estão no `DESIGN.md`                             |
+| `src/renderer/lateral.*`   | quem precisa do dono, as missões que abrem e fecham com quem está nelas, e a largura           |
+| `…/missoes-lista.ts`       | a ordem das fixadas, a seção Arquivadas e arquivar ou trazer de volta                          |
+| `src/renderer/historico.*` | o Histórico, no pé da lateral: frentes paradas e concluídas e os encerrados, com busca         |
+| `…/menu-missao.ts`         | o menu "⋯" da missão (barra e lateral), Informações, renomear e o desenho de frente e etapa    |
+| `…/frentes-estado.ts`      | as frentes da aba Missão em grupos por estado, com o abre e fecha                              |
+| `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela         |
+| `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar             |
+| `…/em-janela.ts`           | o lugar, na grade, de um terminal em janela própria, e os itens do menu dele                   |
+| `…/janela-terminal.*`      | a página da janela própria de um terminal                                                      |
+| `src/renderer/busca.*`     | a caixa de buscar no terminal                                                                  |
+| `src/renderer/grade.ts`    | a conta da grade: quantos cabem e onde cada um fica, com o orquestrador fixado ou não          |
+| `src/renderer/arrastar.ts` | mudar um terminal de lugar: a ordem, onde ela fica guardada, onde ele cai e o movimento        |
+| `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                     |
+| `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                   |
+| `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                                 |
+| `src/renderer/abrir.*`     | botão "Nova missão", o + da barra, o menu dos dois e a janela "Abrir um terminal"              |
+| `src/renderer/inicio.*`    | o Início do projeto                                                                            |
+| `src/renderer/mapa.*`      | o Mapa                                                                                         |
+| `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega, a lista e a rolagem; estilos em `conversa.css`     |
+| `…/conversa-linhas.ts`     | quais são as linhas da conversa e como cada uma aparece                                        |
+| `…/conversa-caixa.ts`      | a caixa de escrever: rascunho, textos colados e as frases de cada situação de envio            |
+| `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado e a memória de como cada missão ficou                  |
+| `src/renderer/marcacao.ts` | negrito, listas, tabelas e código, elemento a elemento, sem HTML; tabela enorme fica texto     |
+| `src/renderer/config.*`    | a aba de Configurações                                                                         |
+| `…/config-ias.ts`          | a página "Suas IAs": as que este computador tem                                                |
+| `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                   |
+| `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`            |
+| `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                       |
+| `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                          |
+| `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                     |
+| `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                                 |
+| `…/config-decisor.*`       | a seção do Jev no alto dela: ligar, serviço, chaves e a situação em uma frase                  |
+| `…/config-audio.ts`        | a página "Áudio": os aparelhos, o teste, e `abrirMicrofone()` para quem for gravar             |
+| `…/config-ditado.ts`       | a página "Ditado"; o estilo das duas em `config-voz.css`                                       |
+| `…/ditado.ts`              | o ditado: a tecla, a gravação em curso, cada falha e o que fazer com o texto                   |
+| `…/ditado-regras.ts`       | as decisões do ditado, puras                                                                   |
+| `…/ditado-destinos.ts`     | onde o texto entra: um terminal ou a caixa da conversa                                         |
+| `…/ditado-faixa.ts`        | a faixa do ditado; o estilo em `ditado.css`                                                    |
+| `…/gravador.ts`            | abre o microfone, mede, dá o bipe e devolve o áudio, só na memória                             |
+| `…/chave-linha.*`          | a linha de uma chave (gravar, testar, trocar, apagar), a mesma no Jev e na voz                 |
+| `…/tabela-regras.ts`       | as contas dela: o que mudou, juntar com outra janela, onde está o erro, os exemplos            |
+| `…/config-workflows.*`     | a página "Workflows": um aberto, a proposta, o histórico e apagar                              |
+| `…/workflows-lista.ts`     | a lista dela, só o desenho                                                                     |
+| `…/workflow-passos.ts`     | o desenho dos passos e do que muda, o mesmo para ver e para aprovar                            |
+| `…/workflow-regras.ts`     | as contas dela: os grupos, o que muda numa proposta e o texto do pedido                        |
+| `…/workflows-pedidos.ts`   | os pedidos ao lado principal, cada um com a resposta dele                                      |
+| `…/workflow-editor*`       | criar, copiar e editar: a página (`.ts`), um passo, as outras partes e as contas dela          |
+| `…/usar-workflow.ts`       | o "Usar": a janela e a entrega ao orquestrador, aberto ou fechado                              |
+| `…/pergunta-ok.*`          | "Pode seguir" e "Ainda não": a pausa e a proposta                                              |
+| `…/config-limite.ts`       | a página "Limite de uso"                                                                       |
+| `…/config-prazo.ts`        | o cartão "Perguntas" da página Orquestrador: o prazo                                           |
+| `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto)   |
+| `src/renderer/avisos.*`    | caixa de avisos                                                                                |
+| `…/avisos-cobranca.ts`     | o aviso de arquivo que tenta trocar a assinatura: quando nasce e o que diz                     |
+| `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                            |
+| `…/clique-inteiro.ts`      | segura o estado novo enquanto o mouse está apertado num botão, para o clique não se perder     |
+| `src/renderer/copiar.ts`   | copiar conferido, para a tela toda, e o copiar dos terminais                                   |
+| `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria        |
+| `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso   |
 
 ## Scripts
 

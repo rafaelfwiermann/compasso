@@ -50,6 +50,13 @@ const repostos = (pg: Pg) => {
   return feitos;
 };
 
+test('“Abrir Configurações” do ditado, na janela, leva à página do projeto', () => {
+  const m = montar();
+  m.grade.tela('terminal-janela', 'a-1', 'abrir');
+  m.janelas[0].tela('voz-ajustes');
+  assert.deepEqual([m.trazido(), m.grade.de('voz-ajustes'), m.janelas[0].fechada], [1, [[]], false]);
+});
+
 test('leva e traz: a saída vai inteira, nada em dobro, e a grade fica com o lugar', async () => {
   const m = montar();
   m.grade.tela('terminal-janela', 'a-1', 'abrir');

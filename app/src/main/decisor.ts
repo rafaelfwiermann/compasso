@@ -1,8 +1,8 @@
 // As chaves do Jev, do lado do app: lê, grava, apaga e testa no servidor. A chave só passa por aqui: não é guardada, não vai
 // para o log, e sai da mensagem de erro, se vier nela. Sem Electron aqui.
 import { servicosRecebidos, type PedidoDecisor, type RespostaDecisor } from '../comum/decisor';
-import { SEM_RESPOSTA, semSegredo } from './falhas';
-import { semResposta, servidorAntigo } from './pedido';
+import { semAChave, semSegredo } from './falhas';
+import { servidorAntigo } from './pedido';
 import type { Servidor } from './servidor';
 
 /** responder(null): o servidor não tem a rota (antigo). */
@@ -31,11 +31,7 @@ export function decisor(servidor: Pick<Servidor, 'pedir'>, responder: (r: Respos
       return { ...de, ok: servicosRecebidos(r) };
     } catch (e) {
       if (servidorAntigo(e)) return null;
-      const erro = e as Error;
-      let texto = semResposta(erro) ? SEM_RESPOSTA : erro.message;
-      const chave = p.tipo === 'gravar' ? p.chave.trim() : '';
-      if (chave) texto = texto.split(chave).join('[oculto]');
-      return { ...de, erro: semSegredo(texto) };
+      return { ...de, erro: semAChave(e as Error, p.tipo === 'gravar' ? p.chave : '') };
     }
   }
   return (p: PedidoDecisor) => (fila = fila.then(async () => responder(await atender(p))));
