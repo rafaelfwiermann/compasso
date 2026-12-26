@@ -1,0 +1,36 @@
+/* As seções Áudio (config-audio.ts) e Ditado (config-ditado.ts). */
+.audio-teste:not(:has(> :not([hidden], :empty))) {
+  display: none;
+}
+
+/* o sulco, e dentro dele o volume, que só muda de escala */
+.audio-nivel {
+  height: var(--esp-8);
+  overflow: hidden;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--fundo);
+  box-shadow: var(--sulco);
+}
+
+.audio-nivel > span {
+  display: block;
+  height: 100%;
+  background: var(--texto);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.ditado textarea {
+  margin-top: var(--esp-4);
+}
+
+.ditado a {
+  color: var(--texto);
+  text-decoration: underline;
+}
+
+.ditado a:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 2px;
+}

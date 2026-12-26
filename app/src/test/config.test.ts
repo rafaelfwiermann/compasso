@@ -154,6 +154,8 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
     'config',
     'config-ia',
     'config-tabela',
+    'chave-linha',
+    'config-voz',
     'barra',
     'home',
     'abrir',
@@ -180,7 +182,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
 });
 
 const [c, p, limite, ajudantes] = runInThisContext(
-  `(function (window) {${['avisos-cobranca.js', 'config-ia-campos.js', 'config-ia-comum.js', 'config-ia-claude.js', 'config-ia-codex.js', 'config-ia-antigravity.js', 'config-ia-modelos.js', 'config-ia-cli.js', 'config-ia.js', 'config-ias.js', 'config-cobranca.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
+  `(function (window) {${['avisos-cobranca.js', 'config-ia-campos.js', 'config-ia-comum.js', 'config-ia-claude.js', 'config-ia-codex.js', 'config-ia-antigravity.js', 'config-ia-modelos.js', 'config-ia-cli.js', 'config-ia.js', 'config-ias.js', 'config-cobranca.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'config-shell.js', 'config-audio.js', 'config-ditado.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
 return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes]; })`,
 )({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite, typeof ConfigAjudantes];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
@@ -188,7 +190,10 @@ const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
 test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem maiúscula', () => {
   assert.deepEqual(
     achados(''),
-    ['ias', 'cobranca', 'orquestrador', 'ajudantes', 'limite', 'memoria', 'terminal', 'aparencia'].map(id => [id, '']),
+    ['ias', 'cobranca', 'orquestrador', 'ajudantes', 'limite', 'memoria', 'audio', 'terminal', 'aparencia'].map(id => [
+      id,
+      '',
+    ]),
   );
   assert.deepEqual(achados(' APARENCIA '), [['aparencia', '']]);
   assert.deepEqual(achados('bypass'), [
@@ -248,6 +253,7 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   for (const palavra of ['anthropic_api_key', 'certificado', 'gateway'])
     assert.deepEqual(achados(palavra), [['cobranca', 'Liberar este projeto']], palavra);
   assert.deepEqual(achados('cofre'), []);
+  assert.deepEqual(achados('plugin'), [['ajudantes', 'Ajudante abre só com os MCPs que usa']]);
 });
 
 test('o que está na página do Claude leva até ela; o resto, à página da categoria', () => {

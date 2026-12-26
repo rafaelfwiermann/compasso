@@ -74,6 +74,7 @@ func exemplos() map[string]any {
 		"config":         exemploConfig(modelos),
 		"decisor": listaDecisor{[]servicoNaTela{{ID: "typesafe", Nome: "TypeSafe", TemChave: true},
 			{ID: "openrouter", Nome: "OpenRouter", Erro: errChaveFechada.Error()}}},
+		"voz": chaveVozTela{TemChave: true, Erro: errChaveFechada.Error()},
 		"uso": respostaUso{Ligado: true, Lendo: true, Teto5h: 80, TetoSemana: 85, IAs: []usoNaTela{
 			{UsoIA{IA: usoClaude, Janelas: []JanelaUso{{janela5h, "Opus", 42.5, horaContrato(30)}}, UsoPago: &sim, Quando: horaContrato(0), Velha: true}, 70, 75},
 			{UsoIA{IA: usoCodex, SemLeitura: "não está conectado", Ausente: true}, 60, 65}}},
@@ -149,7 +150,7 @@ func exemploArvore() arvore {
 func exemploConfig(m ModelosIA) Config {
 	return Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 60, AbrirMissaoEm: "conversa",
 		FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 900, LimiteContinuar: true, LimiteAvisar: true,
-		MemoriaLigada: true, ColarImagem: "area", UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 80, UsoTetoSemanaPct: 85,
+		MemoriaLigada: true, ColarImagem: "area", TerminalComum: "gitbash", UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 80, UsoTetoSemanaPct: 85,
 		AjudantePermissao: "esperar", F5Reorganiza: true, ProjetoRetomar: true, ArquivoManda: map[string]bool{chavePasta(pastaContrato): true},
 		ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudePermissao: permissaoEdicoes, ClaudeVerbose: true, ClaudeIdioma: "pt",
 		ClaudeCompactar: "200k", ClaudeAssinar: true, ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeBarraFable: true,
@@ -158,7 +159,7 @@ func exemploConfig(m ModelosIA) Config {
 		CodexBarra5h: true, CodexBarraSemana: true, CodexUltimoPadrao: true, CodexModelos: m, CodexTeto5hPct: 60, CodexTetoSemanaPct: 65,
 		AntigravityLigado: true, AntigravityPermissao: permissaoBypass, AntigravityVerbose: true, AntigravityBarra5h: true,
 		AntigravityBarraSemana: true, AntigravityUltimoPadrao: true, AntigravityModelos: m, AntigravityTeto5hPct: 70, AntigravityTetoSemanaPct: 75,
-		DecisorLigado: true, DecisorServico: "typesafe",
+		DecisorLigado: true, DecisorServico: "typesafe", AjudanteMCPsEnxutos: true,
 		VozServico: vozGroq, VozTecla: "F8", VozModo: "alternar", VozVocabulario: "compasso", VozModelo: modeloVozRapido,
 		Estragado: "o arquivo tem um erro"}
 }
@@ -314,6 +315,7 @@ func TestContratoRotasRespondemComoOsExemplos(t *testing.T) {
 		{"projeto-aberto", "/api/projeto/abrir", map[string]any{"ws": e.ID}},
 		{"config", "/api/config", nil},
 		{"decisor", "/api/decisor", nil},
+		{"voz", "/api/voz", nil},
 		{"uso", "/api/uso", nil},
 		{"cobranca", "/api/cobranca?projeto=" + pasta, nil},
 		{"abrir-claude", "/api/ia/claude/abrir", abrir},

@@ -118,6 +118,10 @@ export class Janelas implements PaginaTerminais {
     this.abertas.set(id, j);
     for (const ligar of this.ligar) ligar(id, j);
     pagina.receber('terminal-janela', (qual, acao) => void (qual === id && this.pedir(id, acao)));
+    pagina.receber('voz-ajustes', () => {
+      this.o.irAoProjeto();
+      this.pagina.enviar('voz-ajustes');
+    });
     pagina.receber('config-ler', () => void (this.config && pagina.enviar('config', ...this.config)));
     pagina.tela.prender(); // carregar, para ela, é como voltar de uma recarga
     pagina.tela.adotar(id, aba);

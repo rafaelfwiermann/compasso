@@ -148,6 +148,12 @@ export const semSegredo = (texto: string) => texto.replace(SEGREDO, '[oculto]').
 
 export const SEM_RESPOSTA = 'O servidor do compasso não respondeu. Tente de novo.';
 
+/** A recusa de um pedido sobre uma chave de serviço (o Jev e o ditado): sem a que se mandou gravar, se vier na mensagem. */
+export function semAChave(e: Error, chave = ''): string {
+  const texto = semResposta(e) ? SEM_RESPOSTA : e.message;
+  return semSegredo(chave.trim() ? texto.split(chave.trim()).join('[oculto]') : texto);
+}
+
 /** Por que o programa nem chegou a abrir. */
 export function motivoDoErro(e: Error, pasta: string): Motivo {
   const detalhe = semSegredo(e.message);

@@ -640,36 +640,54 @@ func (l *logGuardado) Write(p []byte) (int, error) {
 	return l.b.Write(p)
 }
 
-// Resposta malformada que repete o Authorization: o texto de erro do Go cita pedaços dela.
-func TestDecisorChaveNaoVazaPelaRede(t *testing.T) {
-	c := novaCenaDecisor(t, linhasTeste(), "typesafe")
+// Respostas malformadas que repetem o Authorization: o texto de erro do Go, e o que ele escreve no log sozinho, citam
+// pedaços delas. A última manda bytes a mais depois da resposta.
+var moldesDeVazamento = []string{"HTTP/1.1 200 OK\r\nCabecalho ruim %s\r\n\r\n", "HTTP/1.1 200 OK\r\nTransfer-Encoding: %s\r\n\r\n",
+	"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}HTTP/1.1 200 %s\r\n\r\n"}
+
+// ecoaCru responde os bytes do molde, com o Authorization de quem chamou.
+func ecoaCru(t *testing.T, molde string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body) // sem ler tudo, fechar derrubaria a conexão antes de o cliente ler
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.Close()
+		fmt.Fprintf(buf, molde, r.Header.Get("Authorization"))
+		_ = buf.Flush()
+		_, _ = io.Copy(io.Discard, conn) // até o cliente fechar: o que ele ia pôr no log, já pôs
+	}
+}
+
+// escutarLog passa a juntar o log do Go, e devolve o que já saiu.
+func escutarLog(t *testing.T) func() string {
 	var escrito logGuardado
 	antes := log.Writer()
 	log.SetOutput(&escrito)
 	t.Cleanup(func() { log.SetOutput(antes) })
+	return func() string {
+		escrito.mu.Lock()
+		defer escrito.mu.Unlock()
+		return escrito.b.String()
+	}
+}
+
+func TestDecisorChaveNaoVazaPelaRede(t *testing.T) {
+	c := novaCenaDecisor(t, linhasTeste(), "typesafe")
+	logado := escutarLog(t)
 	var disse []string
-	for _, molde := range []string{"HTTP/1.1 200 OK\r\nCabecalho ruim %s\r\n\r\n", "HTTP/1.1 200 OK\r\nTransfer-Encoding: %s\r\n\r\n",
-		"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}HTTP/1.1 200 %s\r\n\r\n"} {
+	for _, molde := range moldesDeVazamento {
+		eco := ecoaCru(t, molde)
 		c.jev.mu.Lock()
-		c.jev.responde = func(w http.ResponseWriter, r *http.Request, _ string, _ int) {
-			conn, buf, err := w.(http.Hijacker).Hijack()
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			defer conn.Close()
-			fmt.Fprintf(buf, molde, r.Header.Get("Authorization"))
-			_ = buf.Flush()
-			_, _ = io.Copy(io.Discard, conn) // até o cliente fechar: o que ele ia pôr no log, já pôs
-		}
+		c.jev.responde = func(w http.ResponseWriter, r *http.Request, _ string, _ int) { eco(w, r) }
 		c.jev.mu.Unlock()
 		disse = append(disse, c.falha(c.comTask(nil)))
 		_, txt := c.post("/api/decisor/chave/testar", map[string]any{"servico": "typesafe"})
 		disse = append(disse, txt)
 	}
-	escrito.mu.Lock()
-	disse = append(disse, escrito.b.String())
-	escrito.mu.Unlock()
+	disse = append(disse, logado())
 	if x := strings.Join(disse, "\n"); strings.Contains(x, "de-mentira") {
 		t.Fatal("a chave saiu:", x)
 	}

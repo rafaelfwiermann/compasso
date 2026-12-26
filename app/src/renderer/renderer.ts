@@ -52,7 +52,8 @@ const paineis = Paineis.criar(
 );
 const emJanela = EmJanela.criar({ ponte, abas, paineis, estado: () => ultimo, sincronizar: () => sincronizar() });
 const citados = (id: string) => arquivos.citados(id);
-const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar, citados });
+const ditar = (id: string) => ditado.itens(id);
+const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar, citados, ditar });
 const fechar = Fechar.criar({
   ponte,
   abas,
@@ -183,16 +184,11 @@ ponte.aoUso?.(u => {
   verTetos();
 });
 
-// Os botões da janela e o fundo dela são do main: recebem as cores da paleta.
-function pintarJanela() {
-  const cor = (nome: string) => window.getComputedStyle(document.documentElement).getPropertyValue(nome).trim();
-  ponte.coresJanela(cor('--moldura'), cor('--texto-suave')); // --moldura: a barra segue num tom só por trás deles
-}
-pintarJanela();
+pintarJanela(ponte);
 function aplicarAparencia() {
   Terminais.vestir(abas);
   paineis.remedir(); // e com outra letra cabe outra quantidade de painéis
-  pintarJanela();
+  pintarJanela(ponte);
 }
 const config = Configuracoes.criar(
   avista => {
@@ -279,6 +275,13 @@ function irAoTerminal(id: string) {
   escolher(paineis.aVista(), id);
 }
 
+const ditado = DestinosDitado.projeto({
+  ...{ ponte, abas, paineis, vista, conversa, avisar },
+  ...{ estado: () => ultimo, ativo: () => ativoId },
+  coberta: () => !!salvo.frente || config.avista(),
+  irAosAjustes: () => config.abrir('ditado'),
+});
+
 const imagens = Imagens.criar(ponte, abas, avisar);
 const pedidos = criarPedidos(); // em lateral.js
 let querVer = ''; // nome da missão criada, para ir a ela quando aparecer
@@ -362,6 +365,7 @@ mostrar(salvo.frente);
 // Depois de trocar de missão ou de estado: lateral, texto de missão fechada e o que volta após recarregar.
 function sincronizar() {
   arrumar();
+  ditado.mudou();
   salvo.missao = paineis.aVista();
   desenharChamada();
   if (ultimo) {
@@ -548,10 +552,9 @@ ponte.aoIr?.(id => {
   verAvulso(id, ultimo?.missoes.find(m => m.agentes.some(a => a.id === id))?.codigo);
 });
 
-// Ctrl+Shift+Enter amplia o painel ativo e volta; Ctrl+Shift+F busca nele; Ctrl+Shift+T troca entre a conversa e os terminais; F6 leva o teclado do
-// terminal (ou do Início e do Mapa) à lateral e de volta (nas Configurações, do menu ao conteúdo; na conversa, da caixa ao
-// painel e à lateral). O Claude Code não usa nenhum deles (o Ctrl+F anda o
-// cursor). Na captura, para o xterm não os mandar ao processo.
+// Ctrl+Shift+Enter amplia o painel ativo e volta; Ctrl+Shift+F busca nele; Ctrl+Shift+T troca entre a conversa e os terminais;
+// F6 leva o teclado do terminal (ou do Início e do Mapa) à lateral e de volta (nas Configurações, do menu ao conteúdo; na
+// conversa, da caixa ao painel e à lateral). O Claude Code não usa nenhum. Na captura, para o xterm não os mandar ao processo.
 document.addEventListener(
   'keydown',
   e => {

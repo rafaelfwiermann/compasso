@@ -57,3 +57,23 @@ test('prazo da pergunta: a resposta de outro ajuste deixa os minutos que se digi
   pintar(CONFIG);
   assert.deepEqual([minutos.value, minutos.getAttribute('aria-invalid')], ['30', null]);
 });
+
+test('MCPs do ajudante: servidor antigo não mostra a chave; com o campo, ela grava e diz o que muda desligada', () => {
+  const gravado: Partial<Config>[] = [];
+  const { pagina, pintar } = ConfigAjudantes.criar((m: Partial<Config>) => gravado.push(m), '') as {
+    pagina: El[];
+    pintar(c: Config | null, aviso: string): void;
+  };
+  const cartao = pagina.at(-1)!;
+  const chave = cartao.querySelectorAll('input')[0];
+  pintar(CONFIG, '');
+  assert.deepEqual([cartao.hidden, chave.disabled], [true, true]);
+  pintar({ ...CONFIG, ajudante_mcps_enxutos: true }, '');
+  assert.deepEqual([cartao.hidden, chave.disabled, chave.checked], [false, false, true]);
+  assert.doesNotMatch(cartao.textContent, /Desligada:/);
+  chave.checked = false;
+  (chave.onchange as (ev: { target: El }) => void)({ target: chave });
+  assert.deepEqual(gravado, [{ ajudante_mcps_enxutos: false }]);
+  pintar({ ...CONFIG, ajudante_mcps_enxutos: false }, '');
+  assert.match(cartao.textContent, /Desligada: todo ajudante abre com todos os seus MCPs/);
+});

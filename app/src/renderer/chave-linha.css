@@ -1,0 +1,19 @@
+/* A linha de uma chave (chave-linha.ts): o campo desce para baixo do texto quando não cabe ao lado. */
+.chave-linha {
+  flex-wrap: wrap;
+  row-gap: var(--esp-8);
+}
+
+.chave-linha > .p-texto {
+  flex: 1 1 260px;
+}
+
+.chave-linha > .p-controle {
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.chave-linha input[type='password'] {
+  width: 240px;
+  max-width: 100%;
+}

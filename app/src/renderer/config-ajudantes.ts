@@ -1,11 +1,12 @@
 // A página "Ajudantes" das Configurações (config.ts): a fila em que o ajudante novo espera quando o computador está
-// apertado, e o que fazer com quem pede permissão para um comando. O dono pensa no que sobra livre; o servidor guarda o uso do processador (100 menos o livre) e a espera em
+// apertado, o que fazer com quem pede permissão para um comando e com que MCPs ele abre. O dono pensa no que sobra livre; o servidor guarda o uso do processador (100 menos o livre) e a espera em
 // segundos. Script comum (sem import), depois de pecas.js e antes de config.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
 const ConfigAjudantes = (() => {
   const CHAVE = 'Fila de ajudantes';
   const PERMISSAO = 'Quando um ajudante pede permissão para um comando';
+  const MCPS = 'Ajudante abre só com os MCPs que usa';
   /** Os três ajustes, nas unidades da tela. min e max são os do servidor, já convertidos. */
   const NUMEROS = [
     {
@@ -45,13 +46,16 @@ const ConfigAjudantes = (() => {
     id: 'ajudantes',
     grupo: 'Missões',
     nome: 'Ajudantes',
-    curta: 'fila e pedidos de permissão',
+    curta: 'fila, permissão e MCPs',
     icone: 'ajudantes',
-    frase: 'Quando um ajudante novo espera o computador ter espaço, e o que acontece quando ele pede permissão.',
+    frase:
+      'Quando um ajudante novo espera o computador ter espaço, o que acontece quando ele pede permissão e com que MCPs ele ' +
+      'abre.',
     ajustes: [
       [CHAVE, 'lento travando computador apertado esperar'],
       ...NUMEROS.map((n): [string, string] => [n.titulo, n.palavras]),
       [PERMISSAO, 'recusar refazer perigoso apagar parado'],
+      [MCPS, 'servidores ferramentas plugin leve enxuto'],
     ],
   };
 
@@ -145,6 +149,17 @@ const ConfigAjudantes = (() => {
       },
       permissoes,
     );
+    const dosMcps = chave(
+      MCPS,
+      false,
+      v => gravar({ ajudante_mcps_enxutos: v }),
+      'Vão o compasso, a memória, os MCPs do projeto e os que o orquestrador pedir. Os outros nem abrem, e cada ajudante ' +
+        'usa menos memória do computador. Vale nos próximos ajudantes. Padrão: ligada.',
+    );
+    dosMcps.dataset.ajuste = MCPS;
+    const enxutos = dosMcps.querySelector('input')!;
+    const efeitoMcps = h('p', { class: 'p-ajuda', role: 'status' });
+    const mcps = cartao('MCPs do ajudante', {}, dosMcps, efeitoMcps);
     const recado = h('p', { class: 'config-estado', role: 'status' });
 
     /** aviso: por que a última mudança não valeu. */
@@ -158,6 +173,10 @@ const ConfigAjudantes = (() => {
         r.disabled = permissao.hidden;
         r.checked = r.value === c?.ajudante_permissao;
       }
+      mcps.hidden = enxutos.disabled = c?.ajudante_mcps_enxutos === undefined;
+      enxutos.checked = !!c?.ajudante_mcps_enxutos;
+      efeitoMcps.textContent =
+        c?.ajudante_mcps_enxutos === false ? 'Desligada: todo ajudante abre com todos os seus MCPs, como antes.' : '';
       liga.disabled = !e.disponivel;
       liga.checked = e.ligado;
       campos.forEach(({ entrada, erro }, i) => {
@@ -171,7 +190,7 @@ const ConfigAjudantes = (() => {
       recado.textContent = aviso || (e.disponivel ? '' : indisponivel);
     }
     pintar(null, '');
-    return { pagina: [recado, ...opcoes, permissao], pintar };
+    return { pagina: [recado, ...opcoes, permissao, mcps], pintar };
   }
 
   return { categoria, digitado, estado, criar };

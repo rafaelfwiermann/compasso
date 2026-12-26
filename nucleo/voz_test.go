@@ -371,6 +371,21 @@ func TestVozNaoDeixaRastro(t *testing.T) {
 	}
 }
 
+// O mesmo cliente do decisor: o que o Groq mandar a mais não chega à resposta nem ao log.
+func TestVozChaveNaoVazaPelaRede(t *testing.T) {
+	c := novaCenaVoz(t)
+	logado := escutarLog(t)
+	var disse strings.Builder
+	for _, molde := range moldesDeVazamento {
+		c.groq.passaA(ecoaCru(t, molde))
+		disse.WriteString(c.falar(fala(3000, audioTeste)))
+		disse.WriteString(c.ok("/api/voz/chave/testar", nil))
+	}
+	if x := disse.String() + logado(); strings.Contains(x, chaveFalsa) {
+		t.Fatal("a chave saiu:", x)
+	}
+}
+
 func TestVozNaConfig(t *testing.T) {
 	c := configPadrao
 	if c.VozServico != "desligada" || c.VozTecla != "F9" || c.VozModo != "segurar" || len([]rune(c.VozVocabulario)) > maxVocabulario {

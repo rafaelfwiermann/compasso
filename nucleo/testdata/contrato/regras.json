@@ -88,6 +88,12 @@
       "ate": 86400,
       "de": 10
     },
+    "terminal_comum": [
+      "novo",
+      "windows",
+      "gitbash",
+      "cmd"
+    ],
     "uso_a_cada_min": {
       "ate": 60,
       "de": 5

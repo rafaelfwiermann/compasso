@@ -225,8 +225,10 @@ const Uso = {
       lista,
       h('footer', null, h('span', null, '% usado'), h('span', null, icone('renova', 12), 'renova em'), ajustar),
     );
-    // clique fora, num lugar sem foco: ele volta ao botão, como no Pecas.menu
     quadro.addEventListener('toggle', e => {
+      // abrir já pede a leitura nova. Sem marcar "pedindo": o servidor segura a de menos de 30 s, e isso não é recado
+      if ((e as ToggleEvent).newState === 'open' && !pedindo && !uso?.lendo) acoes.atualizar();
+      // clique fora, num lugar sem foco: ele volta ao botão, como no Pecas.menu
       const solto = !document.activeElement || document.activeElement === document.body;
       if ((e as ToggleEvent).newState === 'closed' && solto && !botao.hidden) botao.focus({ preventScroll: true });
     });

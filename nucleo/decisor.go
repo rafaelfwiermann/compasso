@@ -246,7 +246,6 @@ func (d decisor) chamar(ctx context.Context, s servicoDecisor, metodo, endereco 
 	}
 	req.Header.Set("Authorization", "Bearer "+s.chave)
 	req.Header.Set("Content-Type", "application/json")
-	req.Close = true // com a conexão aberta, o Go escreve no log o que o serviço mandar a mais, e pode ser a chave
 	resp, err := clienteSemRedirecionar.Do(req)
 	var b []byte
 	if err == nil {

@@ -24,6 +24,8 @@ const DE_FORA: Record<string, string | null> = {
 const EXCECOES: Record<string, string> = {
   'janela-terminal.html abrir.js usoNoMenu':
     'é do menu de abrir terminal, que a janela não tem; dali ela só usa o nome de cada esforço',
+  'janela-terminal.html config-audio.js LinhaChave':
+    'só a página das Configurações o usa; o ditado da janela usa dali o microfone, o medidor e o alto-falante',
   'primeira.html agentes.js Abrir':
     'só modeloEsforco usa (e apoioAvulso e apoioAgente, que o chamam); a primeira tela não chama nenhuma das três',
 };

@@ -3,6 +3,14 @@
 import { IAS, type ChaveIa } from './ias';
 import type { ModelosClaude } from './ia-claude';
 
+/** Os programas em que o terminal comum abre; o primeiro é o padrão. */
+export const TERMINAIS = ['novo', 'windows', 'gitbash', 'cmd'] as const;
+export type TerminalComum = (typeof TERMINAIS)[number];
+/** O que a tela recebe: a config com o que o lado principal achou nesta máquina. */
+export interface ConfigNaTela extends Config {
+  terminal_instalados?: TerminalComum[];
+}
+
 /** Configurações do dono, guardadas pelo servidor (config.json na pasta do usuário do canal). */
 export interface Config {
   /** Abrir o orquestrador em bypass permissions; vale na próxima abertura. */
@@ -29,6 +37,8 @@ export interface Config {
   memoria_ligada?: boolean;
   /** Imagem colada no terminal: guardar e escrever o caminho, ou o programa lê a área de transferência. Opcional como os de cima. */
   colar_imagem?: 'arquivo' | 'area';
+  /** Com que programa abre o terminal comum; novo: o PowerShell mais novo. Opcional como os de cima. */
+  terminal_comum?: TerminalComum;
   /** Ler e mostrar quanto já se usou do limite em cada IA. Opcional como os de cima, e os três seguintes. */
   uso_ligado?: boolean;
   /** De quantos em quantos minutos ler, com agente aberto; de 5 a 60. */
@@ -38,6 +48,11 @@ export interface Config {
   uso_teto_semana_pct?: number;
   /** Ajudante que pede permissão para um comando: recusar e mandar refazer, ou esperar o dono. Opcional como os de cima. */
   ajudante_permissao?: 'recusar' | 'esperar';
+  /**
+   * O ajudante abre só com o compasso, a memória, os MCPs do projeto e os que o orquestrador pedir; desligada, com todos.
+   * Vale nos próximos ajudantes. Opcional como os de cima.
+   */
+  ajudante_mcps_enxutos?: boolean;
   /** F5 redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro. Opcional como os de cima. */
   f5_reorganiza?: boolean;
   /**
@@ -139,11 +154,13 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   fila_aviso_s: entre(60, 86400),
   memoria_ligada: v => typeof v === 'boolean',
   colar_imagem: v => v === 'arquivo' || v === 'area',
+  terminal_comum: umDe(...TERMINAIS),
   uso_ligado: v => typeof v === 'boolean',
   uso_a_cada_min: entre(5, 60),
   uso_teto_5h_pct: entre(50, 100),
   uso_teto_semana_pct: entre(50, 100),
   ajudante_permissao: v => v === 'recusar' || v === 'esperar',
+  ajudante_mcps_enxutos: v => typeof v === 'boolean',
   f5_reorganiza: v => typeof v === 'boolean',
   arquivo_manda: v =>
     typeof v === 'object' &&

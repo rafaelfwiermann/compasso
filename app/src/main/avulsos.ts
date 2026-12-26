@@ -4,12 +4,14 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import type { TerminalComum } from '../comum/config';
 import type { AvulsoTela, EstadoTela, IaTela, PedidoAvulso, TipoAvulso } from '../comum/ipc';
 import { acharClaude, exigirClaude, FaltaPrograma, linhaDeComando } from './claude';
 import { Falhas, motivoDaSaida, motivoDoErro, saiuNaHora, type Motivo } from './falhas';
 import { ehArquivo, noPath } from './noPath';
 import { envLimpo, Ptys } from './ptys';
 import { conversaAberta } from './sessaoClaude';
+import { acharShell, terminalComum } from './shells';
 
 type Env = NodeJS.ProcessEnv;
 type Ia = IaTela['chave'];
@@ -101,12 +103,6 @@ export function lerIas(env: Env = process.env, prazoMs = PRAZO): Promise<IaTela[
       };
     }),
   );
-}
-
-// O PowerShell mais novo: o pwsh do PATH, senão o do Windows.
-export function acharShell(env: Env): string {
-  const [pwsh] = noPath(env, ['pwsh.exe']);
-  return pwsh ?? path.join(env.SystemRoot ?? 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
 }
 
 export async function exigirPrograma(tipo: TipoAvulso, env: Env): Promise<string> {
@@ -219,6 +215,8 @@ interface Opcoes {
   erro(mensagem: string): void;
   /** Como abrir esta IA; doMenu: o dono a escolheu no menu. A recusa (IA desligada) vem como erro. */
   modo(p: PedidoIa, doMenu: boolean): Promise<ModoAvulso>;
+  /** Com que programa abre o terminal comum; ausente: o PowerShell mais novo. */
+  shell?(): TerminalComum | undefined;
   /** Um Codex abriu. */
   abriuCodex?(): void;
   env?: Env;
@@ -266,6 +264,8 @@ interface Abertura {
   comando?: Comando;
   chave: string;
   exe: string;
+  /** O que o programa precisa a mais no ambiente. */
+  env?: Record<string, string>;
   desde: number;
   pid?: number;
   firme?: NodeJS.Timeout;
@@ -318,9 +318,11 @@ export class Avulsos {
     const env = this.o.env ?? process.env;
     const programa = comando?.ia ?? p.tipo;
     const falta = `avulso:${programa}`;
+    // o terminal comum abre no que o dono escolheu
+    const comum = programa === 'terminal' ? terminalComum(env, this.o.shell?.()) : undefined;
     let exe: string;
     try {
-      exe = await exigirPrograma(programa, env);
+      exe = comum?.exe ?? (await exigirPrograma(programa, env));
     } catch (e) {
       const chave = velha ?? falta;
       if (!this.fim) this.falhou(chave, NOMES[programa], p, motivoDoErro(e as Error, this.o.pasta), '', comando);
@@ -337,7 +339,7 @@ export class Avulsos {
     if (this.fim) return; // o app fechando: um processo aberto agora sobraria
     if (velha !== falta) this.o.falhas.resolver(falta); // foi instalado desde então
     const { args, aviso } = comando ? { args: comando.args, aviso: '' } : argumentos(p, modo, env);
-    if (aviso) this.o.erro(aviso);
+    for (const texto of [aviso, comum?.aviso]) if (texto) this.o.erro(texto);
     const id = `v${++this.n}`;
     const titulo = comando?.titulo ?? `${NOMES[p.tipo]} ${this.n}`;
     const a: AvulsoTela = {
@@ -352,9 +354,9 @@ export class Avulsos {
     };
     this.lista.push(a);
     const pedido = { ...p, modelo: modo.modelo, effort: modo.effort };
-    const abertura: Abertura = { pedido, comando, chave: velha ?? id, exe, desde: 0 };
+    const abertura: Abertura = { pedido, comando, chave: velha ?? id, exe, env: comum?.env, desde: 0 };
     this.aberturas.set(id, abertura);
-    this.iniciar(a, abertura, args);
+    this.iniciar(a, abertura, comum?.args ?? args);
   }
 
   /** Abre o processo no painel do avulso, novo ou recomeçado. */
@@ -370,7 +372,7 @@ export class Avulsos {
     // sem esperar o 'pty-abrir' da tela: ele só ajusta o tamanho
     try {
       const limpo = envLimpo(env, p.tipo === 'terminal' && !comando);
-      abertura.pid = this.o.ptys.abrir(id, exe, args, pasta, 80, 24, limpo);
+      abertura.pid = this.o.ptys.abrir(id, exe, args, pasta, 80, 24, { ...limpo, ...abertura.env });
     } catch (e) {
       this.o.dados(id, `\r\n[falha ao abrir ${exe}: ${(e as Error).message}]\r\n`);
       this.o.saiu(id, -1);

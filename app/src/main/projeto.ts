@@ -107,6 +107,7 @@ export class Projeto {
       erro,
       modo: async (p, doMenu) => (await servidor.modoAvulso(p, doMenu)) ?? soPadrao(p),
       abriuCodex: () => void this.contarCodex(),
+      shell: () => gerais.terminalComum,
     }));
     const servidor: Servidor = (this.servidor = new Servidor({
       ws: o.ws,

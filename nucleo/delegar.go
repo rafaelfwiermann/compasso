@@ -25,6 +25,7 @@ type argsDelegar struct {
 	Effort string   `json:"effort,omitempty" jsonschema:"low, medium, high, xhigh ou max"`
 	Porque string   `json:"porque,omitempty" jsonschema:"o motivo, se trocar algo da linha"`
 	Skills []string `json:"skills,omitempty" jsonschema:"para o ajudante carregar, além das da linha"`
+	MCPs   []string `json:"mcps,omitempty" jsonschema:"MCPs que o ajudante precisa além dos que todos levam; o c-prepare-task os lista"`
 	Pasta  string   `json:"pasta,omitempty" jsonschema:"caminho completo da cópia de trabalho (git worktree) em que ele abre; vazio: a do projeto"`
 	Etapa  string   `json:"etapa,omitempty" jsonschema:"F3.2: a etapa a que a task pertence; vazio: avulsa ou, se redelegada, a mesma"`
 	// sem o decisor é ignorado com aviso: o orquestrador aberto antes de ele ser desligado ainda manda
@@ -41,6 +42,7 @@ type argsDelegarDecisor struct {
 	Effort string   `json:"effort,omitempty" jsonschema:"só se o dono pediu (com dono): low, medium, high, xhigh ou max"`
 	Porque string   `json:"porque,omitempty" jsonschema:"o motivo, se o decisor falhou e você troca algo da linha que escolheu"`
 	Skills []string `json:"skills,omitempty" jsonschema:"para o ajudante carregar, além das da linha"`
+	MCPs   []string `json:"mcps,omitempty" jsonschema:"MCPs que o ajudante precisa além dos que todos levam; o c-prepare-task os lista"`
 	Pasta  string   `json:"pasta,omitempty" jsonschema:"caminho completo da cópia de trabalho (git worktree) em que ele abre; vazio: a do projeto"`
 	Etapa  string   `json:"etapa,omitempty" jsonschema:"F3.2: a etapa a que a task pertence; vazio: avulsa ou, se redelegada, a mesma"`
 	Dono   string   `json:"dono,omitempty" jsonschema:"a frase em que o dono cita a linha, a cli, o modelo ou o effort que pediu, copiada da conversa; o compasso confere"`
@@ -72,7 +74,7 @@ func (n *Nucleo) preparar(c chamador, a argsPreparar) (string, error) {
 	}
 	return fmt.Sprintf("id: %s\n\nEscreva a task no modelo abaixo (troque cada parêntese pelo conteúdo; caminhos completos) e chame "+
 		"c-delegate(id, task%s; etapa, se for de uma frente). CLIs: %s. %s\n%s\n%s",
-		t.Codigo, campos, nomesCLI(moldes), aperto, linhas, strings.ReplaceAll(modeloTask, "{{ID}}", t.Codigo)), nil
+		t.Codigo, campos, nomesCLI(moldes), aperto, linhas+n.textoMCPsPedidaveis(c.e), strings.ReplaceAll(modeloTask, "{{ID}}", t.Codigo)), nil
 }
 
 func nomesCLI(moldes map[string]string) string {
@@ -131,11 +133,16 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	r, tab, err := n.quemFaz(c, t, a, passo)
+	// antes do decisor: nome errado recusaria a delegação de qualquer jeito
+	pasta, err := n.pastaPedida(c.e.Caminho, a.Pasta)
 	if err != nil {
 		return "", err
 	}
-	pasta, err := n.pastaPedida(c.e.Caminho, a.Pasta)
+	mcps, err := n.pedirMCPs(c.e, cmp.Or(pasta, c.e.Caminho), a.MCPs)
+	if err != nil {
+		return "", err
+	}
+	r, tab, err := n.quemFaz(c, t, a, passo)
 	if err != nil {
 		return "", err
 	}
@@ -170,7 +177,7 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 		if err := gravarGuardando(filepath.Join(c.e.dirTask(c.m, t), "task.md"), a.Task+anexo); err != nil {
 			return err
 		}
-		return n.guardarEscolha(c, t, aj, r, pasta)
+		return n.guardarEscolha(c, t, aj, r, pasta, mcps)
 	}
 	fim := recibo(r, tab) + n.ignorados(c.e.Caminho, cmp.Or(pasta, c.e.Caminho), partes[0]) + lembrete
 	if pasta != "" {

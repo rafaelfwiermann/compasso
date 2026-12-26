@@ -1,0 +1,103 @@
+/* A faixa do ditado (ditado-faixa.ts). No terminal ela flutua no alto, onde não cobre a linha em que se digita, e não muda o
+   tamanho dele. */
+.faixa-ditado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-4) var(--esp-8);
+  padding: var(--esp-4) var(--esp-4) var(--esp-4) var(--esp-12);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie-alta);
+  box-shadow: var(--sombra), var(--brilho);
+  color: var(--texto);
+  font: var(--letra-13)/20px var(--fonte-tela);
+  user-select: none;
+  animation: descer var(--tempo-entrada);
+}
+
+.quadro > .faixa-ditado {
+  position: absolute;
+  top: calc(var(--cabeca) + var(--esp-6));
+  right: var(--esp-20); /* fora da barra de rolagem do terminal, e do lado com menos texto */
+  z-index: var(--camada-painel);
+  max-width: calc(100% - var(--esp-12) - var(--esp-20));
+}
+
+/* a busca fica no mesmo canto do alto: a faixa desce */
+.quadro:has(> .busca) > .faixa-ditado {
+  top: calc(var(--cabeca) + var(--barra) + var(--esp-12));
+}
+
+.conversa-ditado > .faixa-ditado {
+  margin-bottom: var(--esp-8);
+}
+
+/* sem o destino à vista: abaixo da barra e dos cabeçalhos, que dizem quem chama */
+.ditado-soltas {
+  position: fixed;
+  top: calc(var(--barra) + var(--cabeca) + var(--esp-8));
+  left: 50%;
+  z-index: var(--camada-aviso);
+  display: grid;
+  justify-items: center;
+  gap: var(--esp-8);
+  width: max-content;
+  max-width: calc(100vw - var(--esp-24));
+  translate: -50%;
+}
+
+.faixa-ditado > .icone {
+  flex: none;
+}
+
+.faixa-para {
+  color: var(--texto-suave);
+}
+
+:not(.ditado-soltas) > .faixa-ditado > .faixa-para {
+  display: none;
+}
+
+.faixa-texto {
+  min-width: 0;
+  font-weight: var(--peso-medio);
+}
+
+.faixa-tempo {
+  font-variant-numeric: tabular-nums;
+}
+
+.faixa-ditado .audio-nivel {
+  flex: none;
+  width: 80px;
+}
+
+.faixa-dica {
+  color: var(--texto-suave);
+  font-size: var(--letra-12);
+}
+
+/* o texto que não entrou: o bastante para reconhecer; inteiro, na dica e no Copiar */
+.faixa-falado {
+  flex: 1 1 160px;
+  max-width: 420px;
+  overflow: hidden;
+  color: var(--texto-suave);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.faixa-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-6);
+}
+
+.faixa-ditado > .p-botao-icone {
+  margin-left: auto;
+}
+
+.faixa-ditado [hidden] {
+  display: none;
+}

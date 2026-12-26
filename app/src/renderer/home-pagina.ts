@@ -16,12 +16,7 @@
   FecharProjeto.ouvir(ponte, barra);
   Saida.ouvir(ponte);
 
-  // os botões da janela são do lado principal, e recebem as cores da paleta
-  function pintarJanela() {
-    const cor = (nome: string) => window.getComputedStyle(document.documentElement).getPropertyValue(nome).trim();
-    ponte.coresJanela(cor('--moldura'), cor('--texto-suave'));
-  }
-  pintarJanela();
+  pintarJanela(ponte);
 
   ConfigCobranca.categoria.oculta = true; // quase toda ela é do projeto aberto, e aqui não há um
   const pedirIaClaude: PedirIaClaude = PedidosNumerados.criar(ponte.iaClaude, ponte.aoIaClaude, 75000);
@@ -30,7 +25,7 @@
       barra.cobrir(avista);
       if (!avista) home.focar();
     },
-    pintarJanela,
+    () => pintarJanela(ponte),
     texto => avisar(texto, 8000, 'erro'),
     {
       pedir: PedidosWorkflows.criar(ponte),

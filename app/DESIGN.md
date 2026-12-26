@@ -276,6 +276,9 @@ Peça ou tela nova só está pronta com os oito:
   de perigo ("Encerrar 6 processos"), e os dois mudam com o aviso aberto. Sem nada aberto, não aparece.
 - **Busca no terminal** (`busca.ts`): flutua no canto do painel e não tira linha dele. As achadas têm contorno cinza e a da vez,
   branco (`BUSCA_CORES`, em `tema.ts`): amarelo ali pareceria chamado.
+- **Faixa do ditado** (`ditado-faixa.ts`): flutua no alto do terminal, à direita, e desce se a busca está aberta: embaixo
+  cobriria a linha em que se digita. Na conversa, fica acima da caixa. Com o destino fora da vista, vai ao alto da página e
+  diz "Para A12". Só a falha é em `--erro`; gravar não tem cor, quem mostra é o nível.
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.
 - **Página que se salva** (Quem faz cada tarefa): só quando um ajuste depende de outros e não dá para valer na hora. Uma barra
   no pé da página, que não some ao rolar, diz o que falta salvar, com Descartar e Salvar; sem isso nem um recado, ela não existe.

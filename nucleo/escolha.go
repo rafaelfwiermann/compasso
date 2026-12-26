@@ -16,11 +16,12 @@ import (
 	"unicode"
 )
 
-// escolhaGuardada é o escolha.json. Só existe se a delegação disse uma linha, skills ou pasta; cli, modelo e effort valem os do registro.
+// escolhaGuardada é o escolha.json. Só existe se a delegação disse uma linha, skills, MCPs ou pasta; cli, modelo e effort valem os do registro.
 type escolhaGuardada struct {
 	Resolvido
-	Quem  string `json:"quem"`            // quem escolheu a linha: orquestrador, decisor ou dono
-	Pasta string `json:"pasta,omitempty"` // onde ele trabalha, se não é a pasta do projeto (pasta_ajudante.go)
+	Quem  string   `json:"quem"`            // quem escolheu a linha: orquestrador, decisor ou dono
+	Pasta string   `json:"pasta,omitempty"` // onde ele trabalha, se não é a pasta do projeto (pasta_ajudante.go)
+	MCPs  []string `json:"mcps,omitempty"`  // os pedidos em mcps, só os nomes (mcps.go)
 }
 
 func arqEscolha(dirAjudante string) string { return filepath.Join(dirAjudante, "escolha.json") }
@@ -616,12 +617,13 @@ func recibo(r Resolvido, t Tabela) string {
 
 // ---------- guardar e ler de volta ----------
 
-// guardarEscolha põe a escolha na pasta do ajudante e no log. Sem linha, skills, pedido do dono nem pasta não há o que guardar: o resto está no registro.
-func (n *Nucleo) guardarEscolha(c chamador, t RegTask, aj RegAgente, r Resolvido, pasta string) error {
-	if r.Linha == "" && len(r.Skills) == 0 && r.Dono == "" && pasta == "" {
+// guardarEscolha põe a escolha na pasta do ajudante e no log. Sem linha, skills, MCPs, pedido do dono nem pasta não há o
+// que guardar: o resto está no registro.
+func (n *Nucleo) guardarEscolha(c chamador, t RegTask, aj RegAgente, r Resolvido, pasta string, mcps []string) error {
+	if r.Linha == "" && len(r.Skills) == 0 && r.Dono == "" && pasta == "" && len(mcps) == 0 {
 		return nil
 	}
-	g := escolhaGuardada{r, cmp.Or(r.De["linha"], c.a.Papel), pasta}
+	g := escolhaGuardada{r, cmp.Or(r.De["linha"], c.a.Papel), pasta, mcps}
 	if err := gravarJSON(arqEscolha(filepath.Join(c.e.dirTask(c.m, t), aj.Codigo())), g); err != nil {
 		return err
 	}

@@ -252,6 +252,9 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 		s["permissions"] = map[string]any{"deny": []string{"Agent"}}
 	} else {
 		enxugar(s)
+		if negados := n.mcpsNegados(e, a); len(negados) > 0 {
+			s["deniedMcpServers"] = negados
+		}
 		if app := n.appNoProjeto(e); app != "" {
 			nega := s["permissions"].(map[string]any)
 			nega["deny"] = append(nega["deny"].([]string), negadasDoApp(app)...)

@@ -11,6 +11,7 @@
   "limite_avisar": true,
   "memoria_ligada": true,
   "colar_imagem": "area",
+  "terminal_comum": "gitbash",
   "uso_ligado": true,
   "uso_a_cada_min": 5,
   "uso_teto_5h_pct": 80,
@@ -122,5 +123,6 @@
   "voz_modo": "alternar",
   "voz_vocabulario": "compasso",
   "voz_modelo": "whisper-large-v3-turbo",
+  "ajudante_mcps_enxutos": true,
   "estragado": "o arquivo tem um erro"
 }

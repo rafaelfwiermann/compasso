@@ -92,6 +92,9 @@ type Nucleo struct {
 	Medir   func() (Amostra, error)
 	medidor medidor
 
+	// LerMCPs: os MCPs que o Claude abriria numa pasta (mcps.go); o teste troca, para não ver os do computador
+	LerMCPs func(casa, pastaConfig, projeto, pasta string) ([]mcpAchado, error)
+
 	travaFila sync.Mutex // decidir e gravar quem entra e quem sai da fila de ajudantes
 	erroFila  string     // com a travaFila: o último erro da conferência que foi para o log
 
@@ -133,7 +136,7 @@ func NovoNucleo() *Nucleo {
 		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute, Leitura: leituraCada,
 		EsperaMemoria: 8 * time.Second, OlhaUso: 5 * time.Second,
 		VerPasta: motivoDaPasta, PrazoPasta: time.Second, PrazoDono: 5 * time.Second, presas: map[string]chan struct{}{},
-		ctx: ctx, cancelar: cancelar, Medir: lerWindows, decisor: decisorPadrao(), voz: vozPadrao(),
+		ctx: ctx, cancelar: cancelar, Medir: lerWindows, LerMCPs: mcpsDoClaude, decisor: decisorPadrao(), voz: vozPadrao(),
 		Depois: func(d time.Duration, f func()) func() {
 			t := time.AfterFunc(d, f)
 			return func() { t.Stop() }

@@ -1,16 +1,19 @@
 // O que é um só para todos os projetos: a configuração, os limites das contas e as IAs desta máquina. O que muda vai a
 // todas as páginas. A tabela, os workflows, a memória e a página de cada IA também servem na Home, e cada página pergunta pelo
 // servidor do projeto dela. Sem Electron aqui.
+import type { ConfigNaTela, TerminalComum } from '../comum/config';
 import type { Config, IaTela } from '../comum/ipc';
 import { type ComandoIa, lerIas } from './avulsos';
 import { decisor } from './decisor';
 import { arrumarIas, paginaIas } from './ias';
 import { memoria } from './memoria';
+import { acharShells } from './shells';
 import type { Mandar, Pagina } from './pagina';
 import { f5Ligado } from './recarga';
 import type { Servidor } from './servidor';
 import { tabela } from './tabela';
 import { limites } from './uso';
+import { transcrever, voz } from './voz';
 import { workflows } from './workflows';
 
 interface Opcoes {
@@ -22,6 +25,8 @@ interface Opcoes {
   buscar(endereco: string): Promise<string>;
   /** Devolve '' ou por que não abriu. */
   abrirPasta(pasta: string): Promise<string>;
+  /** Abre um endereço no navegador; só os fixos deste lado. */
+  abrirPagina(endereco: string): void;
 }
 type PaginaLigada = Pick<Pagina, 'enviar' | 'receber'>;
 interface Ligacao {
@@ -56,11 +61,19 @@ export class Gerais {
     for (const p of this.paginas.keys()) p.enviar(canal, ...a);
   };
 
+  /** O programa que o dono escolheu para o terminal comum. */
+  get terminalComum(): TerminalComum | undefined {
+    return this.config?.terminal_comum;
+  }
+
   /** Chegou uma configuração, pelo pedido de qualquer página. */
   configurou(c: Config | null): void {
     this.f5 = f5Ligado(c, this.f5);
     this.config = c;
     this.mandarIas();
+    // a página só oferece o que esta máquina tem
+    if (c?.terminal_comum)
+      c = { ...c, terminal_instalados: Object.keys(acharShells(process.env)) as TerminalComum[] } as ConfigNaTela;
     for (const [p, l] of this.paginas)
       if (l.config) this.configNaTela.set(p, l.config(c));
       else p.enviar('config', c);
@@ -102,6 +115,13 @@ export class Gerais {
     p.receber('tabela', pedido => void daTabela(pedido));
     const doDecisor = decisor(servidor, r => p.enviar('decisor', r));
     p.receber('decisor', pedido => void doDecisor(pedido));
+    const daVoz = voz(
+      servidor,
+      r => p.enviar('voz', r),
+      e => this.o.abrirPagina(e),
+    );
+    p.receber('voz', pedido => void daVoz(pedido));
+    this.ditado(p);
     const dosWorkflows = workflows(servidor, (n, r) => p.enviar('workflows', n, r));
     p.receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
     const dasIas = paginaIas({
@@ -113,6 +133,12 @@ export class Gerais {
       responder: (n, r) => void Promise.resolve(this.configNaTela.get(p)).then(() => p.enviar('ia-claude', n, r)),
     });
     p.receber('ia-claude', (n, pedido) => void dasIas(n, pedido));
+  }
+
+  /** A fala que vira texto: também na janela própria de um terminal, que não é uma das páginas daqui. */
+  ditado(p: PaginaLigada): void {
+    const daFala = transcrever(this.o.servidor, (n, r) => p.enviar('voz-fala', n, r));
+    p.receber('voz-fala', (n, fala) => void daFala(n, fala));
   }
 
   /** O projeto fechou. */

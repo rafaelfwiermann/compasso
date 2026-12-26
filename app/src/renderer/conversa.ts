@@ -31,16 +31,7 @@ const Conversa = (() => {
   const FILA_MS = 5000; // da parada até a mensagem na fila aparecer entregue
   const INTERROMPER_MS = 10000; // o mesmo prazo do lado principal
 
-  const AVISOS: Record<PaginaConversa['aviso'], string> = {
-    '': '',
-    'sem-arquivo': '',
-    formato: 'Não consegui ler esta conversa nesta versão do Claude Code. Use os terminais.',
-    'servidor-antigo': 'Feche e abra o compasso para usar a conversa.',
-    'sem-servidor': 'Sem contato com o servidor. Tentando de novo.',
-    falhou: 'Não consegui ler a conversa. Tentando de novo.',
-  };
-
-  const { vazia, lerCaixa, guardarCaixa, devolver, juntarPartes, semEspaco, escrito, frase } = CaixaDaConversa;
+  const { AVISOS, vazia, lerCaixa, guardarCaixa, devolver, juntarPartes, semEspaco, escrito, frase } = CaixaDaConversa;
   const { chaveItem, montarLinhas } = LinhasDaConversa;
   const passou = (ms: number) => (ms < 60000 ? `${Math.max(0, Math.floor(ms / 1000))} s` : duracao((ms / 60000) | 0));
 
@@ -577,6 +568,14 @@ const Conversa = (() => {
         segundos = undefined;
       },
       focar: () => escrever.focar(),
+      ...{ faixa: escrever.faixa, microfone: escrever.microfone },
+      /** O texto falado: no cursor da caixa à vista ou, com outra missão na tela, no fim da caixa daquela. */
+      ditado(codigo: string, texto: string) {
+        const c = caixaDe(codigo);
+        if (c === caixa) return escrever.ditado(texto);
+        c.texto += DitadoRegras.emendar(c.texto, texto);
+        guardar(codigo, c);
+      },
       /**
        * Manda uma mensagem pronta ao orquestrador (id) da missão, à vista ou não, pelo mesmo caminho da caixa. A recusada
        * volta para a caixa dela. fim: o que aconteceu.

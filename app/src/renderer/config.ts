@@ -39,14 +39,16 @@ const Configuracoes = {
     ConfigTabela.categoria,
     ConfigLimite.categoria,
     ConfigMemoria.categoria,
+    ConfigAudio.categoria,
+    ConfigDitado.categoria,
     {
       id: 'terminal',
       grupo: 'Aplicativo',
       nome: 'Terminal',
-      curta: 'letra, imagens coladas e F5',
+      curta: 'letra, terminal comum, imagens coladas e F5',
       icone: 'terminal',
-      frase: 'A letra dos terminais, o que acontece ao colar uma imagem e o F5.',
-      ajustes: [['Tamanho da letra', 'fonte zoom'], ...ConfigImagem.ajustes],
+      frase: 'A letra dos terminais, o programa do terminal comum, o que acontece ao colar uma imagem e o F5.',
+      ajustes: [['Tamanho da letra', 'fonte zoom'], ...ConfigShell.ajustes, ...ConfigImagem.ajustes],
     },
     {
       id: 'aparencia',
@@ -142,11 +144,14 @@ const Configuracoes = {
     const limite = ConfigLimite.criar(gravar, INDISPONIVEL, () => ir(...ias.tetos()));
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
+    const shell = ConfigShell.criar(gravar);
     const perguntas = PrazoPergunta.criar(gravar);
     const aoAparecer = (id: string) => (some: boolean) =>
       some && atual() === id ? mostrarPagina('') : redesenhar(lista, desenharMenu);
     const naFrente = (id: string) => () => !secao.hidden && atual() === id;
     const jev = ConfigDecisor.criar(gravar);
+    const audio = ConfigAudio.criar();
+    const ditado = ConfigDitado.criar(gravar, aoAparecer('ditado'));
     const tabela = ConfigTabela.criar(
       aoAparecer('tabela'),
       texto => !naFrente('tabela')() && avisar(texto),
@@ -172,8 +177,10 @@ const Configuracoes = {
       limite.pintar(real, aviso);
       memoria.pintar(real, aviso);
       imagem.pintar(real, aviso);
+      shell.pintar(real);
       perguntas.pintar(real);
       jev.pintar(real, aviso);
+      ditado.pintar(real, aviso);
       ias.pintar(real, aviso);
     }
     let semResposta: ReturnType<typeof setTimeout>;
@@ -253,6 +260,8 @@ const Configuracoes = {
       tabela: () => [...jev.pagina, ...tabela.pagina],
       limite: () => limite.pagina,
       memoria: () => memoria.pagina,
+      audio: () => audio.pagina,
+      ditado: () => ditado.pagina,
       terminal: () => [
         imagem.recado,
         cartao(
@@ -261,6 +270,7 @@ const Configuracoes = {
           ajuste('Tamanho da letra', linha('Tamanho da letra', 'Vale para todos os terminais.', letra)),
           amostra,
         ),
+        shell.opcao,
         imagem.opcao,
         imagem.teclado,
       ],
@@ -389,6 +399,7 @@ const Configuracoes = {
       rota = Configuracoes.buscar('').some(a => a.c.id === para.split('/')[0]) ? para : Configuracoes.categorias[0].id;
       window.sessionStorage.setItem(CHAVE_CATEGORIA, rota);
       areas.forEach((a, i) => (a.hidden = Configuracoes.categorias[i].id !== atual()));
+      if (atual() !== 'audio') audio.parar(); // o microfone não fica aberto numa página que saiu da frente
       ias.desenhar();
       conteudo.scrollTop = 0;
       // o menu é redesenhado: quem estava nele volta ao item
@@ -399,7 +410,8 @@ const Configuracoes = {
         const alvo = titulos.querySelector<HTMLElement>(`[data-ajuste="${ajuste}"]`);
         const controle = alvo?.matches('button')
           ? alvo
-          : (alvo?.querySelector<HTMLElement>('input:checked') ?? alvo?.querySelector<HTMLElement>('input, select'));
+          : (alvo?.querySelector<HTMLElement>('input:checked') ??
+            alvo?.querySelector<HTMLElement>('input, select, textarea, button'));
         alvo?.scrollIntoView({ block: 'nearest' });
         if (controle && !(controle as HTMLInputElement).disabled) controle.focus();
         else item().focus();
@@ -410,6 +422,7 @@ const Configuracoes = {
 
     function mostrar(avista: boolean) {
       secao.hidden = !avista;
+      if (!avista) audio.parar();
       // cobertos, sem foco nem leitor de tela, e com o mesmo tamanho: o pty não encolhe
       for (const outra of el('corpo').children) if (outra !== secao) (outra as HTMLElement).inert = avista;
       if (avista) titulo.setAttribute('aria-current', 'page');
@@ -421,6 +434,8 @@ const Configuracoes = {
       ponte.lerConfig();
       tabela.ler();
       jev.ler();
+      audio.ler();
+      ditado.ler();
       workflows.ler();
       ias.procurar();
       cobranca.ler();
