@@ -75,5 +75,5 @@ test('interrompido tem palavra e dica próprias, fica na lateral, reabre no cliq
   assert.equal(t.decidirClique(a, 'saiu'), 'reabrir');
   assert.equal(t.fechaSemPerguntar(a, false), false);
   const r = t.resumoMissao({ codigo: 'M1', nome: 'm', agentes: [a] } as MissaoTela, () => false);
-  assert.deepEqual([r.situacao, r.selo, r.frase], ['1 interrompido', '', '1 agente aberto, 1 interrompido']);
+  assert.deepEqual([r.situacao, r.selo, r.frase], ['clique para continuar', '', '1 agente aberto, 1 interrompido']);
 });

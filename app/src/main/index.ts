@@ -1,46 +1,40 @@
-// Janela e ciclo de vida: uma aba por sessao do Claude Code. Com --nucleo (quem passa e o "nucleo app") o app hospeda o
-// servidor e os agentes; sem ele, um painel so com o Claude Code numa pasta escolhida.
+// Janela e ciclo de vida. Com --nucleo (quem passa e o "nucleo app") o app hospeda o servidor e os agentes: a página da
+// janela é a Home, e cada projeto aberto tem a sua, por cima (projeto.ts); quem abre e fecha é o projetos.ts. Sem --nucleo,
+// um painel só com o Claude Code numa pasta escolhida (sem-nucleo.ts).
 // Instalado e sem --nucleo, e o atalho do dono: so chama o nucleo (atalho.ts).
-// Com --nucleo, se falta o Claude Code, a conta ou a pasta, a mesma janela mostra antes a tela "Vamos começar" (primeira.ts).
+// Com --nucleo, se falta o Claude Code, a conta ou a pasta, a janela mostra antes a tela "Vamos começar" (primeira.ts).
 // Uso: electron . [--pasta <dir>] [--autoteste]
-//      | --nucleo <exe> --porta <n> [--chave <arquivo>] [--pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
+//      | --nucleo <exe> --porta <n> [--chave <arquivo>] [--home | --pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
 import { execFile } from 'child_process';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, IpcMainEvent, Menu, net, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, net, shell, WebContentsView } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { Config, IaTela, ParaMain, ParaRenderer, validar } from '../comum/ipc';
-import { arquivador } from './arquivar';
+import { ParaMain, validar } from '../comum/ipc';
+import { Abas } from './abas';
 import { argsNucleo, chamarNucleo } from './atalho';
-import { Avulsos, lerIas, soAssinatura, soPadrao } from './avulsos';
 import { exigirClaude } from './claude';
-import { cobranca } from './cobranca';
-import { Conversa } from './conversa';
-import { copiador } from './copia';
-import { Escrevendo } from './escrevendo';
 import { Falhas } from './falhas';
-import { arrumarIas, iaClaude } from './ia-claude';
+import { Gerais } from './gerais';
 import { aplicarIcone } from './icone';
-import { imagens } from './imagens';
-import { memoria } from './memoria';
+import { Pagina, PREFERENCIAS } from './pagina';
 import { Primeira } from './primeira';
-import { envLimpo, Ptys } from './ptys';
-import { aplicar, ehF5, f5Ligado, scriptTrocarCss, Tela, vigiar } from './recarga';
-import { Recomeco } from './recomeco';
+import { Projeto } from './projeto';
+import { Projetos, type Direto } from './projetos';
+import { envLimpo } from './ptys';
+import { aplicar, scriptTrocarCss, vigiar } from './recarga';
 import { Saida } from './saida';
+import { semNucleo } from './sem-nucleo';
 import { Servidor } from './servidor';
-import { tabela } from './tabela';
-import { limites } from './uso';
-import { workflows } from './workflows';
+import { Terminais } from './terminais';
 
 const autoteste = process.argv.includes('--autoteste');
 let win: BrowserWindow | null = null;
-let servidor: Servidor | null = null;
-let avulsos: Avulsos | null = null;
-let conversa: Conversa | null = null;
-let escrevendo: Escrevendo | null = null;
-let recomeco: Recomeco | null = null;
-let primeira: Primeira | null = null;
+let casa: Pagina; // a da própria janela
+let projetos: Projetos | null = null;
+let solto: ReturnType<typeof semNucleo> | null = null;
+let comecando: Terminais | null = null; // o terminal de "Vamos começar"
+const vistas = new Map<Projeto, WebContentsView>();
 
 const opcao = (nome: string): string | undefined => {
   const i = process.argv.indexOf(nome);
@@ -48,42 +42,30 @@ const opcao = (nome: string): string | undefined => {
 };
 const nucleo = opcao('--nucleo');
 const porta = Number(opcao('--porta'));
+const naLinha = (): Direto => ({ pasta: opcao('--pasta') ?? '', missao: opcao('--missao') ?? '' });
 // Um app por porta: dois assinando os eventos abririam cada ajudante duas vezes.
 if (nucleo) {
   app.setPath('userData', path.join(app.getPath('userData'), `porta-${porta}`));
-  if (!app.requestSingleInstanceLock()) {
+  if (!app.requestSingleInstanceLock({ ...naLinha() })) {
     console.error(`compasso: ja ha um app aberto na porta ${porta}`);
-    app.exit(0); // nao e erro: a janela aberta recebe o foco
+    app.exit(0); // nao e erro: a janela aberta recebe o foco, e o projeto pedido
   }
-  app.on('second-instance', () => {
-    if (win?.isMinimized()) win.restore(); // sem a pergunta, o restore tiraria a janela do maximizado
-    win?.focus();
+  app.on('second-instance', (_e, _argv, _pasta, pedido) => {
+    trazerJanela();
+    const { pasta, missao } = (pedido ?? {}) as Partial<Record<keyof Direto, unknown>>;
+    if (typeof pasta === 'string' && path.isAbsolute(pasta))
+      void projetos?.direto({ pasta, missao: typeof missao === 'string' ? missao : '' });
   });
 }
 
-// Tudo para a pagina passa pela Tela, que guarda o necessario para repor apos a recarga.
-const tela = new Tela(
-  (canal, ...a) => {
-    if (win && !win.isDestroyed()) win.webContents.send(canal, ...a);
-  },
-  async script => {
-    if (win && !win.isDestroyed()) await win.webContents.executeJavaScript(script);
-  },
-);
-const enviar = <C extends keyof ParaRenderer>(canal: C, ...a: ParaRenderer[C]) => tela.enviar(canal, ...a);
-let pararRecarga = () => {};
-let f5Reorganiza = true; // o padrão, até o servidor dizer (configuração f5_reorganiza)
-
-// Uma recarga por vez: quem pede no meio dela espera a mesma.
-let recarregando: Promise<void> | undefined;
-function recarregar(): Promise<void> {
-  return (recarregando ??= new Promise<void>(ok => {
-    if (!win || win.isDestroyed()) return ok();
-    tela.prender();
-    win.webContents.once('did-stop-loading', () => ok());
-    win.webContents.reload();
-  }).finally(() => (recarregando = undefined)));
+function trazerJanela(): void {
+  if (win?.isMinimized()) win.restore(); // sem a pergunta, o restore tiraria a janela do maximizado
+  win?.focus();
 }
+const aVista = (): Pagina => projetos?.aVista()?.pagina ?? casa;
+/** O teclado vai à página à vista, se a janela é a da frente. */
+const focarPagina = () => void (win?.isFocused() && aVista().wc.focus());
+
 const ALTURA_TITULO = 39; // --barra (tema.css) menos a linha de baixo, que passa por baixo dos botões
 // Cores do fundo e dos botões da janela: quem manda é a paleta da tela. Guardadas para a próxima abertura já vir certa.
 const arquivoCores = () => path.join(app.getPath('userData'), 'janela-cores.json');
@@ -94,61 +76,18 @@ function coresGuardadas(): ParaMain['janela-cores'] {
     return ['#131313', '#a3a3a3']; // --moldura e --texto-suave da paleta preta, padrão (tema.css)
   }
 }
-// Pagina ja atendida pela Tela (sessao viva). Depois de recarga quem ajusta o tamanho e a reposicao: painel oculto pede
-// 80x24, e o pty nao pode encolher.
-function reatar(id: string, cols: number, rows: number): boolean {
-  const reposta = tela.presa(id);
-  if (!tela.abrir(id, ptys.vivos().includes(id))) return false;
-  if (!reposta) ptys.redimensionar(id, cols, rows);
-  return true;
-}
 
-// Liga so quando o app roda do codigo-fonte (src ao lado do dist).
-function ligarRecarga(janela: BrowserWindow): void {
-  const appDir = path.join(__dirname, '..', '..');
-  const dirs = ['renderer', 'preload', 'comum'].map(d => path.join(appDir, 'src', d));
-  if (!dirs.every(d => fs.existsSync(d))) return;
-  const wc = janela.webContents;
-  pararRecarga = vigiar(dirs, arquivos =>
-    aplicar(appDir, arquivos, {
-      trocarCss: async nomes => {
-        if (!janela.isDestroyed()) await wc.executeJavaScript(scriptTrocarCss(nomes));
-      },
-      recarregar,
-    }),
-  );
-}
-function caiu(id: string, c: number): void {
-  enviar('pty-saiu', id, c);
-  avulsos?.saiu(id, c);
-  servidor?.saiu(id, c);
-  void primeira?.saiu(id);
-}
-const ptys = new Ptys({
-  dados: (id, d) => {
-    conversa?.mostrou(id, d);
-    enviar('pty-dados', id, d);
-  },
-  saiu: (id, c) => {
-    if (!recomeco?.saiu(id, c)) caiu(id, c);
-    saida.atualizar();
-  },
-  // chamado também quando o terminal abre
-  tamanho: (id, cols, rows) => {
-    tela.tamanho(id, cols, rows);
-    saida.atualizar();
-  },
-});
-
-// Fechar o app encerra todos os terminais: antes, o dono confirma (saida.ts).
+// Fechar o app encerra todos os terminais, de todos os projetos: antes, o dono confirma (saida.ts).
 const saida = new Saida({
-  vivos: () => ptys.vivos(),
+  vivos: () => [
+    ...(comecando?.ptys.vivos() ?? []),
+    ...(solto?.ptys.vivos() ?? []),
+    ...(projetos?.todos().flatMap(p => p.vivos()) ?? []),
+  ],
+  estado: () => solto?.estado() ?? { missoes: projetos?.todos().flatMap(p => p.estado?.missoes ?? []) ?? [] },
   naTela: (aviso, mudou) => {
-    if (aviso && !mudou) {
-      if (win?.isMinimized()) win.restore(); // pedido pela barra de tarefas: o aviso ficaria escondido
-      win?.focus();
-    }
-    enviar('saida', aviso);
+    if (aviso && !mudou) trazerJanela(); // pedido pela barra de tarefas: o aviso ficaria escondido
+    aVista().enviar('saida', aviso);
   },
   doWindows: async ({ titulo, texto, acao = 'Fechar' }) => {
     const botoes = { buttons: [acao, 'Cancelar'], defaultId: 1, cancelId: 1, noLink: true };
@@ -163,20 +102,242 @@ const saida = new Saida({
   },
   sair: () => win!.destroy(), // o close() esperaria a tela, que pode ser quem não responde
 });
-
-// So aceita mensagens da nossa janela, com argumentos validados; mensagem invalida e descartada com log.
-function receber<C extends keyof ParaMain>(canal: C, f: (...a: ParaMain[C]) => void): void {
-  ipcMain.on(canal, (e: IpcMainEvent, ...args: unknown[]) => {
-    if (!win || e.sender !== win.webContents) return;
-    try {
-      f(...validar(canal, args));
-    } catch (err) {
-      console.error(`[ipc] ${(err as Error).message}`);
-    }
-  });
+/** Um processo abriu ou saiu, ou um estado mudou: os avisos à vista acompanham. */
+function mudou(): void {
+  saida.atualizar();
+  projetos?.atualizar();
 }
 
-async function escolherPasta(): Promise<string | undefined> {
+/** O que toda página tem: os botões da janela e o aviso de fechar o app. */
+function daJanela(p: Pagina): Pagina {
+  p.receber('saida', passo => p === aVista() && saida.passo(passo));
+  p.receber('janela-cores', (fundo, simbolos) => {
+    win!.setBackgroundColor(fundo);
+    win!.setTitleBarOverlay({ color: fundo, symbolColor: simbolos, height: ALTURA_TITULO });
+    for (const v of vistas.values()) v.setBackgroundColor(fundo);
+    fs.writeFileSync(arquivoCores(), JSON.stringify([fundo, simbolos]));
+  });
+  return p;
+}
+
+function abrirJanela(): BrowserWindow {
+  const [fundo, simbolos] = coresGuardadas();
+  const janela = new BrowserWindow({
+    width: 1400,
+    height: 850,
+    minWidth: 800,
+    minHeight: 500,
+    backgroundColor: fundo,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: fundo, symbolColor: simbolos, height: ALTURA_TITULO },
+    title: 'compasso',
+    show: !autoteste,
+    skipTaskbar: autoteste,
+    webPreferences: PREFERENCIAS,
+  });
+  aplicarIcone(janela);
+  janela.on('close', e => {
+    if (!saida.pedir()) e.preventDefault();
+  });
+  janela.on('session-end', () => saida.liberar()); // o Windows está desligando ou reiniciando: não espera resposta
+  janela.on('page-title-updated', e => e.preventDefault());
+  janela.on('resize', () => vistas.forEach(cobrir));
+  // de volta de minimizada, o Windows dá o foco à janela, mas a página de projeto fica sem ele
+  janela.on('focus', focarPagina);
+  janela.on('restore', focarPagina);
+  return janela;
+}
+
+// ---------- a página de cada projeto ----------
+
+/** A página cobre a janela toda, com a barra dela; os botões da janela ficam por cima. */
+function cobrir(vista: WebContentsView): void {
+  const [width, height] = win!.getContentSize();
+  vista.setBounds({ x: 0, y: 0, width, height });
+}
+
+function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: Gerais): Projeto {
+  const vista = new WebContentsView({ webPreferences: PREFERENCIAS });
+  vista.setBackgroundColor(coresGuardadas()[0]);
+  vista.setVisible(false);
+  win!.contentView.addChildView(vista);
+  cobrir(vista);
+  const pagina = daJanela(new Pagina(vista.webContents));
+  pagina.ouvirF5(() => gerais.f5);
+  const projeto = new Projeto({
+    ...p,
+    pagina,
+    gerais,
+    porta,
+    chave: opcao('--chave'),
+    versao: app.getVersion(),
+    subir,
+    copiar: async texto => {
+      await clipboard.writeText(texto);
+      const lido = await clipboard.readText(); // com a área ocupada, o Windows pode não reclamar
+      return lido.replace(/\r/g, '') === texto.replace(/\r/g, '');
+    },
+    mudou,
+  });
+  vistas.set(projeto, vista);
+  return projeto;
+}
+
+function mostrarProjeto(p?: Projeto): void {
+  if (p) vistas.get(p)!.setVisible(true); // antes de esconder a outra: a Home não pisca no meio
+  for (const [outro, vista] of vistas) if (outro !== p) vista.setVisible(false);
+  win!.setTitle(p?.titulo ?? 'compasso');
+  focarPagina();
+  saida.trocouPagina();
+  if (velhas.delete(aVista())) void aVista().recarregar();
+}
+
+function destruirProjeto(p: Projeto): void {
+  const vista = vistas.get(p)!;
+  vistas.delete(p);
+  if (win!.isDestroyed()) return;
+  win!.contentView.removeChildView(vista);
+  vista.webContents.close();
+}
+
+// ---------- a recarga de quem mexe na tela ----------
+
+let pararRecarga = () => {};
+const velhas = new Set<Pagina>(); // escondidas quando a tela mudou: recarregam ao aparecer
+// Liga so quando o app roda do codigo-fonte (src ao lado do dist).
+function ligarRecarga(): void {
+  const appDir = path.join(__dirname, '..', '..');
+  const dirs = ['renderer', 'preload', 'comum'].map(d => path.join(appDir, 'src', d));
+  if (!dirs.every(d => fs.existsSync(d))) return;
+  const todas = () => [casa, ...(projetos?.todos().map(p => p.pagina) ?? [])];
+  pararRecarga = vigiar(dirs, arquivos =>
+    aplicar(appDir, arquivos, {
+      trocarCss: nomes => Promise.all(todas().map(p => p.rodar(scriptTrocarCss(nomes)))),
+      recarregar: () => {
+        for (const p of todas()) if (p !== aVista()) velhas.add(p);
+        return aVista().recarregar();
+      },
+    }),
+  );
+}
+
+// ---------- o nucleo ----------
+
+/** Um comando curto do nucleo; o erro é o que ele disse. */
+function chamar(...args: string[]): Promise<void> {
+  return new Promise((ok, erro) => {
+    // o servidor herda este ambiente: sem o papel de quem abriu o app
+    const opcoes = { env: envLimpo(), timeout: 20000, windowsHide: true };
+    execFile(nucleo!, [...args, '-porta', String(porta)], opcoes, (e, _out, stderr) =>
+      e ? erro(new Error(stderr.trim() || e.message)) : ok(),
+    );
+  });
+}
+// Todos os projetos dão falta do servidor na mesma hora: sobe-se uma vez só.
+let subindo: Promise<void> | undefined;
+const subir = () => (subindo ??= chamar('subir').finally(() => (subindo = undefined)));
+
+/** A pasta a abrir; '' = a Home. A tela "Vamos começar" só aparece se falta o Claude Code, a conta ou a pasta pedida. */
+async function boasVindas(pasta: string): Promise<string> {
+  const terminais = new Terminais(casa, { saiu: id => void falta.saiu(id), mudou });
+  comecando = terminais;
+  const semPasta = process.argv.includes('--home');
+  const falta: Primeira = new Primeira({
+    projeto: pasta,
+    semPasta,
+    sumida: opcao('--sumida') ?? '',
+    arquivo: path.join(app.getPath('userData'), 'primeira.json'),
+    ptys: terminais.ptys,
+    estado: e => casa.enviar('primeira', e),
+    aba: id => casa.enviar('aba-abrir', id, '', 0),
+    escolherPasta: inicio => escolherPasta('Pasta do projeto', inicio),
+    abrirPagina: endereco => void shell.openExternal(endereco),
+    preparar: escolhida => chamar('preparar', '-projeto', escolhida),
+  });
+  if ((pasta || semPasta) && (await falta.conferir())) return pasta;
+  casa.receber('primeira-ler', () => falta.mandar());
+  casa.receber('primeira-fazer', acao => void falta.fazer(acao));
+  terminais.abrirPty = (id, cols, rows) => falta.abrirPty(id, cols, rows);
+  void casa.carregar('primeira.html');
+  const escolhida = await falta.esperar();
+  casa.tela.tirar(Primeira.ID);
+  return escolhida;
+}
+
+async function escolherPasta(title: string, defaultPath?: string): Promise<string> {
+  const r = await dialog.showOpenDialog(win!, { title, defaultPath, properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled ? '' : (r.filePaths[0] ?? '');
+}
+
+/** O lado da Home no servidor: ela escuta os eventos e pede as rotas, mas não é projeto e não abre agente. */
+function ligarProjetos(): Projetos {
+  const falhas = new Falhas(f => casa.enviar('falhas', f));
+  casa.receber('falha-tentar', chave => void falhas.tentar(chave));
+  casa.receber('falha-fechar', chave => falhas.fechar(chave));
+  const nada = () => {};
+  const servidor: Servidor = new Servidor({
+    ws: '',
+    porta,
+    chave: opcao('--chave'), // o caminho do arquivo, nunca a chave
+    ptys: comecando!.ptys,
+    falhas,
+    subir,
+    ...{ aba: nada, aviso: nada, estado: nada },
+    erro: mensagem => casa.enviar('erro', mensagem),
+    config: c => gerais.configurou(c),
+    uso: () => void gerais.uso.ler(),
+    mexeu: () => abertos.mexeu(),
+  });
+  const gerais: Gerais = new Gerais({
+    servidor,
+    vista: aVista,
+    // o fetch do Electron passa pelo proxy do Windows, que o do Node ignora
+    buscar: async endereco => {
+      const r = await net.fetch(endereco, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.text();
+    },
+    abrirPasta: pasta => shell.openPath(pasta),
+  });
+  gerais.ligar(casa, {
+    servidor,
+    comandoClaude: async () => {
+      throw new Error('Abra um projeto primeiro: o terminal abre dentro dele.');
+    },
+  });
+  casa.ouvirF5(() => gerais.f5);
+  const abertos: Projetos = new Projetos({
+    servidor,
+    home: casa,
+    abas: new Abas(path.join(app.getPath('userData'), 'abas.json')),
+    escolherPasta,
+    criar: p => criarProjeto(p, gerais),
+    mostrar: mostrarProjeto,
+    destruir: destruirProjeto,
+  });
+  return abertos;
+}
+
+async function iniciar(): Promise<void> {
+  Menu.setApplicationMenu(null); // sem menu: Ctrl+R/Ctrl+W/F5 não viram atalhos do navegador (o F5 puro é da página)
+  if (!nucleo) return iniciarSemNucleo();
+  const pedida = opcao('--pasta') ? await pastaDaLinha() : '';
+  if (pedida === undefined) return app.quit();
+  win = abrirJanela();
+  casa = daJanela(new Pagina(win.webContents));
+  const pasta = await boasVindas(pedida);
+  if (win.isDestroyed()) return; // fechada durante a conferência: o app já está saindo
+  projetos = ligarProjetos();
+  await casa.carregar('home.html');
+  ligarRecarga();
+  const [conversa, doZero] = ['--retomar', '--do-zero'].map(f => process.argv.includes(f));
+  await projetos.comecar(pasta ? { ...naLinha(), pasta, conversa, doZero } : undefined);
+}
+
+// ---------- sem o nucleo ----------
+
+/** undefined: cancelou, ou não serve. */
+async function pastaDaLinha(): Promise<string | undefined> {
   if (autoteste) {
     const d = path.join(os.tmpdir(), 'compasso-app-autoteste');
     fs.mkdirSync(d, { recursive: true });
@@ -199,310 +360,29 @@ async function escolherPasta(): Promise<string | undefined> {
   return r.canceled ? undefined : r.filePaths[0];
 }
 
-function abrirJanela(): BrowserWindow {
-  const [fundo, simbolos] = coresGuardadas();
-  const janela = new BrowserWindow({
-    width: 1400,
-    height: 850,
-    minWidth: 800,
-    minHeight: 500,
-    backgroundColor: fundo,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: { color: fundo, symbolColor: simbolos, height: ALTURA_TITULO },
-    title: 'compasso',
-    show: !autoteste,
-    skipTaskbar: autoteste,
-    webPreferences: {
-      preload: path.join(__dirname, '..', 'preload', 'index.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      backgroundThrottling: false,
-    },
-  });
-  aplicarIcone(janela);
-  janela.on('close', e => {
-    if (!saida.pedir()) e.preventDefault();
-  });
-  janela.on('session-end', () => saida.liberar()); // o Windows está desligando ou reiniciando: não espera resposta
-  janela.on('page-title-updated', e => e.preventDefault());
-  janela.webContents.on('will-navigate', e => e.preventDefault()); // a pagina e local e fixa
-  janela.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  janela.webContents.on('did-finish-load', () => tela.repor()); // só depois de recarregar() há o que repor
-  janela.webContents.on('console-message', e => {
-    if (e.level === 'error' || e.level === 'warning')
-      console.error(`[renderer] ${e.message} (${e.sourceId}:${e.lineNumber})`);
-  });
-  if (!autoteste) ligarRecarga(janela);
-  return janela;
-}
-const pagina = (nome: string) => win!.loadFile(path.join(__dirname, '..', 'renderer', nome));
-
-/** Um comando curto do nucleo; o erro é o que ele disse. */
-function chamar(nucleo: string, ...args: string[]): Promise<void> {
-  return new Promise((ok, erro) => {
-    // o servidor herda este ambiente: sem o papel de quem abriu o app
-    const opcoes = { env: envLimpo(), timeout: 20000, windowsHide: true };
-    execFile(nucleo, [...args, '-porta', String(porta)], opcoes, (e, _out, stderr) =>
-      e ? erro(new Error(stderr.trim() || e.message)) : ok(),
-    );
-  });
-}
-
-/** A pasta a abrir. A tela "Vamos começar" só aparece se falta algo: o Claude Code, a conta ou a própria pasta. */
-async function boasVindas(nucleo: string, projeto: string): Promise<string> {
-  const falta = new Primeira({
-    projeto,
-    sumida: opcao('--sumida') ?? '',
-    arquivo: path.join(app.getPath('userData'), 'primeira.json'),
-    ptys,
-    estado: e => enviar('primeira', e),
-    aba: id => enviar('aba-abrir', id, '', 0),
-    escolherPasta: async inicio => {
-      const r = await dialog.showOpenDialog(win!, {
-        title: 'Pasta do projeto',
-        defaultPath: inicio,
-        properties: ['openDirectory', 'createDirectory'],
-      });
-      return r.filePaths[0] ?? '';
-    },
-    abrirPagina: endereco => void shell.openExternal(endereco),
-    preparar: pasta => chamar(nucleo, 'preparar', '-projeto', pasta),
-  });
-  primeira = falta;
-  if (projeto && (await falta.conferir())) return projeto;
-  receber('primeira-ler', () => falta.mandar());
-  receber('primeira-fazer', acao => void falta.fazer(acao));
-  abrirPty = (id, cols, rows) => falta.abrirPty(id, cols, rows);
-  void pagina('primeira.html');
-  const pasta = await falta.esperar();
-  tela.tirar(Primeira.ID);
-  return pasta;
-}
-
-// Quem abre o processo do terminal que a tela pediu: muda conforme o que está na frente.
-let abrirPty: (...a: ParaMain['pty-abrir']) => void = () => {};
-
-function receberTerminais(): void {
-  receber('pty-abrir', (id, cols, rows) => {
-    if (!reatar(id, cols, rows)) abrirPty(id, cols, rows);
-  });
-  receber('pty-escrever', (id, d) => {
-    conversa?.digitou(id, d);
-    ptys.escrever(id, d);
-    escrevendo?.digitou(id, d);
-  });
-  receber('pty-redimensionar', (id, cols, rows) => ptys.redimensionar(id, cols, rows));
-  receber('tela-reorganizar', () => void recarregar());
-  receber('saida', passo => saida.passo(passo));
-  receber('janela-cores', (fundo, simbolos) => {
-    win!.setBackgroundColor(fundo);
-    win!.setTitleBarOverlay({ color: fundo, symbolColor: simbolos, height: ALTURA_TITULO });
-    fs.writeFileSync(arquivoCores(), JSON.stringify([fundo, simbolos]));
-  });
-}
-
-async function iniciar(): Promise<void> {
-  Menu.setApplicationMenu(null); // sem menu: Ctrl+R/Ctrl+W/F5 não viram atalhos do navegador (o F5 puro, veja abaixo)
-  let pasta = nucleo && !opcao('--pasta') ? '' : await escolherPasta();
+async function iniciarSemNucleo(): Promise<void> {
+  const pasta = await pastaDaLinha();
   if (pasta === undefined) return app.quit();
-  receberTerminais();
-  if (nucleo) {
-    win = abrirJanela();
-    pasta = await boasVindas(nucleo, pasta);
-    primeira = null;
-    if (win.isDestroyed()) return; // fechada durante a conferência: o app já está saindo
+  let claude: string;
+  try {
+    claude = exigirClaude();
+  } catch (e) {
+    dialog.showErrorBox('compasso', (e as Error).message);
+    return app.quit();
   }
-  let claude = '';
-  const falhas = new Falhas(f => enviar('falhas', f));
-  receber('falha-tentar', chave => void falhas.tentar(chave));
-  receber('falha-fechar', chave => falhas.fechar(chave));
-  const meus = new Avulsos({
-    pasta,
-    ptys,
-    falhas,
-    estado: e => {
-      saida.estado(e);
-      enviar('estado', { ...e, versao: app.getVersion() });
-    },
-    aba: (id, titulo, missao) => enviar('aba-abrir', id, titulo, missao),
-    dados: (id, d) => enviar('pty-dados', id, d),
-    saiu: (id, c) => enviar('pty-saiu', id, c),
-    tirar: id => tela.tirar(id),
-    erro: mensagem => enviar('erro', mensagem),
-    modo: async (p, doMenu) => (await servidor?.modoAvulso(p, doMenu)) ?? soPadrao(p),
-  });
-  avulsos = meus;
-  receber('avulso-abrir', pedido => void meus.abrir(pedido));
-  receber('avulso-fechar', id => meus.fechar(id));
-  let achadas: IaTela[] | undefined;
-  let ultimaConfig: Config | null = null;
-  let configNaTela = Promise.resolve();
-  const mandarIas = () => achadas && enviar('ias', arrumarIas(achadas, ultimaConfig));
-  const procurarIas = () =>
-    void lerIas()
-      .then(ias => (achadas = ias))
-      .then(mandarIas);
-  receber('ias-ler', () => {
-    mandarIas(); // procurar leva segundos: a página que recarregou já mostra as de antes
-    procurarIas();
-  });
-  if (nucleo) {
-    servidor = new Servidor({
-      porta,
-      chave: opcao('--chave'), // o caminho do arquivo, nunca a chave
-      ptys,
-      falhas,
-      subir: () => chamar(nucleo, 'subir'),
-      aba: (id, titulo, missao) => enviar('aba-abrir', id, titulo, missao),
-      erro: mensagem => {
-        console.error(`[servidor] ${mensagem}`);
-        enviar('erro', mensagem);
-      },
-      aviso: (id, texto) => enviar('pty-dados', id, `\r\n[${texto}]\r\n`),
-      estado: e => {
-        conversa?.estado(e);
-        escrevendo?.estado(e);
-        recomeco?.estado(e);
-        meus.estado(e);
-      },
-      config: c => {
-        f5Reorganiza = f5Ligado(c, f5Reorganiza);
-        ultimaConfig = c;
-        mandarIas();
-        configNaTela = escrevendo!.config(c, x => enviar('config', x));
-      },
-      uso: () => void dosLimites.ler(),
-    });
-    const dosLimites = limites(servidor, { uso: u => enviar('uso', u), erro: mensagem => enviar('erro', mensagem) });
-    receber('uso-ler', () => void dosLimites.atualizar());
-    const daCobranca = cobranca(servidor, pasta, c => enviar('cobranca', c));
-    receber('cobranca-ler', () => void daCobranca());
-    const ponte = new Conversa({ ptys, servidor, enviar, ficouNoTerminal: id => escrevendo?.tocou(id) });
-    conversa = ponte;
-    const aviso = new Escrevendo({ terminal: id => ponte.porEnviar(id), servidor });
-    escrevendo = aviso;
-    setInterval(() => aviso.passo(), 1000);
-    receber('conversa-rascunho', (missao, tem) => aviso.caixa(missao, tem));
-    receber('conversa-ver', id => ponte.ver(id));
-    receber('conversa-antes', (id, posicao) => void ponte.antigos(id, posicao));
-    receber('conversa-fechar', () => ponte.fechar());
-    receber('conversa-enviar', (n, id, partes) => void ponte.enviar(n, id, partes));
-    receber('conversa-interromper', id => void ponte.interromper(id));
-    receber('missao-renomear', (missao, nome) => void ponte.renomear(missao, nome));
-    const daSessao = new Recomeco({
-      servidor,
-      avulsos: meus,
-      ptys,
-      caiu,
-      mostrarSaida: (id, c) => enviar('pty-saiu', id, c),
-      erro: mensagem => enviar('erro', mensagem),
-    });
-    recomeco = daSessao;
-    receber('sessao-recomecar', id => void daSessao.pedir(id));
-    const copiar = copiador({
-      servidor,
-      avulso: id => meus.conversa(id),
-      escrever: async texto => {
-        await clipboard.writeText(texto);
-        const lido = await clipboard.readText(); // com a área ocupada, o Windows pode não reclamar
-        return lido.replace(/\r/g, '') === texto.replace(/\r/g, '');
-      },
-      responder: (...a) => enviar('conversa-copiada', ...a),
-    });
-    receber('conversa-copiar', (id, ferramentas) => void copiar(id, ferramentas));
-    abrirPty = (id, cols, rows) => void servidor!.abrirPty(id, cols, rows);
-    receber('missao-abrir', missao => void servidor!.abrirMissao(missao));
-    receber('missao-criar', (nome, objetivo) => void servidor!.criarMissao(nome, objetivo));
-    const arquivar = arquivador(servidor, mensagem => enviar('erro', mensagem));
-    receber('missao-arquivar', (missao, sim) => void arquivar(missao, sim));
-    receber('agente-reabrir', id => void servidor!.reabrir(id));
-    receber('agente-fechar', id => void servidor!.fechar(id));
-    receber('agente-abrir-agora', id => void servidor!.abrirAgora(id));
-    receber('config-ler', () => void servidor!.lerConfig());
-    receber('config-mudar', mudancas => void servidor!.mudarConfig(mudancas));
-    const guardarImagens = imagens({
-      servidor,
-      avulso: id => meus.de(id),
-      responder: (...a) => enviar('imagens-guardadas', ...a),
-    });
-    receber('imagens-guardar', (id, lista) => void guardarImagens(id, lista));
-    const daMemoria = memoria(servidor, {
-      estado: e => enviar('memoria', e),
-      abrir: pasta => shell.openPath(pasta),
-      erro: mensagem => enviar('erro', mensagem),
-    });
-    receber('memoria', pedido => void daMemoria(pedido));
-    const daTabela = tabela(servidor, r => enviar('tabela', r));
-    receber('tabela', pedido => void daTabela(pedido));
-    const dosWorkflows = workflows(servidor, (n, r) => enviar('workflows', n, r));
-    receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
-    const doClaude = iaClaude({
-      servidor,
-      comando: qual => meus.comandoClaude(qual, procurarIas), // acabou: a versão ou a conta pode ser outra
-      abrirPasta: pasta => shell.openPath(pasta),
-      // o fetch do Electron passa pelo proxy do Windows, que o do Node ignora
-      buscar: async endereco => {
-        const r = await net.fetch(endereco, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.text();
-      },
-      // a tela conta com a config, que traz a lista de modelos, antes da resposta
-      responder: (n, r) => void configNaTela.then(() => enviar('ia-claude', n, r)),
-    });
-    receber('ia-claude', (n, pedido) => void doClaude(n, pedido));
-  } else {
-    try {
-      claude = exigirClaude();
-    } catch (e) {
-      dialog.showErrorBox('compasso', (e as Error).message);
-      return app.quit();
-    }
-    receber('config-ler', () => enviar('config', null)); // sem núcleo não há onde guardar
-    receber('memoria', () => enviar('memoria', null));
-    receber('cobranca-ler', () => enviar('cobranca', null));
-    receber('tabela', () => enviar('tabela', null));
-    receber('workflows', n => enviar('workflows', n, null));
-    receber('ia-claude', n => enviar('ia-claude', n, null));
-    const SO_COM_NUCLEO = 'Isto só funciona com o compasso aberto pelo "nucleo app".';
-    receber('sessao-recomecar', () => enviar('erro', SO_COM_NUCLEO));
-    receber('conversa-copiar', id => enviar('conversa-copiada', id, SO_COM_NUCLEO));
-    abrirPty = (id, cols, rows) => {
-      if (Avulsos.dono(id)) return;
-      try {
-        ptys.abrir(id, claude, ['--settings', soAssinatura()], pasta, cols, rows);
-      } catch (e) {
-        enviar('pty-dados', id, `\r\n[falha ao abrir ${claude}: ${(e as Error).message}]\r\n`);
-        enviar('pty-saiu', id, -1);
-      }
-    };
-  }
-  win ??= abrirJanela();
+  win = abrirJanela();
   win.setTitle(`compasso — ${pasta}`);
+  casa = daJanela(new Pagina(win.webContents));
+  casa.ouvirF5(() => true);
+  const sem = (solto = semNucleo({ pagina: casa, pasta, claude, versao: app.getVersion(), mudou }));
   // sem await aqui: o autoteste espera o did-finish-load, que ja teria passado
-  const carregou = pagina('index.html');
-  // Só nesta página: em "Vamos começar" o F5 é do programa. A tela decide (janela aberta) e pede a recarga.
-  win.webContents.on('before-input-event', (e, tecla) => {
-    if (!f5Reorganiza || !ehF5(tecla)) return;
-    e.preventDefault();
-    if (!tecla.isAutoRepeat) enviar('f5');
-  });
-  if (servidor) {
-    await carregou;
-    const [retomar, doZero] = ['--retomar', '--do-zero'].map(f => process.argv.includes(f));
-    return servidor.partir(pasta, opcao('--missao') ?? '', retomar, doZero); // o que falhar fica na caixinha
-  }
-  void carregou.then(() => {
-    enviar('aba-abrir', 'p1', 'claude', 0);
-    meus.estado({ projeto: path.basename(pasta), caminho: pasta, missoes: [] });
-  });
-  if (autoteste) {
-    saida.liberar();
-    win.setPosition(-4000, 0); // fora da tela e sem roubar o foco de quem usa a maquina
-    win.showInactive();
-    const { rodar } = await import('./autoteste');
-    await rodar({ win, ptys, claude, pasta });
-  }
+  void casa.carregar('index.html').then(() => sem.abrir());
+  if (!autoteste) return ligarRecarga();
+  saida.liberar();
+  win.setPosition(-4000, 0); // fora da tela e sem roubar o foco de quem usa a maquina
+  win.showInactive();
+  const { rodar } = await import('./autoteste');
+  await rodar({ win, ptys: sem.ptys, claude, pasta });
 }
 
 if (app.isPackaged && !nucleo)
@@ -525,11 +405,9 @@ app.on('before-quit', e => {
   e.preventDefault();
   if (win && !win.isDestroyed() && !saida.pedir()) return;
   pararRecarga();
-  conversa?.fechar();
-  avulsos?.encerrar();
-  // primeiro o servidor (marca os agentes e copia as transcricoes), depois os terminais
-  void Promise.resolve(servidor?.encerrar())
-    .then(() => ptys.fecharTodos())
+  solto?.parar();
+  void Promise.resolve(projetos?.sair())
+    .then(() => Promise.all([solto?.ptys.fecharTodos(), comecando?.ptys.fecharTodos()]))
     .finally(() => {
       sessoesFechadas = true;
       app.quit();

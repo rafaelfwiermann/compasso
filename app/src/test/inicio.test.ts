@@ -74,7 +74,7 @@ const agente = (codigo: string, extra: Partial<AgenteTela> = {}) =>
   }) as AgenteTela;
 const missao = (aberta: boolean, ...agentes: AgenteTela[]) => ({ ...m('M1', 'x'), aberta, agentes }) as MissaoTela;
 
-test('situação da missão: quem precisa do dono ganha; sem ninguém, aberta ou fechada', () => {
+test('situação da missão: quem precisa do dono ganha; sem ninguém, aberta ou o que o clique faz', () => {
   const vivo = () => true;
   const p = agente('A2', { precisa: true, pergunta: 'qual banco?' });
   assert.deepEqual(t.situacaoMissao(missao(true, agente('A1'), p), vivo), {
@@ -83,7 +83,7 @@ test('situação da missão: quem precisa do dono ganha; sem ninguém, aberta ou
   });
   assert.equal(t.situacaoMissao(missao(true, agente('A1', { situacao: 'falhou' })), vivo).visual, 'falhou');
   assert.equal(t.situacaoMissao(missao(true, agente('A1')), vivo).texto, 'aberta · 1 agente aberto');
-  assert.equal(t.situacaoMissao(missao(false), vivo).texto, 'fechada');
+  assert.equal(t.situacaoMissao(missao(false), vivo).texto, 'clique para continuar');
 });
 
 test('contagem: missões e terminais de pé, de agente e avulsos', () => {

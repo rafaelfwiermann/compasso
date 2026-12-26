@@ -306,7 +306,9 @@ func (n *Nucleo) delegarNaFila(c chamador, t RegTask, novo RegNovoAgente, gravar
 	var aj RegAgente
 	saem, err := n.mexerNaFila(func() (err error) {
 		c.e.transicao.Lock()
-		aj, err = c.e.reg.Delegar(t.ID, c.a.ID, novo)
+		if err = n.segurar(c.e); err == nil {
+			aj, err = c.e.reg.Delegar(t.ID, c.a.ID, novo)
+		}
 		c.e.transicao.Unlock()
 		if err != nil {
 			return err

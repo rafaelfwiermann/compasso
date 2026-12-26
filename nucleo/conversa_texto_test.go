@@ -67,7 +67,7 @@ func TestTextoDaConversaPelaRota(t *testing.T) {
 	r, _ := b.orq(pedidoOrq{})
 	escrever(t, b.sessao(r.WS, r.Agente, "orq-1", "startup"), regUser("human", "oi")+"\n")
 	e := b.reg(r.WS)
-	escrever(t, b.n.transcricaoPadrao(e, "avulsa-1"), regUser("human", "do avulso")+"\n")
+	escrever(t, b.n.transcricaoPadrao(e.Caminho, "avulsa-1"), regUser("human", "do avulso")+"\n")
 	pedir := func(q url.Values) (int, string) {
 		q.Set("ws", r.WS)
 		resp, err := http.Get(b.srv.URL + "/api/conversa/texto?" + q.Encode())

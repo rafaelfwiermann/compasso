@@ -51,6 +51,18 @@ func (n *Nucleo) Handler() http.Handler {
 		}
 		responder(w, v, err)
 	}))
+	api.HandleFunc("POST /interno/caiu", n.segurando(func(w http.ResponseWriter, r *http.Request) {
+		var q quedaNoApp
+		if !ler(w, r, &q) {
+			return
+		}
+		if q.PID <= 0 {
+			http.Error(w, "pid inválido", http.StatusBadRequest)
+			return
+		}
+		deNovo, err := n.caiuNoApp(q)
+		responder(w, map[string]any{"de_novo": deNovo}, err)
+	}))
 	api.HandleFunc("POST /interno/sessao", func(w http.ResponseWriter, r *http.Request) {
 		var h sessaoHook
 		e, a, ok := n.agenteDaURL(w, r)
@@ -74,7 +86,13 @@ func (n *Nucleo) Handler() http.Handler {
 		// o PostToolUse traz a saída inteira da ferramenta: o limite do ler não serve
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&h); err != nil {
 			n.eventoAgente(e, a, "espera", err)
-		} else if motivo := n.barrarContinuacao(e, a, h); motivo != "" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if err := n.sessaoPerdida(e, a, r.URL.Query().Get("ab"), h); err != nil {
+			n.eventoAgente(e, a, "sessao", err)
+		}
+		if motivo := n.barrarContinuacao(e, a, h); motivo != "" {
 			responder(w, map[string]any{"decision": "block", "reason": motivo}, nil)
 			return
 		} else if n.sinal(e, a, r.URL.Query().Get("ab"), h) {
@@ -94,6 +112,7 @@ func (n *Nucleo) Handler() http.Handler {
 		case n.ctx.Err() != nil && aviso == "":
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case err != nil:
+			n.eventoAgente(e, a, "aguardar", err)
 			responder(w, nil, err)
 		case sair:
 			w.WriteHeader(http.StatusGone)
@@ -105,7 +124,7 @@ func (n *Nucleo) Handler() http.Handler {
 		}
 	})
 	api.HandleFunc("POST /interno/encerrar", func(w http.ResponseWriter, _ *http.Request) {
-		total, err := n.encerrarApp()
+		total, err := n.encerrarNoApp(n.projetos())
 		responder(w, map[string]any{"encerrados": total}, err)
 	})
 	api.HandleFunc("POST /api/orquestrador", n.segurando(func(w http.ResponseWriter, r *http.Request) {
@@ -150,6 +169,12 @@ func (n *Nucleo) Handler() http.Handler {
 		}
 		responder(w, v, err)
 	})
+	api.HandleFunc("GET /api/projetos", n.projetosHTTP)
+	api.HandleFunc("GET /api/projeto", n.conferirPastaHTTP)
+	api.HandleFunc("POST /api/projeto/abrir", n.segurando(projetoHTTP(n, n.abrirProjeto)))
+	api.HandleFunc("POST /api/projeto/procurar", n.segurando(projetoHTTP(n, n.procurarProjeto)))
+	api.HandleFunc("POST /api/projeto/fechar", n.segurando(projetoHTTP(n, n.fecharProjeto)))
+	api.HandleFunc("POST /api/projeto/esquecer", n.segurando(projetoHTTP(n, n.esquecerProjeto)))
 	api.HandleFunc("GET /api/prints", n.printsHTTP)
 	api.HandleFunc("GET /api/eventos", n.eventos)
 	api.HandleFunc("GET /api/conversa", n.conversaHTTP)

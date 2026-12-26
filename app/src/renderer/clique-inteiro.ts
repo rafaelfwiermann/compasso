@@ -1,11 +1,11 @@
 // O clique que o estado novo cortava: a tela refaz os botões a cada estado, e o navegador só entrega o clique se o botão
-// que recebeu o apertar ainda está lá ao soltar. Script comum (sem import), antes do renderer.js.
+// que recebeu o apertar ainda está lá ao soltar. Script comum (sem import), antes do barra.js.
 
 /**
  * Devolve quem recebe no lugar de aplicar. Com o mouse apertado num botão, só o último valor fica guardado, e entra logo
  * depois do clique; no resto do tempo passa direto. Arrastar terminal começa fora de botão, e não segura nada.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa são as páginas
 function semCortarClique<T>(aplicar: (valor: T) => void): (valor: T) => void {
   let apertado = false;
   let guardado: { valor: T } | undefined;

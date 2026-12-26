@@ -1,37 +1,37 @@
-/* A página do Claude em "Suas IAs" (config-claude*.ts). O resto vem de pecas.css, config.css e uso.css. */
+/* A página de uma IA em "Suas IAs" (config-ia*.ts). O resto vem de pecas.css, config.css e uso.css. */
 
-.claude-pagina {
+.ia-pagina {
   display: grid;
   gap: var(--esp-24);
 }
 
 /* os espaços são os da grade */
-.claude-pagina > :is(.config-caminho, .config-estado),
-.claude-pagina .p-cartao {
+.ia-pagina > :is(.config-caminho, .config-estado),
+.ia-pagina .p-cartao {
   margin: 0;
 }
 
-.claude-pagina > :is([hidden], .config-estado:empty, div:empty) {
+.ia-pagina > :is([hidden], .config-estado:empty, div:empty) {
   display: none;
 }
 
-.claude-pagina > .config-caminho {
+.ia-pagina > .config-caminho {
   margin-bottom: calc(-1 * var(--esp-12));
 }
 
 /* ---------- o alto */
-.claude-topo {
+.ia-topo {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-12) var(--esp-16);
 }
 
-.claude-topo > div:nth-child(2) {
+.ia-topo > div:nth-child(2) {
   flex: 1 1 260px;
 }
 
-.claude-topo h1 {
+.ia-topo h1 {
   font: var(--peso-forte) var(--letra-24)/32px var(--fonte-titulo);
 }
 
@@ -47,7 +47,7 @@
   box-shadow: var(--sulco);
 }
 
-.claude-confirmar {
+.ia-confirmar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -59,33 +59,33 @@
   background: var(--placa);
 }
 
-.claude-confirmar > p {
+.ia-confirmar > p {
   flex: 1 1 320px;
   font-weight: var(--peso-medio);
 }
 
-.claude-parte {
+.ia-parte {
   padding-top: var(--esp-20);
   border-top: 1px solid;
   border-image: var(--fio) 1;
 }
 
-.claude-parte h2 {
+.ia-parte h2 {
   font: var(--peso-forte) var(--letra-20)/28px var(--fonte-titulo);
 }
 
-.claude-erro {
+.ia-erro {
   display: block;
 }
 
 /* ---------- limites: as barras do quadro da barra de cima (uso.css) */
-.claude-pagina .uso-lista :is(ul, p) {
+.ia-pagina .uso-lista :is(ul, p) {
   margin: 0;
   padding: 0;
 }
 
 /* ---------- modelos */
-.claude-lista-topo {
+.ia-lista-topo {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -93,20 +93,20 @@
   gap: var(--esp-8);
 }
 
-.claude-pagina .p-caixa > :is(p, div):empty {
+.ia-pagina .p-caixa > :is(p, div):empty {
   display: none;
 }
 
-.claude-modelos {
+.ia-modelos {
   padding: 0;
   list-style: none;
 }
 
-.claude-pagina .p-caixa > .claude-modelos {
+.ia-pagina .p-caixa > .ia-modelos {
   margin-block: 0;
 }
 
-.claude-modelos > li {
+.ia-modelos > li {
   display: flex;
   align-items: center;
   gap: var(--esp-12);
@@ -115,36 +115,36 @@
   border-image: var(--vinco) 1;
 }
 
-.claude-modelos > li > .tempo {
+.ia-modelos > li > .tempo {
   flex: none;
   width: 16px;
   font-size: var(--letra-13);
   text-align: right;
 }
 
-.claude-modelo {
+.ia-modelo {
   flex: 1;
   min-width: 0;
 }
 
-.claude-modelos .p-acoes {
+.ia-modelos .p-acoes {
   flex: none;
   gap: var(--esp-4);
 }
 
-.claude-modelos .p-seletor {
+.ia-modelos .p-seletor {
   min-height: 32px;
   padding-block: var(--esp-4);
 }
 
 /* apagado pelo tom: com transparência, a letra perderia contraste */
-.claude-modelos > .fora .p-titulo {
+.ia-modelos > .fora .p-titulo {
   color: var(--texto-suave);
   font-weight: var(--peso-normal);
 }
 
 /* ---------- o que abre e fecha */
-.claude-dobra > summary {
+.ia-dobra > summary {
   display: flex;
   align-items: center;
   gap: var(--esp-8);
@@ -157,29 +157,29 @@
   cursor: pointer;
 }
 
-.claude-dobra > summary:hover {
+.ia-dobra > summary:hover {
   background: var(--sobre);
 }
 
-.claude-dobra > summary:active {
+.ia-dobra > summary:active {
   background: var(--apertado);
 }
 
-.claude-dobra > summary .icone {
+.ia-dobra > summary .icone {
   color: var(--texto-fraco);
   transition: transform var(--tempo-entrada);
 }
 
-.claude-dobra[open] > summary .icone {
+.ia-dobra[open] > summary .icone {
   transform: rotate(90deg);
 }
 
-.claude-dobra > :is(.p-linha, .p-cartao) {
+.ia-dobra > :is(.p-linha, .p-cartao) {
   margin-top: var(--esp-10);
 }
 
 /* ---------- diagnóstico e comando de instalar */
-.claude-diagnostico ul {
+.ia-diagnostico ul {
   display: grid;
   gap: var(--esp-6);
   margin: 0 0 var(--esp-8);
@@ -187,16 +187,16 @@
   list-style: none;
 }
 
-.claude-diagnostico li {
+.ia-diagnostico li {
   display: flex;
   gap: var(--esp-8);
 }
 
-.claude-diagnostico li > div {
+.ia-diagnostico li > div {
   min-width: 0;
 }
 
-.claude-diagnostico li > .icone {
+.ia-diagnostico li > .icone {
   display: flex;
   flex: none;
   align-items: center;
@@ -204,15 +204,15 @@
   color: var(--texto-suave);
 }
 
-.claude-diagnostico li.ok > .icone {
+.ia-diagnostico li.ok > .icone {
   color: var(--ok);
 }
 
-.claude-diagnostico li.erro > .icone {
+.ia-diagnostico li.erro > .icone {
   color: var(--erro);
 }
 
-.claude-pagina pre {
+.ia-pagina pre {
   margin: var(--esp-12) 0;
   padding: var(--esp-10) var(--esp-12);
   overflow: auto;
@@ -236,33 +236,33 @@
 }
 
 @media (max-width: 1100px) {
-  .claude-modelos > li {
+  .ia-modelos > li {
     flex-wrap: wrap;
   }
 
-  .claude-modelo {
+  .ia-modelo {
     flex-basis: 60%;
   }
 
-  .claude-modelos .p-botao.liso {
+  .ia-modelos .p-botao.liso {
     padding-inline: var(--esp-8);
   }
 
-  .claude-modelos .p-acoes {
+  .ia-modelos .p-acoes {
     width: 100%;
     justify-content: flex-end;
   }
 
-  .claude-pagina .p-linha {
+  .ia-pagina .p-linha {
     flex-wrap: wrap;
     gap: var(--esp-8) var(--esp-24);
   }
 
-  .claude-pagina .p-chave {
+  .ia-pagina .p-chave {
     flex-wrap: nowrap;
   }
 
-  .claude-pagina .p-controle {
+  .ia-pagina .p-controle {
     max-width: 100%;
   }
 }

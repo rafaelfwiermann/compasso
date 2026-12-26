@@ -117,7 +117,7 @@ test('lateral: missão fechada mostra o orquestrador para continuar, e não o co
   const encerrado = { situacao: 'encerrado' } as const;
   const m = { ...missao('M1', agente('O1', encerrado), agente('A1', encerrado)), aberta: false };
   const v = t.montarLateral([m], 'M1', () => false);
-  assert.deepEqual([dentro(v), v.missoes[0].abertos, v.missoes[0].situacao], [['O1'], 0, 'fechada']);
+  assert.deepEqual([dentro(v), v.missoes[0].abertos, v.missoes[0].situacao], [['O1'], 0, 'clique para continuar']);
 });
 
 test('lateral: 0, 1 e 8 missões, cada uma aberta ou fechada, com os avulsos dela e os sem missão', () => {
@@ -156,8 +156,8 @@ test('missão: a situação é uma só, a mais importante', () => {
   const falhou = agente('A8', { situacao: 'falhou' });
   const limite = agente('A9', { limite: { situacao: 'esperando', volta: '', sozinho: true } });
   assert.equal(de(agente('O1'), agente('A1'), agente('A2')), '3 trabalhando');
-  assert.equal(de(parado), 'parada');
-  assert.equal(de(parado, agente('A1', { situacao: 'entregou' })), 'parada');
+  assert.equal(de(parado), 'aberta');
+  assert.equal(de(parado, agente('A1', { situacao: 'entregou' })), 'aberta');
   assert.equal(de(parado, agente('A1', { parado: true })), '2 parados');
   assert.equal(de(parado, naFila('A1')), '1 na fila');
   assert.equal(de(parado, limite), '1 esperando o limite');
@@ -165,7 +165,14 @@ test('missão: a situação é uma só, a mais importante', () => {
   assert.equal(de(agente('O1'), falhou, agente('A1', pergunta())), '1 precisa de você');
   assert.equal(de(agente('O1', pergunta()), agente('A1', pergunta())), '2 precisam de você');
   assert.equal(de(), 'abrindo'); // criada agora, ainda sem orquestrador na árvore
-  assert.equal(t.resumoMissao({ ...missao('M1'), aberta: false }, todosVivos).situacao, 'fechada');
+  const fechada = (...a: AgenteTela[]) =>
+    t.resumoMissao({ ...missao('M1', ...a), aberta: false }, id => id !== 'o1').situacao;
+  const interrompido = agente('A1', { situacao: 'interrompido' });
+  assert.equal(fechada(), 'clique para continuar');
+  assert.equal(fechada(agente('O1', { situacao: 'encerrado' }), interrompido), 'clique para continuar');
+  assert.equal(de(parado, interrompido), '1 interrompido');
+  assert.equal(fechada(falhou, interrompido), '1 falhou');
+  assert.equal(fechada(agente('A1', { parado: true })), '1 parado', 'não é o orquestrador: a missão não está aberta');
 });
 
 test('dica: código, task, situação com o tempo, modelo e IA', () => {

@@ -247,7 +247,22 @@ const TabelaRegras = (() => {
     }
   }
 
+  /**
+   * O rascunho guardado deste projeto ('' na Home): cada um é uma página, e todas dividem o armazenamento. O da chave
+   * única, de antes, muda para a dele uma vez só, se `meu` o aceitar.
+   */
+  function rascunhoDe(onde: Storage, chave: string, projeto: string, meu: (antigo: string) => boolean): string | null {
+    const nova = `${chave}|${projeto}`;
+    const antigo = onde.getItem(chave);
+    if (antigo !== null && onde.getItem(nova) === null && meu(antigo)) {
+      onde.setItem(nova, antigo);
+      onde.removeItem(chave);
+    }
+    return onde.getItem(nova);
+  }
+
   return {
+    rascunhoDe,
     MAX,
     nomeLinha,
     camposMudados,

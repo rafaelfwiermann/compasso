@@ -175,7 +175,7 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | o que a pessoa paga        | assinatura                                                                                                                                                       | OAuth, plano                          |
 | situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, interrompido, trabalhando, abrindo, na fila, esperando o limite, parado, entregou, não abriu, encerrado | travou, esperando você, saiu, fechado |
-| missão                     | aberta, fechada                                                                                                                                                  | encerrada                             |
+| missão                     | aberta, fechada; na lista, a fechada diz o que o clique faz: "clique para continuar"                                                                             | encerrada, parada                     |
 | o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                                                                                      | painel (só no código)                 |
 | avulso sem IA              | Terminal de comandos                                                                                                                                             | PowerShell como nome                  |
 | trabalho de um ajudante    | task                                                                                                                                                             | tarefa                                |
@@ -207,9 +207,9 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 | o que não abriu, até resolver          | a caixinha no pé da lateral (`falhas.ts`), com o motivo e o botão que resolve                  |
 | o que se consulta de relance na barra  | um `popover` preso ao botão, como `#avisos` e `#uso-quadro`: Esc, clique fora e foco de volta  |
 | sim ou ainda não a uma pausa           | `PerguntaOk.botoes` (`pergunta-ok.ts`), onde a pergunta já aparece                             |
-| recado que some                        | `avisar()` (`renderer.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro` |
+| recado que some                        | `avisar()` (`aviso.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro`    |
 
-- Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.projeto` (`tema.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`setinha`, em `lateral.ts`), e diga no PR que faltou a peça.
+- Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.aba` (`barra.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`setinha`, em `lateral.ts`), e diga no PR que faltou a peça.
 - Peça nova vai em arquivo próprio: `pecas.ts` está no teto de linhas.
 - **Ainda não:** a janela de fechar ajudante foi feita à mão no `index.html`; há três desenhos de abre-e-fecha.
 
@@ -230,6 +230,17 @@ Peça ou tela nova só está pronta com os oito:
 ## Telas
 
 - **Barra:** uma só, para o que vale no app inteiro. O lado direito começa numa divisa (`--fio-em-pe`) e no **+**, que abre o mesmo menu da seta de "Nova missão" e não some nem anda. Ação de uma tela fica na tela. A exceção é a missão à vista: "Conversa | Terminais" e o menu dela ficam na barra, porque uma segunda barra tiraria linha dos terminais.
+- **Abas da barra** (`barra.ts`): Home, projetos e Configurações, nesta ordem. A aba encolhe até 128 px; as que ainda não cabem vão
+  para "mais N", que leva o "?" em `--aviso` se alguém ali precisa do dono. A que está em uso nunca some. Antes de esconder
+  aba, a barra cede os enfeites (`.apertada`): versão, "Mapa" e o tempo dos limites; mais estreita, o nome na marca, "Home" e as
+  barras dos limites. O texto da pergunta também ganha esses enfeites; com menos de 96 px ele sai inteiro, em vez de virar "O…",
+  e "1 precisa de você" fica. Só no limite (até 840 px, com as Configurações atrás e pergunta aberta) o × da aba em uso dá o lugar ao nome.
+- **Home** (`home.ts`): uma coluna de 860 px. Linha inteira clicável, com o nome, a pasta e, à direita, quem precisa do dono, quem
+  trabalha e quantos estão abertos sem trabalhar; sem aba e com terminais abertos, a linha tem o × da aba. O que não se sabe
+  fica sem número, nunca zero. Cada motivo de a pasta não servir tem a sua frase na linha. A recusa fica em `--erro` no alto da lista até o próximo pedido: ela diz o que fazer, e não pode sumir sozinha. Pasta nova é tela, e
+  não janela (decisão do dono, 24/12/2026). O sino só entra na barra dela com um aviso do limite para mostrar.
+- **Fechar um projeto** (`fechar-projeto.ts`): a janela de confirmar, com "Cancelar" (onde começa o teclado), "Manter trabalhando"
+  e, em vermelho, "Encerrar 3 processos". O número muda com ela aberta.
 - **Limites das contas, na barra:** discretos (`--texto-fraco`) até perto do teto. Encolhem antes de empurrar o vizinho, nesta ordem: o tempo, as barras; ficam os ícones, com um fio embaixo de quem está perto ou no teto. O lugar de "Conversa | Terminais" fica guardado quando ele some, para o + e o botão não andarem.
 - **Projeto liberado** (usa a chave ou o endereço dos arquivos dele): uma frase em letra comum no Claude do quadro dos limites, sem cor nem selo na barra.
 - **Uso no menu de abrir:** ao lado de cada IA, no nível de cima, a janela mais perto do teto (barrinha, % e tempo), com as cores da barra; sem leitura, nada. Entra pela `nota` do item (`usoNoMenu`, `uso.ts`).
@@ -264,7 +275,8 @@ Peça ou tela nova só está pronta com os oito:
   com o Salvar a caminho, não, e a recusa que chega depois vira aviso.
 - **Liberar um projeto** (Cobrança): a pergunta abre dentro do cartão, no lugar do botão, com o foco em Cancelar; `Esc` desiste.
   Voltar à assinatura não pergunta. O aviso do sino leva a chave, sem cor: nada parou, e ninguém espera o dono.
-- **Página de uma IA** (`config-claude.ts`): dentro de Suas IAs, com o caminho no alto. O que vale "só no compasso" vem separado do
+- **Página de uma IA** (`config-ia.ts`, igual para todas; o que cada uma tem vem da tabela dela, como `config-ia-claude.ts`):
+  dentro de Suas IAs, com o caminho no alto. O que vale "só no compasso" vem separado do
   que muda "no computador inteiro". Nada abre janela: o que roda um comando leva ao terminal, no projeto, e a pergunta antes de
   desligar aparece na própria página, com o teclado em Cancelar e Esc para desistir. Diz "assinatura", nunca "OAuth". Os limites são
   as barras do quadro da barra de cima. Modelo tirado da lista fica no lugar, em `--texto-suave`, com "Pôr de volta".

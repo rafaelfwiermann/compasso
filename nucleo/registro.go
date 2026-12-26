@@ -13,7 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 //go:embed esquema.sql
@@ -145,6 +146,12 @@ func regFoto(caminho, para string) error {
 	return regEmOutro(caminho, "VACUUM INTO '"+strings.ReplaceAll(para, "'", "''")+"'")
 }
 
+// regEstragado: o arquivo não é um banco que se consiga ler. Disco cheio e banco preso não contam.
+func regEstragado(err error) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && (e.Code()&0xff == sqlite3.SQLITE_CORRUPT || e.Code()&0xff == sqlite3.SQLITE_NOTADB)
+}
+
 // regEsquecerPreferencias: o ai-memory guarda o nome das preferências esquecidas, que traz as palavras delas.
 func regEsquecerPreferencias(caminho string, paginas []string) error {
 	var cs []string
@@ -263,9 +270,14 @@ func regMudou(res sql.Result, err error) error {
 
 // ---------- banco do projeto ----------
 
-func abrirRegistro(caminho string) (*Registro, error) {
+// regMigracoesProjeto: migração nova entra no fim.
+func regMigracoesProjeto() []string {
 	_, projeto, _ := strings.Cut(regEsquema, "-- @projeto")
-	db, err := regAbrir(caminho, []string{projeto, regEsquema2, regEsquema3})
+	return []string{projeto, regEsquema2, regEsquema3}
+}
+
+func abrirRegistro(caminho string) (*Registro, error) {
+	db, err := regAbrir(caminho, regMigracoesProjeto())
 	if err != nil {
 		return nil, err
 	}

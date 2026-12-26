@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -42,7 +41,8 @@ func (n *Nucleo) quem(h http.Header) (c chamador, err error) {
 		return c, err
 	}
 	p, err := caminhoDoHeader(h.Get(HeaderProjeto))
-	if err != nil || !strings.EqualFold(filepath.Clean(p), filepath.Clean(e.Caminho)) {
+	// o .mcp.json pode trazer a pasta por outro caminho (daPasta)
+	if err != nil || chavePasta(p) != chavePasta(e.Caminho) && !mesmaPasta(p, e.Caminho) {
 		return c, errForaDoCompasso
 	}
 	c.e, c.a = e, a
@@ -155,6 +155,9 @@ func ferramenta[A any](n *Nucleo, s *mcp.Server, nome, papel, desc string, f fun
 			if c.e == nil { // sem saber quem é não há onde registrar
 				return nil, nil, err
 			}
+			if c.a.ID != 0 {
+				n.firmar(n.abertura(c.e, c.a.ID))
+			}
 			txt := ""
 			if err == nil {
 				err = c.pode(papel)
@@ -183,7 +186,9 @@ func ferramenta[A any](n *Nucleo, s *mcp.Server, nome, papel, desc string, f fun
 			if err != nil {
 				return nil, nil, errors.New(textoRecusa(err))
 			}
-			if c.pode("orquestrador") == nil { // quem não abriu a tempo não gasta os avisos
+			// quem não abriu a tempo não gasta os avisos. O c-continue espera até 15 s, e o dono pode cancelá-lo sem o servidor
+			// saber: a resposta iria ao vazio com eles. Os que houver chegam no fim do turno
+			if nome != "c-continue" && c.pode("orquestrador") == nil {
 				if av, e := c.e.avisos(c.a.ID, "resposta"); e == nil && av != "" {
 					txt = strings.TrimRight(txt, "\n") + "\n\nAvisos do compasso:\n" + av
 				}

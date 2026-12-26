@@ -9,10 +9,11 @@ import * as path from 'path';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
 import type { Config, EstadoTela, FalhasTela } from '../comum/ipc';
+import type { Comando } from '../main/aberturas';
 import { arquivador } from '../main/arquivar';
 import { Arvore, estadoTela } from '../main/estado';
 import { Falhas } from '../main/falhas';
-import { Comando, Servidor } from '../main/servidor';
+import { Servidor } from '../main/servidor';
 
 // O "agente": imprime o que recebeu de env e cwd e fica vivo, repetindo de qual abertura é.
 const AGENTE = `process.stdout.write('ag='+process.env.COMPASSO_AGENTE+' cwd='+process.cwd()+' fim');setInterval(()=>process.stdout.write(' vez='+process.env.VEZ+';'),15);`;
@@ -147,7 +148,7 @@ async function montar(
   const usos: string[] = [];
   const ptys = new Ptys({
     dados: (id, d) => (saida[id] = (saida[id] ?? '') + d),
-    saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`), s.saiu(id, codigo)),
+    saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`), void s.saiu(id, codigo)),
   });
   const abrir = ptys.abrir.bind(ptys);
   ptys.abrir = (...a) => {
@@ -838,6 +839,8 @@ test('saiu da fila sem abrir não é falha; sem o campo, como antes', () => {
   );
   const antigo = tela({});
   assert.deepEqual([antigo.situacao, 'naoAbriu' in antigo], ['falhou', false]);
+  // a pasta de quem trabalha numa cópia: só quando vem
+  assert.deepEqual([tela({ pasta: 'C:\\cópia' }).pasta, 'pasta' in antigo], ['C:\\cópia', false]);
 });
 
 test('fila: abrir agora vai ao servidor, a recusa vira mensagem e o evento na_fila relê a árvore', async () => {
@@ -874,6 +877,18 @@ test('configurações: ida e volta em ordem, e a recusa vira mensagem para a tel
     );
     await m.s.mudarConfig({ outro: 1 } as object);
     assert.deepEqual([m.erros, m.configs.length], [['campo desconhecido: outro'], 5]);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('o evento "config" lê a configuração de novo, de qualquer projeto', async () => {
+  const m = await montar(() => 200);
+  try {
+    await m.s.conectar();
+    const antes = m.configs.length;
+    m.evento({ tipo: 'config', ws: '' });
+    await esperar(() => m.configs.length === antes + 1);
   } finally {
     await m.fim();
   }
@@ -1139,6 +1154,23 @@ test('partida com todas as missões arquivadas: o estado chega e a caixinha fica
     assert.deepEqual(m.falhas.at(-1), { itens: [], andamento: null });
     assert.deepEqual(m.erros, []);
     assert.equal(m.estados.at(-1)!.missoes[0].arquivada, true);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('fechado enquanto o servidor abria o orquestrador: o app o encerra, e ele não fica preso até o prazo', async t => {
+  const m = await montar(() => 200);
+  const pedir = m.s.pedir.bind(m.s);
+  t.mock.method(m.s, 'pedir', async (rota: string, ...a: [object?, number?]) => {
+    const r = await pedir(rota, ...a);
+    if (rota === '/api/orquestrador') m.s.parar(); // o × chegou antes da resposta
+    return r;
+  });
+  try {
+    await m.s.partir(m.pasta, 'M1', false);
+    assert.deepEqual(m.pedidos.at(-1), { rota: '/api/projeto/fechar', corpo: { ws: 'ab-cd' } });
+    assert.deepEqual([m.abas, m.falhas.at(-1)?.itens ?? []], [[], []]);
   } finally {
     await m.fim();
   }

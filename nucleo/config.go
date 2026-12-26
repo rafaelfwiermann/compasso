@@ -46,6 +46,8 @@ type Config struct {
 	AjudantePermissao string `json:"ajudante_permissao"`
 	// F5 no app redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro
 	F5Reorganiza bool `json:"f5_reorganiza"`
+	// abrir um projeto retoma a conversa do orquestrador da missão mais recente (projetos.go); desligada, espera o clique
+	ProjetoRetomar bool `json:"projeto_retomar"`
 	// projetos (chavePasta) em que o Claude usa a chave, o endereço ou o comando que os arquivos de configuração mandam; nos
 	// outros, só a assinatura (cobranca.go). Vale na próxima abertura. É pela pasta, e não pelo id do projeto, porque o id
 	// fica no banco dele, que um repositório baixado pode trazer pronto
@@ -67,6 +69,8 @@ type Config struct {
 	// o modelo que o dono abre pelo menu vira o padrão
 	ClaudeUltimoPadrao bool          `json:"claude_ultimo_padrao"`
 	ClaudeModelos      ModelosClaude `json:"claude_modelos"` // só muda pelas rotas dela (ia_claude_modelos.go)
+	// só na resposta: o arquivo que não deu para ler, ou o campo errado nele, e por quê; "" = está certo
+	Estragado string `json:"estragado,omitempty"`
 }
 
 const (
@@ -78,9 +82,17 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
 	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
-	F5Reorganiza: true,
+	F5Reorganiza: true, ProjetoRetomar: true,
 	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
 	ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeModelos: modelosPadrao}
+
+// configSegura é a reserva de quando o arquivo não diz e ainda não houve leitura boa: o que amplia permissão, gasta ou decide sem
+// o dono fica desligado.
+func configSegura() Config {
+	c := configPadrao
+	c.BypassOrquestrador, c.LimiteContinuar, c.PerguntaPrazoLigado, c.ClaudePermissao = false, false, false, permissaoPerguntar
+	return c
+}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
@@ -121,6 +133,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.MemoriaLigada, nome, valor)
 	case "f5_reorganiza":
 		return ligaDesliga(&c.F5Reorganiza, nome, valor)
+	case "projeto_retomar":
+		return ligaDesliga(&c.ProjetoRetomar, nome, valor)
 	case "uso_ligado":
 		return ligaDesliga(&c.UsoLigado, nome, valor)
 	case "uso_a_cada_min":
@@ -249,55 +263,77 @@ func (n *Nucleo) arqConfig() string { return filepath.Join(n.dados(n.Casa), "con
 
 // camposConfig: o arquivo campo a campo, para o desconhecido sobreviver à gravação. Sem arquivo = nenhum campo.
 func (n *Nucleo) camposConfig() (map[string]json.RawMessage, error) {
-	b, err := os.ReadFile(n.arqConfig())
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]json.RawMessage{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	var m map[string]json.RawMessage
-	// o Bloco de Notas e o PowerShell 5 gravam com BOM
-	if json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &m) != nil || m == nil {
+	err := lerJSON(n.arqConfig(), &m)
+	switch leitura := (*os.PathError)(nil); {
+	case errors.Is(err, os.ErrNotExist):
+		return map[string]json.RawMessage{}, nil
+	case errors.As(err, &leitura):
+		return nil, err
+	case err != nil || m == nil:
 		return nil, errConfigEstragado
 	}
 	return m, nil
 }
 
-// avisarConfig registra o problema uma vez, até ele mudar ou sumir (vazio): a fila lê o arquivo a cada 5 s.
-// Só com a travaConfig na mão.
+// avisarConfig registra o problema uma vez, até ele mudar ou sumir (vazio): a fila lê o arquivo a cada 5 s. A tela lê de novo a
+// cada mudança dele. Só com a travaConfig na mão.
 func (n *Nucleo) avisarConfig(problema string) {
+	if problema != n.configAvisado {
+		n.publicar(Evento{Tipo: "config"})
+	}
 	if problema != "" && problema != n.configAvisado {
 		n.evento(n.Casa, map[string]any{"ev": "config", "arquivo": n.arqConfig(), "erro": problema})
 	}
 	n.configAvisado = problema
 }
 
-// montarConfig: os padrões com o que o arquivo traz de válido, e o que ele traz de inválido.
-func (n *Nucleo) montarConfig(campos map[string]json.RawMessage) (Config, string) {
-	c := configPadrao
-	var ruins []string
-	for _, nome := range slices.Sorted(maps.Keys(campos)) { // em ordem: o mesmo arquivo dá o mesmo texto
-		// o campo desconhecido é de outra versão: fica no arquivo, sem aviso
-		if err := c.aplicar(nome, campos[nome]); err != nil && !errors.Is(err, errCampo) {
-			ruins = append(ruins, err.Error())
+// camposDe: a configuração campo a campo, como no arquivo.
+func camposDe(c Config) (m map[string]json.RawMessage) {
+	b, _ := json.Marshal(c)
+	_ = json.Unmarshal(b, &m)
+	return m
+}
+
+// montarConfig: os padrões com o que o arquivo traz de válido. No lugar do inválido vale a última configuração boa ou, sem ela, a
+// segura; com o arquivo ilegível (err), ela inteira. Só com a travaConfig na mão.
+func (n *Nucleo) montarConfig(campos map[string]json.RawMessage, err error) (Config, string) {
+	c, reserva, problema := configPadrao, configSegura(), ""
+	if n.configBoa != nil {
+		reserva = *n.configBoa
+	}
+	if err != nil {
+		c, problema = reserva, err.Error()
+	} else {
+		var ruins []string
+		daReserva := camposDe(reserva)
+		for _, nome := range slices.Sorted(maps.Keys(campos)) { // em ordem: o mesmo arquivo dá o mesmo texto
+			// o campo desconhecido é de outra versão: fica no arquivo, sem aviso
+			if err := c.aplicar(nome, campos[nome]); err != nil && !errors.Is(err, errCampo) {
+				ruins = append(ruins, err.Error())
+				_ = c.aplicar(nome, daReserva[nome]) // vazio na reserva: fica o padrão dele, que é o seguro
+			}
 		}
+		problema = strings.Join(ruins, "; ")
+	}
+	if err == nil {
+		boa := c // antes da herança: a permissão que ninguém escolheu segue a do orquestrador de agora
+		n.configBoa = &boa
 	}
 	if c.ClaudePermissao == "" {
 		c.ClaudePermissao = permissaoHerdada(c.BypassOrquestrador)
 	}
-	return c, strings.Join(ruins, "; ")
+	if problema != "" {
+		c.Estragado = n.arqConfig() + ": " + problema
+	}
+	return c, problema
 }
 
-// config nunca falha: arquivo ilegível vale os padrões, com registro no log.
+// config nunca falha: o que não deu para ler vai para o log e para a tela.
 func (n *Nucleo) config() Config {
 	n.travaConfig.Lock()
 	defer n.travaConfig.Unlock()
-	campos, err := n.camposConfig()
-	c, problema := n.montarConfig(campos)
-	if err != nil {
-		problema = err.Error()
-	}
+	c, problema := n.montarConfig(n.camposConfig())
 	n.avisarConfig(problema)
 	return c
 }
@@ -308,23 +344,29 @@ func (n *Nucleo) mudarConfig(mudancas map[string]json.RawMessage) (Config, error
 }
 
 // mudarConfigCom: f recebe a configuração de agora e diz o que muda, sem ninguém gravar no meio. O arquivo estragado é
-// guardado ao lado antes de ser trocado.
+// copiado ao lado antes de ser trocado, e o que valia no lugar dele passa a estar escrito.
 func (n *Nucleo) mudarConfigCom(f func(Config) (map[string]json.RawMessage, error)) (Config, error) {
 	n.travaConfig.Lock()
 	defer n.travaConfig.Unlock()
 	campos, err := n.camposConfig()
-	atual, _ := n.montarConfig(campos)
+	atual, _ := n.montarConfig(campos, err)
 	mudancas, recusa := f(atual)
 	if recusa != nil {
 		return Config{}, recusa
 	}
 	if errors.Is(err, errConfigEstragado) {
 		guardado := n.arqConfig() + ".estragado-" + time.Now().Format("20060102-150405.000")
-		if err := os.Rename(n.arqConfig(), guardado); err != nil {
-			return Config{}, err
+		texto, erro := os.ReadFile(n.arqConfig())
+		if erro == nil {
+			erro = gravarAtomico(guardado, string(texto))
+		}
+		if erro != nil {
+			return Config{}, fmt.Errorf("%s está estragado, e não consegui guardar uma cópia antes de trocá-lo: %w", n.arqConfig(), erro)
 		}
 		n.avisarConfig(fmt.Sprintf("%s; guardado em %s", errConfigEstragado, guardado))
-		campos, err = map[string]json.RawMessage{}, nil
+		campos, err = camposDe(atual), nil
+		padrao := camposDe(configPadrao)
+		maps.DeleteFunc(campos, func(nome string, v json.RawMessage) bool { return nome == "estragado" || bytes.Equal(v, padrao[nome]) })
 	}
 	if err != nil {
 		return Config{}, err
@@ -344,7 +386,7 @@ func (n *Nucleo) mudarConfigCom(f func(Config) (map[string]json.RawMessage, erro
 	if err := gravarJSON(n.arqConfig(), campos); err != nil {
 		return Config{}, err
 	}
-	depois, problema := n.montarConfig(campos)
+	depois, problema := n.montarConfig(campos, nil)
 	n.avisarConfig(problema)
 	return depois, nil
 }

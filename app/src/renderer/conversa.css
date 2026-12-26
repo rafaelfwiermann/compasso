@@ -422,7 +422,7 @@
 }
 
 .marcacao li + li,
-.marcacao li > :is(ul, ol, pre) {
+.marcacao li > :is(ul, ol, pre, p) {
   margin-top: var(--esp-4);
 }
 

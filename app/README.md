@@ -30,9 +30,9 @@ pacote), o instalador oficial (`%USERPROFILE%\.local\bin`) e o winget. O `prepar
 Aberto pelo `nucleo app` a partir de um atalho, sem terminal, não fica janela preta: a saída vai para
 `~\.compasso\app.log` (dev: `~\.compasso\dev\app.log`).
 
-Pelo `nucleo app`, a janela confere antes o Claude Code e a conta, em menos de meio segundo; se falta algo, ou se não há
-projeto, mostra a tela "Vamos começar" (o que ela faz está no README da raiz). É outra página, `primeira.html`, na mesma
-janela; pronta, dá lugar à de sempre. O terminal dela é o mesmo dos painéis, e `F6` leva o teclado dele aos botões e de volta.
+Pelo `nucleo app`, a janela confere antes o Claude Code e a conta, em menos de meio segundo; se falta algo, mostra
+a tela "Vamos começar" (o que ela faz está no README da raiz). É outra página, `primeira.html`, na mesma
+janela; pronta, dá lugar à Home. O terminal dela é o mesmo dos painéis, e `F6` leva o teclado dele aos botões e de volta.
 Para testar a instalação sem baixar nada, `COMPASSO_APP_INSTALADOR` troca o endereço do instalador, e só aceita
 `http://127.0.0.1:<porta>/<arquivo>`.
 
@@ -63,7 +63,7 @@ dela; a setinha só abre e fecha a lista. Ajudante e avulso nunca voltam sozinho
 A lateral tem no alto o botão "Nova missão", depois quem precisa de você (com a pergunta) e as missões. No pé, o Histórico.
 
 - **Missão**: uma linha com a IA do orquestrador, o nome, quantos estão abertos, o "⋯" e, embaixo, a situação mais
-  importante ("3 trabalhando", "1 precisa de você", "parada"). O clique a leva à vista; a setinha só abre e fecha. O botão ao
+  importante ("3 trabalhando", "1 precisa de você", "aberta", "clique para continuar"). O clique a leva à vista; a setinha só abre e fecha. O botão ao
   lado de "Missões" recolhe ou abre todas. Missão nova nasce aberta, e o que você fechou continua fechado ao reabrir o app.
 - **Aberta**, mostra o orquestrador e, um nível para dentro, os ajudantes e os terminais avulsos: a IA, o nome, o modelo e o
   esforço, e à direita o sinal da situação. Código, tempo e o nome inteiro ficam na dica; código e tempo aparecem também no
@@ -89,7 +89,7 @@ desse terminal fica todo amarelo. Se ele não está à vista (outra missão, out
 Configurações na frente), a agulha aponta para o "N precisam de você" da barra, que acende e leva até ele. O orquestrador
 tem uma agulha pequena ao lado do código. Com "reduzir movimento" no Windows, a agulha muda sem girar.
 
-A barra de cima é uma só: a marca, o botão que recolhe a lateral, a aba do projeto, uma divisa, o **+** ("Nova missão ou
+A barra de cima é uma só: a marca, o botão que recolhe a lateral, as abas (Home e projetos abertos), uma divisa, o **+** ("Nova missão ou
 terminal": o mesmo menu da seta de "Nova missão", aberto logo abaixo dele), os limites das contas, "Conversa |
 Terminais" e o menu "⋯" da missão à vista, "Mapa", o "N precisam de você", a versão, os avisos e, por último,
 Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px de largura somem o nome da marca, a palavra
@@ -135,7 +135,7 @@ fim. O que não se aplica a um terminal não aparece no menu dele.
 - **Copiar a conversa** (pedidos e respostas) e **Copiar com ferramentas** (também o que cada uma recebeu e mostrou): a
   conversa inteira, da transcrição, não só o que está na tela. Nos agentes, mesmo encerrados, e no Claude avulso aberto. Nos
   outros, **Copiar tudo**, que leva o texto do terminal.
-- **Detalhes**: IA, modelo e esforço da abertura, task, pasta e desde quando está aberto.
+- **Detalhes**: IA, modelo e esforço da abertura, task, pasta (a de verdade, se o ajudante trabalha numa cópia) e desde quando está aberto.
 - **Recomeçar a sessão**: fecha a IA e abre de novo na mesma conversa, no mesmo lugar, depois de perguntar. O ajudante segue
   dono da task, o orquestrador não recebe aviso, e quem estava no meio do trabalho continua sozinho. O orquestrador e o
   avulso esperam você. Sem conversa gravada para retomar, nada é fechado. Codex e Antigravity não têm o item: o app não sabe
@@ -159,6 +159,10 @@ orquestrador, os ajudantes, os terminais avulsos e o servidor do compasso.
   orquestrador", que é quem pode delegar a task de novo.
 - **Servidor fora do ar**: a janela não fecha mais. O app segue tentando religar o servidor que caiu; na partida, espera o botão.
 - **Detalhes** mostra a parte técnica, com "Copiar"; chaves e senhas saem dela.
+- **Caiu logo ao abrir**: orquestrador e ajudante que saem com erro nos primeiros 15 s, antes de o Claude dar sinal, abrem de
+  novo sozinhos, uma vez, 15 s depois. É o que acontece quando o Claude Code se atualiza bem nessa hora. Até lá aparecem como
+  "abrindo"; o aviso só vem se caírem outra vez. Quem você fechou, ou em cujo terminal digitou, não volta sozinho. Se o
+  Claude Code ainda nem está no lugar, o app espera por ele, até 30 s.
 - "Fechou logo em seguida" vale para quem sai com erro em até 15 s, ou sem erro em até 3 s.
 - Aparecem duas de cada vez (uma em janela baixa), e o resto em "Mais N". Com a lateral recolhida, fica um selo com a conta, e
   a falha nova também sai num recado de 8 s, como com as Configurações na frente.
@@ -202,6 +206,28 @@ não dá para saber se sobrou texto (depois de um Esc, um Ctrl+C ou um Enter com
 A pergunta aberta diz quanto falta ("vence em 12 min"), "só você decide" ou "esperando você", na lateral, no painel Missão
 e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você falar com o orquestrador.
 
+## Home e abas dos projetos
+
+- **Home** (`home.html`): os projetos, os "Abertos da última vez" em cima e os outros por uso, com quem precisa de
+  você, quem trabalha e quantos estão abertos sem trabalhar ("2 abertos") em cada um; o que não se sabe fica sem número. Um clique abre. Com mais de 8 há busca. Pasta que sumiu tem "Procurar"
+  e "Tirar da lista"; disco desligado e pasta sem permissão dizem isso, e o clique tenta de novo. Achada no lugar novo, as
+  conversas continuam de onde pararam.
+- **Abrir pasta**: a pasta nova mostra o que o compasso vai gravar nela, e nada é gravado antes de "Gravar e abrir". A de um
+  projeto da lista abre direto, mesmo por um atalho de pasta ou pela rede, e a linha dele diz "abrindo…".
+- **Abertos da última vez**: o app os guarda a cada aba que abre ou fecha. O grupo aparece também depois de uma queda.
+- **Recusa**: diz de que projeto é (`erro`, em `comum/ipc.ts`); a de um não solta o "abrindo…" de outro. Erro técnico
+  fica no log, e a tela recebe uma frase.
+- **Teclado**: ao trocar de aba, por clique ou tecla, ele vai ao que está na frente (terminal, conversa, Início, Mapa ou Home),
+  e também ao voltar de outra janela ou de minimizada.
+- **Aviso do teto**: um só, no sino da página à vista. Na Home, o sino só aparece quando há aviso.
+- **Abas**: a Home, os projetos abertos e as Configurações. As que não cabem vão para "mais N", com o sinal de quem precisa de
+  você; a que está em uso nunca some. O × pergunta se há alguém trabalhando ou esperando você: "Manter trabalhando" tira só a aba.
+- **Mantido trabalhando**: a linha dele na Home ganha um ×, igual ao da aba. Quando o último acaba, ele fecha sozinho e a pasta
+  do projeto fica solta.
+- Cada projeto é uma página, com a barra dela. As Configurações abrem na página em que você está; na Home, sem "Cobrança", que é
+  do projeto aberto, e o que precisa de terminal pede para abrir um projeto. A paleta e a letra mudam em todas.
+- Lado principal ou servidor antigo: na página do projeto fica só a aba dele; a Home pede para fechar e abrir o compasso.
+
 ## Início, Mapa e terminais avulsos
 
 - **Início** ("Nova missão"): a caixa do pedido cria a missão, e o orquestrador começa por ele. Abaixo,
@@ -229,6 +255,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | setas, na lateral          | andam pelas linhas; para os lados, fecham e abrem a missão                       |
 | `F6` na conversa           | da caixa ao painel ao lado, à lateral e de volta                                 |
 | `F5`                       | reorganiza a tela sem parar os terminais (desliga nas Configurações)             |
+| setas, nas abas e na Home  | andam pelas abas e pelos projetos                                                |
 | `Ctrl+Tab` (`Shift` volta) | troca de painel                                                                  |
 | arrastar, duplo clique     | copia a seleção                                                                  |
 | clique num link            | copia o endereço de verdade e o mostra; não abre o navegador                     |
@@ -252,7 +279,7 @@ sem missão, para `<projeto>\.compasso\prints` (dev: `.compasso\dev\prints`). O 
 
 ## Configurações
 
-A engrenagem no fim da barra de cima abre "Configurações" numa aba ao lado da do projeto, em tela cheia abaixo das abas, com um
+A engrenagem no fim da barra de cima abre "Configurações" numa aba depois das dos projetos, em tela cheia abaixo das abas, com um
 menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workflows, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória,
 Terminal e Aparência; os terminais seguem rodando atrás.
 
@@ -305,8 +332,8 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
 
 - **Quem faz cada tarefa**: a tabela que diz com que modelo, esforço e skills nasce o ajudante de cada tipo de tarefa. Vem vazia,
   e "Usar um exemplo" preenche 3 linhas sem salvar. Ao contrário das outras páginas, nada vale na hora: a barra de baixo diz o que
-  falta salvar, e sair com algo por salvar pergunta (com o Salvar a caminho, não: se ele for recusado, aparece um aviso). O que falta salvar fica num rascunho na tela (`localStorage`) e volta depois
-  do `F5` ou de fechar o app.
+  falta salvar, e sair com algo por salvar pergunta (com o Salvar a caminho, não: se ele for recusado, aparece um aviso). O que falta salvar fica num rascunho na tela (`localStorage`), um por projeto
+  (o da Home é à parte), e volta depois do `F5` ou de fechar o app.
   - A recusa do servidor abre a linha e aparece no campo. Skill se digita pelo nome: o servidor não lista as que existem.
   - Se outra janela salvou antes, "Recarregar" traz a dela e mantém o que você mudou, campo a campo; a tela diz em quais linhas os
     dois mexeram.
@@ -327,8 +354,8 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
   - "Novo workflow", "Duplicar" e "Editar" abrem o formulário; o do compasso só se duplica. Novo e cópia vão para Seus. O
     servidor gera o YAML e confere com o mesmo validador; cada erro aparece no campo dele, com o passo aberto. Os passos sobem,
     descem, se duplicam e saem (até 12); tirar um com pausa avisa que ela sai junto.
-  - O que não foi salvo é um rascunho só do app (`localStorage`), que volta na recarga e depois de fechar. Um por vez; o de um
-    workflow do projeto só continua com aquele projeto aberto. Sair com algo por salvar pergunta.
+  - O que não foi salvo é um rascunho só do app (`localStorage`), que volta na recarga e depois de fechar. Um por vez em cada
+    projeto, e um na Home: só aparece onde foi escrito, e um projeto não apaga o do outro. Sair com algo por salvar pergunta.
   - Se o arquivo mudou por fora, nada é gravado: a janela mostra a diferença e oferece gravar por cima (a outra vai para o
     histórico) ou salvar como cópia.
   - "Editar o texto" abre o YAML numa caixa, com a mesma conferência. É o que mantém os comentários escritos à mão: o formulário
@@ -337,6 +364,11 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
 
 Paleta, letra, o orquestrador fixado, a ordem dos terminais, a largura da lateral e as missões fechadas ficam no `localStorage` da
 tela; o resto, no `config.json` do servidor.
+
+**`config.json` com erro** (editado à mão, por exemplo): nada é apagado, e valem as últimas configurações sem erro. Se não houver, o que
+dá permissão ou gasta sem você fica desligado: o bypass do orquestrador, continuar sozinho depois do limite, a pergunta que segue sem
+resposta e os projetos liberados. O sino avisa uma vez, com o arquivo e o motivo, e o clique abre as Configurações. Mudar algo nelas
+guarda antes uma cópia do arquivo ilegível ao lado dele.
 
 ## Reorganizar a tela (F5)
 
@@ -369,7 +401,14 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | Caminho                    | Papel                                                                                        |
 | -------------------------- | -------------------------------------------------------------------------------------------- |
 | `DESIGN.md`                | regras do design; `src/renderer/CLAUDE.md` as entrega sozinho a quem abre um arquivo da tela |
-| `src/main/index.ts`        | janela, ciclo de vida, escolha da pasta, recepção do IPC (só da nossa janela, validado)      |
+| `src/main/index.ts`        | janela, ciclo de vida, a página de cada projeto por cima da Home, e o que junta as partes    |
+| `src/main/projetos.ts`     | os projetos abertos: lista viva, abrir, procurar a pasta, fechar um só, sair                 |
+| `src/main/abas.ts`         | quais projetos têm aba, qual está à vista, e o `abas.json` ("Abertos da última vez")         |
+| `src/main/projeto.ts`      | o conjunto de um projeto: terminais, avulsos, servidor, conversa e os pedidos da página dele |
+| `src/main/gerais.ts`       | o que é um só para todos: configuração, limites, IAs da máquina, tabela, workflows, memória  |
+| `src/main/pagina.ts`       | uma página (Home ou projeto): mensagens só do canal dela, validadas, e a recarga             |
+| `src/main/terminais.ts`    | os processos de uma página ligados às mensagens dela                                         |
+| `src/main/sem-nucleo.ts`   | o app sem o servidor (`npm start` e autoteste)                                               |
 | `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
 | `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login      |
 | `src/main/imagens.ts`      | imagem colada ou arrastada: confere, guarda nos prints da missão e cita o caminho            |
@@ -377,9 +416,11 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
+| `src/main/opcoes.ts`       | o que o `servidor.ts` recebe de quem o cria: a porta, os terminais e os avisos à tela        |
 | `src/main/ia-claude.ts`    | a página do Claude: modelos, versão instalada e nova, e o que o `claude doctor` diz          |
 | `src/main/diagnostico.ts`  | a saída do `claude doctor` em lista; o que não se reconhece vira aviso, com o texto dele     |
 | `src/main/config.ts`       | as configurações do servidor: lê e muda, em fila, e como abrir o Claude avulso               |
+| `src/main/aberturas.ts`    | a abertura de um agente: conta a queda ao servidor e espera o programa em troca              |
 | `src/main/pedido.ts`       | um pedido HTTP ao servidor, a recusa dele como erro, e a escuta dos eventos                  |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
 | `src/main/memoria.ts`      | a memória entre conversas: estado, tentar de novo e abrir a pasta que o servidor informar    |
@@ -411,6 +452,11 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |
 | `src/comum/workflows.ts`   | os workflows: tipos, conferência e limite do texto, que pode ser de fora                     |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
+| `src/renderer/home.*`      | a Home: a lista, a primeira vez e a pasta nova                                               |
+| `…/home-pagina.ts`         | liga a Home, a barra, os limites e as Configurações na página dela                           |
+| `src/renderer/barra.*`     | as abas da barra, nas duas páginas: quais cabem, "mais N" e o ×                              |
+| `…/fechar-projeto.ts`      | a pergunta antes de fechar um projeto com alguém trabalhando                                 |
+| `src/renderer/aviso.ts`    | o recado que some sozinho                                                                    |
 | `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                        |
 | `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
 | `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, tamanho e saída                                       |
@@ -442,11 +488,11 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/conversa-linhas.ts`     | quais são as linhas da conversa e como cada uma aparece                                      |
 | `…/conversa-caixa.ts`      | a caixa de escrever: rascunho, textos colados e as frases de cada situação de envio          |
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado e a memória de como cada missão ficou                |
-| `src/renderer/marcacao.ts` | formatação pequena (negrito, listas, tabelas, código) criada elemento a elemento, sem HTML   |
+| `src/renderer/marcacao.ts` | negrito, listas, tabelas e código, elemento a elemento, sem HTML; tabela enorme fica texto   |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
 | `…/config-ias.ts`          | a página "Suas IAs": as que este computador tem                                              |
 | `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                 |
-| `…/config-claude*`         | a página do Claude nela: a página, as escolhas simples, os modelos e a CLI (conta, versão)   |
+| `…/config-ia*`             | página de uma IA: alto, escolhas, modelos e CLI; o só do Claude, em `-claude`                |
 | `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os da página do Claude                     |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                        |
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                   |

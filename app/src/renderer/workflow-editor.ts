@@ -20,25 +20,36 @@ interface TelaEditor {
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config-workflows.js
 const WorkflowEditor = (() => {
-  const CHAVE = 'compasso.workflow.rascunho'; // não se perde na recarga nem ao fechar o app
+  const CHAVE = 'compasso.workflow.rascunho'; // não se perde na recarga nem ao fechar o app; um por projeto
   const E = EditorRegras;
 
   function criar(tela: TelaEditor) {
     const { h, botao, cabecalho, campo } = Pecas;
-    let r = E.lerRascunho(window.localStorage.getItem(CHAVE));
-    let projeto = ''; // a pasta aberta; '' até o primeiro estado
+    let r: RascunhoWorkflow | null = null;
+    let projeto: string | undefined; // a pasta desta página, '' na Home; sem saber, o rascunho não se lê nem se grava
     let salvando = false;
     let seguir: (() => void) | undefined; // o que o dono ia fazer quando pediu para salvar
     let erros = new Map<string, string>(); // por campo
     let geral = ''; // a recusa que não é de um campo
     let recado: { de: 'passo' | 'pergunta'; texto: string; acao: HTMLElement } | null = null; // o que acabou de sair
-    const abertos = new Set(r && r.modo !== 'editar' ? r.form?.passos.map(p => p.id) : []); // os passos abertos
+    const abertos = new Set<string>(); // os passos abertos
     const mais = new Set<string>(); // os com "Mais opções" aberto
 
     const sujo = () => !!r && E.mudou(r);
     function guardar() {
-      if (r) window.localStorage.setItem(CHAVE, JSON.stringify(r));
-      else window.localStorage.removeItem(CHAVE);
+      if (projeto === undefined) return;
+      const chave = `${CHAVE}|${projeto}`;
+      if (r) window.localStorage.setItem(chave, JSON.stringify(r));
+      else window.localStorage.removeItem(chave);
+    }
+    /** O rascunho desta página volta quando se sabe de que projeto ela é. O de antes, vai para onde foi começado. */
+    function abrirProjeto(caminho: string) {
+      projeto = caminho;
+      if (r) return; // começado antes de saber
+      const meu = (antigo: string) => E.lerRascunho(antigo)?.projeto === caminho;
+      r = E.lerRascunho(TabelaRegras.rascunhoDe(window.localStorage, CHAVE, caminho, meu));
+      if (r && r.modo !== 'editar') for (const p of r.form?.passos ?? []) abertos.add(p.id);
+      desenhar();
     }
     function limpar() {
       erros = new Map();
@@ -59,7 +70,7 @@ const WorkflowEditor = (() => {
       if (salvando) return tela.avisar(`"${E.titulo(r!)}" ainda está sendo salvo. Espere e tente de novo.`);
       const ir = () => {
         largar();
-        r = { ...inicio, projeto, antes: '' };
+        r = { ...inicio, projeto: projeto ?? '', antes: '' };
         r.antes = E.conteudo(r);
         if (r.modo === 'novo') abertos.add(r.form!.passos[0].id);
         guardar();
@@ -69,7 +80,7 @@ const WorkflowEditor = (() => {
       };
       if (!sujo()) return ir();
       Pecas.janela('Há um rascunho por salvar', h('p', null, `"${E.titulo(r!)}" ficou sem salvar.`), [
-        ...(deOutroProjeto() ? [] : [{ texto: 'Continuar o rascunho', fazer: () => void setTimeout(continuar) }]),
+        { texto: 'Continuar o rascunho', fazer: () => void setTimeout(continuar) },
         { texto: 'Descartar e começar outro', classe: 'perigo' as const, fazer: () => void setTimeout(ir) },
       ]);
     }
@@ -312,7 +323,9 @@ const WorkflowEditor = (() => {
         erro: c => erros.get(`${c}:${p.id}`) ?? '',
         escrever(c, valor, refazer) {
           Object.assign(p, { [c]: valor });
-          if (c === 'parar') erros.delete(`pausa:${p.id}`);
+          // o campo que sai da tela com a mudança não fica cobrando
+          const saem = c === 'parar' ? ['pausa'] : c === 'quem' ? ['modelo', 'effort', 'para_cada'] : [];
+          for (const x of saem) erros.delete(`${x}:${p.id}`);
           digitou(`${c}:${p.id}`);
           if (refazer) return desenhar();
           pagina
@@ -508,7 +521,6 @@ const WorkflowEditor = (() => {
       );
       return true;
     }
-    const deOutroProjeto = () => r?.origem === 'projeto' && !!r.projeto && !!projeto && r.projeto !== projeto;
     function continuar() {
       if (!r) return;
       desenhar();
@@ -522,7 +534,7 @@ const WorkflowEditor = (() => {
       aviso(descartou: () => void): FilhoPeca {
         if (!r || !sujo()) return null;
         if (salvando) return h('p', { class: 'config-estado', role: 'status' }, `Salvando "${E.titulo(r)}"…`);
-        return EditorPartes.rascunho(E.titulo(r), deOutroProjeto() ? r.projeto : '', continuar, () => {
+        return EditorPartes.rascunho(E.titulo(r), continuar, () => {
           largar();
           descartou();
         });
@@ -530,7 +542,8 @@ const WorkflowEditor = (() => {
       /** Há o que editar: a página volta depois da recarga. */
       tem: () => !!r,
       titulo: () => (r ? E.cabeca(r)[0] : ''),
-      projeto: (caminho: string) => void (projeto = caminho),
+      projeto: abrirProjeto,
+      desenhar,
     };
   }
 

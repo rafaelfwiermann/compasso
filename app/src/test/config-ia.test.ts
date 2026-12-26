@@ -1,4 +1,4 @@
-// A página do Claude em "Suas IAs", com um DOM e uma ponte de mentira: o que cada controle manda, o que aparece em cada
+// A página de uma IA em "Suas IAs" (hoje a do Claude), com um DOM e uma ponte de mentira: o que cada controle manda, o que aparece em cada
 // estado e as contas puras dela. O que a tela manda passa pela validação de verdade.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,15 +11,21 @@ import { usoTela, type UsoTela } from '../comum/uso';
 import { documento, El } from './dom-falso';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const SCRIPTS = ['agentes', 'marcas', 'pecas', 'pedidos-numerados', 'uso', 'config-claude-campos'].concat([
-  ...['config-claude-modelos', 'config-claude-cli', 'config-claude', 'config-ias', 'abrir'],
-]);
+const SCRIPTS = [
+  'agentes',
+  'marcas',
+  'pecas',
+  'pedidos-numerados',
+  'uso',
+  'config-ia-campos',
+  'config-ia-claude',
+].concat([...['config-ia-modelos', 'config-ia-cli', 'config-ia', 'config-ias', 'abrir']]);
 type Item = Extract<ItemMenu, { texto: string }>;
 const montar = runInThisContext(`(function (window, document, ponte, aoMenu, setTimeout, clearTimeout) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
   ${SCRIPTS.map(ler).join('\n')}
   Pecas.menu = (ancora, itens) => aoMenu(itens);
-  return { ConfigIas, ConfigClaude, ModelosDoClaude, CliDoClaude }; })`);
+  return { ConfigIas, ConfigIa, ModelosDaIa, IA_CLAUDE }; })`);
 
 const MODELOS: ModelosClaude = {
   lista: [
@@ -67,7 +73,12 @@ const uso = (mais: object = {}): UsoTela =>
     ...mais,
   });
 
-function abrir({ qual = 'claude', ias = IAS as IaTela[] | null, config = CONFIG as Config | null } = {}) {
+function abrir({
+  qual = 'claude',
+  ias = IAS as IaTela[] | null,
+  config = CONFIG as Config | null,
+  mudarTabela = (() => {}) as (t: PaginaIa) => void,
+} = {}) {
   const gravou: Partial<Config>[] = [];
   const pedidos: PedidoIaClaude[] = [];
   const idas: string[] = [];
@@ -91,10 +102,11 @@ function abrir({ qual = 'claude', ias = IAS as IaTela[] | null, config = CONFIG 
     () => {},
   ) as {
     ConfigIas: typeof ConfigIas;
-    ConfigClaude: typeof ConfigClaude;
-    ModelosDoClaude: typeof ModelosDoClaude;
-    CliDoClaude: typeof CliDoClaude;
+    ConfigIa: typeof ConfigIa;
+    ModelosDaIa: typeof ModelosDaIa;
+    IA_CLAUDE: typeof IA_CLAUDE;
   };
+  mudarTabela(m.IA_CLAUDE);
   const pedir = async (p: PedidoIaClaude) => {
     pedidos.push(validar('ia-claude', [1, JSON.parse(JSON.stringify(p))])[1]);
     gancho.aoPedir?.(p);
@@ -181,7 +193,7 @@ test('nada na tela fala em OAuth, nem usa o nome interno de uma opção', async 
 });
 
 test('mover um modelo conta só quem está na lista, e quem saiu fica no lugar', () => {
-  const { mover } = abrir().m.ModelosDoClaude;
+  const { mover } = abrir().m.ModelosDaIa;
   const { lista } = MODELOS;
   assert.deepEqual(mover(lista, 'opus', 1), ['fable', 'haiku', 'sonnet', 'opus']);
   assert.deepEqual(mover(lista, 'opus', -1), ['opus', 'fable', 'sonnet', 'haiku']);
@@ -254,7 +266,7 @@ test('sem padrão escolhido, a tela diz que vale o do Claude dele; com um, dá p
 
 test('atualizar a lista: diz os novos, que nada mudou ou por que não se sabe; o erro do modelo fica na linha dele', async () => {
   const t = abrir();
-  const { resultado } = t.m.ModelosDoClaude;
+  const { resultado } = t.m.ModelosDaIa;
   assert.equal(resultado({ novos: ['Opus 9'], conferida: true, aviso: '' }), 'Entrou no fim da lista: Opus 9.');
   assert.match(resultado({ novos: [], conferida: true, aviso: '' }), /nenhum modelo novo/);
   assert.equal(resultado({ novos: [], conferida: false, aviso: 'Sem internet.' }), 'Sem internet.');
@@ -288,9 +300,9 @@ test('adicionar pelo ID: o erro fica no campo, com o que foi escrito; certo, o c
 
 test('ordem das IAs, desligar com confirmação na página e ligar', async () => {
   const t = abrir();
-  const { moverIa } = t.m.ConfigClaude;
-  assert.deepEqual(moverIa(['codex', 'claude'], 1), ['codex', 'antigravity', 'claude']);
-  assert.equal(moverIa(undefined, -1), null);
+  const { moverIa } = t.m.ConfigIa;
+  assert.deepEqual(moverIa(['codex', 'claude'], 'claude', 1), ['codex', 'antigravity', 'claude']);
+  assert.equal(moverIa(undefined, 'claude', -1), null);
   await t.apertar('mais');
   assert.deepEqual(t.menus(), ['Descer na ordem das IAs', 'Desligar o Claude Code']);
   t.menu('Descer na ordem das IAs')!.fazer!();
@@ -419,4 +431,19 @@ test('modelo com esforço que esta tela não conhece continua escolhido', () => 
   const lista: ModeloClaude[] = [{ id: 'opus', nome: 'Opus', effort: 'novo', efforts: ['low'] }];
   const t = abrir({ config: { ...CONFIG, claude_modelos: { ...MODELOS, lista } } });
   assert.equal(t.k('effort:opus')!.value, 'novo');
+});
+
+test('o que a tabela da IA não tem não aparece na página', () => {
+  const t = abrir({
+    mudarTabela: ia => {
+      delete ia.porId;
+      delete ia.diagnostico;
+      delete ia.jeito.claude_assinar;
+      delete ia.barra.claude_barra_fable;
+    },
+  });
+  for (const chave of ['adicionar', 'diagnostico', 'claude_assinar', 'claude_barra_fable'])
+    assert.equal(t.k(chave), undefined, chave);
+  assert.doesNotMatch(t.texto(), /Adicionar pelo ID|Diagnóstico \(|Assinar commits/);
+  assert.ok(t.k('claude_idioma') && t.k('versao'));
 });

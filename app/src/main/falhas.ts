@@ -178,6 +178,17 @@ export function motivoForaDoAr(e: Error): Motivo {
   };
 }
 
+export const motivoDoPrazo: Motivo = {
+  motivo: 'Não ficou pronto a tempo. Tente de novo.',
+  detalhe: 'O servidor não recebeu o olá no prazo.',
+};
+
+/** O processo abriu, e o servidor não ficou com ele. */
+export const motivoDoOla = (e: Error, status: number): Motivo => ({
+  motivo: `O servidor do compasso ${status === 503 ? 'não respondeu' : 'não aceitou este terminal'}, e ele foi fechado. Tente de novo.`,
+  detalhe: semSegredo(e.message),
+});
+
 const NA_HORA = 15000;
 const SEM_ERRO = 3000;
 /** Saiu cedo demais para ter sido o dono. codigo 0 pode ser um "exit" dele: só conta o que nem deu tempo de digitar. */

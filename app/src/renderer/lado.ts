@@ -94,8 +94,10 @@ const Lado = (() => {
       window.sessionStorage.setItem(CHAVE, JSON.stringify(vistas));
       if (!estado) return;
       const v = jeito.vista && { vista: jeito.vista === 'salto' ? ('conversa' as const) : jeito.vista };
-      deixadas[lugar()] = { ...deixadas[lugar()], ...jeito, ...v };
-      window.localStorage.setItem(CHAVE, JSON.stringify(deixadas));
+      // relido agora: o que outro projeto guardou depois de esta página abrir não se perde
+      const todas = lerGuardado(window.localStorage);
+      deixadas[lugar()] = todas[lugar()] = { ...todas[lugar()], ...jeito, ...v };
+      window.localStorage.setItem(CHAVE, JSON.stringify(todas));
     }
     function ir(para: VistaMissao) {
       if (!naFrente || !missao() || lado.inert) return; // inerte: as Configurações estão na frente

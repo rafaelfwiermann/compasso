@@ -1,5 +1,5 @@
-// A tela "Vamos começar": o que falta para abrir o primeiro projeto (Claude Code, conta e pasta) e como resolver cada
-// coisa. Nada fica anotado além da pasta escolhida: fechou no meio, a conferência acha o ponto certo sozinha.
+// A tela "Vamos começar": o que falta para abrir a Home (Claude Code e conta) ou o primeiro projeto (a pasta também) e como
+// resolver cada coisa. Nada fica anotado além da pasta escolhida: fechou no meio, a conferência acha o ponto certo sozinha.
 // Sem Electron aqui: testado em node puro (test/primeira.test.ts). A página é a renderer/primeira.ts.
 import * as fs from 'fs';
 import * as net from 'net';
@@ -71,6 +71,8 @@ function alcanca(endereco: string): Promise<boolean> {
 interface Opcoes {
   /** A pasta que o "nucleo app" mandou abrir; '' = nenhuma. */
   projeto: string;
+  /** Abrir na Home: a pasta não é pedida. */
+  semPasta?: boolean;
   sumida: string;
   /** Onde fica a pasta escolhida até o projeto abrir. */
   arquivo: string;
@@ -81,7 +83,7 @@ interface Opcoes {
   /** O seletor de pasta do Windows; '' = cancelou. */
   escolherPasta(inicio: string): Promise<string>;
   abrirPagina(endereco: string): void;
-  /** Registra o projeto na pasta (o "nucleo preparar"). */
+  /** Registra o projeto na pasta (o "nucleo preparar"). Sem pasta, não é chamado. */
   preparar(pasta: string): Promise<void>;
   env?: Env;
 }
@@ -97,10 +99,11 @@ export class Primeira {
 
   constructor(private o: Opcoes) {
     this.env = o.env ?? process.env;
-    const caminho = o.projeto || this.guardada();
+    const caminho = o.projeto || (o.semPasta ? '' : this.guardada());
     const sugerida = path.join(this.env.USERPROFILE ?? 'C:\\', 'Compasso', 'Meu projeto');
     this.e = {
-      novo: !o.projeto,
+      novo: !o.projeto && !o.semPasta,
+      ...(o.semPasta && { semPasta: true }),
       minimo: CLAUDE_MINIMO,
       claude: { situacao: 'procurando', versao: '', motivo: '' },
       conta: 'espera',
@@ -113,7 +116,7 @@ export class Primeira {
     };
   }
 
-  /** Só com projeto. true: nada falta, e a tela não aparece. Um Claude que não responde não segura quem já usa. */
+  /** Com projeto ou a caminho da Home. true: nada falta, e a tela não aparece. Um Claude que não responde não segura quem já usa. */
   async conferir(): Promise<boolean> {
     await this.procurar();
     this.prazo = PRAZO;
@@ -121,7 +124,7 @@ export class Primeira {
     return claude.situacao === 'mudo' || (claude.situacao === 'pronto' && conta !== 'fora');
   }
 
-  /** Resolve com a pasta quando a pessoa manda abrir. */
+  /** Resolve com a pasta ('' para a Home) quando a pessoa manda abrir. */
   esperar(): Promise<string> {
     this.prazo = PRAZO;
     if (this.e.novo) void this.procurar();
@@ -129,8 +132,9 @@ export class Primeira {
   }
 
   mandar(): void {
-    const { claude, conta, pasta, abrir } = this.e;
-    const pronto = claude.situacao === 'pronto' && ['pronto', 'duvida'].includes(conta) && !!pasta.caminho;
+    const { claude, conta, pasta, semPasta, abrir } = this.e;
+    const comPasta = !!semPasta || !!pasta.caminho;
+    const pronto = claude.situacao === 'pronto' && ['pronto', 'duvida'].includes(conta) && comPasta;
     if (abrir !== 'abrindo') this.e.abrir = pronto ? 'pronto' : 'falta';
     this.o.estado(structuredClone(this.e));
   }
@@ -305,7 +309,7 @@ export class Primeira {
     Object.assign(this.e, { abrir: 'abrindo', erro: '' });
     this.mandar();
     try {
-      await this.o.preparar(pasta);
+      if (pasta) await this.o.preparar(pasta);
       fs.rmSync(this.o.arquivo, { force: true });
       this.abriu(pasta);
     } catch (e) {

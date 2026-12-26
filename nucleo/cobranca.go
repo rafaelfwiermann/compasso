@@ -4,7 +4,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -41,7 +40,7 @@ var certificados = []string{"NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED
 func certificadosDaPessoa(casa string) map[string]string {
 	var s struct{ Env map[string]any }
 	b, _ := lerPequeno(filepath.Join(casa, ".claude", "settings.json"))
-	if json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &s) != nil {
+	if json.Unmarshal(b, &s) != nil {
 		s.Env = nil
 	}
 	valores := map[string]string{}
@@ -73,13 +72,17 @@ func (n *Nucleo) arquivoManda(projeto string) bool {
 }
 
 // ignorados é a linha do c-delegate que diz em que arquivos do projeto há chave, endereço, certificado ou comando que o
-// ajudante não vai usar. Vazia: não há, o dono mandou usar, ou a CLI não é o claude.
-func (n *Nucleo) ignorados(projeto, exe string) string {
-	if !ehClaude(exe) || n.arquivoManda(projeto) {
+// ajudante não vai usar. Vazia: não há, o dono mandou usar, ou a CLI não é o claude. pasta é onde ele trabalha: o Claude lê os
+// arquivos dela, e não os do projeto.
+func (n *Nucleo) ignorados(projeto, pasta, exe string) string {
+	if !ehClaude(exe) {
 		return ""
 	}
+	if n.arquivoManda(projeto) {
+		return faltaNaPasta(projeto, pasta, n.Casa)
+	}
 	var r respostaCobranca
-	r.claudeDoProjeto(projeto, n.Casa)
+	r.claudeDoProjeto(pasta, n.Casa)
 	var nomes []string
 	for _, a := range r.Achados {
 		nome := `.claude\` + filepath.Base(a.Arquivo)
@@ -92,4 +95,17 @@ func (n *Nucleo) ignorados(projeto, exe string) string {
 	}
 	return "\nO ajudante abre pela assinatura do dono: a chave, o endereço, o certificado ou o comando de acesso em " + strings.Join(nomes, " e ") +
 		" do projeto foi ignorado."
+}
+
+// faltaNaPasta: no projeto liberado, o settings.local.json costuma ficar fora do git, e a cópia de trabalho não o tem: o que
+// ele manda não vale para quem abre nela.
+func faltaNaPasta(projeto, pasta, casa string) string {
+	const local = `.claude\settings.local.json`
+	var r respostaCobranca
+	r.claude("projeto", filepath.Join(projeto, local))
+	if _, err := os.Stat(filepath.Join(pasta, local)); len(r.Achados) == 0 || err == nil {
+		return ""
+	}
+	return "\nAtenção: a chave, o endereço ou o comando de acesso que o dono liberou está em " + local + " do projeto, e a pasta do ajudante não " +
+		"tem esse arquivo: ele abre sem isso."
 }

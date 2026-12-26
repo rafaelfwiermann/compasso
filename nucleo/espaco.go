@@ -22,10 +22,14 @@ type espaco struct {
 	// em volta de cada mudança de estado de agente no registro, para ela valer só na abertura a que pertence
 	transicao sync.Mutex
 	nomes     sync.Mutex // ler os nomes de missão e gravar um: um de cada vez
+	missaoMD  sync.Mutex // ler o banco e gravar o missao.md numa ordem só: o mais velho não passa por cima do mais novo
 	// quem do projeto está na fila de ajudantes, por id, como a última conferência viu; o mapa guardado não muda mais
 	lugares   atomic.Pointer[map[int64]lugarFila]
 	parados   guardaLimite // quem parou pelo limite da conta (limite_volta.go)
 	perguntas relogioPerguntas
+	doDono    bool     // com a trava do Nucleo: aberto na tela; senão, sai da memória quando ninguém está de pé (soltar.go)
+	solto     bool     // com a trava do Nucleo: já saiu
+	pastas    sync.Map // a outraPasta de quem já acabou, por id: a árvore passa por todos a cada mudança
 }
 
 type abrindoEspaco struct {
@@ -72,6 +76,9 @@ func (n *Nucleo) espaco(pasta string) (*espaco, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p, err = n.caminhoNaLista(p); err != nil {
+		return nil, err
+	}
 	return n.abrirEspaco(p, func(reg *Registro) (RegWorkspace, error) { return n.global.AbrirWorkspace(p, reg) })
 }
 
@@ -105,6 +112,9 @@ func (n *Nucleo) carregar(pasta string, registrar func(*Registro) (RegWorkspace,
 	if st, err := os.Stat(pasta); err != nil || !st.IsDir() {
 		return nil, fmt.Errorf("pasta do projeto não existe: %s", pasta)
 	}
+	if mesmaPasta(pasta, n.Casa) { // o banco dela é o global
+		return nil, errPastaDoUsuario
+	}
 	reg, err := abrirRegistro(filepath.Join(n.dados(pasta), "compasso.db"))
 	if err != nil {
 		return nil, err
@@ -131,9 +141,16 @@ func (n *Nucleo) carregar(pasta string, registrar func(*Registro) (RegWorkspace,
 	for _, m := range pausas {
 		n.atualizarMissao(e, m)
 	}
+	if vivos, err := reg.AgentesVivos(); err == nil && len(vivos) == 0 {
+		reg.Soltar() // carregado só para consulta, não segura a pasta; quem abre o projeto ou um agente o prende
+	}
 	n.trava.Lock()
+	defer n.trava.Unlock()
+	if n.parado { // a pasta demorou, e o Parar já fechou os bancos dos outros
+		reg.Fechar()
+		return nil, errors.New("o servidor está saindo")
+	}
 	n.porID[e.ID] = e
-	n.trava.Unlock()
 	return e, nil
 }
 
@@ -147,16 +164,26 @@ func (n *Nucleo) espacoID(id string) (*espaco, error) {
 	if n.global == nil {
 		return nil, errors.New("servidor ainda não iniciado")
 	}
-	todos, err := n.global.Workspaces(time.Time{})
+	w, err := n.workspace(id)
 	if err != nil {
 		return nil, err
 	}
+	// sem AbrirWorkspace: a tela consulta até o projeto fechado, e isso não conta como uso
+	return n.abrirEspaco(w.Caminho, func(*Registro) (RegWorkspace, error) { return n.continuaNaLista(w) })
+}
+
+// workspace: o projeto da lista, sem abri-lo; sql.ErrNoRows se não está nela.
+func (n *Nucleo) workspace(id string) (RegWorkspace, error) {
+	todos, err := n.global.Workspaces(time.Time{})
+	if err != nil {
+		return RegWorkspace{}, err
+	}
 	for _, w := range todos {
 		if w.ID == id {
-			return n.espaco(w.Caminho)
+			return w, nil
 		}
 	}
-	return nil, fmt.Errorf("workspace %q: %w", id, sql.ErrNoRows)
+	return RegWorkspace{}, fmt.Errorf("workspace %q: %w", id, sql.ErrNoRows)
 }
 
 // slugNoCanal: os dois canais numeram desde M1-O1; sem o do dev marcado, o nome de sessão se repetiria.

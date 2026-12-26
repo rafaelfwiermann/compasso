@@ -30,13 +30,15 @@ type dialogosAbertos []dialogoAberto
 
 // sinalHook: o que os hooks de diálogo mandam ao /interno/espera.
 type sinalHook struct {
-	Evento     string          `json:"hook_event_name"`
-	Subagente  string          `json:"agent_id"`
-	ID         string          `json:"tool_use_id"`
-	Ferramenta string          `json:"tool_name"`
-	Entrada    json.RawMessage `json:"tool_input"`
-	Mensagem   string          `json:"message"` // Elicitation: o diálogo de um servidor MCP; Notification: o texto
-	Aviso      string          `json:"notification_type"`
+	Evento      string          `json:"hook_event_name"`
+	Sessao      string          `json:"session_id"`
+	Transcricao string          `json:"transcript_path"`
+	Subagente   string          `json:"agent_id"`
+	ID          string          `json:"tool_use_id"`
+	Ferramenta  string          `json:"tool_name"`
+	Entrada     json.RawMessage `json:"tool_input"`
+	Mensagem    string          `json:"message"` // Elicitation: o diálogo de um servidor MCP; Notification: o texto
+	Aviso       string          `json:"notification_type"`
 	// o turno do ajudante
 	Prompt   string          `json:"prompt"`        // UserPromptSubmit
 	Erro     string          `json:"error"`         // StopFailure: o tipo do erro

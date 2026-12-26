@@ -106,15 +106,21 @@ func comBloqueio(args []string) []string { return append(args, "--disallowedTool
 
 // retomada: a conversa que a abertura continua; vazia = conversa nova.
 type retomada struct {
-	sessao string // session_id
-	origem string // a que fica na linha da sessão: "resume" é o que diz que o agente foi reaberto (status.go)
-	segue  bool   // ajudante recomeçado com trabalho a fazer: a pergunta inicial o manda continuar
+	sessao   string // session_id
+	origem   string // a que fica na linha da sessão: "resume" é o que diz que o agente foi reaberto (status.go)
+	arquivo  string // a transcrição
+	repetida bool   // há outra com o mesmo id noutra pasta do Claude Code: só pelo arquivo ele acha a certa
+	segue    bool   // ajudante recomeçado com trabalho a fazer: a pergunta inicial o manda continuar
 }
 
 // comandoAjudante grava o settings.json e monta o comando pelo molde do clis.json. Na retomada, o molde vai sem a pergunta
 // inicial, a não ser que ele deva seguir.
 func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []string, volta retomada) (Comando, error) {
 	aj := ab.Agente
+	pasta, err := e.pastaParaAbrir(aj)
+	if err != nil {
+		return Comando{}, err
+	}
 	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
 		return Comando{}, err
 	}
@@ -141,8 +147,20 @@ func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []str
 			return Comando{}, err
 		}
 		args = comBloqueio(append(opcoes, args...))
+		if pasta != e.Caminho {
+			mcp, err := n.mcpDaPasta(e, ab.Dir)
+			if err != nil {
+				return Comando{}, err
+			}
+			args = append(mcp, args...) // na frente, como o da memória (ligacao.no)
+		}
 	}
-	return n.comando(e, aj, exe, args), nil
+	cmd := n.comando(e, aj, exe, args)
+	cmd.Cwd = pasta
+	if n.appNoProjeto(e) != "" {
+		cmd.Env = append(cmd.Env, voltaParaCasa)
+	}
+	return cmd, nil
 }
 
 func (n *Nucleo) aberturaDe(e *espaco, m RegMissao, a RegAgente, dir string) Abertura {
@@ -157,10 +175,14 @@ func (n *Nucleo) comando(e *espaco, a RegAgente, exe string, args []string) Coma
 // sessaoClaude grava o settings.json (hooks) e a linha da sessão, e devolve as opções do claude.
 func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, volta retomada, calado bool) ([]string, error) {
 	arq := filepath.Join(ab.Dir, "settings.json")
-	s := RegSessao{AgenteID: ab.Agente.ID, SessionID: volta.sessao, Origem: volta.origem}
+	s := RegSessao{AgenteID: ab.Agente.ID, SessionID: volta.sessao, Origem: volta.origem, Transcricao: volta.arquivo}
 	opcao := "--resume"
 	if volta.sessao == "" {
 		s.SessionID, s.Origem, opcao = uuid.NewString(), "startup", "--session-id"
+	}
+	qual := s.SessionID
+	if volta.repetida { // o --resume também aceita o arquivo; pelo id, ele abriria a versão errada ou não acharia nenhuma
+		qual = volta.arquivo
 	}
 	// Transcricao vazia = o SessionStart ainda não chegou
 	if err := e.reg.AbrirSessao(s); err != nil {
@@ -169,7 +191,7 @@ func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, volta retomada, calado boo
 	if err := gravarJSON(arq, n.settings(e, ab.Agente, calado)); err != nil { // depois da sessão: o sinaisDe compara as horas
 		return nil, err
 	}
-	return []string{opcao, s.SessionID, "--settings", arq}, nil
+	return []string{opcao, qual, "--settings", arq}, nil
 }
 
 // settings: os hooks do agente (vai no --settings, que soma com os do usuário). O SessionStart só aceita command; o
@@ -230,6 +252,10 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 		s["permissions"] = map[string]any{"deny": []string{"Agent"}}
 	} else {
 		enxugar(s)
+		if app := n.appNoProjeto(e); app != "" {
+			nega := s["permissions"].(map[string]any)
+			nega["deny"] = append(nega["deny"].([]string), negadasDoApp(app)...)
+		}
 		// a skill que a delegação escolheu volta, mesmo sendo das que saem
 		fora := s["skillOverrides"].(map[string]string)
 		for _, nome := range e.skillsDe(a) {

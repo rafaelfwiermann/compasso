@@ -63,6 +63,7 @@ type Nucleo struct {
 
 	travaConfig   sync.Mutex // ler e gravar o config.json: um de cada vez
 	configAvisado string     // o último problema do config.json que foi para o log
+	configBoa     *Config    // a última que deu para ler; nil = nenhuma desde que o servidor subiu
 
 	// LerModelos pergunta os modelos ao Claude Code, ou confere um id (o teste troca)
 	LerModelos   func(ctx context.Context, id string) (leituraModelos, error)
@@ -74,6 +75,10 @@ type Nucleo struct {
 
 	travaFila sync.Mutex // decidir e gravar quem entra e quem sai da fila de ajudantes; vem antes das outras travas
 	erroFila  string     // com a travaFila: o último erro da conferência que foi para o log
+
+	VerPasta   func(string) string // por que a pasta de um projeto não serve (projetos.go); o teste troca
+	PrazoPasta time.Duration       // quanto a lista de projetos e a subida esperam por uma pasta: a de rede pode estar fora do ar
+	PrazoDono  time.Duration       // quanto espera quem o dono pediu para abrir ou conferir: menos que os 15 s da tela
 
 	OlhaUso time.Duration // de quanto em quanto tempo vê se está na hora de ler o limite de alguma IA
 	uso     usoLigado
@@ -93,6 +98,7 @@ type Nucleo struct {
 	vendoApp    int                        // conexões abertas no /api/eventos
 	aberturas   map[string]*aberturaAgente // chave do agente: a atual
 	nAberturas  int
+	presas      map[string]chan struct{} // chavePasta: passou do prazo e ainda não respondeu; o canal fecha quando responder
 }
 
 func NovoNucleo() *Nucleo {
@@ -102,6 +108,7 @@ func NovoNucleo() *Nucleo {
 	n := &Nucleo{Canal: "dev", Casa: casa, Porta: 7778, Exe: exe, Modo: "wt",
 		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute, Leitura: leituraCada,
 		EsperaMemoria: 8 * time.Second, OlhaUso: 5 * time.Second,
+		VerPasta: motivoDaPasta, PrazoPasta: time.Second, PrazoDono: 5 * time.Second, presas: map[string]chan struct{}{},
 		ctx: ctx, cancelar: cancelar, Medir: lerWindows,
 		Depois: func(d time.Duration, f func()) func() {
 			t := time.AfterFunc(d, f)
@@ -188,19 +195,14 @@ func (n *Nucleo) Iniciar(sair func()) error {
 		return err
 	}
 	n.evento(n.Casa, map[string]any{"ev": "servidor", "acao": "inicio", "pid": os.Getpid(), "porta": n.Porta, "versao": n.Exe + " " + versao})
+	if err := n.juntarRepetidos(); err != nil {
+		return err
+	}
 	usados, err := g.Workspaces(time.Now().AddDate(0, 0, -30))
 	if err != nil {
 		return err
 	}
-	for _, w := range usados {
-		if _, err := os.Stat(filepath.Join(n.dados(w.Caminho), "compasso.db")); err != nil {
-			continue
-		}
-		// sem AbrirWorkspace: reconciliar não conta como uso
-		if _, err := n.abrirEspaco(w.Caminho, func(*Registro) (RegWorkspace, error) { return w, nil }); err != nil {
-			n.evento(n.Casa, map[string]any{"ev": "servidor", "acao": "reconciliar", "projeto": w.Caminho, "erro": err.Error()})
-		}
-	}
+	n.readotarProjetos(usados)
 	n.vida.Sair("") // ninguém readotado: o prazo já conta
 	n.acertarMemoria()
 	n.recarregou()
@@ -280,6 +282,9 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 			n.eventoAgente(e, a, "job", err)
 		}
 		n.recuperar(e, a, v)
+		if a.FecharEm != "" { // o servidor caiu entre gravar o c-close e matar
+			n.fundo(func() { n.matar(e, a, v) })
+		}
 	}
 	if err := n.reconciliarFila(e); err != nil {
 		return err

@@ -339,6 +339,7 @@ func (c cenaParado) conversaNova(linhas ...string) {
 // O recado que não chega não fica para depois, e a ferramenta diz.
 func TestContinuarNaoChegou(t *testing.T) {
 	vencer := func(c cenaParado) {
+		c.rel.armou(c.b.t, esperaAcordar) // o pedido entra antes de o prazo dele ser armado
 		c.rel.vencer(c.b.n, func(d time.Duration) bool { return d == esperaAcordar })
 	}
 	comRecado := func(c cenaParado) map[string]any { return map[string]any{"id": c.id, "recado": "x"} }
@@ -498,4 +499,19 @@ func TestHookQueAcordaOAjudante(t *testing.T) {
 	if n := strings.Count(conteudo(t, c.settingsAjudante()), `"asyncRewake": true`); n != 2 {
 		t.Fatal(n, "hooks acordam")
 	}
+}
+
+// O dono pode cancelar o c-continue no meio, e o servidor não fica sabendo: a entrega que chega enquanto ele espera não vai na
+// resposta, que talvez ninguém leia. Fica para o fim do turno ou a próxima ferramenta.
+func TestContinuarNaoGastaOsAvisos(t *testing.T) {
+	c := novaCenaParado(t)
+	c.disparar("Stop", fundo())
+	e := c.b.reg(c.r.WS)
+	if err := e.reg.CriarMensagem(RegMensagem{MissaoID: c.a.MissaoID, Tipo: "texto", Texto: "ENTREGA DE OUTRO"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, resposta := c.acorda(map[string]any{"id": c.id}); strings.Contains(resposta, "ENTREGA DE OUTRO") {
+		t.Fatal(resposta)
+	}
+	deve(t, c.orq, "c-status", nil, "ENTREGA DE OUTRO")
 }

@@ -84,6 +84,9 @@ func linhaDeStatus(endereco string, entrada io.Reader, saida, erros io.Writer) i
 	select {
 	case err = <-mandou:
 	case <-time.After(folga):
+		err = context.DeadlineExceeded
+	}
+	if errors.Is(err, context.DeadlineExceeded) { // o prazo do envio pode vencer antes, com a linha da pessoa ainda rodando
 		err = errors.New("o servidor não respondeu a tempo")
 	}
 	if err != nil { // o Claude Code só o mostra no --debug; o número vai de novo na próxima vez
@@ -115,7 +118,7 @@ func linhaDaPessoa() string {
 			} `json:"statusLine"`
 		}
 		b, _ := lerPequeno(arq)
-		if json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &s) == nil && s.StatusLine.Command != nil {
+		if json.Unmarshal(b, &s) == nil && s.StatusLine.Command != nil {
 			return *s.StatusLine.Command
 		}
 	}

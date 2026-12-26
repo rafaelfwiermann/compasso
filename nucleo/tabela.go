@@ -3,7 +3,6 @@ package main
 // Tabela "Quem faz cada tarefa": quem-faz.json do dono, ao lado do config.json, com o do projeto por cima. Nasce sem linhas.
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -262,16 +261,13 @@ func validarTabela(t Tabela, m Maquina) error {
 	return nil
 }
 
-// lerArquivoTabela decodifica por cima de v (BOM: o Bloco de Notas e o PowerShell 5 gravam com ele).
+// lerArquivoTabela decodifica por cima de v.
 func lerArquivoTabela(caminho string, v any) error {
-	b, err := os.ReadFile(caminho)
-	if err != nil {
+	err := lerJSON(caminho, v)
+	if leitura := (*os.PathError)(nil); err == nil || errors.As(err, &leitura) {
 		return err
 	}
-	if err := json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), v); err != nil {
-		return fmt.Errorf("%w: %v", errTabelaEstragada, err)
-	}
-	return nil
+	return fmt.Errorf("%w: %v", errTabelaEstragada, err)
 }
 
 // tabelaDoDono: sem arquivo é a vazia, sem erro; com erro também devolve a vazia.
@@ -515,7 +511,7 @@ func resolver(t Tabela, p PedidoTabela, m Maquina) (Resolvido, error) {
 			tem  string
 		}{{"cli", &tr.CLI, base.CLI}, {"conta", &tr.Conta, base.Conta}, {"modelo", &tr.Modelo, base.Modelo}, {"effort", &tr.Effort, base.Effort}, {"agente", &tr.Agente, base.Agente}} {
 			switch {
-			case *c.novo == c.tem:
+			case *c.novo == c.tem && (c.nome == "cli" || tr.CLI == ""): // com outra CLI, o que a linha diz não vale: foi escolhido
 				*c.novo = "" // repetir a linha não é troca
 			case *c.novo != "":
 				mudou = append(mudou, c.nome)

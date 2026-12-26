@@ -61,18 +61,22 @@ func (r *Registro) Entregar(ajudanteID int64, estado, resumo string, prova ...Re
 	return e, err
 }
 
-// LerEntrega é o c-result: a entrega n (0 = a última), marcada como lida, e os avisos da task como entregues.
+// LerEntrega é o c-result: a entrega n (0 = a última). Ela e as anteriores ficam lidas, e os avisos da task até ela, entregues; o
+// de uma entrega mais nova ainda não foi visto.
 func (r *Registro) LerEntrega(taskID int64, n int, leitorID int64) (e RegEntrega, err error) {
 	err = regTx(r.db, func(tx *sql.Tx) error {
 		e, err = regUma(tx, regCamposEntrega, regColEntrega+"WHERE e.task_id = ?1 AND (?2 = 0 OR e.n = ?2) ORDER BY e.n DESC LIMIT 1", taskID, n)
 		if err != nil {
 			return fmt.Errorf("entrega da task %d: %w", taskID, err)
 		}
-		if _, err := tx.Exec("UPDATE entrega SET lida_em = COALESCE(lida_em, ?), lida_por = COALESCE(lida_por, ?) WHERE id = ?", agora(), regNulo(leitorID), e.ID); err != nil {
+		if _, err := tx.Exec("UPDATE entrega SET lida_em = COALESCE(lida_em, ?), lida_por = COALESCE(lida_por, ?) WHERE task_id = ? AND n <= ?", agora(), regNulo(leitorID), taskID, e.N); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("UPDATE mensagem SET entregue_em = ?, entregue_a = ?, via = 'resposta' WHERE task_id = ? AND entregue_em IS NULL AND (para_id IS NULL OR para_id = ?)",
-			agora(), regNulo(leitorID), taskID, leitorID); err != nil {
+		// a mensagem não diz de que entrega é: é até esta se vieram depois dela tantos avisos de entrega quantas são as mais novas
+		if _, err := tx.Exec(`UPDATE mensagem SET entregue_em = ?1, entregue_a = ?2, via = 'resposta'
+			WHERE task_id = ?3 AND entregue_em IS NULL AND (para_id IS NULL OR para_id = ?4) AND
+			(SELECT count(*) FROM mensagem d WHERE d.task_id = ?3 AND d.tipo = 'entrega' AND d.id > mensagem.id) >=
+			(SELECT count(*) FROM entrega WHERE task_id = ?3 AND n > ?5)`, agora(), regNulo(leitorID), taskID, leitorID, e.N); err != nil {
 			return err
 		}
 		e, err = regUma(tx, regCamposEntrega, regColEntrega+"WHERE e.id = ?", e.ID)
@@ -86,6 +90,25 @@ func (r *Registro) LerEntrega(taskID int64, n int, leitorID int64) (e RegEntrega
 
 func (r *Registro) Entregas(taskID int64) ([]RegEntrega, error) {
 	return regLinhas(r.db, regCamposEntrega, regColEntrega+"WHERE e.task_id = ? ORDER BY e.n", taskID)
+}
+
+// regUltimasEntregas: a última entrega de cada task da missão, por task.
+func regUltimasEntregas(q regQ, missaoID int64) (map[int64]*RegEntrega, error) {
+	es, err := regLinhas(q, regCamposEntrega, regColEntrega+`JOIN task t ON t.id = e.task_id
+		WHERE t.missao_id = ? AND e.n = (SELECT MAX(n) FROM entrega WHERE task_id = t.id)`, missaoID)
+	if err != nil {
+		return nil, err
+	}
+	ultima := map[int64]*RegEntrega{}
+	for i := range es {
+		ultima[es[i].TaskID] = &es[i]
+	}
+	return ultima, nil
+}
+
+// UltimasEntregas não marca como lida, ao contrário do LerEntrega.
+func (r *Registro) UltimasEntregas(missaoID int64) (map[int64]*RegEntrega, error) {
+	return regUltimasEntregas(r.db, missaoID)
 }
 
 // EntregasNaoLidas de uma missão (0 = todas).

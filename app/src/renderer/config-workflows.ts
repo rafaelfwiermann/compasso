@@ -86,7 +86,7 @@ const ConfigWorkflows = (() => {
     function lerVista(): Vista {
       try {
         const v = JSON.parse(window.sessionStorage.getItem(CHAVE) ?? '');
-        if (v.tela === 'editor' && editor.tem()) return { tela: 'editor' };
+        if (v.tela === 'editor') return { tela: 'editor' }; // sem rascunho, abrirProjeto volta à lista
         if ((v.tela === 'item' || v.tela === 'proposta') && typeof v.nome === 'string') return v;
       } catch {
         /* nada guardado: a lista */
@@ -126,7 +126,10 @@ const ConfigWorkflows = (() => {
       lendo = false;
       const some = !r;
       if (r && 'lista' in r) {
+        const primeira = !lista;
         lista = r.lista;
+        // o editor se desenhou sem a lista, que diz se há "Editar o texto"; e só agora ele vai para a tela
+        if (primeira) editor.desenhar();
         achar();
       } else if (r && 'erro' in r) erro = r.erro;
       const mudou = categoria.oculta !== some;
@@ -456,8 +459,20 @@ const ConfigWorkflows = (() => {
       assunto = agora;
       if (!primeiro && lista) void ler();
     }
+    let sabeOProjeto = false;
+    /** A pasta desta página, '' na Home: só agora se sabe qual rascunho é dela. */
+    function abrirProjeto(caminho: string) {
+      if (sabeOProjeto) return;
+      sabeOProjeto = true;
+      editor.projeto(caminho);
+      if (vista.tela === 'editor') {
+        if (!editor.tem()) return irPara({ tela: 'lista' }, false);
+        editor.pagina.remove(); // para o caminho no alto ganhar o nome do rascunho
+      }
+      desenhar();
+    }
     ponte.aoEstado(e => {
-      editor.projeto(e.caminho);
+      abrirProjeto(e.caminho);
       estado(e.missoes);
     });
 
@@ -468,6 +483,7 @@ const ConfigWorkflows = (() => {
     return {
       pagina: [pagina],
       ler: reler,
+      projeto: abrirProjeto,
       /** O clique no menu das Configurações volta à lista. */
       inicio: () => vista.tela !== 'lista' && irPara({ tela: 'lista' }, false),
       verPergunta(missao: string, p: PerguntaTela) {

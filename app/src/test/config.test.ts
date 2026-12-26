@@ -96,6 +96,26 @@ test('contraste em toda paleta: 4,5:1 no que se lê, 3:1 no contorno de controle
   }
 });
 
+test('sobre o fundo de quem está com o foco ou abrindo, a letra de apoio passa de 4,5:1 em toda paleta', () => {
+  const cor =
+    /\.p-menu-item:focus > \.p-menu-nota \{\s*color: var\(--([\w-]+)\)/.exec(ler('pecas.css'))?.[1] ?? 'texto-fraco';
+  const parte =
+    Number(/--apertado: color-mix\(in srgb, var\(--texto\) (\d+)%, transparent\)/.exec(ler('tema.css'))![1]) / 100;
+  for (const paleta of Object.keys(temas)) {
+    const v = variaveis(paleta);
+    // a nota do menu e, na Home, a pasta e a data da linha
+    for (const [frente, fundo] of [
+      [cor, 'superficie-alta'],
+      ['texto-suave', 'placa-cor'],
+    ]) {
+      const atras = canais(v[fundo]).map((c, i) => c * (1 - parte) + canais(v.texto)[i] * parte);
+      const [a, b] = [luz(v[frente]), luzDe(atras)].sort((x, y) => y - x);
+      const razao = (a + 0.05) / (b + 0.05);
+      assert.ok(razao >= 4.5, `${paleta}: ${frente} sobre ${fundo} dá ${razao.toFixed(2)}`);
+    }
+  }
+});
+
 test('contraste no foco do menu e no "⋯" do terminal ativo, com o fundo misturado: 4,5:1 em toda paleta', () => {
   const corDe = (arquivo: string, seletor: string) => {
     const css = ler(arquivo);
@@ -132,8 +152,10 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
     'avisos',
     'pecas',
     'config',
-    'config-claude',
+    'config-ia',
     'config-tabela',
+    'barra',
+    'home',
     'abrir',
     'inicio',
     'mapa',
@@ -158,7 +180,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
 });
 
 const [c, p, limite, ajudantes] = runInThisContext(
-  `(function (window) {${['avisos-cobranca.js', 'config-claude-campos.js', 'config-claude-modelos.js', 'config-claude-cli.js', 'config-claude.js', 'config-ias.js', 'config-cobranca.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
+  `(function (window) {${['avisos-cobranca.js', 'config-ia-campos.js', 'config-ia-claude.js', 'config-ia-modelos.js', 'config-ia-cli.js', 'config-ia.js', 'config-ias.js', 'config-cobranca.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
 return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes]; })`,
 )({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite, typeof ConfigAjudantes];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);

@@ -1,6 +1,6 @@
 // Liga lateral, paineis e tema aos terminais (terminal.js, um por sessao ConPTY). Script comum (sem import): Lateral,
 // Paineis, Avisos, Configuracoes e a aparência vem dos scripts carregados antes deste.
-declare const ponte: import('../comum/ipc').Ponte;
+declare const ponte: PonteTela;
 
 const abas = new Map<string, Aba>();
 let ativa: Aba | undefined;
@@ -88,16 +88,21 @@ alternarLateral.onclick = () => {
   focarMissao();
 };
 
-// Por enquanto ha uma aba so: a do projeto aberto.
-const projeto = novo('button', 'projeto');
-projeto.type = 'button';
-projeto.setAttribute('aria-current', 'page');
-projeto.onclick = () => {
-  const destino = destinoDaAba(ultimo?.missoes ?? [], ultimo?.avulsos ?? [], paineis.aVista(), id => abas.has(id));
-  if (destino === null) return irAoInicio();
-  config.ocultar();
-  ver(destino);
-};
+const barra = Barra.criar(document.getElementById('projetos')!, ponte, {
+  home: false,
+  voltar: () => {
+    const destino = destinoDaAba(ultimo?.missoes ?? [], ultimo?.avulsos ?? [], paineis.aVista(), id => abas.has(id));
+    if (destino === null) return irAoInicio();
+    config.ocultar();
+    ver(destino);
+  },
+  chegou: () => {
+    if (config.avista()) return;
+    if (salvo.frente) focarFrente();
+    else focarMissao();
+  },
+});
+FecharProjeto.ouvir(ponte, barra);
 botaoMapa.onclick = () => {
   const abrir = config.avista() || salvo.frente !== 'mapa';
   config.ocultar();
@@ -139,6 +144,7 @@ const caixaAvisos = document.getElementById('avisos')!;
 const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => {
   caixaAvisos.hidePopover();
   if (v.tipo === 'limite' && !v.id) return uso.abrir(); // o do teto é da conta, sem agente
+  if (v.tipo === 'config') return config.abrir();
   if (v.tipo === 'cobranca') return config.abrir('cobranca', ConfigCobranca.LIBERAR);
   if (vivo(v.id) || v.pendente) return escolher(v.missao, v.id);
   // ler um aviso não abre processo: reabrir a conversa é o clique no Histórico
@@ -166,14 +172,17 @@ ponte.aoConfig(c => {
   uso.config(c);
   configLida = c;
   verCobranca();
+  verTetos();
 });
 const uso = Uso.criar(document.getElementById('uso')!, document.getElementById('uso-quadro')!, {
   atualizar: () => ponte.atualizarUso?.(),
-  ajustar: () => config.abrir('ias/claude', CamposClaude.TETO),
+  ajustar: () => config.abrir('ias/claude', CamposIa.TETO),
 });
+// o teto é da conta e o arquivo de configurações é um só: só a página à vista avisa, senão sairia um por projeto aberto
+const verTetos = () => barra.aVista() && (avisos.arquivo(), avisos.uso(usoLido));
 ponte.aoUso?.(u => {
   uso.mostrar(u);
-  avisos.uso(u);
+  verTetos();
 });
 
 // Os botões da janela e o fundo dela são do main: recebem as cores da paleta.
@@ -195,8 +204,8 @@ const config = Configuracoes.criar(
   avista => {
     desenharChamada();
     (alternarLateral as HTMLButtonElement).disabled = avista; // a lateral está coberta
-    if (avista) return projeto.removeAttribute('aria-current');
-    projeto.setAttribute('aria-current', 'page');
+    barra.cobrir(avista);
+    if (avista) return;
     if (salvo.frente) return focarFrente();
     lerAvisos();
     focarMissao();
@@ -368,15 +377,6 @@ function ver(codigo: string) {
   sincronizar();
 }
 
-let apagarAviso: ReturnType<typeof setTimeout>;
-function avisar(mensagem: string, ms = 8000, tom: 'erro' | '' = '') {
-  const el = document.getElementById('aviso')!;
-  el.dataset.tom = tom; // 'erro': o que o dono pediu não aconteceu
-  el.textContent = mensagem;
-  clearTimeout(apagarAviso);
-  apagarAviso = setTimeout(() => (el.textContent = ''), ms);
-}
-
 /** Mostra a missão e retoma o orquestrador dela, se está fechado: a linha dela na lateral e o "Continuar" do Início. */
 function retomarMissao(codigo: string) {
   querVer = '';
@@ -417,7 +417,11 @@ function soltarPedidos() {
   avulsoPedido = false;
   inicio.soltar();
 }
-ponte.aoErro(mensagem => {
+ponte.aoErro((mensagem, projeto) => {
+  if (projeto !== undefined) {
+    barra.soltar(); // recusa de um pedido da barra: os daqui seguem esperando
+    return avisar(mensagem, 8000, 'erro');
+  }
   fechar.soltarTodos();
   opcoes.erro(mensagem);
   soltarPedidos();
@@ -470,11 +474,8 @@ const receberEstado = semCortarClique((cru: import('../comum/ipc').EstadoTela) =
   ultimo = e;
   vista.estado(e);
   menuMissao.estado(e);
-  projeto.textContent = e.projeto;
-  projeto.title = `${e.projeto}: voltar à missão\n${e.caminho}`;
-  projeto.setAttribute('aria-label', `${e.projeto}: voltar à missão`);
+  barra.projeto(e.projeto, e.caminho);
   document.getElementById('versao')!.textContent = e.versao ? `v${e.versao}` : '';
-  if (!projeto.isConnected) document.getElementById('projetos')!.prepend(projeto);
   avisos.estado(cru.missoes);
   if (primeiro) ponte.lerCobranca?.();
   aplicarEstado();
@@ -571,6 +572,7 @@ document.addEventListener(
 setInterval(() => {
   pintarTempos();
   avisos.passarTempo();
+  verTetos();
   uso.passarTempo();
   config.passarTempo();
 }, 10000);

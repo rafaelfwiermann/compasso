@@ -46,7 +46,7 @@ func TestConfig(t *testing.T) {
 	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
 	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
 		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"memoria_ligada":true,"colar_imagem":"arquivo",` +
-		`"uso_ligado":true,"uso_a_cada_min":5,"uso_teto_5h_pct":90,"uso_teto_semana_pct":90,"ajudante_permissao":"recusar","f5_reorganiza":true,` +
+		`"uso_ligado":true,"uso_a_cada_min":5,"uso_teto_5h_pct":90,"uso_teto_semana_pct":90,"ajudante_permissao":"recusar","f5_reorganiza":true,"projeto_retomar":true,` +
 		`"claude_ligado":true,"ias_ordem":["claude","codex","antigravity"],"claude_permissao":"bypass","claude_verbose":false,"claude_idioma":"padrao",` +
 		`"claude_compactar":"automatico","claude_assinar":true,"claude_barra_5h":true,"claude_barra_semana":true,"claude_barra_fable":false,` +
 		`"claude_ultimo_padrao":false}`
@@ -65,6 +65,18 @@ func TestConfig(t *testing.T) {
 		quer(cod, corpo, 200, texto)
 	}
 
+	// o arquivo errado: vale o texto, e a resposta diz qual é e por quê
+	lidoErrado := func(texto, motivo string) {
+		t.Helper()
+		cod, corpo := b.lerConfig()
+		onde, _ := json.Marshal(arq + ": " + motivo)
+		certo, tem := strings.CutSuffix(corpo, `,"estragado":`+string(onde)+"}")
+		if !tem {
+			t.Fatalf("sem o motivo %q em %s", motivo, corpo)
+		}
+		quer(cod, certo+"}", 200, texto)
+	}
+
 	lido(ligado) // sem arquivo
 	cod, corpo := b.mudar(desligado)
 	quer(cod, corpo, 200, desligado)
@@ -81,7 +93,7 @@ func TestConfig(t *testing.T) {
 	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais ajudante_permissao:recusar bypass_orquestrador:true "+
 		"claude_assinar:true claude_barra_5h:true claude_barra_fable:false claude_barra_semana:true claude_compactar:automatico claude_idioma:padrao "+
 		"claude_ligado:true claude_permissao:bypass claude_ultimo_padrao:false claude_verbose:false colar_imagem:arquivo f5_reorganiza:true fila_aviso_s:900 fila_ligada:true "+
-		"fila_memoria_pct:10 fila_processador_pct:60 ias_ordem:[claude codex antigravity] limite_avisar:true limite_continuar:true memoria_ligada:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 tema:map[a:1] "+
+		"fila_memoria_pct:10 fila_processador_pct:60 ias_ordem:[claude codex antigravity] limite_avisar:true limite_continuar:true memoria_ligada:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 projeto_retomar:true tema:map[a:1] "+
 		"uso_a_cada_min:5 uso_ligado:true uso_teto_5h_pct:90 uso_teto_semana_pct:90]" {
 		t.Fatal(err, m)
 	}
@@ -130,6 +142,7 @@ func TestConfig(t *testing.T) {
 		`{"ajudante_permissao":"sim"}`:            "ajudante_permissao: esperava recusar ou esperar",
 		`{"ajudante_permissao":null}`:             "ajudante_permissao: esperava",
 		`{"f5_reorganiza":"sim"}`:                 "f5_reorganiza: esperava true ou false",
+		`{"projeto_retomar":null}`:                "projeto_retomar: esperava true ou false",
 		`null`:                                    "esperava um objeto JSON",
 		`[1]`:                                     "JSON inválido",
 		`{`:                                       "JSON inválido",
@@ -142,11 +155,11 @@ func TestConfig(t *testing.T) {
 		t.Fatal("o pedido recusado gravou:", conteudo(t, arq))
 	}
 
-	// valor errado no arquivo: padrão, sem mexer nele
+	// valor errado no arquivo: o da última leitura boa, sem mexer nele
 	escrever(t, arq, `{"bypass_orquestrador":"nao"}`)
-	lido(ligado)
+	lidoErrado(ligado, "bypass_orquestrador: esperava true ou false")
 
-	// prazo: os limites valem; fora deles no arquivo, o padrão
+	// prazo: os limites valem; fora deles no arquivo, o último bom
 	for _, s := range []int{10, 86400} {
 		cod, corpo = b.mudar(fmt.Sprintf(`{"pergunta_prazo_ligado":false,"pergunta_prazo_s":%d}`, s))
 		if c := b.n.config(); cod != 200 || c.PerguntaPrazoLigado || c.PerguntaPrazoS != s {
@@ -154,9 +167,9 @@ func TestConfig(t *testing.T) {
 		}
 	}
 	escrever(t, arq, `{"pergunta_prazo_s":5}`)
-	lido(ligado)
+	lidoErrado(strings.Replace(ligado, `"pergunta_prazo_s":1800`, `"pergunta_prazo_s":86400`, 1), "pergunta_prazo_s: esperava um número inteiro de segundos, de 10 a 86400")
 
-	// como a missão abre: os três valores; outro no arquivo, o padrão
+	// como a missão abre: os três valores; outro no arquivo, o último bom
 	for _, v := range []string{"conversa", "ultima", "terminais"} {
 		cod, corpo = b.mudar(fmt.Sprintf(`{"abrir_missao_em":%q}`, v))
 		if c := b.n.config(); cod != 200 || c.AbrirMissaoEm != v {
@@ -164,17 +177,19 @@ func TestConfig(t *testing.T) {
 		}
 	}
 	escrever(t, arq, `{"abrir_missao_em":"mapa","colar_imagem":"nada"}`)
-	lido(ligado)
+	lidoErrado(ligado, "abrir_missao_em: esperava terminais, conversa ou ultima; colar_imagem: esperava arquivo ou area")
 	for _, v := range []string{"area", "arquivo"} {
 		if cod, corpo = b.mudar(fmt.Sprintf(`{"colar_imagem":%q}`, v)); cod != 200 || b.n.config().ColarImagem != v {
 			t.Fatal(cod, corpo)
 		}
 	}
 
-	// estragado: padrões, o arquivo fica como estava; ao gravar, é guardado ao lado
-	for _, ruim := range []string{`{"bypass_orquestrador":false,`, `null`, ``} {
+	// estragado: a última configuração boa, o arquivo fica como estava; ao gravar, é guardado ao lado
+	escrever(t, arq, `{"bypass_orquestrador":false,"claude_permissao":"bypass"}`)
+	lido(desligado)
+	for _, ruim := range []string{`{"bypass_orquestrador":true,`, `null`, ``} {
 		escrever(t, arq, ruim)
-		lido(ligado)
+		lidoErrado(desligado, "não é um objeto JSON")
 		if conteudo(t, arq) != ruim {
 			t.Fatal("a leitura mexeu no arquivo")
 		}
@@ -317,6 +332,95 @@ func TestConfigBypassOrquestrador(t *testing.T) {
 		r2 := abrir()
 		if r2.Comando.Args[0] != "--resume" || slices.Contains(r2.Comando.Args, bypass) != v {
 			t.Fatalf("reabertura com %t: %q", v, r2.Comando.Args)
+		}
+	}
+}
+
+// Com o arquivo errado desde que o servidor subiu não há leitura boa: o que amplia permissão, gasta ou decide sem o dono fica
+// desligado, a tela é chamada a ler, e gravar outra opção não liga nada de volta nem apaga o que a pessoa escreveu.
+func TestConfigEstragadoFicaNoLadoSeguro(t *testing.T) {
+	for nome, texto := range map[string]string{
+		"vírgula a menos": `{"bypass_orquestrador":false "arquivo_manda":{}}`,
+		"valor errado": `{"bypass_orquestrador":"false","limite_continuar":"nao","pergunta_prazo_ligado":0,"claude_permissao":"perguntr",` +
+			`"arquivo_manda":[]}`,
+	} {
+		t.Run(nome, func(t *testing.T) {
+			casa := t.TempDir()
+			arq := filepath.Join(casa, ".compasso", "dev", "config.json")
+			escrever(t, arq, texto)
+			b := novaBancada(t, casa, t.TempDir(), nil)
+			seguro := func(estragado bool) {
+				t.Helper()
+				c := b.n.config()
+				if c.BypassOrquestrador || c.LimiteContinuar || c.PerguntaPrazoLigado || len(c.ArquivoManda) > 0 || c.ClaudePermissao != permissaoPerguntar ||
+					!c.FilaLigada || strings.HasPrefix(c.Estragado, arq+": ") != estragado {
+					t.Fatalf("%+v", c)
+				}
+			}
+			seguro(true)
+			if cod, corpo := b.post("/api/orquestrador", pedidoOrq{Projeto: b.projeto}); cod != 200 || strings.Contains(corpo, bypass) {
+				t.Fatal(cod, corpo)
+			}
+			if conteudo(t, arq) != texto {
+				t.Fatal("a leitura mexeu no arquivo")
+			}
+
+			cod, corpo := b.mudar(`{"f5_reorganiza":false}`)
+			copias, _ := filepath.Glob(arq + ".estragado-*")
+			if nome == "valor errado" { // continua escrito, e continua errado
+				if cod != 200 || len(copias) != 0 || !strings.Contains(conteudo(t, arq), `"perguntr"`) {
+					t.Fatal(cod, corpo, copias)
+				}
+				seguro(true)
+				return
+			}
+			if cod != 200 || len(copias) != 1 || conteudo(t, copias[0]) != texto || b.n.config().F5Reorganiza {
+				t.Fatal(cod, corpo, copias)
+			}
+			seguro(false)
+			if m, err := b.n.camposConfig(); err != nil || len(m) != 5 { // os quatro desligados e a mudança: o resto segue o padrão
+				t.Fatal(m, err)
+			}
+		})
+	}
+}
+
+// O arquivo que nem dá para abrir não é trocado.
+func TestConfigSemLerNaoGrava(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	arq := b.n.arqConfig()
+	if err := os.MkdirAll(arq, 0o755); err != nil { // uma pasta no lugar dele: não dá para ler
+		t.Fatal(err)
+	}
+	if cod, corpo := b.mudar(`{"f5_reorganiza":false}`); cod != 500 || !strings.Contains(corpo, "não gravei a configuração") {
+		t.Fatal(cod, corpo)
+	}
+	if !b.n.config().F5Reorganiza {
+		t.Fatal("mudou sem gravar")
+	}
+}
+
+// O app aberto fica sabendo na hora, uma vez por mudança: a fila lê o arquivo a cada 5 s.
+func TestConfigEstragadoChamaATela(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	evs, sair := b.n.Assinar()
+	defer sair()
+	arq := b.n.arqConfig()
+	for i, x := range []struct {
+		texto string
+		quero int
+	}{{`{}`, 0}, {`{`, 1}, {`{}`, 1}} {
+		escrever(t, arq, x.texto)
+		b.n.config()
+		b.n.config()
+		n := 0
+		for len(evs) > 0 {
+			if ev := <-evs; ev.Tipo == "config" {
+				n++
+			}
+		}
+		if n != x.quero {
+			t.Fatal(i, n)
 		}
 	}
 }

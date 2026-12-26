@@ -39,6 +39,7 @@ var (
 // que está na URL, com a chave dele. O /mcp confere sozinho (quem).
 var donoDaRota = map[string]string{
 	"POST /interno/ola":        "app", // também o run.ps1 e o abrir.ps1, que recebem nele a chave do agente
+	"POST /interno/caiu":       "app",
 	"POST /interno/encerrar":   "app",
 	"POST /interno/recarregar": "app", // o dev.ps1
 
@@ -60,6 +61,12 @@ var donoDaRota = map[string]string{
 	"GET /api/tabela/historico":         "app",
 	"POST /api/tabela/desfazer":         "app",
 	"GET /api/arvore":                   "app",
+	"GET /api/projetos":                 "app",
+	"GET /api/projeto":                  "app",
+	"POST /api/projeto/abrir":           "app",
+	"POST /api/projeto/procurar":        "app",
+	"POST /api/projeto/fechar":          "app",
+	"POST /api/projeto/esquecer":        "app",
 	"GET /api/prints":                   "app",
 	"GET /api/eventos":                  "app",
 	"GET /api/conversa":                 "app",

@@ -238,3 +238,88 @@ func TestUltimaUsada(t *testing.T) {
 		})
 	}
 }
+
+// O c-status e a abertura do orquestrador passam por aqui: com o dobro de tasks e ajudantes o trabalho dobra, e não quadruplica.
+func TestTarefasNaoCrescemAoQuadrado(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	r, _ := b.orq(pedidoOrq{})
+	e := b.reg(r.WS)
+	o := regOk(e.reg.Agente(r.Agente))(t)
+	mede := func(quantas int) float64 {
+		t.Helper()
+		for range quantas {
+			tk, a := regAjudante(t, e.reg, o)
+			regOk(e.reg.PedirFechar(a.ID))(t)
+			if _, err := e.reg.db.Exec("UPDATE task SET estado = 'done' WHERE id = ?", tk.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ts := regOk(e.reg.Tasks(o.MissaoID))(t)
+		return testing.AllocsPerRun(3, func() {
+			if _, feitas, _ := e.tarefas(RegMissao{ID: o.MissaoID, Num: 1}, ts, false); feitas != len(ts) {
+				t.Error(feitas)
+			}
+		})
+	}
+	um, dois := mede(30), mede(30)
+	if dois > 2.5*um {
+		t.Fatalf("de 30 para 60 tasks, as alocações foram de %.0f para %.0f", um, dois)
+	}
+}
+
+// A árvore e o missao.md leem as entregas da missão de uma vez, e mostram a última de cada task.
+func TestUltimaEntregaDeCadaTask(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	r, _ := b.orq(pedidoOrq{})
+	e := b.reg(r.WS)
+	o := regOk(e.reg.Agente(r.Agente))(t)
+	m := regOk(e.reg.Missao(o.MissaoID))(t)
+	const quantas = 40
+	for range quantas {
+		_, a := regAjudante(t, e.reg, o)
+		regOk(e.reg.Ola(a.ID, 1, 1))(t)
+		regOk(e.reg.Entregar(a.ID, "blocked", "a primeira"))(t)
+		regOk(e.reg.Entregar(a.ID, "done", "a segunda"))(t)
+		regOk(e.reg.Encerrar(a.ID, "saiu", nil))(t)
+	}
+	regOk(e.reg.CriarTask(m.ID, o.ID, "sem entrega"))(t)
+	ts := regOk(b.n.arvore(e))(t).Missoes[0].Tasks
+	if x := ts[0]; len(ts) != quantas+1 || x.Resumo != "a segunda" || x.EntregueEm == "" || ts[quantas].EntregueEm != "" {
+		t.Fatalf("%+v ... %+v", x, ts[quantas])
+	}
+	if err := e.gravarMissaoMD(m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if md := conteudo(t, filepath.Join(e.dirMissao(m), "missao.md")); strings.Count(md, "entrega-2.md") != quantas || strings.Contains(md, "entrega-1.md") {
+		t.Fatal(md)
+	}
+	e.reg.Soltar()
+	for nome, le := range map[string]func() error{
+		"árvore":    func() error { _, err := b.n.arvore(e); return err },
+		"missao.md": func() error { return e.gravarMissaoMD(m.ID) },
+	} {
+		antes := e.reg.db.Stats().MaxIdleClosed // solto, é uma conexão fechada por consulta
+		if err := le(); err != nil {
+			t.Fatal(nome, err)
+		}
+		if n := e.reg.db.Stats().MaxIdleClosed - antes; n == 0 || n >= quantas {
+			t.Errorf("%s: %d consultas para %d tasks: voltou a consulta por task?", nome, n, quantas)
+		}
+	}
+}
+
+// O ajudante da task é o que está de pé, mesmo sendo um antigo que o dono reabriu; sem nenhum, o último.
+func TestAjudanteDaTaskNoStatus(t *testing.T) {
+	r, _, o := regTeste(t)
+	tk, a1 := regAjudante(t, r, o)
+	regOk(r.PedirFechar(a1.ID))(t)
+	a2 := regOk(r.Delegar(tk.ID, o.ID, regNovoTeste))(t)
+	regOk(r.PedirFechar(a2.ID))(t)
+	if a := regOk(r.AjudanteDePe(tk.ID))(t); a.ID != a2.ID {
+		t.Fatalf("sem nenhum de pé: %+v", a)
+	}
+	regOk(r.Reabrir(a1.ID, "app"))(t)
+	if a := regOk(r.AjudanteDePe(tk.ID))(t); a.ID != a1.ID {
+		t.Fatalf("reaberto: %+v", a)
+	}
+}

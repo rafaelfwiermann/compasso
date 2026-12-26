@@ -23,6 +23,10 @@ func TestMain(m *testing.M) {
 		fmt.Print(strings.Join(os.Args[1:], "|"))
 		return
 	}
+	if saida := os.Getenv("NUCLEO_TESTE_ATALHO"); saida != "" { // atalho_test.go
+		_ = gravarAtomico(saida, strings.Join(semProjetoDoAtalho(atalhoDeOrigem(), os.Args[2:]), "|"))
+		return
+	}
 	os.Exit(m.Run())
 }
 
@@ -71,6 +75,34 @@ func (r *relogioFake) vencerAte(n *Nucleo, max time.Duration) {
 func (r *relogioFake) vencer(n *Nucleo, vale func(time.Duration) bool) {
 	r.soltar(vale)
 	n.fila.Wait()
+}
+
+// vivos: quantos prazos ainda podem vencer.
+func (r *relogioFake) vivos(vale func(time.Duration) bool) (n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, d := range r.ds {
+		if vale(d) && !r.parado[i] {
+			n++
+		}
+	}
+	return n
+}
+
+// armou espera haver um prazo de d à espera de vencer.
+func (r *relogioFake) armou(t *testing.T, d time.Duration) {
+	t.Helper()
+	for fim := time.Now().Add(10 * time.Second); time.Now().Before(fim); time.Sleep(time.Millisecond) {
+		r.mu.Lock()
+		for i := range r.ds {
+			if r.ds[i] == d && !r.parado[i] {
+				r.mu.Unlock()
+				return
+			}
+		}
+		r.mu.Unlock()
+	}
+	t.Fatal("ninguém armou o prazo de", d)
 }
 
 // soltar dispara os prazos sem esperar o trabalho de fundo.

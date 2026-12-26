@@ -188,6 +188,8 @@ func (e *espaco) recusaRegistro(a RegAgente, t RegTask) error {
 		return fmt.Errorf("%s já foi fechado: se falta algo na task %s, delegue de novo", cod, t.Codigo)
 	case e.reaberto(a):
 		return fmt.Errorf("%s foi reaberto pelo dono e conversa com ele: quem manda continuar é o dono", cod)
+	case a.sumiu():
+		return fmt.Errorf("%s está vivo no registro, %s e delegue de novo", cod, fimSemGravar)
 	case e.semSessao(a) != "":
 		return fmt.Errorf("%s está com o terminal aberto, mas o Claude Code dele foi fechado: c-close e delegue de novo", cod)
 	}

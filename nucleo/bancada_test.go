@@ -108,6 +108,8 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 	b := &bancada{t: t, n: NovoNucleo(), projeto: projeto, proc: map[int64]*exec.Cmd{}, chaves: map[*aberturaAgente]string{}}
 	b.n.Casa, b.n.Exe, b.n.Abridor = casa, `C:\pasta x\nucleo.exe`, b
 	b.n.Ociosa = time.Hour
+	// o prazo de 1 s da pasta vence sozinho em máquina carregada; diferentes entre si, o relógio falso os distingue
+	b.n.PrazoPasta, b.n.PrazoDono = 41*time.Second, 43*time.Second
 	// nenhum teste depende da máquina: o computador é folgado, e a fila só é conferida quando o teste manda
 	b.n.Medir, b.n.Leitura = folgada, time.Hour
 	b.n.uso.leitor.instalado, b.n.OlhaUso = func(string) bool { return false }, time.Hour // nem abre as IAs dela
@@ -246,18 +248,17 @@ func (b *bancada) espera(ws string, agente int64, estado string) RegAgente {
 	return a
 }
 
-// encerrar mata o processo e espera o registro e a cópia da transcrição.
+// encerrar mata o processo de quem já falou com o compasso (o que nunca falou abre de novo: de_novo_test.go) e espera o
+// registro e a cópia da transcrição.
 func (b *bancada) encerrar(ws string, agente int64) {
 	b.t.Helper()
+	b.n.firmar(b.n.abertura(b.reg(ws), agente))
 	b.matar(agente)
 	b.espera(ws, agente, "encerrado")
-	for fim := time.Now().Add(5 * time.Second); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
-		s, err := b.reg(ws).reg.UltimaSessao(agente)
-		if err != nil || s.Copia != "" {
-			return
-		}
+	b.n.fila.Wait() // o fim só acaba depois da cópia
+	if s, err := b.reg(ws).reg.UltimaSessao(agente); err == nil && s.Copia == "" {
+		b.t.Fatal("a transcrição não foi copiada")
 	}
-	b.t.Fatal("a transcrição não foi copiada")
 }
 
 func (b *bancada) arvore(ws string) (v arvore) {

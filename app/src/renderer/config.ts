@@ -29,6 +29,7 @@ const Configuracoes = {
       frase: 'Como o orquestrador de cada missão trabalha.',
       ajustes: [
         ['Trabalhar sem pedir permissão', 'bypass permissions'],
+        ['Retomar o orquestrador ao abrir o projeto', 'home aba continuar voltar sozinho'],
         ['Abrir a missão em', 'conversa terminais vista tela'],
         ...PrazoPergunta.ajustes,
       ],
@@ -80,7 +81,7 @@ const Configuracoes = {
     aoAparencia: () => void,
     avisar: (texto: string) => void,
     dosWorkflows: AcoesWorkflows,
-    doClaude: AcoesClaude,
+    doClaude: AcoesIa,
   ) {
     const { h, icone, botaoIcone, cabecalho, cartao, chave, linha, seletor } = Pecas;
     const CHAVE = 'compasso.config'; // 'avista', 'aberta' (atrás dos terminais) ou '': volta depois da recarga
@@ -123,13 +124,22 @@ const Configuracoes = {
       { frase: 'Vale na primeira vez que a missão aparece depois de abrir o compasso. Depois, Ctrl+Shift+T troca.' },
       ajuste('Abrir a missão em', abrirEm),
     );
+    const linhaRetomar = interruptor(
+      'Retomar o orquestrador ao abrir o projeto',
+      'Ligado, abrir um projeto retoma o orquestrador da missão mais recente, e só o dela. Desligado, a missão aparece e ' +
+        'ele espera o seu clique. Os das outras missões sempre esperam. Vale na próxima vez que você abrir um projeto. ' +
+        'Padrão: ligado.',
+      v => gravar({ projeto_retomar: v }),
+    );
+    const retomar = linhaRetomar.querySelector('input')!;
+    const cartaoRetomar = cartao('Ao abrir um projeto', {}, linhaRetomar);
     const semConfig = h('p', { class: 'config-estado', role: 'status' }, INDISPONIVEL);
     let real: ConfigServidor | null = null; // o último valor que o servidor disse; null: não disse
     let pedido = false; // mudança ainda sem resposta
 
     const cobranca = ConfigCobranca.criar(gravar, INDISPONIVEL);
     const ajudantes = ConfigAjudantes.criar(gravar, INDISPONIVEL);
-    const limite = ConfigLimite.criar(gravar, INDISPONIVEL, () => ir('ias/claude', CamposClaude.TETO));
+    const limite = ConfigLimite.criar(gravar, INDISPONIVEL, () => ir('ias/claude', CamposIa.TETO));
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
     const perguntas = PrazoPergunta.criar(gravar);
@@ -143,6 +153,8 @@ const Configuracoes = {
       bypass.disabled = !real;
       bypass.checked = !!real?.bypass_orquestrador;
       // servidor antigo: a opção não faria nada, então não aparece
+      cartaoRetomar.hidden = retomar.disabled = real?.projeto_retomar === undefined;
+      retomar.checked = !!real?.projeto_retomar;
       cartaoAbrir.hidden = !real?.abrir_missao_em;
       for (const r of abrirEm.querySelectorAll('input')) {
         r.disabled = cartaoAbrir.hidden;
@@ -191,6 +203,15 @@ const Configuracoes = {
       amostra.style.fontSize = `${aparencia.letra}px`;
       aoAparencia();
     }
+    // cada projeto e a Home são páginas à parte: a mudança feita numa chega às outras
+    window.addEventListener('storage', e => {
+      if (e.key !== CHAVE_PALETA && e.key !== CHAVE_LETRA) return;
+      const guardado = (k: string) => window.localStorage.getItem(k);
+      mudar(lerAparencia(guardado(CHAVE_PALETA), guardado(CHAVE_LETRA)));
+      letra.value = String(aparencia.letra);
+      for (const r of secao.querySelectorAll<HTMLInputElement>('[name="paleta"]'))
+        r.checked = r.value === aparencia.paleta;
+    });
 
     // ---------- Aparência
     const paleta = (valor: Paleta, nome: string) => {
@@ -213,7 +234,13 @@ const Configuracoes = {
     const paginas: Record<string, () => Node[]> = {
       ias: () => ias.pagina,
       cobranca: () => cobranca.pagina,
-      orquestrador: () => [semConfig, cartao('Permissões', {}, linhaBypass), perguntas.opcao, cartaoAbrir],
+      orquestrador: () => [
+        semConfig,
+        cartao('Permissões', {}, linhaBypass),
+        perguntas.opcao,
+        cartaoRetomar,
+        cartaoAbrir,
+      ],
       ajudantes: () => ajudantes.pagina,
       workflows: () => workflows.pagina,
       tabela: () => tabela.pagina,
@@ -377,7 +404,7 @@ const Configuracoes = {
     function mostrar(avista: boolean) {
       secao.hidden = !avista;
       // cobertos, sem foco nem leitor de tela, e com o mesmo tamanho: o pty não encolhe
-      for (const id of ['lateral', 'conversa', 'lado', 'inicio', 'mapa']) el(id).inert = avista;
+      for (const outra of el('corpo').children) if (outra !== secao) (outra as HTMLElement).inert = avista;
       if (avista) titulo.setAttribute('aria-current', 'page');
       else titulo.removeAttribute('aria-current');
       window.sessionStorage.setItem(CHAVE, aba.hidden ? '' : avista ? 'avista' : 'aberta');
@@ -443,7 +470,8 @@ const Configuracoes = {
     });
     // Na recarga, a resposta a um pedido feito antes do primeiro estado se perde no main (recarga.ts): pede de novo.
     let primeiro = true;
-    ponte.aoEstado(() => {
+    ponte.aoEstado(e => {
+      tabela.projeto(e.caminho);
       if (primeiro && !secao.hidden) ler();
       primeiro = false;
     });
@@ -461,6 +489,11 @@ const Configuracoes = {
 
     return {
       abrir,
+      /** A Home não é de projeto nem recebe o estado: os rascunhos dela têm lugar próprio. */
+      semProjeto() {
+        tabela.projeto('');
+        workflows.projeto('');
+      },
       /** Os passos do workflow de que a pergunta fala, com o que falta decidir. */
       verPergunta(missao: string, p: PerguntaTela) {
         ConfigWorkflows.categoria.oculta = false; // só um servidor que os tem faz esta pergunta
