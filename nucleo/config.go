@@ -111,6 +111,9 @@ type Config struct {
 	VozModelo      string `json:"voz_modelo"` // o do Groq
 	// o ajudante abre só com o compasso, a memória, os MCPs do projeto e os pedidos (mcps.go); vale na próxima abertura
 	AjudanteMCPsEnxutos bool `json:"ajudante_mcps_enxutos"`
+	// skills, agents, plugins e MCPs desligados nas sessões do compasso, por "" (todos os projetos) ou pela pasta do projeto
+	// (extras_aplicar.go); muda só por POST /api/extras. Vale nos próximos terminais
+	ClaudeExtras map[string]map[string]bool `json:"claude_extras,omitempty"`
 	// só na resposta: o arquivo que não deu para ler, ou o campo errado nele, e por quê; "" = está certo
 	Estragado string `json:"estragado,omitempty"`
 }
@@ -217,6 +220,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return umDe(&c.AjudantePermissao, nome, valor, "recusar", "esperar")
 	case "ajudante_mcps_enxutos":
 		return ligaDesliga(&c.AjudanteMCPsEnxutos, nome, valor)
+	case "claude_extras":
+		return escolhasExtras(&c.ClaudeExtras, nome, valor)
 	case "claude_ligado":
 		return ligaDesliga(&c.ClaudeLigado, nome, valor)
 	case "ias_ordem":
@@ -541,6 +546,9 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 		err := confere.aplicar(nome, v)
 		if ia, ok := strings.CutSuffix(nome, "_modelos"); ok && slices.Contains(iasConhecidas, ia) { // a lista inteira apagaria o modelo que entrou no meio
 			err = fmt.Errorf("%s: muda por POST /api/ia/%s/modelos", nome, ia)
+		}
+		if nome == "claude_extras" { // a tela que manda o mapa inteiro desfaria o que mudou no meio
+			err = fmt.Errorf("%s: muda por POST /api/extras", nome)
 		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)

@@ -12,6 +12,7 @@ import { runInThisContext } from 'node:vm';
 import { arquivosCobranca } from '../comum/cobranca';
 import { mudancas } from '../comum/config';
 import { servicosRecebidos } from '../comum/decisor';
+import { extrasRecebidos } from '../comum/extras';
 import { validar, type EstadoTela, type MissaoTela } from '../comum/ipc';
 import { pastaConferida, projetoAberto, projetosDoServidor } from '../comum/projetos';
 import { usoTela } from '../comum/uso';
@@ -22,6 +23,7 @@ import type { PedidoIa } from '../main/avulsos';
 import { ConfigServidor } from '../main/config';
 import { Conversa } from '../main/conversa';
 import { decisor } from '../main/decisor';
+import { extras } from '../main/extras';
 import { transcrever, voz } from '../main/voz';
 import { chaveRecebida } from '../comum/voz';
 import { Escrevendo } from '../main/escrevendo';
@@ -225,6 +227,7 @@ const LEITURAS: Leitura[] = [
   { arquivo: 'projeto-aberto', ler: projetoAberto, exige: ['ws', 'caminho'] },
   { arquivo: 'uso', ler: usoTela, exige: ['ligado', 'ias'] },
   { arquivo: 'decisor', ler: servicosRecebidos, exige: ['servicos'] },
+  { arquivo: 'extras', ler: extrasRecebidos, exige: ['itens'] },
   { arquivo: 'voz', ler: chaveRecebida },
   { arquivo: 'cobranca', ler: arquivosCobranca, exige: ['achados', 'nao_lidos'] },
   { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v) },
@@ -447,6 +450,7 @@ test('contrato: a config, os modelos e a prova têm no app os mesmos campos que 
     ['comum/estado.ts', 'ProvaTela', missao.tasks[0].prova!],
     ['comum/decisor.ts', 'ServicoDecisor', contrato<{ servicos: object[] }>('decisor').servicos[1]],
     ['comum/voz.ts', 'ChaveVoz', contrato('voz')],
+    ['comum/extras.ts', 'ItemExtra', contrato<{ itens: object[] }>('extras').itens[0]],
   ];
   for (const [arquivo, nome, doServidor] of pares) {
     const app = doTipo(arquivo, nome);
@@ -553,6 +557,10 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   const jev = decisor(servidor, () => {});
   for (const tipo of ['gravar', 'testar', 'apagar'])
     await jev(...validar('decisor', [{ tipo, servico: 'typesafe', chave: 'sk-de-mentira-0123456789' }]));
+
+  const doClaude = extras(servidor, () => {});
+  for (const campo of ['ligado', 'todo_ajudante'])
+    await doClaude(...validar('extras', [{ tipo: 'mudar', item: 'mcp', nome: 'notas', campo, valor: false }]));
 
   const fala = voz(
     servidor,
@@ -755,7 +763,7 @@ test('regras: o app aceita em cada configuração o mesmo que o servidor', () =>
       );
     }
   }
-  const soLeitura = ['claude_modelos', 'codex_modelos', 'antigravity_modelos', 'estragado'];
+  const soLeitura = ['claude_modelos', 'codex_modelos', 'antigravity_modelos', 'claude_extras', 'estragado'];
   for (const [nome, valor] of Object.entries(contrato('config')))
     assert.equal(aceita(nome, valor), !soLeitura.includes(nome), `${nome}: o valor do servidor não passa no app`);
   assert.ok(aceita('ias_ordem', ias), 'ias_ordem: o app não conhece todas as IAs do servidor');

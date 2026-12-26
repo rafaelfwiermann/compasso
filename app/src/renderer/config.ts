@@ -20,6 +20,7 @@ const Configuracoes = {
   categorias: [
     ConfigIas.categoria,
     ConfigCobranca.categoria,
+    ConfigExtras.categoria,
     {
       id: 'orquestrador',
       grupo: 'Missões',
@@ -150,6 +151,10 @@ const Configuracoes = {
       some && atual() === id ? mostrarPagina('') : redesenhar(lista, desenharMenu);
     const naFrente = (id: string) => () => !secao.hidden && atual() === id;
     const jev = ConfigDecisor.criar(gravar);
+    const extras = ConfigExtras.criar(aoAparecer('extras'), {
+      ajudantes: () => ir('ajudantes', ConfigAjudantes.MCPS),
+      tabela: () => ir('tabela'),
+    });
     const audio = ConfigAudio.criar();
     const ditado = ConfigDitado.criar(gravar, aoAparecer('ditado'));
     const tabela = ConfigTabela.criar(
@@ -180,6 +185,7 @@ const Configuracoes = {
       shell.pintar(real);
       perguntas.pintar(real);
       jev.pintar(real, aviso);
+      extras.pintar(real);
       ditado.pintar(real, aviso);
       ias.pintar(real, aviso);
     }
@@ -248,6 +254,7 @@ const Configuracoes = {
     const paginas: Record<string, () => Node[]> = {
       ias: () => ias.pagina,
       cobranca: () => cobranca.pagina,
+      extras: () => extras.pagina,
       orquestrador: () => [
         semConfig,
         cartao('Permissões', {}, linhaBypass),
@@ -434,6 +441,7 @@ const Configuracoes = {
       ponte.lerConfig();
       tabela.ler();
       jev.ler();
+      extras.ler();
       audio.ler();
       ditado.ler();
       workflows.ler();
@@ -495,6 +503,7 @@ const Configuracoes = {
     let primeiro = true;
     ponte.aoEstado(e => {
       tabela.projeto(e.caminho);
+      extras.projeto(e.caminho);
       if (primeiro && !secao.hidden) ler();
       primeiro = false;
     });
@@ -517,6 +526,7 @@ const Configuracoes = {
       /** A Home não é de projeto nem recebe o estado: os rascunhos dela têm lugar próprio. */
       semProjeto() {
         tabela.projeto('');
+        extras.projeto('');
         workflows.projeto('');
       },
       /** Os passos do workflow de que a pergunta fala, com o que falta decidir. */

@@ -60,6 +60,11 @@ export interface Config {
    * Vale na próxima abertura. Mande só o projeto que mudou, com o caminho completo; ele volta em minúsculas. Opcional como os de cima.
    */
   arquivo_manda?: Record<string, boolean>;
+  /**
+   * Skills, agents, plugins e MCPs desligados nas sessões do compasso, por '' (todos os projetos) ou pela pasta do projeto,
+   * com "tipo:nome". Só para ler: muda por POST /api/extras. Opcional como os de cima.
+   */
+  claude_extras?: Record<string, Record<string, boolean>>;
   /** Desligado, nada novo abre com o Claude; os abertos continuam. Opcional como os de cima, e todos os seguintes. */
   claude_ligado?: boolean;
   /** A ordem das IAs no menu de abrir e na barra dos limites. */
@@ -167,6 +172,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
     !!v &&
     !Array.isArray(v) &&
     Object.entries(v).every(([pasta, liga]) => /^([a-z]:[\\/]|\\\\)/i.test(pasta) && typeof liga === 'boolean'),
+  claude_extras: () => false,
   claude_ligado: ligaDesliga,
   ias_ordem: v =>
     Array.isArray(v) &&
@@ -230,6 +236,7 @@ const erroConfig: { [C in keyof Config]?: string } = {
   antigravity_teto_5h_pct: TETO_5H,
   antigravity_teto_semana_pct: TETO_SEMANA,
   voz_vocabulario: 'o vocabulário da voz tem de ser um texto de até 600 letras',
+  claude_extras: 'as skills e os MCPs mudam pela página deles',
   claude_modelos: 'a lista de modelos muda pela página do Claude',
   codex_modelos: 'a lista de modelos muda pela página do Codex',
   antigravity_modelos: 'a lista de modelos muda pela página do Antigravity',

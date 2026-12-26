@@ -29,7 +29,10 @@ const (
 type mcpAchado struct {
 	Nome   string `json:"nome"` // o que o deniedMcpServers aceita; o de plugin é plugin:PLUGIN:SERVIDOR
 	Origem string `json:"origem"`
-	Sempre bool   `json:"sempre"` // vai em todo ajudante: o compasso, a memória e os do projeto
+	Sempre bool   `json:"sempre"` // vai em todo ajudante: o compasso, a memória, os do projeto e os que o dono marcou
+	// Memoria: é o ai-memory; Desligado: o dono desligou no compasso (extras_aplicar.go)
+	Memoria   bool `json:"-"`
+	Desligado bool `json:"-"`
 }
 
 // memoriaDoCompasso: o nome com que o compasso liga a dele (memoria_ligar.go), por --mcp-config.
@@ -38,8 +41,11 @@ const memoriaDoCompasso = "ai-memory"
 // mcpsDaPasta: os MCPs de um agente do projeto que trabalha na pasta, em ordem de nome.
 func (n *Nucleo) mcpsDaPasta(projeto, pasta string) ([]mcpAchado, error) {
 	achados, err := n.LerMCPs(n.Casa, os.Getenv("CLAUDE_CONFIG_DIR"), projeto, pasta)
-	for i := range achados {
-		achados[i].Sempre = achados[i].Sempre || achados[i].Nome == n.nomeMCP()
+	escolhas := escolhasDoClaude(n.config(), projeto)
+	for i, a := range achados {
+		liga, fala := escolhas[extraMCP+":"+a.Nome]
+		achados[i].Desligado = fala && !liga && !a.Memoria && protegido(n.nomeMCP(), extraMCP, a.Nome) == ""
+		achados[i].Sempre = a.Sempre || a.Nome == n.nomeMCP() || escolhas[chaveTodoAjudante+a.Nome]
 	}
 	return achados, err
 }
@@ -70,6 +76,7 @@ func mcpsDoClaude(casa, pastaConfig, projeto, pasta string) ([]mcpAchado, error)
 		if !ja || origem == mcpDoProjeto { // o nome repetido é o do projeto, qualquer que seja a ordem
 			a.Nome, a.Origem = nome, origem
 		}
+		a.Memoria = a.Memoria || memoria
 		a.Sempre = a.Sempre || memoria || origem == mcpDoProjeto
 		achados[nome] = a
 	}
@@ -250,7 +257,7 @@ func mcpsDoPlugin(dir, nome string, somar func(nome, origem string, memoria bool
 // nomesPedidaveis: os que o ajudante só leva se a delegação pedir.
 func nomesPedidaveis(achados []mcpAchado) (nomes []string) {
 	for _, a := range achados {
-		if !a.Sempre {
+		if !a.Sempre && !a.Desligado {
 			nomes = append(nomes, a.Nome)
 		}
 	}
@@ -310,6 +317,9 @@ func (n *Nucleo) pedirMCPs(e *espaco, pasta string, pedidos []string) ([]string,
 		if j < 0 {
 			return nil, fmt.Errorf("mcps: não há MCP %q. Os que você pode pedir: %s", p,
 				cmp.Or(strings.Join(nomesPedidaveis(achados), ", "), "nenhum, todo ajudante já leva os que há"))
+		}
+		if achados[j].Desligado {
+			return nil, fmt.Errorf("mcps: o dono desligou o MCP %q no compasso (Configurações, Skills e MCPs)", achados[j].Nome)
 		}
 		limpos[i] = achados[j].Nome
 	}

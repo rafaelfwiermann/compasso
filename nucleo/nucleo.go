@@ -95,6 +95,11 @@ type Nucleo struct {
 	// LerMCPs: os MCPs que o Claude abriria numa pasta (mcps.go); o teste troca, para não ver os do computador
 	LerMCPs func(casa, pastaConfig, projeto, pasta string) ([]mcpAchado, error)
 
+	// LerExtras pergunta ao Claude as skills, os agents e os plugins de uma pasta (extras_claude.go); o teste troca
+	LerExtras   func(ctx context.Context, pasta string, ajustes map[string]any) doClaude
+	travaExtras sync.Mutex             // uma leitura por vez
+	fatos       map[string]fatosExtras // com a travaExtras: por chavePasta do projeto
+
 	travaFila sync.Mutex // decidir e gravar quem entra e quem sai da fila de ajudantes
 	erroFila  string     // com a travaFila: o último erro da conferência que foi para o log
 
@@ -143,6 +148,7 @@ func NovoNucleo() *Nucleo {
 		},
 		abertos: map[string]*abrindoEspaco{}, porID: map[string]*espaco{}, processos: map[string]*processo{},
 		aberturas: map[string]*aberturaAgente{}, copias: map[string]*sync.Mutex{}, esperas: map[string]*espera{}, assinantes: map[chan Evento]struct{}{}}
+	n.LerExtras, n.fatos = lerExtrasDoClaude, map[string]fatosExtras{}
 	n.uso = n.novoUso()
 	n.LerModelos, n.InstrucoesCodex = n.lerModelosDoPrograma, lerInstrucoesCodex
 	n.lendoModelos = map[string]*sync.Mutex{}

@@ -1,0 +1,25 @@
+{
+  "itens": [
+    {
+      "tipo": "mcp",
+      "nome": "plugin:ajuda:notas",
+      "origem": "plugin",
+      "plugin": "ajuda@loja",
+      "descricao": "Inventado.",
+      "ligado": true,
+      "preso": "não muda",
+      "erro": "não abriu",
+      "tokens": 24,
+      "fora_do_ajudante": true,
+      "desligado_no_claude": true,
+      "todo_ajudante": true,
+      "todo_ajudante_preso": "vai sempre"
+    }
+  ],
+  "erros": {
+    "mcps": "não li",
+    "plugins": "não listou",
+    "skills": "demorou"
+  },
+  "lido_em": "2026-01-02T10:00:00Z"
+}

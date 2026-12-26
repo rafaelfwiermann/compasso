@@ -121,6 +121,7 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 	b.n.Medir, b.n.Leitura = folgada, time.Hour
 	b.n.uso.leitor.instalado, b.n.OlhaUso = func(string) bool { return false }, time.Hour // nem abre as IAs dela
 	b.n.LerMCPs = semOsDestaMaquina
+	b.n.LerExtras = semClaude // o Claude desta máquina nunca é aberto
 	if ajustar != nil {
 		ajustar(b.n)
 	}

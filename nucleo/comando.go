@@ -250,6 +250,7 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 		// ele delega pelo c-delegate, onde o dono vê: sem subagente nem workflow (o deny tira a ferramenta da lista; visto na 2.1.357)
 		s["disableWorkflows"] = true
 		s["permissions"] = map[string]any{"deny": []string{"Agent"}}
+		somarExtras(s, escolhasDoClaude(n.config(), e.Caminho), n.nomeMCP(), nil)
 	} else {
 		enxugar(s)
 		if negados := n.mcpsNegados(e, a); len(negados) > 0 {
@@ -259,9 +260,11 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 			nega := s["permissions"].(map[string]any)
 			nega["deny"] = append(nega["deny"].([]string), negadasDoApp(app)...)
 		}
+		pedidas := e.skillsDe(a)
+		somarExtras(s, escolhasDoClaude(n.config(), e.Caminho), n.nomeMCP(), pedidas)
 		// a skill que a delegação escolheu volta, mesmo sendo das que saem
 		fora := s["skillOverrides"].(map[string]string)
-		for _, nome := range e.skillsDe(a) {
+		for _, nome := range pedidas {
 			if fora[nome] != "" {
 				fora[nome] = "on"
 			}
@@ -273,6 +276,15 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 // skillsEnxugadas: as que vêm dentro do Claude Code e o ajudante não usa.
 const skillsEnxugadas = "update-config keybindings-help fewer-permission-prompts claude-approvals loop schedule eval-builder plugin-authoring init"
 
+// foraDoAjudante: as skills que todo ajudante abre sem.
+func foraDoAjudante() []string {
+	nomes := strings.Fields(skillsEnxugadas)
+	for _, nome := range strings.Fields("android-widget-builder iphone-widget-builder built-in-browser chrome-browser computer-use deep-research google-workspace skill-creator") {
+		nomes = append(nomes, "anthropic-skills:"+nome)
+	}
+	return nomes
+}
+
 // enxugar: o que o ajudante não usa e pesa na abertura. Vai junto dos hooks: um segundo --settings apagaria o primeiro.
 func enxugar(s map[string]any) {
 	s["autoMemoryEnabled"] = false
@@ -281,11 +293,8 @@ func enxugar(s map[string]any) {
 	s["disableWorkflows"] = true
 	s["permissions"] = map[string]any{"deny": []string{"ScheduleWakeup", "ReportFindings", "ListAgents"}}
 	fora := map[string]string{}
-	for _, nome := range strings.Fields(skillsEnxugadas) {
+	for _, nome := range foraDoAjudante() {
 		fora[nome] = "off"
-	}
-	for _, nome := range strings.Fields("android-widget-builder iphone-widget-builder built-in-browser chrome-browser computer-use deep-research google-workspace skill-creator") {
-		fora["anthropic-skills:"+nome] = "off"
 	}
 	s["skillOverrides"] = fora
 }

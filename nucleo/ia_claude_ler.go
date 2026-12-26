@@ -7,11 +7,9 @@ package main
 // mais nova.
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"regexp"
@@ -118,42 +116,16 @@ func (r respostaControle) leitura() leituraModelos {
 // falarModelos conduz a conversa. busca diz como foi a busca na Anthropic ("" = ainda não se sabe); passo, de quanto em
 // quanto tempo olhar, e prazo, quanto esperar por ela.
 func falarModelos(ctx context.Context, entrada io.Writer, saida io.Reader, id string, busca func() string, passo, prazo time.Duration) (l leituraModelos, err error) {
-	respostas := make(chan respostaControle, 8)
-	go func() {
-		defer close(respostas)
-		linhas := bufio.NewScanner(saida)
-		linhas.Buffer(nil, 16<<20)
-		for linhas.Scan() {
-			var r respostaControle
-			if json.Unmarshal(linhas.Bytes(), &r) == nil && r.Tipo == "control_response" {
-				select {
-				case respostas <- r:
-				case <-ctx.Done():
-					return
-				}
-			}
-		}
-	}()
-	pedidos := 0
+	controle := controleDoClaude(entrada, saida)
 	pedir := func(pedido map[string]string) (r respostaControle, err error) {
-		pedidos++
-		este := fmt.Sprint(pedidos)
-		if err := json.NewEncoder(entrada).Encode(map[string]any{"type": "control_request", "request_id": este, "request": pedido}); err != nil {
+		linha, err := controle(ctx, pedido)
+		if errors.Is(err, errSemResposta) {
 			return r, errMudo
 		}
-		for {
-			select {
-			case r, vivo := <-respostas:
-				if !vivo {
-					return r, errMudo
-				}
-				if r.Response.ID == este {
-					return r, nil
-				}
-			case <-ctx.Done():
-				return r, ctx.Err()
-			}
+		if err == nil {
+			err = json.Unmarshal(linha, &r)
 		}
+		return r, err
 	}
 	comecar := map[string]string{"subtype": "initialize"}
 	r, err := pedir(comecar)
