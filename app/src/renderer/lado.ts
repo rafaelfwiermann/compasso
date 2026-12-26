@@ -1,11 +1,18 @@
-// A missão à vista, como conversa ou como terminais: o controle da barra, o painel ao lado da conversa (Missão e Agentes)
-// e a memória de como cada missão ficou. Nenhum terminal muda de lugar na página: a aba Agentes é a própria #paineis, mais
-// estreita. Script comum (sem import), depois de menu-missao.js, frentes-estado.js e conversa.js; os estilos estão em lado.css.
+// A missão à vista, como conversa ou como terminais: o controle da barra, o painel ao lado da conversa (Missão, Agentes,
+// Arquivos e Código) e a memória de como cada missão ficou. Nenhum terminal muda de lugar na página: a aba Agentes é a
+// própria #paineis, mais estreita. As abas Arquivos e Código se desenham nos arquivos delas (lado-*.ts). Script comum (sem import), depois de menu-missao.js, frentes-estado.js e conversa.js; os estilos estão em lado.css.
 
 /** salto: nos terminais, vindo da conversa para responder ou olhar; o botão da barra leva de volta. */
 type VistaMissao = 'terminais' | 'conversa' | 'salto';
 /** '': o painel ao lado está fechado. */
-type AbaLado = '' | 'missao' | 'agentes';
+type AbaLado = '' | 'missao' | 'agentes' | 'arquivos' | 'codigo';
+/** Uma aba que se desenha no arquivo dela. */
+interface PaginaLado {
+  /** A cada estado e troca. aVista: a aba está na frente; aoLado: o painel está aberto ao lado da conversa, em qualquer aba. */
+  ver(m: MissaoTela | undefined, aVista: boolean, aoLado: boolean): void;
+  /** O número da aba; sem saber, nada. */
+  quantos(): number | undefined;
+}
 interface JeitoMissao {
   vista?: VistaMissao;
   aba?: AbaLado;
@@ -27,6 +34,7 @@ interface AcoesLado {
   terminal(id: string): void;
   /** O menu "⋯" da missão (menu-missao.ts). */
   itensMenu(m: MissaoTela): ItemMenu[];
+  paginas?: Record<'arquivos' | 'codigo', PaginaLado>;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
@@ -40,14 +48,16 @@ const Lado = (() => {
   const comoAbre = (abrir: ConfigTela['abrir_missao_em'], deixei: VistaMissao | undefined): VistaMissao =>
     abrir === 'conversa' || (abrir === 'ultima' && deixei === 'conversa') ? 'conversa' : 'terminais';
 
+  const ORDEM = ['missao', 'agentes', 'arquivos', 'codigo'] as const;
+
   /** A aba guardada; sem nenhuma, Missão se a janela é larga. Aba que esta tela não conhece vira Missão. Pura. */
   const abaInicial = (guardada: string | undefined, larguraJanela: number): AbaLado =>
     guardada === undefined
       ? larguraJanela >= LARGA
         ? 'missao'
         : ''
-      : guardada === '' || guardada === 'agentes'
-        ? guardada
+      : guardada === '' || (ORDEM as readonly string[]).includes(guardada)
+        ? (guardada as AbaLado)
         : 'missao';
 
   function lerGuardado(onde: Storage): Record<string, JeitoMissao | undefined> {
@@ -66,7 +76,7 @@ const Lado = (() => {
   ) {
     const { h, icone, botao } = Pecas;
     const el = (id: string) => document.getElementById(id)!;
-    const [barra, telaConversa, lado, topo, corpo, paineis, vazio] = [
+    const [barra, telaConversa, lado, topo, corpo, paineis, vazio, corpoArquivos, corpoCodigo] = [
       'vista-missao',
       'conversa',
       'lado',
@@ -74,6 +84,8 @@ const Lado = (() => {
       'lado-missao',
       'paineis',
       'vazio',
+      'lado-arquivos',
+      'lado-codigo',
     ].map(el);
 
     // desta janela, volta na recarga: as missões já vistas. O localStorage lembra depois de fechar, por projeto
@@ -158,10 +170,16 @@ const Lado = (() => {
     }
 
     // ---------- painel ao lado
-    const conta = h('span', { class: 'quantos' });
+    const numero = () => h('span', { class: 'quantos' });
+    const contas = { agentes: numero(), arquivos: numero(), codigo: numero() };
     const daAba = (qual: AbaLado, ...texto: (Node | string)[]) =>
       h('button', { type: 'button', role: 'tab', id: `aba-${qual}`, onclick: () => abrirAba(qual) }, texto);
-    const abas = { missao: daAba('missao', 'Missão'), agentes: daAba('agentes', 'Agentes', conta) };
+    const abas = {
+      missao: daAba('missao', 'Missão'),
+      agentes: daAba('agentes', 'Agentes', contas.agentes),
+      arquivos: daAba('arquivos', 'Arquivos', contas.arquivos),
+      codigo: daAba('codigo', 'Código', contas.codigo),
+    };
     const lista = h(
       'div',
       {
@@ -171,13 +189,16 @@ const Lado = (() => {
         onkeydown: (e: KeyboardEvent) => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
           e.preventDefault();
-          const para = e.key === 'Home' ? 'missao' : e.key === 'End' || aba() === 'missao' ? 'agentes' : 'missao';
+          const i = ORDEM.indexOf(aba() as (typeof ORDEM)[number]);
+          const passo = e.key === 'ArrowRight' ? 1 : -1;
+          const n =
+            e.key === 'Home' ? 0 : e.key === 'End' ? ORDEM.length - 1 : (i + passo + ORDEM.length) % ORDEM.length;
+          const para = ORDEM[n];
           abrirAba(para);
           abas[para].focus();
         },
       },
-      abas.missao,
-      abas.agentes,
+      Object.values(abas),
     );
     // aberto ou fechado, o mesmo botão no mesmo lugar: o teclado não se perde
     const alternar = Pecas.botaoIcone('painel', '', () => abrirAba(aba() ? '' : 'missao'), { class: 'lado-alternar' });
@@ -194,6 +215,8 @@ const Lado = (() => {
       lado.classList.toggle('fechado', conversando && !a);
       topo.hidden = !conversando;
       corpo.hidden = !conversando || a !== 'missao';
+      corpoArquivos.hidden = !conversando || a !== 'arquivos';
+      corpoCodigo.hidden = !conversando || a !== 'codigo';
       paineis.hidden = conversando && a !== 'agentes';
     }
 
@@ -210,12 +233,21 @@ const Lado = (() => {
       const m = missao();
       const vivos = (m?.agentes ?? []).filter(x => !orquestradorAtual(x) && acoes.vivo(x.id)).length;
       const avulsos = (estado?.avulsos ?? []).filter(v => v.missao === codigo && v.vivo).length;
-      conta.textContent = String(vivos + avulsos);
+      contas.agentes.textContent = String(vivos + avulsos);
+      const aoLado = naFrente && vista() === 'conversa' && !!a;
+      for (const [qual, p] of Object.entries(acoes.paginas ?? {})) p.ver(m, aoLado && qual === a, aoLado);
+      contar();
       if (vista() !== 'conversa' || a !== 'missao') return;
       const json = JSON.stringify(m ?? null);
       if (json === desenhado) return; // igual não redesenha, para não engolir um clique em andamento
       desenhado = json;
       redesenhar(corpo, () => corpo.replaceChildren(...(m ? conteudoMissao(m) : [])));
+    }
+
+    /** Os números das abas que se desenham sozinhas: mudam fora do compasso do estado. */
+    function contar() {
+      for (const [qual, p] of Object.entries(acoes.paginas ?? {}))
+        contas[qual as 'arquivos' | 'codigo'].textContent = String(p.quantos() ?? '');
     }
 
     function conteudoMissao(m: MissaoTela): HTMLElement[] {
@@ -320,6 +352,7 @@ const Lado = (() => {
       /** A missão está como conversa, mesmo que o Início ou o Mapa esteja na frente. */
       conversando: () => vista() === 'conversa',
       saltou: () => vista() === 'salto',
+      contar,
       /** Os terminais aparecem: na largura toda ou na aba Agentes. */
       comTerminais: () => vista() !== 'conversa' || aba() === 'agentes',
       /** Ctrl+Shift+T. */

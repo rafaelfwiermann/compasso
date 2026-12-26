@@ -41,6 +41,7 @@ Só por variável, e a mesma variável serve às três paletas: **Preto** (padr�
 - `--medidor`, `--medidor-perto` e `--medidor-teto` enchem a linha do quadro dos limites, atrás do que se lê.
 - **Exceção ao amarelo, pedida pelo dono:** a conta perto do teto usa `--perto` (barrinhas, tempo, fio e palavra). Só letra e barra: nunca fundo cheio nem contorno no botão, que são do "precisa de você". No Claro é um amarelo escuro, para a letra ter contraste.
 - Cor nova nasce nas três paletas, com um significado que nenhuma outra tem.
+- Na aba Código, o que entrou é `--entrou` (o `--ok`) e o que saiu é `--saiu` (o `--erro`), sempre com o sinal + ou −: a cor sozinha não diz.
 - Código na conversa: na linha, fundo `--superficie-alta`, que ali não quer dizer "escolhido"; em bloco, caixa em `--superficie` com `--borda`.
 - No Claro, `--aviso` é um âmbar escuro, para ícone e letra terem contraste; o amarelo de sempre fica em `--aviso-cheio`. No escuro os dois são iguais: use cada um no seu lugar e confira no Claro.
 - O que imita um terminal (a amostra da letra, as miniaturas das paletas) leva `data-cores` com `TERMINAL_DE[paleta]` (`tema.ts`) e usa as variáveis comuns.
@@ -62,7 +63,7 @@ A luz vem de cima, e a altura diz o que a coisa é: nas três paletas, o mais al
 
 ## Letra
 
-- `--fonte-tela` em tudo; `--fonte-titulo` só no título de página e de janela; `--fonte-mono` só no terminal, na amostra dele, em teclas (`kbd`) e em código dentro da conversa.
+- `--fonte-tela` em tudo; `--fonte-titulo` só no título de página e de janela; `--fonte-mono` só no terminal, na amostra dele, em teclas (`kbd`), em código dentro da conversa e nas mudanças da aba Código.
 - `--letra-12`: barra, lateral, cabeçalho do painel, etiqueta. `--letra-13`: botão, campo, ajuda. `--letra-14`: texto de página. `--letra-16`: título de seção e caixa de escrever. `--letra-20`: título de janela. `--letra-24`: título de página.
 - `--peso-normal` no texto, `--peso-medio` em rótulo e item, `--peso-forte` em nome, título e botão. A altura da linha é a que `pecas.css` já usa com aquele tamanho.
 - Número que muda ao vivo usa `tabular-nums`, para não empurrar o vizinho. Nada em caixa alta.
@@ -189,7 +190,7 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 
 ## Peças
 
-Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e estas peças, dentro de `.p-tela`:
+Em `src/renderer/pecas.ts` (o menu, em `pecas-menu.ts`) e `pecas.css`. Tela nova monta tudo com `Pecas.h` e estas peças, dentro de `.p-tela`:
 
 | Precisa de                             | Use                                                                                            |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -214,7 +215,7 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 | recado que some                        | `avisar()` (`aviso.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro`    |
 
 - Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.aba` (`barra.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`setinha`, em `lateral.ts`), e diga no PR que faltou a peça.
-- Peça nova vai em arquivo próprio: `pecas.ts` está no teto de linhas.
+- Peça nova vai em arquivo próprio, como o menu em `pecas-menu.ts`.
 - **Ainda não:** a janela de fechar ajudante foi feita à mão no `index.html`; há três desenhos de abre-e-fecha.
 
 ## Estados
@@ -249,6 +250,9 @@ Peça ou tela nova só está pronta com os oito:
 - **Projeto liberado** (usa a chave ou o endereço dos arquivos dele): uma frase em letra comum no Claude do quadro dos limites, sem cor nem selo na barra.
 - **Uso no menu de abrir:** ao lado de cada IA, no nível de cima, a janela mais perto do teto (barrinha, % e tempo), com as cores da barra; sem leitura, nada. Entra pela `nota` do item (`usoNoMenu`, `uso.ts`).
 - **Conversa:** texto em até 820 px de largura. O dono num balão à direita; o orquestrador sem balão, para tabela e código terem a largura toda. O painel ao lado tem de 300 a 720 px, e a conversa continua legível com 300.
+  As abas dele são **Missão**, **Agentes**, **Arquivos** (os abertos no leitor e os citados na conversa) e **Código** (o que
+  ainda não foi gravado no git: novo, mudado, apagado, renomeado ou conflito, com as linhas que entraram e saíram; só
+  leitura). Na tela é "Código" e "mudanças", nunca "diff". Estreito, o painel aperta as abas e, se preciso, quebra em duas linhas.
 - **Lateral** (decisão do dono, 23/12/2026: "mais minimalistas e cada missão ser retrátil"): quem precisa do dono, depois as
   missões. Missão e agente têm duas linhas: o nome e, em `--texto-fraco`, uma coisa só (na missão, a situação mais importante;
   no agente, modelo e esforço). Frente, encerrado e número novo não entram nela: vão para Informações ou para o Histórico.

@@ -5,6 +5,7 @@ import { arquivador } from './arquivar';
 import { ligarArquivos, type Windows } from './arquivos';
 import { Avulsos, soPadrao } from './avulsos';
 import { cobranca } from './cobranca';
+import { ligarCodigo } from './codigo';
 import { Conversa } from './conversa';
 import { copiador } from './copia';
 import { Escrevendo } from './escrevendo';
@@ -34,6 +35,8 @@ interface Opcoes extends Destino, OpcoesJanelas {
   mudou(): void;
   /** "Mostrar na pasta" e o link de um .md. */
   windows?: Windows;
+  /** A janela e a página deste projeto estão à vista; sem isto, sempre. */
+  aVista?(): boolean;
 }
 
 /** O que abrir. missao '' com retomar: a última usada. */
@@ -91,6 +94,12 @@ export class Projeto {
     const { ptys } = terminais;
     const bases = (id: string) => [ptys.pasta(id), caminho];
     this.arquivos = ligarArquivos({ receber, enviar, bases, raiz: caminho, windows: o.windows });
+    const ajudantes = (missao: string) =>
+      (this.estado?.missoes.find(m => m.codigo === missao)?.agentes ?? []).flatMap(a => {
+        const pasta = a.papel === 'ajudante' && ptys.vivos().includes(a.id) ? ptys.pasta(a.id) : undefined;
+        return pasta ? [{ codigo: a.codigo, pasta }] : [];
+      });
+    ligarCodigo({ receber, enviar, projeto: caminho, ajudantes, aVista: o.aVista });
     const avulsos: Avulsos = (this.avulsos = new Avulsos({
       pasta: caminho,
       ptys,
