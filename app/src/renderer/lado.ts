@@ -223,7 +223,7 @@ const Lado = (() => {
       const nada = (t: string) => h('p', { class: 'lado-nada' }, t);
       const bloco = (titulo: string, ...dentro: HTMLElement[]) => h('section', null, h('h2', null, titulo), dentro);
       return [
-        orq ? blocoOrquestrador(orq) : nada('Esta missão ainda não tem orquestrador.'),
+        orq ? blocoOrquestrador(comPergunta(m, orq)) : nada('Esta missão ainda não tem orquestrador.'),
         bloco(
           'Frentes',
           ...(m.frentes?.length

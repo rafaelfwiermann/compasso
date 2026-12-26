@@ -7,10 +7,11 @@ const Abrir = (() => {
   type Entrada = Extract<ItemMenu, { texto: string }>;
   type Pedir = (p: Pedido) => void;
   type Modelos = import('../comum/ia-claude').ModelosClaude;
+  type Listas = Partial<Record<Tipo, Modelos>>;
   type Escolhido = Pick<Pedido, 'tipo' | 'modelo' | 'effort'>;
 
-  // Os modelos e esforços que o compasso conhece; os do Claude, no menu, são os da lista do dono (doTipo). Só o que o --help confirma (claude 2.1.355, codex 0.179.0, agy 1.6.1): o do
-  // Codex não lista nomes e o do Antigravity não lista modelos, então abrem no padrão deles. '' = padrão.
+  // Os esforços que cada IA conhece, na ordem do menu, e os modelos sem a lista do dono, que vem do servidor (doTipo): o Codex e
+  // o Antigravity, sem ela, abrem no padrão deles. '' = padrão.
   const NIVEIS = ['low', 'medium', 'high', 'xhigh', 'max'];
   const CATALOGO: Record<Tipo, { nome: string; modelos: [string, string][]; efforts: string[] }> = {
     claude: {
@@ -25,47 +26,59 @@ const Abrir = (() => {
       ],
       efforts: ['', ...NIVEIS],
     },
-    codex: { nome: 'Codex', modelos: [['', 'Padrão']], efforts: [''] },
-    antigravity: { nome: 'Antigravity', modelos: [['', 'Padrão']], efforts: ['', 'none', ...NIVEIS] },
+    codex: { nome: 'Codex', modelos: [['', 'Padrão']], efforts: ['', ...NIVEIS, 'ultra', 'persistent'] },
+    antigravity: { nome: 'Antigravity', modelos: [['', 'Padrão']], efforts: ['', ...NIVEIS] },
     terminal: { nome: 'Terminal de comandos', modelos: [['', 'Padrão']], efforts: [''] },
   };
   const ESFORCO: Record<string, string> = {
     '': 'padrão',
-    none: 'nenhum',
     low: 'baixo',
     medium: 'médio',
     high: 'alto',
     xhigh: 'muito alto',
     max: 'máximo',
+    ultra: 'ultra',
+    persistent: 'persistente',
   };
   const ATALHO = 'Ctrl+Shift+N'; // Ctrl+N é do Claude Code (desce em listas e na transcrição)
   const CHAVE = 'compasso.abrir';
 
   let ias: Ia[] | undefined; // undefined: a resposta ainda não chegou
-  let modelos: Modelos | undefined; // a lista do dono; undefined: servidor sem ela
+  let modelos: Listas = {}; // as listas do dono; a que falta: servidor sem ela
   if (typeof ponte !== 'undefined') {
     // lado principal antigo (a tela recarregou antes dele): a ponte não tem estes métodos
     ponte.aoIas?.(lista => (ias = lista));
     ponte.lerIas?.();
-    (ponte as Partial<typeof ponte>).aoConfig?.(c => (modelos = c?.claude_modelos));
+    (ponte as Partial<typeof ponte>).aoConfig?.(
+      c =>
+        (modelos = {
+          claude: c?.claude_modelos,
+          codex: c?.codex_modelos,
+          antigravity: c?.antigravity_modelos,
+        } satisfies Record<Ia['chave'], Modelos | undefined>),
+    );
   }
   /** As que abrem: a que o dono desligou fica de fora. */
   const instaladas = (lista: Ia[]) => lista.filter(i => i.instalada && !i.desligada).map(i => i.chave);
 
-  /** O que se pode escolher em cada tipo. No Claude, a lista do dono, sem os que ele tirou. Pura. */
-  function doTipo(tipo: Tipo, m: Modelos | undefined): (typeof CATALOGO)[Tipo] {
-    if (tipo !== 'claude' || !m) return CATALOGO[tipo];
+  /** O que se pode escolher em cada tipo: a lista do dono, sem os que ele tirou. Pura. */
+  function doTipo(tipo: Tipo, listas: Listas): (typeof CATALOGO)[Tipo] {
+    const m = listas[tipo];
+    if (!m) return CATALOGO[tipo];
     const dele = m.lista.filter(x => !x.fora).map((x): [string, string] => [x.id, x.nome]);
-    return { ...CATALOGO.claude, modelos: [['', 'Padrão'], ...dele] };
+    return { ...CATALOGO[tipo], modelos: [['', 'Padrão'], ...dele] };
   }
-  /** Os esforços que o modelo aceita; sem saber, todos. Pura. */
-  function esforcosDe(tipo: Tipo, modelo: string, m: Modelos | undefined): string[] {
+  /** Os esforços que o modelo aceita. Sem saber: no Claude, todos; nas outras, só o padrão, que o errado impede de abrir. Pura. */
+  function esforcosDe(tipo: Tipo, modelo: string, listas: Listas): string[] {
     const { efforts } = CATALOGO[tipo];
-    const aceita = tipo === 'claude' && m?.lista.find(x => x.id === (modelo || m.padrao))?.efforts;
-    return aceita ? efforts.filter(e => !e || aceita.includes(e)) : efforts;
+    const m = listas[tipo];
+    const aceita = m?.lista.find(x => x.id === (modelo || m.padrao))?.efforts;
+    if (!aceita && tipo === 'claude') return efforts;
+    return efforts.filter(e => !e || aceita?.includes(e));
   }
   /** Qual modelo é o padrão, por extenso. Pura. */
-  const nomePadrao = (m: Modelos) => m.lista.find(x => x.id === m.padrao)?.nome ?? 'o do seu Claude';
+  const nomePadrao = (tipo: Tipo, m: Modelos) =>
+    m.lista.find(x => x.id === m.padrao)?.nome ?? `o do seu ${CATALOGO[tipo].nome}`;
 
   /** A última escolha guardada; estragada, fora do catálogo ou de IA que sumiu volta ao padrão. Pura. */
   function ultima(guardado: string | null, lista: Ia[] | undefined, m = modelos): Escolhido {
@@ -106,12 +119,14 @@ const Abrir = (() => {
       texto,
       fazer: () => escolher({ tipo, modelo, effort }),
     });
-    const esforcos = (tipo: Tipo, modelo: string): ItemMenu[] => [
-      { titulo: 'Esforço' },
-      ...esforcosDe(tipo, modelo, m).map(e => item(tipo, ESFORCO[e], modelo, e)),
-    ];
+    /** undefined: não há o que escolher, e o item só abre. */
+    const esforcos = (tipo: Tipo, modelo: string): ItemMenu[] | undefined => {
+      const dele = esforcosDe(tipo, modelo, m);
+      return dele.length > 1 ? [{ titulo: 'Esforço' }, ...dele.map(e => item(tipo, ESFORCO[e], modelo, e))] : undefined;
+    };
     const ia = (tipo: Tipo): Entrada => {
       const c = doTipo(tipo, m);
+      const lista = m[tipo];
       // modelo com `fazer` e `filhos`: onde o menu separa os dois, o nome abre no esforço padrão e a seta leva aos
       // esforços; onde não separa, abre os esforços com "padrão" já focado
       if (c.modelos.length > 1)
@@ -120,13 +135,12 @@ const Abrir = (() => {
           icone: tipo,
           filhos: c.modelos.map(([id, nome]) => ({
             ...item(tipo, nome, id),
-            nota: id || !m ? undefined : nomePadrao(m),
+            nota: id || !lista ? undefined : nomePadrao(tipo, lista),
             filhos: esforcos(tipo, id),
           })),
         };
-      return c.efforts.length > 1
-        ? { texto: c.nome, icone: tipo, filhos: esforcos(tipo, '') }
-        : { ...item(tipo, c.nome), icone: tipo };
+      const filhos = esforcos(tipo, '');
+      return filhos ? { texto: c.nome, icone: tipo, filhos } : { ...item(tipo, c.nome), icone: tipo };
     };
     return [
       { texto: 'Nova missão', icone: 'mais', fazer: novaMissao },
@@ -153,6 +167,7 @@ const Abrir = (() => {
       const c = doTipo(tipo, modelos);
       const esforcos = esforcosDe(tipo, modelo, modelos);
       if (!esforcos.includes(effort)) effort = '';
+      const lista = modelos[tipo];
       const linhas: HTMLElement[] = [];
       if (c.modelos.length > 1)
         linhas.push(
@@ -160,10 +175,7 @@ const Abrir = (() => {
             'Modelo',
             '',
             Pecas.seletor(
-              c.modelos.map(([id, nome]) => [
-                id,
-                id || tipo !== 'claude' || !modelos ? nome : `Padrão: ${nomePadrao(modelos)}`,
-              ]),
+              c.modelos.map(([id, nome]) => [id, id || !lista ? nome : `Padrão: ${nomePadrao(tipo, lista)}`]),
               modelo,
               e => {
                 modelo = valor(e);
@@ -184,8 +196,8 @@ const Abrir = (() => {
         );
       }
       detalhes.hidden = !linhas.length;
-      const titulo = c.modelos.length > 1 ? 'Detalhes: modelo e esforço' : 'Detalhes: esforço';
-      detalhes.replaceChildren(Pecas.h('summary', null, titulo), Pecas.cartao('', {}, ...linhas));
+      const quais = [c.modelos.length > 1 && 'modelo', esforcos.length > 1 && 'esforço'].filter(Boolean).join(' e ');
+      detalhes.replaceChildren(Pecas.h('summary', null, `Detalhes: ${quais}`), Pecas.cartao('', {}, ...linhas));
     }
     const valor = (e: Event) => (e.target as HTMLSelectElement).value;
 

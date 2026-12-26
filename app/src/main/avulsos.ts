@@ -34,17 +34,17 @@ const CLIS: Record<Ia, { cmd: string; nome: string; npm?: string; fora?: string 
   antigravity: { cmd: 'agy', nome: 'Antigravity', fora: 'agy/bin/agy.exe' }, // %LOCALAPPDATA%
 };
 
-/** Roda sem janela e espera. codigo null: não abriu, ou passou do prazo. */
+/** Roda sem janela e espera. codigo null: não abriu, ou passou do prazo. erros: o que ele escreveu na saída de erro. */
 export function rodar(
   exe: string,
   args: string[],
   env: Env,
   prazoMs: number,
-): Promise<{ codigo: number | null; saida: string }> {
+): Promise<{ codigo: number | null; saida: string; erros: string }> {
   return new Promise(ok => {
-    const fim = (codigo: number | null, saida = '') => {
+    const fim = (codigo: number | null, saida = '', erros = '') => {
       clearTimeout(t);
-      ok({ codigo, saida });
+      ok({ codigo, saida, erros });
     };
     const t = setTimeout(() => fim(null), prazoMs + 1000); // só se um neto segurar o stdout: antes, o execFile mata
     try {
@@ -58,8 +58,8 @@ export function rodar(
         cwd: os.tmpdir(),
       };
       // shortcut: no prazo morre só o cmd.exe de um .cmd preso; o filho dele sai com o job do "nucleo app"
-      execFile(c.exe, ([] as string[]).concat(c.args), opcoes, (e, saida) =>
-        fim(!e ? 0 : typeof e.code === 'number' && !e.killed ? e.code : null, saida),
+      execFile(c.exe, ([] as string[]).concat(c.args), opcoes, (e, saida, erros) =>
+        fim(!e ? 0 : typeof e.code === 'number' && !e.killed ? e.code : null, saida, erros),
       );
     } catch {
       fim(null);
@@ -109,7 +109,7 @@ export function acharShell(env: Env): string {
   return pwsh ?? path.join(env.SystemRoot ?? 'C:\\Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
 }
 
-async function exigirPrograma(tipo: TipoAvulso, env: Env): Promise<string> {
+export async function exigirPrograma(tipo: TipoAvulso, env: Env): Promise<string> {
   if (tipo === 'claude') return exigirClaude(env);
   const exe = tipo === 'terminal' ? acharShell(env) : await acharIa(tipo, env);
   if (!exe) throw new FaltaPrograma(NOMES[tipo], `${NOMES[tipo]} não está no PATH nem na pasta do instalador dele.`);
@@ -149,19 +149,24 @@ export function soAssinatura(env: Env = process.env): string {
   return JSON.stringify(s);
 }
 
-/** Como abrir um Claude avulso, pelo que o dono escolheu. Quem decide é o servidor (nucleo/ia_claude.go). */
+/** Como abrir uma IA avulsa, pelo que o dono escolheu. Quem decide é o servidor (nucleo/ia.go). */
 export interface ModoAvulso {
-  /** O --permission-mode; '': o do Claude da pessoa. */
+  /** Codex e Antigravity: os argumentos prontos. Ausente: servidor antigo, e vão só o modelo e o effort. */
+  args?: string[];
+  /** Este e os dois seguintes são só do Claude. O --permission-mode; '': o do Claude da pessoa. */
   permissao: string;
   /** Neste projeto vale a chave, o endereço ou o comando dos arquivos de configuração. */
   arquivoManda: boolean;
   /** O que somar ao settings.json da sessão. */
   settings: Record<string, unknown>;
-  /** Já com o padrão do dono; '': o do Claude da pessoa. */
+  /** Já com o padrão do dono; '': o do programa da pessoa. */
   modelo: string;
   effort: string;
 }
 type Escolha = Pick<PedidoAvulso, 'modelo' | 'effort'>;
+/** Um pedido de avulso que é de uma IA, e não de um terminal. */
+export type PedidoIa = Escolha & { tipo: Ia };
+const ehDeIa = <P extends PedidoAvulso>(p: P): p is P & PedidoIa => p.tipo !== 'terminal';
 /** Sem saber o que o dono escolheu. */
 export const soPadrao = ({ modelo, effort }: Escolha): ModoAvulso => ({
   permissao: '',
@@ -188,10 +193,9 @@ export function argumentos(p: PedidoAvulso, modo: ModoAvulso, env: Env): { args:
     // --no-daemon e --no-server: sem eles fica um servidor compartilhado rodando depois que o app fecha
     codex: () => [
       '--no-daemon',
-      ...par('-m', p.modelo),
-      ...par('-c', p.effort && `model_reasoning_effort=${p.effort}`),
+      ...(modo.args ?? [...par('-m', p.modelo), ...par('-c', p.effort && `model_reasoning_effort=${p.effort}`)]),
     ],
-    antigravity: () => ['--no-server', ...par('--model', p.modelo), ...par('--effort', p.effort)],
+    antigravity: () => ['--no-server', ...(modo.args ?? [...par('--model', p.modelo), ...par('--effort', p.effort)])],
     terminal: () => [],
   }[p.tipo]();
   const ignorado = p.tipo === 'terminal' && (p.modelo || p.effort);
@@ -213,15 +217,18 @@ interface Opcoes {
   /** A tela esquece o painel: não o repõe depois de recarregar. */
   tirar(id: string): void;
   erro(mensagem: string): void;
-  /** Como abrir este Claude; doMenu: o dono o escolheu no menu. A recusa (Claude desligado) vem como erro. */
-  modo(p: Escolha, doMenu: boolean): Promise<ModoAvulso>;
+  /** Como abrir esta IA; doMenu: o dono a escolheu no menu. A recusa (IA desligada) vem como erro. */
+  modo(p: PedidoIa, doMenu: boolean): Promise<ModoAvulso>;
+  /** Um Codex abriu. */
+  abriuCodex?(): void;
   env?: Env;
   /** De pé por este tempo, o que tinha falhado conta como aberto. */
   firmeMs?: number;
 }
 
-/** Um comando do Claude Code à vista, num painel que não é conversa. */
+/** Um comando de uma IA à vista, num painel que não é conversa. */
 interface Comando {
+  ia: Ia;
   titulo: string;
   /** A do usuário: na do projeto, os arquivos dele escolheriam em que conta entrar. */
   pasta: string;
@@ -230,22 +237,31 @@ interface Comando {
   acabou(): void;
 }
 
-const COMANDOS = {
-  atualizar: {
-    titulo: 'Atualizar o Claude Code',
-    args: ['update'],
-    repetido: 'A atualização já está rodando num terminal.',
+export type ComandoIa = 'atualizar' | 'entrar';
+/** O agy pela assinatura: com outro provedor no arquivo da pessoa, nem o login ele abre. */
+export const AGY_ASSINATURA = ['--no-server', '--settings', '{"modelProvider":""}'];
+const COMANDOS: Record<Ia, Record<ComandoIa, Pick<Comando, 'titulo' | 'args'>>> = {
+  claude: {
+    atualizar: { titulo: 'Atualizar o Claude Code', args: ['update'] },
+    entrar: { titulo: 'Entrar na conta do Claude', args: ['auth', 'login'] },
   },
-  entrar: {
-    titulo: 'Entrar na conta do Claude',
-    args: ['auth', 'login'],
-    repetido: 'O login já está aberto num terminal.',
+  codex: {
+    atualizar: { titulo: 'Atualizar o Codex', args: ['update'] },
+    entrar: { titulo: 'Entrar na conta do Codex', args: ['login'] },
   },
+  antigravity: {
+    atualizar: { titulo: 'Atualizar o Antigravity', args: ['update'] },
+    entrar: { titulo: 'Entrar na conta do Antigravity', args: [...AGY_ASSINATURA, 'login'] },
+  },
+};
+const REPETIDO: Record<ComandoIa, string> = {
+  atualizar: 'A atualização já está rodando num terminal.',
+  entrar: 'O login já está aberto num terminal.',
 };
 
 /** A abertura de um avulso. chave: a do item dele na caixinha, a mesma a cada nova tentativa. */
 interface Abertura {
-  /** No Claude, já com o modelo e o effort resolvidos. */
+  /** Numa IA, já com o modelo e o effort resolvidos. */
   pedido: PedidoAvulso;
   comando?: Comando;
   chave: string;
@@ -286,20 +302,21 @@ export class Avulsos {
     return this.lista.find(a => a.id === id);
   }
 
-  /** O "claude update" ou o "claude auth login" num terminal à vista no projeto aberto, rodando na pasta do usuário. */
-  async comandoClaude(qual: keyof typeof COMANDOS, acabou: () => void): Promise<void> {
-    const { titulo, args, repetido } = COMANDOS[qual];
-    if (this.lista.some(a => a.vivo && this.aberturas.get(a.id)?.comando?.titulo === titulo)) throw new Error(repetido);
+  /** Atualizar uma IA ou entrar na conta dela, num terminal à vista no projeto aberto, rodando na pasta do usuário. */
+  async comandoIa(ia: Ia, qual: ComandoIa, acabou: () => void): Promise<void> {
+    const { titulo, args } = COMANDOS[ia][qual];
+    if (this.lista.some(a => a.vivo && this.aberturas.get(a.id)?.comando?.titulo === titulo))
+      throw new Error(REPETIDO[qual]);
     const env = this.o.env ?? process.env;
-    await exigirPrograma('claude', env);
-    const comando = { titulo, args, acabou, pasta: env.USERPROFILE ?? os.homedir() };
+    await exigirPrograma(ia, env);
+    const comando = { ia, titulo, args, acabou, pasta: env.USERPROFILE ?? os.homedir() };
     await this.abrir({ tipo: 'terminal', modelo: '', effort: '', missao: '' }, undefined, comando);
   }
 
   /** velha: a chave do item da caixinha, ao tentar de novo. comando: no lugar do programa do tipo. */
   async abrir(p: PedidoAvulso, velha?: string, comando?: Comando): Promise<void> {
     const env = this.o.env ?? process.env;
-    const programa = comando ? 'claude' : p.tipo;
+    const programa = comando?.ia ?? p.tipo;
     const falta = `avulso:${programa}`;
     let exe: string;
     try {
@@ -311,9 +328,9 @@ export class Avulsos {
     }
     let modo = soPadrao(p);
     try {
-      if (p.tipo === 'claude') modo = await this.o.modo(p, true);
+      if (ehDeIa(p)) modo = await this.o.modo(p, true);
     } catch (e) {
-      if (velha) this.o.falhas.soltar(velha); // o botão volta: ligado o Claude, tentar de novo abre
+      if (velha) this.o.falhas.soltar(velha); // o botão volta: ligada a IA, tentar de novo abre
       if (!this.fim) this.o.erro((e as Error).message);
       return;
     }
@@ -361,8 +378,14 @@ export class Avulsos {
       this.estado(this.base);
       return this.falhou(abertura.chave, titulo, p, motivoDoErro(e as Error, pasta), id, comando);
     }
+    if (a.tipo === 'codex') this.o.abriuCodex?.();
     if (this.o.falhas.tem(abertura.chave))
       abertura.firme = setTimeout(() => this.o.falhas.resolver(abertura.chave), this.o.firmeMs ?? 3000);
+  }
+
+  /** Os pids dos Codex abertos; o terminal que atualiza ou entra na conta não é um. */
+  codexAbertos(): number[] {
+    return this.lista.flatMap(a => (a.vivo && a.tipo === 'codex' && this.aberturas.get(a.id)?.pid) || []);
   }
 
   /** A conversa do Claude no painel; '' se não há. undefined: o id não é de avulso. */
@@ -383,7 +406,11 @@ export class Avulsos {
     const abertura = this.aberturas.get(id)!;
     const { pedido } = abertura;
     // o modelo e o effort são os da abertura, mesmo que o padrão do dono tenha mudado
-    const modo = { ...(await this.o.modo(pedido, false)), modelo: pedido.modelo, effort: pedido.effort };
+    const modo = {
+      ...(await this.o.modo({ ...pedido, tipo: 'claude' }, false)),
+      modelo: pedido.modelo,
+      effort: pedido.effort,
+    };
     const { args } = argumentos(pedido, modo, this.o.env ?? process.env);
     const saida = this.o.ptys.saida(id);
     this.o.ptys.fechar(id);

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -436,5 +437,38 @@ func TestMemoriaNaoPassaParaOutraPasta(t *testing.T) {
 	}
 	if v := memoria(dois, 4); v != segunda {
 		t.Fatalf("a segunda voltou com %s", v)
+	}
+}
+
+// Sem conseguir ler o settings.json de um agente aberto, não se sabe se ele usa a memória: apagar e restaurar esperam.
+func TestMemoriaNaDuvidaNaoTroca(t *testing.T) {
+	b := bancadaMemoria(t, nil)
+	r, _ := b.orq(pedidoOrq{})
+	pedir := func(rota string, corpo map[string]any, trecho string) {
+		t.Helper()
+		if cod, txt, _ := b.dadosMemoria("/api/memoria/"+rota, corpo); cod != 409 || !strings.Contains(txt, trecho) {
+			t.Fatal(rota, cod, txt)
+		}
+	}
+	tudo := map[string]any{"tudo": true, "confirma": confirmaTudo}
+	(&cenaMemoria{t: t, n: b.n, m: b.n.mem}).linha("x") // sem nada guardado não há cópia
+	if err := b.n.mem.Copiar(false); err != nil {
+		t.Fatal(err)
+	}
+	copia := regOk(b.n.mem.listarCopias())(t)[0].Nome
+	nome := regOk(syscall.UTF16PtrFromString(filepath.Join(r.Dir, "settings.json")))(t)
+	preso := regOk(syscall.CreateFile(nome, syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0))(t)
+	const duvida = "não consegui ver se "
+	pedir("apagar", tudo, duvida+r.SessaoNome)
+	pedir("restaurar", map[string]any{"copia": copia, "confirma": copia}, duvida+r.SessaoNome)
+	if err := syscall.CloseHandle(preso); err != nil {
+		t.Fatal(err)
+	}
+	if ls := strings.Join(regOk(lerLog(b.projeto, "", true, 0))(t), "\n"); !strings.Contains(ls, `"acao":"usa_a_memoria"`) {
+		t.Fatal(ls)
+	}
+	pedir("apagar", tudo, "feche antes")
+	if !existe(b.n.mem.banco()) {
+		t.Fatal("mexeu na memória")
 	}
 }

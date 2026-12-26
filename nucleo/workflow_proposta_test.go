@@ -100,8 +100,8 @@ func TestWorkflowDoProjetoRodaSemPedirOk(t *testing.T) {
 
 	plTem(t, c.usar(map[string]any{"workflow": "Rotina"}, "F1 criada."), "workflow: Rotina, que veio com a pasta do projeto\n", "Pode andar agora: F1.1 Ver.")
 	m := regOk(c.reg(c.r.WS).reg.Missoes())(t)[0]
-	if _, ps, err := c.reg(c.r.WS).arvoreFrentes(m); err != nil || len(ps) != 0 {
-		t.Fatalf("abriu pergunta: %+v %v", ps, err)
+	if _, ps := regOk(c.reg(c.r.WS).quadro(m))(t).arvore(); len(ps) != 0 {
+		t.Fatalf("abriu pergunta: %+v", ps)
 	}
 	c.step("F1.1", "feita", "Pausa P1 aberta")
 	recusa(t, c.s, "c-step", map[string]any{"etapa": "F1.2", "estado": "feita", "nota": "ok"}, "Ainda não: F1.2 espera o ok do dono na P1")

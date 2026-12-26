@@ -130,7 +130,7 @@ func (c cenaVolta) quieto(quando string) {
 // aviso da volta: o único pendente do orquestrador, já entregue.
 func (c cenaVolta) aviso(quero string) {
 	c.b.t.Helper()
-	for fim := time.Now().Add(10 * time.Second); len(c.b.pendentes(c.r.WS, c.r.Agente)) == 0 && time.Now().Before(fim); {
+	for fim := time.Now().Add(paciencia); len(c.b.pendentes(c.r.WS, c.r.Agente)) == 0 && time.Now().Before(fim); {
 		time.Sleep(time.Millisecond)
 	}
 	c.b.n.fila.Wait() // ainda anota quem entrou nele

@@ -1,28 +1,31 @@
-// A página do Claude em "Suas IAs" entre a tela e o lado principal: a conta, a lista de modelos, a versão, a atualização e o
+// A página de cada IA em "Suas IAs" entre a tela e o lado principal: a conta, a lista de modelos, a versão, a atualização e o
 // diagnóstico. As escolhas simples (idioma, permissão...) vão por 'config-mudar'. A lista de modelos chega pela 'config'
-// (claude_modelos) e só muda por aqui: a tela manda a mudança, e não a lista (nucleo/ia_claude_modelos.go).
+// (<ia>_modelos) e só muda por aqui: a tela manda a mudança, e não a lista (nucleo/ia_modelos.go). Os nomes ficaram os do
+// Claude, que veio primeiro; valem para as três.
+import { IAS } from './ias';
+import type { IaTela } from './ipc';
 
 export interface ModeloClaude {
   id: string; // o que vai no pedido de avulso
   nome: string;
-  /** A versão para a qual o apelido aponta: "Opus 5.6". Só depois de atualizar a lista. */
+  /** Só no Claude: a versão para a qual o apelido aponta, "Opus 5.6". Só depois de atualizar a lista. */
   hoje?: string;
-  /** A do compasso ou, em modelo novo, a do Claude Code, em inglês. */
+  /** A do compasso ou, em modelo novo, a do programa, em inglês. O Antigravity não tem. */
   frase?: string;
-  /** Os efforts que ele aceita; ausente: não se sabe, e valem todos. */
+  /** Os efforts que ele aceita. Ausente: no Claude, não se sabe, e valem todos; nas outras, nenhum. */
   efforts?: string[];
-  /** Ausente ou '': o do próprio Claude. */
+  /** Ausente ou '': o do próprio programa. */
   effort?: string;
   fora?: boolean;
-  /** O dono adicionou pelo ID. */
+  /** Só no Claude: o dono adicionou pelo ID. */
   fixo?: boolean;
 }
 export interface ModelosClaude {
   lista: ModeloClaude[];
-  /** '': o dono não escolheu, e abre com o modelo do Claude dele. */
+  /** '': o dono não escolheu, e abre com o modelo do programa dele. */
   padrao: string;
   lida_em: string; // ISO; '': nunca foi atualizada
-  versao: string; // do Claude Code que respondeu
+  versao: string; // do programa que respondeu; '' no Antigravity, que não diz
 }
 
 /** Só o que veio muda. effort e fora são do modelo. */
@@ -35,21 +38,25 @@ export interface MudancaModelos {
   fora?: boolean;
 }
 
-export type PedidoIaClaude =
+/** ia ausente: o Claude. */
+export type PedidoIaClaude = { ia?: IaTela['chave'] } & (
   | { tipo: 'modelos'; mudanca: MudancaModelos }
   | { tipo: 'atualizar-modelos' }
+  /** Só no Claude. */
   | { tipo: 'adicionar-modelo'; id: string }
   /** checar: também pergunta na internet qual é a mais nova. */
   | { tipo: 'versao'; checar: boolean }
-  /** Abre um terminal à vista com "claude update". */
+  /** Abre um terminal à vista com o comando de atualizar dela. */
   | { tipo: 'atualizar' }
   /** Se já entrou na conta; o e-mail não sai do lado principal. */
   | { tipo: 'conta' }
-  /** Abre um terminal à vista com "claude auth login". */
+  /** Abre um terminal à vista com o comando de entrar na conta dela. */
   | { tipo: 'entrar' }
-  /** Abre no Explorador a pasta de configuração do Claude. */
+  /** Abre no Explorador a pasta de configuração dela. */
   | { tipo: 'pasta' }
-  | { tipo: 'diagnostico' };
+  /** Não há no Antigravity. */
+  | { tipo: 'diagnostico' }
+);
 
 export interface VersaoClaude {
   caminho: string; // '': não está instalado
@@ -61,13 +68,13 @@ export interface VersaoClaude {
 export interface ContaClaude {
   /** outra: entrou, e não com a assinatura (chave de API). fora: não entrou. duvida: o programa não respondeu. */
   situacao: 'assinatura' | 'outra' | 'fora' | 'duvida';
-  plano: string; // "max", "pro"...; '': não se sabe
-  pasta: string; // onde o Claude guarda a configuração
+  plano: string; // "max", "pro"...; '': não se sabe (o Antigravity nunca diz)
+  pasta: string; // onde o programa guarda a configuração
 }
 export interface ItemDiagnostico {
   nivel: 'ok' | 'aviso' | 'erro';
   texto: string;
-  detalhe: string; // do Claude Code, em inglês; '' se não há
+  detalhe: string; // do programa, em inglês; '' se não há. No Codex, o texto também é dele
 }
 
 export type RespostaIaClaude =
@@ -94,19 +101,29 @@ const campos: { [C in keyof MudancaModelos]-?: (v: unknown) => boolean } = {
 const SEM_MAIS_NADA = ['atualizar-modelos', 'atualizar', 'diagnostico', 'conta', 'entrar', 'pasta'] as const;
 type SemMaisNada = (typeof SEM_MAIS_NADA)[number];
 
+/** O que nem toda IA tem. */
+const SO_DE: { [T in PedidoIaClaude['tipo']]?: IaTela['chave'][] } = {
+  'adicionar-modelo': ['claude'],
+  diagnostico: ['claude', 'codex'],
+};
+
 /** O pedido da tela. Se o id existe e o effort serve, quem diz é o servidor. */
 export function pedidoIaClaude(v: unknown): PedidoIaClaude {
-  if (objeto(v)) {
+  if (objeto(v) && (v.ia === undefined || (IAS as readonly unknown[]).includes(v.ia))) {
     const { tipo, mudanca } = v;
-    if (SEM_MAIS_NADA.includes(tipo as SemMaisNada)) return { tipo: tipo as SemMaisNada };
-    if (tipo === 'versao' && typeof v.checar === 'boolean') return { tipo, checar: v.checar };
-    if (tipo === 'adicionar-modelo' && texto(v.id)) return { tipo, id: v.id };
+    const ia = v.ia as IaTela['chave'] | undefined;
+    const de = ia && { ia };
+    if (SO_DE[tipo as PedidoIaClaude['tipo']]?.includes(ia ?? 'claude') === false)
+      throw new Error(`${String(tipo)}: não há no ${ia}`);
+    if (SEM_MAIS_NADA.includes(tipo as SemMaisNada)) return { ...de, tipo: tipo as SemMaisNada };
+    if (tipo === 'versao' && typeof v.checar === 'boolean') return { ...de, tipo, checar: v.checar };
+    if (tipo === 'adicionar-modelo' && texto(v.id)) return { ...de, tipo, id: v.id };
     if (
       tipo === 'modelos' &&
       objeto(mudanca) &&
       Object.entries(mudanca).every(([k, x]) => Object.hasOwn(campos, k) && campos[k as keyof MudancaModelos](x))
     )
-      return { tipo, mudanca };
+      return { ...de, tipo, mudanca };
   }
-  throw new Error('pedido da pagina do Claude invalido');
+  throw new Error('pedido da pagina de uma IA invalido');
 }

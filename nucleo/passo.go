@@ -71,7 +71,7 @@ func faltaNaEtapa(et RegEtapa, provas bool) (faltas []string) {
 		}
 		falharam := 0
 		if t.Entrega != nil {
-			_, falharam = t.Entrega.Prova.contar()
+			falharam = t.Entrega.Prova.Falharam
 		}
 		switch {
 		case t.Estado != "done":

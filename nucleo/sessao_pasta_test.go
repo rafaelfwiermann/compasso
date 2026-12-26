@@ -125,7 +125,7 @@ func (c *cenaPasta) mudar(nome string) {
 	c.parar()
 	nova := filepath.Join(c.raiz, nome)
 	var err error
-	for fim := time.Now().Add(5 * time.Second); time.Now().Before(fim); time.Sleep(20 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(20 * time.Millisecond) {
 		if err = os.Rename(c.projeto, nova); err == nil {
 			break
 		}

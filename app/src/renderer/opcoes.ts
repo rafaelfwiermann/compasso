@@ -83,7 +83,14 @@ function detalhesDoTerminal({ agente, avulso }: DonoTerminal, pasta: string, ago
   const modelo = dono?.modelo ?? '';
   const effort = dono?.effort ?? '';
   const linhas: [string, string | undefined][] = [
-    ['IA', ia ? MARCAS[ia].nome : avulso?.comando ? MARCAS.claude.nome : 'nenhuma: terminal de comandos (PowerShell)'],
+    [
+      'IA',
+      ia
+        ? MARCAS[ia].nome
+        : avulso?.comando
+          ? MARCAS[iaDoComando(avulso.titulo)].nome
+          : 'nenhuma: terminal de comandos (PowerShell)',
+    ],
     ['Modelo', ia ? comMaiuscula(modelo) || 'Padrão' : ''],
     ['Esforço', ia ? comMaiuscula(effort ? (Abrir.ESFORCO[effort] ?? effort) : 'padrão') : ''],
     ['Task', agente?.task ? nomeAgente(agente) : ''],

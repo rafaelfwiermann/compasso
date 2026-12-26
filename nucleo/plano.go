@@ -113,6 +113,7 @@ type quadro struct {
 	Frentes   []RegFrente
 	Perguntas []RegPergunta // todas
 	Agentes   []RegAgente
+	Entregas  map[int64]*RegUltimaEntrega // a última de cada task
 	// só para o missao.md
 	Avulsas []RegEtapaTask
 	Planos  map[int]bool // frentes com F<n>.md
@@ -120,7 +121,7 @@ type quadro struct {
 
 func (e *espaco) quadro(m RegMissao) (q quadro, err error) {
 	q.M = m
-	if q.Frentes, err = e.reg.Frentes(m.ID); err != nil {
+	if q.Frentes, q.Entregas, err = e.reg.FrentesEEntregas(m.ID); err != nil {
 		return q, err
 	}
 	if q.Perguntas, err = e.reg.Perguntas(m.ID, false); err != nil {
@@ -134,23 +135,12 @@ func (e *espaco) arqPlano(m RegMissao, num int) string {
 	return filepath.Join(e.dirMissao(m), "frentes", fmt.Sprintf("F%d.md", num))
 }
 
-// agente da task: o que está de pé ou o último. ID 0 = nunca teve.
+// agente é o ajudanteAtual da task. ID 0 = nunca teve, ou não há task.
 func (q quadro) agente(t *RegEtapaTask) (a RegAgente) {
 	if t == nil {
 		return a
 	}
-	for _, x := range q.Agentes {
-		if x.TaskID != t.ID {
-			continue
-		}
-		if x.Estado == "vivo" || x.Estado == "abrindo" {
-			return x
-		}
-		if x.ID > a.ID {
-			a = x
-		}
-	}
-	return a
+	return ajudanteAtual(q.Agentes, t.ID)
 }
 
 // contagem: etapas feitas e quantas valem (sem as canceladas); concluida = há etapas e nenhuma aberta nem
@@ -191,16 +181,8 @@ func quandoCurto(ts string) string {
 
 // ---------- resumo (c-status e briefing) ----------
 
-// resumoFrentes: uma linha por frente aberta, as perguntas abertas ou decididas sem o dono saber e quantas frentes já
+// resumo: uma linha por frente aberta, as perguntas abertas ou decididas sem o dono saber e quantas frentes já
 // acabaram. "" = nada disso.
-func (e *espaco) resumoFrentes(m RegMissao, agora time.Time) (string, error) {
-	q, err := e.quadro(m)
-	if err != nil {
-		return "", err
-	}
-	return q.resumo(agora), nil
-}
-
 func (q quadro) resumo(agora time.Time) string {
 	var b strings.Builder
 	concluidas := 0
@@ -468,21 +450,17 @@ func (e *espaco) gravarMissaoMD(missaoID int64) error {
 	if err != nil {
 		return err
 	}
-	q, err := e.quadro(m)
-	if err != nil {
-		return err
-	}
 	ts, err := e.reg.Tasks(m.ID)
 	if err != nil {
 		return err
 	}
-	ultima, err := e.reg.UltimasEntregas(m.ID)
+	q, err := e.quadro(m)
 	if err != nil {
 		return err
 	}
 	for _, t := range ts {
 		if t.EtapaID == 0 {
-			q.Avulsas = append(q.Avulsas, RegEtapaTask{t, ultima[t.ID]})
+			q.Avulsas = append(q.Avulsas, RegEtapaTask{t, q.Entregas[t.ID]})
 		}
 	}
 	q.Planos = map[int]bool{}
@@ -498,7 +476,7 @@ func (e *espaco) gravarMissaoMD(missaoID int64) error {
 	if novo == string(velho) {
 		return nil
 	}
-	return gravarAtomico(arq, novo)
+	return gravarUmaVez(arq, novo) // quem chama pode ter o e.transicao e a travaFila na mão, e a próxima mudança tenta de novo
 }
 
 // notas é o que se mantém do arquivo que já existe: o que está abaixo da marca ou, sem marca, ele inteiro (menos o
@@ -630,20 +608,16 @@ func (q quadro) linhaTask(t RegEtapaTask) string {
 	return s
 }
 
-func textoProva(p *RegProva) (s string) {
-	if p == nil {
-		return ""
-	}
-	passaram, falharam := p.contar()
-	switch n := passaram + falharam; {
-	case falharam > 0:
-		s = fmt.Sprintf(", %d de %d provas passaram", passaram, n)
+func textoProva(p RegContaProva) (s string) {
+	switch n := p.Passaram + p.Falharam; {
+	case p.Falharam > 0:
+		s = fmt.Sprintf(", %d de %d provas passaram", p.Passaram, n)
 	case n == 1:
 		s = ", 1 prova"
 	case n > 1:
 		s = fmt.Sprintf(", %d provas", n)
 	}
-	if strings.TrimSpace(p.NaoConferi) != "" {
+	if p.Ressalva {
 		s += ", com ressalva"
 	}
 	return s

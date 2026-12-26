@@ -17,12 +17,12 @@ import (
 // = ficou para trás (ou o servidor parou): releia o registro e assine de novo.
 func (n *Nucleo) Assinar() (<-chan Evento, func()) {
 	c := make(chan Evento, 256)
-	n.trava.Lock()
+	n.travaAssinantes.Lock()
 	n.assinantes[c] = struct{}{}
-	n.trava.Unlock()
+	n.travaAssinantes.Unlock()
 	return c, func() {
-		n.trava.Lock()
-		defer n.trava.Unlock()
+		n.travaAssinantes.Lock()
+		defer n.travaAssinantes.Unlock()
 		if _, ok := n.assinantes[c]; ok {
 			delete(n.assinantes, c)
 			close(c)
@@ -30,9 +30,10 @@ func (n *Nucleo) Assinar() (<-chan Evento, func()) {
 	}
 }
 
+// publicar não espera ninguém, nem quem assina: pode ser chamado com qualquer trava na mão.
 func (n *Nucleo) publicar(ev Evento) {
-	n.trava.Lock()
-	defer n.trava.Unlock()
+	n.travaAssinantes.Lock()
+	defer n.travaAssinantes.Unlock()
 	for c := range n.assinantes {
 		select {
 		case c <- ev:
@@ -91,6 +92,53 @@ type eventoJSON struct {
 	Comando    *comandoJSON `json:"comando,omitempty"`
 }
 
+// paraOApp completa o evento com o que está no registro e no comando.json. O erro só importa no "abrir": os outros valem sem
+// o nome da sessão.
+func (n *Nucleo) paraOApp(ev Evento) (eventoJSON, error) {
+	j := eventoJSON{Tipo: ev.Tipo, WS: ev.WS, Agente: ev.Agente}
+	if ev.Agente == 0 {
+		return j, nil
+	}
+	e, err := n.espacoID(ev.WS)
+	if err != nil {
+		return j, err
+	}
+	a, err := e.reg.Agente(ev.Agente)
+	if err != nil {
+		return j, err
+	}
+	j.SessaoNome = a.SessaoNome
+	if ev.Tipo != "abrir" {
+		return j, nil
+	}
+	m, err := e.reg.Missao(a.MissaoID)
+	if err != nil {
+		return j, err
+	}
+	dir, err := e.dirAgente(a)
+	if err != nil {
+		return j, err
+	}
+	j.Missao, j.Comando = m.Num, &comandoJSON{}
+	if err := lerJSON(filepath.Join(dir, "comando.json"), j.Comando); err != nil {
+		return j, err
+	}
+	j.Comando.Env = append(j.Comando.Env, envChave+"="+ev.chave)
+	return j, nil
+}
+
+// abrirSemComando: ninguém vai abrir este agente. Ele falha já, com o motivo, em vez de esperar o prazo do olá.
+func (n *Nucleo) abrirSemComando(ev Evento, erro error) {
+	log := map[string]any{"ev": "agente", "acao": "abrir", "id": ev.Agente, "erro": erro.Error()}
+	e, err := n.espacoID(ev.WS)
+	if err != nil { // sem o projeto não há onde marcar: fica o prazo do olá
+		n.evento(n.Casa, log)
+		return
+	}
+	n.evento(e.Caminho, log)
+	n.falhou(e, ev.Agente, n.abertura(e, ev.Agente), semComando)
+}
+
 // eventos: SSE do app. Enquanto conectado, ele conta como vivo.
 func (n *Nucleo) eventos(w http.ResponseWriter, r *http.Request) {
 	k := "app|" + uuid.NewString()
@@ -124,22 +172,10 @@ func (n *Nucleo) eventos(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			j := eventoJSON{Tipo: ev.Tipo, WS: ev.WS, Agente: ev.Agente}
-			if e, err := n.espacoID(ev.WS); err == nil && ev.Agente != 0 {
-				if a, err := e.reg.Agente(ev.Agente); err == nil {
-					j.SessaoNome = a.SessaoNome
-					if dir, err := e.dirAgente(a); err == nil && ev.Tipo == "abrir" {
-						if m, err := e.reg.Missao(a.MissaoID); err == nil {
-							j.Missao = m.Num
-						}
-						j.Comando = &comandoJSON{}
-						if err := lerJSON(filepath.Join(dir, "comando.json"), j.Comando); err != nil {
-							n.eventoAgente(e, a, "abrir", err)
-							continue
-						}
-						j.Comando.Env = append(j.Comando.Env, envChave+"="+ev.chave)
-					}
-				}
+			j, err := n.paraOApp(ev)
+			if err != nil && ev.Tipo == "abrir" { // sem o comando, o app o ignoraria calado
+				n.abrirSemComando(ev, err)
+				continue
 			}
 			b, _ := json.Marshal(j)
 			if _, err := fmt.Fprintf(w, "data: %s\n\n", b); err != nil {

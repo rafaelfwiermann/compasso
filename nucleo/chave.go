@@ -19,7 +19,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -93,10 +92,18 @@ var donoDaRota = map[string]string{
 	"POST /api/workflows/proposta":      "app",
 	"POST /api/pergunta/ok":             "app",
 
-	"POST /api/ia/claude/abrir":             "app",
-	"POST /api/ia/claude/modelos":           "app",
-	"POST /api/ia/claude/modelos/atualizar": "app",
-	"POST /api/ia/claude/modelos/adicionar": "app",
+	"POST /api/ia/claude/abrir":                  "app",
+	"POST /api/ia/claude/modelos":                "app",
+	"POST /api/ia/claude/modelos/atualizar":      "app",
+	"POST /api/ia/claude/modelos/adicionar":      "app",
+	"POST /api/ia/codex/abrir":                   "app",
+	"POST /api/ia/codex/modelos":                 "app",
+	"POST /api/ia/codex/modelos/atualizar":       "app",
+	"POST /api/ia/codex/abertos":                 "app",
+	"GET /api/ia/codex/plano":                    "app",
+	"POST /api/ia/antigravity/abrir":             "app",
+	"POST /api/ia/antigravity/modelos":           "app",
+	"POST /api/ia/antigravity/modelos/atualizar": "app",
 }
 
 // rotas: o mux da API, que não aceita rota sem dono.
@@ -222,12 +229,7 @@ func gravarSoMeu(arq, texto string) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	err = os.Rename(tmp, arq)
-	for espera := 10 * time.Millisecond; err != nil && espera < time.Second; espera *= 2 { // alguém pode estar lendo a velha
-		time.Sleep(espera)
-		err = os.Rename(tmp, arq)
-	}
-	return err
+	return insistir(func() error { return os.Rename(tmp, arq) }) // alguém pode estar lendo a velha
 }
 
 // ---------- a chave de um agente ----------
@@ -277,7 +279,7 @@ func (n *Nucleo) recuperarAcesso(e *espaco, a RegAgente, marca string) (g acesso
 	switch {
 	case err == nil && g.Marca == marca:
 		return g
-	case a.Estado != "vivo": // ainda abre: a chave pode nem ter sido dada
+	case a.Estado != estadoVivo: // ainda abre: a chave pode nem ter sido dada
 		return acesso{}
 	case e.abertoSemChave(a):
 		return acesso{antigo: true}
@@ -310,7 +312,7 @@ func (n *Nucleo) agenteCom(ws, id, chave string) (*espaco, RegAgente, error) {
 		a, err = e.reg.Agente(num)
 	}
 	switch {
-	case errors.Is(err, sql.ErrNoRows) || err == nil && a.Estado == "encerrado":
+	case errors.Is(err, sql.ErrNoRows) || err == nil && a.Estado == estadoEncerrado:
 		return nil, RegAgente{}, errForaDoCompasso
 	case err != nil:
 		return nil, RegAgente{}, err

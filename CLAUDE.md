@@ -55,7 +55,7 @@ Pedido do dono: toda função que age sozinha ou muda o jeito de trabalhar pode 
 
 Antes de entregar, tudo tem de passar:
 ```powershell
-cd nucleo; gofmt -l .; go vet ./...; go test ./...
+cd nucleo; gofmt -l .; go vet ./...; .\testar.ps1
 cd ..\app; npm run build; npm test
 ```
 

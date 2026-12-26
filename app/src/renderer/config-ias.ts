@@ -1,6 +1,6 @@
 // A página "Suas IAs" das Configurações (config.ts): os programas de IA que o compasso achou neste computador, e a página de
-// cada um. Quem tem página própria é a do config-ia.ts (hoje só o Claude); as outras dizem a versão e onde o programa está.
-// Script comum (sem import), depois de config-ia.js.
+// cada um, que é a do config-ia.ts. Com um lado principal ou um servidor que ainda não a atende, a do Codex e a do Antigravity
+// só dizem a versão e onde o programa está. Script comum (sem import), depois de config-ia.js.
 
 type IaTela = import('../comum/ipc').IaTela;
 
@@ -32,6 +32,8 @@ const ConfigIas = (() => {
     const areaIas = h('div');
     let ias: IaTela[] | null = null; // null: ainda não respondeu
     let procurando = false;
+    let config: ConfigServidor | null = null;
+    const semLer = new Set<IaTela['chave']>(); // a conta espera saber se a IA está aqui e se tem página
     let mudo: ReturnType<typeof setTimeout>;
     function procurar() {
       procurando = true;
@@ -43,7 +45,15 @@ const ConfigIas = (() => {
       }, 15000);
       desenharIas();
       ponte.lerIas?.();
-      comPagina().forEach(([, p]) => p.ler());
+      ConfigIa.IAS.forEach(k => semLer.add(k));
+      lerContas();
+    }
+    function lerContas() {
+      for (const k of semLer) {
+        if (!temPagina(k) || (k !== 'claude' && !daLista(k)?.instalada)) continue;
+        semLer.delete(k);
+        paginas[k].ler();
+      }
     }
     const deNovo = () =>
       botao(procurando ? 'Procurando…' : 'Procurar de novo', procurar, '', {
@@ -62,10 +72,11 @@ const ConfigIas = (() => {
         ' › ',
         h('span', { 'aria-current': 'page' }, atual),
       );
-    const paginas: Partial<Record<IaTela['chave'], ReturnType<typeof ConfigIa.criar>>> = {
-      claude: ConfigIa.criar('claude', ir, gravar, acoes, migalhas, deNovo, () => !qual() && desenharIas()),
-    };
-    const comPagina = () => Object.entries(paginas);
+    const pagina = (k: IaTela['chave']) =>
+      ConfigIa.criar(k, ir, gravar, acoes, migalhas, deNovo, () => !qual() && desenharIas());
+    const paginas = { claude: pagina('claude'), codex: pagina('codex'), antigravity: pagina('antigravity') };
+    const daLista = (k: string | undefined) => ias?.find(i => i.chave === k);
+    const temPagina = (k: IaTela['chave']) => ConfigIa.temPagina(k, daLista(k), config);
 
     /** O que o cartão de quem tem página diz a mais: a situação, com que modelo abre e o limite mais perto do teto. */
     function daPagina(p: ReturnType<typeof ConfigIa.criar>, i: IaTela) {
@@ -78,7 +89,7 @@ const ConfigIas = (() => {
       ];
     }
     const cartaoIa = (i: IaTela) => {
-      const p = paginas[i.chave];
+      const p = temPagina(i.chave) && paginas[i.chave];
       return h(
         'button',
         {
@@ -109,12 +120,13 @@ const ConfigIas = (() => {
         ? (document.activeElement as HTMLElement).dataset.k
         : undefined;
       const chaveIa = qual();
-      const propria = paginas[chaveIa as IaTela['chave']];
-      if (propria) {
+      const comPagina = ConfigIa.IAS.find(k => k === chaveIa && temPagina(k));
+      if (comPagina) {
+        const propria = paginas[comPagina];
         if (!areaIas.contains(propria.raiz)) areaIas.replaceChildren(propria.raiz);
         return propria.desenhar();
       }
-      const ia = ias?.find(i => i.chave === chaveIa);
+      const ia = daLista(chaveIa);
       const semResposta = !ias && !procurando;
       const estado = h(
         'p',
@@ -170,7 +182,8 @@ const ConfigIas = (() => {
       ias = lista;
       procurando = false;
       clearTimeout(mudo);
-      comPagina().forEach(([k, p]) => p.achou(lista.find(i => i.chave === k)));
+      ConfigIa.IAS.forEach(k => paginas[k].achou(daLista(k)));
+      lerContas();
       desenharIas();
     });
 
@@ -179,10 +192,17 @@ const ConfigIas = (() => {
       procurar,
       desenhar: desenharIas,
       pintar(c: ConfigServidor | null, aviso: string) {
-        comPagina().forEach(([, p]) => p.config(c, aviso));
-        if (!qual()) desenharIas();
+        config = c;
+        ConfigIa.IAS.forEach(k => paginas[k].config(c, aviso));
+        lerContas();
+        desenharIas();
       },
-      passarTempo: () => comPagina().forEach(([, p]) => p.passarTempo()),
+      passarTempo: () => ConfigIa.IAS.forEach(k => paginas[k].passarTempo()),
+      /** Onde os tetos se ajustam, para o ir(): cada IA tem os seus. Com uma só, direto neles; com mais, a lista. */
+      tetos(): [para: string, ajuste?: string] {
+        const delas = (ias ?? []).filter(i => i.instalada && temPagina(i.chave));
+        return delas.length === 1 ? [`ias/${delas[0].chave}`, CamposIa.TETO] : [categoria.id];
+      },
     };
   }
 

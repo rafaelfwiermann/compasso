@@ -210,3 +210,55 @@ test('o nome do item é o da lateral; com mais de uma missão, diz de qual é o 
     ['A1, ajustar tela', 'O2, orquestrador', 'O2, orquestrador', 'O2, orquestrador de Tela', 'reserva'],
   );
 });
+
+test('o "Copiar" dos detalhes não diz "copiado" quando o Windows recusa calado', async () => {
+  const fonte = ['agentes', 'copiar', 'falhas']
+    .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
+    .join('\n');
+  let fica = '';
+  let recusa = false;
+  const area = { writeText: async (t: string) => void (fica = recusa ? '' : t), readText: async () => fica };
+  // só o que a caixinha usa da página: cada botão feito fica guardado pelo nome, para o teste clicar
+  const botoes = new Map<string, () => unknown>();
+  const no = (): object => ({
+    append: () => {},
+    addEventListener: () => {},
+    setAttribute: () => {},
+    hasAttribute: () => false,
+    toggleAttribute: () => {},
+    replaceChildren: () => {},
+    contains: () => false,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  });
+  const Pecas = {
+    h: no,
+    icone: no,
+    botao: (nome: string, fazer: () => unknown) => (botoes.set(nome, fazer), no()),
+    janela: (_t: string, _c: unknown, acoes: { texto: string; fazer: () => unknown }[]) => (
+      botoes.set(acoes[0].texto, acoes[0].fazer),
+      no()
+    ),
+  };
+  const F = runInThisContext(`(function (window, document, navigator, Pecas) {${fonte}\nreturn Falhas; })`)(
+    { innerHeight: 900, addEventListener: () => {} },
+    { activeElement: null, body: null },
+    { clipboard: area },
+    Pecas,
+  ) as { criar(a: HTMLElement, t: TelaFalhas): { mostrar(f: FalhasTela): boolean } };
+  const recados: unknown[][] = [];
+  const tela = { estado: () => undefined, coberta: () => false, avisar: (...a: unknown[]) => void recados.push(a) };
+  F.criar(no() as HTMLElement, tela as unknown as TelaFalhas).mostrar({
+    itens: [{ chave: 'ab-1', nome: 'A1', motivo: 'não abriu', detalhe: 'exe', acao: 'tentar', missao: '', vez: 1 }],
+    andamento: null,
+  } as unknown as FalhasTela);
+  botoes.get('Detalhes')!();
+  const copiar = async () => {
+    botoes.get('Copiar')!();
+    await new Promise(setImmediate);
+    return recados.at(-1);
+  };
+  assert.deepEqual(await copiar(), ['copiado', 1500]);
+  recusa = true;
+  assert.deepEqual(await copiar(), ['Não consegui copiar. Selecione o texto e use Ctrl+C.', 8000, 'erro']);
+});

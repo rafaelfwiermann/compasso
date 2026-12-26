@@ -367,3 +367,41 @@ test('usar: sem missão, com pergunta no terminal e com o orquestrador que não 
   assert.deepEqual(x.feito.at(-1), ['deixar', 'M1', 'Use o workflow "Jornal".', 'fechado']);
   assert.match(avisos.at(-1)!, /não abriu\. O pedido está na caixa/);
 });
+
+test('usar: o que foi escrito volta ao reabrir a janela, por workflow, e sai ao começar', async () => {
+  const x = usar(missao());
+  const abrirJanela = (w = JORNAL) => {
+    x.u.abrir(w);
+    const j = janelas.at(-1)!;
+    const [quer, resposta] = j.el.todos().filter(e => e.tag === 'textarea' || e.tag === 'input');
+    return { j, quer, resposta };
+  };
+  const escrever = (campo: El, texto: string) => {
+    campo.value = texto;
+    (campo.oninput as () => void)();
+  };
+  const antes = abrirJanela();
+  escrever(antes.quer, 'com fotos');
+  escrever(antes.resposta, 'maio');
+  antes.j.el.todos(); // fechada por Esc, × ou Cancelar: nada mais roda
+  const outro = abrirJanela(wf('Outro'));
+  assert.equal(outro.quer.value, '');
+  const depois = abrirJanela();
+  assert.deepEqual([depois.quer.value, depois.resposta.value], ['com fotos', 'maio']);
+  // a pergunta mudou: a resposta antiga não entra na nova
+  const mudado = abrirJanela({ ...JORNAL, perguntas: [{ pergunta: 'Qual ano?', padrao: '' }] });
+  assert.deepEqual([mudado.quer.value, mudado.resposta.value], ['com fotos', '']);
+  depois.j.acoes[0].fazer();
+  await passar();
+  const novo = abrirJanela();
+  assert.deepEqual([novo.quer.value, novo.resposta.value], ['', '']);
+});
+
+test('usar: o workflow que não vale não tem o botão, nem na lista nem aberto', async () => {
+  const t = abrir(() => lista([wf('sementes', { encoberto: 'projeto' }), TESTE]));
+  await t.ler();
+  assert.match(t.raiz.textContent, /não vale/);
+  assert.equal(t.botao('Usar sementes'), undefined);
+  await t.clicar('Ver sementes');
+  assert.equal(t.botao('Usar'), undefined);
+});

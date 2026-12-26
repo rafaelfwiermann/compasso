@@ -1,0 +1,20 @@
+{
+  "achados": [
+    {
+      "ia": "claude",
+      "de": "projeto",
+      "arquivo": "C:\\Projetos\\loja\\.claude\\settings.json",
+      "campo": "env.ANTHROPIC_API_KEY",
+      "tipo": "chave",
+      "vale": true
+    }
+  ],
+  "nao_lidos": [
+    {
+      "ia": "codex",
+      "de": "pessoa",
+      "arquivo": "C:\\Users\\alguem\\.codex\\config.toml",
+      "motivo": "está na rede: não li"
+    }
+  ]
+}

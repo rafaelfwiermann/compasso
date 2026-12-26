@@ -556,17 +556,6 @@ func removerSeHouver(p string) error {
 	return nil
 }
 
-// insistir por até 2 s: o antivírus segura por instantes o arquivo que acabou de nascer.
-func insistir(f func() error) (err error) {
-	for range 20 {
-		if err = f(); err == nil {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	return err
-}
-
 // andar passa por cada arquivo de raiz (que pode ser um arquivo, com rel ".", ou não existir), sem entrar no que fora disser.
 func andar(raiz string, fora func(rel string) bool, f func(rel string) error) error {
 	if !existe(raiz) {
@@ -710,7 +699,15 @@ func (n *Nucleo) semAgentesNaMemoria() error {
 			return err
 		}
 		for _, a := range as {
-			if !a.NaFila() && e.comMemoria(a) {
+			if a.NaFila() {
+				continue
+			}
+			usa, err := e.comMemoria(a)
+			if err != nil {
+				n.eventoAgente(e, a, "usa_a_memoria", err)
+				return recusado("não consegui ver se %s está usando a memória, e não mexi em nada. Tente de novo em instantes; se repetir, feche esse agente antes", a.SessaoNome)
+			}
+			if usa {
 				abertos = append(abertos, a.SessaoNome)
 			}
 		}

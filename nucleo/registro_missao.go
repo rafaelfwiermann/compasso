@@ -5,6 +5,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -17,6 +18,9 @@ const estadoArquivada = "arquivada"
 func missaoArquivada(num int) error {
 	return recusado("a M%d está arquivada: desarquive antes", num)
 }
+
+// Codigo é o M<n> da missão.
+func (m RegMissao) Codigo() string { return fmt.Sprintf("M%d", m.Num) }
 
 const regColMissao = "SELECT id, num, nome, objetivo, estado, criada_em, COALESCE(arquivada_em,'') FROM missao "
 
@@ -48,6 +52,18 @@ func (r *Registro) Missoes() ([]RegMissao, error) {
 	return regLinhas(r.db, regCamposMissao, regColMissao+"ORDER BY num")
 }
 
+// MissaoPorCodigo acha pelo M<n>, sem diferença de maiúscula; sql.ErrNoRows se não há.
+func (r *Registro) MissaoPorCodigo(codigo string) (RegMissao, error) {
+	ms, err := r.Missoes()
+	if err != nil {
+		return RegMissao{}, err
+	}
+	if i := slices.IndexFunc(ms, func(m RegMissao) bool { return strings.EqualFold(codigo, m.Codigo()) }); i >= 0 {
+		return ms[i], nil
+	}
+	return RegMissao{}, sql.ErrNoRows
+}
+
 // ArquivarMissao confere, na mesma transação, que ninguém da missão está de pé: daí em diante regNovo e regReabrir
 // recusam, e nada abre no meio.
 func (r *Registro) ArquivarMissao(id int64) error {
@@ -60,7 +76,7 @@ func (r *Registro) ArquivarMissao(id int64) error {
 			return recusado("a M%d já está arquivada", m.Num)
 		}
 		var dePe int
-		if err := tx.QueryRow("SELECT count(*) FROM agente WHERE missao_id = ? AND estado IN ('abrindo','vivo')", id).Scan(&dePe); err != nil {
+		if err := tx.QueryRow("SELECT count(*) FROM agente WHERE missao_id = ? AND "+regOndeDePe, id).Scan(&dePe); err != nil {
 			return err
 		}
 		if dePe > 0 {

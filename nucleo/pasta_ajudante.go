@@ -102,9 +102,22 @@ func (e *espaco) pastaParaAbrir(a RegAgente) (string, error) {
 		return "", recusado("não consegui ler em que pasta o %s trabalha (%v): delegue a task de novo", a.Codigo(), err)
 	}
 	if st, err := os.Stat(p); p != e.Caminho && (err != nil || !st.IsDir()) {
-		return "", recusado("a pasta em que o %s trabalha não existe mais: %s. Crie a cópia de novo nesse lugar ou delegue a task outra vez", a.Codigo(), p)
+		return "", semAPasta{recusado("a pasta em que o %s trabalha não existe mais: %s. Crie a cópia de novo nesse lugar ou delegue a task outra vez", a.Codigo(), p)}
 	}
 	return p, nil
+}
+
+// semAPasta marca a recusa da pasta que não existe mais, sem mudar o texto dela.
+type semAPasta struct{ error }
+
+func (p semAPasta) Unwrap() error { return p.error }
+
+// motivoDeNaoAbrir é o motivo do falhou para o erro de uma abertura.
+func motivoDeNaoAbrir(err error) string {
+	if errors.As(err, &semAPasta{}) {
+		return semPasta
+	}
+	return "nao_abriu"
 }
 
 // outraPasta: a pasta do agente para mostrar; "" = a do projeto, ou não se sabe. Quem chama já tem a missão e a task dele:
@@ -113,7 +126,7 @@ func (e *espaco) outraPasta(m RegMissao, t RegTask, a RegAgente) string {
 	if a.TaskID == 0 { // o orquestrador trabalha sempre na do projeto
 		return ""
 	}
-	acabou := a.Estado == "encerrado" || a.Estado == "falhou" // antes disso o escolha.json pode ainda não estar gravado
+	acabou := !a.DePe() // antes disso o escolha.json pode ainda não estar gravado
 	if p, sabe := e.pastas.Load(a.ID); acabou && sabe {
 		return p.(string)
 	}

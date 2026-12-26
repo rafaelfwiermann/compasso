@@ -1,6 +1,7 @@
 package main
 
-// Os limites do Codex: "codex app-server", método account/rateLimits/read (JSON-RPC, uma mensagem por linha).
+// Os limites do Codex: "codex app-server", método account/rateLimits/read (JSON-RPC, uma mensagem por linha). A pergunta serve
+// também aos modelos, às instruções e ao plano (ia_codex.go).
 
 import (
 	"bufio"
@@ -16,14 +17,28 @@ import (
 // Sem hooks, plugins nem apps. Os MCP da pessoa só abrem numa conversa, que aqui não existe.
 var argsUsoCodex = []string{"app-server", "--disable", "hooks", "--disable", "plugins", "--disable", "apps"}
 
-const (
-	ola       = `{"id":0,"method":"initialize","params":{"clientInfo":{"name":"compasso","title":"compasso","version":"1"}}}` + "\n"
-	pedirUsos = `{"method":"initialized"}` + "\n" + `{"id":1,"method":"account/rateLimits/read"}` + "\n"
-)
+const ola = `{"id":0,"method":"initialize","params":{"clientInfo":{"name":"compasso","title":"compasso","version":"1"}}}` + "\n"
 
 func falarCodex(entrada io.WriteCloser, saida io.Reader) (dadosUso, error) {
+	linha, err := perguntarCodex(entrada, saida, "account/rateLimits/read", nil)
+	if err != nil {
+		return dadosUso{}, err
+	}
+	return lerUsoCodex(linha)
+}
+
+// perguntarCodex se apresenta, faz uma pergunta e devolve a linha da resposta, boa ou não.
+func perguntarCodex(entrada io.Writer, saida io.Reader, metodo string, params any) ([]byte, error) {
+	pergunta := map[string]any{"id": 1, "method": metodo}
+	if params != nil {
+		pergunta["params"] = params
+	}
+	b, err := json.Marshal(pergunta)
+	if err != nil {
+		return nil, err
+	}
 	if _, err := io.WriteString(entrada, ola); err != nil {
-		return dadosUso{}, errFormato
+		return nil, errFormato
 	}
 	linhas := bufio.NewScanner(saida)
 	linhas.Buffer(nil, 4<<20)
@@ -37,14 +52,14 @@ func falarCodex(entrada io.WriteCloser, saida io.Reader) (dadosUso, error) {
 		}
 		switch *m.ID {
 		case 0:
-			if _, err := io.WriteString(entrada, pedirUsos); err != nil {
-				return dadosUso{}, errFormato
+			if _, err := io.WriteString(entrada, `{"method":"initialized"}`+"\n"+string(b)+"\n"); err != nil {
+				return nil, errFormato
 			}
 		case 1:
-			return lerUsoCodex(linhas.Bytes())
+			return linhas.Bytes(), nil
 		}
 	}
-	return dadosUso{}, errFormato
+	return nil, errFormato
 }
 
 type janelaCodex struct {

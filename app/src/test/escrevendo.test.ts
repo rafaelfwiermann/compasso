@@ -34,7 +34,7 @@ function montar(falha?: Error) {
     },
   });
   e.estado(estado());
-  /** Deixa o tempo passar com o passo de um segundo do index.ts. */
+  /** Deixa o tempo passar com o passo de um segundo do projeto.ts. */
   const passar = async (s: number) => {
     for (let i = 0; i < s; i++) {
       m.agora += 1000;

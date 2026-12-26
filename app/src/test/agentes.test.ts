@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
+import { estadoTela, type Arvore } from '../main/estado';
 
 // agentes.js e avisos.js são scripts comuns: avaliados dentro de uma função, com um window de mentira.
 const fonte = ['agentes', 'marcas', 'avisos']
@@ -418,7 +419,7 @@ test('perguntas: uma linha do orquestrador, a que vence primeiro, e cada uma con
   );
   assert.deepEqual(dentro(v), ['O1', 'A1']);
   // a pergunta é do orquestrador: a missão, mesmo fechada, diz que ele chama
-  assert.deepEqual([v.missoes[0].situacao, v.missoes[0].selo], ['2 precisam de você', 'precisa']);
+  assert.deepEqual([v.missoes[0].situacao, v.missoes[0].selo], ['4 precisam de você', 'precisa']);
 
   const seguinte = (ativo: string) => {
     const p = t.proximoQuePrecisa([m], ativo)!;
@@ -546,8 +547,43 @@ test('pausas de texto igual: o cartão diz a frente; sem ela (lado principal ant
 
 test('terminal de comando do Claude Code não se apresenta como PowerShell', () => {
   const de = (p: Partial<AvulsoTela>) => t.apoioAvulso({ ...avulso('v1'), ...p });
-  assert.equal(de({ tipo: 'terminal', comando: true }), 'Claude Code');
+  assert.equal(de({ tipo: 'terminal', comando: true, titulo: 'Entrar na conta do Claude' }), 'Claude Code');
   assert.equal(de({ tipo: 'terminal' }), 'PowerShell');
   assert.equal(de({ modelo: 'opus' }), 'Opus');
   assert.equal(de({}), 'modelo padrão');
+});
+
+test('pergunta aberta: o resumo da missão já conta, sem ninguém aplicar a regra por fora; 0, 1 e 2', () => {
+  const com = (...p: MissaoTela['perguntas']) => comPerguntas(missao('M1', agente('O1', { parado: true })), ...p);
+  const diz = (m: MissaoTela) => {
+    const r = t.resumoMissao(m, todosVivos);
+    return [r.situacao, r.selo, r.frase, t.proximoQuePrecisa([m], '')?.total ?? 0]; // o último é o da barra
+  };
+  assert.deepEqual(diz(com()), ['aberta', '', '1 agente aberto', 0]);
+  const uma = ['1 precisa de você', 'precisa', '1 agente aberto, 1 precisa de você', 1];
+  assert.deepEqual(diz(com(duvida('P1'))), uma);
+  const duas = ['2 precisam de você', 'precisa', '1 agente aberto, 2 precisam de você', 2];
+  assert.deepEqual(diz(com(duvida('P1'), duvida('P2'))), duas);
+  assert.equal(t.montarLateral([com(duvida('P1'))], 'M1', todosVivos).missoes[0].dentro!.orq!.precisa, true);
+});
+
+test('o sino diz por que o ajudante não abriu; quem só saiu sem entregar, e o lado principal antigo, ficam como antes', () => {
+  const arvore = (motivo: string): Arvore => ({
+    ws: 'ws',
+    nome: 'p',
+    caminho: 'C:\\p',
+    missoes: [
+      {
+        codigo: 'M1',
+        nome: 'm',
+        agentes: [{ id: 1, codigo: 'A7', papel: 'ajudante', estado: 'falhou', task: 't' }],
+        tasks: [{ codigo: 't', estado: 'sem_entrega', motivo }],
+      },
+    ],
+  });
+  const sino = (missoes: MissaoTela[]) => t.atualizarAvisos({ vistos: [], lista: [] }, missoes).lista.map(v => v.texto);
+  const frase = 'A7 não abriu: o terminal dele não chegou a abrir. Delegue de novo se ainda precisar';
+  assert.deepEqual(sino(estadoTela(arvore(frase), 1).missoes), ['O terminal dele não chegou a abrir. Tente de novo.']);
+  assert.deepEqual(sino(estadoTela(arvore('A7 saiu sem c-deliver'), 1).missoes), ['']);
+  assert.deepEqual(sino([missao('M1', agente('A7', { situacao: 'falhou' }))]), ['']); // sem o campo
 });

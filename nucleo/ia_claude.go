@@ -2,22 +2,14 @@ package main
 
 // O Claude Code no compasso: o que o dono escolheu na página dele (config.go) vira argumento e settings.json na abertura.
 // Orquestrador e ajudante recebem por settings (comando.go); o avulso, que é do app, pergunta em POST /api/ia/claude/abrir.
-// A lista de modelos está em ia_claude_modelos.go.
+// Os modelos com que a lista dele nasce e o "adicionar pelo ID", que só ele tem, também estão aqui.
 
 import (
-	"cmp"
-	"errors"
+	"fmt"
 	"net/http"
-	"path/filepath"
+	"regexp"
 	"slices"
-)
-
-var iasConhecidas = []string{usoClaude, usoCodex, usoAntigravity}
-
-const (
-	permissaoBypass    = "bypass"
-	permissaoEdicoes   = "edicoes"
-	permissaoPerguntar = "perguntar"
+	"strings"
 )
 
 // modosPermissao: o --permission-mode de cada escolha. "default" é o nome antigo de "manual", que o Claude ainda aceita: serve
@@ -29,7 +21,6 @@ var (
 	idiomasClaude  = map[string]string{"pt": "português do Brasil", "en": "English", "es": "español"}
 	compactarEm    = map[string]int{"400k": 400_000, "200k": 200_000, "100k": 100_000} // tokens; 100k é o mínimo do Claude
 	semAssinatura  = map[string]string{"commit": "", "pr": ""}
-	errDesligado   = recusado("O Claude Code está desligado no compasso, e nada novo abre com ele. Para ligar: Configurações, Suas IAs, Claude Code")
 	opcoesIdioma   = []string{"padrao", "pt", "en", "es"}
 	opcoesCompacta = []string{"automatico", "400k", "200k", "100k"}
 )
@@ -63,63 +54,31 @@ func opcoesClaude(c Config) map[string]any {
 // claudeBarrado: com o Claude desligado, nada novo abre com ele; quem já está aberto continua.
 func (n *Nucleo) claudeBarrado(exe string) error {
 	if ehClaude(exe) && !n.config().ClaudeLigado {
-		return errDesligado
+		return errDesligada(usoClaude)
 	}
 	return nil
 }
 
-type pedidoClaude struct {
-	Projeto string `json:"projeto"`
-	Modelo  string `json:"modelo"` // "" = o padrão do dono
-	Effort  string `json:"effort"` // "" = o do modelo
-	DoMenu  bool   `json:"do_menu"`
-}
-
 type aberturaClaude struct {
-	Modelo       string         `json:"modelo"` // "" = o do próprio Claude
-	Effort       string         `json:"effort"`
+	escolhaModelo
 	Permissao    string         `json:"permissao"` // o valor do --permission-mode
 	ArquivoManda bool           `json:"arquivo_manda"`
 	Settings     map[string]any `json:"settings"`
-	PadraoMudou  bool           `json:"padrao_mudou,omitempty"`
-	NaoGuardei   string         `json:"nao_guardei,omitempty"` // o padrão novo não foi gravado; a abertura segue
 }
 
-// abrirClaude diz ao app como abrir um Claude avulso. Aberto pelo menu, o modelo pode virar o padrão.
-func (n *Nucleo) abrirClaude(p pedidoClaude) (r aberturaClaude, err error) {
-	switch {
-	case !filepath.IsAbs(p.Projeto):
-		return r, erroCampo{"projeto", "esperava o caminho completo da pasta"}
-	case p.Modelo != "" && !reIDModelo.MatchString(p.Modelo):
-		return r, erroCampo{"modelo", "não é um nome de modelo"}
-	case p.Effort != "" && !slices.Contains(esforcos, p.Effort):
-		return r, erroCampo{"effort", "não existe"}
+// abrirClaude diz ao app como abrir um Claude avulso.
+func (n *Nucleo) abrirClaude(p pedidoAbrir) (r aberturaClaude, err error) {
+	if r.escolhaModelo, err = n.escolherModelo(usoClaude, p); err != nil {
+		return r, err
 	}
 	c := n.config()
-	if !c.ClaudeLigado {
-		return r, errDesligado
-	}
-	r = aberturaClaude{Modelo: cmp.Or(p.Modelo, c.ClaudeModelos.Padrao), Effort: p.Effort, Permissao: modosPermissao[c.ClaudePermissao],
-		ArquivoManda: n.arquivoManda(p.Projeto), Settings: opcoesClaude(c)}
+	r.Permissao, r.ArquivoManda, r.Settings = modosPermissao[c.ClaudePermissao], n.arquivoManda(p.Projeto), opcoesClaude(c)
 	n.porStatusLine(r.Settings, p.Projeto, "/api/uso/vivo")
-	i := c.ClaudeModelos.indice(r.Modelo)
-	if i >= 0 && r.Effort == "" {
-		r.Effort = c.ClaudeModelos.Lista[i].Effort
-	}
-	if p.DoMenu && c.ClaudeUltimoPadrao && r.Modelo != c.ClaudeModelos.Padrao && i >= 0 && !c.ClaudeModelos.Lista[i].Fora {
-		if _, err := n.mudarModelos(func(m ModelosClaude) (ModelosClaude, error) {
-			return m.mudar(mudancaModelos{Padrao: &r.Modelo})
-		}); err != nil {
-			r.NaoGuardei = "O Claude abriu, mas não guardei o modelo como padrão: " + err.Error()
-		} else {
-			r.PadraoMudou = true
-		}
-	}
 	return r, nil
 }
 
 func (n *Nucleo) abrirClaudeHTTP(w http.ResponseWriter, r *http.Request) {
-	var p pedidoClaude
+	var p pedidoAbrir
 	if !ler(w, r, &p) {
 		return
 	}
@@ -127,13 +86,65 @@ func (n *Nucleo) abrirClaudeHTTP(w http.ResponseWriter, r *http.Request) {
 	responder(w, v, err)
 }
 
-// erroCampo: o que veio está errado, e em que campo. O responder o manda em "campo", para a tela pôr o recado no lugar.
-type erroCampo struct{ campo, msg string }
+// reModeloFixo: o que se adiciona pelo ID.
+var reModeloFixo = regexp.MustCompile(`^claude-[a-z0-9.-]{1,60}(\[1m\])?$`)
 
-func (e erroCampo) Error() string { return e.msg }
+// modelosPadrao: os apelidos de sempre, na ordem que o menu já tinha.
+var modelosPadrao = ModelosIA{Lista: []ModeloIA{
+	{ID: "fable", Nome: "Fable", Frase: "O mais capaz; consome mais do limite."},
+	{ID: "opus", Nome: "Opus", Frase: "Trabalho complexo e uso diário."},
+	{ID: "sonnet", Nome: "Sonnet", Frase: "Tarefas simples; consome menos."},
+	{ID: "haiku", Nome: "Haiku", Frase: "O mais rápido, para respostas curtas."},
+}}
 
-func campoDoErro(err error) string {
-	var e erroCampo
-	errors.As(err, &e)
-	return e.campo
+// nomeDoModelo: "claude-opus-4-6" vira "Opus 4.6"; um id de outro formato fica como é.
+func nomeDoModelo(id string) string {
+	base, um := strings.CutSuffix(id, "[1m]")
+	partes := regexp.MustCompile(`^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})?)(?:-\d{8})?$`).FindStringSubmatch(base)
+	if partes == nil {
+		return id
+	}
+	nome := strings.ToUpper(partes[1][:1]) + partes[1][1:] + " " + strings.ReplaceAll(partes[2], "-", ".")
+	if um {
+		nome += " (1M)"
+	}
+	return nome
+}
+
+// adicionarModeloHTTP: o Claude Code confere o ID com um pedido mínimo à Anthropic (1 token de resposta).
+func (n *Nucleo) adicionarModeloHTTP(w http.ResponseWriter, r *http.Request) {
+	var p struct {
+		ID string `json:"id"`
+	}
+	if !ler(w, r, &p) {
+		return
+	}
+	id := strings.ToLower(strings.TrimSpace(p.ID))
+	entrar := func(m ModelosIA) (ModelosIA, error) {
+		switch i := m.indice(id); {
+		case i >= 0 && m.Lista[i].Fora:
+			return m, erroCampo{"id", "Este modelo está fora da lista: ponha de volta"}
+		case i >= 0:
+			return m, erroCampo{"id", "Este modelo já está na sua lista"}
+		case len(m.Lista) >= maxModelos:
+			return m, erroCampo{"id", fmt.Sprintf("A lista já tem %d modelos, o máximo", maxModelos)}
+		}
+		m.Lista = append(slices.Clone(m.Lista), ModeloIA{ID: id, Nome: nomeDoModelo(id), Frase: "ID fixo: não acompanha versões novas.", Fixo: true})
+		return m, nil
+	}
+	err := error(nil)
+	if !reModeloFixo.MatchString(id) {
+		err = erroCampo{"id", "O ID começa com claude-, por exemplo claude-opus-4-6"}
+	}
+	if err == nil {
+		_, err = entrar(n.config().ClaudeModelos) // antes de gastar o pedido
+	}
+	if err == nil {
+		_, err = n.lerModelosDe(usoClaude, id)
+	}
+	resp := respostaModelos{Novos: []string{nomeDoModelo(id)}, Conferida: true}
+	if err == nil {
+		resp.Modelos, err = n.mudarModelos(usoClaude, entrar)
+	}
+	responder(w, resp, err)
 }

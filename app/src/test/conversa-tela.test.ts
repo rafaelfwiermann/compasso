@@ -158,14 +158,20 @@ const documento = {
   },
 };
 const copiados: string[] = [];
-const scripts = ['agentes', 'marcas', 'pecas', 'marcacao', 'conversa-caixa', 'conversa-linhas', 'conversa'];
+let recusaCalada = false; // o Windows com a área ocupada: o writeText resolve e nada muda nela
+const scripts = ['agentes', 'marcas', 'copiar', 'pecas', 'marcacao', 'conversa-caixa', 'conversa-linhas', 'conversa'];
 const fonte = scripts.map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
 const app = runInThisContext(
   `(function (window, document, navigator, ResizeObserver) {${fonte}\nreturn { Conversa, CaixaDaConversa, LinhasDaConversa }; })`,
 )(
   janela,
   documento,
-  { clipboard: { writeText: async (t: string) => void copiados.push(t) } },
+  {
+    clipboard: {
+      writeText: async (t: string) => void copiados.push(t),
+      readText: async () => (recusaCalada ? '' : copiados.at(-1)),
+    },
+  },
   class {
     observe() {}
   },
@@ -930,4 +936,33 @@ test('mensagem pronta para outra missão: vai ao orquestrador dela, e a recusada
   t.tela.deixar('M1', 'pedido', 'fechado');
   assert.equal(t.texto.value, 'pedido\nrascunho meu');
   assert.match(t.ver('conversa-recado').join(), /está fechado/);
+});
+
+test('copiar que o Windows recusa calado não diz "copiado"', async () => {
+  const t = conectada();
+  t.escrever('um');
+  t.tecla('Enter');
+  t.envio(t.enviados()[0][1] as number, 'sem-confirmacao');
+  const recado = async () => {
+    t.clicar('Copiar');
+    await new Promise(setImmediate);
+    return t.pedidos.at(-1);
+  };
+  assert.deepEqual(await recado(), ['avisar', 'copiado', 1500]);
+  recusaCalada = true;
+  const nao = 'Não consegui copiar. Selecione o texto e use Ctrl+C.';
+  assert.deepEqual(await recado(), ['avisar', nao, 8000, 'erro']);
+  recusaCalada = false;
+});
+
+test('pergunta aberta da missão: a faixa diz que o orquestrador chama, e a caixa continua enviando', () => {
+  const t = conectada();
+  const perguntas = [{ codigo: 'P1', texto: 'qual banco?', vence: '', por: '' }];
+  t.tela.mostrar({ ...missao('M1', 'o1'), perguntas });
+  assert.ok(t.ver('conversa-pergunta')[0].includes('qual banco?'));
+  t.escrever('o de sempre');
+  t.tecla('Enter');
+  assert.equal(t.enviados().length, 1);
+  t.tela.mostrar(missao('M1', 'o1'));
+  assert.deepEqual(t.ver('conversa-pergunta'), []);
 });

@@ -188,7 +188,7 @@ func (n *Nucleo) lancar(e *espaco, m RegMissao, t RegTask, aj RegAgente, v *aber
 	ab := n.aberturaDe(e, m, aj, filepath.Join(e.dirTask(m, t), aj.Codigo()))
 	cmd, err := n.comandoAjudante(e, t, ab, partes, retomada{})
 	if err != nil {
-		n.falhou(e, aj.ID, v, "nao_abriu")
+		n.falhou(e, aj.ID, v, motivoDeNaoAbrir(err))
 		return err
 	}
 	n.fundo(func() {
@@ -227,11 +227,11 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 		return aj, recusado("%s é um orquestrador anterior da M%d e não reabre; o atual é o %s", aj.Codigo(), m.Num, atual.Codigo())
 	case aj.Papel == "orquestrador":
 		return aj, recusado("%s é o orquestrador da M%d: reabra a missão, não o ajudante", aj.Codigo(), m.Num)
-	case aj.Estado != "encerrado" && aj.Estado != "falhou":
+	case aj.DePe():
 		return aj, recusado("%s já está aberto", aj.Codigo())
 	}
 	if i := slices.IndexFunc(as, func(x RegAgente) bool {
-		return x.TaskID == aj.TaskID && (x.Estado == "vivo" || x.Estado == "abrindo")
+		return x.TaskID == aj.TaskID && x.DePe()
 	}); i >= 0 {
 		return aj, recusado("a task está com o %s", as[i].Codigo())
 	}
@@ -273,7 +273,7 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 		err = n.abrirNoApp(l.no(cmd), ab)
 	}
 	if err != nil {
-		n.falhou(e, id, v, "nao_abriu")
+		n.falhou(e, id, v, motivoDeNaoAbrir(err))
 	}
 	return aj, err
 }

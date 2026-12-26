@@ -101,7 +101,7 @@ func TestJobFecharMataFilhoENeto(t *testing.T) {
 	if err := dentro.Fechar(); err != nil {
 		t.Fatal(err)
 	}
-	if !morreu(filho, 5000) || !morreu(neto, 5000) {
+	if !morreu(filho, pacienciaMs) || !morreu(neto, pacienciaMs) {
 		t.Fatal("filho ou neto sobreviveu ao job fechado")
 	}
 }
@@ -116,7 +116,7 @@ func TestJobDonoMorreMataFilho(t *testing.T) {
 	if err := c.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	if !morreu(filho, 5000) {
+	if !morreu(filho, pacienciaMs) {
 		t.Fatal("filho sobreviveu ao dono do job")
 	}
 }

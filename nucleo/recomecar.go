@@ -17,9 +17,9 @@ func (n *Nucleo) recomecar(e *espaco, id int64) (RegAgente, error) {
 		return a, err
 	}
 	switch {
-	case a.Estado == "abrindo":
+	case a.Estado == estadoAbrindo:
 		return a, recusado("%s ainda está abrindo", a.Codigo())
-	case a.Estado != "vivo" || a.FecharEm != "":
+	case a.Estado != estadoVivo || a.FecharEm != "":
 		return a, recusado("%s não está aberto", a.Codigo())
 	case a.Terminal != "app":
 		return a, recusado("%s está num terminal fora do app", a.Codigo())
@@ -41,7 +41,7 @@ func (n *Nucleo) recomecar(e *espaco, id int64) (RegAgente, error) {
 		v := n.abertura(e, id)
 		n.matar(e, a, v)
 		n.fim(e, id, v, "saiu", nil)
-		if a, err = e.reg.Agente(id); err == nil && a.Estado != "encerrado" {
+		if a, err = e.reg.Agente(id); err == nil && a.Estado != estadoEncerrado {
 			err = recusado("%s não fechou", a.Codigo())
 		}
 		return a, err
@@ -109,7 +109,7 @@ func (n *Nucleo) recomecarAjudante(e *espaco, a RegAgente, volta retomada) (RegA
 		err = n.abrirNoApp(l.no(cmd), ab)
 	}
 	if err != nil {
-		n.falhou(e, a.ID, nova, "nao_abriu") // agora sim ele não está de pé: o orquestrador é avisado
+		n.falhou(e, a.ID, nova, motivoDeNaoAbrir(err)) // agora sim ele não está de pé: o orquestrador é avisado
 	}
 	return a, err
 }

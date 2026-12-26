@@ -33,8 +33,6 @@ const (
 	usoPiso        = 30 * time.Second // entre leituras pedidas da mesma IA: clique repetido não abre programa em série
 )
 
-var ordemUso = []string{usoClaude, usoCodex, usoAntigravity} // a de ler; a de mostrar é do dono (ias_ordem)
-
 var recuoUso = []time.Duration{10 * time.Minute, 20 * time.Minute, time.Hour} // depois de cada falha seguida
 
 // JanelaUso: um limite da conta.
@@ -148,7 +146,7 @@ func NovoLeitorLimites() *LeitorLimites {
 // vencidas: as IAs instaladas que está na hora de ler, na ordem; soPedidas deixa só as que o dono pediu.
 func (l *LeitorLimites) vencidas(soPedidas bool) (ias []string) {
 	intervalo, espacar, agora := l.intervalo(), l.espacar(), l.agora()
-	for _, ia := range ordemUso {
+	for _, ia := range iasConhecidas { // a ordem de ler; a de mostrar é do dono (ias_ordem)
 		e := l.ias[ia]
 		e.mu.Lock()
 		ler := !errors.Is(e.erro, errGastou) && (e.pedida || !soPedidas) && !agora.Before(e.vence(intervalo, espacar))

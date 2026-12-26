@@ -53,8 +53,10 @@ function maisApertada(janelas: JanelaUso[], tetos: TetosUso): JanelaUso | null {
 }
 
 /** Uma IA como a barra e o quadro a mostram; null: não está neste computador. Pura. */
-function resumoUso(ia: UsoIa, tetos: TetosUso, agora: number) {
+function resumoUso(ia: UsoIa, uso: TetosUso, agora: number) {
   if (ia.ausente) return null;
+  // os dela; o lado principal antigo só manda um par, que valia para as três
+  const tetos: TetosUso = { teto5h: ia.teto5h ?? uso.teto5h, tetoSemana: ia.tetoSemana ?? uso.tetoSemana };
   // a que já renovou tem o número de antes; o servidor também a tira, mas só avisa quando lê de novo
   const janelas = ia.janelas.filter(j => !j.volta || Date.parse(j.volta) > agora);
   const conta = janelasDaConta(janelas);
@@ -62,7 +64,7 @@ function resumoUso(ia: UsoIa, tetos: TetosUso, agora: number) {
   const vale = !!apertada && !ia.velha && janelas.length === ia.janelas.length;
   const nivel = vale ? nivelUso(apertada.usado, tetoDaJanela(apertada, tetos)) : 'livre';
   return {
-    ...{ ia: ia.ia, quando: ia.quando, usoPago: ia.usoPago, janelas, conta, apertada, nivel },
+    ...{ ia: ia.ia, quando: ia.quando, usoPago: ia.usoPago, janelas, conta, apertada, nivel, tetos },
     vale, // false: sem leitura, ou número velho
     palavra: vale ? PALAVRA_USO[nivel] : 'sem leitura',
     motivo: vale
@@ -72,27 +74,25 @@ function resumoUso(ia: UsoIa, tetos: TetosUso, agora: number) {
   };
 }
 
-/** Quais limites do Claude o dono quer na barra; sem a escolha (servidor antigo), os da conta toda. */
+/** Quais limites de cada IA o dono quer na barra; sem a escolha (servidor antigo), os da conta toda. */
 type EscolhaBarra = Pick<
   import('../comum/ipc').Config,
-  'claude_barra_5h' | 'claude_barra_semana' | 'claude_barra_fable'
+  `${UsoIa['ia']}_barra_${'5h' | 'semana'}` | 'claude_barra_fable'
 > | null;
 
 /**
  * O resumo só com o que a barra mostra: esconder um limite tira a barrinha, o tempo e a cor dele. O quadro e o aviso do teto
  * seguem com todos. Pura.
  */
-function resumoDaBarra(r: ResumoUso, c: EscolhaBarra, tetos: TetosUso): ResumoUso {
-  if (r.ia !== 'claude' || c?.claude_barra_5h === undefined) return r;
+function resumoDaBarra(r: ResumoUso, c: EscolhaBarra): ResumoUso {
+  if (c?.[`${r.ia}_barra_5h`] === undefined) return r;
+  const daDuracao = (j: JanelaUso) =>
+    j.nome === '5 horas' ? c[`${r.ia}_barra_5h`] : j.nome !== 'semana' || c[`${r.ia}_barra_semana`];
   const quer = (j: JanelaUso) =>
-    j.grupo
-      ? j.grupo === 'Fable' && c.claude_barra_fable
-      : j.nome === '5 horas'
-        ? c.claude_barra_5h
-        : j.nome !== 'semana' || c.claude_barra_semana;
+    r.ia === 'claude' && j.grupo ? j.grupo === 'Fable' && c.claude_barra_fable : r.conta.includes(j) && daDuracao(j);
   const conta = r.janelas.filter(quer).sort(cincoHorasPrimeiro);
-  const apertada = maisApertada(conta, tetos);
-  const nivel = r.vale && apertada ? nivelUso(apertada.usado, tetoDaJanela(apertada, tetos)) : 'livre';
+  const apertada = maisApertada(conta, r.tetos);
+  const nivel = r.vale && apertada ? nivelUso(apertada.usado, tetoDaJanela(apertada, r.tetos)) : 'livre';
   return { ...r, conta, apertada, nivel, palavra: r.vale ? PALAVRA_USO[nivel] : r.palavra };
 }
 
@@ -151,9 +151,9 @@ function fraseUso(r: ResumoUso, agora: number): string {
 }
 
 /** Uma janela: o nome, quanto falta para renovar, a situação e a porcentagem, sobre a parte já usada. */
-function linhaUso(j: JanelaUso, r: ResumoUso, tetos: TetosUso, agora: number): HTMLElement {
+function linhaUso(j: JanelaUso, r: ResumoUso, agora: number): HTMLElement {
   const { h, icone } = Pecas;
-  const teto = tetoDaJanela(j, tetos);
+  const teto = tetoDaJanela(j, r.tetos);
   const nivel = r.vale ? nivelUso(j.usado, teto) : 'livre';
   const volta = tempoAteRenovar(j.volta, agora, true);
   const marca = h('i', { class: 'uso-teto' });
@@ -172,7 +172,7 @@ function linhaUso(j: JanelaUso, r: ResumoUso, tetos: TetosUso, agora: number): H
 }
 
 /** Os limites de uma IA por extenso, para o quadro da barra e para a página dela nas Configurações. */
-function corpoUso(r: ResumoUso, tetos: TetosUso, agora: number) {
+function corpoUso(r: ResumoUso, agora: number) {
   const { h } = Pecas;
   const ha = r.quando && tempo(r.quando, agora);
   const antes = r.janelas.length && ha && ha !== 'agora' ? ` Os números são de ${ha} atrás.` : '';
@@ -185,7 +185,7 @@ function corpoUso(r: ResumoUso, tetos: TetosUso, agora: number) {
       h(
         'ul',
         null,
-        r.janelas.map(j => linhaUso(j, r, tetos, agora)),
+        r.janelas.map(j => linhaUso(j, r, agora)),
       ),
     r.usoPago && h('p', null, 'Uso extra pago ligado.'),
   ];
@@ -246,12 +246,12 @@ const Uso = {
       );
     }
 
-    function noQuadro(r: ResumoUso, tetos: TetosUso, agora: number) {
+    function noQuadro(r: ResumoUso, agora: number) {
       return h(
         'section',
         { class: r.vale ? r.nivel : 'apagada' },
         h('h3', null, icone(r.ia, 20), MARCAS[r.ia].nome, h('span', { class: 'uso-situacao' }, r.palavra)),
-        corpoUso(r, tetos, agora),
+        corpoUso(r, agora),
         liberado &&
           r.ia === 'claude' &&
           h(
@@ -278,15 +278,9 @@ const Uso = {
       lido.hidden = !!dizer || !quando;
       porTempo(ha, quando);
       // o tempo anda sozinho: só redesenha quando algum texto mudou
-      const daBarra = ias.map(r => resumoDaBarra(r, escolha, uso!));
-      const nos = [daBarra.map(r => naBarra(r, agora)), ias.map(r => noQuadro(r, uso!, agora))];
-      const novoDesenho = JSON.stringify([
-        ias,
-        daBarra,
-        uso.teto5h,
-        uso.tetoSemana,
-        ...nos.map(l => l.map(n => n.textContent)),
-      ]);
+      const daBarra = ias.map(r => resumoDaBarra(r, escolha));
+      const nos = [daBarra.map(r => naBarra(r, agora)), ias.map(r => noQuadro(r, agora))];
+      const novoDesenho = JSON.stringify([ias, daBarra, ...nos.map(l => l.map(n => n.textContent))]);
       if (novoDesenho === desenhado) return;
       desenhado = novoDesenho;
       botao.replaceChildren(...nos[0]);
@@ -305,7 +299,7 @@ const Uso = {
         liberado = sim;
         pintar();
       },
-      /** Quais limites do Claude aparecem na barra. */
+      /** Quais limites aparecem na barra. */
       config(c: EscolhaBarra) {
         escolha = c;
         pintar();

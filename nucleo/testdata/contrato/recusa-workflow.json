@@ -1,0 +1,12 @@
+{
+  "erro": "linha 3: pergunta 1: passo 2: campo faz: falta dizer o que fazer",
+  "problemas": [
+    {
+      "campo": "faz",
+      "linha": 3,
+      "passo": 2,
+      "pergunta": 1,
+      "texto": "falta dizer o que fazer"
+    }
+  ]
+}

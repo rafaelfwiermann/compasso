@@ -372,7 +372,7 @@ func (n *Nucleo) contas(reg *Registro, e *espaco) (c contasProjeto, err error) {
 		switch {
 		case p.desde != "" || limite && !l.sozinho && !l.compasso:
 			precisam[a.ID] = true
-		case a.Estado == "abrindo":
+		case a.Estado == estadoAbrindo:
 			if a.Papel == "ajudante" {
 				c.Trabalham++
 			}
@@ -548,7 +548,7 @@ func (n *Nucleo) abrirProjeto(p pedidoProjeto) (v projetoAberto, err error) {
 	}
 	v = projetoAberto{WS: e.ID, Nome: e.Nome, Caminho: e.Caminho}
 	if m.ID != 0 {
-		v.Missao, v.Retomar = fmt.Sprintf("M%d", m.Num), n.config().ProjetoRetomar
+		v.Missao, v.Retomar = m.Codigo(), n.config().ProjetoRetomar
 	}
 	// os dois cliques no nucleo.exe e o "nucleo app -projeto=" partem do mesmo último projeto
 	if err := gravarJSON(filepath.Join(n.dados(n.Casa), arqLancador), config{Ultimo: e.Caminho}); err != nil {

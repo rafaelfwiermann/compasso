@@ -96,7 +96,11 @@ func (n *Nucleo) resultado(c chamador, a argsResultado) (string, error) {
 	}
 	ent, err := c.e.reg.LerEntrega(t.ID, a.N, c.a.ID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("%s sem essa entrega: %s", t.Codigo, c.e.linhaTask(c.m, t))
+		aj, err := c.e.ajudante(t)
+		if err != nil {
+			return "", err
+		}
+		return "", fmt.Errorf("%s sem essa entrega: %s", t.Codigo, c.e.linhaTask(c.m, t, aj))
 	}
 	if err != nil {
 		return "", err

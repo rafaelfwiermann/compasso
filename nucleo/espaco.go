@@ -41,7 +41,7 @@ type abrindoEspaco struct {
 func (e *espaco) chave(agente int64) string { return e.ID + "|" + strconv.FormatInt(agente, 10) }
 
 func (e *espaco) dirMissao(m RegMissao) string {
-	return filepath.Join(e.dir, "missoes", fmt.Sprintf("M%d", m.Num))
+	return filepath.Join(e.dir, "missoes", m.Codigo())
 }
 
 func (e *espaco) dirTask(m RegMissao, t RegTask) string {

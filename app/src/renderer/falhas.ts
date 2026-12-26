@@ -74,26 +74,20 @@ const Falhas = {
 
     function detalhes(f: FalhaTela, nome: string) {
       const copiar = () => {
-        navigator.clipboard.writeText(`${nome}\n${f.motivo}\n${f.detalhe}`).then(
-          () => tela.avisar('copiado', 1500),
-          () => tela.avisar('Não consegui copiar. Selecione o texto e use Ctrl+C.', 8000, 'erro'),
+        void copiarConferido(`${nome}\n${f.motivo}\n${f.detalhe}`).then(copiou =>
+          copiou
+            ? tela.avisar('copiado', 1500)
+            : tela.avisar('Não consegui copiar. Selecione o texto e use Ctrl+C.', 8000, 'erro'),
         );
         return false; // a janela continua aberta
       };
-      const janela = Pecas.janela(
+      Pecas.janela(
         nome,
         [h('p', null, f.motivo), h('p', { class: 'p-ajuda falhas-detalhe' }, f.detalhe)],
         [{ texto: 'Copiar', fazer: copiar }],
         { 'data-cancelar': 'Fechar' },
       );
-      janela.addEventListener('close', () => {
-        // a lista pode ter sido refeita por trás: o botão antigo não recebe o teclado de volta
-        if (document.activeElement === document.body) focarItem(f.chave, 'detalhes');
-      });
     }
-
-    const focarItem = (chave: string, botao: string) =>
-      [...caixa.querySelectorAll<HTMLElement>('[data-k]')].find(b => b.dataset.k === `${botao} ${chave}`)?.focus();
 
     function item(f: FalhaTela) {
       const nome = nomeFalha(f, tela.estado());

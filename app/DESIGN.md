@@ -162,6 +162,9 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
   usado duas vezes repete o texto. Vai na linha que já existe, sem aumentar o cartão.
 - A exceção é a faixa acima da caixa da conversa, só para o orquestrador: diz a pergunta inteira e leva ao terminal, em `--aviso-fundo`, mais fraca que o botão da barra.
 - A frase é sempre "precisa de você": "1 precisa de você" na barra, com o código e a pergunta ao lado.
+- **Uma regra e uma conta, em toda a tela:** a pergunta aberta é do orquestrador (`comPergunta`), e quem precisa do dono se
+  conta por `quantosPrecisam` (cada pergunta vale um, como na Home). Lateral, Início, Mapa, painel, menu da missão e a faixa
+  da conversa dizem o mesmo.
 - Pergunta aberta diz, em letra fraca, "vence em 12 min", "só você decide" ou "esperando você". A que o prazo decidiu é um
   aviso no sino, com a agulha e sem cor: não é alarme nem erro.
 
@@ -207,6 +210,7 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 | o que não abriu, até resolver          | a caixinha no pé da lateral (`falhas.ts`), com o motivo e o botão que resolve                  |
 | o que se consulta de relance na barra  | um `popover` preso ao botão, como `#avisos` e `#uso-quadro`: Esc, clique fora e foco de volta  |
 | sim ou ainda não a uma pausa           | `PerguntaOk.botoes` (`pergunta-ok.ts`), onde a pergunta já aparece                             |
+| copiar um texto                        | `copiarConferido` (`copiar.ts`): "copiado" só depois de reler a área                           |
 | recado que some                        | `avisar()` (`aviso.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro`    |
 
 - Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.aba` (`barra.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`setinha`, em `lateral.ts`), e diga no PR que faltou a peça.
@@ -275,11 +279,12 @@ Peça ou tela nova só está pronta com os oito:
   com o Salvar a caminho, não, e a recusa que chega depois vira aviso.
 - **Liberar um projeto** (Cobrança): a pergunta abre dentro do cartão, no lugar do botão, com o foco em Cancelar; `Esc` desiste.
   Voltar à assinatura não pergunta. O aviso do sino leva a chave, sem cor: nada parou, e ninguém espera o dono.
-- **Página de uma IA** (`config-ia.ts`, igual para todas; o que cada uma tem vem da tabela dela, como `config-ia-claude.ts`):
+- **Página de uma IA** (`config-ia.ts`, igual para todas; o que cada uma tem vem da tabela dela, como `config-ia-claude.ts`,
+  e o texto que se repete, de `config-ia-comum.ts`):
   dentro de Suas IAs, com o caminho no alto. O que vale "só no compasso" vem separado do
   que muda "no computador inteiro". Nada abre janela: o que roda um comando leva ao terminal, no projeto, e a pergunta antes de
-  desligar aparece na própria página, com o teclado em Cancelar e Esc para desistir. Diz "assinatura", nunca "OAuth". Os limites são
-  as barras do quadro da barra de cima. Modelo tirado da lista fica no lugar, em `--texto-suave`, com "Pôr de volta".
+  desligar aparece na própria página, com o teclado em Cancelar e Esc para desistir. Diz "assinatura", nunca "OAuth". Sem saber da conta,
+  diz que não deu para conferir, e "Entrar" fica sem destaque. Os limites são as barras do quadro da barra de cima. Modelo tirado da lista fica no lugar, em `--texto-suave`, com "Pôr de volta".
 - **Workflows** (`config-workflows.ts`): a página tem telas dentro, com o caminho no alto ("Workflows › nome"). Uma placa por passo;
   os que andam juntos, lado a lado, com um fio à esquerda; a pausa é uma linha própria entre eles, com `--borda-ativo`, sem
   amarelo, porque ali ninguém chama. O amarelo só entra no que o dono decide naquela tela: o aviso antes de aprovar. A decisão

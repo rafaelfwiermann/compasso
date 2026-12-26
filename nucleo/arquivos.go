@@ -39,8 +39,28 @@ func gravarJSON(caminho string, v any) error {
 	return gravarAtomico(caminho, string(b))
 }
 
-// gravarAtomico: quem lê vê o arquivo velho ou o novo inteiro.
-func gravarAtomico(arq, texto string) error {
+// insistir por até 2 s: o Windows recusa trocar ou abrir um arquivo enquanto outro programa (o antivírus, por exemplo) está
+// nele. O que não existe não aparece esperando.
+func insistir(f func() error) (err error) {
+	for range 20 {
+		if err = f(); err == nil || errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return err
+}
+
+// gravarAtomico: quem lê vê o arquivo velho ou o novo inteiro. Com alguém no arquivo, insiste: quem grava com trava na mão
+// segura os outros por até 2 s (a ordem das travas está em nucleo.go), e nunca com a n.trava.
+func gravarAtomico(arq, texto string) error { return gravarTrocando(arq, texto, insistir) }
+
+// gravarUmaVez é o gravarAtomico que não insiste: para o que se refaz sozinho logo depois.
+func gravarUmaVez(arq, texto string) error {
+	return gravarTrocando(arq, texto, func(trocar func() error) error { return trocar() })
+}
+
+func gravarTrocando(arq, texto string, tentar func(trocar func() error) error) error {
 	if err := os.MkdirAll(filepath.Dir(arq), 0o755); err != nil {
 		return err
 	}
@@ -53,7 +73,7 @@ func gravarAtomico(arq, texto string) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), arq)
+	return tentar(func() error { return os.Rename(f.Name(), arq) })
 }
 
 // gravarGuardando grava o arquivo (task.md, F3.md); o anterior, se mudou, fica ao lado como task-1.md, F3-1.md. É uma cópia: numa

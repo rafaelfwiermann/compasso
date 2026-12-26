@@ -1,0 +1,143 @@
+{
+  "config": {
+    "abrir_missao_em": [
+      "terminais",
+      "conversa",
+      "ultima"
+    ],
+    "ajudante_permissao": [
+      "recusar",
+      "esperar"
+    ],
+    "antigravity_permissao": [
+      "padrao",
+      "bypass",
+      "edicoes",
+      "perguntar"
+    ],
+    "antigravity_teto_5h_pct": {
+      "ate": 100,
+      "de": 50
+    },
+    "antigravity_teto_semana_pct": {
+      "ate": 100,
+      "de": 50
+    },
+    "claude_compactar": [
+      "automatico",
+      "400k",
+      "200k",
+      "100k"
+    ],
+    "claude_idioma": [
+      "padrao",
+      "pt",
+      "en",
+      "es"
+    ],
+    "claude_permissao": [
+      "bypass",
+      "edicoes",
+      "perguntar"
+    ],
+    "codex_compactar": [
+      "automatico",
+      "200k",
+      "100k"
+    ],
+    "codex_idioma": [
+      "padrao",
+      "pt",
+      "en",
+      "es"
+    ],
+    "codex_permissao": [
+      "padrao",
+      "bypass",
+      "perguntar"
+    ],
+    "codex_teto_5h_pct": {
+      "ate": 100,
+      "de": 50
+    },
+    "codex_teto_semana_pct": {
+      "ate": 100,
+      "de": 50
+    },
+    "colar_imagem": [
+      "arquivo",
+      "area"
+    ],
+    "fila_aviso_s": {
+      "ate": 86400,
+      "de": 60
+    },
+    "fila_memoria_pct": {
+      "ate": 50,
+      "de": 5
+    },
+    "fila_processador_pct": {
+      "ate": 100,
+      "de": 50
+    },
+    "pergunta_prazo_s": {
+      "ate": 86400,
+      "de": 10
+    },
+    "uso_a_cada_min": {
+      "ate": 60,
+      "de": 5
+    },
+    "uso_teto_5h_pct": {
+      "ate": 100,
+      "de": 50
+    },
+    "uso_teto_semana_pct": {
+      "ate": 100,
+      "de": 50
+    }
+  },
+  "esforcos": {
+    "antigravity": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "claude": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "codex": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      "ultra",
+      "persistent"
+    ]
+  },
+  "ias": [
+    "claude",
+    "codex",
+    "antigravity"
+  ],
+  "ids_de_modelo": {
+    "-x": false,
+    "a.b_c:d/e@f-g": true,
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": true,
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": false,
+    "claude-opus-9[1m]": true,
+    "com espaço": false,
+    "opus": true,
+    "á": false
+  },
+  "letras_da_pergunta": 4000,
+  "letras_da_resposta": 2000,
+  "queda_ao_abrir_ms": 15000
+}

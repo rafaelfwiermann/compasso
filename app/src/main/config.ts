@@ -1,9 +1,10 @@
-// As configurações do servidor, do lado do app: ler e mudar a pedido da tela, e o que elas dizem do Claude avulso.
+// As configurações do servidor, do lado do app: ler e mudar a pedido da tela, e o que elas dizem de cada IA avulsa.
 // Sem Electron aqui.
 import * as path from 'path';
-import type { Config, PedidoAvulso } from '../comum/ipc';
-import { ModoAvulso, soPadrao } from './avulsos';
-import { ErroHttp, servidorAntigo } from './pedido';
+import type { Config } from '../comum/ipc';
+import { type ModoAvulso, type PedidoIa, soPadrao } from './avulsos';
+import { SEM_RESPOSTA } from './falhas';
+import { ErroHttp, semResposta, servidorAntigo } from './pedido';
 import type { Servidor } from './servidor';
 
 interface Opcoes {
@@ -15,15 +16,19 @@ interface Opcoes {
   erro(e: Error): void;
 }
 
-/** A resposta de POST /api/ia/claude/abrir. */
+/** A resposta de POST /api/ia/<ia>/abrir. */
 interface Aberto {
   modelo: string;
   effort: string;
+  padrao_mudou?: boolean;
+  nao_guardei?: string;
+  /** Uma escolha do dono que não deu para aplicar. */
+  aviso?: string;
+}
+interface AbertoClaude extends Aberto {
   permissao: string;
   arquivo_manda: boolean;
   settings: Record<string, unknown>;
-  padrao_mudou?: boolean;
-  nao_guardei?: string;
 }
 /** Um projeto em arquivo_manda: a chavePasta do servidor. */
 export const chavePasta = (pasta: string) => path.resolve(pasta).toLowerCase();
@@ -52,16 +57,29 @@ export class ConfigServidor {
   }
 
   /**
-   * Como abrir um Claude avulso. doMenu: escolhido pelo dono, e o modelo pode virar o padrão. Sem resposta: a permissão do
-   * Claude da pessoa e só pela assinatura. Lança erro se o servidor recusou (o Claude está desligado).
+   * Como abrir uma IA avulsa. doMenu: escolhida pelo dono, e o modelo pode virar o padrão. Lança erro se o servidor recusou
+   * (a IA está desligada). Sem resposta, o Claude abre com a permissão da pessoa e só pela assinatura; as outras não abrem,
+   * porque só o servidor sabe se o arquivo da pessoa troca a assinatura.
    */
-  async modoAvulso(p: Pick<PedidoAvulso, 'modelo' | 'effort'>, doMenu: boolean): Promise<ModoAvulso> {
-    const { modelo, effort } = p;
-    try {
-      const corpo = { projeto: path.resolve(this.o.projeto()), modelo, effort, do_menu: doMenu };
-      const r = await this.o.pedir<Aberto>('/api/ia/claude/abrir', corpo, 5000);
+  async modoAvulso(p: PedidoIa, doMenu: boolean): Promise<ModoAvulso> {
+    const corpo = { projeto: path.resolve(this.o.projeto()), modelo: p.modelo, effort: p.effort, do_menu: doMenu };
+    const perguntar = async <T extends Aberto>(prazoMs: number) => {
+      const r = await this.o.pedir<T>(`/api/ia/${p.tipo}/abrir`, corpo, prazoMs);
       if (r.padrao_mudou) void this.pedir(); // a tela mostra o padrão novo
-      if (r.nao_guardei) this.o.erro(new Error(r.nao_guardei));
+      for (const aviso of [r.nao_guardei, r.aviso]) if (aviso) this.o.erro(new Error(aviso));
+      return r;
+    };
+    if (p.tipo !== 'claude')
+      try {
+        // o servidor pode levar 10 s para ler as instruções que a pessoa tem no Codex
+        const r = await perguntar<Aberto & { args: string[] }>(15000);
+        return { ...soPadrao(r), args: r.args };
+      } catch (e) {
+        if (servidorAntigo(e)) return soPadrao(p);
+        throw semResposta(e as Error) ? new Error(SEM_RESPOSTA) : e;
+      }
+    try {
+      const r = await perguntar<AbertoClaude>(5000);
       const { permissao, arquivo_manda: arquivoManda, settings } = r;
       return { permissao, arquivoManda, settings, modelo: r.modelo, effort: r.effort };
     } catch (e) {
@@ -73,7 +91,7 @@ export class ConfigServidor {
   }
 
   /** O servidor antigo não tem a permissão do avulso: vale a do orquestrador. */
-  private async modoAntigo(p: Pick<PedidoAvulso, 'modelo' | 'effort'>): Promise<ModoAvulso> {
+  private async modoAntigo(p: PedidoIa): Promise<ModoAvulso> {
     try {
       const c = await this.o.pedir<Config>('/api/config', undefined, 5000);
       const pasta = chavePasta(this.o.projeto());

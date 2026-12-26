@@ -52,9 +52,15 @@ func TestConfig(t *testing.T) {
 		`"claude_ultimo_padrao":false}`
 	const ligado, desligado = `{"bypass_orquestrador":true` + prazo, `{"bypass_orquestrador":false` + prazo
 	modelos, _ := json.Marshal(modelosPadrao) // vão na resposta, mas não se mudam por aqui
+	const vazia = `{"lista":[],"padrao":"","lida_em":"","versao":""}`
 	quer := func(cod int, corpo string, c int, texto string) {
 		t.Helper()
-		texto = strings.TrimSuffix(texto, "}") + `,"claude_modelos":` + string(modelos) + "}"
+		texto = strings.TrimSuffix(texto, "}") + `,"claude_modelos":` + string(modelos) +
+			`,"codex_ligado":true,"codex_permissao":"padrao","codex_verbose":false,"codex_idioma":"padrao","codex_compactar":"automatico","codex_rapido":false,` +
+			`"codex_barra_5h":true,"codex_barra_semana":true,"codex_ultimo_padrao":false,"codex_modelos":` + vazia +
+			`,"antigravity_ligado":true,"antigravity_permissao":"padrao","antigravity_verbose":false,"antigravity_barra_5h":true,"antigravity_barra_semana":true,` +
+			`"antigravity_ultimo_padrao":false,"antigravity_modelos":` + vazia +
+			`,"codex_teto_5h_pct":90,"codex_teto_semana_pct":90,"antigravity_teto_5h_pct":90,"antigravity_teto_semana_pct":90}`
 		if cod != c || corpo != texto {
 			t.Fatalf("%d %q, quero %d %q", cod, corpo, c, texto)
 		}
@@ -90,9 +96,9 @@ func TestConfig(t *testing.T) {
 	cod, corpo = b.mudar(ligado)
 	quer(cod, corpo, 200, ligado)
 	var m map[string]any
-	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais ajudante_permissao:recusar bypass_orquestrador:true "+
+	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais ajudante_permissao:recusar antigravity_teto_5h_pct:90 antigravity_teto_semana_pct:90 bypass_orquestrador:true "+
 		"claude_assinar:true claude_barra_5h:true claude_barra_fable:false claude_barra_semana:true claude_compactar:automatico claude_idioma:padrao "+
-		"claude_ligado:true claude_permissao:bypass claude_ultimo_padrao:false claude_verbose:false colar_imagem:arquivo f5_reorganiza:true fila_aviso_s:900 fila_ligada:true "+
+		"claude_ligado:true claude_permissao:bypass claude_ultimo_padrao:false claude_verbose:false codex_teto_5h_pct:90 codex_teto_semana_pct:90 colar_imagem:arquivo f5_reorganiza:true fila_aviso_s:900 fila_ligada:true "+
 		"fila_memoria_pct:10 fila_processador_pct:60 ias_ordem:[claude codex antigravity] limite_avisar:true limite_continuar:true memoria_ligada:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 projeto_retomar:true tema:map[a:1] "+
 		"uso_a_cada_min:5 uso_ligado:true uso_teto_5h_pct:90 uso_teto_semana_pct:90]" {
 		t.Fatal(err, m)
@@ -353,6 +359,7 @@ func TestConfigEstragadoFicaNoLadoSeguro(t *testing.T) {
 				t.Helper()
 				c := b.n.config()
 				if c.BypassOrquestrador || c.LimiteContinuar || c.PerguntaPrazoLigado || len(c.ArquivoManda) > 0 || c.ClaudePermissao != permissaoPerguntar ||
+					nome != "valor errado" && (c.CodexPermissao != permissaoPerguntar || c.AntigravityPermissao != permissaoPerguntar) ||
 					!c.FilaLigada || strings.HasPrefix(c.Estragado, arq+": ") != estragado {
 					t.Fatalf("%+v", c)
 				}
@@ -378,7 +385,7 @@ func TestConfigEstragadoFicaNoLadoSeguro(t *testing.T) {
 				t.Fatal(cod, corpo, copias)
 			}
 			seguro(false)
-			if m, err := b.n.camposConfig(); err != nil || len(m) != 5 { // os quatro desligados e a mudança: o resto segue o padrão
+			if m, err := b.n.camposConfig(); err != nil || len(m) != 11 { // os seis no lado seguro, os quatro tetos que cada IA herdou e a mudança: o resto segue o padrão
 				t.Fatal(m, err)
 			}
 		})
@@ -422,5 +429,29 @@ func TestConfigEstragadoChamaATela(t *testing.T) {
 		if n != x.quero {
 			t.Fatal(i, n)
 		}
+	}
+}
+
+// Ler a configuração com a trava principal na mão não prende o servidor, nem no dia em que o arquivo estraga e a tela é avisada.
+func TestConfigEstragadoComATravaNaMao(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	evs, sair := b.n.Assinar()
+	defer sair()
+	escrever(t, b.n.arqConfig(), `{"fila_ligada":true,}`)
+	lida := make(chan Config, 1)
+	b.n.trava.Lock()
+	go func() { lida <- b.n.config() }()
+	select {
+	case c := <-lida:
+		b.n.trava.Unlock()
+		if c.Estragado == "" {
+			t.Fatal("o arquivo não está estragado: o teste não prova nada")
+		}
+	case <-time.After(paciencia):
+		b.n.trava.Unlock() // senão o fim do teste também para
+		t.Fatal("preso")
+	}
+	if ev := <-evs; ev.Tipo != "config" {
+		t.Fatalf("%+v", ev)
 	}
 }

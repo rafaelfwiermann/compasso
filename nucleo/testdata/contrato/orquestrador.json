@@ -1,0 +1,21 @@
+{
+  "ws": "0f8f0000-0000-4000-8000-000000000001",
+  "slug": "loja",
+  "agente": 7,
+  "codigo": "O2",
+  "missao": 3,
+  "sessao_nome": "loja-M3-O2",
+  "nome": "Orquestrador",
+  "dir": "C:\\Projetos\\loja\\.compasso",
+  "comando": {
+    "exe": "C:\\claude\\claude.exe",
+    "args": [
+      "--resume",
+      "x"
+    ],
+    "env": [
+      "COR=azul"
+    ],
+    "cwd": "C:\\Projetos\\loja"
+  }
+}

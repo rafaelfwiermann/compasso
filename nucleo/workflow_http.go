@@ -4,9 +4,9 @@ package main
 // sim ou o não do dono. Só o app as chama. ws, na URL, é o projeto; sem ele, valem os do dono e os do compasso.
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 )
@@ -176,7 +176,7 @@ func (n *Nucleo) propostasHTTP(w http.ResponseWriter, r *http.Request) {
 			if len(ps) > 0 {
 				ms, err := e.reg.Missao(ps[0].MissaoID)
 				falha = errors.Join(falha, err)
-				x.Missao, x.Pergunta, x.Quem = fmt.Sprintf("M%d", ms.Num), ps[0].Codigo(), ps[0].quemPropos()
+				x.Missao, x.Pergunta, x.Quem = ms.Codigo(), ps[0].Codigo(), ps[0].quemPropos()
 			}
 		}
 		v.Itens = append(v.Itens, x)
@@ -245,21 +245,17 @@ func (e *espaco) perguntaPorCodigo(missao, codigo string) (RegPergunta, error) {
 	if num == nil {
 		return RegPergunta{}, errado("código %q: use o da pergunta, como P7", curto(codigo))
 	}
-	ms, err := e.reg.Missoes()
-	if err != nil {
+	m, err := e.reg.MissaoPorCodigo(missao)
+	if errors.Is(err, sql.ErrNoRows) {
+		return RegPergunta{}, errado("a missão %q não existe", curto(missao))
+	} else if err != nil {
 		return RegPergunta{}, err
 	}
-	for _, m := range ms {
-		if !strings.EqualFold(missao, fmt.Sprintf("M%d", m.Num)) {
-			continue
+	ps, err := e.reg.Perguntas(m.ID, false)
+	for _, p := range ps {
+		if p.Codigo() == "P"+num[1] {
+			return p, err
 		}
-		ps, err := e.reg.Perguntas(m.ID, false)
-		for _, p := range ps {
-			if p.Codigo() == "P"+num[1] {
-				return p, err
-			}
-		}
-		return RegPergunta{}, errors.Join(errado("a %s não tem a pergunta P%s", missao, num[1]), err)
 	}
-	return RegPergunta{}, errado("a missão %q não existe", curto(missao))
+	return RegPergunta{}, errors.Join(errado("a %s não tem a pergunta P%s", missao, num[1]), err)
 }

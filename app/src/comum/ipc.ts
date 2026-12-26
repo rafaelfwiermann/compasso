@@ -1,4 +1,5 @@
 // Contrato do IPC entre main e renderer. O preload (sandbox) so importa tipos daqui; o main valida tudo que chega.
+import { IAS, type ChaveIa } from './ias';
 import type { CobrancaTela } from './cobranca';
 import { mudancas, type Config } from './config';
 import {
@@ -84,7 +85,7 @@ export interface ParaMain extends ParaMainProjetos {
   tabela: [pedido: PedidoTabela];
   /** n identifica o pedido na resposta, que vem em 'workflows'. */
   workflows: [n: number, pedido: PedidoWorkflows];
-  /** A página do Claude em "Suas IAs". n identifica o pedido na resposta, que vem em 'ia-claude'. */
+  /** A página de uma IA em "Suas IAs". n identifica o pedido na resposta, que vem em 'ia-claude'. */
   'ia-claude': [n: number, pedido: PedidoIaClaude];
   /** O que tenta trocar a assinatura no projeto aberto; a resposta vem em 'cobranca'. */
   'cobranca-ler': [];
@@ -102,7 +103,7 @@ export interface AvisoSaida {
   texto: string;
 }
 
-export type TipoAvulso = 'claude' | 'codex' | 'antigravity' | 'terminal';
+export type TipoAvulso = ChaveIa | 'terminal';
 /** '' = padrão da CLI. missao: 'M1' ou '' (nenhuma). */
 export interface PedidoAvulso {
   tipo: TipoAvulso;
@@ -121,15 +122,17 @@ export interface AvulsoTela {
   effort?: string;
   desde?: string; // ISO: quando o processo abriu
   pasta?: string; // onde ele roda, se não é a do projeto
-  comando?: boolean; // roda um comando do Claude Code (entrar, atualizar), e não o PowerShell
+  comando?: boolean; // roda um comando de uma IA (entrar, atualizar), e não o PowerShell
 }
 export interface IaTela {
-  chave: 'claude' | 'codex' | 'antigravity';
+  chave: ChaveIa;
   nome: string;
   instalada: boolean;
   versao: string; // '' se não respondeu no prazo
   caminho: string;
   desligada?: boolean; // o dono a desligou no compasso: nada novo abre com ela
+  /** O lado principal atende a página dela. O antigo não manda, e responderia a um pedido de outra IA como se fosse do Claude. */
+  pagina?: boolean;
 }
 
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado' | 'interrompido';
@@ -162,6 +165,8 @@ export interface AgenteTela {
    * manda, e ele aparece como 'falhou'.
    */
   naoAbriu?: string;
+  /** Só no ajudante que não abriu (situacao 'falhou'): por que, para o sino. O lado principal antigo não manda. */
+  motivo?: string;
   /** Só no ajudante que trabalha fora da pasta do projeto (cópia de trabalho). O servidor antigo não manda. */
   pasta?: string;
 }
@@ -388,9 +393,15 @@ function cor(v: unknown): string {
   return v;
 }
 
-const TIPOS: readonly string[] = ['claude', 'codex', 'antigravity', 'terminal'] satisfies TipoAvulso[];
+const TIPOS: readonly string[] = [...IAS, 'terminal'] satisfies TipoAvulso[];
 const EFFORTS: readonly unknown[] = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
-// o --effort do agy também aceita "none"; o do claude, não
+// O "none" o servidor recusa com uma frase, porque nenhum modelo do agy o tem; aqui, o pedido sumiria calado.
+const EFFORTS_DE: Record<TipoAvulso, readonly unknown[]> = {
+  claude: [],
+  codex: ['ultra', 'persistent'],
+  antigravity: ['none'],
+  terminal: [],
+};
 // vai como argumento da CLI: nada de espaço nem de começar com "-" (viraria opção)
 const MODELO = /^([a-z0-9][a-z0-9._:/@[\]-]{0,99})?$/i;
 function pedidoAvulso(v: unknown): PedidoAvulso {
@@ -401,7 +412,7 @@ function pedidoAvulso(v: unknown): PedidoAvulso {
   const { tipo, modelo, effort, missao: m } = v as Record<string, unknown>;
   if (typeof tipo !== 'string' || !TIPOS.includes(tipo)) throw new Error(`tipo de avulso invalido: ${String(tipo)}`);
   if (typeof modelo !== 'string' || !MODELO.test(modelo)) throw new Error(`modelo invalido: ${String(modelo)}`);
-  if (!EFFORTS.includes(effort) && !(tipo === 'antigravity' && effort === 'none'))
+  if (!EFFORTS.includes(effort) && !EFFORTS_DE[tipo as TipoAvulso].includes(effort))
     throw new Error(`effort invalido: ${String(effort)}`);
   return { tipo: tipo as TipoAvulso, modelo, effort: effort as string, missao: m === '' ? '' : missao(m) };
 }

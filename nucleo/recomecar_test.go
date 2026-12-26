@@ -144,7 +144,7 @@ func TestRecomecarReabertoEFalha(t *testing.T) {
 		t.Fatal(cod, corpo)
 	}
 	c.b.n.falhou(e, c.a.ID, c.b.n.abertura(e, c.a.ID), "prazo")
-	if p := c.b.pendentes(c.r.WS, c.r.Agente); len(p) != 1 || !strings.Contains(p[0], "A1 não abriu (prazo)") {
+	if p := c.b.pendentes(c.r.WS, c.r.Agente); len(p) != 1 || !strings.Contains(p[0], "A1 não abriu: não ficou pronto a tempo. Delegue de novo se ainda precisar") {
 		t.Fatalf("%q", p)
 	}
 }

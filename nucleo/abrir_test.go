@@ -494,7 +494,7 @@ func TestOrquestradorPontaAPonta(t *testing.T) {
 		}
 		return s
 	}
-	for ate := time.Now().Add(10 * time.Second); !slices.Equal(estado(), []string{"O1 encerrado saiu"}); time.Sleep(50 * time.Millisecond) {
+	for ate := time.Now().Add(paciencia); !slices.Equal(estado(), []string{"O1 encerrado saiu"}); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(ate) {
 			t.Fatal("agentes:", estado())
 		}
@@ -528,7 +528,7 @@ func TestOrquestradorPontaAPonta(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(paciencia):
 		t.Fatal("o servidor não saiu ocioso")
 	}
 	for _, c := range []string{filepath.Join(home, ".compasso", "dev", "compasso.db"), filepath.Join(projeto, ".compasso", "dev", "compasso.db")} {

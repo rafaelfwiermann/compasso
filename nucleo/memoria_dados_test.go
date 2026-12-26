@@ -546,7 +546,7 @@ func TestMemoriaTrocaInterrompida(t *testing.T) {
 			if x.programa {
 				select {
 				case <-acabou:
-				case <-time.After(5 * time.Second):
+				case <-time.After(paciencia):
 					t.Fatal("o programa da montagem ficou aberto")
 				}
 			}

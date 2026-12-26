@@ -188,7 +188,7 @@ func (n *Nucleo) mudar(e *espaco, id int64, v *aberturaAgente, f func() (RegAgen
 	return f()
 }
 
-// falhou: "prazo" ou "nao_abriu". Depois do olá, ou de outra abertura, não faz nada.
+// falhou: "prazo", "nao_abriu", semComando ou semPasta. Depois do olá, ou de outra abertura, não faz nada.
 func (n *Nucleo) falhou(e *espaco, id int64, v *aberturaAgente, motivo string) {
 	_, err := n.mudar(e, id, v, func() (RegAgente, error) {
 		a, err := e.reg.Falhou(id, motivo)
@@ -281,7 +281,7 @@ func (n *Nucleo) tentarFim(v *aberturaAgente, gravar func()) {
 
 // sumiu: o registro diz vivo, e o processo já não existe.
 func (a RegAgente) sumiu() bool {
-	return a.Estado == "vivo" && a.PID != 0 && inicioProc(a.PID) != uint64(a.InicioProc)
+	return a.Estado == estadoVivo && a.PID != 0 && inicioProc(a.PID) != uint64(a.InicioProc)
 }
 
 var errDuplicado = errors.New("o lugar deste agente já foi ocupado, ou ele foi fechado: o processo será morto")
@@ -312,7 +312,7 @@ func (n *Nucleo) ola(e *espaco, id int64, pid int) (RegAgente, error) {
 	p := &processo{h: h}
 	a, err = n.mudar(e, id, v, func() (RegAgente, error) {
 		a, err := e.reg.Ola(id, pid, int64(h.Inicio()))
-		if err == nil && a.Estado == "vivo" && n.guardar(e.chave(id), p) {
+		if err == nil && a.Estado == estadoVivo && n.guardar(e.chave(id), p) {
 			vale = true
 			n.vida.Entrar(v.chave)
 		}
@@ -322,7 +322,7 @@ func (n *Nucleo) ola(e *espaco, id int64, pid int) (RegAgente, error) {
 		h.Fechar()
 		return a, err
 	}
-	if a.Estado != "vivo" {
+	if a.Estado != estadoVivo {
 		n.eventoAgente(e, a, "duplicado", h.Matar())
 		n.vida.Sair(v.abrindo())
 		return a, errDuplicado

@@ -1,0 +1,31 @@
+{
+  "ligado": true,
+  "lendo": true,
+  "teto5h": 80,
+  "tetoSemana": 85,
+  "ias": [
+    {
+      "ia": "claude",
+      "janelas": [
+        {
+          "nome": "5 horas",
+          "grupo": "Opus",
+          "usado": 42.5,
+          "volta": "2026-01-02T10:30:00Z"
+        }
+      ],
+      "usoPago": true,
+      "quando": "2026-01-02T10:00:00Z",
+      "velha": true,
+      "teto5h": 70,
+      "tetoSemana": 75
+    },
+    {
+      "ia": "codex",
+      "semLeitura": "não está conectado",
+      "ausente": true,
+      "teto5h": 60,
+      "tetoSemana": 65
+    }
+  ]
+}

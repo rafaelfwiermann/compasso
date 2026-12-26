@@ -13,8 +13,13 @@ const ConfigCobranca = (() => {
     curta: 'assinatura e projetos liberados',
     icone: 'chave',
     frase:
-      'O Claude abre sempre pela sua assinatura. Só um projeto que você liberar usa outra chave ou outro endereço.',
-    ajustes: [[LIBERAR, 'api key ANTHROPIC_API_KEY token certificado gateway pagar por uso desfazer']],
+      'O Claude, o Codex e o Antigravity abrem pela sua assinatura. Só um projeto que você liberar usa outra chave ou outro endereço.',
+    ajustes: [
+      [
+        LIBERAR,
+        'api key ANTHROPIC_API_KEY OPENAI_API_KEY model_provider modelProvider token certificado gateway pagar por uso desfazer',
+      ],
+    ],
   };
   const nomeDaPasta = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1) ?? p;
 
@@ -30,6 +35,7 @@ const ConfigCobranca = (() => {
           frase: [
             a.tipos.length && `${quem === 'projeto' && !liberado ? 'Tenta' : 'Manda'} ${oQueTenta(a)}.`,
             a.campos.length && `No arquivo: ${a.campos.join(', ')}.`,
+            !liberado && ressalvas([a]),
             a.semLer && `Não conferi este arquivo: ${a.semLer}.`,
           ]
             .filter(Boolean)

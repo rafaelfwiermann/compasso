@@ -451,3 +451,19 @@ func TestArvoreSemConsultaPorAjudante(t *testing.T) {
 		t.Fatalf("com 1 ajudante, %d consultas; com 10, %d", um, dez)
 	}
 }
+
+// Caiu ao abrir e, na espera, a pasta sumiu: não manda o app abrir, e o motivo diz o que houve.
+func TestAbrirDeNovoSemAPasta(t *testing.T) {
+	c := novaCenaCopia(t, nil)
+	pid := c.cair("abrindo")
+	c.evento("encerrado")
+	if !c.relato(pid, false) {
+		t.Fatal("não vai abrir de novo")
+	}
+	if err := os.Rename(c.copia, c.copia+"-x"); err != nil {
+		t.Fatal(err)
+	}
+	c.esperar()
+	c.evento("falhou")
+	c.confereTask(c.r.WS, c.task, "sem_entrega", "A1 não abriu: a pasta de trabalho dele não existe mais; crie a pasta de novo no mesmo lugar. Delegue de novo se ainda precisar")
+}

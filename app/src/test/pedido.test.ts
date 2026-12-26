@@ -95,3 +95,11 @@ test('servidor que não aceita este app: a caixinha diz para fechar e abrir', as
   assert.equal(motivoForaDoAr(e).motivo, RECUSA);
   assert.equal(motivoDaRecusa(e, true).motivo, RECUSA);
 });
+
+test('204, o servidor aceitou e não tem o que dizer: não é erro', async t => {
+  const srv = http.createServer((_req, res) => res.writeHead(204).end());
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const porta = (srv.address() as AddressInfo).port;
+  assert.equal(await pedir({ porta }, '/api/ia/codex/abertos', { pids: [] }), undefined);
+});

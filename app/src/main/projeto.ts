@@ -11,7 +11,7 @@ import { Falhas } from './falhas';
 import type { Gerais } from './gerais';
 import { imagens } from './imagens';
 import type { Pagina } from './pagina';
-import type { Destino } from './pedido';
+import { servidorAntigo, type Destino } from './pedido';
 import { Recomeco } from './recomeco';
 import { Servidor } from './servidor';
 import { Terminais } from './terminais';
@@ -96,6 +96,7 @@ export class Projeto {
       tirar: id => pagina.tela.tirar(id),
       erro,
       modo: async (p, doMenu) => (await servidor.modoAvulso(p, doMenu)) ?? soPadrao(p),
+      abriuCodex: () => void this.contarCodex(),
     }));
     const servidor: Servidor = (this.servidor = new Servidor({
       ws: o.ws,
@@ -117,6 +118,7 @@ export class Projeto {
         avulsos.estado(e);
       },
       config: c => gerais.configurou(c),
+      assinou: () => void this.contarCodex(),
     }));
     const conversa: Conversa = (this.conversa = new Conversa({
       ptys,
@@ -137,11 +139,23 @@ export class Projeto {
     gerais.ligar(pagina, {
       servidor,
       config: c => escrevendo.config(c, x => enviar('config', x)),
-      comandoClaude: (qual, acabou) => avulsos.comandoClaude(qual, acabou),
+      comandoIa: (...a) => avulsos.comandoIa(...a),
     });
     terminais.abrirPty = (id, cols, rows) => void servidor.abrirPty(id, cols, rows);
     this.receberConversa(escrevendo, recomeco);
     this.receberMissoes();
+  }
+
+  /** Diz ao servidor quais Codex estão abertos: é deles que ele lê o limite a cada resposta. */
+  private async contarCodex(): Promise<void> {
+    const pids = this.avulsos.codexAbertos();
+    if (!pids.length) return;
+    try {
+      await this.servidor.pedir('/api/ia/codex/abertos', { projeto: this.caminho, pids }, 10000);
+    } catch (e) {
+      // sem ele, vale a leitura de tempos em tempos; fora do ar, a lista vai de novo quando ele voltar
+      if (!servidorAntigo(e)) console.error(`[codex] limites: ${(e as Error).message}`);
+    }
   }
 
   private receberConversa(escrevendo: Escrevendo, recomeco: Recomeco): void {

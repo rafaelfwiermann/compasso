@@ -279,7 +279,7 @@ func conversarFalso(ctx context.Context, t *testing.T, modo string, fala func(io
 }
 
 func TestConversar(t *testing.T) {
-	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancelar := context.WithTimeout(context.Background(), paciencia)
 	defer cancelar()
 	d, err := conversarFalso(ctx, t, "codex", falarCodex)
 	if err != nil || janelasEmTexto(d) != "5 horas=100, semana=14, pago=false" {
@@ -317,7 +317,7 @@ func TestConversarTravadoMorreComOFilho(t *testing.T) {
 		fim <- err
 	}()
 	var filho syscall.Handle
-	for limite := time.Now().Add(30 * time.Second); filho == 0; time.Sleep(10 * time.Millisecond) {
+	for limite := time.Now().Add(paciencia); filho == 0; time.Sleep(10 * time.Millisecond) {
 		if b, err := os.ReadFile(arq); err == nil {
 			pid, _ := strconv.Atoi(string(b))
 			if filho, err = syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(pid)); err != nil {
@@ -334,10 +334,10 @@ func TestConversarTravadoMorreComOFilho(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(paciencia):
 		t.Fatal("conversar não voltou")
 	}
-	if r, _ := syscall.WaitForSingleObject(filho, 10_000); r != syscall.WAIT_OBJECT_0 {
+	if r, _ := syscall.WaitForSingleObject(filho, pacienciaMs); r != syscall.WAIT_OBJECT_0 {
 		t.Fatal("o filho do programa ficou vivo")
 	}
 }

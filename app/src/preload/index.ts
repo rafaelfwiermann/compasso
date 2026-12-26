@@ -11,7 +11,7 @@ const aoSair = new Map<string, (codigo: number) => void>();
 ouvir('pty-dados', (id, dados) => aoDados.get(id)?.(dados));
 ouvir('pty-saiu', (id, codigo) => aoSair.get(id)?.(codigo));
 
-const ponte: Ponte = {
+const ponte: Required<Ponte> = {
   abrir: (id, cols, rows) => enviar('pty-abrir', id, cols, rows),
   escrever: (id, dados) => enviar('pty-escrever', id, dados),
   redimensionar: (id, cols, rows) => enviar('pty-redimensionar', id, cols, rows),

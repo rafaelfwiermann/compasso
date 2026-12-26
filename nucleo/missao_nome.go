@@ -1,14 +1,11 @@
 // Nome de missão: a busca por nome e o renomear usam o mesmo critério, para duas missões não atenderem pelo mesmo.
 package main
 
-import (
-	"fmt"
-	"strings"
-)
+import "strings"
 
 // missaoAtende: m responde por nome (o código ou o nome, sem diferença de maiúsculas). nome já sem espaços sobrando.
 func missaoAtende(m RegMissao, nome string) bool {
-	return strings.EqualFold(nome, fmt.Sprintf("M%d", m.Num)) || (nome != "" && strings.EqualFold(nome, m.Nome))
+	return strings.EqualFold(nome, m.Codigo()) || (nome != "" && strings.EqualFold(nome, m.Nome))
 }
 
 // renomearMissao recusa o nome de outra missão e o código de missão. O próprio nome sempre pode, mesmo repetido

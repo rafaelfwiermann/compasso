@@ -23,6 +23,8 @@ export interface Opcoes extends Destino {
   config?(c: Config | null): void;
   /** Os limites das contas podem ter mudado. */
   uso?(): void;
+  /** A assinatura dos eventos ficou de pé: a primeira e cada volta. */
+  assinou?(): void;
   /** Algo mudou em algum projeto, ou a assinatura voltou. */
   mexeu?(): void;
   pausaMs?: number;

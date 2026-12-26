@@ -149,7 +149,7 @@ const ModelosDaIa = (() => {
             'aria-label': `Pôr ${nome} de volta`,
           },
         );
-      const niveis = x.efforts?.length ? x.efforts : ia.niveis;
+      const niveis = x.efforts?.length ? x.efforts : (ia.niveis ?? []);
       const effort = x.effort ?? '';
       const opcoes = ['', ...niveis, ...(effort && !niveis.includes(effort) ? [effort] : [])];
       const seta = (passo: 1 | -1) => {
@@ -201,15 +201,16 @@ const ModelosDaIa = (() => {
               'aria-label': `Tornar ${nome} o padrão`,
             },
           ),
-        seletor(
-          opcoes.map(e => [e, `Esforço: ${Abrir.ESFORCO[e] ?? e}`]),
-          effort,
-          e => {
-            const { value } = e.target as HTMLSelectElement;
-            mudar(() => ({ modelo: x.id, effort: value }), x.id);
-          },
-          { 'data-k': `effort:${x.id}`, 'aria-label': `Esforço do ${nome}` },
-        ),
+        opcoes.length > 1 &&
+          seletor(
+            opcoes.map(e => [e, `Esforço: ${Abrir.ESFORCO[e] ?? e}`]),
+            effort,
+            e => {
+              const { value } = e.target as HTMLSelectElement;
+              mudar(() => ({ modelo: x.id, effort: value }), x.id);
+            },
+            { 'data-k': `effort:${x.id}`, 'aria-label': `Esforço do ${nome}` },
+          ),
         seta(-1),
         seta(1),
         h(
@@ -269,17 +270,24 @@ const ModelosDaIa = (() => {
       falha.textContent = erro.modelo ? '' : erro.texto;
       redesenhar(bloco, () => {
         padrao.replaceChildren(
-          linha(
-            ['Modelo padrão: ', padraoPorExtenso(m!, ia.curto)],
-            m!.padrao
-              ? 'É o que abre quando você não escolhe outro no menu.'
-              : `Você não escolheu nenhum: abre com o modelo que está no seu ${ia.curto}. Para mudar, use “Tornar padrão”.`,
-            m!.padrao &&
-              botao(`Usar o do meu ${ia.curto}`, () => semPadrao('atualizar-modelos'), 'liso', {
-                'data-k': 'sem-padrao',
-              }),
-          ),
+          !m!.lista.length
+            ? linha(
+                'A lista ainda está vazia',
+                `Atualize para escolher aqui os modelos do ${ia.curto}. Até lá, o menu abre com o que está no seu ${ia.curto}.`,
+                null,
+              )
+            : linha(
+                ['Modelo padrão: ', padraoPorExtenso(m!, ia.curto)],
+                m!.padrao
+                  ? 'É o que abre quando você não escolhe outro no menu.'
+                  : `Você não escolheu nenhum: abre com o modelo que está no seu ${ia.curto}. Para mudar, use “Tornar padrão”.`,
+                m!.padrao &&
+                  botao(`Usar o do meu ${ia.curto}`, () => semPadrao('atualizar-modelos'), 'liso', {
+                    'data-k': 'sem-padrao',
+                  }),
+              ),
         );
+        lista.hidden = !m!.lista.length;
         let numero = 0;
         lista.replaceChildren(...m!.lista.map(x => linhaDoModelo(x, x.fora ? 0 : ++numero)));
         botaoAtualizar.replaceChildren(

@@ -3,9 +3,11 @@ package main
 // Os miúdos de arquivo (arquivos.go): o BOM, e o arquivo que uma queda no meio da gravação não estraga.
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // O PowerShell 5 grava com BOM, e o clis.json assim barrava toda delegação.
@@ -60,5 +62,31 @@ func TestGravarGuardando(t *testing.T) {
 	gravar("três")
 	if es := regOk(os.ReadDir(filepath.Dir(arq)))(t); len(es) != 3 || conteudo(t, filepath.Join(dir, "nova", "task-2.md")) != "dois" {
 		t.Fatal(es)
+	}
+}
+
+// Um antivírus lê o arquivo na hora da troca: as gravações que têm de dar certo esperam ele sair.
+func TestGravarComLeitor(t *testing.T) {
+	arq := filepath.Join(t.TempDir(), "comando.json")
+	for nome, gravar := range map[string]func() error{
+		"gravarJSON":  func() error { return gravarJSON(arq, "novo") },
+		"gravarSoMeu": func() error { return gravarSoMeu(arq, `"novo"`) },
+	} {
+		escrever(t, arq, `"velho"`)
+		leitor := regOk(os.Open(arq))(t) // o Go abre sem deixar trocar
+		if err := gravarUmaVez(arq, "x"); err == nil {
+			t.Fatal("o leitor não segura o arquivo: o teste não prova nada")
+		}
+		time.AfterFunc(200*time.Millisecond, func() { leitor.Close() })
+		if err := gravar(); err != nil || conteudo(t, arq) != `"novo"` {
+			t.Fatal(nome, err, conteudo(t, arq))
+		}
+	}
+	if es := regOk(os.ReadDir(filepath.Dir(arq)))(t); len(es) != 1 {
+		t.Fatal("sobrou o temporário:", es)
+	}
+	vezes := 0
+	if err := insistir(func() error { vezes++; return os.Remove(arq + ".nao-ha") }); !errors.Is(err, os.ErrNotExist) || vezes != 1 {
+		t.Fatal("esperou pelo que não existe:", vezes, err)
 	}
 }

@@ -25,14 +25,14 @@ func (n *Nucleo) arquivar(e *espaco, m RegMissao) error {
 	var presos []string
 	var orq RegAgente
 	for _, a := range as {
-		if a.Estado != "vivo" && a.Estado != "abrindo" {
+		if !a.DePe() {
 			continue
 		}
 		situacao := ""
 		switch {
 		case a.NaFila():
 			situacao = "na fila"
-		case a.Estado == "abrindo":
+		case a.Estado == estadoAbrindo:
 			situacao = "abrindo"
 		case a.Papel == "orquestrador":
 			orq = a
@@ -100,7 +100,7 @@ func (n *Nucleo) mudarArquivo(e *espaco, nome string, arquivar bool) (codigo, es
 	if m.ID == 0 {
 		return "", "", fmt.Errorf("a missão %q não existe neste projeto", nome)
 	}
-	codigo, estado = fmt.Sprintf("M%d", m.Num), "ativa"
+	codigo, estado = m.Codigo(), "ativa"
 	if arquivar {
 		estado, err = estadoArquivada, n.arquivar(e, m)
 	} else if m.Estado != estadoArquivada {

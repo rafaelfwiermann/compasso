@@ -38,22 +38,18 @@ func (r *Registro) Agentes(missaoID int64) ([]RegAgente, error) {
 
 // AgentesVivos inclui os que ainda estão abrindo.
 func (r *Registro) AgentesVivos() ([]RegAgente, error) {
-	return regLinhas(r.db, regCamposAgente, regColAgente+"WHERE estado IN ('abrindo','vivo') ORDER BY id")
+	return regLinhas(r.db, regCamposAgente, regColAgente+"WHERE "+regOndeDePe+" ORDER BY id")
 }
 
-// AjudanteDaTask é o último ajudante criado para a task (sql.ErrNoRows se nunca foi delegada).
+// AjudanteDaTask é o último ajudante criado para a task (sql.ErrNoRows se nunca foi delegada), mesmo com um antigo de pé: é o
+// que o c-close fecha e o que a fila guarda. Para mostrar, ou falar com ele, é o ajudanteAtual.
 func (r *Registro) AjudanteDaTask(taskID int64) (RegAgente, error) {
 	return regUma(r.db, regCamposAgente, regColAgente+"WHERE task_id = ? ORDER BY id DESC LIMIT 1", taskID)
 }
 
-// AjudanteDePe é o que está de pé na task (pode ser um antigo, reaberto) ou, sem nenhum, o último.
-func (r *Registro) AjudanteDePe(taskID int64) (RegAgente, error) {
-	return regUma(r.db, regCamposAgente, regColAgente+"WHERE task_id = ? ORDER BY estado IN ('abrindo','vivo') DESC, id DESC LIMIT 1", taskID)
-}
-
 // regVivo é quem ocupa o lugar: a task, ou (taskID 0) o orquestrador da missão.
 func regVivo(q regQ, missaoID, taskID int64) (RegAgente, error) {
-	return regUma(q, regCamposAgente, regColAgente+"WHERE estado IN ('abrindo','vivo') AND CASE WHEN ?1 = 0 THEN missao_id = ?2 AND papel = 'orquestrador' ELSE task_id = ?1 END", taskID, missaoID)
+	return regUma(q, regCamposAgente, regColAgente+"WHERE "+regOndeDePe+" AND CASE WHEN ?1 = 0 THEN missao_id = ?2 AND papel = 'orquestrador' ELSE task_id = ?1 END", taskID, missaoID)
 }
 
 func regNovo(tx *sql.Tx, missaoID, paiID, taskID int64, papel string, n RegNovoAgente) (RegAgente, error) {
@@ -126,8 +122,8 @@ func regReabrir(tx *sql.Tx, id int64, terminal string) (RegAgente, error) {
 	if err != nil {
 		return a, err
 	}
-	if a.Estado != "encerrado" && a.Estado != "falhou" {
-		return a, regRecusa(a, "abrindo")
+	if a.DePe() {
+		return a, regRecusa(a, estadoAbrindo)
 	}
 	var missao, atual int
 	var estado string
@@ -184,8 +180,8 @@ func (r *Registro) Reabrir(id int64, terminal string) (a RegAgente, err error) {
 // mesmo ajudante, e não há entrega que faltou nem o que avisar. Depois vem o Ola, como ao reabrir.
 func (r *Registro) Recomecar(id int64) (RegAgente, error) {
 	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
-		if a.Estado != "vivo" || a.FecharEm != "" {
-			return regRecusa(a, "abrindo")
+		if a.Estado != estadoVivo || a.FecharEm != "" {
+			return regRecusa(a, estadoAbrindo)
 		}
 		if _, err := tx.Exec("UPDATE sessao SET fechada_em = ?, motivo_fim = 'recomecou' WHERE agente_id = ? AND fechada_em IS NULL", agora(), id); err != nil {
 			return err
@@ -198,8 +194,8 @@ func (r *Registro) Recomecar(id int64) (RegAgente, error) {
 // à espera dela.
 func (r *Registro) VoltarAAbrir(id int64) (RegAgente, error) {
 	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
-		if a.Estado != "vivo" || a.FecharEm != "" {
-			return regRecusa(a, "abrindo")
+		if a.Estado != estadoVivo || a.FecharEm != "" {
+			return regRecusa(a, estadoAbrindo)
 		}
 		return regVoltarAAbrir(tx, id)
 	})
@@ -289,7 +285,7 @@ func (r *Registro) DeveEntrega(id int64) (bool, error) {
 }
 
 func regDeveEntrega(q regQ, a RegAgente) (bool, error) {
-	if a.Papel != "ajudante" || a.Estado != "vivo" {
+	if a.Papel != "ajudante" || a.Estado != estadoVivo {
 		return false, nil
 	}
 	var estado string
@@ -331,16 +327,16 @@ func (r *Registro) Ola(id int64, pid int, inicioProc int64) (RegAgente, error) {
 			return fmt.Errorf("olá com pid inválido: %d", pid)
 		}
 		switch a.Estado {
-		case "vivo":
+		case estadoVivo:
 			if a.PID == pid && a.InicioProc == inicioProc {
 				return nil
 			}
 			return regRecusa(a, "vivo de novo com outro processo")
-		case "abrindo", "falhou":
+		case estadoAbrindo, estadoFalhou:
 		default:
-			return regRecusa(a, "vivo")
+			return regRecusa(a, estadoVivo)
 		}
-		atrasado := a.Estado == "falhou"
+		atrasado := a.Estado == estadoFalhou
 		if atrasado {
 			superado, err := regSuperado(tx, a)
 			if err != nil {
@@ -375,18 +371,38 @@ func (r *Registro) Ola(id int64, pid int, inicioProc int64) (RegAgente, error) {
 	})
 }
 
-// Falhou: "abrindo" → "falhou". motivo é "prazo" (sem olá) ou "nao_abriu" (wt/pty falhou).
+// semComando e semPasta: motivos do Falhou. No registro ficam "nao_abriu", porque o banco só aceita os motivos do esquema.sql.
+const (
+	semComando = "sem_comando"
+	semPasta   = "sem_pasta" // a pasta em que o ajudante trabalha sumiu
+)
+
+// Falhou: "abrindo" → "falhou". motivo é "prazo" (sem olá), "nao_abriu" (wt/pty falhou), semComando ou semPasta.
 // Depois do olá devolve ErrRegTransicao: o timer do prazo pode ignorar.
 func (r *Registro) Falhou(id int64, motivo string) (RegAgente, error) {
 	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
-		if a.Estado != "abrindo" {
-			return regRecusa(a, "falhou")
+		if a.Estado != estadoAbrindo {
+			return regRecusa(a, estadoFalhou)
 		}
-		if motivo != "prazo" && motivo != "nao_abriu" {
-			return fmt.Errorf("motivo de falha inválido: %q", motivo)
+		switch motivo {
+		case "prazo", "nao_abriu":
+			return regFalhar(tx, a, motivo, regNaoAbriu(a, motivo))
+		case semComando, semPasta:
+			return regFalhar(tx, a, "nao_abriu", regNaoAbriu(a, motivo))
 		}
-		return regFalhar(tx, a, motivo, fmt.Sprintf("%s não abriu (%s)", a.Codigo(), motivo))
+		return fmt.Errorf("motivo de falha inválido: %q", motivo)
 	})
+}
+
+// regNaoAbriu é o aviso (e o motivo da task) de quem não abriu. A primeira frase vai ao sino do app (falhas.ts).
+func regNaoAbriu(a RegAgente, motivo string) string {
+	porque := map[string]string{
+		"prazo":     "não ficou pronto a tempo",
+		"nao_abriu": "o terminal dele não chegou a abrir",
+		semComando:  "o compasso não conseguiu ler o que precisava para abrir o terminal dele",
+		semPasta:    "a pasta de trabalho dele não existe mais; crie a pasta de novo no mesmo lugar",
+	}[motivo]
+	return a.Codigo() + " não abriu: " + porque + ". Delegue de novo se ainda precisar"
 }
 
 // regFechadoPeloDono é o aviso (e o motivo da task) de quando o dono fecha pela tela quem não entregou.
@@ -411,7 +427,7 @@ func (r *Registro) pedirFechar(id int64, dono bool) (RegAgente, error) {
 		if _, err := tx.Exec("UPDATE agente SET fechar_em = COALESCE(fechar_em, ?) WHERE id = ?", agora(), id); err != nil {
 			return err
 		}
-		if a.Estado == "abrindo" {
+		if a.Estado == estadoAbrindo {
 			aviso := a.Codigo() + " não abriu (c-close)"
 			if dono {
 				aviso = regFechadoPeloDono(a)
@@ -430,8 +446,8 @@ func (r *Registro) Encerrar(id int64, motivo string, codigoSaida *int) (RegAgent
 		if motivo != "saiu" && motivo != "app" && motivo != "sumiu" && motivo != "dono" {
 			return fmt.Errorf("motivo de fim inválido: %q", motivo)
 		}
-		if a.Estado != "vivo" && !(a.Estado == "abrindo" && motivo != "saiu") {
-			return regRecusa(a, "encerrado")
+		if a.Estado != estadoVivo && !(a.Estado == estadoAbrindo && motivo != "saiu") {
+			return regRecusa(a, estadoEncerrado)
 		}
 		dono := motivo == "dono"
 		if dono || motivo == "saiu" && a.FecharEm != "" {

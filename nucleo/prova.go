@@ -11,11 +11,8 @@ import (
 	"strings"
 )
 
-// contar: as conferências que passaram e as que falharam. Sem prova, zero.
-func (p *RegProva) contar() (passaram, falharam int) {
-	if p == nil {
-		return 0, 0
-	}
+// contar: as conferências que passaram e as que falharam.
+func (p RegProva) contar() (passaram, falharam int) {
 	for _, x := range p.Provas {
 		if x.Passou {
 			passaram++
@@ -125,10 +122,9 @@ type arvoreProva struct {
 	Ressalva bool `json:"ressalva"`
 }
 
-func provaNaArvore(p *RegProva) *arvoreProva {
-	if p == nil || len(p.Provas) == 0 && p.NaoConferi == "" {
+func provaNaArvore(p RegContaProva) *arvoreProva {
+	if p == (RegContaProva{}) {
 		return nil
 	}
-	passaram, falharam := p.contar()
-	return &arvoreProva{passaram, falharam, p.NaoConferi != ""}
+	return &arvoreProva{p.Passaram, p.Falharam, p.Ressalva}
 }

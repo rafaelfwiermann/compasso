@@ -254,9 +254,9 @@ func TestTarefasNaoCrescemAoQuadrado(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		ts := regOk(e.reg.Tasks(o.MissaoID))(t)
+		ts, as := regOk(e.reg.Tasks(o.MissaoID))(t), regOk(e.reg.Agentes(o.MissaoID))(t)
 		return testing.AllocsPerRun(3, func() {
-			if _, feitas, _ := e.tarefas(RegMissao{ID: o.MissaoID, Num: 1}, ts, false); feitas != len(ts) {
+			if _, feitas, _ := e.tarefas(RegMissao{ID: o.MissaoID, Num: 1}, ts, as, false); feitas != len(ts) {
 				t.Error(feitas)
 			}
 		})
@@ -315,11 +315,11 @@ func TestAjudanteDaTaskNoStatus(t *testing.T) {
 	regOk(r.PedirFechar(a1.ID))(t)
 	a2 := regOk(r.Delegar(tk.ID, o.ID, regNovoTeste))(t)
 	regOk(r.PedirFechar(a2.ID))(t)
-	if a := regOk(r.AjudanteDePe(tk.ID))(t); a.ID != a2.ID {
+	if a := ajudanteAtual(regOk(r.Agentes(0))(t), tk.ID); a.ID != a2.ID {
 		t.Fatalf("sem nenhum de pé: %+v", a)
 	}
 	regOk(r.Reabrir(a1.ID, "app"))(t)
-	if a := regOk(r.AjudanteDePe(tk.ID))(t); a.ID != a1.ID {
+	if a := ajudanteAtual(regOk(r.Agentes(0))(t), tk.ID); a.ID != a1.ID {
 		t.Fatalf("reaberto: %+v", a)
 	}
 }

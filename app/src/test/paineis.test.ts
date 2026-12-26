@@ -689,3 +689,29 @@ test('o painel que se esconde ou sai com o foco dentro devolve o foco ao ativo',
     assert.deepEqual(t.focos.slice(antes), ['o']);
   }
 });
+
+test('grade: a linha "Fora da tela" conta na altura, e ninguém fica com menos que as 12 linhas de texto', () => {
+  // 12 linhas de 15 px e os 30 do cabeçalho; meio px de folga para o vão que caixas() conta a mais
+  const minimo = 12 * 15 + 30 - 0.5;
+  // as larguras em que errar essa conta muda a grade; nos 880, com dois que precisam do dono e não podem sair
+  for (const [largura, precisam] of [
+    [1280, 0],
+    [1680, 0],
+    [880, 2],
+  ])
+    for (const fixar of [false, true])
+      for (let altura = 300; altura <= 1000; altura++)
+        for (const ajudantes of [4, 8, 11]) {
+          const area = { largura, altura, letra: 13 };
+          const chamando = ate(precisam).map((id): Passo => ['precisa', id]);
+          const m = montarGrade(depois(livre(ajudantes), ...chamando), area, fixar);
+          // quem precisa do dono pode apertar a grade comum; a fixada desiste antes de apertar
+          if (!m.fora.length || m.ids.length < 2 || (precisam && !m.fixado)) continue;
+          const menor = Math.min(...caixas(m.grade, area).map(c => c.y.ate - c.y.de));
+          const onde = `${largura}x${altura}, ${ajudantes} ajudantes, fixado ${m.fixado}: ${menor}px`;
+          assert.ok(menor >= minimo, onde);
+        }
+  // e na grade comum as colunas saem da altura que sobrou: sem a linha na conta, aqui seriam 3
+  const solta = montarGrade(livre(12), { largura: 1680, altura: 843, letra: 13 });
+  assert.deepEqual([solta.fora.length, solta.grade.linhas], [1, 'repeat(3, minmax(0, 1fr)) auto']);
+});

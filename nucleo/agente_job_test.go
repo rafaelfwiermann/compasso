@@ -33,7 +33,7 @@ var cascas = map[string]func(exe string) []string{
 // pidEm espera o arquivo com o pid e segura o processo dele.
 func pidEm(t *testing.T, arq string) syscall.Handle {
 	t.Helper()
-	for fim := time.Now().Add(20 * time.Second); time.Now().Before(fim); time.Sleep(10 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(10 * time.Millisecond) {
 		x, _ := os.ReadFile(arq)
 		if pid, _ := strconv.Atoi(string(x)); pid != 0 {
 			return segurar(t, pid)
@@ -81,7 +81,7 @@ func TestFecharLevaOComando(t *testing.T) {
 					orq = conectar(t, b.srv.URL, projeto, strconv.FormatInt(r.Agente, 10))
 				}
 				deve(t, orq, "c-close", map[string]any{"id": id}, "fechando")
-				if !morreu(folha, 5000) {
+				if !morreu(folha, pacienciaMs) {
 					t.Error("o comando sobreviveu ao c-close")
 				}
 				if morreu(outra, 300) {
@@ -104,7 +104,7 @@ func TestAncoraMortaSemServidor(t *testing.T) {
 		t.Fatal("o servidor que saiu levou o comando")
 	}
 	b.matar(a.ID)
-	if !morreu(folha, 5000) {
+	if !morreu(folha, pacienciaMs) {
 		t.Fatal("o comando sobreviveu à âncora")
 	}
 }
@@ -126,7 +126,7 @@ func TestServidorSubidoPorAgenteFica(t *testing.T) {
 	servidor := segurar(t, int(donoDaPorta(porta)))
 	t.Cleanup(func() { _ = syscall.TerminateProcess(servidor, 1); morreu(servidor, 5000) }) // antes de apagar as pastas
 	deve(t, orq, "c-close", map[string]any{"id": id}, "fechando")
-	if !morreu(folha, 5000) {
+	if !morreu(folha, pacienciaMs) {
 		t.Error("o comando sobreviveu ao c-close")
 	}
 	if morreu(servidor, 1000) {

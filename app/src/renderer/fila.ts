@@ -64,12 +64,7 @@ const Fila = {
         { 'data-cancelar': 'Fechar', 'aria-describedby': 'fila-espera' },
       );
       aberta = { id, codigo: a.codigo, janela, frase, explica };
-      janela.addEventListener('close', () => {
-        aberta = undefined;
-        // a lateral pode ter sido redesenhada por trás: o botão antigo não recebe o foco de volta
-        if (document.activeElement === document.body)
-          document.querySelector<HTMLElement>(`#lateral [data-k="${id}"]`)?.focus();
-      });
+      janela.addEventListener('close', () => (aberta = undefined));
     }
 
     return {

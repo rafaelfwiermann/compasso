@@ -260,7 +260,7 @@ func (n *Nucleo) vigiar(e *espaco, id int64, v *aberturaAgente) {
 
 func (n *Nucleo) conferir(e *espaco, id int64, v *aberturaAgente) {
 	a, err := e.reg.Agente(id)
-	if err == nil && a.Estado != "vivo" || n.abertura(e, id) != v {
+	if err == nil && a.Estado != estadoVivo || n.abertura(e, id) != v {
 		return
 	}
 	inicio, _ := time.Parse(time.RFC3339, a.VivoEm)
@@ -346,7 +346,7 @@ func (n *Nucleo) recuperar(e *espaco, a RegAgente, v *aberturaAgente) {
 	g := n.recuperarAcesso(e, a, marca)
 	n.trava.Lock()
 	v.marca, v.pronto, v.acesso = marca, pronto, g
-	if a.Estado == "vivo" { // quem ainda abre não chamou o Claude: os sinais dele virão todos para cá
+	if a.Estado == estadoVivo { // quem ainda abre não chamou o Claude: os sinais dele virão todos para cá
 		v.conf.faltam, v.dialogos = olhadasAoSubir, guardados
 	}
 	n.trava.Unlock()

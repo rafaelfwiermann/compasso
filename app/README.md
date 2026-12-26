@@ -99,7 +99,7 @@ Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px d
 falta para renovar a janela mais perto do teto. A 10 pontos do teto a IA fica em amarelo; no teto, em vermelho. Número velho
 ou sem leitura fica apagado, com o motivo ao passar o mouse. O menu do **+** e da seta mostra, ao lado de cada IA, a %
 e o tempo da janela mais perto do teto; sem leitura, nada. O teto não impede abrir. O clique abre o quadro: cada janela com o % usado e a marca do
-teto, o botão de atualizar e "Ajustar tetos". Limite de um modelo só aparece no quadro e não conta na barra nem no aviso, a não
+teto, o botão de atualizar e "Ajustar tetos", que leva à página da IA ou, com mais de uma, a Suas IAs: cada uma tem os seus tetos. Limite de um modelo só aparece no quadro e não conta na barra nem no aviso, a não
 ser na IA que não tem outro (o Antigravity). Sem IA instalada, com a opção desligada ou com servidor antigo, o botão não existe.
 
 O orquestrador sem nada rodando diz "parado", com o tempo desde o fim do último turno, no painel Missão, na lateral, no Mapa e
@@ -159,6 +159,8 @@ orquestrador, os ajudantes, os terminais avulsos e o servidor do compasso.
   orquestrador", que é quem pode delegar a task de novo.
 - **Servidor fora do ar**: a janela não fecha mais. O app segue tentando religar o servidor que caiu; na partida, espera o botão.
 - **Detalhes** mostra a parte técnica, com "Copiar"; chaves e senhas saem dela.
+- **Quem o servidor não conseguiu abrir**: o item diz o motivo que o servidor deu. Sem motivo (servidor antigo, ou só o prazo
+  estourado), diz "Não ficou pronto a tempo".
 - **Caiu logo ao abrir**: orquestrador e ajudante que saem com erro nos primeiros 15 s, antes de o Claude dar sinal, abrem de
   novo sozinhos, uma vez, 15 s depois. É o que acontece quando o Claude Code se atualiza bem nessa hora. Até lá aparecem como
   "abrindo"; o aviso só vem se caírem outra vez. Quem você fechou, ou em cujo terminal digitou, não volta sozinho. Se o
@@ -283,7 +285,9 @@ A engrenagem no fim da barra de cima abre "Configurações" numa aba depois das 
 menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workflows, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória,
 Terminal e Aparência; os terminais seguem rodando atrás.
 
-- **Suas IAs**: quais CLIs este computador tem, com versão e caminho.
+- **Suas IAs**: quais CLIs este computador tem, e a página de cada uma, com a mesma peça: conta, limites e tetos, modelos do menu,
+  como ela trabalha, versão e atualização. O que uma IA não faz não aparece na página dela. Com servidor antigo, a do Codex e a do
+  Antigravity só dizem a versão e o caminho.
 
 - **Cobrança**: o que os arquivos de configuração do projeto aberto e os da pessoa tentam pôr no lugar da assinatura, com o nome do
   arquivo e dos campos, nunca o valor. "Liberar este projeto" pergunta na própria página e vale nos terminais novos; os abertos
@@ -417,9 +421,12 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
 | `src/main/servidor.ts`     | lado do app no servidor núcleo (`--nucleo`): assina os eventos, abre os agentes              |
 | `src/main/opcoes.ts`       | o que o `servidor.ts` recebe de quem o cria: a porta, os terminais e os avisos à tela        |
-| `src/main/ia-claude.ts`    | a página do Claude: modelos, versão instalada e nova, e o que o `claude doctor` diz          |
+| `src/main/ias.ts`          | as páginas de "Suas IAs": o que é comum às três (modelos, versão, conta, terminais)          |
+| `src/main/ia-claude.ts`    | o que é só do Claude: a conta, de onde vem a versão nova e o `claude doctor`                 |
+| `src/main/ia-codex.ts`     | o mesmo do Codex, com o `codex doctor`                                                       |
+| `…/ia-antigravity.ts`      | o mesmo do Antigravity, que não tem diagnóstico                                              |
 | `src/main/diagnostico.ts`  | a saída do `claude doctor` em lista; o que não se reconhece vira aviso, com o texto dele     |
-| `src/main/config.ts`       | as configurações do servidor: lê e muda, em fila, e como abrir o Claude avulso               |
+| `src/main/config.ts`       | as configurações do servidor: lê e muda, em fila, e como abrir uma IA avulsa                 |
 | `src/main/aberturas.ts`    | a abertura de um agente: conta a queda ao servidor e espera o programa em troca              |
 | `src/main/pedido.ts`       | um pedido HTTP ao servidor, a recusa dele como erro, e a escuta dos eventos                  |
 | `src/main/estado.ts`       | o estado da tela: traduz a árvore do servidor no que a janela mostra                         |
@@ -444,7 +451,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
 | `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                  |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
-| `src/comum/ia-claude.ts`   | a página do Claude: tipos dos modelos, pedidos e respostas, e a conferência do pedido        |
+| `src/comum/ia-claude.ts`   | a página de cada IA: tipos dos modelos, pedidos e respostas, e a conferência do pedido       |
 | `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
 | `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                    |
@@ -492,8 +499,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
 | `…/config-ias.ts`          | a página "Suas IAs": as que este computador tem                                              |
 | `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                 |
-| `…/config-ia*`             | página de uma IA: alto, escolhas, modelos e CLI; o só do Claude, em `-claude`                |
-| `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os da página do Claude                     |
+| `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`          |
+| `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                     |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                        |
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                   |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                               |
@@ -513,7 +520,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/avisos-cobranca.ts`     | o aviso de arquivo que tenta trocar a assinatura: quando nasce e o que diz                   |
 | `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                          |
 | `…/clique-inteiro.ts`      | segura o estado novo enquanto o mouse está apertado num botão, para o clique não se perder   |
-| `src/renderer/copiar.ts`   | copiar nos terminais: ao selecionar, pelo teclado e o "Copiar tudo"                          |
+| `src/renderer/copiar.ts`   | copiar conferido, para a tela toda, e o copiar dos terminais                                 |
 | `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria      |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso |
 

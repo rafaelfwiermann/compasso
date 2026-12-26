@@ -29,7 +29,7 @@ func TestPlanoSituacao(t *testing.T) {
 	respondida := []RegPergunta{{EtapaID: 7, RespondidaEm: plT2}}
 	outraEtapa := []RegPergunta{{EtapaID: 8}}
 	blocked := plTask(1, "blocked", plT1)
-	blocked.Entrega = &RegEntrega{Em: plT2}
+	blocked.Entrega = &RegUltimaEntrega{Em: plT2}
 	failed := plTask(1, "failed", plT1)
 	sumiu := plTask(1, "sem_entrega", plT1)
 	for _, c := range []struct {
@@ -139,10 +139,7 @@ func TestPlanoCriarMudarReabrir(t *testing.T) {
 	txt = regOk(n.planejar(c, argsPlano{Frente: "F1", Etapas: etapas("Busca", "Ver **.md**", nome2)}))(t)
 	plTem(t, txt, "F1.2 está no plano mas continua cancelada")
 	regOk(c.e.reg.MudarEtapa(f.Etapas[2].ID, "aberta", ""))(t)
-	arv, _, err := c.e.arvoreFrentes(c.m)
-	if err != nil {
-		t.Fatal(err)
-	}
+	arv, _ := regOk(c.e.quadro(c.m))(t).arvore()
 	if x := arv[0].Etapas; x[2].Situacao != sitAFazer || x[1].Situacao != sitAndando || x[1].Agente == 0 || x[0].Agente != 0 {
 		t.Fatalf("árvore: %+v", x)
 	}
@@ -150,7 +147,7 @@ func TestPlanoCriarMudarReabrir(t *testing.T) {
 	// parada
 	sim := true
 	regOk(n.planejar(c, argsPlano{Nome: "Menu", Parada: &sim}))(t)
-	res := regOk(c.e.resumoFrentes(c.m, time.Now()))(t)
+	res := regOk(c.e.quadro(c.m))(t).resumo(time.Now())
 	plTem(t, res, "F1 Arquivos na tela (0 de 3) · F1.1 Ver **.md**: andando (A1)\n", "F2 Menu (0 de 0) · parada\n")
 	md := plLer(t, filepath.Join(c.e.dirMissao(c.m), "missao.md"))
 	plTem(t, md, "## Paradas", "### F2 Menu (0 de 0)", "### F1 Arquivos na tela (0 de 3) · plano: frentes\\F1.md", "andando (A1)\n")
@@ -191,12 +188,12 @@ func TestPlanoMissaoMD(t *testing.T) {
 	aj := RegAgente{ID: 1, Papel: "ajudante", Num: 59, TaskID: 60, Estado: "vivo"}
 	pronta := plTask(49, "done", plT1)
 	pronta.Codigo, pronta.Nome = "049-plano", "Plano"
-	pronta.Entrega = &RegEntrega{N: 2, Prova: &RegProva{Provas: []RegProvaItem{{Passou: true}, {Passou: false}}, NaoConferi: "a tela"}}
+	pronta.Entrega = &RegUltimaEntrega{N: 2, Prova: RegContaProva{Passaram: 1, Falharam: 1, Ressalva: true}}
 	andando := plTask(60, "delegada", plT2)
 	andando.Nome = "Ver .md\n<!-- e texto"
 	avulsa := plTask(52, "done", plT1)
 	avulsa.Codigo, avulsa.Nome, avulsa.Pedido = "052-x", "", "Configurações\nem tela cheia"
-	avulsa.Entrega = &RegEntrega{N: 1, Prova: &RegProva{Provas: []RegProvaItem{{Passou: true}}}}
+	avulsa.Entrega = &RegUltimaEntrega{N: 1, Prova: RegContaProva{Passaram: 1}}
 	q := quadro{
 		M: RegMissao{Num: 1, Nome: "Primeira missão", Objetivo: "Linha um\n\n## não é título"},
 		Frentes: []RegFrente{

@@ -46,7 +46,7 @@ func procEsperar(t *testing.T, c chan int) int {
 	select {
 	case codigo := <-c:
 		return codigo
-	case <-time.After(10 * time.Second):
+	case <-time.After(paciencia):
 		t.Fatal("o fim do processo não chegou")
 		return 0
 	}
@@ -125,7 +125,7 @@ func TestProcMatarArvore(t *testing.T) {
 	}
 	defer p.Matar()
 	var neto int
-	for prazo := time.Now().Add(10 * time.Second); neto == 0; time.Sleep(20 * time.Millisecond) {
+	for prazo := time.Now().Add(paciencia); neto == 0; time.Sleep(20 * time.Millisecond) {
 		b, _ := os.ReadFile(arq)
 		if neto, _ = strconv.Atoi(string(b)); neto == 0 && time.Now().After(prazo) {
 			t.Fatal("o neto não abriu")
