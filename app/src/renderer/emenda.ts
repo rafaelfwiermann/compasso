@@ -9,7 +9,7 @@ const EMENDA_HISTORICO_LARGURA = 400; // ao alargar, cada linha da tela traz de 
 const EMENDA_MS = 1500; // o redesenho chega em ~30 ms; depois disto, tela igual ao que passou é coincidência
 const EMENDA_JUNTO_MS = 300; // mudanças mais próximas que isto são uma só (arrastar a borda da janela)
 const EMENDA_MINIMO = 2; // linhas com texto que provam onde a tela recomeçou
-const EMENDA_QUADROS = 8; // ao repor a saída não há relógio: confere os primeiros quadros depois de cada tamanho
+const EMENDA_QUADROS = 8; // ao repor sem os lotes (lado principal antigo): confere os primeiros quadros de cada tamanho
 const EMENDA_AMOSTRA = 12; // linhas que, juntas, dizem que o texto é o mesmo
 const EMENDA_OSC = 7077; // só nosso: muda a altura, ou avisa do redesenho, no meio de uma escrita
 const EMENDA_ALTO = '\x1b[H'; // o redesenho começa no alto da tela; o resto é texto novo
@@ -226,6 +226,25 @@ function comecoComCores(cores: string, letras: number): string {
     if (p[0][0] !== '\x1b') letras -= semQuebras(p[0]).length;
   }
   return cores;
+}
+
+/**
+ * O que saiu logo depois de uma mudança de tamanho, partido no fim de cada lote com um redesenho, e o resto. É onde a emenda
+ * confere, como na tela viva: mais adiante o histórico já teria linhas novas, e ela as tomaria por sobra. Os lotes sem
+ * redesenho vão juntos, porque o xterm faz uma pausa a cada escrita. Pura.
+ */
+function separarLotes({ dados, lotes }: { dados: string; lotes?: number[] }): { logo: string[]; resto: string } {
+  if (!lotes) {
+    const quadros = dados.split(/(?<=\x1b\[\?25h)/); // eslint-disable-line no-control-regex
+    return { logo: quadros.slice(0, EMENDA_QUADROS), resto: quadros.slice(EMENDA_QUADROS).join('') };
+  }
+  let de = 0;
+  const logo = [''];
+  for (const n of lotes) {
+    if (logo[logo.length - 1].includes(EMENDA_ALTO)) logo.push('');
+    logo[logo.length - 1] += dados.slice(de, (de += n));
+  }
+  return { logo, resto: dados.slice(de) };
 }
 
 /** Toda escrita e mudança de tamanho do terminal passam por aqui. */
@@ -536,16 +555,16 @@ function criarEmenda(term: import('@xterm/xterm').Terminal, agora = () => perfor
     /** O último pedido, mesmo ainda na fila. */
     tamanho: () => pedido ?? { cols: term.cols, rows: term.rows },
     /** Repõe a saída guardada pelo main, cada trecho no tamanho em que saiu. */
-    async repor(trechos: { cols: number; rows: number; dados: string }[]) {
+    async repor(trechos: { cols: number; rows: number; dados: string; lotes?: number[] }[]) {
       repondo = true;
       for (const t of trechos) {
         adiantado += EMENDA_JUNTO_MS + 1; // o tempo entre os trechos não foi guardado: cada um conta como separado
         if (t.cols) redimensionar(t.cols, t.rows);
-        const quadros = t.dados.split(/(?<=\x1b\[\?25h)/); // eslint-disable-line no-control-regex
-        for (const q of quadros.splice(0, EMENDA_QUADROS)) await escrever(q);
-        if (!quadros.length) continue;
+        const { logo, resto } = separarLotes(t);
+        for (const q of logo) await escrever(q);
+        if (!resto) continue;
         esquecer();
-        await escrever(quadros.join(''));
+        await escrever(resto);
       }
       repondo = false;
     },

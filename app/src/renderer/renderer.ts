@@ -44,8 +44,12 @@ const paineis = Paineis.criar(
   salvo.missao,
   document.getElementById('fora')!,
   pedirFechar,
-  { itens: (id, janela) => opcoes.itens(id, janela), voltar: id => opcoes.voltar(id) },
+  {
+    itens: (id, janela) => emJanela.itens(id, janela, daJanela => opcoes.itens(id, daJanela)),
+    voltar: id => void (emJanela.mostrar(id) || opcoes.voltar(id)),
+  },
 );
+const emJanela = EmJanela.criar({ ponte, abas, paineis, estado: () => ultimo, sincronizar: () => sincronizar() });
 const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar });
 const fechar = Fechar.criar({
   ponte,
@@ -192,11 +196,7 @@ function pintarJanela() {
 }
 pintarJanela();
 function aplicarAparencia() {
-  for (const aba of abas.values()) {
-    aba.term.options.theme = TEMAS[aparencia.paleta];
-    aba.term.options.fontSize = aparencia.letra;
-    aba.ajustar(); // a letra muda sem o painel mudar de tamanho: o ResizeObserver não avisa
-  }
+  Terminais.vestir(abas);
   paineis.remedir(); // e com outra letra cabe outra quantidade de painéis
   pintarJanela();
 }
@@ -274,9 +274,11 @@ function mostrarTerminal(id: string) {
   paineis.mostrar(id);
   // o dono veio da conversa para responder a ele
   if (orq && vista.saltou() && !paineis.ampliados().includes(id)) paineis.ampliar(id);
+  emJanela.mostrar(id);
 }
 /** Da conversa ao terminal do orquestrador, ampliado; encerrado, reabre. */
 function irAoTerminal(id: string) {
+  if (emJanela.mostrar(id)) return;
   vista.saltar();
   escolher(paineis.aVista(), id);
 }
@@ -349,6 +351,7 @@ function pedirAvulso(p: import('../comum/ipc').PedidoAvulso) {
   avulsoPedido = true;
   ponte.abrirAvulso(p);
 }
+/** Também serve ao agente, com a missão dele. */
 function verAvulso(id: string, missao = avulsoDe(id)?.missao) {
   ver(missao || 'M0');
   if (abas.has(id)) return mostrarTerminal(id);
@@ -507,17 +510,23 @@ const receberEstado = semCortarClique((cru: import('../comum/ipc').EstadoTela) =
 });
 ponte.aoEstado(receberEstado);
 
-ponte.aoAbrirAba((ID, titulo, numero) => {
+/** Chegou um terminal; fora: só o lugar dele, porque ele está numa janela própria. */
+function chegou(fora: boolean, ID: string, titulo: string, numero: number) {
   ponte.lerCobranca?.(); // os arquivos do projeto podem ter mudado desde o último terminal
   const conhecida = ultimo?.missoes.find(m => m.agentes.some(a => a.id === ID));
   const missao = conhecida?.codigo ?? `M${numero}`;
   const pedida = [pedidos.aba(ID), pedidos.aba(missao)].includes(true);
-  const repor = opcoes.trocando(ID);
+  // ao ir para uma janela e ao voltar, o lugar na grade é o mesmo
+  const mudou = vivo(ID) && (fora || emJanela.tem(ID));
+  const repor = opcoes.trocando(ID) ?? (mudou ? paineis.guardarLugar(ID) : undefined);
   fechar.remover(ID); // reaberto: o terminal antigo sai antes do novo entrar
   const el = paineis.adicionar(ID, titulo, missao);
-  const abrir = Terminais.criar(ID, el, { ponte, abas, paineis, avisar, sincronizar, imagens });
+  const abrir = fora
+    ? emJanela.criar(ID, el)
+    : Terminais.criar(ID, el, { ponte, abas, paineis, avisar, sincronizar, imagens });
   aplicarEstado();
   repor?.();
+  if (fora && paineis.ampliados().includes(ID)) paineis.ampliar(ID); // ampliado, o lugar vazio taparia os outros
   // o que o dono pediu para reabrir ganha o foco, se ele ainda está naquela missão; fora da vista nada muda
   if (pedida && paineis.aVista() === missao) mostrarTerminal(ID);
   if (inicioSozinho) mostrar('');
@@ -527,11 +536,18 @@ ponte.aoAbrirAba((ID, titulo, numero) => {
   }
   conferirPedidos();
   sincronizar();
-  abrir(ajustar => {
+  abrir?.(ajustar => {
     // atrás da conversa, abre no tamanho que terá na grade: mudar a largura depois repetiria linhas no Claude Code
     if (missao === paineis.aVista() && !vista.comTerminais() && !salvo.frente) vista.medirSemConversa(ajustar);
     else ajustar();
   });
+}
+ponte.aoAbrirAba((...a) => chegou(false, ...a));
+ponte.aoFora?.((...a) => chegou(true, ...a));
+ponte.aoIr?.(id => {
+  config.ocultar();
+  // só mostra: o clique da lateral (escolher) reabriria quem já encerrou
+  verAvulso(id, ultimo?.missoes.find(m => m.agentes.some(a => a.id === id))?.codigo);
 });
 
 // Ctrl+Shift+Enter amplia o painel ativo e volta; Ctrl+Shift+F busca nele; Ctrl+Shift+T troca entre a conversa e os terminais; F6 leva o teclado do
@@ -550,7 +566,7 @@ document.addEventListener(
     e.stopPropagation();
     if (e.repeat) return;
     if (alternar) vista.alternar();
-    else if (buscar) opcoes.buscar(terminalAVista());
+    else if (buscar) void (emJanela.mostrar(terminalAVista()) || opcoes.buscar(terminalAVista()));
     else if (config.avista()) {
       if (!ampliar) config.alternarFoco();
     } else if (salvo.frente) {

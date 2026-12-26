@@ -9,6 +9,8 @@ interface Aba {
   term: import('@xterm/xterm').Terminal;
   emenda: ReturnType<typeof criarEmenda>;
   saiu: number | null;
+  /** Está numa janela própria: aqui há só o lugar dele (em-janela.ts). */
+  fora?: true;
   copiar: ReturnType<typeof ligarCopia>;
   tamanho: ResizeObserver;
   ajustar: () => void;
@@ -129,6 +131,15 @@ const Terminais = {
         ponte.abrir(ID, term.cols, term.rows);
       });
     };
+  },
+
+  /** A paleta e a letra de agora, em todos. */
+  vestir(abas: Map<string, Aba>): void {
+    for (const { term, ajustar } of abas.values()) {
+      term.options.theme = TEMAS[aparencia.paleta];
+      term.options.fontSize = aparencia.letra;
+      ajustar(); // a letra muda sem o painel mudar de tamanho: o ResizeObserver não avisa
+    }
   },
 
   /** Mudou o terminal ativo: ele leva o teclado? Sem o dono pedir, só se o teclado estava solto ou em outro terminal. */

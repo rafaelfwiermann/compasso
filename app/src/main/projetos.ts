@@ -233,6 +233,11 @@ export class Projetos {
     this.mandar();
   }
 
+  /** Um terminal dele voltou de uma janela própria: a página vem à frente. */
+  irA(p: Projeto): void {
+    void this.ir(p.ws, p.pagina);
+  }
+
   private async ir(ws: string, de: PaginaProjetos): Promise<void> {
     const p = this.abertos.get(ws);
     if (ws && (!p || p.saindo)) return void (await this.abrir({ ws }, de));

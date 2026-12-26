@@ -3,6 +3,10 @@
 import type { ParaMain } from '../comum/ipc';
 import type { Pagina } from './pagina';
 import { Ptys } from './ptys';
+import type { Tela } from './recarga';
+
+/** A página dos terminais ou, com algum numa janela própria, todas elas (janelas.ts). */
+export type PaginaTerminais = Pick<Pagina, 'enviar' | 'receber'> & { tela: Pick<Tela, 'tamanho' | 'presa' | 'abrir'> };
 
 interface Ganchos {
   /** O dono digitou, antes de a tecla ir ao processo. */
@@ -22,7 +26,7 @@ export class Terminais {
   abrirPty: (...a: ParaMain['pty-abrir']) => void = () => {};
 
   constructor(
-    private pagina: Pick<Pagina, 'tela' | 'enviar' | 'receber'>,
+    private pagina: PaginaTerminais,
     private g: Ganchos,
   ) {
     this.ptys = new Ptys({
