@@ -12,12 +12,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // escolhaGuardada é o escolha.json. Só existe se a delegação disse uma linha, skills ou pasta; cli, modelo e effort valem os do registro.
 type escolhaGuardada struct {
 	Resolvido
-	Quem  string `json:"quem"`            // quem escolheu a linha
+	Quem  string `json:"quem"`            // quem escolheu a linha: orquestrador, decisor ou dono
 	Pasta string `json:"pasta,omitempty"` // onde ele trabalha, se não é a pasta do projeto (pasta_ajudante.go)
 }
 
@@ -130,18 +131,17 @@ func doPasso(passo PassoWorkflow, pedido *Escolha) (e Escolha, avisos []string) 
 	return e, avisos
 }
 
-// escolher tira do pedido com o que o ajudante nasce. Sem linha, é o que veio, conferido por quem chama; o que o orquestrador
-// diz sai como "troca". O que o passo do workflow manda vale mais que os dois.
-func (n *Nucleo) escolher(e *espaco, a argsDelegar, passo PassoWorkflow) (Resolvido, Tabela, error) {
-	t := n.tabela(e.Caminho)
+// escolher, sem o decisor, tira do pedido com o que o ajudante nasce. Sem linha, é o que veio, conferido por quem chama; o que
+// o orquestrador diz sai como "troca". O que o passo do workflow manda vale mais que os dois.
+func (n *Nucleo) escolher(e *espaco, t Tabela, a argsDelegar, passo PassoWorkflow) (Resolvido, error) {
 	pedido := Escolha{CLI: a.CLI, Modelo: a.Modelo, Effort: a.Effort, Skills: a.Skills}
 	r := Resolvido{Escolha: pedido, De: map[string]string{}}
 	if campo, msg := conferirEscolha("", Escolha{Skills: a.Skills}); campo != "" {
-		return r, t, errado("%s: %s", campo, msg)
+		return r, errado("%s: %s", campo, msg)
 	}
 	m, err := n.maquina(e)
 	if err != nil {
-		return r, t, err
+		return r, err
 	}
 	manda, ignorados := doPasso(passo, &pedido)
 	nome := strings.TrimSpace(a.Linha)
@@ -153,28 +153,256 @@ func (n *Nucleo) escolher(e *espaco, a argsDelegar, passo PassoWorkflow) (Resolv
 		}
 		r.somarSkills("passo", manda.Skills, m)
 		r.somarSkills("troca", a.Skills, m)
-		return r, t, nil
+		return r, nil
 	}
 	id, err := acharLinha(t, nome)
 	if err != nil {
-		return r, t, err
+		return r, err
 	}
 	if pedido.CLI != "" { // a CLI que falta na linha cai no padrão; a que falta no pedido é engano de quem pede
 		if _, err := moldeDe(e.dir, pedido.CLI); err != nil {
-			return r, t, err
+			return r, err
 		}
 	}
 	r, err = resolver(t, PedidoTabela{Linha: id, Passo: manda, Troca: pedido, Porque: a.Porque}, m)
 	r.semUso()
 	r.Avisos = append(r.Avisos, ignorados...)
-	return r, t, err
+	return r, err
+}
+
+// ---------- com o decisor ----------
+
+// textoDecisor é o que o c-prepare-task diz no lugar da lista de linhas.
+const textoDecisor = `
+Com que modelo, effort e skills ele nasce, quem escolhe é o decisor, pela tabela do dono, lendo só o título, o Objetivo, o Fazer e os nomes de arquivo da task. Escreva esses quatro bem claros, sem nome de cliente, e-mail, IP nem senha.
+Não mande linha, cli, modelo nem effort: são ignorados. Se o dono pediu algum para esta task, mande-o e, em dono, a frase em que ele o cita, copiada da conversa.
+`
+
+// decisorFalhou não é erro do pedido: o texto conta ao orquestrador que agora a linha é com ele.
+type decisorFalhou struct{ texto string }
+
+func (f *decisorFalhou) Error() string { return f.texto }
+
+// arqDecisor: por que o decisor falhou nesta task. Existindo, a linha do orquestrador vale para ela.
+func arqDecisor(dirTask string) string { return filepath.Join(dirTask, "decisor.json") }
+
+func (d *decisao) recibo() string {
+	switch {
+	case d == nil:
+		return ""
+	case d.Linha == "":
+		return " (escolha sua: o decisor falhou nesta task)"
+	}
+	s := fmt.Sprintf(", %s de certeza (decisor, %s, %dª tentativa)", porcento(d.Certeza), d.Servico, len(d.Tentativas))
+	if d.Segunda != "" {
+		s += fmt.Sprintf(". Segunda: %s, %s", d.Segunda, porcento(d.CertezaSegunda))
+	}
+	return s
+}
+
+// quemFaz: com o que o ajudante nasce. Com o decisor, valem nesta ordem o que o dono pediu, o passo do workflow e a linha que
+// ele escolher. O que o orquestrador diz só vale depois de ele falhar nesta task.
+func (n *Nucleo) quemFaz(c chamador, t RegTask, a argsDelegar, passo PassoWorkflow) (Resolvido, Tabela, error) {
+	tab := n.tabela(c.e.Caminho)
+	servicos := n.servicosDoDecisor(tab)
+	frase := strings.TrimSpace(a.Dono)
+	if len(servicos) == 0 {
+		r, err := n.escolher(c.e, tab, a, passo)
+		return r, tab, err
+	}
+	dirTask := c.e.dirTask(c.m, t)
+	if frase == "" && strings.TrimSpace(a.Linha) != "" {
+		var falha decisao
+		err := lerJSON(arqDecisor(dirTask), &falha)
+		if err == nil {
+			r, err := n.escolher(c.e, tab, a, passo)
+			r.Decisor = &falha
+			return r, tab, err
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return Resolvido{}, tab, fmt.Errorf("não consegui ler se o decisor já falhou nesta task: %w", err)
+		}
+	}
+	p, avisos, err := n.pedidoComDecisor(c, tab, a, passo, frase)
+	if err != nil {
+		return Resolvido{}, tab, err
+	}
+	var d *decisao
+	if p.Linha == "" && (p.Dono.Modelo+p.Passo.Modelo == "" || p.Dono.Effort+p.Passo.Effort == "") { // senão, não há o que escolher
+		if d, err = n.perguntarAoDecisor(c, t, a, tab, servicos); err != nil {
+			return Resolvido{}, tab, err
+		}
+		if p.Linha, err = acharLinha(tab, d.Linha); err != nil {
+			return Resolvido{}, tab, err
+		}
+	}
+	m, err := n.maquina(c.e)
+	if err != nil {
+		return Resolvido{}, tab, err
+	}
+	r, err := resolver(tab, p, m)
+	r.semUso()
+	r.Avisos = append(r.Avisos, avisos...)
+	r.Decisor = d
+	r.Dono = frase
+	if d != nil {
+		r.De["linha"] = "decisor"
+	} else if p.Linha != "" {
+		r.De["linha"] = "dono"
+	}
+	return r, tab, err
+}
+
+// pedidoComDecisor separa quem mandou o quê. Sem a frase do dono, linha, cli, modelo e effort são palpite, e ficam de fora.
+func (n *Nucleo) pedidoComDecisor(c chamador, tab Tabela, a argsDelegar, passo PassoWorkflow, frase string) (p PedidoTabela, avisos []string, err error) {
+	if campo, msg := conferirEscolha("", Escolha{Skills: a.Skills}); campo != "" {
+		return p, nil, errado("%s: %s", campo, msg)
+	}
+	p.Troca.Skills = a.Skills
+	p.Passo, _ = doPasso(passo, &Escolha{})
+	if frase == "" {
+		if strings.TrimSpace(a.Linha)+a.CLI+a.Modelo+a.Effort != "" {
+			avisos = append(avisos, "o que você mandou em linha, cli, modelo ou effort foi ignorado: quem escolhe é o decisor. O que o dono pediu vai com a frase dele em dono")
+		}
+		return p, avisos, nil
+	}
+	linha := LinhaTabela{}
+	if nome := strings.TrimSpace(a.Linha); nome != "" {
+		id, err := acharLinha(tab, nome)
+		if err != nil {
+			return p, nil, err
+		}
+		linha = tab.Linhas[slices.IndexFunc(tab.Linhas, func(l LinhaTabela) bool { return l.ID == id })]
+	}
+	var fora []string
+	for _, x := range []struct {
+		nome, valor, vale string
+		citou             bool
+		destino           *string
+	}{{"linha", linha.Titulo, linha.ID, cita(frase, linha.Titulo), &p.Linha}, {"cli", a.CLI, a.CLI, cita(frase, a.CLI), &p.Dono.CLI},
+		{"modelo", a.Modelo, a.Modelo, citaModelo(frase, a.Modelo), &p.Dono.Modelo}, {"effort", a.Effort, a.Effort, cita(frase, append(efforts[a.Effort], a.Effort)...), &p.Dono.Effort}} {
+		if x.citou {
+			*x.destino = x.vale
+		} else if x.valor != "" {
+			fora = append(fora, x.nome+" "+x.valor)
+		}
+	}
+	if p.Linha+p.Dono.CLI+p.Dono.Modelo+p.Dono.Effort == "" {
+		return p, nil, errado("dono: a frase %q não cita linha, cli, modelo nem effort que você tenha mandado. Só vale o que ele disse pelo nome: pergunte a ele, ou tire os cinco e deixe o decisor escolher", frase)
+	}
+	if err := n.donoDisse(c, frase); err != nil {
+		return p, nil, err
+	}
+	if len(fora) > 0 {
+		avisos = append(avisos, "ficou de fora o que a frase do dono não cita: "+strings.Join(fora, " e "))
+	}
+	if p.Dono.CLI == "" && reModelo.MatchString(p.Dono.Modelo) {
+		p.Dono.CLI = "claude" // são os nomes dela
+	}
+	if p.Dono.CLI != "" { // engano de quem pede não cai no padrão
+		_, err = moldeDe(c.e.dir, p.Dono.CLI)
+	}
+	return p, avisos, err
+}
+
+// ---------- o que o dono disse ----------
+
+// efforts: como o dono diz cada um em português.
+var efforts = map[string][]string{"low": {"baixo", "baixa"}, "medium": {"médio", "média", "medio", "media"}, "high": {"alto", "alta"},
+	"xhigh": {"muito alto", "altíssimo", "altissimo"}, "max": {"máximo", "máxima", "maximo", "maxima"}}
+
+// palavras: só letras e números, em minúsculas, com um espaço entre elas e nas pontas, para comparar palavra inteira.
+func palavras(s string) string {
+	return " " + strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ") + " "
+}
+
+func cita(frase string, nomes ...string) bool {
+	return slices.ContainsFunc(nomes, func(x string) bool {
+		x = palavras(x)
+		return strings.TrimSpace(x) != "" && strings.Contains(palavras(frase), x)
+	})
+}
+
+// citaModelo: basta a família: "opus" pede claude-opus-9[1m].
+func citaModelo(frase, modelo string) bool {
+	return cita(frase, modelo) || slices.ContainsFunc(strings.Fields(palavras(modelo)), func(x string) bool {
+		return len(x) > 2 && x != "claude" && strings.IndexFunc(x, unicode.IsNumber) < 0 && cita(frase, x)
+	})
+}
+
+// perguntarAoDecisor manda o trecho e devolve a escolha. Na falha, guarda o motivo na pasta da task e devolve as linhas. Só
+// depois do que recusaria a delegação de qualquer jeito, para não mandar texto à toa.
+func (n *Nucleo) perguntarAoDecisor(c chamador, t RegTask, a argsDelegar, tab Tabela, servicos []servicoDecisor) (*decisao, error) {
+	if err := c.e.jaNaFila(t); err != nil {
+		return nil, err
+	}
+	if t.Estado == "delegada" {
+		return nil, recusado("%s já está delegada", t.Codigo)
+	}
+	if _, err := n.pastaPedida(c.e.Caminho, a.Pasta); err != nil {
+		return nil, err
+	}
+	trecho, motivo := trechoDaTask(a.Task, c.e.Caminho)
+	d := decisao{Tentativas: []tentativaDecisor{}, Motivo: cmp.Or(motivo, dadoNasLinhas(tab.Linhas))}
+	if d.Motivo == "" {
+		var err error
+		if d, err = n.decisor.decidir(n.ctx, servicos, trecho, tab.Linhas); err != nil {
+			return nil, err
+		}
+	}
+	if d.Linha != "" {
+		return &d, nil
+	}
+	n.evento(c.e.Caminho, map[string]any{"ev": "decisor", "agente": c.a.SessaoNome, "task": t.Codigo, "falhou": d})
+	if err := gravarJSON(arqDecisor(c.e.dirTask(c.m, t)), d); err != nil {
+		return nil, fmt.Errorf("o decisor falhou, e não consegui guardar isso na task: %w", err)
+	}
+	return nil, &decisorFalhou{fmt.Sprintf("Nenhum ajudante abriu para %s: o decisor falhou (%s).\nConte isso ao dono em uma linha. Nesta task, agora quem escolhe é você: "+
+		"chame c-delegate de novo, com a mesma task e a linha.\n%s", t.Codigo, d.porque(), listaLinhas(tab))}
+}
+
+// donoDisse confere que a frase está numa mensagem que o dono escreveu nesta missão, para o palpite não entrar como pedido
+// dele. Texto que ele colou não conta: pode ser de outra pessoa.
+func (n *Nucleo) donoDisse(c chamador, frase string) error {
+	if len(strings.Fields(palavras(frase))) < 2 {
+		return errado("dono: copie a frase inteira do dono, e não uma palavra só")
+	}
+	as, err := c.e.reg.Agentes(c.m.ID)
+	if err != nil {
+		return err
+	}
+	for _, a := range slices.Backward(as) {
+		if a.Papel != "orquestrador" {
+			continue
+		}
+		l, err := c.e.leitorConversa(a)
+		if err != nil {
+			return err
+		}
+		achou, err := l.algum(func(it itemConversa) bool {
+			return (it.Tipo == "dono" || it.Tipo == "fila" || it.Tipo == "comando") && cita(it.Texto, frase)
+		})
+		if achou || err != nil {
+			return err
+		}
+	}
+	return errado("dono: não achei %q nas mensagens do dono nesta missão. Copie a frase como ele escreveu, ou tire dono, linha, cli, modelo e effort e deixe o decisor escolher", frase)
 }
 
 // recibo vai no fim da resposta do c-delegate, que já diz cli, modelo e effort. Sem tabela nem skills, é vazio.
 func recibo(r Resolvido, t Tabela) string {
 	var s []string
 	if r.Linha != "" {
-		s = append(s, "Linha: "+r.Titulo+".")
+		s = append(s, "Linha: "+r.Titulo+r.Decisor.recibo()+".")
+	}
+	if r.Dono != "" {
+		var pediu []string
+		for _, campo := range []string{"linha", "modelo", "effort"} {
+			if r.De[campo] == "dono" {
+				pediu = append(pediu, campo)
+			}
+		}
+		s = append(s, fmt.Sprintf("O dono pediu %s: %q.", cmp.Or(strings.Join(pediu, " e "), "a cli"), r.Dono))
 	}
 	if len(r.Skills) > 0 {
 		s = append(s, "Skills: "+strings.Join(r.Skills, ", ")+".")
@@ -188,7 +416,7 @@ func recibo(r Resolvido, t Tabela) string {
 		}
 		s = append(s, fmt.Sprintf("Você trocou %s da linha: %q.", strings.Join(trocou, " e "), r.Porque))
 	}
-	if r.Linha == "" && len(t.Linhas) > 0 && r.De["modelo"] != "passo" {
+	if r.Linha == "" && len(t.Linhas) > 0 && r.De["modelo"] != "passo" && r.De["modelo"] != "dono" {
 		s = append(s, "Foi sem linha. A tabela do dono tem: "+titulos(t)+".")
 	}
 	if len(r.Avisos) > 0 {
@@ -202,12 +430,12 @@ func recibo(r Resolvido, t Tabela) string {
 
 // ---------- guardar e ler de volta ----------
 
-// guardarEscolha põe a escolha na pasta do ajudante e no log. Sem linha, skills nem pasta não há o que guardar: o resto está no registro.
+// guardarEscolha põe a escolha na pasta do ajudante e no log. Sem linha, skills, pedido do dono nem pasta não há o que guardar: o resto está no registro.
 func (n *Nucleo) guardarEscolha(c chamador, t RegTask, aj RegAgente, r Resolvido, pasta string) error {
-	if r.Linha == "" && len(r.Skills) == 0 && pasta == "" {
+	if r.Linha == "" && len(r.Skills) == 0 && r.Dono == "" && pasta == "" {
 		return nil
 	}
-	g := escolhaGuardada{r, c.a.Papel, pasta}
+	g := escolhaGuardada{r, cmp.Or(r.De["linha"], c.a.Papel), pasta}
 	if err := gravarJSON(arqEscolha(filepath.Join(c.e.dirTask(c.m, t), aj.Codigo())), g); err != nil {
 		return err
 	}

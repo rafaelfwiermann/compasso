@@ -242,3 +242,25 @@ func (l *leitorConversa) adiante(k int, em int64) (itens []itemConversa, _ int, 
 		}
 	}
 }
+
+// algum: há um item que serve, em qualquer sessão? Da mais nova para a mais velha, até achar.
+func (l *leitorConversa) algum(serve func(itemConversa) bool) (achou bool, err error) {
+	for k := len(l.ss) - 1; k >= 0 && !achou; k-- {
+		f, tam, err := l.abrir(k)
+		if err != nil {
+			return false, err
+		}
+		if f == nil {
+			continue
+		}
+		err = linhasDeTras(f, tam, func(pos int64, linha []byte) bool {
+			achou = slices.ContainsFunc(l.itens(k, pos, linha), serve)
+			return !achou
+		})
+		f.Close()
+		if err != nil {
+			return false, fmt.Errorf("ler a conversa: %w", err)
+		}
+	}
+	return achou, nil
+}

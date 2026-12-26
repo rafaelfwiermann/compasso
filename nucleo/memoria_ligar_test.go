@@ -292,7 +292,7 @@ func TestMemoriaTextos(t *testing.T) {
 	for modo, quer := range map[string][5]bool{ // cita a memória, cita o projeto, manda para o plano, ensina o recado, proíbe mexer nele
 		"nossa": {true, true, false, true, false}, "do_dono": {true, false, false, false, true}, "desligada": {2: true}, "parada": {2: true},
 	} {
-		p := textoOrq(`C:\x\nucleo.exe`, false, modo, "loja-dev")
+		p := textoOrq(`C:\x\nucleo.exe`, false, false, modo, "loja-dev")
 		tem := [5]bool{strings.Contains(p, "ai-memory") && strings.Contains(p, "`memory_query`") && strings.Contains(p, "Nunca grave senha"),
 			strings.Contains(p, `project="loja-dev"`), strings.Contains(p, "escreva no plano da frente e diga ao dono"),
 			strings.Contains(p, "`memory_handoff_accept`"), strings.Contains(p, "Não aceite nem cancele o handoff")}

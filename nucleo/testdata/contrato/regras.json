@@ -68,6 +68,10 @@
       "arquivo",
       "area"
     ],
+    "decisor_servico": [
+      "typesafe",
+      "openrouter"
+    ],
     "fila_aviso_s": {
       "ate": 86400,
       "de": 60

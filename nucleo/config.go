@@ -95,6 +95,10 @@ type Config struct {
 	CodexTetoSemanaPct       int `json:"codex_teto_semana_pct"`
 	AntigravityTeto5hPct     int `json:"antigravity_teto_5h_pct"`
 	AntigravityTetoSemanaPct int `json:"antigravity_teto_semana_pct"`
+	// ao delegar, um modelo de fora escolhe a linha da tabela "Quem faz cada tarefa" (decisor.go). Só roda com a chave de um
+	// serviço (decisor_chave.go) e com linhas na tabela. servico: o que é perguntado primeiro
+	DecisorLigado  bool   `json:"decisor_ligado"`
+	DecisorServico string `json:"decisor_servico"`
 	// só na resposta: o arquivo que não deu para ler, ou o campo errado nele, e por quê; "" = está certo
 	Estragado string `json:"estragado,omitempty"`
 }
@@ -124,7 +128,9 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	CodexLigado: true, CodexPermissao: permissaoPadrao, CodexIdioma: opcoesIdioma[0], CodexCompactar: opcoesCompactaCodex[0],
 	CodexBarra5h: true, CodexBarraSemana: true, CodexModelos: semModelos,
 	AntigravityLigado: true, AntigravityPermissao: permissaoPadrao, AntigravityBarra5h: true, AntigravityBarraSemana: true,
-	AntigravityModelos: semModelos}
+	AntigravityModelos: semModelos,
+	// o decisor nasce desligado: manda texto para fora. O OpenRouter vem primeiro porque aceita a exigência de não guardar
+	DecisorServico: "openrouter"}
 
 // configSegura é a reserva de quando o arquivo não diz e ainda não houve leitura boa: o que amplia permissão, gasta ou decide sem
 // o dono fica desligado.
@@ -258,6 +264,10 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return inteiro(&c.AntigravityTeto5hPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
 	case "antigravity_teto_semana_pct":
 		return inteiro(&c.AntigravityTetoSemanaPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
+	case "decisor_ligado":
+		return ligaDesliga(&c.DecisorLigado, nome, valor)
+	case "decisor_servico":
+		return umDe(&c.DecisorServico, nome, valor, idsDecisor()...)
 	}
 	return fmt.Errorf("%w: %s", errCampo, nome)
 }

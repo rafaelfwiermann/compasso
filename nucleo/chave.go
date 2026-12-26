@@ -82,6 +82,10 @@ var donoDaRota = map[string]string{
 	"GET /api/uso":                      "app",
 	"POST /api/uso/ler":                 "app",
 	"POST /api/uso/vivo":                "app", // o Claude avulso
+	"GET /api/decisor":                  "app",
+	"POST /api/decisor/chave":           "app",
+	"POST /api/decisor/chave/apagar":    "app",
+	"POST /api/decisor/chave/testar":    "app",
 	"GET /api/workflows":                "app",
 	"POST /api/workflows":               "app",
 	"GET /api/workflows/um":             "app",

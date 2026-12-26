@@ -478,6 +478,9 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
+  '/api/decisor/chave': 'a tela ainda não tem',
+  '/api/decisor/chave/apagar': 'a tela ainda não tem',
+  '/api/decisor/chave/testar': 'a tela ainda não tem',
 };
 
 /** Faz o app mandar tudo o que ele manda, pelas funções de verdade. */

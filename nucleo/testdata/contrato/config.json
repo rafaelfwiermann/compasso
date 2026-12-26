@@ -115,5 +115,7 @@
   "codex_teto_semana_pct": 65,
   "antigravity_teto_5h_pct": 70,
   "antigravity_teto_semana_pct": 75,
+  "decisor_ligado": true,
+  "decisor_servico": "typesafe",
   "estragado": "o arquivo tem um erro"
 }

@@ -16,6 +16,16 @@
     "ws": "texto"
   },
   "/api/config": "campos livres",
+  "/api/decisor/chave": {
+    "chave": "texto",
+    "servico": "texto"
+  },
+  "/api/decisor/chave/apagar": {
+    "servico": "texto"
+  },
+  "/api/decisor/chave/testar": {
+    "servico": "texto"
+  },
   "/api/ia/antigravity/abrir": {
     "do_menu": "sim ou não",
     "effort": "texto",

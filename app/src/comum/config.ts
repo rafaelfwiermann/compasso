@@ -93,6 +93,13 @@ export interface Config {
   antigravity_modelos?: ModelosClaude;
   /** Abrir um projeto retoma o orquestrador da missão mais recente; desligada, só a mostra. Vale na próxima abertura. */
   projeto_retomar?: boolean;
+  /**
+   * Ao delegar, um modelo de fora escolhe a linha de "Quem faz cada tarefa". Só roda com a chave de um serviço (GET
+   * /api/decisor) e com linhas na tabela; vale na próxima delegação. Opcional como os de cima, e o seguinte.
+   */
+  decisor_ligado?: boolean;
+  /** O serviço perguntado primeiro; o outro, se tiver chave, fica para quando ele falhar. */
+  decisor_servico?: 'typesafe' | 'openrouter';
   /** Só para ler: muda por 'ia-claude'. */
   claude_modelos?: ModelosClaude;
   /** Só para ler: o arquivo que o servidor não conseguiu ler, ou o campo errado nele. Ausente: está certo, ou o servidor é antigo. */
@@ -147,6 +154,8 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   claude_barra_fable: ligaDesliga,
   claude_ultimo_padrao: ligaDesliga,
   projeto_retomar: ligaDesliga,
+  decisor_ligado: ligaDesliga,
+  decisor_servico: umDe('typesafe', 'openrouter'),
   claude_modelos: () => false,
   codex_ligado: ligaDesliga,
   codex_permissao: umDe('padrao', 'bypass', 'perguntar'),

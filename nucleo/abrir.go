@@ -78,11 +78,11 @@ func ultimoProjeto() string {
 }
 
 // textoOrq: o prompt do orquestrador. A skill planejar não vai aqui: ele a carrega do plugin (gravarPlugin). fila = a fila
-// de ajudantes está ligada; memoria = o Modo dela para este agente, e projeto, o nome dele lá. Das linhas marcadas, ficam as
-// do caso.
-func textoOrq(exe string, fila bool, memoria, projeto string) string {
+// de ajudantes está ligada; decisor = ele escolhe a linha da tabela (decisor.go); memoria = o Modo dela para este agente, e
+// projeto, o nome dele lá. Das linhas marcadas, ficam as do caso.
+func textoOrq(exe string, fila, decisor bool, memoria, projeto string) string {
 	com := memoria == "nossa" || memoria == "do_dono"
-	marcas := map[string]bool{"{{COM_FILA}}": fila, "{{SEM_FILA}}": !fila,
+	marcas := map[string]bool{"{{COM_FILA}}": fila, "{{SEM_FILA}}": !fila, "{{COM_DECISOR}}": decisor, "{{SEM_DECISOR}}": !decisor,
 		"{{COM_MEMORIA}}": com, "{{SEM_MEMORIA}}": !com, "{{MEMORIA_NOSSA}}": memoria == "nossa", "{{MEMORIA_DO_DONO}}": memoria == "do_dono"}
 	var md strings.Builder
 linhas:

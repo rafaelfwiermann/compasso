@@ -100,11 +100,17 @@ func (c chamador) minha(id string) (RegTask, error) {
 
 // ---------- servidor MCP ----------
 
-// servidorMCP: um só para todos os projetos e sessões; quem chama vem nos headers de cada pedido.
-func (n *Nucleo) servidorMCP() *mcp.Server {
+// servidorMCP: um só para todos os projetos e sessões; quem chama vem nos headers de cada pedido. decisor: a lista de quando
+// ele escolhe a linha da tabela (decisor.go), em que só muda o que o c-delegate diz de si.
+func (n *Nucleo) servidorMCP(decisor bool) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: n.nomeMCP(), Version: "2"}, nil)
 	ferramenta(n, s, "c-prepare-task", "orquestrador", "Orquestrador: cria a task e devolve o id e o modelo de task.md para você escrever.", n.preparar)
-	ferramenta(n, s, "c-delegate", "orquestrador", "Orquestrador: grava o task.md e abre um ajudante novo para a task; volta na hora e o aviso da entrega chega sozinho.", n.delegar)
+	if decisor {
+		ferramenta(n, s, "c-delegate", "orquestrador", "Orquestrador: grava o task.md e abre um ajudante novo para a task, com a linha da tabela que o decisor escolher; volta em segundos e o aviso da entrega chega sozinho.",
+			func(c chamador, a argsDelegarDecisor) (string, error) { return n.delegar(c, argsDelegar(a)) })
+	} else {
+		ferramenta(n, s, "c-delegate", "orquestrador", "Orquestrador: grava o task.md e abre um ajudante novo para a task; volta na hora e o aviso da entrega chega sozinho.", n.delegar)
+	}
 	ferramenta(n, s, "c-my-task", "ajudante", "Ajudante: devolve a sua task e o protocolo curto.", n.minhaTask)
 	ferramenta(n, s, "c-deliver", "ajudante", "Ajudante: entrega a task, com a prova se mudou arquivo; o compasso avisa o orquestrador.", n.entregar)
 	ferramenta(n, s, "c-plan", "orquestrador", "Orquestrador: cria ou muda uma frente (um assunto do dono), com as etapas e o texto do plano.", n.planejar)
