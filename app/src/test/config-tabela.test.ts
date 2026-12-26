@@ -17,7 +17,7 @@ const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.
 /** Os scripts de verdade; só a janela e o menu, que são do navegador, viram listas. */
 const montar = runInThisContext(`(function (window, document, ponte, janelas, aoMenu, setTimeout, clearTimeout) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas', 'abrir', 'tabela-regras', 'config-tabela-linha', 'config-tabela'].map(ler).join('\n')}
+  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'abrir', 'tabela-regras', 'config-tabela-linha', 'config-tabela'].map(ler).join('\n')}
   const abrirJanela = (titulo, acoes) => {
     const j = { titulo, acoes, open: true, close: () => (j.open = false) };
     janelas.push(j);

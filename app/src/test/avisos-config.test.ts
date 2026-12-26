@@ -9,7 +9,7 @@ import { documento, El, guardado } from './dom-falso';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const montar = runInThisContext(`(function (window, document) {
-  ${['agentes', 'marcas', 'pecas', 'avisos-limite', 'avisos-cobranca', 'avisos'].map(ler).join('\n')}
+  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'avisos-limite', 'avisos-cobranca', 'avisos'].map(ler).join('\n')}
   return Avisos; })`) as (janela: object, d: typeof documento) => typeof Avisos;
 
 const ARQUIVO = 'C:\\Users\\João e cia\\.compasso\\config.json';

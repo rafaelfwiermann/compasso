@@ -515,6 +515,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                    |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                                |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                            |
+| `…/estado.ts`              | o que a tela mostra: missões, agentes, frentes, perguntas, limites e o que não abriu           |
+| `…/avulsos.ts`             | os terminais avulsos e as IAs que os abrem                                                     |
 | `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                    |
 | `…/janela-terminal.ts`     | as mensagens que levam o terminal a uma janela própria e o trazem                              |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                   |
@@ -534,7 +536,13 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/barra.*`     | as abas da barra, nas duas páginas: quais cabem, "mais N" e o ×                                |
 | `…/fechar-projeto.ts`      | a pergunta antes de fechar um projeto com alguém trabalhando                                   |
 | `src/renderer/aviso.ts`    | o recado que some sozinho                                                                      |
-| `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                          |
+| `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais                                   |
+| `…/barra-de-cima.ts`       | recolher a lateral, as abas, o Mapa e as Configurações, ligados à tela                         |
+| `…/avisos-ligados.ts`      | o sino e o uso das contas ligados à tela                                                       |
+| `…/falhas-ligadas.ts`      | a recusa de um pedido e o que não abriu, ligados à tela                                        |
+| `…/chegada.ts`             | a chegada de um terminal: onde ele entra e quem ganha o teclado                                |
+| `…/config-ligada.ts`       | as Configurações e a aparência ligadas à tela                                                  |
+| `…/atalhos.ts`             | os atalhos de teclado da tela do projeto                                                       |
 | `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                    |
 | `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, tamanho e saída                                         |
 | `src/renderer/imagens.ts`  | imagem colada ou arrastada: manda guardar e cola o caminho; na opção antiga, vira Alt+V        |
@@ -557,6 +565,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/menu-missao.ts`         | o menu "⋯" da missão (barra e lateral), Informações, renomear e o desenho de frente e etapa    |
 | `…/frentes-estado.ts`      | as frentes da aba Missão em grupos por estado, com o abre e fecha                              |
 | `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela         |
+| `…/arranjo.ts`             | quem fica à vista, em que ordem e quem é o ativo: funções puras                                |
 | `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar             |
 | `…/em-janela.ts`           | o lugar, na grade, de um terminal em janela própria, e os itens do menu dele                   |
 | `…/janela-terminal.*`      | a página da janela própria de um terminal                                                      |
@@ -566,10 +575,12 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                     |
 | `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                   |
 | `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                                 |
+| `…/pecas-menu.ts`          | o menu em cascata, entregue como `Pecas.menu`                                                  |
 | `src/renderer/abrir.*`     | botão "Nova missão", o + da barra, o menu dos dois e a janela "Abrir um terminal"              |
 | `src/renderer/inicio.*`    | o Início do projeto                                                                            |
 | `src/renderer/mapa.*`      | o Mapa                                                                                         |
-| `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega, a lista e a rolagem; estilos em `conversa.css`     |
+| `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega e o que se envia; estilos em `conversa.css`         |
+| `…/conversa-lista.ts`      | a lista de balões, a rolagem e o recado de lista vazia                                         |
 | `…/conversa-linhas.ts`     | quais são as linhas da conversa e como cada uma aparece                                        |
 | `…/conversa-caixa.ts`      | a caixa de escrever: rascunho, textos colados e as frases de cada situação de envio            |
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado e a memória de como cada missão ficou                  |

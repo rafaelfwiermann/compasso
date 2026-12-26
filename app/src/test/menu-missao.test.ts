@@ -9,7 +9,7 @@ import type { Config, MissaoTela } from '../comum/ipc';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const carregar = runInThisContext(
-  `(function (document, Lado, window, navigator) {${['agentes', 'marcas', 'copiar', 'pecas', 'lateral', 'missoes-lista', 'menu-missao'].map(ler).join('\n')}\nreturn MenuMissao; })`,
+  `(function (document, Lado, window, navigator) {${['agentes', 'marcas', 'copiar', 'pecas-menu', 'pecas', 'lateral', 'missoes-lista', 'menu-missao'].map(ler).join('\n')}\nreturn MenuMissao; })`,
 ) as (documento: object, lado: object, janela: object, navegador: object) => typeof MenuMissao;
 
 const missao = (codigo: string) => ({ codigo, nome: `Missão ${codigo}` }) as MissaoTela;

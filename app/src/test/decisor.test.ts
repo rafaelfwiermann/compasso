@@ -16,7 +16,7 @@ const CHAVE = 'sk-de-mentira-0123456789';
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const montar = runInThisContext(`(function (window, document, ponte, setTimeout, clearTimeout) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas', 'chave-linha', 'config-decisor'].map(ler).join('\n')}
+  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'chave-linha', 'config-decisor'].map(ler).join('\n')}
   return ConfigDecisor; })`);
 
 const servico = (id: string, mais: Partial<ServicoDecisor> = {}): ServicoDecisor => ({

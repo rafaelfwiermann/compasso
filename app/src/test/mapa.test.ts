@@ -145,7 +145,7 @@ function telaDoMapa() {
     return el;
   };
   const sessionStorage = guardado(new Map([['compasso.mapa', JSON.stringify({ camera: { x: 0, y: 0, z: 1 } })]]));
-  const fontes = ['agentes', 'marcas', 'pecas', 'mapa'].map(n =>
+  const fontes = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'mapa'].map(n =>
     readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'),
   );
   const Tela = runInThisContext(`(function (window, document, ResizeObserver) {${fontes.join('\n')}\nreturn Mapa; })`)(

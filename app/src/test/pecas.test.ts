@@ -6,7 +6,7 @@ import { runInThisContext } from 'node:vm';
 import { documento, El, focar } from './dom-falso';
 
 // agentes.js e pecas.js são scripts comuns; a conta da posição do menu não precisa de DOM.
-const fonte = ['agentes', 'marcas', 'pecas']
+const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas']
   .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
   .join('\n');
 const { posicaoMenu } = runInThisContext(`(function () {${fonte}\nreturn Pecas; })`)() as typeof Pecas;

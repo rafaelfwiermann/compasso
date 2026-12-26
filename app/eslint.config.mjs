@@ -12,11 +12,6 @@ export default tseslint.config(
     rules: { 'max-lines': ['error', 600] },
   },
   {
-    // já passava do limite: teto próprio, que só baixa
-    files: ['src/renderer/pecas.ts'],
-    rules: { 'max-lines': ['error', 650] },
-  },
-  {
     files: ['src/renderer/**/*.ts'],
     languageOptions: { globals: { window: 'readonly', document: 'readonly', ResizeObserver: 'readonly' } },
   },

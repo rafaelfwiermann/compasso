@@ -44,7 +44,7 @@ class El {
   }
 }
 
-const fonte = ['agentes', 'marcas', 'pecas', 'inicio']
+const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'inicio']
   .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
   .join('\n');
 const Tela = runInThisContext(`(function (window, document) {${fonte}\nreturn Inicio; })`)(

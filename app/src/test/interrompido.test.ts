@@ -53,7 +53,7 @@ test('interrompido é só quem parou sem entregar porque o app ou o computador f
 });
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas', 'lateral', 'fechar'].map(ler).join('\n');
+const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'lateral', 'fechar'].map(ler).join('\n');
 const t = runInThisContext(
   `(function (window) {${fonte}
 return { visual, dicaAgente, resumoMissao, estaEncerrado, fechaSemPerguntar, decidirClique }; })`,

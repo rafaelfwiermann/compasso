@@ -10,7 +10,9 @@ import { transcrever } from '../main/voz';
 import { documento, focar } from './dom-falso';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const SCRIPTS = 'agentes marcas pecas config-audio ditado-regras ditado-faixa ditado ditado-destinos'.split(' ');
+const SCRIPTS = 'agentes marcas pecas-menu pecas config-audio ditado-regras ditado-faixa ditado ditado-destinos'.split(
+  ' ',
+);
 const carregar = runInThisContext(
   `(function (window, document, Gravador, copiarConferido) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}

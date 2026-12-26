@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas', 'grade', 'arrastar', 'paineis'].map(ler).join('\n');
+const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'grade', 'arrastar', 'arranjo', 'paineis']
+  .map(ler)
+  .join('\n');
 const criar = (window: object, document: object) =>
   runInThisContext(`(function (window, document) {${fonte}
 return { arranjarPaineis, reporArranjo, montarPaineis, gradePaineis, naOrdem, moverNaOrdem, semOrdem, ondeCai,

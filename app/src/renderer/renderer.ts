@@ -81,44 +81,21 @@ function trazerMissao(codigo: string) {
   MissoesLista.trazer(ponte, codigo, avisar);
 }
 
-const alternarLateral = document.getElementById('alternar-lateral')!;
-alternarLateral.append(icone('painel', 16));
-function rotularLateral() {
-  alternarLateral.setAttribute('aria-expanded', String(!lateral.recolhida()));
-  alternarLateral.title = lateral.recolhida() ? 'Abrir a lateral' : 'Recolher a lateral';
-  alternarLateral.setAttribute('aria-label', alternarLateral.title);
-}
-rotularLateral();
-alternarLateral.onclick = () => {
-  lateral.alternar();
-  rotularLateral();
-  focarMissao();
-};
-
-const barra = Barra.criar(document.getElementById('projetos')!, ponte, {
-  home: false,
-  voltar: () => {
-    const destino = destinoDaAba(ultimo?.missoes ?? [], ultimo?.avulsos ?? [], paineis.aVista(), id => abas.has(id));
-    if (destino === null) return irAoInicio();
-    config.ocultar();
-    ver(destino);
-  },
-  chegou: () => {
-    if (config.avista()) return;
-    if (salvo.frente) focarFrente();
-    else focarMissao();
-  },
+const { barra, alternarLateral } = BarraDeCima.ligar({
+  ponte,
+  abas,
+  paineis,
+  lateral,
+  botaoMapa,
+  estado: () => ultimo,
+  frente: () => salvo.frente,
+  config: () => config,
+  irAoInicio,
+  ver,
+  mostrar,
+  focarFrente,
+  focarMissao,
 });
-FecharProjeto.ouvir(ponte, barra);
-botaoMapa.onclick = () => {
-  const abrir = config.avista() || salvo.frente !== 'mapa';
-  config.ocultar();
-  mostrar(abrir ? 'mapa' : '');
-};
-botaoMapa.prepend(Pecas.icone('mapa'));
-const botaoConfig = document.getElementById('ver-config')!;
-botaoConfig.append(icone('engrenagem', 16));
-botaoConfig.onclick = () => config.abrir();
 
 // O terminal em que o dono está; sem nenhum (outra tela, ou a conversa sem a aba Agentes), a fila começa do primeiro.
 const terminalAVista = () => (salvo.frente || config.avista() || !vista.comTerminais() ? '' : ativoId);
@@ -139,82 +116,38 @@ const arquivos = Arquivos.criar({
   mudou: desenharChamada,
 });
 
-const caixaAvisos = document.getElementById('avisos')!;
-const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => {
-  caixaAvisos.hidePopover();
-  if (v.tipo === 'limite' && !v.id) return uso.abrir(); // o do teto é da conta, sem agente
-  if (v.tipo === 'config') return config.abrir();
-  if (v.tipo === 'cobranca') return config.abrir('cobranca', ConfigCobranca.LIBERAR);
-  if (vivo(v.id) || v.pendente) return escolher(v.missao, v.id);
-  // ler um aviso não abre processo: reabrir a conversa é o clique no Histórico
-  if (!missaoDe(v.missao)) return;
-  config.ocultar();
-  ver(v.missao);
-  if (abas.has(v.id)) mostrarTerminal(v.id);
-  if (v.codigo) avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele no Histórico.`);
-});
-// O que tenta trocar a assinatura: vai ao sino, e o projeto liberado, ao quadro dos limites. Espera a configuração e a leitura.
-let configLida: import('../comum/ipc').Config | null | undefined;
-let cobrancaLida: CobrancaTela | null = null;
-function verCobranca() {
-  if (configLida === undefined || !cobrancaLida) return;
-  const liberado = projetoLiberado(configLida, cobrancaLida);
-  avisos.cobranca(cobrancaLida, liberado);
-  uso.projeto(liberado);
-}
-ponte.aoCobranca?.(c => {
-  cobrancaLida = c;
-  verCobranca();
-});
-ponte.aoConfig(c => {
-  avisos.config(c);
-  uso.config(c);
-  configLida = c;
-  verCobranca();
-  verTetos();
-});
-const uso = Uso.criar(document.getElementById('uso')!, document.getElementById('uso-quadro')!, {
-  atualizar: () => ponte.atualizarUso?.(),
-  ajustar: () => config.abrirTetos(),
-});
-// o teto é da conta e o arquivo de configurações é um só: só a página à vista avisa, senão sairia um por projeto aberto
-const verTetos = () => barra.aVista() && (avisos.arquivo(), avisos.uso(usoLido));
-ponte.aoUso?.(u => {
-  uso.mostrar(u);
-  verTetos();
+const { avisos, uso, verTetos } = AvisosLigados.ligar({
+  ponte,
+  abas,
+  barra,
+  vivo,
+  escolher,
+  ver,
+  mostrarTerminal,
+  avisar,
+  missaoDe: codigo => missaoDe(codigo),
+  config: () => config,
 });
 
-pintarJanela(ponte);
-function aplicarAparencia() {
-  Terminais.vestir(abas);
-  paineis.remedir(); // e com outra letra cabe outra quantidade de painéis
-  pintarJanela(ponte);
-}
-const config = Configuracoes.criar(
-  avista => {
-    desenharChamada();
-    (alternarLateral as HTMLButtonElement).disabled = avista; // a lateral está coberta
-    barra.cobrir(avista);
-    if (avista) return arquivos.sair();
-    if (salvo.frente) return focarFrente();
-    lerAvisos();
-    focarMissao();
-  },
-  aplicarAparencia,
-  texto => avisar(texto, 8000, 'erro'),
-  { pedir: pedirWorkflows, usar: w => usarWorkflow.abrir(w) },
-  {
-    pedir: pedirIaClaude,
-    async levar(p) {
-      avulsoPedido = true; // o terminal chega antes da resposta
-      const r = await pedirIaClaude(p);
-      if (r && 'ok' in r) config.ocultar();
-      else avulsoPedido = false;
-      return r;
-    },
-    abrirTerminal: tipo => pedirAvulso({ tipo, modelo: '', effort: '', missao: missaoAVista() }),
-  },
-);
+const config = ConfiguracoesLigadas.ligar({
+  ponte,
+  abas,
+  paineis,
+  barra,
+  arquivos,
+  alternarLateral,
+  frente: () => salvo.frente,
+  desenharChamada,
+  focarFrente,
+  focarMissao,
+  lerAvisos,
+  avisar,
+  pedirWorkflows,
+  usarWorkflow: w => usarWorkflow.abrir(w),
+  pedirIaClaude,
+  esperarAvulso: esperar => (avulsoPedido = esperar),
+  abrirTerminal: tipo => pedirAvulso({ tipo, modelo: '', effort: '', missao: missaoAVista() }),
+});
 
 // A missão à vista tem duas caras: os terminais e a conversa com o orquestrador, com um painel ao lado.
 const conversa = Conversa.criar(document.getElementById('conversa')!, ponte, { terminal: irAoTerminal, avisar });
@@ -421,39 +354,23 @@ function soltarPedidos() {
   avulsoPedido = false;
   inicio.soltar();
 }
-ponte.aoErro((mensagem, projeto) => {
-  if (projeto !== undefined) {
-    barra.soltar(); // recusa de um pedido da barra: os daqui seguem esperando
-    return avisar(mensagem, 8000, 'erro');
-  }
-  fechar.soltarTodos();
-  opcoes.erro(mensagem);
-  soltarPedidos();
-  if (!MissoesLista.oferecer(mensagem, ultimo?.arquivadas ?? [], trazerMissao)) avisar(mensagem, 8000, 'erro');
-});
-
-const falhas = Falhas.criar(document.getElementById('lateral')!, {
+const falhas = FalhasLigadas.ligar({
+  ponte,
+  barra,
+  fechar,
+  opcoes,
+  lateral,
+  pedidos,
   estado: () => ultimo,
-  tentar: f => {
-    const tentar = () => ponte.tentarFalha?.(f.chave);
-    if (f.chave.startsWith('nova:')) querVer = f.chave.slice(5);
-    else if (/^avulso:|^v\d/.test(f.chave)) avulsoPedido = true;
-    else if (f.chave !== 'servidor') {
-      // como o clique na lateral: o terminal que chegar ganha o teclado. Repetir quem segura é o lado principal
-      const chave = f.chave.replace(/^missao:/, '');
-      pedidos.soltar(chave);
-      return pedidos.pedir(chave, tentar);
-    }
-    tentar();
-  },
-  fechar: chave => ponte.fecharFalha?.(chave),
-  irAoOrquestrador: missao => {
-    const orq = missaoDe(missao)?.agentes.find(orquestradorAtual);
-    if (orq) escolher(missao, orq.id);
-  },
+  config: () => config,
+  missaoDe,
+  escolher,
   avisar,
-  coberta: () => config.avista() || lateral.recolhida(),
-  largarFoco: focarMissao,
+  trazerMissao,
+  focarMissao,
+  soltarPedidos,
+  verCriada: nome => (querVer = nome),
+  esperarAvulso: () => (avulsoPedido = true),
 });
 // depois das falhas: fica no pé de tudo
 const historico = Historico.criar(document.getElementById('lateral')!, vivo, escolher);
@@ -512,79 +429,52 @@ const receberEstado = semCortarClique((cru: import('../comum/ipc').EstadoTela) =
 });
 ponte.aoEstado(receberEstado);
 
-/** Chegou um terminal; fora: só o lugar dele, porque ele está numa janela própria. */
-function chegou(fora: boolean, ID: string, titulo: string, numero: number) {
-  ponte.lerCobranca?.(); // os arquivos do projeto podem ter mudado desde o último terminal
-  const conhecida = ultimo?.missoes.find(m => m.agentes.some(a => a.id === ID));
-  const missao = conhecida?.codigo ?? `M${numero}`;
-  const pedida = [pedidos.aba(ID), pedidos.aba(missao)].includes(true);
-  // ao ir para uma janela e ao voltar, o lugar na grade é o mesmo
-  const mudou = vivo(ID) && (fora || emJanela.tem(ID));
-  const repor = opcoes.trocando(ID) ?? (mudou ? paineis.guardarLugar(ID) : undefined);
-  fechar.remover(ID); // reaberto: o terminal antigo sai antes do novo entrar
-  const el = paineis.adicionar(ID, titulo, missao);
-  const abrir = fora
-    ? emJanela.criar(ID, el)
-    : Terminais.criar(ID, el, { ponte, abas, paineis, avisar, sincronizar, imagens, arquivos });
-  aplicarEstado();
-  repor?.();
-  if (fora && paineis.ampliados().includes(ID)) paineis.ampliar(ID); // ampliado, o lugar vazio taparia os outros
-  // o que o dono pediu para reabrir ganha o foco, se ele ainda está naquela missão; fora da vista nada muda
-  if (pedida && paineis.aVista() === missao) mostrarTerminal(ID);
-  if (inicioSozinho) mostrar('');
-  if (avulsoPedido && ehAvulso(ID)) {
-    avulsoPedido = false;
-    verAvulso(ID, avulsoDe(ID)?.missao);
-  }
-  conferirPedidos();
-  sincronizar();
-  abrir?.(ajustar => {
-    // atrás da conversa, abre no tamanho que terá na grade: mudar a largura depois repetiria linhas no Claude Code
-    if (missao === paineis.aVista() && !vista.comTerminais() && !salvo.frente) vista.medirSemConversa(ajustar);
-    else ajustar();
-  });
-}
-ponte.aoAbrirAba((...a) => chegou(false, ...a));
-ponte.aoFora?.((...a) => chegou(true, ...a));
-ponte.aoIr?.(id => {
-  config.ocultar();
-  // só mostra: o clique da lateral (escolher) reabriria quem já encerrou
-  verAvulso(id, ultimo?.missoes.find(m => m.agentes.some(a => a.id === id))?.codigo);
+Chegada.ligar({
+  ponte,
+  abas,
+  paineis,
+  emJanela,
+  opcoes,
+  fechar,
+  pedidos,
+  vista,
+  imagens,
+  arquivos,
+  estado: () => ultimo,
+  config: () => config,
+  frente: () => salvo.frente,
+  vivo,
+  avisar,
+  sincronizar,
+  aplicarEstado,
+  mostrarTerminal,
+  verAvulso,
+  conferirPedidos,
+  /** O que só o terminal que chegou pode resolver: o Início aberto sozinho e o avulso que o dono pediu. */
+  depois: ID => {
+    if (inicioSozinho) mostrar('');
+    if (avulsoPedido && ehAvulso(ID)) {
+      avulsoPedido = false;
+      verAvulso(ID, avulsoDe(ID)?.missao);
+    }
+  },
 });
 
-// Ctrl+Shift+Enter amplia o painel ativo e volta; Ctrl+Shift+F busca nele; Ctrl+Shift+T troca entre a conversa e os terminais;
-// F6 leva o teclado do terminal (ou do Início e do Mapa) à lateral e de volta (nas Configurações, do menu ao conteúdo; na
-// conversa, da caixa ao painel e à lateral). O Claude Code não usa nenhum. Na captura, para o xterm não os mandar ao processo.
-document.addEventListener(
-  'keydown',
-  e => {
-    const ampliar = e.ctrlKey && e.shiftKey && !e.altKey && e.key === 'Enter';
-    const trocar = e.key === 'F6' && !e.ctrlKey && !e.altKey && !e.shiftKey;
-    const alternar = e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyT';
-    const buscar = e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyF';
-    if ((!ampliar && !trocar && !alternar && !buscar) || document.querySelector('dialog[open]')) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.repeat) return;
-    if (alternar) vista.alternar();
-    else if (buscar) void (emJanela.mostrar(terminalAVista()) || opcoes.buscar(terminalAVista()));
-    else if (config.avista()) {
-      if (!ampliar) config.alternarFoco();
-    } else if (salvo.frente) {
-      if (ampliar) return;
-      const tela = salvo.frente === 'inicio' ? telaInicio : telaMapa;
-      if (tela.contains(document.activeElement)) lateral.focar();
-      else focarFrente();
-    } else if (vista.conversando()) {
-      const noTerminal = ativa?.term.element?.contains(document.activeElement);
-      if (ampliar) return noTerminal && paineis.ampliar(ativoId);
-      if (!vista.proximoFoco()) lateral.focar();
-    } else if (ampliar) paineis.ampliar(ativoId);
-    else if (ativa?.term.element?.contains(document.activeElement)) lateral.focar();
-    else ativa?.term.focus();
-  },
-  true,
-);
+Atalhos.ligar({
+  vista,
+  paineis,
+  lateral,
+  emJanela,
+  opcoes,
+  config,
+  telaInicio,
+  telaMapa,
+  frente: () => salvo.frente,
+  ativa: () => ativa,
+  ativoId: () => ativoId,
+  terminalAVista,
+  focarFrente,
+});
 
 setInterval(() => {
   pintarTempos();
