@@ -107,6 +107,8 @@ type Config struct {
 	VozModo        string `json:"voz_modo"`
 	VozVocabulario string `json:"voz_vocabulario"`
 	VozModelo      string `json:"voz_modelo"` // o do Groq
+	// o ajudante abre só com o compasso, a memória, os MCPs do projeto e os pedidos (mcps.go); vale na próxima abertura
+	AjudanteMCPsEnxutos bool `json:"ajudante_mcps_enxutos"`
 	// só na resposta: o arquivo que não deu para ler, ou o campo errado nele, e por quê; "" = está certo
 	Estragado string `json:"estragado,omitempty"`
 }
@@ -141,7 +143,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	DecisorServico: "openrouter",
 	// a voz também: manda áudio para fora
 	VozServico: vozDesligada, VozTecla: "F9", VozModo: "segurar", VozVocabulario: vocabularioPadrao,
-	VozModelo: modeloVozPreciso}
+	VozModelo: modeloVozPreciso, AjudanteMCPsEnxutos: true}
 
 // configSegura é a reserva de quando o arquivo não diz e ainda não houve leitura boa: o que amplia permissão, gasta ou decide sem
 // o dono fica desligado.
@@ -209,6 +211,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return porPasta(&c.ArquivoManda, nome, valor)
 	case "ajudante_permissao":
 		return umDe(&c.AjudantePermissao, nome, valor, "recusar", "esperar")
+	case "ajudante_mcps_enxutos":
+		return ligaDesliga(&c.AjudanteMCPsEnxutos, nome, valor)
 	case "claude_ligado":
 		return ligaDesliga(&c.ClaudeLigado, nome, valor)
 	case "ias_ordem":

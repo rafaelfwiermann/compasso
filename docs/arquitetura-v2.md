@@ -259,7 +259,7 @@ próximo `aguardar` ou na próxima `c-*`. Nome legível: `compasso-dev · M1 Lim
             run.ps1          comando do ajudante (wt) ou comando.json (app)
             settings.json    hooks
             acesso.json      o resumo da chave deste agente (6.1); a chave não fica em disco
-            escolha.json     linha da tabela, skills, pasta, quem escolheu e o motivo da troca; só se houve linha, skills ou pasta (6.2)
+            escolha.json     linha da tabela, skills, MCPs pedidos, pasta, quem escolheu e o motivo da troca; só se houve algum deles (6.2)
             compasso-mcp.json  a entrada do MCP do compasso, só no ajudante que abre fora da pasta do projeto (6.3)
             sessoes\<session_id>.jsonl, <session_id>\
           A5\ …              re-delegação da mesma task
@@ -738,9 +738,9 @@ O estado mora na frente e é calculado. Vale o primeiro caso:
 | ferramenta | quem | entrada | saída | grava |
 |---|---|---|---|---|
 | `c-status` | orquestrador e ajudante | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes por estado (5.7) e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
-| `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) e, com linhas na tabela "Quem faz cada tarefa", o título, o que é e o que não é de cada uma; com o decisor (6.2.1), no lugar delas, o aviso de que é ele quem escolhe | task `preparada` na missão do chamador |
-| `c-delegate` | orquestrador | `id, task`, `linha?` ou `cli, modelo, effort` (**sai** `orquestrador`), `skills?`, `porque?` (obrigatório para trocar o que a linha usa), `pasta?` (caminho completo de onde ele abre: cópia de trabalho do mesmo repositório ou pasta dentro do projeto; vazio, a do projeto), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila. Na linha seguinte, o recibo: linha, skills, troca com o motivo e avisos; sem tabela nem skills, nada | passo 2; `A<n>\escolha.json` e o evento `escolha` |
-| `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo (com as skills a carregar, do `escolha.json`) + task.md | — |
+| `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) e, com linhas na tabela "Quem faz cada tarefa", o título, o que é e o que não é de cada uma; havendo MCP que o ajudante só leva se pedido, uma linha com os nomes; com o decisor (6.2.1), no lugar delas, o aviso de que é ele quem escolhe | task `preparada` na missão do chamador |
+| `c-delegate` | orquestrador | `id, task`, `linha?` ou `cli, modelo, effort` (**sai** `orquestrador`), `skills?`, `mcps?` (nomes dos MCPs que ele precisa além dos que todo ajudante leva; desconhecido é recusado com a lista; 6.3), `porque?` (obrigatório para trocar o que a linha usa), `pasta?` (caminho completo de onde ele abre: cópia de trabalho do mesmo repositório ou pasta dentro do projeto; vazio, a do projeto), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila. Na linha seguinte, o recibo: linha, skills, troca com o motivo e avisos; sem tabela nem skills, nada | passo 2; `A<n>\escolha.json` e o evento `escolha` |
+| `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo (com as skills a carregar, do `escolha.json`, e os MCPs que ficaram de fora, do `settings.json`) + task.md | — |
 | `c-workflow` | orquestrador e ajudante | nada, `nome` ou `texto` (o YAML inteiro) | a lista; o texto e de onde ele veio; ou os erros, ou "Guardado como proposta, P12" com o que mostrar ao dono. A do ajudante avisa o orquestrador (5.6) | `propostas\<nome>.yaml`, `pergunta` |
 | `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?, ideia?, espera?` (5.7); ou `workflow, respostas?` (5.6) | a frente como ficou; com workflow, também cada passo e o que já pode andar | `frente`, `etapa`, `frentes\F3.md` |
 | `c-ask` | orquestrador | `perguntas?: [{pergunta, opcoes?, recomendada?, so_dono?, etapa?}]`, `respostas?: [{codigo, resposta ou segurar}]`; em pausa e workflow, `{codigo, ok, resposta?}` (5.6) | uma linha por resposta, com o que ajustar se a decisão mudou, e uma por pergunta: "P7: vence em 30 min, às 15h04." ou por que não vence (5.5) | `pergunta` |
@@ -861,6 +861,15 @@ era para a cópia. Só o `cwd` muda; o que é do projeto (header do MCP, memóri
 projeto. Como o Claude Code lê o `.mcp.json` da pasta em que abre, e na cópia ele falta ou é outro, a entrada do compasso vai num
 `--mcp-config`. Conferido no Claude Code 2.1.358: ele vence o `.mcp.json` da cópia, expande as variáveis e soma com o da memória; a cópia de
 trabalho de um projeto já aceito não pergunta se confia na pasta, dentro ou fora dele; o `settings.local.json` do projeto não vale nela.
+
+**MCPs do ajudante** (`nucleo\mcps.go`, configuração `ajudante_mcps_enxutos`, de fábrica ligada): a cada abertura, o compasso acha só
+pelos arquivos os MCPs que o Claude abriria na pasta (`.mcp.json` do repositório e das pastas acima; `.claude.json`, os da pessoa e os
+dela só neste projeto; plugins instalados e os sincronizados do claude.ai) e põe em `deniedMcpServers`, no `settings.json` do
+ajudante, os que não são o compasso, a memória, os do repositório nem os pedidos (`mcps`, guardados no `escolha.json`). O negado nem
+nasce; o de plugin se nega como `plugin:PLUGIN:SERVIDOR`, e as skills dele ficam. Não se usa `allowedMcpServers` (recusa nome de
+plugin e para o ajudante num aviso) nem `--strict-mcp-config` (obrigaria a copiar a definição dos que ficam, que pode ter senha). Só
+nomes e origem saem da leitura. Arquivo ilegível: nada é negado, e o log diz qual. Conferido no Claude Code 2.1.358
+(`mcps_real_test.go`).
 
 **Trava do app** (issue #173): só quando a pasta do app em uso (`dirApp`) fica dentro do projeto, ou seja, no repositório do compasso. Todo
 ajudante dele leva `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1` (o `cd` não passa ao comando seguinte, no Bash e no PowerShell) e

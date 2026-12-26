@@ -45,10 +45,7 @@ type arquivoClaude struct {
 // CLAUDE_CONFIG_DIR ("" se não definida). Arquivo que não existe não conta; ilegível ou estragado é erro, e com erro
 // o compasso não deve ligar a memória dele.
 func memoriaDoDono(casa, pastaConfig, projeto string) (usa bool, motivo string, err error) {
-	pastaClaude, claudeJSON := filepath.Join(casa, ".claude"), filepath.Join(casa, ".claude.json")
-	if pastaConfig != "" {
-		pastaClaude, claudeJSON = pastaConfig, filepath.Join(pastaConfig, ".claude.json")
-	}
+	pastaClaude, claudeJSON := arquivosDoClaude(casa, pastaConfig)
 	// a ordem importa para o plugin: o último arquivo que fala dele vale
 	var arqs []arquivoClaude
 	for _, f := range []struct{ nome, caminho string }{
@@ -59,19 +56,44 @@ func memoriaDoDono(casa, pastaConfig, projeto string) (usa bool, motivo string, 
 		{".mcp.json do projeto", filepath.Join(projeto, ".mcp.json")},
 	} {
 		a := arquivoClaude{nome: f.nome}
-		err := lerJSON(f.caminho, &a.claudeLido)
-		switch leitura := (*os.PathError)(nil); {
-		case errors.Is(err, os.ErrNotExist):
-			continue
-		case errors.As(err, &leitura):
-			return false, "", fmt.Errorf("não consegui ler %s: %w", f.nome, err)
-		case err != nil: // o erro do json não vai junto: ele repete pedaços do arquivo, que pode ter chave
-			return false, "", fmt.Errorf("não entendi %s: não é um JSON válido no formato do Claude Code", f.nome)
+		existe, err := lerDoClaude(f.nome, f.caminho, &a.claudeLido)
+		if err != nil {
+			return false, "", err
 		}
-		arqs = append(arqs, a)
+		if existe {
+			arqs = append(arqs, a)
+		}
 	}
 	usa, motivo = decidirMemoria(arqs, projeto)
 	return usa, motivo, nil
+}
+
+// arquivosDoClaude: a pasta de configuração do Claude Code e o .claude.json dele.
+func arquivosDoClaude(casa, pastaConfig string) (pasta, claudeJSON string) {
+	if pastaConfig != "" {
+		return pastaConfig, filepath.Join(pastaConfig, ".claude.json")
+	}
+	return filepath.Join(casa, ".claude"), filepath.Join(casa, ".claude.json")
+}
+
+// lerDoClaude lê um JSON do Claude Code. O que não existe não é erro; nome é como o arquivo aparece para o dono.
+func lerDoClaude(nome, caminho string, v any) (existe bool, err error) {
+	err = lerJSON(caminho, v)
+	switch leitura := (*os.PathError)(nil); {
+	case errors.Is(err, os.ErrNotExist):
+		return false, nil
+	case errors.As(err, &leitura):
+		return false, fmt.Errorf("não consegui ler %s: %w", nome, err)
+	case err != nil: // o erro do json não vai junto: ele repete pedaços do arquivo, que pode ter chave
+		return false, fmt.Errorf("não entendi %s: não é um JSON válido no formato do Claude Code", nome)
+	}
+	return true, nil
+}
+
+// ehMemoria: este servidor MCP é o ai-memory?
+func ehMemoria(nome string, s servidorMCP) bool {
+	return s.URL != "" && strings.EqualFold(nome, "ai-memory") ||
+		s.Command != "" && chamaAiMemory(append([]string{s.Command}, s.Args...))
 }
 
 // decidirMemoria: basta um sinal. Hooks, depois o plugin, depois o servidor MCP.
@@ -110,8 +132,7 @@ func decidirMemoria(arqs []arquivoClaude, projeto string) (bool, string) {
 		}
 		for _, servidores := range grupos {
 			for nome, s := range servidores {
-				if s.URL != "" && strings.EqualFold(nome, "ai-memory") ||
-					s.Command != "" && chamaAiMemory(append([]string{s.Command}, s.Args...)) {
+				if ehMemoria(nome, s) {
 					return true, "servidor MCP do ai-memory em " + a.nome
 				}
 			}
