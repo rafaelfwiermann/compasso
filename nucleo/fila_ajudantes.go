@@ -281,7 +281,7 @@ func (n *Nucleo) abrirAgora(e *espaco, id int64) (RegAgente, error) {
 			}
 		}
 		if partes, err := moldeDe(e.dir, a.CLI); err == nil {
-			if err := n.claudeBarrado(partes[0]); err != nil {
+			if err := n.cliBarrada(partes[0]); err != nil {
 				return err
 			}
 		}

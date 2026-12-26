@@ -204,7 +204,7 @@ func (n *Nucleo) prepararPausa(e *espaco, a RegAgente, texto string) (p pausa, e
 	}
 	p.lido = lido
 	// o que impediria a volta impede a pausa
-	if err := n.claudeBarrado("claude"); err != nil {
+	if err := n.cliBarrada("claude"); err != nil {
 		return p, err
 	}
 	if a.Papel == "ajudante" {

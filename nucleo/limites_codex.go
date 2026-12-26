@@ -29,7 +29,37 @@ func falarCodex(entrada io.WriteCloser, saida io.Reader) (dadosUso, error) {
 
 // perguntarCodex se apresenta, faz uma pergunta e devolve a linha da resposta, boa ou não.
 func perguntarCodex(entrada io.Writer, saida io.Reader, metodo string, params any) ([]byte, error) {
-	pergunta := map[string]any{"id": 1, "method": metodo}
+	return novaFalaCodex(entrada, saida).perguntar(metodo, params)
+}
+
+// falaCodex: uma conversa com o app-server, uma pergunta por vez.
+type falaCodex struct {
+	entrada io.Writer
+	linhas  *bufio.Scanner
+	vez     int // o id da última pergunta; 0 = ainda não se apresentou
+}
+
+func novaFalaCodex(entrada io.Writer, saida io.Reader) *falaCodex {
+	linhas := bufio.NewScanner(saida)
+	linhas.Buffer(nil, 4<<20)
+	return &falaCodex{entrada: entrada, linhas: linhas}
+}
+
+// perguntar devolve a linha da resposta, que só vale até a próxima pergunta.
+func (f *falaCodex) perguntar(metodo string, params any) ([]byte, error) {
+	if f.vez == 0 {
+		if _, err := io.WriteString(f.entrada, ola); err != nil {
+			return nil, errFormato
+		}
+		if _, err := f.resposta(0); err != nil {
+			return nil, err
+		}
+		if _, err := io.WriteString(f.entrada, `{"method":"initialized"}`+"\n"); err != nil {
+			return nil, errFormato
+		}
+	}
+	f.vez++
+	pergunta := map[string]any{"id": f.vez, "method": metodo}
 	if params != nil {
 		pergunta["params"] = params
 	}
@@ -37,26 +67,20 @@ func perguntarCodex(entrada io.Writer, saida io.Reader, metodo string, params an
 	if err != nil {
 		return nil, err
 	}
-	if _, err := io.WriteString(entrada, ola); err != nil {
+	if _, err := f.entrada.Write(append(b, '\n')); err != nil {
 		return nil, errFormato
 	}
-	linhas := bufio.NewScanner(saida)
-	linhas.Buffer(nil, 4<<20)
-	for linhas.Scan() {
+	return f.resposta(f.vez)
+}
+
+func (f *falaCodex) resposta(id int) ([]byte, error) {
+	for f.linhas.Scan() {
 		var m struct {
 			ID     *int   `json:"id"`
 			Method string `json:"method"` // aviso ou pedido dele: não é resposta
 		}
-		if json.Unmarshal(linhas.Bytes(), &m) != nil || m.ID == nil || m.Method != "" {
-			continue
-		}
-		switch *m.ID {
-		case 0:
-			if _, err := io.WriteString(entrada, `{"method":"initialized"}`+"\n"+string(b)+"\n"); err != nil {
-				return nil, errFormato
-			}
-		case 1:
-			return linhas.Bytes(), nil
+		if json.Unmarshal(f.linhas.Bytes(), &m) == nil && m.ID != nil && *m.ID == id && m.Method == "" {
+			return f.linhas.Bytes(), nil
 		}
 	}
 	return nil, errFormato

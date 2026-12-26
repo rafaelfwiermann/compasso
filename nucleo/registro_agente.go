@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -384,10 +385,11 @@ func (r *Registro) Ola(id int64, pid int, inicioProc int64) (RegAgente, error) {
 	})
 }
 
-// semComando e semPasta: motivos do Falhou. No registro ficam "nao_abriu", porque o banco só aceita os motivos do esquema.sql.
+// semComando, semPasta e porRecusa: motivos do Falhou. No registro ficam "nao_abriu", porque o banco só aceita os motivos do esquema.sql.
 const (
 	semComando = "sem_comando"
 	semPasta   = "sem_pasta" // a pasta em que o ajudante trabalha sumiu
+	porRecusa  = "recusa: "  // e o texto, que vai inteiro ao aviso
 )
 
 // Falhou: "abrindo" → "falhou". motivo é "prazo" (sem olá), "nao_abriu" (wt/pty falhou), semComando ou semPasta.
@@ -406,6 +408,9 @@ func (r *Registro) Falhou(id int64, motivo string) (RegAgente, error) {
 		case semComando, semPasta:
 			return regFalhar(tx, a, "nao_abriu", regNaoAbriu(a, motivo))
 		}
+		if strings.HasPrefix(motivo, porRecusa) {
+			return regFalhar(tx, a, "nao_abriu", regNaoAbriu(a, motivo))
+		}
 		return fmt.Errorf("motivo de falha inválido: %q", motivo)
 	})
 }
@@ -419,7 +424,11 @@ var porqueNaoAbriu = map[string]string{
 
 // regNaoAbriu é o aviso (e o motivo da task) de quem não abriu. A primeira frase vai ao sino do app (falhas.ts).
 func regNaoAbriu(a RegAgente, motivo string) string {
-	return a.Codigo() + " não abriu: " + porqueNaoAbriu[motivo] + ". Delegue de novo se ainda precisar"
+	porque := porqueNaoAbriu[motivo]
+	if recusa, ok := strings.CutPrefix(motivo, porRecusa); ok {
+		porque = recusa
+	}
+	return a.Codigo() + " não abriu: " + porque + ". Delegue de novo se ainda precisar"
 }
 
 // regFechadoPeloDono é o aviso (e o motivo da task) de quando o dono fecha pela tela quem não entregou.

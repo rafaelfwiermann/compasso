@@ -222,7 +222,10 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
     ['orquestrador', 'Abrir a missão em'],
     ['memoria', ''],
   ]);
-  assert.deepEqual(achados('codex'), [['ias', 'Codex']]);
+  assert.deepEqual(achados('codex'), [
+    ['ias', 'Codex'],
+    ['ajudantes', 'Ajudantes em Codex'],
+  ]);
   assert.deepEqual(achados('fonte'), [['terminal', 'Tamanho da letra']]);
   assert.deepEqual(achados('f5'), [['terminal', '']]); // já está no menu dela
   assert.deepEqual(achados('recarregar'), [['terminal', 'F5 reorganiza a tela']]);

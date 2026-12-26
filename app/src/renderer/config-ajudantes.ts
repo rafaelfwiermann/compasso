@@ -1,5 +1,5 @@
 // A página "Ajudantes" das Configurações (config.ts): a fila em que o ajudante novo espera quando o computador está
-// apertado, o que fazer com quem pede permissão para um comando e com que MCPs ele abre. O dono pensa no que sobra livre; o servidor guarda o uso do processador (100 menos o livre) e a espera em
+// apertado, o que fazer com quem pede permissão para um comando, se ele pode abrir no Codex e com que MCPs. O dono pensa no que sobra livre; o servidor guarda o uso do processador (100 menos o livre) e a espera em
 // segundos. Script comum (sem import), depois de pecas.js e antes de config.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
@@ -7,6 +7,7 @@ const ConfigAjudantes = (() => {
   const CHAVE = 'Fila de ajudantes';
   const PERMISSAO = 'Quando um ajudante pede permissão para um comando';
   const MCPS = 'Ajudante abre só com os MCPs que usa';
+  const CODEX = 'Ajudantes em Codex';
   /** Os três ajustes, nas unidades da tela. min e max são os do servidor, já convertidos. */
   const NUMEROS = [
     {
@@ -49,12 +50,13 @@ const ConfigAjudantes = (() => {
     curta: 'fila, permissão e MCPs',
     icone: 'ajudantes',
     frase:
-      'Quando um ajudante novo espera o computador ter espaço, o que acontece quando ele pede permissão e com que MCPs ele ' +
-      'abre.',
+      'Quando um ajudante novo espera o computador ter espaço, o que acontece quando ele pede permissão, se ele pode abrir ' +
+      'no Codex e com que MCPs.',
     ajustes: [
       [CHAVE, 'lento travando computador apertado esperar'],
       ...NUMEROS.map((n): [string, string] => [n.titulo, n.palavras]),
       [PERMISSAO, 'recusar refazer perigoso apagar parado'],
+      [CODEX, 'openai chatgpt gpt ia'],
       [MCPS, 'servidores ferramentas plugin leve enxuto'],
     ],
   };
@@ -149,6 +151,18 @@ const ConfigAjudantes = (() => {
       },
       permissoes,
     );
+    const noCodex = chave(
+      CODEX,
+      false,
+      v => gravar({ ajudante_codex: v }),
+      'O orquestrador passa a poder abrir ajudantes no Codex, com a sua assinatura do ChatGPT. Só abre aqui no app, e não ' +
+        'abre com chave de API nem com créditos pagos na conta. Se o limite do Codex acabar no meio de uma task, o ajudante ' +
+        'pode parar sem avisar. Vale no próximo ajudante. Padrão: desligada.',
+    );
+    noCodex.dataset.ajuste = CODEX;
+    const emCodex = noCodex.querySelector('input')!;
+    const efeitoCodex = h('p', { class: 'p-ajuda', role: 'status' });
+    const codex = cartao('Codex', {}, noCodex, efeitoCodex);
     const dosMcps = chave(
       MCPS,
       false,
@@ -173,6 +187,13 @@ const ConfigAjudantes = (() => {
         r.disabled = permissao.hidden;
         r.checked = r.value === c?.ajudante_permissao;
       }
+      codex.hidden = emCodex.disabled = c?.ajudante_codex === undefined;
+      emCodex.checked = !!c?.ajudante_codex;
+      efeitoCodex.textContent = !c?.ajudante_codex
+        ? 'Desligada: nenhum ajudante abre no Codex.'
+        : c.codex_ligado === false
+          ? 'O Codex está desligado em Suas IAs: enquanto estiver, nenhum ajudante abre nele.'
+          : 'Ligada: por enquanto, o ajudante no Codex abre sem a memória do compasso, e a conversa dele não reabre.';
       mcps.hidden = enxutos.disabled = c?.ajudante_mcps_enxutos === undefined;
       enxutos.checked = !!c?.ajudante_mcps_enxutos;
       efeitoMcps.textContent =
@@ -190,7 +211,7 @@ const ConfigAjudantes = (() => {
       recado.textContent = aviso || (e.disponivel ? '' : indisponivel);
     }
     pintar(null, '');
-    return { pagina: [recado, ...opcoes, permissao, mcps], pintar };
+    return { pagina: [recado, ...opcoes, permissao, codex, mcps], pintar };
   }
 
   return { categoria, MCPS, digitado, estado, criar };

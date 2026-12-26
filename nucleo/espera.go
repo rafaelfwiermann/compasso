@@ -258,6 +258,7 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) (recus
 	}
 	vez := v.recusas
 	v.comecou(h)
+	v.guardado = v.guardado || h.Evento == guardaDoCodex
 	v.pronto = true // nenhum hook sai antes de o dono passar pelos avisos de abertura
 	v.dialogos = v.dialogos.sinal(h, d)
 	if a.Papel == "ajudante" {

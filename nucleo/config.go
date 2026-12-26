@@ -111,6 +111,8 @@ type Config struct {
 	VozModelo      string `json:"voz_modelo"` // o do Groq
 	// o ajudante abre só com o compasso, a memória, os MCPs do projeto e os pedidos (mcps.go); vale na próxima abertura
 	AjudanteMCPsEnxutos bool `json:"ajudante_mcps_enxutos"`
+	// o orquestrador pode abrir ajudante no Codex (ajudante_codex.go); desligada, o c-delegate recusa. Vale no próximo ajudante
+	AjudanteCodex bool `json:"ajudante_codex"`
 	// skills, agents, plugins e MCPs desligados nas sessões do compasso, por "" (todos os projetos) ou pela pasta do projeto
 	// (extras_aplicar.go); muda só por POST /api/extras. Vale nos próximos terminais
 	ClaudeExtras map[string]map[string]bool `json:"claude_extras,omitempty"`
@@ -220,6 +222,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return umDe(&c.AjudantePermissao, nome, valor, "recusar", "esperar")
 	case "ajudante_mcps_enxutos":
 		return ligaDesliga(&c.AjudanteMCPsEnxutos, nome, valor)
+	case "ajudante_codex":
+		return ligaDesliga(&c.AjudanteCodex, nome, valor)
 	case "claude_extras":
 		return escolhasExtras(&c.ClaudeExtras, nome, valor)
 	case "claude_ligado":

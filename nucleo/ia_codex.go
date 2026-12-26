@@ -1,8 +1,8 @@
 package main
 
 // O Codex no compasso: o que o dono escolheu na página dele vira argumento do terminal que ele abre, e o que se pergunta ao
-// "codex app-server" (a mesma conversa de limites_codex.go): os modelos, as instruções da pessoa e o plano. Sem escolha, nada
-// vai: cada -c acrescenta um aviso no rodapé dele. Conferido no 0.180.0.
+// "codex app-server" (a mesma conversa de limites_codex.go): os modelos, as instruções da pessoa e o plano. Sem escolha, só
+// vai a velocidade: cada -c acrescenta um aviso no rodapé dele. Conferido no 0.180.0.
 //
 // NUNCA mandar forced_login_method: parece garantir a assinatura, mas apaga o login de quem entrou com chave.
 
@@ -57,21 +57,30 @@ func (n *Nucleo) argsCodex(projeto string, e escolhaModelo) (args []string, avis
 	if err != nil {
 		return nil, "", err
 	}
-	c := n.config()
 	args = par("-m", e.Modelo)
-	opcao := func(chave, valor string) { args = append(args, "-c", chave+"="+valor) }
 	if e.Effort != "" {
-		opcao("model_reasoning_effort", e.Effort)
+		args = append(args, "-c", "model_reasoning_effort="+e.Effort)
 	}
-	args = append(args, permissaoCodex[c.CodexPermissao]...)
+	mais, aviso := n.opcoesCodex(projeto, n.config().CodexPermissao)
+	return slices.Concat(args, mais, assinatura), aviso, nil
+}
+
+// opcoesCodex: o que o dono escolheu na página dele, para o avulso e para o ajudante, que tem sempre a permissão total.
+func (n *Nucleo) opcoesCodex(projeto, permissao string) (args []string, aviso string) {
+	c := n.config()
+	opcao := func(chave, valor string) { args = append(args, "-c", chave+"="+valor) }
+	args = append(args, permissaoCodex[permissao]...)
 	if c.CodexVerbose {
 		opcao("tui.collapse_turn_details", "false")
 	}
 	if tokens := compactarEm[c.CodexCompactar]; tokens > 0 {
 		opcao("model_auto_compact_token_limit", strconv.Itoa(tokens))
 	}
+	// sem dizer nada, a tela do Codex manda o pedido no modo rápido (visto na 0.180.0)
 	if c.CodexRapido {
 		opcao("service_tier", `"fast"`)
+	} else {
+		opcao("service_tier", `"default"`)
 	}
 	if frase := idiomasCodex[c.CodexIdioma]; frase != "" {
 		instrucoes, porque := n.somarInstrucoes(projeto, frase)
@@ -79,7 +88,7 @@ func (n *Nucleo) argsCodex(projeto string, e escolhaModelo) (args []string, avis
 			opcao("developer_instructions", instrucoes)
 		}
 	}
-	return append(args, assinatura...), aviso, nil
+	return args, aviso
 }
 
 // somarInstrucoes: a opção toma o lugar da instrução que a pessoa já tem, então vão as duas. aviso: por que não deu.
@@ -121,19 +130,27 @@ func (n *Nucleo) assinaturaDoCodex(projeto string) (args []string, err error) {
 
 // consultarCodex faz uma pergunta ao "codex app-server" e põe o resultado em v. Não gasta mensagem.
 func consultarCodex(ctx context.Context, metodo string, params, v any, mais ...string) error {
+	return conversarCodex(ctx, append(slices.Clone(argsUsoCodex), mais...), func(f *falaCodex) error { return f.resultado(metodo, params, v) })
+}
+
+// conversarCodex abre o app-server com estes argumentos e o encerra quando perguntas volta.
+func conversarCodex(ctx context.Context, args []string, perguntas func(*falaCodex) error) error {
 	exe := acharCodexUso()
 	if exe == "" {
 		return errSemPrograma
 	}
-	args := append(slices.Clone(argsUsoCodex), mais...)
 	_, err := conversar(ctx, exe, args, envLeitura(os.Environ()), os.TempDir(), func(entrada io.WriteCloser, saida io.Reader) (dadosUso, error) {
-		return dadosUso{}, resultadoCodex(entrada, saida, metodo, params, v)
+		return dadosUso{}, perguntas(novaFalaCodex(entrada, saida))
 	})
 	return err
 }
 
 func resultadoCodex(entrada io.Writer, saida io.Reader, metodo string, params, v any) error {
-	linha, err := perguntarCodex(entrada, saida, metodo, params)
+	return novaFalaCodex(entrada, saida).resultado(metodo, params, v)
+}
+
+func (f *falaCodex) resultado(metodo string, params, v any) error {
+	linha, err := f.perguntar(metodo, params)
 	if err != nil {
 		return err
 	}

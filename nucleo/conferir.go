@@ -326,6 +326,10 @@ func (e *espaco) sinaisDe(a RegAgente) (marca string, pronto bool) {
 	}
 	arq := filepath.Join(dir, "settings.json")
 	b, err := os.ReadFile(arq)
+	if errors.Is(err, os.ErrNotExist) { // o do Codex não tem: a marca dele vai no ambiente
+		arq = filepath.Join(dir, "comando.json")
+		b, err = os.ReadFile(arq)
+	}
 	m := reMarca.FindSubmatch(b)
 	if err != nil || m == nil {
 		return "", false
@@ -350,6 +354,9 @@ func (n *Nucleo) recuperar(e *espaco, a RegAgente, v *aberturaAgente) {
 		v.conf.faltam, v.dialogos = olhadasAoSubir, guardados
 	}
 	n.trava.Unlock()
+	if a.Estado == estadoVivo {
+		n.vigiarInicio(e, a, v)
+	}
 	n.conferir(e, a.ID, v)
 	n.recuperarLimite(e, a, v) // depois do conferir, que diz se o turno acabou
 }

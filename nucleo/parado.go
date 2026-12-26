@@ -193,6 +193,11 @@ func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
 		return
 	}
 	texto := "parou sem entregar (" + motivo + "). Para ele seguir, chame c-continue."
+	if a, err := e.reg.Agente(id); err == nil {
+		if codex, _ := e.emCodex(a); codex { // o c-continue ainda não o acorda
+			texto = "parou sem entregar (" + motivo + "). Para ele seguir, " + falarComDono + ", ou c-close e delegue de novo."
+		}
+	}
 	if prazo == 0 { // não passa sozinho
 		texto = "parou sem entregar (" + motivo + "). Resolvido isso, chame c-continue para ele seguir."
 	}

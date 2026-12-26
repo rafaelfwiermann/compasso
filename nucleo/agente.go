@@ -97,6 +97,9 @@ type aberturaAgente struct {
 	comeca   bool      // foi aberto com uma pergunta inicial: até o turno dela começar, só parece parado
 	pausada  bool      // o processo já foi morto pela pausa: nenhum aviso vai mais para ele
 	seguindo bool      // foi o c-continue que o tirou da pausa: se ele não voltar, o orquestrador fica sabendo
+	// Codex, com a trava na mão: guardado = o hook que nega o commit já rodou nesta abertura; semGuarda = já se contou ao
+	// orquestrador que ele não rodou (ajudante_codex.go)
+	guardado, semGuarda bool
 }
 
 // Quem ainda abre tem chave própria: o prazo que vence junto com o olá não desconta o agente vivo.
@@ -343,6 +346,7 @@ func (n *Nucleo) ola(e *espaco, id int64, pid int) (RegAgente, error) {
 	n.vida.Sair(v.abrindo())
 	n.eventoAgente(e, a, "vivo", p.porNoJob()) // antes de responder: o run.ps1 só abre a CLI depois, e ela já nasce no job
 	n.publicar(Evento{Tipo: "vivo", WS: e.ID, Agente: id})
+	n.vigiarInicio(e, a, v)
 	n.avisar(e, a.MissaoID) // olá atrasado gera "abriu_atrasado"
 	if x, err := e.reg.Agente(id); err == nil && x.FecharEm != "" {
 		n.fundo(func() { n.matar(e, a, v) }) // o c-close passou entre o registro e o guardar

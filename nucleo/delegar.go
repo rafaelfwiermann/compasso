@@ -52,7 +52,7 @@ func (n *Nucleo) preparar(c chamador, a argsPreparar) (string, error) {
 	if strings.TrimSpace(a.Pedido) == "" {
 		return "", errors.New("pedido vazio")
 	}
-	moldes, err := lerCLIs(c.e.dir)
+	moldes, err := n.clisAbertas(c.e.dir)
 	if err != nil {
 		return "", err
 	}
@@ -96,6 +96,15 @@ func moldeDe(dir, cli string) ([]string, error) {
 		return nil, fmt.Errorf("clis.json, %q: %w", cli, err)
 	}
 	return partes, nil
+}
+
+// moldeAberto: o moldeDe de uma CLI com que se pode abrir agora.
+func (n *Nucleo) moldeAberto(dir, cli string) ([]string, error) {
+	partes, err := moldeDe(dir, cli)
+	if err == nil {
+		err = n.cliBarrada(partes[0])
+	}
+	return partes, err
 }
 
 // delegar é o c-delegate: delega e, se outra missão já mexe nos mesmos arquivos, avisa na resposta.
@@ -146,10 +155,7 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	partes, err := moldeDe(c.e.dir, r.CLI)
-	if err == nil {
-		err = n.claudeBarrado(partes[0])
-	}
+	partes, err := n.moldeAberto(c.e.dir, r.CLI)
 	if err != nil {
 		return "", err
 	}
@@ -160,6 +166,11 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 		return "", fmt.Errorf("effort %q não existe. Use %s", r.Effort, strings.Join(esforcos, ", "))
 	case !reToken.MatchString(r.Modelo) || !reToken.MatchString(r.Effort):
 		return "", fmt.Errorf("modelo %q ou effort %q inválido", r.Modelo, r.Effort)
+	}
+	if ehCodex(partes[0]) {
+		if err := n.codexServe(c, cmp.Or(pasta, c.e.Caminho), r.Modelo, r.Effort); err != nil {
+			return "", err
+		}
 	}
 	if c.a.Terminal == "wt" && n.Abridor == nil {
 		return "", errors.New("este servidor não tem abridor de terminal wt")
@@ -180,6 +191,9 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 		return n.guardarEscolha(c, t, aj, r, pasta, mcps)
 	}
 	fim := recibo(r, tab) + n.ignorados(c.e.Caminho, cmp.Or(pasta, c.e.Caminho), partes[0]) + lembrete
+	if ehCodex(partes[0]) && len(r.Skills)+len(mcps) > 0 {
+		fim += "\nAs skills e os mcps pedidos são do Claude e não vão: o Codex abre com os que o dono tem nele."
+	}
 	if pasta != "" {
 		fim = "\nEle trabalha em " + pasta + "." + fim
 	}
@@ -282,7 +296,7 @@ func (n *Nucleo) voltarAjudante(e *espaco, id int64, seguir bool) (RegAgente, er
 	if err != nil || !ehClaude(partes[0]) {
 		return aj, recusado("%s usa a CLI %q, e só o claude volta a uma conversa", aj.Codigo(), aj.CLI)
 	}
-	if err := n.claudeBarrado(partes[0]); err != nil {
+	if err := n.cliBarrada(partes[0]); err != nil {
 		return aj, err
 	}
 	volta, err := e.sessaoParaRetomar(aj)

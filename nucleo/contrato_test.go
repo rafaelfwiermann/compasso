@@ -166,7 +166,7 @@ func exemploConfig(m ModelosIA) Config {
 		CodexBarra5h: true, CodexBarraSemana: true, CodexUltimoPadrao: true, CodexModelos: m, CodexTeto5hPct: 60, CodexTetoSemanaPct: 65,
 		AntigravityLigado: true, AntigravityPermissao: permissaoBypass, AntigravityVerbose: true, AntigravityBarra5h: true,
 		AntigravityBarraSemana: true, AntigravityUltimoPadrao: true, AntigravityModelos: m, AntigravityTeto5hPct: 70, AntigravityTetoSemanaPct: 75,
-		DecisorLigado: true, DecisorServico: "typesafe", AjudanteMCPsEnxutos: true,
+		DecisorLigado: true, DecisorServico: "typesafe", AjudanteMCPsEnxutos: true, AjudanteCodex: true,
 		VozServico: vozGroq, VozTecla: "F8", VozModo: "alternar", VozVocabulario: "compasso", VozModelo: modeloVozRapido,
 		ClaudeExtras: map[string]map[string]bool{"": {"skill:resumir-ata": false}},
 		Estragado:    "o arquivo tem um erro"}

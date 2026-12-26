@@ -43,8 +43,8 @@ const IA_CODEX: PaginaIa = (() => {
         titulo: 'Resposta rápida (Fast)',
         palavras: 'velocidade fast',
         ajuda:
-          'Responde até 2 vezes mais rápido e gasta mais do limite, segundo a OpenAI. Desligado, fica como está no seu ' +
-          'Codex. Padrão: desligado.',
+          'Responde até 2 vezes mais rápido e gasta mais do limite, segundo a OpenAI. Desligado, ele responde na ' +
+          'velocidade normal, mesmo que o seu Codex esteja no modo rápido. Padrão: desligado.',
       },
     },
     busca: { modelos: 'gpt openai esforço effort padrão atualizar lista', barra: 'barra de cima 5 horas semana' },

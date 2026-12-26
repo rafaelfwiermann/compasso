@@ -124,6 +124,7 @@
   "voz_vocabulario": "compasso",
   "voz_modelo": "whisper-large-v3-turbo",
   "ajudante_mcps_enxutos": true,
+  "ajudante_codex": true,
   "claude_extras": {
     "": {
       "skill:resumir-ata": false

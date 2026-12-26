@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"sync"
@@ -21,6 +22,16 @@ func TestMain(m *testing.M) {
 	}
 	if nome := os.Getenv(envMCPDeMentira); nome != "" { // mcps_real_test.go
 		mcpDeMentira(nome)
+		return
+	}
+	if ehCodex(os.Args[0]) { // codex_falso_test.go
+		rodarCodexFalso()
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "hook-codex" { // codex_real_test.go
+		if err := hookDoCodex(os.Stdin, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	if os.Getenv("COMPASSO_TESTE_ECO") == "1" { // linha_test.go
