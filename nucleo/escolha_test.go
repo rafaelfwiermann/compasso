@@ -299,3 +299,27 @@ func TestTemSkill(t *testing.T) {
 		t.Error("sem projeto, a skill dele não conta")
 	}
 }
+
+// A frase de quem escolheu a linha, nos Detalhes e no Mapa.
+func TestEscolhaNaTela(t *testing.T) {
+	g := func(linha string, de map[string]string, dono string, d *decisao) escolhaGuardada {
+		return escolhaGuardada{Resolvido: Resolvido{Linha: linha, Titulo: linha, De: de, Dono: dono, Decisor: d}}
+	}
+	jev := &decisao{Linha: "Telas", Certeza: 0.92, Segunda: "Textos", CertezaSegunda: 0.05}
+	for quer, x := range map[string]escolhaGuardada{
+		"": g("", nil, "", nil),
+		"Linha: Telas, 92% (Jev). Segunda: Textos, 5%":                                     g("Telas", map[string]string{"linha": "decisor"}, "", jev),
+		"Linha: Telas, 92% (Jev). Segunda: Textos, 5%. Pedido seu: esforço":                g("Telas", map[string]string{"linha": "decisor", "effort": "dono"}, "esforço alto", jev),
+		"Linha: Telas, escolha do orquestrador, porque o Jev falhou: a task tem um e-mail": g("Telas", nil, "", &decisao{Motivo: "a task tem um e-mail"}),
+		"Linha: Telas, escolha do orquestrador, porque o Jev falhou: OpenRouter: código 500; TypeSafe: sem crédito": g("Telas", nil, "",
+			&decisao{Tentativas: []tentativaDecisor{{Servico: "OpenRouter", Falha: "código 500"}, {Servico: "TypeSafe", Falha: "sem crédito"}, {Servico: "OpenRouter", Falha: "código 500"}}}),
+		"pedido seu: cli":                       g("", map[string]string{"cli": "dono"}, "no codex", nil),
+		"Linha: Telas, pedido seu":              g("Telas", map[string]string{"linha": "dono"}, "linha telas", nil),
+		"pedido seu: modelo e esforço":          g("", map[string]string{"cli": "dono", "modelo": "dono", "effort": "dono"}, "opus no alto", nil),
+		"Linha: Telas, escolha do orquestrador": g("Telas", nil, "", nil),
+	} {
+		if veio := x.naTela(); veio != quer {
+			t.Errorf("veio %q, quero %q", veio, quer)
+		}
+	}
+}

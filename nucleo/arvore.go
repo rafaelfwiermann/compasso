@@ -55,6 +55,8 @@ type arvoreAgente struct {
 	NaoAbriu string `json:"nao_abriu,omitempty"`
 	// só no ajudante que trabalha fora da pasta do projeto (pasta_ajudante.go)
 	Pasta string `json:"pasta,omitempty"`
+	// só no ajudante que nasceu de uma linha ou de um pedido do dono: quem escolheu, já em frase (escolha.go)
+	Escolha string `json:"escolha,omitempty"`
 }
 
 type arvoreTask struct {
@@ -135,9 +137,10 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 			if err != nil {
 				return v, err
 			}
+			d := e.doEscolha(m, porID[a.TaskID], a)
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
 				a.SessaoNome, a.PID, a.PaiID, porID[a.TaskID].Codigo, a.CriadoEm, a.FimEm, a.FecharEm != "",
-				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, e.outraPasta(m, porID[a.TaskID], a)})
+				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, d.pasta, d.escolha})
 		}
 		am.Frentes, am.Perguntas = q.arvore()
 		v.Missoes = append(v.Missoes, am)

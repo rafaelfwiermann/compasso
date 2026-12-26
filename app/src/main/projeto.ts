@@ -10,13 +10,14 @@ import { Escrevendo } from './escrevendo';
 import { Falhas } from './falhas';
 import type { Gerais } from './gerais';
 import { imagens } from './imagens';
+import { Janelas, type OpcoesJanelas } from './janelas';
 import type { Pagina } from './pagina';
 import { servidorAntigo, type Destino } from './pedido';
 import { Recomeco } from './recomeco';
 import { Servidor } from './servidor';
 import { Terminais } from './terminais';
 
-interface Opcoes extends Destino {
+interface Opcoes extends Destino, OpcoesJanelas {
   ws: string;
   nome: string;
   /** A pasta. */
@@ -47,6 +48,8 @@ export class Projeto {
   readonly nome: string;
   readonly caminho: string;
   readonly pagina: Pagina;
+  /** A página e as janelas próprias dos terminais dela. */
+  readonly janelas: Janelas;
   /** O último mandado à tela. */
   estado?: EstadoTela;
   /** Fechando: resolve quando o último processo sair. */
@@ -59,14 +62,15 @@ export class Projeto {
 
   constructor(private o: Opcoes) {
     const { pagina, caminho, gerais } = o;
-    const { enviar, receber } = pagina;
+    const janelas = (this.janelas = new Janelas(pagina, o));
+    const { enviar, receber } = janelas;
     [this.ws, this.nome, this.caminho, this.pagina] = [o.ws, o.nome, caminho, pagina];
     const erro = (mensagem: string) => enviar('erro', mensagem);
     const falhas = new Falhas(f => enviar('falhas', f));
     receber('falha-tentar', chave => void falhas.tentar(chave));
     receber('falha-fechar', chave => falhas.fechar(chave));
 
-    const terminais: Terminais = (this.terminais = new Terminais(pagina, {
+    const terminais: Terminais = (this.terminais = new Terminais(janelas, {
       digitou: (id, d) => {
         conversa.digitou(id, d);
         escrevendo.digitou(id, d);
@@ -87,13 +91,13 @@ export class Projeto {
       falhas,
       estado: e => {
         this.estado = e;
-        enviar('estado', { ...e, versao: o.versao });
+        enviar('estado', { ...e, versao: o.versao, janelas: true });
         o.mudou();
       },
       aba: (id, titulo, missao) => enviar('aba-abrir', id, titulo, missao),
       dados: (id, d) => enviar('pty-dados', id, d),
       saiu: (id, c) => enviar('pty-saiu', id, c),
-      tirar: id => pagina.tela.tirar(id),
+      tirar: id => janelas.tela.tirar(id),
       erro,
       modo: async (p, doMenu) => (await servidor.modoAvulso(p, doMenu)) ?? soPadrao(p),
       abriuCodex: () => void this.contarCodex(),
@@ -160,7 +164,7 @@ export class Projeto {
 
   private receberConversa(escrevendo: Escrevendo, recomeco: Recomeco): void {
     const { servidor, avulsos, conversa } = this;
-    const { enviar, receber } = this.pagina;
+    const { enviar, receber } = this.janelas;
     receber('conversa-rascunho', (missao, tem) => escrevendo.caixa(missao, tem));
     receber('conversa-ver', id => conversa.ver(id));
     receber('conversa-antes', (id, posicao) => void conversa.antigos(id, posicao));
@@ -186,7 +190,7 @@ export class Projeto {
 
   private receberMissoes(): void {
     const { servidor, avulsos } = this;
-    const { enviar, receber } = this.pagina;
+    const { enviar, receber } = this.janelas;
     receber('missao-abrir', missao => void servidor.abrirMissao(missao));
     receber('missao-criar', (nome, objetivo) => void servidor.criarMissao(nome, objetivo));
     const arquivar = arquivador(servidor, mensagem => enviar('erro', mensagem));
@@ -223,6 +227,7 @@ export class Projeto {
     this.conversa.fechar();
     this.avulsos.encerrar();
     this.servidor.parar();
+    this.janelas.fecharTodas();
     this.o.gerais.soltar(this.pagina);
   }
 

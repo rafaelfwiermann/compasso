@@ -94,6 +94,7 @@ function detalhesDoTerminal({ agente, avulso }: DonoTerminal, pasta: string, ago
     ['Modelo', ia ? comMaiuscula(modelo) || 'Padrão' : ''],
     ['Esforço', ia ? comMaiuscula(effort ? (Abrir.ESFORCO[effort] ?? effort) : 'padrão') : ''],
     ['Task', agente?.task ? nomeAgente(agente) : ''],
+    ['Escolha', agente?.escolha],
     ['Pasta', agente?.pasta ?? avulso?.pasta ?? pasta],
     ['Aberto desde', passou && `${hora}${passou === 'agora' ? '' : ` (há ${passou})`}`],
   ];
@@ -203,9 +204,10 @@ const Opcoes = {
       },
       /** Antes de trocar o terminal do id: se é um recomeço, devolve quem o repõe no lugar. */
       trocando: (id: string): (() => void) | undefined => (soltar(id) ? paineis.guardarLugar(id) : undefined),
-      /** Erro do lado principal: só o de um recomeço (main/recomeco.ts) os solta, e ele não diz de qual é. */
-      erro(mensagem: string): void {
-        if (/^(Não recomecei|Para recomeçar)/.test(mensagem)) [...recomecando.keys()].forEach(soltar);
+      /** Erro do lado principal: só o de um recomeço (main/recomeco.ts) os solta, e ele não diz de qual é. true: soltou. */
+      erro(mensagem: string): boolean {
+        if (!/^(Não recomecei|Para recomeçar)/.test(mensagem)) return false;
+        return [...recomecando.keys()].map(soltar).length > 0;
       },
     };
   },

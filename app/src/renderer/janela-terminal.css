@@ -1,0 +1,57 @@
+/* A janela própria de um terminal (janela-terminal.html). O cabeçalho dele é a barra da janela: outra barra em cima tiraria
+   linha do terminal. */
+:root {
+  --cabeca: var(--barra);
+}
+
+#paineis {
+  flex: 1;
+}
+
+/* o canto dos botões do Windows fica de fora: a conta do que cabe no cabeçalho já sai certa */
+.quadro-cabeca {
+  padding-right: calc(100vw - env(titlebar-area-width, 100vw));
+  -webkit-app-region: drag;
+}
+
+/* a cor que o Windows recebe para os botões, como em #barra; quem chama e quem falhou têm a deles */
+.quadro.ativo:not([data-situacao='precisa'], [data-situacao='falhou']) .quadro-cabeca {
+  background: var(--moldura);
+}
+
+.quadro-cabeca button {
+  -webkit-app-region: no-drag;
+}
+
+/* o que só faz sentido na grade */
+.quadro-linha :is(.voltar, .ampliar, .fechar) {
+  display: none;
+}
+
+/* o contorno e o canto são os da janela, que o Windows desenha; quem chama segue com a moldura amarela, menos no alto, onde
+   os botões da janela a cortariam */
+.quadro::after {
+  inset: var(--cabeca) 0 0;
+  border-width: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.quadro[data-situacao='precisa']::after {
+  border-width: 0 var(--esp-2) var(--esp-2);
+}
+
+/* no cabeçalho de quem chama, a tecla vira a letra do amarelo, com contorno */
+.quadro[data-situacao='precisa'] .quadro-cabeca .p-botao {
+  border-color: currentcolor;
+  background: none;
+  box-shadow: none;
+}
+
+.quadro[data-situacao='precisa'] .quadro-cabeca .p-botao:hover {
+  background: var(--sobre);
+}
+
+.quadro[data-situacao='precisa'] .quadro-cabeca .p-botao:active {
+  background: var(--apertado);
+}

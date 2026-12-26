@@ -69,6 +69,8 @@ async function montar(t: TestContext) {
     const p = new Projeto({
       ...{ ws, nome: ws.slice(0, 4), caminho: path.join(base, ws), pagina: pg.pagina, gerais, porta, versao: '1' },
       ...{ subir: async () => {}, copiar: async () => true, mudou: () => {} },
+      abrirJanela: () => assert.fail('ninguém pediu uma janela'),
+      irAoProjeto: () => {},
     });
     abertos.push({ p, pg });
     await pg.pagina.carregar('index.html');

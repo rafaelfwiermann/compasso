@@ -22,6 +22,8 @@ const DE_FORA: Record<string, string | null> = {
 
 /** "página script nome": motivo. Só entra o que não roda naquela página; exceção que sobrar é acusada. */
 const EXCECOES: Record<string, string> = {
+  'janela-terminal.html abrir.js usoNoMenu':
+    'é do menu de abrir terminal, que a janela não tem; dali ela só usa o nome de cada esforço',
   'primeira.html agentes.js Abrir':
     'só modeloEsforco usa (e apoioAvulso e apoioAgente, que o chamam); a primeira tela não chama nenhuma das três',
 };

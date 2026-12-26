@@ -10,13 +10,14 @@ import { app, BrowserWindow, clipboard, dialog, Menu, net, shell, WebContentsVie
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { ParaMain, validar } from '../comum/ipc';
 import { Abas } from './abas';
 import { argsNucleo, chamarNucleo } from './atalho';
 import { exigirClaude } from './claude';
 import { Falhas } from './falhas';
 import { Gerais } from './gerais';
 import { aplicarIcone } from './icone';
+import { abrirJanelaTerminal } from './janela-terminal';
+import { coresGuardadas, guardarCores, opcoesDaJanela, pintar } from './moldura';
 import { Pagina, PREFERENCIAS } from './pagina';
 import { Primeira } from './primeira';
 import { Projeto } from './projeto';
@@ -66,17 +67,6 @@ const aVista = (): Pagina => projetos?.aVista()?.pagina ?? casa;
 /** O teclado vai à página à vista, se a janela é a da frente. */
 const focarPagina = () => void (win?.isFocused() && aVista().wc.focus());
 
-const ALTURA_TITULO = 39; // --barra (tema.css) menos a linha de baixo, que passa por baixo dos botões
-// Cores do fundo e dos botões da janela: quem manda é a paleta da tela. Guardadas para a próxima abertura já vir certa.
-const arquivoCores = () => path.join(app.getPath('userData'), 'janela-cores.json');
-function coresGuardadas(): ParaMain['janela-cores'] {
-  try {
-    return validar('janela-cores', JSON.parse(fs.readFileSync(arquivoCores(), 'utf8')));
-  } catch {
-    return ['#131313', '#a3a3a3']; // --moldura e --texto-suave da paleta preta, padrão (tema.css)
-  }
-}
-
 // Fechar o app encerra todos os terminais, de todos os projetos: antes, o dono confirma (saida.ts).
 const saida = new Saida({
   vivos: () => [
@@ -112,33 +102,28 @@ function mudou(): void {
 function daJanela(p: Pagina): Pagina {
   p.receber('saida', passo => p === aVista() && saida.passo(passo));
   p.receber('janela-cores', (fundo, simbolos) => {
-    win!.setBackgroundColor(fundo);
-    win!.setTitleBarOverlay({ color: fundo, symbolColor: simbolos, height: ALTURA_TITULO });
+    pintar(win!, fundo, simbolos);
     for (const v of vistas.values()) v.setBackgroundColor(fundo);
-    fs.writeFileSync(arquivoCores(), JSON.stringify([fundo, simbolos]));
+    guardarCores(fundo, simbolos);
   });
   return p;
 }
 
 function abrirJanela(): BrowserWindow {
-  const [fundo, simbolos] = coresGuardadas();
   const janela = new BrowserWindow({
+    ...opcoesDaJanela(),
     width: 1400,
     height: 850,
     minWidth: 800,
     minHeight: 500,
-    backgroundColor: fundo,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: { color: fundo, symbolColor: simbolos, height: ALTURA_TITULO },
-    title: 'compasso',
     show: !autoteste,
     skipTaskbar: autoteste,
-    webPreferences: PREFERENCIAS,
   });
   aplicarIcone(janela);
   janela.on('close', e => {
     if (!saida.pedir()) e.preventDefault();
   });
+  janela.on('closed', () => app.quit()); // um terminal numa janela própria não segura o app aberto
   janela.on('session-end', () => saida.liberar()); // o Windows está desligando ou reiniciando: não espera resposta
   janela.on('page-title-updated', e => e.preventDefault());
   janela.on('resize', () => vistas.forEach(cobrir));
@@ -164,7 +149,7 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
   cobrir(vista);
   const pagina = daJanela(new Pagina(vista.webContents));
   pagina.ouvirF5(() => gerais.f5);
-  const projeto = new Projeto({
+  const projeto: Projeto = new Projeto({
     ...p,
     pagina,
     gerais,
@@ -172,6 +157,16 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
     chave: opcao('--chave'),
     versao: app.getVersion(),
     subir,
+    abrirJanela: fechou => {
+      const arquivo = path.join(app.getPath('userData'), 'janela-terminal.json');
+      const j = abrirJanelaTerminal(arquivo, opcoesDaJanela(), fechou);
+      j.pagina.ouvirF5(() => gerais.f5);
+      return j;
+    },
+    irAoProjeto: () => {
+      trazerJanela();
+      projetos?.irA(projeto);
+    },
     copiar: async texto => {
       await clipboard.writeText(texto);
       const lido = await clipboard.readText(); // com a área ocupada, o Windows pode não reclamar
@@ -210,12 +205,13 @@ function ligarRecarga(): void {
   const dirs = ['renderer', 'preload', 'comum'].map(d => path.join(appDir, 'src', d));
   if (!dirs.every(d => fs.existsSync(d))) return;
   const todas = () => [casa, ...(projetos?.todos().map(p => p.pagina) ?? [])];
+  const janelas = () => projetos?.todos().flatMap(p => p.janelas.paginas()) ?? [];
   pararRecarga = vigiar(dirs, arquivos =>
     aplicar(appDir, arquivos, {
-      trocarCss: nomes => Promise.all(todas().map(p => p.rodar(scriptTrocarCss(nomes)))),
+      trocarCss: nomes => Promise.all([...todas(), ...janelas()].map(p => p.rodar(scriptTrocarCss(nomes)))),
       recarregar: () => {
         for (const p of todas()) if (p !== aVista()) velhas.add(p);
-        return aVista().recarregar();
+        return Promise.all([aVista(), ...janelas()].map(p => p.recarregar()));
       },
     }),
   );

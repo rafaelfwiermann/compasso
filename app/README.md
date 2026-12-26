@@ -149,6 +149,22 @@ grade com todos; com um ajudante, metade; sem nenhum, tudo. Vale para todas as m
 alguém ficasse com menos de 50 colunas por 12 linhas, a grade comum volta sozinha até haver espaço, e o menu diz "falta
 espaço". No mesmo menu, "Ampliar".
 
+### Um terminal em outra janela
+
+**Abrir em nova janela**, no "⋯" de qualquer terminal, leva o terminal para uma janela só dele, em outro monitor por exemplo. O
+processo é o mesmo, e o histórico vai junto. Na janela, o cabeçalho do terminal é a barra dela, com a situação, o "⋯" (buscar,
+copiar, detalhes, recomeçar) e **Trazer de volta**. Copiar, colar, imagem, link e `Ctrl+Shift+F` funcionam igual; `F6` leva o
+teclado do terminal ao "⋯" e de volta.
+
+- **Na grade**, o lugar dele fica guardado e diz "Este terminal está em outra janela", com "Mostrar a janela" e "Trazer de
+  volta". O clique nele na lateral, o "precisa de você" e a setinha ↵ também levam à janela.
+- **O ×** da janela só devolve o terminal à grade: nada para. Quem chega ao fim continua na janela, com o que disse; quando o
+  painel sairia da grade (ajudante fechado, avulso fechado, missão arquivada), a janela fecha junto.
+- **Fechar o projeto ou o app** pergunta como sempre, e as janelas vão junto. Ao abrir o app de novo, os terminais voltam na grade.
+- **Lugar e tamanho** da última janela ficam guardados; se o monitor sumiu, abre no meio do principal. A segunda abre um
+  degrau abaixo da primeira.
+- Com o lado principal antigo, o item não aparece: feche e abra o compasso.
+
 ## Quando algo não abre
 
 Uma caixinha no pé da lateral diz o que não abriu, por quê e o que fazer, e fica até abrir ou você fechar. Vale para o
@@ -343,6 +359,10 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
     dois mexeram.
   - "Desfazer a última mudança" e o Histórico (até 20) também se desfazem. Com algo por salvar, ficam parados.
   - Conta, agente e outra CLI, escritos no arquivo, não aparecem e são mantidos. Com servidor antigo, a categoria não aparece.
+  - No alto dela fica o **Jev**, o modelo que escolhe a linha: ligar, o serviço perguntado primeiro e as chaves. Ali tudo vale na
+    hora, sem a barra de salvar. A chave sai do campo assim que é mandada, não volta do servidor, não vai para rascunho nem log, e
+    as recusas da validação não a repetem. Com servidor antigo, só essa seção some.
+  - Quem escolheu a linha de cada ajudante vem pronto do servidor (`escolha`, na árvore) e aparece nos Detalhes e no Mapa.
 
 - **Workflows**: as propostas que esperam o seu ok, os Seus, os do projeto e os do compasso; os com erro ficam no fim, com a
   frase e sem "Usar". Com servidor antigo, a categoria não aparece.
@@ -410,7 +430,10 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/abas.ts`         | quais projetos têm aba, qual está à vista, e o `abas.json` ("Abertos da última vez")         |
 | `src/main/projeto.ts`      | o conjunto de um projeto: terminais, avulsos, servidor, conversa e os pedidos da página dele |
 | `src/main/gerais.ts`       | o que é um só para todos: configuração, limites, IAs da máquina, tabela, workflows, memória  |
-| `src/main/pagina.ts`       | uma página (Home ou projeto): mensagens só do canal dela, validadas, e a recarga             |
+| `src/main/pagina.ts`       | uma página (Home, projeto ou terminal): mensagens só do canal dela, validadas, e a recarga   |
+| `src/main/janelas.ts`      | terminal em janela própria: leva, traz e manda cada mensagem à página em que ele está        |
+| `…/janela-terminal.ts`     | a janela do Windows dele, com o lugar lembrado                                               |
+| `src/main/moldura.ts`      | o que toda janela tem igual: a barra e as cores guardadas                                    |
 | `src/main/terminais.ts`    | os processos de uma página ligados às mensagens dela                                         |
 | `src/main/sem-nucleo.ts`   | o app sem o servidor (`npm start` e autoteste)                                               |
 | `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
@@ -434,6 +457,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/cobranca.ts`     | o que tenta trocar a assinatura no projeto aberto: pergunta ao servidor quando a tela pede   |
 | `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar  |
 | `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico          |
+| `src/main/decisor.ts`      | as chaves do Jev: lê, grava, testa e apaga no servidor, um pedido por vez                    |
 | `src/main/workflows.ts`    | os workflows: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor       |
 | `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                    |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
@@ -450,6 +474,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                              |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                          |
 | `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                  |
+| `…/janela-terminal.ts`     | as mensagens que levam o terminal a uma janela própria e o trazem                            |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                 |
 | `src/comum/ia-claude.ts`   | a página de cada IA: tipos dos modelos, pedidos e respostas, e a conferência do pedido       |
 | `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                |
@@ -457,6 +482,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                    |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |
+| `src/comum/decisor.ts`     | as chaves do Jev: tipos e conferência, sem repetir a chave no erro                           |
 | `src/comum/workflows.ts`   | os workflows: tipos, conferência e limite do texto, que pode ser de fora                     |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/home.*`      | a Home: a lista, a primeira vez e a pasta nova                                               |
@@ -483,6 +509,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/frentes-estado.ts`      | as frentes da aba Missão em grupos por estado, com o abre e fecha                            |
 | `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela       |
 | `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar           |
+| `…/em-janela.ts`           | o lugar, na grade, de um terminal em janela própria, e os itens do menu dele                 |
+| `…/janela-terminal.*`      | a página da janela própria de um terminal                                                    |
 | `src/renderer/busca.*`     | a caixa de buscar no terminal                                                                |
 | `src/renderer/grade.ts`    | a conta da grade: quantos cabem e onde cada um fica, com o orquestrador fixado ou não        |
 | `src/renderer/arrastar.ts` | mudar um terminal de lugar: a ordem, onde ela fica guardada, onde ele cai e o movimento      |
@@ -505,6 +533,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                        |
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                   |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                               |
+| `…/config-decisor.*`       | a seção do Jev no alto dela: ligar, serviço, chaves e a situação em uma frase                |
 | `…/tabela-regras.ts`       | as contas dela: o que mudou, juntar com outra janela, onde está o erro, os exemplos          |
 | `…/config-workflows.*`     | a página "Workflows": um aberto, a proposta, o histórico e apagar                            |
 | `…/workflows-lista.ts`     | a lista dela, só o desenho                                                                   |

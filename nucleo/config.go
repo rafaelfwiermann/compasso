@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type Config struct {
@@ -95,6 +96,17 @@ type Config struct {
 	CodexTetoSemanaPct       int `json:"codex_teto_semana_pct"`
 	AntigravityTeto5hPct     int `json:"antigravity_teto_5h_pct"`
 	AntigravityTetoSemanaPct int `json:"antigravity_teto_semana_pct"`
+	// ao delegar, um modelo de fora escolhe a linha da tabela "Quem faz cada tarefa" (decisor.go). Só roda com a chave de um
+	// serviço (decisor_chave.go) e com linhas na tabela. servico: o que é perguntado primeiro
+	DecisorLigado  bool   `json:"decisor_ligado"`
+	DecisorServico string `json:"decisor_servico"`
+	// falar em vez de digitar. groq: o app grava e o servidor transcreve (voz.go), com a tecla, o modo e o vocabulário daqui;
+	// claude: o /voice do próprio Claude Code nos Claudes abertos depois (ia_claude.go), que usa a tecla dele
+	VozServico     string `json:"voz_servico"`
+	VozTecla       string `json:"voz_tecla"`
+	VozModo        string `json:"voz_modo"`
+	VozVocabulario string `json:"voz_vocabulario"`
+	VozModelo      string `json:"voz_modelo"` // o do Groq
 	// só na resposta: o arquivo que não deu para ler, ou o campo errado nele, e por quê; "" = está certo
 	Estragado string `json:"estragado,omitempty"`
 }
@@ -124,7 +136,12 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	CodexLigado: true, CodexPermissao: permissaoPadrao, CodexIdioma: opcoesIdioma[0], CodexCompactar: opcoesCompactaCodex[0],
 	CodexBarra5h: true, CodexBarraSemana: true, CodexModelos: semModelos,
 	AntigravityLigado: true, AntigravityPermissao: permissaoPadrao, AntigravityBarra5h: true, AntigravityBarraSemana: true,
-	AntigravityModelos: semModelos}
+	AntigravityModelos: semModelos,
+	// o decisor nasce desligado: manda texto para fora. O OpenRouter vem primeiro porque aceita a exigência de não guardar
+	DecisorServico: "openrouter",
+	// a voz também: manda áudio para fora
+	VozServico: vozDesligada, VozTecla: "F9", VozModo: "segurar", VozVocabulario: vocabularioPadrao,
+	VozModelo: modeloVozPreciso}
 
 // configSegura é a reserva de quando o arquivo não diz e ainda não houve leitura boa: o que amplia permissão, gasta ou decide sem
 // o dono fica desligado.
@@ -258,6 +275,20 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return inteiro(&c.AntigravityTeto5hPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
 	case "antigravity_teto_semana_pct":
 		return inteiro(&c.AntigravityTetoSemanaPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
+	case "decisor_ligado":
+		return ligaDesliga(&c.DecisorLigado, nome, valor)
+	case "decisor_servico":
+		return umDe(&c.DecisorServico, nome, valor, idsDecisor()...)
+	case "voz_servico":
+		return umDe(&c.VozServico, nome, valor, vozDesligada, vozGroq, vozClaude)
+	case "voz_tecla":
+		return umDe(&c.VozTecla, nome, valor, teclasDeVoz...)
+	case "voz_modo":
+		return umDe(&c.VozModo, nome, valor, "segurar", "alternar")
+	case "voz_modelo":
+		return umDe(&c.VozModelo, nome, valor, modeloVozPreciso, modeloVozRapido)
+	case "voz_vocabulario":
+		return ateLetras(&c.VozVocabulario, nome, maxVocabulario, valor)
 	}
 	return fmt.Errorf("%w: %s", errCampo, nome)
 }
@@ -330,6 +361,16 @@ func umDe(destino *string, nome string, valor json.RawMessage, opcoes ...string)
 		return fmt.Errorf("%s: esperava %s ou %s", nome, strings.Join(opcoes[:ultima], ", "), opcoes[ultima])
 	}
 	*destino = v
+	return nil
+}
+
+// ateLetras: texto livre, com teto.
+func ateLetras(destino *string, nome string, maximo int, valor json.RawMessage) error {
+	var v *string
+	if err := json.Unmarshal(valor, &v); err != nil || v == nil || utf8.RuneCountInString(*v) > maximo {
+		return fmt.Errorf("%s: esperava um texto de até %d letras", nome, maximo)
+	}
+	*destino = *v
 	return nil
 }
 

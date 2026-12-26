@@ -32,16 +32,18 @@ var (
 	reDoc      = regexp.MustCompile(`^[A-Z_]+\.md$`) // README.md e afins moram no alto, não ao lado do último citado
 )
 
-// secaoOnde: o texto sob o título "Onde mexer"; "" = não tem, ou diz que é só análise.
-func secaoOnde(task string) string {
-	i := reTituloOnde.FindStringIndex(task)
+// secao: o texto do task.md sob o título, até o próximo do mesmo nível; "" = não tem.
+func secao(task string, titulo *regexp.Regexp) string {
+	i := titulo.FindStringIndex(task)
 	if i == nil {
 		return ""
 	}
-	s := task[i[1]:]
-	if j := reTitulo.FindStringIndex(s); j != nil {
-		s = s[:j[0]]
-	}
+	return cortarEm(task[i[1]:], reTitulo)
+}
+
+// secaoOnde: o texto sob o título "Onde mexer"; "" = não tem, ou diz que é só análise.
+func secaoOnde(task string) string {
+	s := secao(task, reTituloOnde)
 	baixo := strings.ToLower(strings.TrimLeft(s, " \t\r\n-"))
 	if strings.HasPrefix(baixo, "nada") && (strings.Contains(baixo, "só análise") || strings.Contains(baixo, "só leitura")) {
 		return ""
