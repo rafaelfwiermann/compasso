@@ -22,7 +22,7 @@ import type { PedidoIa } from '../main/avulsos';
 import { ConfigServidor } from '../main/config';
 import { Conversa } from '../main/conversa';
 import { decisor } from '../main/decisor';
-import { voz } from '../main/voz';
+import { transcrever, voz } from '../main/voz';
 import { chaveRecebida } from '../comum/voz';
 import { Escrevendo } from '../main/escrevendo';
 import { type Arvore, estadoTela, idPainel } from '../main/estado';
@@ -479,6 +479,7 @@ const NAO_MANDA: Record<string, string> = {
   '/api/tabela linhas[].conta': 'passa como veio',
   '/api/tabela linhas[].agente': 'passa como veio',
   '/api/workflows workflow.formato': 'o servidor o escreve',
+  '/api/voz/transcrever vocabulario': 'vale o das Configurações',
 };
 const NAO_CHAMA: Record<string, string> = {
   '/api/uso/vivo': 'quem chama é o comando nucleo, na linha de estado do Claude',
@@ -486,7 +487,6 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
-  '/api/voz/transcrever': 'a tela ainda não tem',
 };
 
 /** Faz o app mandar tudo o que ele manda, pelas funções de verdade. */
@@ -561,6 +561,7 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   );
   for (const tipo of ['gravar', 'testar', 'apagar'])
     await fala(...validar('voz', [{ tipo, chave: 'gsk_de-mentira-0123456789' }]));
+  await transcrever(servidor, () => {})(...validar('voz-fala', [1, { audio: new Uint8Array([1]), ms: 900 }]));
 
   await arquivador(servidor, () => {})('M3', true);
   await limites(servidor, { uso: () => {}, erro: () => {} }).atualizar();

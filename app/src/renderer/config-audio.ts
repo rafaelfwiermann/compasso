@@ -1,11 +1,14 @@
 // A seção Áudio das Configurações: o microfone e o alto-falante deste computador (guardados na tela, não no servidor) e o
 // teste, que grava até 5 s, mostra o nível e toca de volta. O microfone só abre no teste; o áudio fica só na memória. Script
-// comum (sem import), depois de pecas.js e antes de config.js.
+// comum (sem import), depois de pecas.js e antes de config.js. O ditado (gravador.ts) usa daqui o microfone, o medidor e o
+// alto-falante.
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js e o gravador.js
 const ConfigAudio = (() => {
   const MICROFONE = 'compasso.voz.microfone';
   const ALTO_FALANTE = 'compasso.voz.alto-falante';
+  const BIPE = 'compasso.voz.bipe'; // '0': desligado
+  const FORMATO = { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 };
   const PADRAO = 'Padrão do Windows';
   const TESTE_MS = 5000;
   const NIVEL_MS = 80;
@@ -26,6 +29,7 @@ const ConfigAudio = (() => {
     ajustes: [
       ['Microfone', 'mic entrada voz aparelho'],
       ['Alto-falante', 'caixa de som fone saida aparelho'],
+      ['Bipe do ditado', 'toque aviso comecar terminar gravar'],
       ['Testar o som', 'gravar ouvir nivel teste'],
     ],
   };
@@ -55,8 +59,8 @@ const ConfigAudio = (() => {
   }
 
   const LIBERE = 'Configurações do Windows > Privacidade e segurança > Microfone';
-  /** Por que o teste não saiu, pelo nome do erro do navegador, e o que fazer. Pura. */
-  function porque(erro: string): string {
+  /** Por que não gravou, pelo nome do erro do navegador, e o que fazer. Pura. */
+  function porque(erro: string, fazer = 'testar o som', denovo = 'teste de novo'): string {
     if (erro === 'NotAllowedError' || erro === 'SecurityError')
       return (
         `O Windows não deixou o compasso usar o microfone. Libere em ${LIBERE}: ligue o acesso ao microfone e ` +
@@ -65,8 +69,8 @@ const ConfigAudio = (() => {
     if (erro === 'NotReadableError')
       return `Não consegui abrir o microfone: outro programa pode estar usando, ou o Windows bloqueou. Confira em ${LIBERE}.`;
     if (erro === 'NotFoundError' || erro === 'OverconstrainedError')
-      return 'Nenhum microfone ligado. Conecte um e teste de novo.';
-    return 'Não consegui testar o som. Confira os aparelhos e teste de novo.';
+      return `Nenhum microfone ligado. Conecte um e ${denovo}.`;
+    return `Não consegui ${fazer}. Confira os aparelhos e ${denovo}.`;
   }
 
   const guardado = (chave: string) => lido(window.localStorage.getItem(chave));
@@ -80,6 +84,46 @@ const ConfigAudio = (() => {
       audio: { channelCount: 1, ...(id && { deviceId: { exact: id } }) },
     });
   }
+
+  /** O som passa a tocar no alto-falante escolhido; erro se o Windows não o aceita, e aí toca no padrão. */
+  async function noAltoFalante(audio: AudioContext): Promise<void> {
+    const lista = ligados(await navigator.mediaDevices.enumerateDevices(), 'audiooutput');
+    const { id } = escolhido(lista, guardado(ALTO_FALANTE));
+    // '' é o padrão
+    await (audio as AudioContext & { setSinkId(id: string): Promise<void> }).setSinkId(id);
+  }
+
+  /** Mede o microfone: a função devolvida diz o pico das últimas amostras, de 0 a 1. */
+  function medidor(audio: AudioContext, som: MediaStream, amostrasPorVez?: number): () => number {
+    const analise = audio.createAnalyser();
+    if (amostrasPorVez) analise.fftSize = amostrasPorVez;
+    audio.createMediaStreamSource(som).connect(analise);
+    const amostras = new Float32Array(analise.fftSize);
+    return () => {
+      analise.getFloatTimeDomainData(amostras);
+      return amostras.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+    };
+  }
+
+  /** A barrinha do nível. */
+  function barraNivel() {
+    const barra = Pecas.h('span');
+    const el = Pecas.h(
+      'div',
+      { class: 'audio-nivel', role: 'meter', 'aria-label': 'Nível do microfone', 'aria-valuemin': '0' },
+      barra,
+    );
+    el.setAttribute('aria-valuemax', '100');
+    /** pico: o do medidor. */
+    function marcar(pico: number) {
+      const volume = Math.min(1, Math.sqrt(pico)); // raiz: a fala fica bem abaixo do teto, e a barra mal se mexeria
+      barra.style.transform = `scaleX(${volume})`;
+      el.setAttribute('aria-valuenow', String(Math.round(volume * 100)));
+    }
+    return { el, marcar };
+  }
+
+  const bipeLigado = () => window.localStorage.getItem(BIPE) !== '0';
 
   function criar() {
     const { h, botao, cartao, linha, seletor } = Pecas;
@@ -115,7 +159,7 @@ const ConfigAudio = (() => {
       return { el, listar };
     }
     const microfone = aparelho('audioinput', MICROFONE, 'Microfone', 'Por onde o compasso ouve você.');
-    const altoFalante = aparelho('audiooutput', ALTO_FALANTE, 'Alto-falante', 'Onde o teste toca.');
+    const altoFalante = aparelho('audiooutput', ALTO_FALANTE, 'Alto-falante', 'Onde tocam o teste e o bipe do ditado.');
 
     async function listar() {
       if (!visto) return;
@@ -129,13 +173,7 @@ const ConfigAudio = (() => {
     }
 
     const botaoTeste = botao('Testar', () => void testar());
-    const barra = h('span');
-    const nivel = h(
-      'div',
-      { class: 'audio-nivel', role: 'meter', 'aria-label': 'Nível do microfone', 'aria-valuemin': '0' },
-      barra,
-    );
-    nivel.setAttribute('aria-valuemax', '100');
+    const { el: nivel, marcar } = barraNivel();
     const estado = h('p', { class: 'p-ajuda', role: 'status' });
     const falha = h('p', { class: 'p-erro', role: 'alert' });
     const linhaTeste = linha(
@@ -145,10 +183,13 @@ const ConfigAudio = (() => {
     );
     linhaTeste.dataset.ajuste = 'Testar o som';
 
-    const marcar = (volume: number) => {
-      barra.style.transform = `scaleX(${volume})`;
-      nivel.setAttribute('aria-valuenow', String(Math.round(volume * 100)));
-    };
+    const bipe = Pecas.chave(
+      'Bipe do ditado',
+      bipeLigado(),
+      sim => (sim ? window.localStorage.removeItem(BIPE) : window.localStorage.setItem(BIPE, '0')),
+      'Um toque curto quando a gravação começa e quando termina. Desligado, só a faixa na tela avisa.',
+    );
+    bipe.dataset.ajuste = 'Bipe do ditado';
 
     function desenhar() {
       botaoTeste.textContent = { '': 'Testar', abrindo: 'Abrindo…', gravando: 'Ouvir', tocando: 'Parar' }[fase];
@@ -195,16 +236,10 @@ const ConfigAudio = (() => {
       soltar.push(() => calar(som));
       const audio = new AudioContext();
       soltar.push(() => void audio.close());
-      const analise = audio.createAnalyser();
-      audio.createMediaStreamSource(som).connect(analise);
-      const amostras = new Float32Array(analise.fftSize);
-      const medir = setInterval(() => {
-        analise.getFloatTimeDomainData(amostras);
-        // raiz: a fala fica bem abaixo do teto, e a barra mal se mexeria
-        marcar(Math.min(1, Math.sqrt(amostras.reduce((m, x) => Math.max(m, Math.abs(x)), 0))));
-      }, NIVEL_MS);
+      const pico = medidor(audio, som);
+      const medir = setInterval(() => marcar(pico()), NIVEL_MS);
       const pedacos: Blob[] = [];
-      const gravador = new MediaRecorder(som, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 });
+      const gravador = new MediaRecorder(som, FORMATO);
       gravador.ondataavailable = e => void pedacos.push(e.data);
       const prazo = setTimeout(() => ouvir(), TESTE_MS);
       soltar.push(() => {
@@ -237,10 +272,7 @@ const ConfigAudio = (() => {
       fase = 'tocando';
       marcar(0);
       desenhar();
-      const lista = ligados(await navigator.mediaDevices.enumerateDevices(), 'audiooutput');
-      const { id } = escolhido(lista, guardado(ALTO_FALANTE));
-      // '' é o padrão; um aparelho que o Windows não aceita também cai nele
-      await (audio as AudioContext & { setSinkId(id: string): Promise<void> }).setSinkId(id).catch(() => {
+      await noAltoFalante(audio).catch(() => {
         falha.textContent = `Não consegui tocar no alto-falante escolhido: tocando no ${PADRAO}.`;
       });
       const fonte = audio.createBufferSource();
@@ -259,7 +291,7 @@ const ConfigAudio = (() => {
 
     return {
       pagina: [
-        cartao('Aparelhos', {}, microfone.el, altoFalante.el),
+        cartao('Aparelhos', {}, microfone.el, altoFalante.el, bipe),
         cartao('Teste', {}, linhaTeste, h('div', { class: 'audio-teste' }, nivel, estado, falha)),
       ],
       ler() {
@@ -271,5 +303,8 @@ const ConfigAudio = (() => {
     };
   }
 
-  return { categoria, criar, ligados, escolhido, lido, porque, abrirMicrofone, MICROFONE, ALTO_FALANTE };
+  return {
+    ...{ categoria, criar, ligados, escolhido, lido, porque, calar, FORMATO },
+    ...{ abrirMicrofone, noAltoFalante, medidor, barraNivel, bipeLigado },
+  };
 })();

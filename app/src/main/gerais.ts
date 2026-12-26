@@ -11,7 +11,7 @@ import { f5Ligado } from './recarga';
 import type { Servidor } from './servidor';
 import { tabela } from './tabela';
 import { limites } from './uso';
-import { voz } from './voz';
+import { transcrever, voz } from './voz';
 import { workflows } from './workflows';
 
 interface Opcoes {
@@ -111,6 +111,7 @@ export class Gerais {
       e => this.o.abrirPagina(e),
     );
     p.receber('voz', pedido => void daVoz(pedido));
+    this.ditado(p);
     const dosWorkflows = workflows(servidor, (n, r) => p.enviar('workflows', n, r));
     p.receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
     const dasIas = paginaIas({
@@ -122,6 +123,12 @@ export class Gerais {
       responder: (n, r) => void Promise.resolve(this.configNaTela.get(p)).then(() => p.enviar('ia-claude', n, r)),
     });
     p.receber('ia-claude', (n, pedido) => void dasIas(n, pedido));
+  }
+
+  /** A fala que vira texto: também na janela própria de um terminal, que não é uma das páginas daqui. */
+  ditado(p: PaginaLigada): void {
+    const daFala = transcrever(this.o.servidor, (n, r) => p.enviar('voz-fala', n, r));
+    p.receber('voz-fala', (n, fala) => void daFala(n, fala));
   }
 
   /** O projeto fechou. */

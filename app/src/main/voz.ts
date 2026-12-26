@@ -1,6 +1,14 @@
-// A chave do Groq, do lado do app: lê, grava, apaga e testa no servidor. A chave só passa por aqui: não é guardada, não vai
-// para o log, e sai da mensagem de erro, se vier nela. Sem Electron aqui.
-import { chaveRecebida, type PedidoVoz, type RespostaVoz } from '../comum/voz';
+// A voz do lado do app: a chave do Groq (lê, grava, apaga e testa no servidor) e a fala que vira texto. A chave, o áudio e o
+// texto só passam por aqui: nada é guardado nem vai para o log, e a chave sai da mensagem de erro, se vier nela. Sem Electron
+// aqui.
+import {
+  chaveRecebida,
+  textoFalado,
+  type Fala,
+  type PedidoVoz,
+  type RespostaFala,
+  type RespostaVoz,
+} from '../comum/voz';
 import { semAChave, semSegredo } from './falhas';
 import { servidorAntigo } from './pedido';
 import type { Servidor } from './servidor';
@@ -42,5 +50,32 @@ export function voz(
       return Promise.resolve();
     }
     return (fila = fila.then(async () => responder(await atender(p))));
+  };
+}
+
+/** Um pedido por n; fala null cancela o dele, e o servidor cancela a chamada ao Groq. */
+export function transcrever(
+  servidor: Pick<Servidor, 'pedir'>,
+  responder: (n: number, r: RespostaFala) => void,
+): (n: number, fala: Fala | null) => Promise<void> {
+  const emCurso = new Map<number, AbortController>();
+  return async (n, fala) => {
+    emCurso.get(n)?.abort();
+    if (!fala) return;
+    const cancelar = new AbortController();
+    emCurso.set(n, cancelar);
+    let r: RespostaFala;
+    try {
+      const corpo = { audio: Buffer.from(fala.audio).toString('base64'), ms: fala.ms };
+      // o servidor espera o Groq por até 30 s
+      r = textoFalado(await servidor.pedir('/api/voz/transcrever', corpo, 45000, cancelar.signal));
+    } catch {
+      r = {
+        caso: 'servidor',
+        motivo: 'O servidor do compasso não respondeu. A gravação está guardada: tente de novo.',
+      };
+    }
+    emCurso.delete(n);
+    if (!cancelar.signal.aborted) responder(n, r);
   };
 }

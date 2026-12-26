@@ -21,7 +21,12 @@
     },
   );
   const avulsoDe = (id: string) => ultimo?.avulsos?.find(a => a.id === id);
-  const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar });
+  // o mesmo ditado da grade, só para este terminal
+  const onde = () => DestinosDitado.terminal(ID, { abas, paineis, estado: () => ultimo, coberta: () => false });
+  const irAosAjustes = () => ponte.abrirAjustesVoz?.();
+  const ditado = Ditado.criar({ ponte, avisar, onde, irAosAjustes, mudou() {} });
+  const ditar = () => DestinosDitado.itens(ditado, onde(), focar);
+  const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar, ditar });
   const imagens = Imagens.criar(ponte, abas, avisar);
 
   /** O cabeçalho e o nome da janela, que é o da barra de tarefas. */
@@ -64,11 +69,7 @@
     if (!document.querySelector('dialog[open]')) ponte.reorganizarTela();
   });
 
-  const pintar = () => {
-    const cor = (nome: string) => window.getComputedStyle(document.documentElement).getPropertyValue(nome).trim();
-    ponte.coresJanela(cor('--moldura'), cor('--texto-suave'));
-  };
-  pintar();
+  pintarJanela(ponte);
   // a paleta e a letra se escolhem nas Configurações, na outra janela
   window.addEventListener('storage', e => {
     if (e.key !== CHAVE_PALETA && e.key !== CHAVE_LETRA) return;
@@ -76,7 +77,7 @@
     Object.assign(aparencia, lerAparencia(guardado(CHAVE_PALETA), guardado(CHAVE_LETRA)));
     document.documentElement.dataset.cores = aparencia.paleta;
     Terminais.vestir(abas);
-    pintar();
+    pintarJanela(ponte);
   });
 
   document.addEventListener(

@@ -9,8 +9,9 @@ const ConfigDitado = (() => {
 
   const ID = 'ditado';
   const LETRAS = 600; // o teto do servidor (nucleo/voz.go)
-  // a tecla ainda não grava: esta frase sai quando a gravação entrar
-  const EM_BREVE = 'A tecla passa a gravar numa próxima versão do compasso: por enquanto, aqui você só a escolhe.';
+  const COMO =
+    'Na conversa ou num terminal, aperte a tecla e fale: o texto entra onde você está, sem ser enviado. Esc cancela. ' +
+    'O botão de microfone, ao lado da caixa da conversa, e “Ditar”, no menu ⋯ do terminal, fazem o mesmo.';
   const SAI =
     'Ao gravar, sua fala é enviada ao Groq, nos Estados Unidos. O compasso não guarda o áudio. Evite ditar senhas e ' +
     'dados de clientes.';
@@ -122,7 +123,7 @@ const ConfigDitado = (() => {
 
     const cartaoModo = cartao(
       'Como gravar',
-      { frase: EM_BREVE },
+      { frase: COMO },
       linhaModelo,
       ajuste('Tecla do ditado', linha('Tecla', 'A que começa a gravação.', tecla)),
       ajuste('Segurar ou alternar', linha('Segurar ou alternar', 'Como a tecla funciona.', modo)),

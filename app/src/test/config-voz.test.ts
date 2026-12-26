@@ -170,6 +170,18 @@ test('o teste abre o microfone escolhido, fecha antes de tocar e toca no alto-fa
   assert.ok(achar(t.a, 'Testar'));
 });
 
+test('bipe do ditado: vem ligado, e a chave vale na hora, só neste computador', () => {
+  const t = abrir();
+  const chave = (raiz: El) => raiz.querySelectorAll('input').find(e => e.attrs.role === 'switch')!;
+  const mudar = (checked: boolean) => (chave(t.a).onchange as (e: object) => void)({ target: { checked } });
+  assert.ok('checked' in chave(t.a).attrs && t.Audio.bipeLigado());
+  mudar(false);
+  assert.deepEqual([t.Audio.bipeLigado(), t.guardar.get('compasso.voz.bipe')], [false, '0']);
+  assert.ok(!('checked' in chave(abrir(t.guardar).a).attrs), 'fica desligado ao abrir de novo');
+  mudar(true);
+  assert.deepEqual([t.Audio.bipeLigado(), t.guardar.size], [true, 0]);
+});
+
 test('sair da página fecha o microfone, mesmo o que ainda estava abrindo', async () => {
   const t = abrir();
   apertar(achar(t.a, 'Testar')!);

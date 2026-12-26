@@ -1,5 +1,6 @@
 // O que o dono escreve na conversa (conversa.ts): a caixa, os textos colados, o rascunho guardado por missão e as frases
-// de cada situação de envio. Script comum (sem import), depois de pecas.js; os estilos estão em conversa.css.
+// de cada situação, da leitura e do envio. Script comum (sem import), depois de pecas.js e ditado-regras.js; os estilos estão
+// em conversa.css.
 type ItemConversa = import('../comum/ipc').ItemConversa;
 type ParteEnvio = import('../comum/ipc').ParteEnvio;
 
@@ -35,6 +36,15 @@ const CaixaDaConversa = (() => {
   const MAX_LETRAS = 1024 * 1024; // MAX_MENSAGEM do ipc.ts, que um script comum não importa; o teste confere
   const MAX_PARTES = 100;
 
+  /** Por que a conversa não aparece. */
+  const AVISOS: Record<import('../comum/ipc').PaginaConversa['aviso'], string> = {
+    '': '',
+    'sem-arquivo': '',
+    formato: 'Não consegui ler esta conversa nesta versão do Claude Code. Use os terminais.',
+    'servidor-antigo': 'Feche e abra o compasso para usar a conversa.',
+    'sem-servidor': 'Sem contato com o servidor. Tentando de novo.',
+    falhou: 'Não consegui ler a conversa. Tentando de novo.',
+  };
   const FRASES: Record<string, string> = {
     '': 'Enviando…',
     recarga: 'A tela recarregou durante o envio. Confira na conversa se a mensagem chegou.',
@@ -156,6 +166,8 @@ const CaixaDaConversa = (() => {
       'aria-describedby': 'conversa-dica',
     });
     const mandar = botao('Enviar', null, 'forte', { type: 'submit' });
+    // quem o mostra e o liga é o ditado (ditado-destinos.ts)
+    const microfone = botaoIcone('microfone', 'Ditar', null, { hidden: true });
     const form = h(
       'form',
       { class: 'conversa-caixa', novalidate: true },
@@ -165,10 +177,11 @@ const CaixaDaConversa = (() => {
         'div',
         { class: 'conversa-caixa-pe' },
         h('span', { class: 'conversa-fraco', id: 'conversa-dica' }, 'Enter envia, Shift+Enter quebra a linha'),
-        mandar,
+        h('div', { class: 'conversa-caixa-acoes' }, microfone, mandar),
       ),
     );
     const recado = h('div', { class: 'conversa-recado', role: 'alert' });
+    const faixa = h('div', { class: 'conversa-ditado' });
 
     function bloco([n, colado]: [number, string]) {
       const nome = `Texto colado ${n}`;
@@ -227,6 +240,15 @@ const CaixaDaConversa = (() => {
       mudou();
     }
 
+    /** No cursor. */
+    function inserir(t: string) {
+      // insertText mantém o Ctrl+Z da caixa e já avisa a mudança; sem ele, ou sem o teclado na caixa, o texto entra direto
+      if (document.activeElement === texto && document.execCommand('insertText', false, t)) return;
+      texto.setRangeText(t, texto.selectionStart, texto.selectionEnd, 'end');
+      caixa.texto = texto.value;
+      mudou();
+    }
+
     texto.oninput = () => {
       caixa.texto = texto.value;
       mudou();
@@ -244,12 +266,7 @@ const CaixaDaConversa = (() => {
       }
       if (!coladoGrande(colado)) return;
       e.preventDefault();
-      const marca = novoColado(caixa, colado);
-      // insertText mantém o Ctrl+Z da caixa e já avisa a mudança; sem ele, a marca entra direto
-      if (document.execCommand('insertText', false, marca)) return;
-      texto.setRangeText(marca, texto.selectionStart, texto.selectionEnd, 'end');
-      caixa.texto = texto.value;
-      mudou();
+      inserir(novoColado(caixa, colado));
     };
     form.onsubmit = e => {
       e.preventDefault();
@@ -257,13 +274,18 @@ const CaixaDaConversa = (() => {
     };
 
     return {
-      nos: [form, recado],
+      nos: [faixa, form, recado],
+      ...{ faixa, microfone },
       focar: () => texto.focus(),
+      ditado(t: string) {
+        if (document.activeElement === microfone) texto.focus(); // o próximo passo é conferir e enviar
+        inserir(DitadoRegras.emendar(texto.value.slice(0, texto.selectionStart), t));
+      },
       /** Mostra o que há na caixa da missão. ligada: dá para enviar. */
       mostrar(c: CaixaConversa, podeEnviar: boolean, podeEscrever: boolean) {
         caixa = c;
         ligada = podeEnviar;
-        texto.disabled = !podeEscrever;
+        texto.disabled = microfone.disabled = !podeEscrever;
         pintar();
       },
     };
@@ -278,6 +300,7 @@ const CaixaDaConversa = (() => {
 
   return {
     ...{ criar, vazia, lerCaixa, guardarCaixa, devolver, emPartes, juntarPartes, coladoGrande },
+    AVISOS,
     ...{ semEspaco, escrito, contar, numeroLinhas, frase, MAX_LETRAS },
   };
 })();

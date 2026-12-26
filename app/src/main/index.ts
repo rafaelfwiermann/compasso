@@ -162,6 +162,7 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
       const arquivo = path.join(app.getPath('userData'), 'janela-terminal.json');
       const j = abrirJanelaTerminal(arquivo, opcoesDaJanela(), fechou);
       j.pagina.ouvirF5(() => gerais.f5);
+      gerais.ditado(j.pagina);
       return j;
     },
     irAoProjeto: () => {

@@ -352,6 +352,12 @@
   padding: var(--esp-4) var(--esp-8) var(--esp-8) var(--esp-16);
 }
 
+.conversa-caixa-acoes {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+}
+
 .conversa-colados {
   display: flex;
   flex-wrap: wrap;
