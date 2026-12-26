@@ -19,6 +19,10 @@ func TestMain(m *testing.M) {
 		donoDoJob(pids)
 		return
 	}
+	if nome := os.Getenv(envMCPDeMentira); nome != "" { // mcps_real_test.go
+		mcpDeMentira(nome)
+		return
+	}
 	if os.Getenv("COMPASSO_TESTE_ECO") == "1" { // linha_test.go
 		fmt.Print(strings.Join(os.Args[1:], "|"))
 		return

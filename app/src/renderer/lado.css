@@ -256,6 +256,76 @@
   text-decoration: line-through;
 }
 
+/* ---------- frentes por estado (frentes-estado.ts) */
+.frentes-grupo + .frentes-grupo {
+  margin-top: var(--esp-8);
+}
+
+.frentes-grupo :is(summary, .sem-etapas) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-6);
+  padding: var(--esp-4) var(--esp-6);
+  border-radius: var(--p-raio);
+}
+
+.frentes-grupo summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.frentes-grupo summary:hover {
+  background: var(--sobre);
+}
+
+.frentes-grupo summary:active {
+  background: var(--apertado);
+}
+
+.frentes-grupo .seta {
+  color: var(--texto-fraco);
+}
+
+.frentes-grupo details[open] > summary > .seta,
+.frentes-grupo[open] > summary > .seta {
+  transform: rotate(90deg);
+}
+
+.frentes-grupo h3 {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--peso-forte);
+}
+
+.frentes-grupo .quantos {
+  color: var(--texto-suave);
+}
+
+.frentes-grupo .lado-frente {
+  margin: var(--esp-2) 0 0 var(--esp-12);
+  font-size: var(--letra-13);
+}
+
+/* sem seta: o nome alinha com o das outras */
+.frentes-grupo .sem-etapas {
+  padding-left: calc(var(--esp-12) + var(--esp-12));
+}
+
+.frente-nome {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.frente-falta {
+  display: block;
+  color: var(--texto-suave);
+}
+
+.frentes-grupo ol {
+  margin-left: var(--esp-12);
+}
+
 .lado-pergunta + .lado-pergunta {
   margin-top: var(--esp-8);
 }

@@ -120,6 +120,7 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 	// nenhum teste depende da máquina: o computador é folgado, e a fila só é conferida quando o teste manda
 	b.n.Medir, b.n.Leitura = folgada, time.Hour
 	b.n.uso.leitor.instalado, b.n.OlhaUso = func(string) bool { return false }, time.Hour // nem abre as IAs dela
+	b.n.LerMCPs = semOsDestaMaquina
 	if ajustar != nil {
 		ajustar(b.n)
 	}
@@ -237,7 +238,7 @@ func (b *bancada) sessao(ws string, agente int64, id, source string) string {
 		escrever(b.t, trans, "conversa "+id+"\n")
 	}
 	if cod, corpo := b.post(fmt.Sprintf("/interno/sessao?ws=%s&agente=%d", ws, agente),
-		map[string]string{"hook_event_name": "SessionStart", "session_id": id, "transcript_path": trans, "source": source}); cod != http.StatusNoContent {
+		map[string]string{"hook_event_name": "SessionStart", "session_id": id, "transcript_path": trans, "source": source}); cod != http.StatusNoContent && cod != http.StatusOK {
 		b.t.Fatal(cod, corpo)
 	}
 	return trans

@@ -151,5 +151,5 @@ func TestPassoErros(t *testing.T) {
 	// quem reabre a missão recebe as frentes no briefing
 	b.encerrar(r.WS, r.Agente)
 	r, _ = b.orq(pedidoOrq{DoZero: true})
-	plTem(t, plLer(t, filepath.Join(r.Dir, "prompt.md")), "\n## Frentes\nF1 Arquivos (0 de 2) · F1.2 Dois: andando (A2)\n\n## Tasks\n")
+	plTem(t, plLer(t, filepath.Join(r.Dir, "prompt.md")), "\n## Frentes\nAndamento:\nF1 Arquivos (0 de 2) · F1.2 Dois: andando (A2)\n\n## Tasks\n")
 }

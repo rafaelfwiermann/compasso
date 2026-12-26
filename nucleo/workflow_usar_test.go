@@ -131,7 +131,7 @@ func (c *cenaWorkflow) ate2() { // a pausa da F1.2 aberta
 
 func TestWorkflowDoComecoAoFim(t *testing.T) {
 	c := novaCenaWorkflow(t, wfVendas)
-	plTem(t, c.vendas(), "F1 Somar as vendas (0 de 3)\nworkflow: Somar as vendas\nno fim, o dono recebe: O total do mês conferido.\n",
+	plTem(t, c.vendas(), "F1 Somar as vendas (0 de 3) · decidido\nworkflow: Somar as vendas\nno fim, o dono recebe: O total do mês conferido.\n",
 		"- Qual mês entra? dezembro\n- Com desconto? Sem desconto. (padrão do workflow; o dono não disse)\n",
 		"  - pronto quando: a lista tem todas as lojas; nenhuma se repete\n  - quem: ajudante, junto com o passo anterior\n",
 		"  - quem: ajudante haiku/low\n  - faz: Somar o mês. Gravar o total em total.md.\n", "  - pausa depois: O total e a lista estão certos?\n",
@@ -226,7 +226,7 @@ func TestWorkflowPerguntasEErrosDoPlano(t *testing.T) {
 	if fs := regOk(c.reg(c.r.WS).reg.Frentes(1))(t); len(fs) != 0 {
 		t.Fatalf("criou: %+v", fs)
 	}
-	c.usar(map[string]any{"workflow": "Teste rápido", "nome": "Meu teste", "plano": "# Plano"}, "F1 Meu teste (0 de 3)\nplano: ")
+	c.usar(map[string]any{"workflow": "Teste rápido", "nome": "Meu teste", "plano": "# Plano"}, "F1 Meu teste (0 de 3) · decidido\nplano: ")
 }
 
 // Passo falha: a etapa trava, e nada depois dela começa. A conferência achou erro: a correção é task da própria etapa.
@@ -334,7 +334,7 @@ func TestWorkflowMudarSoEsteUso(t *testing.T) {
 	c.step("F1.4", "feita", "Pode andar agora: F1.3 Conferir")
 
 	// guardar para depois e retomar não muda nada
-	c.usar(map[string]any{"frente": "F1", "parada": true}, "· parada")
+	c.usar(map[string]any{"frente": "F1", "parada": true}, "· adiado")
 	c.usar(map[string]any{"frente": "F1", "parada": false}, "F1 atualizada")
 	c.faz("F1.3")
 	c.step("F1.3", "feita", "frente concluída")
@@ -373,7 +373,7 @@ func TestWorkflowPausaSobreviveAoReinicio(t *testing.T) {
 	primeira.matar(c.r.Agente)
 	c.espera(c.r.WS, c.r.Agente, "encerrado")
 	c.r, _ = c.orq(pedidoOrq{DoZero: true, Terminal: "wt"})
-	plTem(t, plLer(t, filepath.Join(c.r.Dir, "prompt.md")), "\n## Frentes\nF1 Somar as vendas (2 de 3) · F1.3 Conferir: a fazer\n",
+	plTem(t, plLer(t, filepath.Join(c.r.Dir, "prompt.md")), "\n## Frentes\nAndamento:\nF1 Somar as vendas (2 de 3) · F1.3 Conferir: a fazer\n",
 		"\n## Workflows (ler: c-workflow(nome); usar: c-plan(workflow, respostas))\n- Somar as vendas: O total do mês conferido.\n- Teste rápido: ")
 }
 
@@ -428,7 +428,7 @@ func TestWorkflowModeloDoPasso(t *testing.T) {
 // Sem workflow, a resposta do c-plan, do c-step e do c-delegate e o task.md são os de sempre.
 func TestSemWorkflowNadaMuda(t *testing.T) {
 	c := novaCenaWorkflow(t)
-	quer := "F1 criada.\nF1 Tela (0 de 2)\n- [ ] F1.1 Cor: a fazer\n  - pronto quando: azul\n- [ ] F1.2 Letra: a fazer\n"
+	quer := "F1 criada.\nF1 Tela (0 de 2) · decidido\n- [ ] F1.1 Cor: a fazer\n  - pronto quando: azul\n- [ ] F1.2 Letra: a fazer\n"
 	if txt := c.usar(map[string]any{"nome": "Tela", "etapas": []any{map[string]any{"nome": "Cor", "pronto": "azul"}, map[string]any{"nome": "Letra"}}}, ""); txt != quer {
 		t.Fatalf("%q", txt)
 	}

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
-import type { Config, EstadoTela, MissaoTela } from '../comum/ipc';
+import type { Config, EstadoTela, FrenteTela, MissaoTela } from '../comum/ipc';
 
 class No {
   attrs: Record<string, string> = {};
@@ -14,6 +14,7 @@ class No {
   hidden = false;
   inert = false;
   title = '';
+  open?: boolean;
   tabIndex = 0;
   innerHTML = '';
   onclick?: () => void;
@@ -70,7 +71,7 @@ beforeEach(() => {
 });
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas', 'abrir', 'menu-missao', 'lado'].map(ler).join('\n');
+const fonte = ['agentes', 'marcas', 'pecas', 'abrir', 'menu-missao', 'frentes-estado', 'lado'].map(ler).join('\n');
 const carregar = runInThisContext(
   `(function (window, document, sessionStorage, localStorage) {${fonte}\nreturn { Lado, porTempo }; })`,
 ) as (janela: object, documento: object) => { Lado: typeof Lado };
@@ -329,4 +330,82 @@ test('painel Missão: o orquestrador sem turno em curso está parado', () => {
   };
   assert.match(com(true), /Orquestradorparado/);
   assert.match(com(), /Orquestradortrabalhando/);
+});
+
+/** Os <details> desenhados, na ordem, pela chave do resumo (data-k). */
+function dobras(n: No): [string, No][] {
+  const [resumo] = n.filhos;
+  const eu: [string, No][] = n.open !== undefined && resumo instanceof No ? [[resumo.attrs['data-k'], n]] : [];
+  return [...eu, ...n.filhos.flatMap(f => (f instanceof No ? dobras(f) : []))];
+}
+const clicar = (j: ReturnType<typeof janela>, chave: string) =>
+  (dobras(j.nos['lado-missao']).find(([k]) => k === chave)![1].filhos[0] as No).onclick!();
+const abertas = (j: ReturnType<typeof janela>) =>
+  Object.fromEntries(dobras(j.nos['lado-missao']).map(([k, d]) => [k, d.open]));
+
+const frente = (n: number, estado: FrenteTela['estado'], extra: Partial<FrenteTela> = {}): FrenteTela => ({
+  codigo: `F${n}`,
+  nome: `Assunto ${n}`,
+  parada: estado === 'adiado',
+  estado,
+  etapas: [{ codigo: `F${n}.1`, nome: `Passo ${n}`, situacao: 'a fazer', agente: null }],
+  ...extra,
+});
+
+test('painel Missão: as frentes em grupos por estado, na ordem, com a conta e o que falta do dono', () => {
+  const j = pronta({ abrir_missao_em: 'conversa' });
+  const travada = { codigo: 'F4.1', nome: 'Passo 4', situacao: 'travou' as const, agente: null };
+  j.estado([
+    missao('M1', {
+      frentes: [
+        frente(1, 'concluído'),
+        frente(2, 'adiado', { espera: 'comprar o domínio' }),
+        frente(3, 'pensado', { etapas: [] }),
+        frente(4, 'andamento', { etapas: [travada] }),
+        frente(5, 'esperando você', { espera: 'testar a tela' }),
+        frente(6, 'andamento'),
+      ],
+    }),
+  ]);
+  j.ver('M1');
+  const texto = j.nos['lado-missao'].textContent;
+  // sem Decidido: grupo vazio não aparece; a que travou vem antes no grupo dela
+  assert.match(
+    texto,
+    /Esperando você1F5 Assunto 5Falta: testar a tela0\/1.*Andamento2F4 Assunto 4tem etapa que travou0\/1.*F6 Assunto 6.*Pensado1F3 Assunto 3Adiado1F2 Assunto 2Falta: comprar o domínio0\/1.*Concluído1F1 Assunto 1/,
+  );
+  assert.doesNotMatch(texto, /Decidido|parada|concluída/);
+  assert.deepEqual(abertas(j), {
+    'g esperando você': true,
+    F5: false,
+    'g andamento': true,
+    F4: false,
+    F6: false,
+    'g pensado': false, // sem etapa não há o que abrir
+    'g adiado': false,
+    F2: false,
+    'g concluído': false,
+    F1: false,
+  });
+});
+
+test('painel Missão: o que foi aberto ou fechado volta depois de recarregar', () => {
+  const frentes = [frente(1, 'andamento'), frente(2, 'adiado')];
+  const a = pronta({ abrir_missao_em: 'conversa' });
+  a.estado([missao('M1', { frentes })]);
+  a.ver('M1');
+  for (const chave of ['g andamento', 'g adiado', 'F2']) clicar(a, chave);
+  sessao = deposito(); // fechou o app
+  const b = pronta({ abrir_missao_em: 'conversa' });
+  b.estado([missao('M1', { frentes })]);
+  b.ver('M1');
+  assert.deepEqual(abertas(b), { 'g andamento': false, F1: false, 'g adiado': true, F2: true });
+});
+
+test('painel Missão: frente sem estado (servidor antigo) fica como era', () => {
+  const j = pronta({ abrir_missao_em: 'conversa' });
+  j.estado([missao('M1', { frentes: [frente(1, undefined)] })]);
+  j.ver('M1');
+  assert.match(j.nos['lado-missao'].textContent, /FrentesF1 Assunto 10\/1a fazer: Passo 1/);
+  assert.deepEqual(dobras(j.nos['lado-missao']), []);
 });

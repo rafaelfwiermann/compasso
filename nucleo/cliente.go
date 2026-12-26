@@ -11,8 +11,9 @@ import (
 	"time"
 )
 
-// hookCliente repassa ao servidor o JSON que o Claude Code dá no stdin. Não escreve nada no stdout, que iria para o contexto.
-func hookCliente(url string, entrada io.Reader) error {
+// hookCliente repassa ao servidor o JSON que o Claude Code dá no stdin. Só o corpo de um 200 vai para o stdout, que no
+// SessionStart entra no contexto.
+func hookCliente(url string, entrada io.Reader, saida io.Writer) error {
 	req, err := http.NewRequest("POST", url, entrada)
 	if err != nil {
 		return err
@@ -29,7 +30,10 @@ func hookCliente(url string, entrada io.Reader) error {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
 		return fmt.Errorf("%s: %s", resp.Status, b)
 	}
-	return nil
+	if resp.StatusCode == http.StatusOK {
+		_, err = io.Copy(saida, resp.Body)
+	}
+	return err
 }
 
 const maxErrosAguardar = 15 // com as esperas entre eles, uns 2 minutos

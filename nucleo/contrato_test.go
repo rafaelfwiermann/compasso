@@ -138,7 +138,7 @@ func exemploArvore() arvore {
 		Tasks: []arvoreTask{
 			{Codigo: "001-a", Nome: "Somar", Pedido: "some", Estado: "blocked", Motivo: "parou", Resumo: "Qual mês?", EntregueEm: depois, Prova: &arvoreProva{3, 2, true}},
 			{Codigo: "002-b", Estado: "delegada"}, {Codigo: "003-c", Estado: "sem_entrega"}, {Codigo: "004-d", Estado: "done"}, {Codigo: "005-e", Estado: "sem_entrega"}},
-		Frentes: []arvoreFrente{{"F1", "Somar as vendas", true, etapas}},
+		Frentes: []arvoreFrente{{"F1", "Somar as vendas", true, estEsperando, "testar a soma", etapas}},
 		Perguntas: []arvorePergunta{
 			{Codigo: "P1", Texto: "Qual cor?", VenceEm: depois},
 			{Codigo: "P2", Texto: "Azul?", Por: "prazo", SoDono: true, Resposta: "azul", NaoVista: true},
@@ -159,7 +159,7 @@ func exemploConfig(m ModelosIA) Config {
 		CodexBarra5h: true, CodexBarraSemana: true, CodexUltimoPadrao: true, CodexModelos: m, CodexTeto5hPct: 60, CodexTetoSemanaPct: 65,
 		AntigravityLigado: true, AntigravityPermissao: permissaoBypass, AntigravityVerbose: true, AntigravityBarra5h: true,
 		AntigravityBarraSemana: true, AntigravityUltimoPadrao: true, AntigravityModelos: m, AntigravityTeto5hPct: 70, AntigravityTetoSemanaPct: 75,
-		DecisorLigado: true, DecisorServico: "typesafe",
+		DecisorLigado: true, DecisorServico: "typesafe", AjudanteMCPsEnxutos: true,
 		VozServico: vozGroq, VozTecla: "F8", VozModo: "alternar", VozVocabulario: "compasso", VozModelo: modeloVozRapido,
 		Estragado: "o arquivo tem um erro"}
 }

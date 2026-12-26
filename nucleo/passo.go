@@ -48,9 +48,9 @@ func (n *Nucleo) passo(c chamador, a argsPasso) (string, error) {
 		return "", err
 	}
 	f := q.daEtapa(et)
-	feitas, total, concluida := contagem(f, q.Perguntas)
+	feitas, total, _ := contagem(f, q.Perguntas)
 	txt := fmt.Sprintf("%s %s: %s. %s %s: %d de %d etapas feitas", et.Codigo(), et.Nome, et.Estado, f.Codigo(), f.Nome, feitas, total)
-	if concluida {
+	if estadoFrente(f, q.Perguntas) == estConcluido {
 		txt += "; frente concluída"
 	}
 	txt += "."
