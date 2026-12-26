@@ -243,6 +243,37 @@
   overflow: hidden;
 }
 
+/* o FitAddon desconta o padding do .xterm, não o do pai */
+.quadro-corpo .xterm {
+  height: 100%;
+  padding: var(--esp-2) 0 var(--esp-2) var(--esp-6);
+}
+
+/* xterm.css pinta o viewport de preto, e o scrollbar-width do tema mostraria a barra nativa dele */
+.quadro-corpo .xterm .xterm-viewport {
+  background-color: var(--terminal);
+  scrollbar-width: none;
+}
+
+/* o lugar de um terminal que está numa janela própria */
+.em-janela {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--esp-12);
+  height: 100%;
+  padding: var(--esp-16);
+  background: var(--fundo);
+  text-align: center;
+}
+
+.em-janela > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--esp-8);
+}
+
 /* a barra de rolagem do xterm tem 14px e cara de defeito: fica o miolo, redondo. As classes a mais vencem o estilo que ele
    escreve na página */
 .quadro .quadro-corpo .xterm .xterm-scrollable-element > .scrollbar > .slider {

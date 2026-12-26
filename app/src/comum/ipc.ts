@@ -14,6 +14,7 @@ import {
 } from './conversa';
 import { pedidoIaClaude, type PedidoIaClaude, type RespostaIaClaude } from './ia-claude';
 import { imagensColadas, type ImagemColada } from './imagens';
+import { acaoJanela, type ParaMainJanela, type ParaRendererJanela, type PonteJanela } from './janela-terminal';
 import { ACOES_PRIMEIRA, type AcaoPrimeira, type EstadoPrimeira } from './primeira';
 import { validadoresProjetos, type ParaMainProjetos, type ParaRendererProjetos, type PonteProjetos } from './projetos';
 import { pedidoTabela, type PedidoTabela, type RespostaTabela } from './tabela';
@@ -26,7 +27,7 @@ export type { ItemConversa, MotivoEnvio, PaginaConversa, ParteEnvio, SituacaoEnv
 export type { AcaoPrimeira, CuidadoPasta, EstadoPrimeira } from './primeira';
 
 /** Mensagens renderer -> main (ipcRenderer.send). */
-export interface ParaMain extends ParaMainProjetos, ParaMainDecisor {
+export interface ParaMain extends ParaMainProjetos, ParaMainDecisor, ParaMainJanela {
   'pty-abrir': [id: string, cols: number, rows: number];
   'pty-escrever': [id: string, dados: string];
   'pty-redimensionar': [id: string, cols: number, rows: number];
@@ -231,6 +232,7 @@ export interface EstadoTela {
   /** Versão do app. Campo novo do estado é sempre opcional: a tela recarrega antes do lado principal. */
   versao?: string;
   arquiva?: boolean; // o servidor sabe arquivar; o antigo, não
+  janelas?: boolean; // o lado principal leva terminal para uma janela própria; o antigo, não
 }
 
 /** Algo que não abriu (main/falhas.ts); fica até abrir ou o dono fechar. */
@@ -253,7 +255,7 @@ export interface FalhasTela {
 }
 
 /** Mensagens main -> renderer (webContents.send). */
-export interface ParaRenderer extends ParaRendererProjetos, ParaRendererDecisor {
+export interface ParaRenderer extends ParaRendererProjetos, ParaRendererDecisor, ParaRendererJanela {
   /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
   'aba-abrir': [id: string, titulo: string, missao: number];
   'pty-dados': [id: string, dados: string];
@@ -292,7 +294,7 @@ export interface ParaRenderer extends ParaRendererProjetos, ParaRendererDecisor 
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
-export interface Ponte extends PonteProjetos, PonteDecisor {
+export interface Ponte extends PonteProjetos, PonteDecisor, PonteJanela {
   abrir(...a: ParaMain['pty-abrir']): void;
   escrever(...a: ParaMain['pty-escrever']): void;
   redimensionar(...a: ParaMain['pty-redimensionar']): void;
@@ -438,6 +440,7 @@ function qtd(a: unknown[], n: number, canal: string): unknown[] {
 const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   ...validadoresProjetos,
   ...validadoresDecisor,
+  'terminal-janela': a => [id(qtd(a, 2, 'terminal-janela')[0]), acaoJanela(a[1])],
   'pty-abrir': a => {
     const [i, c, r] = qtd(a, 3, 'pty-abrir');
     return [id(i), inteiro(c, 'cols', 1, 1000), inteiro(r, 'rows', 1, 1000)];

@@ -24,6 +24,7 @@ function tela(limite?: number) {
               if (x.dados) anotar('pty-dados', id, x.dados);
             }
           },
+          escrever: async (dados: string) => anotar('pty-dados', id, dados),
         },
         ajustar: () => {},
       }),
@@ -178,12 +179,18 @@ test('o corte do limite descarta trechos velhos inteiros, sem perder os modos de
   ]);
 });
 
-test('o que chega com a reposicao a caminho sai depois dela; outra recarga no meio descarta a fila', async () => {
+/** Uma página que só confirma cada script quando o teste manda. */
+function telaLenta(agora?: () => number) {
   const msgs: unknown[][] = [];
-  const paginas: (() => void)[] = [];
+  const scripts: { nome: string; script: string; feito: () => void }[] = [];
   const t = new Tela(
     ((...m: unknown[]) => void msgs.push(m)) as ConstructorParameters<typeof Tela>[0],
-    () => new Promise<void>(ok => paginas.push(ok)),
+    script =>
+      new Promise<void>(ok => {
+        scripts.push({ nome: /(repor|escrever|ajustar)\(/.exec(script)![1], script, feito: ok });
+      }),
+    undefined,
+    agora,
   );
   const recarregar = () => {
     t.prender();
@@ -191,21 +198,52 @@ test('o que chega com a reposicao a caminho sai depois dela; outra recarga no me
     msgs.length = 0;
     t.abrir('a', true);
   };
+  const confirmar = async (n: number) => {
+    scripts[n].feito();
+    await pausa(0);
+  };
+  return { t, msgs, scripts, recarregar, confirmar, nomes: () => scripts.map(x => x.nome).join() };
+}
+
+test('o que sai durante a reposicao entra antes de o terminal mudar de tamanho; outra recarga no meio descarta', async () => {
+  const { t, msgs, scripts, recarregar, confirmar, nomes } = telaLenta();
   t.enviar('aba-abrir', 'a', 'A', 1);
   recarregar();
   t.enviar('pty-dados', 'a', 'velho');
   recarregar(); // a confirmacao da primeira pagina chega tarde
-  paginas[0]();
-  await pausa(0);
+  await confirmar(0);
+  assert.equal(nomes(), 'repor,repor');
+  t.enviar('pty-dados', 'a', 'no ');
+  t.enviar('pty-dados', 'a', 'tamanho velho');
+  await confirmar(1);
+  assert.equal(nomes(), 'repor,repor,escrever');
+  assert.match(scripts[2].script, /no tamanho velho/);
+  await confirmar(2);
+  assert.equal(nomes(), 'repor,repor,escrever,ajustar');
   t.enviar('pty-dados', 'a', 'novo');
   t.enviar('pty-saiu', 'a', 0);
   assert.deepEqual(msgs, []);
-  paginas[1]();
-  await pausa(0);
+  await confirmar(3);
   assert.deepEqual(msgs, [
     ['pty-dados', 'a', 'novo'],
     ['pty-saiu', 'a', 0],
   ]);
+});
+
+test('os lotes de logo depois de cada tamanho vão junto, sem o que não se repete; passado o prazo, não', () => {
+  let agora = 0;
+  const { t, scripts, recarregar } = telaLenta(() => agora);
+  t.enviar('aba-abrir', 'a', 'A', 1);
+  t.tamanho('a', 80, 24);
+  t.enviar('pty-dados', 'a', 'antes');
+  t.tamanho('a', 60, 24);
+  for (const d of ['um\x1b[', 'c dois', '\x1b[6n', 'três']) t.enviar('pty-dados', 'a', d); // a pergunta chega partida
+  agora = 1501;
+  t.enviar('pty-dados', 'a', 'tarde');
+  recarregar();
+  const [velho, novo] = JSON.parse(/repor\((.*)\)$/s.exec(scripts[0].script)![1]) as Trecho[];
+  assert.deepEqual(velho, { cols: 80, rows: 24, dados: 'antes', lotes: [] });
+  assert.deepEqual(novo, { cols: 60, rows: 24, dados: 'um doistrêstarde', lotes: [2, 5, 0, 4] });
 });
 
 test('pagina que nao aceita o script recebe a saida inteira do jeito antigo', async () => {

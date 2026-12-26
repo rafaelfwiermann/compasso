@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>compasso</title>
+    <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css" />
+    <link rel="stylesheet" href="tema.css" />
+    <link rel="stylesheet" href="paineis.css" />
+    <link rel="stylesheet" href="pecas.css" />
+    <link rel="stylesheet" href="marcas.css" />
+    <link rel="stylesheet" href="busca.css" />
+    <link rel="stylesheet" href="janela-terminal.css" />
+    <!-- no head: a paleta guardada vale no primeiro quadro -->
+    <script src="tema.js"></script>
+  </head>
+  <body>
+    <main id="paineis" aria-label="Terminal"></main>
+    <div id="aviso" role="status"></div>
+    <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+    <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+    <script src="../../node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js"></script>
+    <script src="../../node_modules/@xterm/addon-search/lib/addon-search.js"></script>
+    <script src="agentes.js"></script>
+    <script src="marcas.js"></script>
+    <script src="pecas.js"></script>
+    <script src="aviso.js"></script>
+    <script src="grade.js"></script>
+    <script src="arrastar.js"></script>
+    <script src="paineis.js"></script>
+    <script src="copiar.js"></script>
+    <script src="emenda.js"></script>
+    <script src="abrir.js"></script>
+    <script src="busca.js"></script>
+    <script src="opcoes.js"></script>
+    <script src="imagens.js"></script>
+    <script src="terminal.js"></script>
+    <script src="janela-terminal.js"></script>
+  </body>
+</html>

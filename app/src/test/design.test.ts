@@ -36,7 +36,6 @@ const TETOS: Tetos = {
     letra: '11px 12px 13px*3 16px',
     peso: '500*3 600*3',
   },
-  'index.html': { espaco: '2px*2 6px' },
   'inicio.css': {
     espaco: '-3px 3px 4px*3 6px 8px*5 10px*3 11px 12px*4 14px 16px*2 18px*3 24px 48px',
     letra: '13px*6',
