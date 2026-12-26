@@ -29,7 +29,7 @@ O dono pode pedir ao Claude Code deste PC para fazer a instalação. Claude, sig
 | Programa | Versão | Comando | Deve aparecer ao conferir |
 |---|---|---|---|
 | Git | recente (testado 2.54) | `winget install -e --id Git.Git` | `git --version` |
-| Go | 1.26 ou mais nova | `winget install -e --id GoLang.Go` | `go version` |
+| Go | 1.27 ou mais nova | `winget install -e --id GoLang.Go` | `go version` |
 | Node.js 22 | 22.13 ou mais nova | `winget install -e --id OpenJS.NodeJS.22` | `node --version` → `v22.…` |
 | GitHub CLI | recente (testado 2.102) | `winget install -e --id GitHub.cli` | `gh --version` |
 
@@ -108,14 +108,15 @@ Na pasta `C:\compasso-dev`:
 
 Deve aparecer `atalho em …\Compasso dev.lnk`.
 
-Aparece **Compasso dev** na Área de Trabalho. Dois cliques: a janela do compasso abre em poucos segundos. Na primeira
-vez ele já cria a "Primeira missão" e abre o orquestrador (`O1`). Fechar a janela encerra tudo.
+Aparece **Compasso dev** na Área de Trabalho. Dois cliques: a janela do compasso abre em poucos segundos, na Home, a lista
+de projetos. Nenhum agente abre sozinho. Se a lista estiver vazia, use "Abrir pasta" e escolha `C:\compasso-dev`. Clique no
+projeto, escreva o primeiro pedido e clique em "Começar": o orquestrador (`O1`) abre com ele. Fechar a janela encerra tudo.
 
 ## 4. Conferir que deu certo
 
-1. Abra pelo atalho. Se o Claude perguntar sobre o modo **Bypass Permissions**, escolha "Yes, I accept": os agentes
-   do compasso trabalham sem pedir permissão a cada passo.
-2. Espere o `O1` responder e escreva para ele:
+1. Abra pelo atalho, clique no projeto e comece uma missão com o pedido do passo 2. Se o Claude perguntar sobre o modo
+   **Bypass Permissions**, escolha "Yes, I accept": os agentes do compasso trabalham sem pedir permissão a cada passo.
+2. O pedido:
    > Teste de instalação: peça a um ajudante para criar o arquivo `teste-instalacao.txt` na raiz do projeto com a
    > palavra `ok`, sem commit, e me avise quando ele entregar.
 3. Um painel de ajudante (`A1`) aparece à direita, trabalha e entrega. O `O1` avisa você.

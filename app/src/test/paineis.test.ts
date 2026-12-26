@@ -473,6 +473,25 @@ test('a árvore corrige a missão do painel que veio sem ela', () => {
   assert.deepEqual(t.aVista(), []);
 });
 
+test('estado que não muda a grade não a refaz; situação, nome e papel novos, sim', () => {
+  let gravou = 0;
+  const t = montar(telaCom({ sessionStorage: { getItem: () => null, setItem: () => gravou++ } }));
+  t.p.repor();
+  t.abrir('M1', 'o', 'a1');
+  const dizer = (id: string, extra: object = {}) => {
+    const de = gravou;
+    const papel = id === 'o' ? 'orquestrador' : 'ajudante';
+    const a = { id, papel, codigo: id, situacao: 'trabalhando', ...extra };
+    t.p.agente(a as Parameters<typeof t.p.agente>[0], 'M1');
+    return gravou > de;
+  };
+  assert.deepEqual([dizer('o'), dizer('a1')], [true, true], 'a primeira vez de cada um');
+  assert.deepEqual([dizer('o'), dizer('a1'), dizer('a1', { desde: '2026-12-24T10:00:00Z' })], [false, false, false]);
+  assert.equal(dizer('a1', { situacao: 'entregou' }), true);
+  assert.equal(dizer('a1', { situacao: 'entregou', task: '001-outra' }), true, 'a linha "Fora da tela" leva o nome');
+  assert.equal(dizer('o', { anterior: true }), true, 'deixou de comandar');
+});
+
 test('reabrir um id remove o painel antigo', () => {
   const t = montar();
   t.abrir('M1', 'o', 'a1');
@@ -669,4 +688,30 @@ test('o painel que se esconde ou sai com o foco dentro devolve o foco ao ativo',
     acao(['a1', 'a1'][i]);
     assert.deepEqual(t.focos.slice(antes), ['o']);
   }
+});
+
+test('grade: a linha "Fora da tela" conta na altura, e ninguém fica com menos que as 12 linhas de texto', () => {
+  // 12 linhas de 15 px e os 30 do cabeçalho; meio px de folga para o vão que caixas() conta a mais
+  const minimo = 12 * 15 + 30 - 0.5;
+  // as larguras em que errar essa conta muda a grade; nos 880, com dois que precisam do dono e não podem sair
+  for (const [largura, precisam] of [
+    [1280, 0],
+    [1680, 0],
+    [880, 2],
+  ])
+    for (const fixar of [false, true])
+      for (let altura = 300; altura <= 1000; altura++)
+        for (const ajudantes of [4, 8, 11]) {
+          const area = { largura, altura, letra: 13 };
+          const chamando = ate(precisam).map((id): Passo => ['precisa', id]);
+          const m = montarGrade(depois(livre(ajudantes), ...chamando), area, fixar);
+          // quem precisa do dono pode apertar a grade comum; a fixada desiste antes de apertar
+          if (!m.fora.length || m.ids.length < 2 || (precisam && !m.fixado)) continue;
+          const menor = Math.min(...caixas(m.grade, area).map(c => c.y.ate - c.y.de));
+          const onde = `${largura}x${altura}, ${ajudantes} ajudantes, fixado ${m.fixado}: ${menor}px`;
+          assert.ok(menor >= minimo, onde);
+        }
+  // e na grade comum as colunas saem da altura que sobrou: sem a linha na conta, aqui seriam 3
+  const solta = montarGrade(livre(12), { largura: 1680, altura: 843, letra: 13 });
+  assert.deepEqual([solta.fora.length, solta.grade.linhas], [1, 'repeat(3, minmax(0, 1fr)) auto']);
 });

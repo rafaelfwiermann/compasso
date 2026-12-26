@@ -1,0 +1,203 @@
+/* As abas da barra (barra.ts): Home, projetos e "mais N". A barra em volta é de tema.css; a aba das Configurações, de
+   config.css. Cores só pelas variáveis do tema. */
+
+/* as abas crescem antes da pergunta (#chamada), que fica com a sobra */
+#projetos {
+  flex: 1000 1 0;
+  max-width: max-content;
+  overflow: hidden;
+}
+
+/* só enquanto barra.ts mede: cada aba do tamanho do nome */
+#projetos.medindo {
+  flex: none;
+}
+
+.medindo > .aba {
+  flex: none;
+}
+
+.aba {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: var(--esp-6);
+}
+
+.aba .projeto {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--esp-6);
+  min-width: 0;
+  max-width: none;
+  padding: 0 var(--esp-8) 0 var(--esp-12);
+}
+
+.aba-home {
+  flex: none;
+  padding-right: 0;
+}
+
+.aba-home .projeto {
+  padding-right: var(--esp-12);
+}
+
+.aba-nome {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* a marca de aba atual é a da .projeto, estendida ao botão de fechar */
+.aba:has([aria-current]) {
+  background: linear-gradient(transparent, var(--apertado));
+  box-shadow: inset 0 -2px var(--destaque);
+}
+
+.aba .projeto[aria-current] {
+  background: none;
+  box-shadow: none;
+}
+
+/* a aba corta o contorno de fora */
+#projetos .projeto:focus-visible {
+  outline-offset: -2px;
+}
+
+.aba-conta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  color: var(--texto);
+  font-variant-numeric: tabular-nums;
+}
+
+.aba .botao-icone[aria-disabled='true'] {
+  background: var(--apertado);
+  box-shadow: var(--tecla-funda);
+  cursor: progress;
+}
+
+.aba-mais {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+  padding: 0 var(--esp-12);
+  font-variant-numeric: tabular-nums;
+}
+
+/* a pergunta não dá para ler (barra.ts): fica a conta, e a dica tem o texto */
+.sem-pergunta #chamada {
+  flex: none;
+  min-width: max-content;
+  padding: 0;
+}
+
+.sem-pergunta #chamada > span {
+  display: none;
+}
+
+.sem-pergunta #chamada b {
+  padding-right: var(--esp-8);
+}
+
+/* ---------- as abas não cabem (barra.ts): cedem os enfeites, os mesmos e na mesma ordem de quando a aba das
+   Configurações aperta a barra (config.css). Nenhum botão some */
+@media (max-width: 1500px) {
+  .apertada :is(#versao, #ver-mapa .texto, .uso-tempo) {
+    display: none;
+  }
+
+  .apertada #ver-mapa {
+    padding: 0 var(--esp-6);
+  }
+
+  .apertada #projetos {
+    margin-right: var(--esp-8);
+  }
+}
+
+@media (max-width: 1240px) {
+  .apertada #marca {
+    margin-right: 0;
+    font-size: 0;
+  }
+
+  /* a Home fica só com a casa; o nome continua para o leitor de tela e na dica */
+  .apertada .aba-home .aba-nome {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .apertada .uso-barras {
+    display: none;
+  }
+
+  .apertada #uso {
+    gap: var(--esp-4);
+    padding: 0 var(--esp-4);
+  }
+
+  /* sem as barras, um fio embaixo do ícone diz qual está perto ou no teto */
+  .apertada .uso-ia:is(.perto, .teto) {
+    border-bottom: 2px solid currentcolor;
+  }
+}
+
+@media (max-width: 1000px) {
+  #barra.apertada {
+    gap: 0;
+    padding-left: var(--esp-6);
+  }
+
+  #barra.apertada #projetos {
+    min-width: 0;
+    margin: 0;
+  }
+
+  #barra.apertada #projetos .aba-home .projeto {
+    min-width: 0;
+    padding: 0 var(--esp-6);
+  }
+
+  #barra.apertada #projetos .aba .projeto {
+    min-width: 0;
+  }
+
+  .apertada .aba-mais {
+    padding: 0 var(--esp-6);
+  }
+
+  .apertada .aba-mais > .icone:last-child {
+    display: none;
+  }
+
+  #barra.apertada #chamada {
+    min-width: max-content;
+    margin: 0;
+    padding: 0;
+  }
+
+  .apertada :is(#chamada > span, .chamada-resto) {
+    display: none;
+  }
+
+  .apertada #chamada b {
+    padding-right: var(--esp-8);
+  }
+}
+
+/* o limite: Configurações abertas atrás e alguém chamando. O × da aba do projeto dá o lugar ao nome dela, e volta ao fechar
+   as Configurações ou alargar a janela */
+@media (max-width: 840px) {
+  .apertada:has(#aba-config:not([hidden])):has(#chamada:not([hidden])) .aba:has([aria-current]) .botao-icone {
+    display: none;
+  }
+}

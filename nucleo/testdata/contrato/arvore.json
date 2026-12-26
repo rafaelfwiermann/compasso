@@ -1,0 +1,385 @@
+{
+  "ws": "0f8f0000-0000-4000-8000-000000000001",
+  "nome": "loja",
+  "caminho": "C:\\Projetos\\loja",
+  "missoes": [
+    {
+      "codigo": "M3",
+      "nome": "Vendas",
+      "estado": "arquivada",
+      "arquivada_em": "2026-01-02T11:00:00Z",
+      "agentes": [
+        {
+          "id": 1,
+          "codigo": "O1",
+          "nome": "",
+          "papel": "orquestrador",
+          "estado": "encerrado",
+          "terminal": "",
+          "sessao_nome": "",
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fim_em": "2026-01-02T11:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": true,
+          "reaberto": false,
+          "esperando": false
+        },
+        {
+          "id": 2,
+          "codigo": "O2",
+          "nome": "",
+          "papel": "orquestrador",
+          "estado": "vivo",
+          "terminal": "",
+          "sessao_nome": "",
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false,
+          "aberto_em": "2026-01-02T10:00:00Z",
+          "parado_desde": "2026-01-02T11:00:00Z"
+        },
+        {
+          "id": 3,
+          "codigo": "A3",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "vivo",
+          "terminal": "app",
+          "modelo": "opus",
+          "effort": "high",
+          "sessao_nome": "loja-M3-A3",
+          "pid": 1234,
+          "pai": 2,
+          "task": "001-a",
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false,
+          "aberto_em": "2026-01-02T10:00:00Z",
+          "pasta": "C:\\copias\\a"
+        },
+        {
+          "id": 4,
+          "codigo": "A4",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "abrindo",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A4",
+          "pai": 2,
+          "task": "002-b",
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false,
+          "fila": {
+            "posicao": 2,
+            "motivo": "memoria",
+            "desde": "2026-01-02T11:00:00Z",
+            "demorou": true
+          }
+        },
+        {
+          "id": 5,
+          "codigo": "A5",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "falhou",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A5",
+          "pai": 2,
+          "task": "003-c",
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fim_em": "2026-01-02T11:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false,
+          "nao_abriu": "dono"
+        },
+        {
+          "id": 6,
+          "codigo": "A6",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "encerrado",
+          "motivo": "app",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A6",
+          "pai": 2,
+          "task": "004-d",
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fim_em": "2026-01-02T11:00:00Z",
+          "fechamento_pedido": true,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false
+        },
+        {
+          "id": 7,
+          "codigo": "A7",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "vivo",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A7",
+          "pai": 2,
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": true,
+          "esperando": false,
+          "limite": {
+            "situacao": "esperando",
+            "volta": "2026-01-02T11:00:00Z",
+            "sozinho": true
+          }
+        },
+        {
+          "id": 8,
+          "codigo": "A8",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "vivo",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A8",
+          "pai": 2,
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false,
+          "limite": {
+            "situacao": "falta-enter",
+            "sozinho": false
+          }
+        },
+        {
+          "id": 9,
+          "codigo": "A9",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "vivo",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A9",
+          "pai": 2,
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false,
+          "limite": {
+            "situacao": "parou",
+            "sozinho": false
+          }
+        },
+        {
+          "id": 10,
+          "codigo": "A10",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "vivo",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A10",
+          "pai": 2,
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false,
+          "limite": {
+            "situacao": "cancelada",
+            "sozinho": false
+          }
+        },
+        {
+          "id": 11,
+          "codigo": "A11",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "vivo",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A11",
+          "pai": 2,
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": true,
+          "pergunta": "Posso apagar?",
+          "esperando_desde": "2026-01-02T11:00:00Z",
+          "trava": "incerto"
+        },
+        {
+          "id": 12,
+          "codigo": "A12",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "vivo",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A12",
+          "pai": 2,
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false,
+          "trava": "abrindo"
+        },
+        {
+          "id": 13,
+          "codigo": "A13",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "encerrado",
+          "motivo": "app",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A13",
+          "pai": 2,
+          "task": "005-e",
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fim_em": "2026-01-02T11:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false
+        },
+        {
+          "id": 14,
+          "codigo": "A14",
+          "nome": "Ajudante",
+          "papel": "ajudante",
+          "estado": "vivo",
+          "terminal": "app",
+          "sessao_nome": "loja-M3-A14",
+          "pai": 2,
+          "criado_em": "2026-01-02T10:00:00Z",
+          "fechamento_pedido": false,
+          "anterior": false,
+          "reaberto": false,
+          "esperando": false
+        }
+      ],
+      "tasks": [
+        {
+          "codigo": "001-a",
+          "nome": "Somar",
+          "pedido": "some",
+          "estado": "blocked",
+          "motivo": "parou",
+          "resumo": "Qual mês?",
+          "entregue_em": "2026-01-02T11:00:00Z",
+          "prova": {
+            "passaram": 3,
+            "falharam": 2,
+            "ressalva": true
+          }
+        },
+        {
+          "codigo": "002-b",
+          "nome": "",
+          "pedido": "",
+          "estado": "delegada"
+        },
+        {
+          "codigo": "003-c",
+          "nome": "",
+          "pedido": "",
+          "estado": "sem_entrega"
+        },
+        {
+          "codigo": "004-d",
+          "nome": "",
+          "pedido": "",
+          "estado": "done"
+        },
+        {
+          "codigo": "005-e",
+          "nome": "",
+          "pedido": "",
+          "estado": "sem_entrega"
+        }
+      ],
+      "frentes": [
+        {
+          "codigo": "F1",
+          "nome": "Somar as vendas",
+          "parada": true,
+          "etapas": [
+            {
+              "codigo": "F1.1",
+              "nome": "Etapa",
+              "situacao": "a fazer",
+              "agente": 3
+            },
+            {
+              "codigo": "F1.2",
+              "nome": "Etapa",
+              "situacao": "andando",
+              "agente": 3
+            },
+            {
+              "codigo": "F1.3",
+              "nome": "Etapa",
+              "situacao": "travou",
+              "agente": 3
+            },
+            {
+              "codigo": "F1.4",
+              "nome": "Etapa",
+              "situacao": "esperando você",
+              "agente": 3
+            },
+            {
+              "codigo": "F1.5",
+              "nome": "Etapa",
+              "situacao": "conferir",
+              "agente": 3
+            },
+            {
+              "codigo": "F1.6",
+              "nome": "Etapa",
+              "situacao": "feita",
+              "agente": 3
+            },
+            {
+              "codigo": "F1.7",
+              "nome": "Etapa",
+              "situacao": "cancelada",
+              "agente": 3
+            }
+          ]
+        }
+      ],
+      "perguntas": [
+        {
+          "codigo": "P1",
+          "texto": "Qual cor?",
+          "vence_em": "2026-01-02T11:00:00Z",
+          "por": "",
+          "so_dono": false
+        },
+        {
+          "codigo": "P2",
+          "texto": "Azul?",
+          "por": "prazo",
+          "so_dono": true,
+          "resposta": "azul",
+          "nao_vista": true
+        },
+        {
+          "codigo": "P3",
+          "texto": "Posso seguir?",
+          "por": "",
+          "so_dono": false,
+          "tipo": "pausa",
+          "frente": "F1"
+        }
+      ]
+    }
+  ]
+}

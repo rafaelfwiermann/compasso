@@ -3,9 +3,13 @@ package main
 // Miúdos de arquivo e texto usados no servidor inteiro: JSON no disco, a hora do registro e nome de pasta.
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -15,12 +19,16 @@ func dirNucleo(projeto string) string { return filepath.Join(projeto, ".nucleo")
 
 func agora() string { return time.Now().Format(time.RFC3339) }
 
+// agoraMs: para as horas de sessão, que se comparam entre si e podem cair no mesmo segundo.
+func agoraMs() string { return time.Now().Format("2006-01-02T15:04:05.000Z07:00") }
+
+// lerJSON aceita o BOM: o Bloco de Notas e o PowerShell 5 gravam com ele.
 func lerJSON(caminho string, v any) error {
 	b, err := os.ReadFile(caminho)
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(b, v)
+	return json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), v)
 }
 
 func gravarJSON(caminho string, v any) error {
@@ -28,14 +36,68 @@ func gravarJSON(caminho string, v any) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(caminho), 0o755); err != nil {
+	return gravarAtomico(caminho, string(b))
+}
+
+// insistir por até 2 s: o Windows recusa trocar ou abrir um arquivo enquanto outro programa (o antivírus, por exemplo) está
+// nele. O que não existe não aparece esperando.
+func insistir(f func() error) (err error) {
+	for range 20 {
+		if err = f(); err == nil || errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return err
+}
+
+// gravarAtomico: quem lê vê o arquivo velho ou o novo inteiro. Com alguém no arquivo, insiste: quem grava com trava na mão
+// segura os outros por até 2 s (a ordem das travas está em nucleo.go), e nunca com a n.trava.
+func gravarAtomico(arq, texto string) error { return gravarTrocando(arq, texto, insistir) }
+
+// gravarUmaVez é o gravarAtomico que não insiste: para o que se refaz sozinho logo depois.
+func gravarUmaVez(arq, texto string) error {
+	return gravarTrocando(arq, texto, func(trocar func() error) error { return trocar() })
+}
+
+func gravarTrocando(arq, texto string, tentar func(trocar func() error) error) error {
+	if err := os.MkdirAll(filepath.Dir(arq), 0o755); err != nil {
 		return err
 	}
-	tmp := caminho + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(arq), "*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, caminho)
+	defer os.Remove(f.Name()) // depois do Rename não há o que apagar
+	_, err = f.WriteString(texto)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return tentar(func() error { return os.Rename(f.Name(), arq) })
+}
+
+// gravarGuardando grava o arquivo (task.md, F3.md); o anterior, se mudou, fica ao lado como task-1.md, F3-1.md. É uma cópia: numa
+// queda no meio, o arquivo continua no lugar.
+func gravarGuardando(arq, texto string) error {
+	velho, err := os.ReadFile(arq)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return err
+	case string(velho) == texto:
+		return nil
+	default:
+		ext := filepath.Ext(arq)
+		copia := func(i int) string { return fmt.Sprintf("%s-%d%s", strings.TrimSuffix(arq, ext), i, ext) }
+		i := 1
+		for existe(copia(i)) {
+			i++
+		}
+		if err := gravarAtomico(copia(i), string(velho)); err != nil {
+			return err
+		}
+	}
+	return gravarAtomico(arq, texto)
 }
 
 var semAcento = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c")
@@ -58,4 +120,45 @@ func slug(texto, padrao string) string {
 		s = padrao
 	}
 	return s
+}
+
+// Histórico numerado (00000001.ext): o da tabela e o de cada workflow.
+const maxCopias = 20
+
+var reCopia = regexp.MustCompile(`^[0-9]{8}$`)
+
+// copiasNumeradas: os ids das cópias de uma pasta, do mais velho ao mais novo.
+func copiasNumeradas(dir, ext string) ([]string, error) {
+	itens, err := os.ReadDir(dir) // já vem em ordem de nome
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	var ids []string
+	for _, x := range itens {
+		if id, ok := strings.CutSuffix(x.Name(), ext); ok && reCopia.MatchString(id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+// guardarNumerada grava a próxima cópia e apaga as que passam de maxCopias.
+func guardarNumerada(dir, ext string, b []byte) error {
+	ids, err := copiasNumeradas(dir, ext)
+	if err != nil {
+		return err
+	}
+	num := 0
+	if len(ids) > 0 {
+		fmt.Sscanf(ids[len(ids)-1], "%d", &num)
+	}
+	id := fmt.Sprintf("%08d", num+1)
+	if err := gravarAtomico(filepath.Join(dir, id+ext), string(b)); err != nil {
+		return err
+	}
+	ids = append(ids, id)
+	for _, velho := range ids[:max(0, len(ids)-maxCopias)] {
+		os.Remove(filepath.Join(dir, velho+ext)) // o que não sair agora sai na próxima
+	}
+	return nil
 }

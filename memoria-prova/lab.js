@@ -264,10 +264,21 @@ module.exports = async nome => {
     ];
   };
   t.porta = await livre();
+  // o roteiro faz o papel do app: a chave do servidor, que muda a cada partida, é lida a cada pedido
+  const chave = () => {
+    try {
+      const arq = path.join(casa, '.compasso', 'dev', `servidor-${t.porta}.chave`);
+      return { 'x-compasso-chave': fs.readFileSync(arq, 'utf8') };
+    } catch {
+      return {}; // ainda subindo: o servidor recusa, e quem chamou tenta de novo ou mostra o 401
+    }
+  };
   t.chamar = async (rota, corpo) => {
     const r = await fetch(
       `http://127.0.0.1:${t.porta}${rota}`,
-      corpo ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) } : {},
+      corpo
+        ? { method: 'POST', headers: { ...chave(), 'content-type': 'application/json' }, body: JSON.stringify(corpo) }
+        : { headers: chave() },
     );
     const s = await r.text();
     if (!r.ok) throw Error(rota + ' ' + r.status + ' ' + s);
@@ -293,7 +304,7 @@ module.exports = async nome => {
     t.serve = s;
     for (let i = 0; i < 400; i++) {
       try {
-        await fetch(`http://127.0.0.1:${t.porta}/api/config`).then(r => {
+        await fetch(`http://127.0.0.1:${t.porta}/api/config`, { headers: chave() }).then(r => {
           if (!r.ok) throw 0;
         });
         break;
@@ -310,7 +321,7 @@ module.exports = async nome => {
   t.abrir = abrir;
   t.ouvir = () => {
     http
-      .get(`http://127.0.0.1:${t.porta}/api/eventos`, r => {
+      .get(`http://127.0.0.1:${t.porta}/api/eventos`, { headers: chave() }, r => {
         let b = '';
         r.on('data', d => {
           b += d;

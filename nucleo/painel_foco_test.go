@@ -143,7 +143,7 @@ func (f *wtFalso) ajustar(jan string, _ uintptr, ids []string, ps []passo) error
 
 func (f *wtFalso) ate(oque string, ok func() bool) {
 	f.b.t.Helper()
-	for fim := time.Now().Add(10 * time.Second); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
 		f.mu.Lock()
 		v := ok()
 		f.mu.Unlock()
@@ -277,6 +277,7 @@ func TestScriptPS1(t *testing.T) {
 		subiu   int
 	}{
 		{"503 e depois 200", []int{503, 200}, true, 1},
+		{"401 e depois 200", []int{401, 200}, true, 0}, // o servidor que acabou de subir troca a chave
 		{"410", []int{410}, false, 0},
 		{"409", []int{409}, false, 0},
 	} {
@@ -300,14 +301,19 @@ func TestScriptPS1(t *testing.T) {
 				}
 				corpo, _ := io.ReadAll(r.Body)
 				olas = append(olas, r.URL.Path+" "+string(corpo))
+				if r.Header.Get(HeaderChave) != "a-do-servidor" {
+					t.Error("olá sem a chave do servidor")
+				}
 				w.WriteHeader(caso.codigos[min(len(olas), len(caso.codigos))-1])
+				_, _ = io.WriteString(w, `{"chave":"a-do-agente"}`)
 			}))
 			defer srv.Close()
 
 			ps1 := filepath.Join(dir, "run.ps1")
 			c := Comando{Exe: os.Args[0], Args: append([]string{"-test.run=^TestPainelCLI$", "--"}, args...), Cwd: dir,
 				Env: []string{"COMPASSO_URL=" + srv.URL, "COMPASSO_AGENTE=3"}}
-			s := scriptPS1(c, Abertura{Agente: RegAgente{ID: 3}, WS: "w-1", URL: srv.URL}, falso, "7778")
+			escrever(t, filepath.Join(dir, "servidor.chave"), "a-do-servidor")
+			s := scriptPS1(c, Abertura{Agente: RegAgente{ID: 3}, WS: "w-1", URL: srv.URL}, falso, "7778", filepath.Join(dir, "servidor.chave"))
 			if err := os.WriteFile(ps1, []byte(s), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -318,7 +324,8 @@ func TestScriptPS1(t *testing.T) {
 
 			mu.Lock()
 			defer mu.Unlock()
-			if len(olas) != len(caso.codigos) || !regexp.MustCompile(`^/interno/ola \{"ws":"w-1","agente":3,"pid":\d+\}$`).MatchString(olas[0]) {
+			if len(olas) != len(caso.codigos) || !regexp.MustCompile(`^/interno/ola \{"ws":"w-1","agente":3,"pid":\d+,"vez":0\}$`).MatchString(olas[0]) ||
+				!strings.HasSuffix(olas[len(olas)-1], fmt.Sprintf(`"vez":%d}`, len(olas)-1)) { // cada tentativa diz a sua
 				t.Fatalf("olás: %v\n%s", olas, out)
 			}
 			b, _ := os.ReadFile(subiu)
@@ -337,7 +344,7 @@ func TestScriptPS1(t *testing.T) {
 				t.Errorf("args: %q", got["args"])
 			}
 			// o proxy da empresa continua; a chave e o endereço que cobrariam saem
-			if env := []string{"COMPASSO_AGENTE=3", "COMPASSO_URL=" + srv.URL, "HTTPS_PROXY=http://proxy.da.empresa"}; !slices.Equal(got["env"], env) {
+			if env := []string{"COMPASSO_AGENTE=3", "COMPASSO_CHAVE=a-do-agente", "COMPASSO_URL=" + srv.URL, "HTTPS_PROXY=http://proxy.da.empresa"}; !slices.Equal(got["env"], env) {
 				t.Errorf("env: %q", got["env"])
 			}
 		})
@@ -367,7 +374,7 @@ func TestFocoReal(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid := 0
-	for fim := time.Now().Add(15 * time.Second); pid == 0 && time.Now().Before(fim); time.Sleep(100 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); pid == 0 && time.Now().Before(fim); time.Sleep(100 * time.Millisecond) {
 		pid = lerPid(pidArq)
 	}
 	if pid == 0 {

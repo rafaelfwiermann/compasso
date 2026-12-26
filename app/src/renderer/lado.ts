@@ -58,7 +58,7 @@ const Lado = (() => {
 
   function criar(
     ponte: PonteLado,
-    conversa: ReturnType<typeof Conversa.criar>,
+    conversa: Pick<ReturnType<typeof Conversa.criar>, 'mostrar' | 'ocultar' | 'focar'>,
     grade: Pick<ReturnType<typeof Paineis.criar>, 'ver' | 'ampliar' | 'ampliados'>,
     acoes: AcoesLado,
   ) {
@@ -94,8 +94,10 @@ const Lado = (() => {
       window.sessionStorage.setItem(CHAVE, JSON.stringify(vistas));
       if (!estado) return;
       const v = jeito.vista && { vista: jeito.vista === 'salto' ? ('conversa' as const) : jeito.vista };
-      deixadas[lugar()] = { ...deixadas[lugar()], ...jeito, ...v };
-      window.localStorage.setItem(CHAVE, JSON.stringify(deixadas));
+      // relido agora: o que outro projeto guardou depois de esta página abrir não se perde
+      const todas = lerGuardado(window.localStorage);
+      deixadas[lugar()] = todas[lugar()] = { ...todas[lugar()], ...jeito, ...v };
+      window.localStorage.setItem(CHAVE, JSON.stringify(todas));
     }
     function ir(para: VistaMissao) {
       if (!naFrente || !missao() || lado.inert) return; // inerte: as Configurações estão na frente
@@ -221,7 +223,7 @@ const Lado = (() => {
       const nada = (t: string) => h('p', { class: 'lado-nada' }, t);
       const bloco = (titulo: string, ...dentro: HTMLElement[]) => h('section', null, h('h2', null, titulo), dentro);
       return [
-        orq ? blocoOrquestrador(orq) : nada('Esta missão ainda não tem orquestrador.'),
+        orq ? blocoOrquestrador(comPergunta(m, orq)) : nada('Esta missão ainda não tem orquestrador.'),
         bloco(
           'Frentes',
           ...(m.frentes?.length
@@ -233,7 +235,7 @@ const Lado = (() => {
         ),
         bloco(
           'Perguntas abertas',
-          ...(perguntas.length ? perguntas.map(linhaPergunta) : [nada('Nenhuma pergunta esperando você.')]),
+          ...(perguntas.length ? perguntas.map(p => linhaPergunta(p, m)) : [nada('Nenhuma pergunta esperando você.')]),
         ),
       ];
     }
@@ -259,10 +261,15 @@ const Lado = (() => {
         botao('Ver no terminal', () => acoes.terminal(a.id), '', { 'data-k': 'orq' }),
       );
     }
-    function linhaPergunta(p: import('../comum/ipc').PerguntaTela) {
+    function linhaPergunta(p: import('../comum/ipc').PerguntaTela, m: MissaoTela) {
       const vence = h('span', { class: 'tempo' });
       porSituacao(vence, p);
-      return h('p', { class: 'lado-pergunta' }, h('b', null, p.codigo), ` ${p.texto} `, vence);
+      return h(
+        'div',
+        { class: 'lado-pergunta' },
+        h('p', null, h('b', null, p.frente ? `${p.codigo} · ${p.frente}` : p.codigo), ` ${p.texto} `, vence),
+        p.tipo && PerguntaOk.botoes(m, p),
+      );
     }
 
     ponte.aoConfig(c => {

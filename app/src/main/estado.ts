@@ -1,7 +1,8 @@
 // O estado da tela: traduz a árvore do servidor (GET /api/arvore) no EstadoTela que a janela mostra. Só funções puras.
 import type { AgenteTela, EstadoTela, EtapaTela, FrenteTela, PerguntaTela, ProvaTela, Situacao } from '../comum/ipc';
+import { motivoDoPrazo, motivoDoServidor } from './falhas';
 
-/** O que se usa do GET /api/arvore (nucleo/interno.go). */
+/** O que se usa do GET /api/arvore (nucleo/arvore.go). */
 export interface Arvore {
   ws: string;
   nome: string;
@@ -39,10 +40,20 @@ export interface Arvore {
       fila?: { posicao: number; motivo: string; desde: string; demorou?: boolean };
       /** Só em quem saiu da fila sem abrir (nucleo/arvore.go). */
       nao_abriu?: string;
+      /** Só em quem trabalha fora da pasta do projeto (nucleo/pasta_ajudante.go). */
+      pasta?: string;
       /** Só em quem está parado pelo limite da conta (nucleo/limite.go). */
       limite?: { situacao: string; volta?: string; sozinho: boolean };
     }[];
-    tasks: { codigo: string; estado: string; resumo?: string; entregue_em?: string; prova?: ProvaTela }[];
+    // motivo: por que ficou sem entrega; o sino o lê (servidor.ts)
+    tasks: {
+      codigo: string;
+      estado: string;
+      motivo?: string;
+      resumo?: string;
+      entregue_em?: string;
+      prova?: ProvaTela;
+    }[];
     // o servidor antigo não manda; em Go, lista vazia pode vir null
     frentes?:
       | (Omit<FrenteTela, 'etapas'> & {
@@ -55,6 +66,8 @@ export interface Arvore {
           // o servidor antigo não manda
           so_dono?: boolean;
           nao_vista?: boolean;
+          tipo?: string;
+          frente?: string;
         })[]
       | null;
   }[];
@@ -62,6 +75,11 @@ export interface Arvore {
 
 /** O id do painel de um agente: o mesmo em 'aba-abrir', 'pty-*' e no EstadoTela. */
 export const idPainel = (ws: string, agente: number) => `${ws.replace(/[^a-z0-9]/gi, '').slice(0, 12)}-${agente}`;
+
+export function agenteDoPainel({ missoes }: EstadoTela, id: string) {
+  for (const m of missoes) for (const a of m.agentes) if (a.id === id) return { ...a, missao: m.codigo };
+  return undefined;
+}
 
 const DO_AGENTE = { abrindo: 'abrindo', vivo: 'trabalhando', encerrado: 'encerrado', falhou: 'falhou' } as const;
 
@@ -165,9 +183,13 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
             PARADO_NO_LIMITE.get(limite.situacao) ??
             PARADO_SEM_VOLTA)
           : '';
+        // motivoDoPrazo é também o "não sei": quem abriu e saiu sem entregar não tem motivo de não abrir
+        const porque = s === 'falhou' && t ? motivoDoServidor(x.codigo, task.get(x.task!)?.motivo) : motivoDoPrazo;
         return {
+          ...(porque !== motivoDoPrazo && { motivo: porque.motivo }),
           ...(fila && { fila: { posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou } }),
           ...(x.nao_abriu && { naoAbriu: x.nao_abriu }),
+          ...(x.pasta && { pasta: x.pasta }),
           ...(limite && {
             limite: { situacao: limite.situacao, volta: limite.volta ?? '', sozinho: !!limite.sozinho },
           }),
@@ -228,6 +250,9 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
             naoVista: !!p.nao_vista,
             resposta: cortar(p.resposta ?? '', MAX_PERGUNTA),
           }),
+          // um tipo que esta versão não conhece se responde na conversa, como a pergunta comum
+          ...((p.tipo === 'pausa' || p.tipo === 'workflow') && { tipo: p.tipo }),
+          ...(/^F\d{1,6}$/.test(p.frente ?? '') && { frente: p.frente }),
         })),
       };
     }),

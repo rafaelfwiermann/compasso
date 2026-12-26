@@ -1,15 +1,31 @@
 // Contrato do IPC entre main e renderer. O preload (sandbox) so importa tipos daqui; o main valida tudo que chega.
+import { IAS, type ChaveIa } from './ias';
+import type { CobrancaTela } from './cobranca';
 import { mudancas, type Config } from './config';
+import {
+  MAX_MENSAGEM,
+  partesEnvio,
+  posicao,
+  type MotivoEnvio,
+  type PaginaConversa,
+  type ParteEnvio,
+  type SituacaoEnvio,
+} from './conversa';
+import { pedidoIaClaude, type PedidoIaClaude, type RespostaIaClaude } from './ia-claude';
 import { imagensColadas, type ImagemColada } from './imagens';
 import { ACOES_PRIMEIRA, type AcaoPrimeira, type EstadoPrimeira } from './primeira';
+import { validadoresProjetos, type ParaMainProjetos, type ParaRendererProjetos, type PonteProjetos } from './projetos';
 import { pedidoTabela, type PedidoTabela, type RespostaTabela } from './tabela';
 import type { UsoTela } from './uso';
+import { pedidoWorkflows, type PedidoWorkflows, type RespostaWorkflows } from './workflows';
 
 export type { Config } from './config';
+export { MAX_MENSAGEM } from './conversa';
+export type { ItemConversa, MotivoEnvio, PaginaConversa, ParteEnvio, SituacaoEnvio } from './conversa';
 export type { AcaoPrimeira, CuidadoPasta, EstadoPrimeira } from './primeira';
 
 /** Mensagens renderer -> main (ipcRenderer.send). */
-export interface ParaMain {
+export interface ParaMain extends ParaMainProjetos {
   'pty-abrir': [id: string, cols: number, rows: number];
   'pty-escrever': [id: string, dados: string];
   'pty-redimensionar': [id: string, cols: number, rows: number];
@@ -67,6 +83,12 @@ export interface ParaMain {
   memoria: [pedido: 'ler' | 'tentar' | 'pasta'];
   /** Ler, salvar ou desfazer a tabela "Quem faz cada tarefa"; a resposta vem em 'tabela'. */
   tabela: [pedido: PedidoTabela];
+  /** n identifica o pedido na resposta, que vem em 'workflows'. */
+  workflows: [n: number, pedido: PedidoWorkflows];
+  /** A página de uma IA em "Suas IAs". n identifica o pedido na resposta, que vem em 'ia-claude'. */
+  'ia-claude': [n: number, pedido: PedidoIaClaude];
+  /** O que tenta trocar a assinatura no projeto aberto; a resposta vem em 'cobranca'. */
+  'cobranca-ler': [];
   /** Ler já os limites das contas; a resposta vem em 'uso'. */
   'uso-ler': [];
   /** O aviso de fechar o app ('saida'): já está na tela, ou o que o dono respondeu. */
@@ -81,62 +103,7 @@ export interface AvisoSaida {
   texto: string;
 }
 
-/** Pedaço da mensagem. colado: texto que o dono colou; o Claude o recebe marcado como colado. */
-export interface ParteEnvio {
-  texto: string;
-  colado?: boolean;
-}
-/** Soma das letras das partes de uma mensagem. */
-export const MAX_MENSAGEM = 1024 * 1024;
-
-/** Do servidor (nucleo/conversa.go). uso e uso-fim têm o mesmo id: a chave de um item é tipo + id. */
-export interface ItemConversa {
-  id: string;
-  tipo:
-    'dono' | 'fila' | 'resposta' | 'uso' | 'uso-fim' | 'aviso' | 'resumo' | 'interrompida' | 'nova-sessao' | 'comando';
-  em: string; // ISO; '' se não se sabe
-  texto?: string;
-  colado?: string[]; // no texto fica "[Texto colado 1]"
-  imagens?: number;
-  nome?: string;
-  resumo?: string;
-  erro?: boolean;
-}
-export interface PaginaConversa {
-  /** inicio: troca tudo; novos: vão no fim; antigos: vão no começo; situacao: sem itens, só ocupado e aviso mudaram. */
-  parte: 'inicio' | 'novos' | 'antigos' | 'situacao';
-  itens: ItemConversa[];
-  /** Só vale em 'inicio' e 'antigos': a posição para 'conversa-antes'; '' = chegou ao começo da conversa. */
-  antes: string;
-  /** Não vale em 'antigos'. */
-  ocupado: boolean;
-  /**
-   * formato e sem-arquivo vêm do servidor. servidor-antigo: não tem a conversa, e o app parou de pedir. sem-servidor e
-   * falhou: o app está tentando de novo.
-   */
-  aviso: '' | 'formato' | 'sem-arquivo' | 'servidor-antigo' | 'sem-servidor' | 'falhou';
-}
-
-/**
- * enviada e na-fila: o Claude confirmou. sem-confirmacao: foi escrita com Enter e ninguém confirmou; nunca é reenviada.
- * no-terminal: ficou escrita no terminal, sem Enter. recusada: não foi enviada.
- */
-export type SituacaoEnvio = 'enviada' | 'na-fila' | 'sem-confirmacao' | 'no-terminal' | 'recusada';
-export type MotivoEnvio =
-  | ''
-  | 'vazia'
-  | 'comando' // começa com "/"
-  | 'comando-windows' // começa com "!"
-  | 'imagem' // termina no caminho de uma imagem
-  | 'pergunta' // há pergunta ou permissão aberta no terminal
-  | 'incerto' // o servidor não sabe se há pergunta aberta
-  | 'digitado' // pode haver algo escrito no terminal, ou uma tela aberta nele
-  | 'abrindo'
-  | 'fechado' // o processo saiu
-  | 'servidor' // não respondeu
-  | 'servidor-antigo';
-
-export type TipoAvulso = 'claude' | 'codex' | 'antigravity' | 'terminal';
+export type TipoAvulso = ChaveIa | 'terminal';
 /** '' = padrão da CLI. missao: 'M1' ou '' (nenhuma). */
 export interface PedidoAvulso {
   tipo: TipoAvulso;
@@ -154,13 +121,18 @@ export interface AvulsoTela {
   modelo?: string; // '' = o padrão da CLI
   effort?: string;
   desde?: string; // ISO: quando o processo abriu
+  pasta?: string; // onde ele roda, se não é a do projeto
+  comando?: boolean; // roda um comando de uma IA (entrar, atualizar), e não o PowerShell
 }
 export interface IaTela {
-  chave: 'claude' | 'codex' | 'antigravity';
+  chave: ChaveIa;
   nome: string;
   instalada: boolean;
   versao: string; // '' se não respondeu no prazo
   caminho: string;
+  desligada?: boolean; // o dono a desligou no compasso: nada novo abre com ela
+  /** O lado principal atende a página dela. O antigo não manda, e responderia a um pedido de outra IA como se fosse do Claude. */
+  pagina?: boolean;
 }
 
 export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado' | 'interrompido';
@@ -193,6 +165,10 @@ export interface AgenteTela {
    * manda, e ele aparece como 'falhou'.
    */
   naoAbriu?: string;
+  /** Só no ajudante que não abriu (situacao 'falhou'): por que, para o sino. O lado principal antigo não manda. */
+  motivo?: string;
+  /** Só no ajudante que trabalha fora da pasta do projeto (cópia de trabalho). O servidor antigo não manda. */
+  pasta?: string;
 }
 export interface LimiteTela {
   situacao: string; // esperando, falta-enter, parou ou cancelada
@@ -231,6 +207,8 @@ export interface PerguntaTela {
   soDono?: boolean; // nunca vence
   resposta?: string; // o que valeu, na decidida pelo prazo
   naoVista?: boolean; // decidida pelo prazo, e o dono ainda não falou com o orquestrador
+  tipo?: 'pausa' | 'workflow'; // responde-se com sim ou ainda não (pergunta-ok.ts); ausente: na conversa
+  frente?: string; // F3, a da pausa; o servidor ou o lado principal antigo não mandam
 }
 export interface MissaoTela {
   codigo: string;
@@ -272,7 +250,7 @@ export interface FalhasTela {
 }
 
 /** Mensagens main -> renderer (webContents.send). */
-export interface ParaRenderer {
+export interface ParaRenderer extends ParaRendererProjetos {
   /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
   'aba-abrir': [id: string, titulo: string, missao: number];
   'pty-dados': [id: string, dados: string];
@@ -280,8 +258,9 @@ export interface ParaRenderer {
   /** textos: o que colar no terminal, cada um numa colagem. erro: o que não entrou e por quê; '' se entrou tudo. */
   'imagens-guardadas': [id: string, textos: string[], erro: string];
   estado: [estado: EstadoTela];
-  /** Recusa ou falha de um pedido da tela, para mostrar ao dono. */
-  erro: [mensagem: string];
+  /** Recusa ou falha de um pedido da tela, para mostrar ao dono. projeto: de qual ela é, nos pedidos da Home e da barra
+   *  ('': de nenhum da lista); sem ele, é de outra coisa. */
+  erro: [mensagem: string, projeto?: string];
   /** null: não há servidor com configurações (antigo, ou app sem núcleo). */
   config: [config: Config | null];
   /** O dono apertou F5: a tela decide se pede a recarga. */
@@ -294,17 +273,23 @@ export interface ParaRenderer {
   primeira: [estado: EstadoPrimeira];
   /** A lista inteira, a cada mudança. */
   falhas: [falhas: FalhasTela];
-  /** A resposta de /api/memoria. null: servidor sem ela. modo '': não deu para saber, e o motivo diz por quê. */
-  memoria: [estado: { modo: string; motivo: string } | null];
+  /**
+   * A resposta de /api/memoria. null: servidor sem ela. modo '': não deu para saber, e o motivo diz por quê. aviso: por que a
+   * última cópia de segurança falhou; ausente = não falhou, ou lado principal antigo.
+   */
+  memoria: [estado: { modo: string; motivo: string; aviso?: string } | null];
   tabela: [resposta: RespostaTabela | null]; // null: servidor sem ela
+  workflows: [n: number, resposta: RespostaWorkflows];
+  'ia-claude': [n: number, resposta: RespostaIaClaude | null]; // null: servidor sem ela
   /** Os limites das contas, a cada mudança. null: servidor sem eles. */
   uso: [uso: UsoTela | null];
+  cobranca: [cobranca: CobrancaTela | null]; // null: servidor sem ela
   /** Pedir a confirmação de fechar o app; repetido com ela à vista, só acerta o texto. null: tirar da tela. */
   saida: [aviso: AvisoSaida | null];
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
-export interface Ponte {
+export interface Ponte extends PonteProjetos {
   abrir(...a: ParaMain['pty-abrir']): void;
   escrever(...a: ParaMain['pty-escrever']): void;
   redimensionar(...a: ParaMain['pty-redimensionar']): void;
@@ -346,6 +331,12 @@ export interface Ponte {
   aoMemoria?(f: (...a: ParaRenderer['memoria']) => void): void;
   tabela?(...a: ParaMain['tabela']): void;
   aoTabela?(f: (...a: ParaRenderer['tabela']) => void): void;
+  workflows?(...a: ParaMain['workflows']): void;
+  aoWorkflows?(f: (...a: ParaRenderer['workflows']) => void): void;
+  iaClaude?(...a: ParaMain['ia-claude']): void;
+  aoIaClaude?(f: (...a: ParaRenderer['ia-claude']) => void): void;
+  lerCobranca?(): void;
+  aoCobranca?(f: (...a: ParaRenderer['cobranca']) => void): void;
   atualizarUso?(): void;
   aoUso?(f: (...a: ParaRenderer['uso']) => void): void;
   saida?(...a: ParaMain['saida']): void;
@@ -355,7 +346,7 @@ export interface Ponte {
   /** Um ouvinte por chamada: a tela assina uma vez. */
   aoConfig(f: (...a: ParaRenderer['config']) => void): void;
   aoAbrirAba(f: (...a: ParaRenderer['aba-abrir']) => void): void;
-  aoErro(f: (mensagem: string) => void): void;
+  aoErro(f: (...a: ParaRenderer['erro']) => void): void;
   aoDados(id: string, f: (dados: string) => void): void;
   aoSair(id: string, f: (codigo: number) => void): void;
   /** Solta os ouvintes de aoDados e aoSair do id. */
@@ -402,8 +393,15 @@ function cor(v: unknown): string {
   return v;
 }
 
-const TIPOS: readonly string[] = ['claude', 'codex', 'antigravity', 'terminal'] satisfies TipoAvulso[];
+const TIPOS: readonly string[] = [...IAS, 'terminal'] satisfies TipoAvulso[];
 const EFFORTS: readonly unknown[] = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
+// O "none" o servidor recusa com uma frase, porque nenhum modelo do agy o tem; aqui, o pedido sumiria calado.
+const EFFORTS_DE: Record<TipoAvulso, readonly unknown[]> = {
+  claude: [],
+  codex: ['ultra', 'persistent'],
+  antigravity: ['none'],
+  terminal: [],
+};
 // vai como argumento da CLI: nada de espaço nem de começar com "-" (viraria opção)
 const MODELO = /^([a-z0-9][a-z0-9._:/@[\]-]{0,99})?$/i;
 function pedidoAvulso(v: unknown): PedidoAvulso {
@@ -414,29 +412,13 @@ function pedidoAvulso(v: unknown): PedidoAvulso {
   const { tipo, modelo, effort, missao: m } = v as Record<string, unknown>;
   if (typeof tipo !== 'string' || !TIPOS.includes(tipo)) throw new Error(`tipo de avulso invalido: ${String(tipo)}`);
   if (typeof modelo !== 'string' || !MODELO.test(modelo)) throw new Error(`modelo invalido: ${String(modelo)}`);
-  if (!EFFORTS.includes(effort)) throw new Error(`effort invalido: ${String(effort)}`);
+  if (!EFFORTS.includes(effort) && !EFFORTS_DE[tipo as TipoAvulso].includes(effort))
+    throw new Error(`effort invalido: ${String(effort)}`);
   return { tipo: tipo as TipoAvulso, modelo, effort: effort as string, missao: m === '' ? '' : missao(m) };
 }
 function idAvulso(v: unknown): string {
   if (typeof v !== 'string' || !/^v\d{1,9}$/.test(v)) throw new Error(`id de avulso invalido: ${String(v)}`);
   return v;
-}
-
-// texto fechado do servidor, que confere o conteúdo
-function posicao(v: unknown): string {
-  if (typeof v !== 'string' || !/^[\w:.-]{1,200}$/.test(v)) throw new Error('posicao da conversa invalida');
-  return v;
-}
-function partesEnvio(v: unknown): ParteEnvio[] {
-  const boa = (p: unknown) =>
-    typeof p === 'object' &&
-    !!p &&
-    Object.keys(p).every(k => k === 'texto' || k === 'colado') &&
-    typeof (p as ParteEnvio).texto === 'string' &&
-    ['undefined', 'boolean'].includes(typeof (p as ParteEnvio).colado);
-  if (!Array.isArray(v) || !v.length || v.length > 100 || !v.every(boa)) throw new Error('partes invalidas');
-  if ((v as ParteEnvio[]).reduce((t, p) => t + p.texto.length, 0) > MAX_MENSAGEM) throw new Error('mensagem longa');
-  return v as ParteEnvio[];
 }
 
 // "nova:" mais um nome de missão é a maior
@@ -451,6 +433,7 @@ function qtd(a: unknown[], n: number, canal: string): unknown[] {
 }
 
 const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
+  ...validadoresProjetos,
   'pty-abrir': a => {
     const [i, c, r] = qtd(a, 3, 'pty-abrir');
     return [id(i), inteiro(c, 'cols', 1, 1000), inteiro(r, 'rows', 1, 1000)];
@@ -583,6 +566,9 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     return [p];
   },
   tabela: a => [pedidoTabela(qtd(a, 1, 'tabela')[0])],
+  workflows: a => [inteiro(qtd(a, 2, 'workflows')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoWorkflows(a[1])],
+  'ia-claude': a => [inteiro(qtd(a, 2, 'ia-claude')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoIaClaude(a[1])],
+  'cobranca-ler': a => qtd(a, 0, 'cobranca-ler') as [],
   'uso-ler': a => {
     qtd(a, 0, 'uso-ler');
     return [];

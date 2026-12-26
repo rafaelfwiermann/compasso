@@ -124,8 +124,8 @@ O botão e o comando só aparecem depois que o arquivo da rotina estiver na `mai
 O resultado de cada conferência, com o motivo da falha, fica no resumo da execução. As capturas e os logs ficam no artefato
 `prova`, por 5 dias. O instalador só é guardado (um dia) quando é a `publicar versão` que roda a prova.
 
-Ela monta o instalador, instala em silêncio, abre pelo `Compasso.exe` sem Go, Node, npm e Git no PATH, passa pela tela de
-boas-vindas, cria uma missão com um orquestrador de mentira, faz um ajudante entregar e o orquestrador ser acordado, dá o
+Ela monta o instalador, instala em silêncio, abre pelo `Compasso.exe` sem Go, Node, npm e Git no PATH, cai na Home,
+abre uma pasta nova (nada é gravado antes do ok), cria uma missão com um orquestrador de mentira, faz um ajudante entregar e o orquestrador ser acordado, dá o
 segundo clique, fecha e desinstala. O Claude de mentira (`instalador-prova\claude-falso.mjs`) roda os hooks, chama as
 ferramentas `c-*` e consulta a memória; nada vai para a Anthropic. A prova confere que a memória é a do compasso, que o
 `ai-memory.exe` carregou a `vcruntime140.dll` do pacote (e não a do System32), que fechar não o deixa de pé e que desinstalar
@@ -150,6 +150,8 @@ ficam as capturas, os logs (com os eventos do servidor) e o `resumo.md`. A parte
   Por isso o `instalador.ps1` confere também as DLLs que cada programa do pacote pede.
 - **Instalar sem administrador.** A máquina do GitHub roda como administrador. A prova confere que o instalador não pede
   elevação, que o programa fica na pasta do usuário e que nada é registrado para o computador todo.
+- **A tela "Vamos começar":** o Claude de mentira já está instalado e na conta, e ela não aparece (testada em `app\src\test\primeira.test.ts`).
+- **O seletor de pastas do Windows:** a prova responde no lugar dele.
 - **Claude de verdade:** instalação, login, as perguntas de confiança e de Bypass, e os hooks sem Git.
 - **SmartScreen, antivírus,** atualização por cima e o foco da janela na tela.
 
@@ -184,13 +186,15 @@ Anote a versão do Windows (`Win+R`, `winver`) e siga; parou num passo, mande o 
 | 2. Dois cliques; **Mais informações → Executar assim mesmo** | Não pede senha de administrador; o compasso abre sozinho | foto do aviso ou do erro, e o nome do antivírus |
 | 3. **Instalar o Claude Code** | A linha fica "pronto", com a versão | foto da tela inteira, com o terminal |
 | 4. **Entrar na conta** | O navegador abre e a linha fica "pronto" | foto da tela, **sem o código** do login |
-| 5. **Usar a sugerida** e **Abrir o compasso** | A missão abre com o orquestrador | foto e os logs |
-| 6. Responder às perguntas do Claude | O Claude fica pronto para escrever | foto do terminal e os logs |
-| 7. Pedir: "delegue a um ajudante criar o arquivo oi.txt" | O ajudante abre e entrega; o orquestrador avisa sozinho; o arquivo existe | foto e os logs |
-| 8. Configurações → Memória | Estado "funcionando" | foto e os logs |
-| 9. Fechar e olhar o Gerenciador de Tarefas | Não sobra `Compasso.exe`, `nucleo.exe`, `ai-memory.exe` nem `claude.exe` | foto da lista |
-| 10. Abrir pelo atalho | Volta a mesma missão, sem "Vamos começar" | foto e os logs |
-| 11. Desinstalar (Configurações → Aplicativos) | Saem o programa e os atalhos; ficam `%USERPROFILE%\.compasso` e a pasta do projeto | o que sobrou |
+| 5. **Abrir o compasso** | Aparece a Home, só com **Abrir pasta** | foto e os logs |
+| 6. **Abrir pasta** (crie uma no próprio seletor) e **Gravar e abrir** | A tela diz o que vai gravar; depois do ok, o projeto abre no Início, sem orquestrador | foto e os logs |
+| 7. Escrever um pedido e **Começar** | A missão abre com o orquestrador | foto e os logs |
+| 8. Responder às perguntas do Claude | O Claude fica pronto para escrever | foto do terminal e os logs |
+| 9. Pedir: "delegue a um ajudante criar o arquivo oi.txt" | O ajudante abre e entrega; o orquestrador avisa sozinho; o arquivo existe | foto e os logs |
+| 10. Configurações → Memória | Estado "funcionando" | foto e os logs |
+| 11. Fechar e olhar o Gerenciador de Tarefas | Não sobra `Compasso.exe`, `nucleo.exe`, `ai-memory.exe` nem `claude.exe` | foto da lista |
+| 12. Abrir pelo atalho | Aparece a Home, sem "Vamos começar" e sem agente; o projeto está em "Abertos da última vez", e o clique nele traz a mesma missão | foto e os logs |
+| 13. Desinstalar (Configurações → Aplicativos) | Saem o programa e os atalhos; ficam `%USERPROFILE%\.compasso` e a pasta do projeto | o que sobrou |
 
 Se no passo 2 o Windows bloquear **sem** "Executar assim mesmo", é o Controle de Aplicativo Inteligente (o texto da versão
 diz o que fazer). Anote que aconteceu.

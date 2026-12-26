@@ -10,12 +10,13 @@ const fonte = ['agentes', 'marcas', 'pecas']
   .join('\n');
 const documento = { createElement: () => ({ setAttribute() {}, append() {}, className: '', innerHTML: '' }) };
 const t = runInThisContext(
-  `(function (document) {${fonte}\nreturn { MARCAS, TRACOS, URGENCIA, iaDoTitulo, icone: Pecas.icone, svg }; })`,
+  `(function (document) {${fonte}\nreturn { MARCAS, TRACOS, URGENCIA, iaDoTitulo, iaDoComando, icone: Pecas.icone, svg }; })`,
 )(documento) as {
   MARCAS: typeof MARCAS;
   TRACOS: Record<string, string>;
   URGENCIA: typeof URGENCIA;
   iaDoTitulo: typeof iaDoTitulo;
+  iaDoComando: typeof iaDoComando;
   icone: (nome: string, lado?: number) => HTMLElement;
   svg: (nome: string, lado: number) => string;
 };
@@ -64,4 +65,9 @@ test('nenhum desenho se repete, a não ser o ×; os de situação têm o traço 
   assert.equal(new Set(todos).size, todos.length);
   for (const s of t.URGENCIA) assert.match(t.svg(s, 14), /stroke-width="2.25"/);
   assert.match(t.svg('fechar', 14), /stroke-width="1.75"/);
+});
+
+test('o terminal que atualiza ou entra leva a marca da IA dele', () => {
+  const titulos = ['Atualizar o Codex', 'Entrar na conta do Antigravity', 'Atualizar o Claude Code', 'outro'];
+  assert.deepEqual(titulos.map(t.iaDoComando), ['codex', 'antigravity', 'claude', 'claude']);
 });

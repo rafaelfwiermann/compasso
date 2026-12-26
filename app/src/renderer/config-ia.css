@@ -1,0 +1,268 @@
+/* A página de uma IA em "Suas IAs" (config-ia*.ts). O resto vem de pecas.css, config.css e uso.css. */
+
+.ia-pagina {
+  display: grid;
+  gap: var(--esp-24);
+}
+
+/* os espaços são os da grade */
+.ia-pagina > :is(.config-caminho, .config-estado),
+.ia-pagina .p-cartao {
+  margin: 0;
+}
+
+.ia-pagina > :is([hidden], .config-estado:empty, div:empty) {
+  display: none;
+}
+
+.ia-pagina > .config-caminho {
+  margin-bottom: calc(-1 * var(--esp-12));
+}
+
+/* ---------- o alto */
+.ia-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-12) var(--esp-16);
+}
+
+.ia-topo > div:nth-child(2) {
+  flex: 1 1 260px;
+}
+
+.ia-topo h1 {
+  font: var(--peso-forte) var(--letra-24)/32px var(--fonte-titulo);
+}
+
+.ia-quadro {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--fundo);
+  box-shadow: var(--sulco);
+}
+
+.ia-confirmar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8) var(--esp-16);
+  margin-top: var(--esp-16);
+  padding: var(--esp-12) var(--esp-16);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--placa);
+}
+
+.ia-confirmar > p {
+  flex: 1 1 320px;
+  font-weight: var(--peso-medio);
+}
+
+.ia-parte {
+  padding-top: var(--esp-20);
+  border-top: 1px solid;
+  border-image: var(--fio) 1;
+}
+
+.ia-parte h2 {
+  font: var(--peso-forte) var(--letra-20)/28px var(--fonte-titulo);
+}
+
+.ia-erro {
+  display: block;
+}
+
+/* ---------- limites: as barras do quadro da barra de cima (uso.css) */
+.ia-pagina .uso-lista :is(ul, p) {
+  margin: 0;
+  padding: 0;
+}
+
+/* ---------- modelos */
+.ia-lista-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+}
+
+.ia-pagina .p-caixa > :is(p, div):empty {
+  display: none;
+}
+
+.ia-modelos {
+  padding: 0;
+  list-style: none;
+}
+
+.ia-pagina .p-caixa > .ia-modelos {
+  margin-block: 0;
+}
+
+.ia-modelos > li {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-12);
+  padding-block: var(--esp-10);
+  border-top: 1px solid;
+  border-image: var(--vinco) 1;
+}
+
+.ia-modelos > li > .tempo {
+  flex: none;
+  width: 16px;
+  font-size: var(--letra-13);
+  text-align: right;
+}
+
+.ia-modelo {
+  flex: 1;
+  min-width: 0;
+}
+
+.ia-modelos .p-acoes {
+  flex: none;
+  gap: var(--esp-4);
+}
+
+.ia-modelos .p-seletor {
+  min-height: 32px;
+  padding-block: var(--esp-4);
+}
+
+/* apagado pelo tom: com transparência, a letra perderia contraste */
+.ia-modelos > .fora .p-titulo {
+  color: var(--texto-suave);
+  font-weight: var(--peso-normal);
+}
+
+/* ---------- o que abre e fecha */
+.ia-dobra > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  width: max-content;
+  max-width: 100%;
+  padding: var(--esp-6) var(--esp-8) var(--esp-6) 0;
+  border-radius: var(--p-raio);
+  font-weight: var(--peso-forte);
+  list-style: none;
+  cursor: pointer;
+}
+
+.ia-dobra > summary:hover {
+  background: var(--sobre);
+}
+
+.ia-dobra > summary:active {
+  background: var(--apertado);
+}
+
+.ia-dobra > summary .icone {
+  color: var(--texto-fraco);
+  transition: transform var(--tempo-entrada);
+}
+
+.ia-dobra[open] > summary .icone {
+  transform: rotate(90deg);
+}
+
+.ia-dobra > :is(.p-linha, .p-cartao) {
+  margin-top: var(--esp-10);
+}
+
+/* ---------- diagnóstico e comando de instalar */
+.ia-diagnostico ul {
+  display: grid;
+  gap: var(--esp-6);
+  margin: 0 0 var(--esp-8);
+  padding: 0;
+  list-style: none;
+}
+
+.ia-diagnostico li {
+  display: flex;
+  gap: var(--esp-8);
+}
+
+.ia-diagnostico li > div {
+  min-width: 0;
+}
+
+.ia-diagnostico li > .icone {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 20px; /* a da primeira linha do texto */
+  color: var(--texto-suave);
+}
+
+.ia-diagnostico li.ok > .icone {
+  color: var(--ok);
+}
+
+.ia-diagnostico li.erro > .icone {
+  color: var(--erro);
+}
+
+.ia-pagina pre {
+  margin: var(--esp-12) 0;
+  padding: var(--esp-10) var(--esp-12);
+  overflow: auto;
+  border-radius: var(--p-raio);
+  background: var(--fundo);
+  box-shadow: var(--sulco);
+  color: var(--texto);
+  font: var(--letra-12)/18px var(--fonte-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+/* ---------- o cartão em Suas IAs */
+.config-ia > .uso-menu {
+  align-self: stretch;
+  justify-content: flex-start;
+  margin-top: var(--esp-4);
+  padding: 0;
+  font-size: var(--letra-13);
+}
+
+@media (max-width: 1100px) {
+  .ia-modelos > li {
+    flex-wrap: wrap;
+  }
+
+  .ia-modelo {
+    flex-basis: 60%;
+  }
+
+  .ia-modelos .p-botao.liso {
+    padding-inline: var(--esp-8);
+  }
+
+  .ia-modelos .p-acoes {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .ia-pagina .p-linha {
+    flex-wrap: wrap;
+    gap: var(--esp-8) var(--esp-24);
+  }
+
+  .ia-pagina .p-chave {
+    flex-wrap: nowrap;
+  }
+
+  .ia-pagina .p-controle {
+    max-width: 100%;
+  }
+}

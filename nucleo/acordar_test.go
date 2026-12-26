@@ -57,7 +57,7 @@ func (c cenaParado) aguardarOrq() <-chan string {
 // seguro espera o aguardar olhar o aviso pendente e segurar: ele marca outra olhada em vez de levar.
 func (c cenaParado) seguro(veio <-chan string, antes int) {
 	c.b.t.Helper()
-	for fim := time.Now().Add(10 * time.Second); c.armadas() == antes; time.Sleep(time.Millisecond) {
+	for fim := time.Now().Add(paciencia); c.armadas() == antes; time.Sleep(time.Millisecond) {
 		select {
 		case x := <-veio:
 			c.b.t.Fatalf("acordou no limite: %q", x)
@@ -99,7 +99,7 @@ func TestLimiteSeguraOAvisoDoOrquestrador(t *testing.T) {
 
 	disparar(c.b, hooksDe(c.b, filepath.Join(c.r.Dir, "settings.json")), "UserPromptSubmit",
 		map[string]any{"prompt": "Your claude.ai usage limit has reset. Continue the task you were working on when the limit was reached."})
-	for fim := time.Now().Add(10 * time.Second); ; {
+	for fim := time.Now().Add(paciencia); ; {
 		c.olhar()
 		select {
 		case x := <-veio:

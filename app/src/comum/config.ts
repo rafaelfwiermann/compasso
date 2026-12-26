@@ -1,5 +1,8 @@
 // As configurações do dono: os campos e a validação do que a tela manda mudar. Quem guarda é o servidor (nucleo/config.go).
 
+import { IAS, type ChaveIa } from './ias';
+import type { ModelosClaude } from './ia-claude';
+
 /** Configurações do dono, guardadas pelo servidor (config.json na pasta do usuário do canal). */
 export interface Config {
   /** Abrir o orquestrador em bypass permissions; vale na próxima abertura. */
@@ -30,15 +33,77 @@ export interface Config {
   uso_ligado?: boolean;
   /** De quantos em quantos minutos ler, com agente aberto; de 5 a 60. */
   uso_a_cada_min?: number;
-  /** % usado a partir do qual a tela avisa, de 50 a 100; não impede abrir ajudante. */
+  /** % usado do Claude a partir do qual a tela avisa, de 50 a 100; não impede abrir ajudante. */
   uso_teto_5h_pct?: number;
   uso_teto_semana_pct?: number;
   /** Ajudante que pede permissão para um comando: recusar e mandar refazer, ou esperar o dono. Opcional como os de cima. */
   ajudante_permissao?: 'recusar' | 'esperar';
   /** F5 redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro. Opcional como os de cima. */
   f5_reorganiza?: boolean;
+  /**
+   * Projetos em que o Claude usa a chave, o endereço ou o comando dos arquivos de configuração; nos outros, só a assinatura.
+   * Vale na próxima abertura. Mande só o projeto que mudou, com o caminho completo; ele volta em minúsculas. Opcional como os de cima.
+   */
+  arquivo_manda?: Record<string, boolean>;
+  /** Desligado, nada novo abre com o Claude; os abertos continuam. Opcional como os de cima, e todos os seguintes. */
+  claude_ligado?: boolean;
+  /** A ordem das IAs no menu de abrir e na barra dos limites. */
+  ias_ordem?: ChaveIa[];
+  /** Só dos terminais que o dono abre; o orquestrador e os ajudantes têm a deles. Vale no próximo terminal. */
+  claude_permissao?: 'bypass' | 'edicoes' | 'perguntar';
+  /** Saída detalhada. Esta e as três seguintes valem para todo Claude que o compasso abrir depois. */
+  claude_verbose?: boolean;
+  /** padrao: como está no Claude da pessoa. */
+  claude_idioma?: 'padrao' | 'pt' | 'en' | 'es';
+  /** Em que tamanho o contexto é compactado, em tokens; automatico: como está no Claude da pessoa. */
+  claude_compactar?: 'automatico' | '400k' | '200k' | '100k';
+  /** Co-Authored-By nos commits e a linha do Claude nos pull requests; ligado: como está no Claude da pessoa. */
+  claude_assinar?: boolean;
+  /** Quais limites do Claude aparecem na barra. Esconder não desliga o aviso do teto. */
+  claude_barra_5h?: boolean;
+  claude_barra_semana?: boolean;
+  claude_barra_fable?: boolean;
+  /** O modelo que o dono abre pelo menu vira o padrão. */
+  claude_ultimo_padrao?: boolean;
+  /** A página do Codex. Vale no próximo terminal que o dono abrir; padrao e automatico: como está no Codex da pessoa. */
+  codex_ligado?: boolean;
+  codex_permissao?: 'padrao' | 'bypass' | 'perguntar';
+  codex_verbose?: boolean;
+  codex_idioma?: 'padrao' | 'pt' | 'en' | 'es';
+  codex_compactar?: 'automatico' | '200k' | '100k';
+  /** Resposta rápida: gasta mais do limite. */
+  codex_rapido?: boolean;
+  codex_barra_5h?: boolean;
+  codex_barra_semana?: boolean;
+  codex_ultimo_padrao?: boolean;
+  /** Os tetos dela, de 50 a 100. Sem escolha do dono, vêm iguais aos do Claude, que já foram os das três. */
+  codex_teto_5h_pct?: number;
+  codex_teto_semana_pct?: number;
+  /** Só para ler: muda por 'ia-claude'. Vazia até a primeira atualização. */
+  codex_modelos?: ModelosClaude;
+  /** A página do Antigravity, como a do Codex. */
+  antigravity_ligado?: boolean;
+  antigravity_permissao?: 'padrao' | 'bypass' | 'edicoes' | 'perguntar';
+  antigravity_verbose?: boolean;
+  antigravity_barra_5h?: boolean;
+  antigravity_barra_semana?: boolean;
+  antigravity_ultimo_padrao?: boolean;
+  antigravity_teto_5h_pct?: number;
+  antigravity_teto_semana_pct?: number;
+  antigravity_modelos?: ModelosClaude;
+  /** Abrir um projeto retoma o orquestrador da missão mais recente; desligada, só a mostra. Vale na próxima abertura. */
+  projeto_retomar?: boolean;
+  /** Só para ler: muda por 'ia-claude'. */
+  claude_modelos?: ModelosClaude;
+  /** Só para ler: o arquivo que o servidor não conseguiu ler, ou o campo errado nele. Ausente: está certo, ou o servidor é antigo. */
+  estragado?: string;
 }
 
+const ligaDesliga = (v: unknown) => typeof v === 'boolean';
+const umDe =
+  (...opcoes: string[]) =>
+  (v: unknown) =>
+    opcoes.includes(v as string);
 const entre = (min: number, max: number) => (v: unknown) =>
   Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 // um validador por campo: configuração nova entra aqui
@@ -61,7 +126,53 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   uso_teto_semana_pct: entre(50, 100),
   ajudante_permissao: v => v === 'recusar' || v === 'esperar',
   f5_reorganiza: v => typeof v === 'boolean',
+  arquivo_manda: v =>
+    typeof v === 'object' &&
+    !!v &&
+    !Array.isArray(v) &&
+    Object.entries(v).every(([pasta, liga]) => /^([a-z]:[\\/]|\\\\)/i.test(pasta) && typeof liga === 'boolean'),
+  claude_ligado: ligaDesliga,
+  ias_ordem: v =>
+    Array.isArray(v) &&
+    v.length > 0 &&
+    new Set(v).size === v.length &&
+    v.every(i => (IAS as readonly unknown[]).includes(i)),
+  claude_permissao: umDe('bypass', 'edicoes', 'perguntar'),
+  claude_verbose: ligaDesliga,
+  claude_idioma: umDe('padrao', 'pt', 'en', 'es'),
+  claude_compactar: umDe('automatico', '400k', '200k', '100k'),
+  claude_assinar: ligaDesliga,
+  claude_barra_5h: ligaDesliga,
+  claude_barra_semana: ligaDesliga,
+  claude_barra_fable: ligaDesliga,
+  claude_ultimo_padrao: ligaDesliga,
+  projeto_retomar: ligaDesliga,
+  claude_modelos: () => false,
+  codex_ligado: ligaDesliga,
+  codex_permissao: umDe('padrao', 'bypass', 'perguntar'),
+  codex_verbose: ligaDesliga,
+  codex_idioma: umDe('padrao', 'pt', 'en', 'es'),
+  codex_compactar: umDe('automatico', '200k', '100k'),
+  codex_rapido: ligaDesliga,
+  codex_barra_5h: ligaDesliga,
+  codex_barra_semana: ligaDesliga,
+  codex_ultimo_padrao: ligaDesliga,
+  codex_teto_5h_pct: entre(50, 100),
+  codex_teto_semana_pct: entre(50, 100),
+  codex_modelos: () => false,
+  antigravity_ligado: ligaDesliga,
+  antigravity_permissao: umDe('padrao', 'bypass', 'edicoes', 'perguntar'),
+  antigravity_verbose: ligaDesliga,
+  antigravity_barra_5h: ligaDesliga,
+  antigravity_barra_semana: ligaDesliga,
+  antigravity_ultimo_padrao: ligaDesliga,
+  antigravity_teto_5h_pct: entre(50, 100),
+  antigravity_teto_semana_pct: entre(50, 100),
+  antigravity_modelos: () => false,
+  estragado: () => false,
 };
+const TETO_5H = 'o teto das 5 horas vai de 50% a 100%, em número inteiro';
+const TETO_SEMANA = 'o teto da semana vai de 50% a 100%, em número inteiro';
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {
   pergunta_prazo_s: 'o prazo da pergunta vai de 10 segundos a 24 horas, em segundos inteiros',
@@ -69,8 +180,16 @@ const erroConfig: { [C in keyof Config]?: string } = {
   fila_processador_pct: 'o uso do processador vai de 50% a 100% (de 0% a 50% livre), em número inteiro',
   fila_aviso_s: 'o aviso de espera vai de 1 minuto a 24 horas, em segundos inteiros',
   uso_a_cada_min: 'a leitura dos limites vai de 5 a 60 minutos, em número inteiro',
-  uso_teto_5h_pct: 'o teto das 5 horas vai de 50% a 100%, em número inteiro',
-  uso_teto_semana_pct: 'o teto da semana vai de 50% a 100%, em número inteiro',
+  uso_teto_5h_pct: TETO_5H,
+  uso_teto_semana_pct: TETO_SEMANA,
+  codex_teto_5h_pct: TETO_5H,
+  codex_teto_semana_pct: TETO_SEMANA,
+  antigravity_teto_5h_pct: TETO_5H,
+  antigravity_teto_semana_pct: TETO_SEMANA,
+  claude_modelos: 'a lista de modelos muda pela página do Claude',
+  codex_modelos: 'a lista de modelos muda pela página do Codex',
+  antigravity_modelos: 'a lista de modelos muda pela página do Antigravity',
+  arquivo_manda: 'a escolha por projeto pede o caminho completo da pasta e ligado ou desligado',
 };
 /** Só os campos que mudaram; lança Error com a causa. */
 export function mudancas(v: unknown): Partial<Config> {

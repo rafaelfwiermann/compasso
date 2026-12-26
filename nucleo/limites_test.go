@@ -2,11 +2,13 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -279,7 +281,7 @@ func conversarFalso(ctx context.Context, t *testing.T, modo string, fala func(io
 }
 
 func TestConversar(t *testing.T) {
-	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancelar := context.WithTimeout(context.Background(), paciencia)
 	defer cancelar()
 	d, err := conversarFalso(ctx, t, "codex", falarCodex)
 	if err != nil || janelasEmTexto(d) != "5 horas=100, semana=14, pago=false" {
@@ -317,7 +319,7 @@ func TestConversarTravadoMorreComOFilho(t *testing.T) {
 		fim <- err
 	}()
 	var filho syscall.Handle
-	for limite := time.Now().Add(30 * time.Second); filho == 0; time.Sleep(10 * time.Millisecond) {
+	for limite := time.Now().Add(paciencia); filho == 0; time.Sleep(10 * time.Millisecond) {
 		if b, err := os.ReadFile(arq); err == nil {
 			pid, _ := strconv.Atoi(string(b))
 			if filho, err = syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(pid)); err != nil {
@@ -334,10 +336,10 @@ func TestConversarTravadoMorreComOFilho(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(paciencia):
 		t.Fatal("conversar não voltou")
 	}
-	if r, _ := syscall.WaitForSingleObject(filho, 10_000); r != syscall.WAIT_OBJECT_0 {
+	if r, _ := syscall.WaitForSingleObject(filho, pacienciaMs); r != syscall.WAIT_OBJECT_0 {
 		t.Fatal("o filho do programa ficou vivo")
 	}
 }
@@ -418,6 +420,39 @@ func TestFraseSemLeitura(t *testing.T) {
 	} {
 		if tem := fraseSemLeitura("Codex", c.err); tem != c.quer {
 			t.Errorf("%v: %q, quero %q", c.err, tem, c.quer)
+		}
+	}
+}
+
+func TestLeitorLogDaFalha(t *testing.T) {
+	var saiu bytes.Buffer
+	antes := log.Writer()
+	log.SetOutput(&saiu)
+	defer log.SetOutput(antes)
+
+	hora := time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
+	var falha error
+	l := leitorFalso(func(context.Context, string) (dadosUso, error) {
+		return dadosUso{janelas: []JanelaUso{{Nome: janela5h}}}, falha
+	}, func() time.Time { return hora })
+	abrir := &os.PathError{Op: "fork/exec", Path: `C:\Users\` + usoEmail + `\claude.exe`, Err: syscall.ERROR_ACCESS_DENIED}
+	for _, err := range []error{nil, errSemConsulta, errSemConsulta, context.DeadlineExceeded,
+		fmt.Errorf("não abriu: %w", abrir), errors.New(usoEmail), nil, nil} {
+		falha = err
+		hora = hora.Add(2 * time.Hour)
+		l.Ler(usoClaude)
+	}
+
+	texto := saiu.String()
+	quer := []string{errSemConsulta.Error(), "passou do prazo", "não abriu o programa: " + syscall.ERROR_ACCESS_DENIED.Error(),
+		"não abriu o programa", "voltei a ler"}
+	linhas := strings.Split(strings.TrimSpace(texto), "\n")
+	if len(linhas) != len(quer) || strings.Contains(texto, usoEmail) {
+		t.Fatalf("log:\n%s", texto)
+	}
+	for i, linha := range linhas {
+		if !strings.Contains(linha, "Claude Code") || !strings.HasSuffix(linha, quer[i]) {
+			t.Fatalf("linha %d: %q, quero %q", i, linha, quer[i])
 		}
 	}
 }

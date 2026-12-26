@@ -1,5 +1,6 @@
 // Quanto já se usou do limite em cada IA: o que a tela recebe e a conferência da resposta do servidor
 // (nucleo/limites_ligar.go, GET /api/uso).
+import { IAS } from './ias';
 import type { IaTela } from './ipc';
 
 export interface JanelaUso {
@@ -19,16 +20,19 @@ export interface UsoIa {
   velha: boolean; // os números não valem como o uso de agora
   semLeitura: string; // a frase do servidor; '' = leu
   ausente: boolean; // não está neste computador
+  /** % usado a partir do qual avisar. O lado principal antigo não manda: valem os de UsoTela. */
+  teto5h?: number;
+  tetoSemana?: number;
 }
 export interface UsoTela {
   ligado: boolean;
   lendo: boolean;
+  /** Os do Claude; os de cada IA estão nela. */
   teto5h: number;
   tetoSemana: number;
   ias: UsoIa[];
 }
 
-const IAS: readonly unknown[] = ['claude', 'codex', 'antigravity'] satisfies IaTela['chave'][];
 const objeto = (v: unknown) => (typeof v === 'object' && v ? (v as Record<string, unknown>) : {});
 const lista = (v: unknown) => (Array.isArray(v) ? v.map(objeto) : []);
 const texto = (v: unknown) => (typeof v === 'string' ? v.slice(0, 300) : '');
@@ -39,14 +43,15 @@ const numero = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 export function usoTela(v: unknown): UsoTela {
   const r = objeto(v);
   if (typeof r.ligado !== 'boolean' || !Array.isArray(r.ias)) throw new Error('resposta de /api/uso que não entendi');
-  const teto = (t: unknown) => (numero(t) && t > 0 && t <= 100 ? t : 90);
+  const teto = (t: unknown, reserva = 90) => (numero(t) && t > 0 && t <= 100 ? t : reserva);
+  const [teto5h, tetoSemana] = [teto(r.teto5h), teto(r.tetoSemana)];
   return {
     ligado: r.ligado,
     lendo: r.lendo === true,
-    teto5h: teto(r.teto5h),
-    tetoSemana: teto(r.tetoSemana),
+    teto5h,
+    tetoSemana,
     ias: lista(r.ias)
-      .filter(i => IAS.includes(i.ia))
+      .filter(i => (IAS as readonly unknown[]).includes(i.ia))
       .map(i => ({
         ia: i.ia as IaTela['chave'],
         janelas: lista(i.janelas)
@@ -62,6 +67,8 @@ export function usoTela(v: unknown): UsoTela {
         velha: i.velha === true,
         semLeitura: texto(i.semLeitura),
         ausente: i.ausente === true,
+        teto5h: teto(i.teto5h, teto5h), // servidor antigo: um teto para as três
+        tetoSemana: teto(i.tetoSemana, tetoSemana),
       })),
   };
 }

@@ -7,11 +7,10 @@ const ConfigLimite = (() => {
   const AJUSTE = 'Continuar quando o limite voltar';
   const AVISAR = 'Avisar quando o limite acabar e voltar';
   const MOSTRAR = 'Mostrar os limites na barra de cima';
-  const TETO = 'Teto das 5 horas';
-  const PORCENTOS = Array.from({ length: 11 }, (_, i) => 50 + i * 5);
+  const TETOS = 'Tetos de uso';
   /** Os números, com as escolhas de cada um; padrao é o do servidor. */
   const NUMEROS: {
-    campo: 'uso_a_cada_min' | 'uso_teto_5h_pct' | 'uso_teto_semana_pct';
+    campo: 'uso_a_cada_min';
     titulo: string;
     palavras: string;
     ajuda: string;
@@ -23,35 +22,18 @@ const ConfigLimite = (() => {
       campo: 'uso_a_cada_min',
       titulo: 'Ler a cada',
       palavras: 'tempo intervalo atualizar',
-      ajuda: 'Com algum agente aberto. Sem nenhum, a cada 15 min ou mais.',
+      ajuda:
+        'Com algum agente aberto. Sem nenhum, a cada 15 min ou mais. O Claude aberto aqui também atualiza a cada resposta.',
       unidade: ' min',
       opcoes: [5, 10, 15, 30, 60],
       padrao: 5,
-    },
-    {
-      campo: 'uso_teto_5h_pct',
-      titulo: TETO,
-      palavras: 'porcentagem',
-      ajuda: 'O teto só avisa: não impede de abrir ajudante.',
-      unidade: '%',
-      opcoes: PORCENTOS,
-      padrao: 90,
-    },
-    {
-      campo: 'uso_teto_semana_pct',
-      titulo: 'Teto da semana',
-      palavras: 'porcentagem',
-      ajuda: 'O mesmo, para o limite da semana.',
-      unidade: '%',
-      opcoes: PORCENTOS,
-      padrao: 90,
     },
   ];
   const categoria: CategoriaConfig = {
     id: 'limite',
     grupo: 'Missões',
     nome: 'Limite de uso',
-    curta: 'quanto já usou, tetos e avisos',
+    curta: 'leitura, avisos e continuar sozinho',
     icone: 'limite',
     frase: 'Quanto já se usou de cada conta, e o que acontece quando o limite do Claude acaba no meio do trabalho.',
     ajustes: [
@@ -59,6 +41,7 @@ const ConfigLimite = (() => {
       [AVISAR, 'aviso sino notificação voltou'],
       [MOSTRAR, 'uso contas porcentagem leitura'],
       ...NUMEROS.map((n): [string, string] => [n.titulo, n.palavras]),
+      [TETOS, 'porcentagem'],
     ],
   };
 
@@ -83,7 +66,8 @@ const ConfigLimite = (() => {
     };
   }
 
-  function criar(gravar: (m: Partial<ConfigServidor>) => unknown, indisponivel: string) {
+  /** aosTetos: abre onde os tetos se ajustam, em Suas IAs. */
+  function criar(gravar: (m: Partial<ConfigServidor>) => unknown, indisponivel: string, aosTetos: () => void) {
     const { h, cartao, chave } = Pecas;
     const linha = chave(
       AJUSTE,
@@ -126,7 +110,20 @@ const ConfigLimite = (() => {
       linhaDele.dataset.ajuste = n.titulo;
       return { linhaDele, s, texto };
     });
-    const cartaoUso = cartao('Quanto já usou', {}, linhaMostrar, efeitoUso, ...seletores.map(x => x.linhaDele));
+    const linhaTetos = Pecas.linha(
+      TETOS,
+      'A partir de quanto o compasso avisa. Cada IA tem os seus, na página dela, em Suas IAs.',
+      Pecas.botao('Ajustar tetos', aosTetos),
+    );
+    linhaTetos.dataset.ajuste = TETOS;
+    const cartaoUso = cartao(
+      'Quanto já usou',
+      {},
+      linhaMostrar,
+      efeitoUso,
+      ...seletores.map(x => x.linhaDele),
+      linhaTetos,
+    );
     const recado = h('p', { class: 'config-estado', role: 'status' });
 
     /** aviso: por que a última mudança não valeu. */
@@ -153,5 +150,5 @@ const ConfigLimite = (() => {
     return { pagina: [recado, opcao, cartaoUso], pintar };
   }
 
-  return { categoria, estado, criar, TETO };
+  return { categoria, estado, criar };
 })();

@@ -96,6 +96,53 @@ test('contraste em toda paleta: 4,5:1 no que se lê, 3:1 no contorno de controle
   }
 });
 
+test('sobre o fundo de quem está com o foco ou abrindo, a letra de apoio passa de 4,5:1 em toda paleta', () => {
+  const cor =
+    /\.p-menu-item:focus > \.p-menu-nota \{\s*color: var\(--([\w-]+)\)/.exec(ler('pecas.css'))?.[1] ?? 'texto-fraco';
+  const parte =
+    Number(/--apertado: color-mix\(in srgb, var\(--texto\) (\d+)%, transparent\)/.exec(ler('tema.css'))![1]) / 100;
+  for (const paleta of Object.keys(temas)) {
+    const v = variaveis(paleta);
+    // a nota do menu e, na Home, a pasta e a data da linha
+    for (const [frente, fundo] of [
+      [cor, 'superficie-alta'],
+      ['texto-suave', 'placa-cor'],
+    ]) {
+      const atras = canais(v[fundo]).map((c, i) => c * (1 - parte) + canais(v.texto)[i] * parte);
+      const [a, b] = [luz(v[frente]), luzDe(atras)].sort((x, y) => y - x);
+      const razao = (a + 0.05) / (b + 0.05);
+      assert.ok(razao >= 4.5, `${paleta}: ${frente} sobre ${fundo} dá ${razao.toFixed(2)}`);
+    }
+  }
+});
+
+test('contraste no foco do menu e no "⋯" do terminal ativo, com o fundo misturado: 4,5:1 em toda paleta', () => {
+  const corDe = (arquivo: string, seletor: string) => {
+    const css = ler(arquivo);
+    const i = css.indexOf(`\n${seletor} {`);
+    assert.ok(i >= 0, `falta a regra ${seletor}`);
+    return /[^-]color: var\(--([\w-]+)\)/.exec(css.slice(i, css.indexOf('}', i)))![1];
+  };
+  const nota = corDe('pecas.css', '.p-menu-item:focus > .p-menu-nota');
+  const opcoes = corDe('paineis.css', '.quadro.ativo .opcoes:not(:hover)');
+  const misturar = (de: string, peso: number, para: number[]) =>
+    canais(de).map((c, i) => c * peso + para[i] * (1 - peso));
+  for (const paleta of Object.keys(temas)) {
+    const v = variaveis(paleta);
+    const alta = canais(v['superficie-alta']);
+    const cabeca = v['topo-ativo'][0] === '#' ? canais(v['topo-ativo']) : misturar(v.texto, 0.05, alta); // --tecla
+    const brilho = v.luz[0] === '#' ? v.luz : v.texto;
+    for (const [onde, letra, fundo] of [
+      ['atalho no item com foco', nota, misturar(v.texto, 0.15, alta)], // --apertado
+      ['"⋯" do ativo', opcoes, misturar(brilho, 0.03 * Number(v['luz-forca']), cabeca)], // --relevo, no alto
+    ] as const) {
+      const [a, b] = [luz(v[letra]), luzDe(fundo)].sort((x, y) => y - x);
+      const razao = (a + 0.05) / (b + 0.05);
+      assert.ok(razao >= 4.5, `${paleta}: ${onde} dá ${razao.toFixed(2)}`);
+    }
+  }
+});
+
 test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => {
   const folhas = [
     'tema',
@@ -105,7 +152,10 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
     'avisos',
     'pecas',
     'config',
+    'config-ia',
     'config-tabela',
+    'barra',
+    'home',
     'abrir',
     'inicio',
     'mapa',
@@ -130,7 +180,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
 });
 
 const [c, p, limite, ajudantes] = runInThisContext(
-  `(function (window) {${['config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'config.js'].map(ler).join('\n')}
+  `(function (window) {${['avisos-cobranca.js', 'config-ia-campos.js', 'config-ia-comum.js', 'config-ia-claude.js', 'config-ia-codex.js', 'config-ia-antigravity.js', 'config-ia-modelos.js', 'config-ia-cli.js', 'config-ia.js', 'config-ias.js', 'config-cobranca.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
 return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes]; })`,
 )({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite, typeof ConfigAjudantes];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
@@ -138,12 +188,16 @@ const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
 test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem maiúscula', () => {
   assert.deepEqual(
     achados(''),
-    ['ias', 'orquestrador', 'ajudantes', 'limite', 'memoria', 'terminal', 'aparencia'].map(id => [id, '']),
+    ['ias', 'cobranca', 'orquestrador', 'ajudantes', 'limite', 'memoria', 'terminal', 'aparencia'].map(id => [id, '']),
   );
   assert.deepEqual(achados(' APARENCIA '), [['aparencia', '']]);
-  assert.deepEqual(achados('bypass'), [['orquestrador', 'Trabalhar sem pedir permissão']]);
-  // já está na frase do menu das duas
+  assert.deepEqual(achados('bypass'), [
+    ['ias', 'Permissões'],
+    ['orquestrador', 'Trabalhar sem pedir permissão'],
+  ]);
+  // na página do Claude; e já está na frase do menu das outras duas
   assert.deepEqual(achados('permiss'), [
+    ['ias', 'Permissões'],
     ['orquestrador', ''],
     ['ajudantes', ''],
   ]);
@@ -161,10 +215,22 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   for (const palavra of ['print', 'imagem', 'arrastar', 'alt+v'])
     assert.equal(achados(palavra)[0][0], 'terminal', palavra);
   assert.deepEqual(achados('print'), [['terminal', 'Ao colar imagem']]);
-  assert.deepEqual(achados('limite'), [['limite', '']]);
-  assert.deepEqual(achados('semana'), [['limite', 'Continuar quando o limite voltar']]);
-  assert.deepEqual(achados('teto'), [['limite', '']]);
-  assert.deepEqual(achados('barra de cima'), [['limite', 'Mostrar os limites na barra de cima']]);
+  assert.deepEqual(achados('limite'), [
+    ['ias', 'Teto das 5 horas'],
+    ['limite', ''],
+  ]);
+  assert.deepEqual(achados('semana'), [
+    ['ias', 'Teto da semana'],
+    ['limite', 'Continuar quando o limite voltar'],
+  ]);
+  assert.deepEqual(achados('teto'), [
+    ['ias', 'Teto das 5 horas'],
+    ['limite', 'Tetos de uso'],
+  ]);
+  assert.deepEqual(achados('barra de cima'), [
+    ['ias', 'Limites na barra'],
+    ['limite', 'Mostrar os limites na barra de cima'],
+  ]);
   assert.deepEqual(achados('fila'), [['ajudantes', '']]);
   assert.deepEqual(achados('memória'), [
     ['ajudantes', 'Deixar livre na memória'],
@@ -179,7 +245,18 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   assert.deepEqual(achados('cpu'), [['ajudantes', 'Deixar livre no processador']]);
   for (const palavra of ['lento', 'travando'])
     assert.deepEqual(achados(palavra), [['ajudantes', 'Fila de ajudantes']], palavra);
+  for (const palavra of ['anthropic_api_key', 'certificado', 'gateway'])
+    assert.deepEqual(achados(palavra), [['cobranca', 'Liberar este projeto']], palavra);
   assert.deepEqual(achados('cofre'), []);
+});
+
+test('o que está na página do Claude leva até ela; o resto, à página da categoria', () => {
+  assert.deepEqual(
+    c.buscar('auto-compact').map(a => [a.para, a.ajuste]),
+    [['ias/claude', 'Auto-compact']],
+  );
+  assert.equal(c.buscar('codex')[0].para, 'ias');
+  assert.equal(c.buscar('fonte')[0].para, 'terminal');
 });
 
 test('categoria que o servidor não tem fica fora do menu e da busca', () => {
@@ -187,7 +264,10 @@ test('categoria que o servidor não tem fica fora do menu e da busca', () => {
   assert.deepEqual(achados('quem faz'), []);
   tabela.oculta = false;
   assert.deepEqual(achados('quem faz'), [['tabela', '']]);
-  assert.deepEqual(achados('sonnet'), [['tabela', 'Linhas da tabela']]);
+  assert.deepEqual(achados('sonnet'), [
+    ['ias', 'Modelos'],
+    ['tabela', 'Linhas da tabela'],
+  ]);
   tabela.oculta = true;
 });
 
@@ -291,4 +371,18 @@ test('fila ligada, desligada e servidor antigo', () => {
       semProcessador: '',
       frase: '',
     });
+});
+
+test('na janela estreita a aba das Configurações não perde o nome: a barra cede o resto, e a dica o traz inteiro', () => {
+  const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}`), 'utf8');
+  assert.match(ler('index.html'), /class="projeto" title="Configurações">Configurações</);
+  const css = ler('config.css');
+  for (const cede of ['.uso-barras', '#projetos', '.projeto', '#vista-missao', '.chamada-resto'])
+    assert.ok(css.includes(`#aba-config:not([hidden])) ${cede}`) || css.includes(`[aria-current]) ${cede}`), cede);
+});
+
+test('na barra cheia o texto da pergunta cede antes do nome das abas', () => {
+  const css = readFileSync(join(__dirname, '../renderer/tema.css'), 'utf8');
+  // base zero: qualquer flex-shrink tira das abas uma fração de ponto, e o nome ganha reticências
+  assert.match(/#chamada \{[^}]*/.exec(css)![0], /flex: 1 1 0;/);
 });

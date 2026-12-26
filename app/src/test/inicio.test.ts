@@ -74,7 +74,7 @@ const agente = (codigo: string, extra: Partial<AgenteTela> = {}) =>
   }) as AgenteTela;
 const missao = (aberta: boolean, ...agentes: AgenteTela[]) => ({ ...m('M1', 'x'), aberta, agentes }) as MissaoTela;
 
-test('situação da missão: quem precisa do dono ganha; sem ninguém, aberta ou fechada', () => {
+test('situação da missão: quem precisa do dono ganha; sem ninguém, aberta ou o que o clique faz', () => {
   const vivo = () => true;
   const p = agente('A2', { precisa: true, pergunta: 'qual banco?' });
   assert.deepEqual(t.situacaoMissao(missao(true, agente('A1'), p), vivo), {
@@ -83,7 +83,7 @@ test('situação da missão: quem precisa do dono ganha; sem ninguém, aberta ou
   });
   assert.equal(t.situacaoMissao(missao(true, agente('A1', { situacao: 'falhou' })), vivo).visual, 'falhou');
   assert.equal(t.situacaoMissao(missao(true, agente('A1')), vivo).texto, 'aberta · 1 agente aberto');
-  assert.equal(t.situacaoMissao(missao(false), vivo).texto, 'fechada');
+  assert.equal(t.situacaoMissao(missao(false), vivo).texto, 'clique para continuar');
 });
 
 test('contagem: missões e terminais de pé, de agente e avulsos', () => {
@@ -93,4 +93,17 @@ test('contagem: missões e terminais de pé, de agente e avulsos', () => {
   const ms = [missao(true, agente('A1'), agente('A2'), agente('A3', { fechado: true }))];
   assert.equal(t.contagemInicio(ms, [], vivo), '1 missão, 1 painel aberto.');
   assert.equal(t.contagemInicio(ms, [{ vivo: true }, { vivo: false }], vivo), '1 missão, 2 painéis abertos.');
+});
+
+test('pergunta aberta: o Início diz que ela chama, e a conta é a da Home; 0, 1 e 2', () => {
+  const o = agente('O1', { papel: 'orquestrador' });
+  const a = agente('A1', { precisa: true, pergunta: 'qual banco?' });
+  const p = (n: number) => ({ codigo: `P${n}`, texto: `texto P${n}`, vence: '', por: '' as const });
+  const diz = (agentes: AgenteTela[], ...perguntas: MissaoTela['perguntas']) =>
+    t.situacaoMissao({ ...missao(true, ...agentes), perguntas }, () => true).texto;
+  assert.equal(diz([o]), 'aberta · 1 agente aberto');
+  assert.equal(diz([o], p(1)), 'precisa de você · O1: texto P1');
+  assert.equal(diz([o], p(1), p(2)), 'precisa de você · O1: 2 perguntas');
+  assert.equal(diz([o, a], p(1), p(2)), 'precisa de você · O1: 2 perguntas (e mais 1)');
+  assert.equal(diz([a, o], p(1), p(2)), 'precisa de você · A1: qual banco? (e mais 2)');
 });

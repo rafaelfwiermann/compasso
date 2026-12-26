@@ -1,14 +1,64 @@
-// Um pedido ao servidor núcleo, em JSON, e a recusa dele como erro; e a escuta dos eventos dele. Sem estado: quem guarda é
-// o servidor.ts.
+// Um pedido ao servidor núcleo, em JSON, e a recusa dele como erro; e a escuta dos eventos dele. Todos com a chave do
+// servidor. Sem estado: quem guarda é o servidor.ts.
+import * as fs from 'fs';
 import * as http from 'http';
 
 export class ErroHttp extends Error {
   constructor(
     readonly status: number,
     msg: string,
+    readonly corpo?: unknown, // o JSON inteiro da recusa, se veio um
   ) {
     super(msg);
   }
+}
+
+/** chave: o arquivo onde o servidor deixa a dele (nucleo/chave.go), lido a cada pedido porque ela muda a cada partida. */
+export interface Destino {
+  porta: number;
+  chave?: string;
+}
+
+function lerChave(arquivo = ''): string {
+  try {
+    return fs.readFileSync(arquivo, 'utf8');
+  } catch {
+    return ''; // servidor antigo, que não pede; se ele pedir, a recusa diz o que fazer
+  }
+}
+
+/** O servidor pode trocar a chave entre a leitura e o pedido (o de versão anterior só a gravava depois de ouvir a porta):
+ *  recusado, tenta mais uma vez se ela mudou. */
+export async function comChave<T>(d: Destino, f: (chave: string) => Promise<T>): Promise<T> {
+  const chave = lerChave(d.chave);
+  try {
+    return await f(chave);
+  } catch (e) {
+    const nova = lerChave(d.chave);
+    if (!(e instanceof ErroHttp && e.status === 401) || nova === chave) throw e;
+    return f(nova);
+  }
+}
+
+function lerTexto(res: http.IncomingMessage, erro: (e: Error) => void, fim: (txt: string) => void): void {
+  let txt = '';
+  res.setEncoding('utf8');
+  res.on('data', d => (txt += d));
+  res.on('error', erro);
+  res.on('end', () => fim(txt));
+}
+
+/** A recusa: o "erro" do JSON do servidor, ou o texto puro. */
+function recusa(res: http.IncomingMessage, txt: string): ErroHttp {
+  let msg = txt.trim();
+  let corpo: unknown;
+  try {
+    corpo = JSON.parse(txt);
+    msg = (corpo as { erro?: string }).erro || msg;
+  } catch {
+    /* texto puro */
+  }
+  return new ErroHttp(res.statusCode ?? 0, msg, corpo);
 }
 
 /** Ninguém respondeu: conexão recusada, prazo, outro programa na porta, ou o servidor saindo (503). */
@@ -21,60 +71,51 @@ export const servidorAntigo = (e: unknown) =>
 
 /** Sem corpo é GET; com corpo, POST em JSON. A recusa do servidor vem num erro com status. */
 export function pedir<T>(
-  porta: number,
+  destino: Destino,
   rota: string,
   corpo?: object,
   prazoMs = 120000,
   sinal?: AbortSignal,
 ): Promise<T> {
-  return new Promise((ok, erro) => {
-    const req = http.request(
-      {
-        host: '127.0.0.1',
-        port: porta,
-        path: rota,
-        method: corpo ? 'POST' : 'GET',
-        headers: corpo ? { 'Content-Type': 'application/json' } : {},
-        agent: false,
-        signal: AbortSignal.any([AbortSignal.timeout(prazoMs), ...(sinal ? [sinal] : [])]),
-      },
-      res => {
-        let txt = '';
-        res.setEncoding('utf8');
-        res.on('data', d => (txt += d));
-        res.on('error', erro);
-        res.on('end', () => {
-          try {
-            if (res.statusCode === 200) return ok(JSON.parse(txt) as T);
-            let msg = txt.trim();
+  const mandar = (chave: string) =>
+    new Promise<T>((ok, erro) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port: destino.porta,
+          path: rota,
+          method: corpo ? 'POST' : 'GET',
+          headers: { 'X-Compasso-Chave': chave, ...(corpo && { 'Content-Type': 'application/json' }) },
+          agent: false,
+          signal: AbortSignal.any([AbortSignal.timeout(prazoMs), ...(sinal ? [sinal] : [])]),
+        },
+        res =>
+          lerTexto(res, erro, txt => {
+            if (res.statusCode === 204) return ok(undefined as T); // aceito, sem nada a dizer
+            if (res.statusCode !== 200) return erro(recusa(res, txt));
             try {
-              msg = JSON.parse(txt).erro || msg;
-            } catch {
-              /* texto puro */
+              ok(JSON.parse(txt) as T);
+            } catch (e) {
+              erro(e as Error);
             }
-            erro(new ErroHttp(res.statusCode ?? 0, msg));
-          } catch (e) {
-            erro(e as Error);
-          }
-        });
-      },
-    );
-    req.on('error', erro);
-    req.end(corpo && JSON.stringify(corpo));
-  });
+          }),
+      );
+      req.on('error', erro);
+      req.end(corpo && JSON.stringify(corpo));
+    });
+  return comChave(destino, mandar);
 }
 
 /** Assina o /api/eventos. fechou só vem depois de abriu; antes dele, a falha é erro. */
 export function escutar(
   porta: number,
+  chave: string,
   o: { abriu(): void; erro(e: Error): void; evento(json: string): void; fechou(): void },
 ): http.ClientRequest {
   // http.get e não fetch: o fetch do node corta um corpo parado por 5 min
-  const req = http.get({ host: '127.0.0.1', port: porta, path: '/api/eventos', agent: false }, res => {
-    if (res.statusCode !== 200) {
-      res.resume();
-      return o.erro(new Error(`/api/eventos: HTTP ${res.statusCode}`));
-    }
+  const headers = { 'X-Compasso-Chave': chave };
+  const req = http.get({ host: '127.0.0.1', port: porta, path: '/api/eventos', headers, agent: false }, res => {
+    if (res.statusCode !== 200) return lerTexto(res, o.erro, txt => o.erro(recusa(res, txt)));
     let buf = '';
     res.setEncoding('utf8');
     res.on('data', (d: string) => {

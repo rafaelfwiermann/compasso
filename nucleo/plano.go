@@ -1,6 +1,7 @@
 package main
 
-// Frentes: situação de cada etapa, o que a árvore, o c-status e o briefing mostram, o c-plan e o missao.md gerado.
+// Frentes: situação de cada etapa, o que o c-status e o briefing mostram, o c-plan e o missao.md gerado. O que o app
+// recebe delas está em plano_arvore.go.
 
 import (
 	"cmp"
@@ -12,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -36,7 +36,12 @@ const (
 //  5. andando: há task delegada
 //  6. conferir: há task, e as que valem estão todas entregues (done)
 //  7. a fazer: sem task, ou com task ainda só preparada
+//
+// A pausa de workflow abre com a etapa já fechada, e vence o 1 e o 2.
 func situacaoEtapa(e RegEtapa, ps []RegPergunta) (string, *RegEtapaTask) {
+	if e.pausada(ps) {
+		return sitEsperando, nil
+	}
 	switch e.Estado {
 	case "cancelada":
 		return sitCancelada, nil
@@ -108,6 +113,7 @@ type quadro struct {
 	Frentes   []RegFrente
 	Perguntas []RegPergunta // todas
 	Agentes   []RegAgente
+	Entregas  map[int64]*RegUltimaEntrega // a última de cada task
 	// só para o missao.md
 	Avulsas []RegEtapaTask
 	Planos  map[int]bool // frentes com F<n>.md
@@ -115,7 +121,7 @@ type quadro struct {
 
 func (e *espaco) quadro(m RegMissao) (q quadro, err error) {
 	q.M = m
-	if q.Frentes, err = e.reg.Frentes(m.ID); err != nil {
+	if q.Frentes, q.Entregas, err = e.reg.FrentesEEntregas(m.ID); err != nil {
 		return q, err
 	}
 	if q.Perguntas, err = e.reg.Perguntas(m.ID, false); err != nil {
@@ -129,29 +135,20 @@ func (e *espaco) arqPlano(m RegMissao, num int) string {
 	return filepath.Join(e.dirMissao(m), "frentes", fmt.Sprintf("F%d.md", num))
 }
 
-// agente da task: o que está de pé ou o último. ID 0 = nunca teve.
+// agente é o ajudanteAtual da task. ID 0 = nunca teve, ou não há task.
 func (q quadro) agente(t *RegEtapaTask) (a RegAgente) {
 	if t == nil {
 		return a
 	}
-	for _, x := range q.Agentes {
-		if x.TaskID != t.ID {
-			continue
-		}
-		if x.Estado == "vivo" || x.Estado == "abrindo" {
-			return x
-		}
-		if x.ID > a.ID {
-			a = x
-		}
-	}
-	return a
+	return ajudanteAtual(q.Agentes, t.ID)
 }
 
-// contagem: etapas feitas e quantas valem (sem as canceladas); concluida = há etapas e nenhuma aberta.
-func contagem(f RegFrente) (feitas, total int, concluida bool) {
+// contagem: etapas feitas e quantas valem (sem as canceladas); concluida = há etapas e nenhuma aberta nem
+// com pausa à espera do dono.
+func contagem(f RegFrente, ps []RegPergunta) (feitas, total int, concluida bool) {
 	concluida = len(f.Etapas) > 0
 	for _, et := range f.Etapas {
+		concluida = concluida && !et.pausada(ps)
 		switch et.Estado {
 		case "cancelada":
 			continue
@@ -182,83 +179,15 @@ func quandoCurto(ts string) string {
 	return t.Format("02/01 15:04")
 }
 
-// ---------- árvore ----------
-
-type arvoreEtapa struct {
-	Codigo   string `json:"codigo"`
-	Nome     string `json:"nome"`
-	Situacao string `json:"situacao"`
-	Agente   int64  `json:"agente,omitempty"`
-}
-
-type arvoreFrente struct {
-	Codigo string        `json:"codigo"`
-	Nome   string        `json:"nome"`
-	Parada bool          `json:"parada"`
-	Etapas []arvoreEtapa `json:"etapas"`
-}
-
-type arvorePergunta struct {
-	Codigo   string `json:"codigo"`
-	Texto    string `json:"texto"`
-	VenceEm  string `json:"vence_em,omitempty"`
-	Por      string `json:"por"`
-	SoDono   bool   `json:"so_dono"`             // vai sempre: é por ele que a tela sabe que os dois de baixo existem
-	Resposta string `json:"resposta,omitempty"`  // o que valeu, na decidida pelo prazo
-	NaoVista bool   `json:"nao_vista,omitempty"` // o prazo decidiu, e o dono ainda não falou com o orquestrador
-}
-
-// arvoreFrentes: as frentes e, das perguntas, as abertas e as decididas pelo prazo (o app avisa estas).
-func (e *espaco) arvoreFrentes(m RegMissao) ([]arvoreFrente, []arvorePergunta, error) {
-	q, err := e.quadro(m)
-	if err != nil {
-		return nil, nil, err
-	}
-	fs, ps := q.arvore()
-	return fs, ps, nil
-}
-
-func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
-	fs, ps := []arvoreFrente{}, []arvorePergunta{}
-	for _, f := range q.Frentes {
-		af := arvoreFrente{Codigo: f.Codigo(), Nome: f.Nome, Parada: f.Parada, Etapas: []arvoreEtapa{}}
-		for _, et := range f.Etapas {
-			s, t := situacaoEtapa(et, q.Perguntas)
-			af.Etapas = append(af.Etapas, arvoreEtapa{et.Codigo(), et.Nome, s, q.agente(t).ID})
-		}
-		fs = append(fs, af)
-	}
-	for _, p := range q.Perguntas {
-		if p.Aberta() || p.Por == "prazo" {
-			ap := arvorePergunta{Codigo: p.Codigo(), Texto: p.Texto, Por: p.Por, SoDono: p.SoDono, NaoVista: p.NaoVista()}
-			if p.Aberta() {
-				ap.VenceEm = p.VenceEm
-			} else {
-				ap.Resposta = p.Resposta
-			}
-			ps = append(ps, ap)
-		}
-	}
-	return fs, ps
-}
-
 // ---------- resumo (c-status e briefing) ----------
 
-// resumoFrentes: uma linha por frente aberta, as perguntas abertas ou decididas sem o dono saber e quantas frentes já
+// resumo: uma linha por frente aberta, as perguntas abertas ou decididas sem o dono saber e quantas frentes já
 // acabaram. "" = nada disso.
-func (e *espaco) resumoFrentes(m RegMissao, agora time.Time) (string, error) {
-	q, err := e.quadro(m)
-	if err != nil {
-		return "", err
-	}
-	return q.resumo(agora), nil
-}
-
 func (q quadro) resumo(agora time.Time) string {
 	var b strings.Builder
 	concluidas := 0
 	for _, f := range q.Frentes {
-		feitas, total, concluida := contagem(f)
+		feitas, total, concluida := contagem(f, q.Perguntas)
 		if concluida {
 			concluidas++
 			continue
@@ -318,7 +247,7 @@ func (e *espaco) frenteInteira(m RegMissao, codigo string) (string, error) {
 		return "", err
 	}
 	var b strings.Builder
-	feitas, total, _ := contagem(f)
+	feitas, total, _ := contagem(f, q.Perguntas)
 	fmt.Fprintf(&b, "%s %s (%d de %d)", f.Codigo(), umaLinha(f.Nome, 120), feitas, total)
 	if f.Parada {
 		b.WriteString(" · parada")
@@ -327,6 +256,7 @@ func (e *espaco) frenteInteira(m RegMissao, codigo string) (string, error) {
 	if arq := e.arqPlano(m, f.Num); existe(arq) {
 		b.WriteString("plano: " + arq + "\n")
 	}
+	b.WriteString(f.cabecaWorkflow())
 	q.etapas(&b, f, true)
 	for _, p := range q.Perguntas {
 		if slices.ContainsFunc(f.Etapas, func(et RegEtapa) bool { return et.ID == p.EtapaID }) {
@@ -405,6 +335,9 @@ type argsPlano struct {
 	Plano  string      `json:"plano,omitempty" jsonschema:"texto do plano; a versão anterior é guardada"`
 	Etapas []argsEtapa `json:"etapas,omitempty" jsonschema:"a lista inteira, na ordem; a de mesmo nome mantém estado e tasks, a que sumir é cancelada"`
 	Parada *bool       `json:"parada,omitempty" jsonschema:"true: guarda para depois; false: retoma"`
+
+	Workflow  string   `json:"workflow,omitempty" jsonschema:"nome do workflow a usar numa frente nova; as etapas saem dele"`
+	Respostas []string `json:"respostas,omitempty" jsonschema:"às perguntas do workflow, na ordem; vazio = o padrão dela"`
 }
 
 const maxNome = 120
@@ -443,6 +376,9 @@ func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
 		p.Etapas = append(p.Etapas, RegEtapaPlano{Nome: nome, Pronto: strings.TrimSpace(et.Pronto)})
 	}
 	plano := strings.TrimSpace(a.Plano)
+	if err := n.planoDoWorkflow(c, a, &p); err != nil {
+		return "", err
+	}
 
 	var f RegFrente
 	verbo := "criada"
@@ -462,6 +398,9 @@ func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
 		if p.Nome == "" && p.Parada == nil && len(p.Etapas) == 0 && plano == "" {
 			return "", fmt.Errorf("nada a mudar em %s: passe nome, plano, etapas ou parada", f.Codigo())
 		}
+		if err := q.mantemPausas(f, p.Etapas); err != nil {
+			return "", err
+		}
 		verbo = "atualizada"
 		f, err = c.e.reg.MudarFrente(f.ID, p)
 	}
@@ -471,7 +410,7 @@ func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
 	defer n.publicar(Evento{Tipo: "frente", WS: c.e.ID})
 	defer n.atualizarMissao(c.e, c.m.ID)
 	if plano != "" {
-		if err := gravarPlano(c.e.arqPlano(c.m, f.Num), plano+"\n"); err != nil {
+		if err := gravarGuardando(c.e.arqPlano(c.m, f.Num), plano+"\n"); err != nil {
 			return "", fmt.Errorf("%s foi %s, mas o texto do plano não foi gravado; chame c-plan(frente: %q, plano) de novo: %w",
 				f.Codigo(), verbo, f.Codigo(), err)
 		}
@@ -489,59 +428,18 @@ func (n *Nucleo) planejar(c chamador, a argsPlano) (string, error) {
 	if len(canceladas) > 0 {
 		txt += "Atenção: " + strings.Join(canceladas, ", ") + " está no plano mas continua cancelada. Para voltar, reabra com c-step (estado aberta).\n"
 	}
-	return f.Codigo() + " " + verbo + ".\n" + txt, nil
-}
-
-// gravarPlano grava o F<n>.md; o anterior, se mudou, vira F<n>-<i>.md.
-func gravarPlano(arq, texto string) error {
-	velho, err := os.ReadFile(arq)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		return err
-	case string(velho) == texto:
-		return nil
-	default:
-		base := strings.TrimSuffix(arq, ".md")
-		i := 1
-		for existe(fmt.Sprintf("%s-%d.md", base, i)) {
-			i++
-		}
-		if err := os.Rename(arq, fmt.Sprintf("%s-%d.md", base, i)); err != nil {
-			return err
-		}
-	}
-	return gravarAtomico(arq, texto)
-}
-
-// gravarAtomico: quem lê vê o arquivo velho ou o novo inteiro.
-func gravarAtomico(arq, texto string) error {
-	if err := os.MkdirAll(filepath.Dir(arq), 0o755); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(arq), "*.tmp")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name()) // depois do Rename não há o que apagar
-	_, err = f.WriteString(texto)
-	if err = errors.Join(err, f.Close()); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), arq)
+	return f.Codigo() + " " + verbo + ".\n" + txt + f.comoComecar(p.Workflow), nil
 }
 
 // ---------- missao.md ----------
 
 const marcaNotas = "<!-- compasso: o que estiver abaixo desta linha é mantido -->"
 
-var muMissaoMD sync.Mutex // ler o banco e gravar numa ordem só: o mais velho não passa por cima do mais novo
-
 // atualizarMissao refaz o missao.md. Não devolve erro: falha (arquivo aberto em outro programa) vai para o log, e a
 // próxima mudança tenta de novo.
 func (n *Nucleo) atualizarMissao(e *espaco, missaoID int64) {
-	muMissaoMD.Lock()
-	defer muMissaoMD.Unlock()
+	e.missaoMD.Lock()
+	defer e.missaoMD.Unlock()
 	if err := e.gravarMissaoMD(missaoID); err != nil {
 		n.evento(e.Caminho, map[string]any{"ev": "missao_md", "missao": missaoID, "erro": err.Error()})
 	}
@@ -552,27 +450,18 @@ func (e *espaco) gravarMissaoMD(missaoID int64) error {
 	if err != nil {
 		return err
 	}
-	q, err := e.quadro(m)
-	if err != nil {
-		return err
-	}
 	ts, err := e.reg.Tasks(m.ID)
 	if err != nil {
 		return err
 	}
+	q, err := e.quadro(m)
+	if err != nil {
+		return err
+	}
 	for _, t := range ts {
-		if t.EtapaID != 0 {
-			continue
+		if t.EtapaID == 0 {
+			q.Avulsas = append(q.Avulsas, RegEtapaTask{t, q.Entregas[t.ID]})
 		}
-		ents, err := e.reg.Entregas(t.ID) // não marca como lida
-		if err != nil {
-			return err
-		}
-		x := RegEtapaTask{RegTask: t}
-		if len(ents) > 0 {
-			x.Entrega = &ents[len(ents)-1]
-		}
-		q.Avulsas = append(q.Avulsas, x)
 	}
 	q.Planos = map[int]bool{}
 	for _, f := range q.Frentes {
@@ -587,7 +476,7 @@ func (e *espaco) gravarMissaoMD(missaoID int64) error {
 	if novo == string(velho) {
 		return nil
 	}
-	return gravarAtomico(arq, novo)
+	return gravarUmaVez(arq, novo) // quem chama pode ter o e.transicao e a travaFila na mão, e a próxima mudança tenta de novo
 }
 
 // notas é o que se mantém do arquivo que já existe: o que está abaixo da marca ou, sem marca, ele inteiro (menos o
@@ -625,7 +514,7 @@ func (q quadro) markdown() string {
 	}
 	var andando, paradas, concluidas []RegFrente
 	for _, f := range q.Frentes {
-		switch _, _, fim := contagem(f); {
+		switch _, _, fim := contagem(f, q.Perguntas); {
 		case fim:
 			concluidas = append(concluidas, f)
 		case f.Parada:
@@ -640,7 +529,7 @@ func (q quadro) markdown() string {
 			b.WriteString("Nada.\n")
 		}
 		for _, f := range fs {
-			feitas, total, _ := contagem(f)
+			feitas, total, _ := contagem(f, q.Perguntas)
 			fmt.Fprintf(&b, "### %s %s (%d de %d)", f.Codigo(), md(f.Nome, maxNome), feitas, total)
 			if q.Planos[f.Num] {
 				b.WriteString(" · plano: " + filepath.Join("frentes", f.Codigo()+".md"))
@@ -691,6 +580,9 @@ func (q quadro) etapas(b *strings.Builder, f RegFrente, detalhado bool) {
 		if detalhado && et.Pronto != "" {
 			b.WriteString("  - pronto quando: " + md(et.Pronto, 500) + "\n")
 		}
+		if detalhado {
+			b.WriteString(et.linhasDoPasso())
+		}
 		for _, t := range et.Tasks {
 			b.WriteString("  - " + q.linhaTask(t) + "\n")
 		}
@@ -716,20 +608,16 @@ func (q quadro) linhaTask(t RegEtapaTask) string {
 	return s
 }
 
-func textoProva(p *RegProva) (s string) {
-	if p == nil {
-		return ""
-	}
-	passaram, falharam := p.contar()
-	switch n := passaram + falharam; {
-	case falharam > 0:
-		s = fmt.Sprintf(", %d de %d provas passaram", passaram, n)
+func textoProva(p RegContaProva) (s string) {
+	switch n := p.Passaram + p.Falharam; {
+	case p.Falharam > 0:
+		s = fmt.Sprintf(", %d de %d provas passaram", p.Passaram, n)
 	case n == 1:
 		s = ", 1 prova"
 	case n > 1:
 		s = fmt.Sprintf(", %d provas", n)
 	}
-	if strings.TrimSpace(p.NaoConferi) != "" {
+	if p.Ressalva {
 		s += ", com ressalva"
 	}
 	return s
@@ -765,6 +653,9 @@ func (q quadro) linhaPergunta(p RegPergunta) string {
 		return s
 	}
 	resposta := p.Resposta
+	if p.Por == "" {
+		return s + " — retirada: " + md(resposta, 300)
+	}
 	if p.Ok != nil {
 		sim := "não"
 		if *p.Ok {

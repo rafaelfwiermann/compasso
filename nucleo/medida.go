@@ -122,7 +122,7 @@ func (n *Nucleo) lacoMedida(tique <-chan time.Time) {
 			n.medir()
 			// no fundo, para o Parar esperar por ela, e uma por vez: com a máquina cheia, uma pode passar de 5 s
 			pronto := make(chan struct{})
-			n.fundo(func() { defer close(pronto); n.conferirFila(); n.conferirPerguntas() })
+			n.fundo(func() { defer close(pronto); n.conferirFila(); n.conferirPerguntas(); n.soltarVazios() })
 			select {
 			case <-pronto:
 			case <-n.ctx.Done():

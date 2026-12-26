@@ -1,0 +1,18 @@
+{
+  "tipo": "abrir",
+  "ws": "0f8f0000-0000-4000-8000-000000000001",
+  "agente": 9,
+  "sessao_nome": "loja-M3-A4",
+  "missao": 3,
+  "comando": {
+    "exe": "C:\\claude\\claude.exe",
+    "args": [
+      "--resume",
+      "x"
+    ],
+    "env": [
+      "COR=azul"
+    ],
+    "cwd": "C:\\Projetos\\loja"
+  }
+}

@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -105,15 +106,21 @@ func comBloqueio(args []string) []string { return append(args, "--disallowedTool
 
 // retomada: a conversa que a abertura continua; vazia = conversa nova.
 type retomada struct {
-	sessao string // session_id
-	origem string // a que fica na linha da sessão: "resume" é o que diz que o agente foi reaberto (status.go)
-	segue  bool   // ajudante recomeçado com trabalho a fazer: a pergunta inicial o manda continuar
+	sessao   string // session_id
+	origem   string // a que fica na linha da sessão: "resume" é o que diz que o agente foi reaberto (status.go)
+	arquivo  string // a transcrição
+	repetida bool   // há outra com o mesmo id noutra pasta do Claude Code: só pelo arquivo ele acha a certa
+	segue    bool   // ajudante recomeçado com trabalho a fazer: a pergunta inicial o manda continuar
 }
 
 // comandoAjudante grava o settings.json e monta o comando pelo molde do clis.json. Na retomada, o molde vai sem a pergunta
 // inicial, a não ser que ele deva seguir.
 func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []string, volta retomada) (Comando, error) {
 	aj := ab.Agente
+	pasta, err := e.pastaParaAbrir(aj)
+	if err != nil {
+		return Comando{}, err
+	}
 	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
 		return Comando{}, err
 	}
@@ -140,8 +147,20 @@ func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []str
 			return Comando{}, err
 		}
 		args = comBloqueio(append(opcoes, args...))
+		if pasta != e.Caminho {
+			mcp, err := n.mcpDaPasta(e, ab.Dir)
+			if err != nil {
+				return Comando{}, err
+			}
+			args = append(mcp, args...) // na frente, como o da memória (ligacao.no)
+		}
 	}
-	return n.comando(e, aj, exe, args), nil
+	cmd := n.comando(e, aj, exe, args)
+	cmd.Cwd = pasta
+	if n.appNoProjeto(e) != "" {
+		cmd.Env = append(cmd.Env, voltaParaCasa)
+	}
+	return cmd, nil
 }
 
 func (n *Nucleo) aberturaDe(e *espaco, m RegMissao, a RegAgente, dir string) Abertura {
@@ -156,10 +175,14 @@ func (n *Nucleo) comando(e *espaco, a RegAgente, exe string, args []string) Coma
 // sessaoClaude grava o settings.json (hooks) e a linha da sessão, e devolve as opções do claude.
 func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, volta retomada, calado bool) ([]string, error) {
 	arq := filepath.Join(ab.Dir, "settings.json")
-	s := RegSessao{AgenteID: ab.Agente.ID, SessionID: volta.sessao, Origem: volta.origem}
+	s := RegSessao{AgenteID: ab.Agente.ID, SessionID: volta.sessao, Origem: volta.origem, Transcricao: volta.arquivo}
 	opcao := "--resume"
 	if volta.sessao == "" {
 		s.SessionID, s.Origem, opcao = uuid.NewString(), "startup", "--session-id"
+	}
+	qual := s.SessionID
+	if volta.repetida { // o --resume também aceita o arquivo; pelo id, ele abriria a versão errada ou não acharia nenhuma
+		qual = volta.arquivo
 	}
 	// Transcricao vazia = o SessionStart ainda não chegou
 	if err := e.reg.AbrirSessao(s); err != nil {
@@ -168,7 +191,7 @@ func (n *Nucleo) sessaoClaude(e *espaco, ab Abertura, volta retomada, calado boo
 	if err := gravarJSON(arq, n.settings(e, ab.Agente, calado)); err != nil { // depois da sessão: o sinaisDe compara as horas
 		return nil, err
 	}
-	return []string{opcao, s.SessionID, "--settings", arq}, nil
+	return []string{opcao, qual, "--settings", arq}, nil
 }
 
 // settings: os hooks do agente (vai no --settings, que soma com os do usuário). O SessionStart só aceita command; o
@@ -182,10 +205,15 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	cmd := func(sub, rota string, timeout int) map[string]any {
 		return map[string]any{"type": "command", "command": n.Exe, "args": []string{sub, n.url() + rota + quem}, "timeout": timeout}
 	}
+	// a chave vai pelo ambiente do processo, e aqui só o nome da variável
+	web := func(rota string) map[string]any {
+		return map[string]any{"type": "http", "url": n.url() + rota + quem, "timeout": 5,
+			"headers": map[string]string{HeaderChave: "$" + envChave}, "allowedEnvVars": []string{envChave}}
+	}
 	um := func(h map[string]any) []any { return []any{map[string]any{"hooks": []any{h}}} }
 	hooks := map[string]any{
 		"SessionStart": um(cmd("hook", "/interno/sessao", 10)),
-		"SessionEnd":   um(map[string]any{"type": "http", "url": n.url() + "/interno/sessao" + quem, "timeout": 5}),
+		"SessionEnd":   um(web("/interno/sessao")),
 	}
 	// diálogo aberto na tela (testado na 2.1.355, em bypass): PermissionRequest vem antes da pergunta, do plano e do pedido
 	// de permissão; o PreToolUse dá o id da pergunta e do plano. O que cada um dos demais fecha está em dialogos.sinal: o
@@ -194,7 +222,7 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	// A resposta só decide algo na volta do limite de uso (limite.go) e na permissão do ajudante (permissao.go). O timeout (em segundos) descarta o aviso de quem
 	// demora: com a máquina cheia 1 s não bastava. É também o máximo que um servidor travado atrasa cada sinal; desligado,
 	// recusa na hora.
-	aviso := map[string]any{"type": "http", "url": n.url() + "/interno/espera" + quem, "timeout": 5}
+	aviso := web("/interno/espera")
 	so := func(filtro string) []any { return []any{map[string]any{"matcher": filtro, "hooks": []any{aviso}}} }
 	hooks["PreToolUse"] = so("AskUserQuestion|ExitPlanMode")
 	hooks["Notification"] = so(avisoVoltou + "|" + avisoEnter + "|" + avisoDesistiu)
@@ -213,12 +241,21 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	// o servidor do canal também aqui: a aprovação do settings.local.json do projeto depende de o Claude Code rodar o Git
 	s := map[string]any{"hooks": hooks, "enabledMcpjsonServers": []string{n.nomeMCP()},
 		"autoContinueAtUsageLimit": n.config().LimiteContinuar} // vence a configuração da pessoa, ligada ou desligada
+	if !n.arquivoManda(e.Caminho) {
+		forcarAssinatura(s, n.Casa)
+	}
+	maps.Copy(s, opcoesClaude(n.config()))
+	n.porStatusLine(s, e.Caminho, "/interno/uso"+quem)
 	if a.Papel == "orquestrador" {
 		// ele delega pelo c-delegate, onde o dono vê: sem subagente nem workflow (o deny tira a ferramenta da lista; visto na 2.1.357)
 		s["disableWorkflows"] = true
 		s["permissions"] = map[string]any{"deny": []string{"Agent"}}
 	} else {
 		enxugar(s)
+		if app := n.appNoProjeto(e); app != "" {
+			nega := s["permissions"].(map[string]any)
+			nega["deny"] = append(nega["deny"].([]string), negadasDoApp(app)...)
+		}
 		// a skill que a delegação escolheu volta, mesmo sendo das que saem
 		fora := s["skillOverrides"].(map[string]string)
 		for _, nome := range e.skillsDe(a) {

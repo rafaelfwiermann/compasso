@@ -76,7 +76,11 @@ const TabelaLinha = (() => {
         'O nome que o orquestrador usa para escolher a linha.',
       ),
       h('div', { class: 'tabela-par' }, lista('Modelo', 'modelo'), lista('Esforço', 'effort')),
-      skills(l, dela('skills'), escrever),
+      skills(l.id, l.skills, {
+        erro: dela('skills'),
+        ajuda: 'Digite o nome e tecle Enter. De plugin, use plugin:nome. Ao salvar, o compasso confere se ela existe.',
+        mudar: v => escrever('skills', v),
+      }),
       texto('O que é', 'descricao', 'Ajuda o orquestrador a reconhecer a tarefa.'),
       texto('O que não é', 'nao_e', 'O que parece ser daqui, mas é de outra linha.'),
       exemplos(l, dela('exemplos'), escrever),
@@ -109,13 +113,18 @@ const TabelaLinha = (() => {
     );
   }
 
-  function skills(l: LinhaTabela, erro: string, escrever: Opcoes['escrever']): HTMLElement {
+  /** O campo das skills, também o do passo de um workflow. id: de quem é, para o data-k. */
+  function skills(
+    id: string,
+    tem: string[],
+    { erro, ajuda, mudar: avisar }: { erro: string; ajuda: string; mudar: (skills: string[]) => void },
+  ): HTMLElement {
     const { h, botaoIcone } = Pecas;
-    let atuais = l.skills;
+    let atuais = tem;
     const chips = h('div', { class: 'tabela-chips' });
     const mudar = (novas: string[]) => {
       atuais = novas;
-      escrever('skills', novas);
+      avisar(novas);
       pintar();
     };
     const chip = (s: string) =>
@@ -139,7 +148,7 @@ const TabelaLinha = (() => {
     };
     const entrada = h('input', {
       type: 'text',
-      'data-k': `skills:${l.id}`,
+      'data-k': `skills:${id}`,
       spellcheck: 'false',
       onchange: adicionar, // ao sair do campo também: o nome digitado não se perde no Salvar
       onkeydown: (e: KeyboardEvent) => {
@@ -149,14 +158,10 @@ const TabelaLinha = (() => {
       },
     });
     pintar();
-    const c = Pecas.campo('Skills', entrada, {
-      erro,
-      opcional: true,
-      ajuda: 'Digite o nome e tecle Enter. De plugin, use plugin:nome. Ao salvar, o compasso confere se ela existe.',
-    });
+    const c = Pecas.campo('Skills', entrada, { erro, opcional: true, ajuda });
     entrada.before(chips);
     return c;
   }
 
-  return { nomeModelo, nomeEsforco, opcoes, formulario };
+  return { nomeModelo, nomeEsforco, opcoes, formulario, skills };
 })();

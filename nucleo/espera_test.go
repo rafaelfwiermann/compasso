@@ -235,7 +235,7 @@ func TestEsperaDoAjudante(t *testing.T) {
 	}
 
 	// agente que o servidor não conhece: responde erro, que o Claude Code trata como não bloqueante
-	if cod, _ := b.post(fmt.Sprintf("/interno/espera?ws=%s&agente=999&ab=%s", r.WS, uuid.NewString()), map[string]any{}); cod != 404 {
+	if cod, _ := b.post(fmt.Sprintf("/interno/espera?ws=%s&agente=999&ab=%s", r.WS, uuid.NewString()), map[string]any{}); cod != 401 {
 		t.Fatal(cod)
 	}
 }

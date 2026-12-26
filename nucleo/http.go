@@ -17,19 +17,25 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Handler serve /mcp, /interno/* e /api/*. padrao é o projeto de quem não manda o header (vazio = recusa).
-func (n *Nucleo) Handler(padrao string) http.Handler {
-	s := n.servidorMCP(padrao)
+// Handler serve /mcp, /interno/* e /api/*. Quem pode chamar cada rota está em donoDaRota (chave.go).
+func (n *Nucleo) Handler() http.Handler {
+	aberto, fechado := n.servidorMCP(), n.mcpFechado()
 	mux := http.NewServeMux()
 	// o go-sdk já recusa Host que não é local, e navegador não manda application/json a outra origem sem preflight
-	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true}))
+	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		if _, err := n.quem(r.Header); err != nil {
+			return fechado
+		}
+		return aberto
+	}, &mcp.StreamableHTTPOptions{Stateless: true}))
 
-	api := http.NewServeMux()
+	api := rotas{http.NewServeMux()}
 	api.HandleFunc("POST /interno/ola", n.segurando(func(w http.ResponseWriter, r *http.Request) {
 		var p struct {
 			WS     string `json:"ws"`
 			Agente int64  `json:"agente"`
 			PID    int    `json:"pid"`
+			Vez    int    `json:"vez"` // a tentativa do script do terminal; o antigo não a manda
 		}
 		if !ler(w, r, &p) {
 			return
@@ -39,7 +45,23 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		if err == nil {
 			a, err = n.ola(e, p.Agente, p.PID)
 		}
-		responder(w, map[string]any{"agente": p.Agente, "sessao_nome": a.SessaoNome, "estado": a.Estado}, err)
+		v := map[string]any{"agente": p.Agente, "sessao_nome": a.SessaoNome, "estado": a.Estado}
+		if err == nil && a.Terminal == "wt" { // o run.ps1 fica em disco: a chave só pode chegar a ele por aqui
+			v["chave"], err = n.darChave(e, a, p.Vez)
+		}
+		responder(w, v, err)
+	}))
+	api.HandleFunc("POST /interno/caiu", n.segurando(func(w http.ResponseWriter, r *http.Request) {
+		var q quedaNoApp
+		if !ler(w, r, &q) {
+			return
+		}
+		if q.PID <= 0 {
+			http.Error(w, "pid inválido", http.StatusBadRequest)
+			return
+		}
+		deNovo, err := n.caiuNoApp(q)
+		responder(w, map[string]any{"de_novo": deNovo}, err)
 	}))
 	api.HandleFunc("POST /interno/sessao", func(w http.ResponseWriter, r *http.Request) {
 		var h sessaoHook
@@ -64,7 +86,13 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		// o PostToolUse traz a saída inteira da ferramenta: o limite do ler não serve
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&h); err != nil {
 			n.eventoAgente(e, a, "espera", err)
-		} else if motivo := n.barrarContinuacao(e, a, h); motivo != "" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if err := n.sessaoPerdida(e, a, r.URL.Query().Get("ab"), h); err != nil {
+			n.eventoAgente(e, a, "sessao", err)
+		}
+		if motivo := n.barrarContinuacao(e, a, h); motivo != "" {
 			responder(w, map[string]any{"decision": "block", "reason": motivo}, nil)
 			return
 		} else if n.sinal(e, a, r.URL.Query().Get("ab"), h) {
@@ -84,6 +112,7 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		case n.ctx.Err() != nil && aviso == "":
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case err != nil:
+			n.eventoAgente(e, a, "aguardar", err)
 			responder(w, nil, err)
 		case sair:
 			w.WriteHeader(http.StatusGone)
@@ -95,7 +124,7 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		}
 	})
 	api.HandleFunc("POST /interno/encerrar", func(w http.ResponseWriter, _ *http.Request) {
-		total, err := n.encerrarApp()
+		total, err := n.encerrarNoApp(n.projetos())
 		responder(w, map[string]any{"encerrados": total}, err)
 	})
 	api.HandleFunc("POST /api/orquestrador", n.segurando(func(w http.ResponseWriter, r *http.Request) {
@@ -140,6 +169,12 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		}
 		responder(w, v, err)
 	})
+	api.HandleFunc("GET /api/projetos", n.projetosHTTP)
+	api.HandleFunc("GET /api/projeto", n.conferirPastaHTTP)
+	api.HandleFunc("POST /api/projeto/abrir", n.segurando(projetoHTTP(n, n.abrirProjeto)))
+	api.HandleFunc("POST /api/projeto/procurar", n.segurando(projetoHTTP(n, n.procurarProjeto)))
+	api.HandleFunc("POST /api/projeto/fechar", n.segurando(projetoHTTP(n, n.fecharProjeto)))
+	api.HandleFunc("POST /api/projeto/esquecer", n.segurando(projetoHTTP(n, n.esquecerProjeto)))
 	api.HandleFunc("GET /api/prints", n.printsHTTP)
 	api.HandleFunc("GET /api/eventos", n.eventos)
 	api.HandleFunc("GET /api/conversa", n.conversaHTTP)
@@ -156,9 +191,30 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 	api.HandleFunc("POST /api/tabela", n.gravarTabelaHTTP)
 	api.HandleFunc("GET /api/tabela/historico", n.historicoTabelaHTTP)
 	api.HandleFunc("POST /api/tabela/desfazer", n.desfazerTabelaHTTP)
+	api.HandleFunc("GET /api/workflows", n.listarWorkflowsHTTP)
+	api.HandleFunc("POST /api/workflows", n.gravarWorkflowHTTP)
+	api.HandleFunc("GET /api/workflows/um", n.umWorkflowHTTP)
+	api.HandleFunc("POST /api/workflows/apagar", n.apagarWorkflowHTTP)
+	api.HandleFunc("GET /api/workflows/historico", n.historicoWorkflowHTTP)
+	api.HandleFunc("POST /api/workflows/desfazer", n.desfazerWorkflowHTTP)
+	api.HandleFunc("GET /api/workflows/propostas", n.propostasHTTP)
+	api.HandleFunc("POST /api/workflows/proposta", n.decidirPropostaHTTP)
+	api.HandleFunc("POST /api/pergunta/ok", n.okHTTP)
 	api.HandleFunc("GET /api/uso", n.usoHTTP)
 	api.HandleFunc("GET /api/cobranca", n.cobrancaHTTP)
 	api.HandleFunc("POST /api/uso/ler", n.lerUsoHTTP)
+	api.HandleFunc("POST /api/uso/vivo", n.vivosHTTP)
+	api.HandleFunc("POST /interno/uso", n.vivosHTTP)
+	api.HandleFunc("POST /api/ia/claude/abrir", n.abrirClaudeHTTP)
+	api.HandleFunc("POST /api/ia/codex/abrir", n.abrirIAHTTP(usoCodex))
+	api.HandleFunc("POST /api/ia/antigravity/abrir", n.abrirIAHTTP(usoAntigravity))
+	for _, ia := range iasConhecidas {
+		api.HandleFunc("POST /api/ia/"+ia+"/modelos", n.mudarModelosHTTP(ia))
+		api.HandleFunc("POST /api/ia/"+ia+"/modelos/atualizar", n.segurando(n.atualizarModelosHTTP(ia)))
+	}
+	api.HandleFunc("POST /api/ia/codex/abertos", n.abertosCodexHTTP)
+	api.HandleFunc("GET /api/ia/codex/plano", n.segurando(n.planoCodexHTTP))
+	api.HandleFunc("POST /api/ia/claude/modelos/adicionar", n.segurando(n.adicionarModeloHTTP))
 	if n.Canal != "stable" {
 		api.HandleFunc("POST /interno/recarregar", n.recarregar)
 	}
@@ -175,13 +231,9 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		nome := ""
 		if err == nil {
 			var m RegMissao
-			ms, _ := e.reg.Missoes()
-			for _, x := range ms {
-				if strings.EqualFold(p.Missao, fmt.Sprintf("M%d", x.Num)) {
-					m = x
-				}
+			if m, err = e.reg.MissaoPorCodigo(p.Missao); err == nil || errors.Is(err, sql.ErrNoRows) { // sem ela, o renomear diz se faz falta
+				nome, err = n.renomear(e, m, p.argsRenomear)
 			}
-			nome, err = n.renomear(e, m, p.argsRenomear)
 		}
 		responder(w, map[string]any{"nome": nome}, err)
 	})
@@ -198,6 +250,12 @@ func (n *Nucleo) Handler(padrao string) http.Handler {
 		if n.global == nil {
 			http.Error(w, "servidor ainda não iniciado", http.StatusServiceUnavailable)
 			return
+		}
+		if _, padrao := api.Handler(r); padrao != "" { // sem padrão é 404 ou 405
+			if err := n.autorizar(donoDaRota[padrao], r); err != nil {
+				responder(w, nil, err)
+				return
+			}
 		}
 		api.ServeHTTP(w, r)
 	}
@@ -251,11 +309,19 @@ func recusado(formato string, args ...any) error {
 	return fmt.Errorf(formato+": %w", append(args, ErrRegTransicao)...)
 }
 
-// responder: 404 não achei, 410 duplicado (o processo será morto), 409 transição recusada, 400 o resto.
+// textoRecusa é o erro para quem lê, agente ou tela. ": transição inválida" é a marca do recusado para o código (errors.Is)
+// e para o log, que guardam o erro inteiro.
+func textoRecusa(err error) string {
+	return strings.ReplaceAll(err.Error(), ": "+ErrRegTransicao.Error(), "")
+}
+
+// responder: 401 sem a chave certa, 404 não achei, 410 duplicado (o processo será morto), 409 transição recusada, 400 o resto.
 func responder(w http.ResponseWriter, v any, err error) {
 	cod := http.StatusOK
 	switch {
 	case err == nil:
+	case errors.Is(err, errSemChave):
+		cod = http.StatusUnauthorized
 	case errors.Is(err, sql.ErrNoRows):
 		cod = http.StatusNotFound
 	case errors.Is(err, errDuplicado):
@@ -266,7 +332,11 @@ func responder(w http.ResponseWriter, v any, err error) {
 		cod = http.StatusBadRequest
 	}
 	if err != nil {
-		v = map[string]any{"erro": strings.ReplaceAll(err.Error(), ": "+ErrRegTransicao.Error(), "")} // o 409 já diz
+		m := map[string]any{"erro": textoRecusa(err)} // o 409 já diz o que a marca diria
+		if campo := campoDoErro(err); campo != "" {
+			m["campo"] = campo
+		}
+		v = m
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(cod)

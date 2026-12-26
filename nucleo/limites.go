@@ -2,13 +2,14 @@ package main
 
 // Quanto já se usou das 5 horas e da semana em cada IA, lido pelos comandos oficiais dela, sem gastar tokens. Aqui: o que
 // quem usa recebe, quando ler de novo e como o programa é achado e aberto. O que cada um devolve está em limites_<ia>.go.
-// Nada da saída crua é guardado nem vai para o log: só o que os tipos abaixo dizem.
+// Nada da saída crua é guardado nem vai para o log: só o que os tipos abaixo dizem e, na falha, o motivo (motivoNoLog).
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,9 +32,8 @@ const (
 	usoFolga       = 5 * time.Minute  // passado o intervalo entre leituras e mais isto, o número é velho
 	usoDepoisVolta = time.Minute      // a janela que voltou é lida de novo depois disto
 	usoPiso        = 30 * time.Second // entre leituras pedidas da mesma IA: clique repetido não abre programa em série
+	usoPulo        = time.Minute      // entre dois tiques: mais que isto, o computador dormiu
 )
-
-var ordemUso = []string{usoClaude, usoCodex, usoAntigravity} // a de ler e a de mostrar
 
 var recuoUso = []time.Duration{10 * time.Minute, 20 * time.Minute, time.Hour} // depois de cada falha seguida
 
@@ -90,9 +90,11 @@ type LeitorLimites struct {
 	instalado func(ia string) bool
 	permitida func() bool          // conferida com a leitura já ao alcance do Interromper: desligar nunca chega tarde
 	intervalo func() time.Duration // o em vigor entre leituras
+	espacar   func() bool          // com número vivo chegando, a leitura completa pode esperar mais
 	ctx       context.Context
 	parar     context.CancelFunc
 	ias       map[string]*estadoUso // fixo depois de criado
+	tique     time.Time             // o último visto por Tique, que é o único a mexer nele
 }
 
 type estadoUso struct {
@@ -101,6 +103,7 @@ type estadoUso struct {
 	mu      sync.Mutex // os campos abaixo
 	dados   dadosUso
 	quando  time.Time
+	vivas   map[string]vivaUso // por nome da janela; só as mais novas do que dados (limites_vivos.go)
 	erro    error
 	falhas  int       // seguidas
 	proxima time.Time // o fim do recuo; zero = sem falha
@@ -111,14 +114,17 @@ type estadoUso struct {
 }
 
 // vence: quando ler de novo. Só com o mu na mão e fora do errGastou.
-func (e *estadoUso) vence(intervalo time.Duration) time.Time {
+func (e *estadoUso) vence(intervalo time.Duration, espacar bool) time.Time {
 	switch {
-	case e.pedida || e.quando.IsZero() && e.falhas == 0:
+	case e.pedida || e.quando.IsZero() && e.proxima.IsZero():
 		return time.Time{}
-	case e.falhas > 0:
+	case !e.proxima.IsZero():
 		return e.proxima
 	}
 	v := e.quando.Add(intervalo)
+	if viva := e.ultimaViva(); espacar && viva.After(e.quando) && !e.cheia() {
+		v = e.quando.Add(min(viva.Sub(e.quando)+intervalo, max(intervalo, usoSemAgente)))
+	}
 	for _, j := range e.dados.janelas {
 		// a volta que esta leitura já viu passar não conta: o programa que repete a hora antiga seria lido sem parar
 		if x := j.Volta.Add(usoDepoisVolta); !j.Volta.IsZero() && x.After(e.quando) && x.Before(v) {
@@ -132,7 +138,8 @@ func NovoLeitorLimites() *LeitorLimites {
 	ctx, parar := context.WithCancel(context.Background())
 	l := &LeitorLimites{agora: time.Now, rodar: rodarLeitura, ctx: ctx, parar: parar, ias: map[string]*estadoUso{},
 		instalado: func(ia string) bool { return programasUso[ia].achar() != "" },
-		permitida: func() bool { return true }, intervalo: func() time.Duration { return usoSemAgente }}
+		permitida: func() bool { return true }, intervalo: func() time.Duration { return usoSemAgente },
+		espacar: func() bool { return true }}
 	for ia := range programasUso {
 		l.ias[ia] = &estadoUso{}
 	}
@@ -141,11 +148,11 @@ func NovoLeitorLimites() *LeitorLimites {
 
 // vencidas: as IAs instaladas que está na hora de ler, na ordem; soPedidas deixa só as que o dono pediu.
 func (l *LeitorLimites) vencidas(soPedidas bool) (ias []string) {
-	intervalo, agora := l.intervalo(), l.agora()
-	for _, ia := range ordemUso {
+	intervalo, espacar, agora := l.intervalo(), l.espacar(), l.agora()
+	for _, ia := range iasConhecidas { // a ordem de ler; a de mostrar é do dono (ias_ordem)
 		e := l.ias[ia]
 		e.mu.Lock()
-		ler := !errors.Is(e.erro, errGastou) && (e.pedida || !soPedidas) && !agora.Before(e.vence(intervalo))
+		ler := !errors.Is(e.erro, errGastou) && (e.pedida || !soPedidas) && !agora.Before(e.vence(intervalo, espacar))
 		e.mu.Unlock()
 		if ler && l.instalado(ia) {
 			ias = append(ias, ia)
@@ -167,6 +174,24 @@ func (l *LeitorLimites) Pedir(ia string) bool {
 	}
 	e.pedida = true
 	return true
+}
+
+// Tique percebe o computador acordando (o relógio pulou) e encurta o recuo: quem falhou tenta de novo depois do piso, que
+// dá tempo de a internet voltar, e o recuo recomeça do primeiro.
+func (l *LeitorLimites) Tique() {
+	agora := l.agora().Round(0) // só o relógio de parede: o monotônico pode não contar o tempo dormindo
+	antes := l.tique
+	l.tique = agora
+	if antes.IsZero() || agora.Sub(antes) <= usoPulo {
+		return
+	}
+	for _, e := range l.ias {
+		e.mu.Lock()
+		if !e.proxima.IsZero() {
+			e.proxima, e.falhas = agora.Add(usoPiso), 0
+		}
+		e.mu.Unlock()
+	}
 }
 
 // Interromper encerra a leitura em andamento, sem contar como falha, e esquece as pedidas. Não espera.
@@ -199,6 +224,7 @@ func (l *LeitorLimites) Ler(ia string) UsoIA {
 		return l.Ultima(ia)
 	}
 
+	comecou := l.agora()
 	d, err := l.rodar(ctx, ia)
 	e.mu.Lock()
 	e.tentou, e.pedida = l.agora(), false
@@ -206,9 +232,11 @@ func (l *LeitorLimites) Ler(ia string) UsoIA {
 		e.mu.Unlock()
 		return l.Ultima(ia)
 	}
+	anotarNoLog(ia, e.erro, err)
 	e.erro = err
 	if err == nil {
 		e.dados, e.quando, e.falhas, e.proxima = d, l.agora(), 0, time.Time{}
+		e.soltarVivas(comecou)
 	} else {
 		e.proxima = l.agora().Add(recuoUso[min(e.falhas, len(recuoUso)-1)])
 		e.falhas++
@@ -217,8 +245,42 @@ func (l *LeitorLimites) Ler(ia string) UsoIA {
 	return l.Ultima(ia)
 }
 
-// Ultima devolve o que se sabe sem rodar nada. Janela que já voltou some: o número de antes não vale mais.
-func (l *LeitorLimites) Ultima(ia string) UsoIA {
+// anotarNoLog: uma linha quando a leitura começa a falhar, quando o motivo muda e quando volta; repetição não entra.
+func anotarNoLog(ia string, antes, agora error) {
+	switch {
+	case agora == nil:
+		if antes != nil {
+			log.Printf("limite do %s: voltei a ler", programasUso[ia].nome)
+		}
+	case antes == nil || motivoNoLog(antes) != motivoNoLog(agora):
+		log.Printf("limite do %s: não consegui ler: %s", programasUso[ia].nome, motivoNoLog(agora))
+	}
+}
+
+// motivoNoLog: só texto nosso ou do Windows. O erro de abrir leva o caminho do programa, que tem o nome da pessoa.
+func motivoNoLog(err error) string {
+	for _, e := range []error{errSemPrograma, errSemLogin, errSemConsulta, errFormato, errGastou} {
+		if errors.Is(err, e) {
+			return e.Error()
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "passou do prazo"
+	}
+	var doWindows syscall.Errno
+	if errors.As(err, &doWindows) {
+		return "não abriu o programa: " + doWindows.Error()
+	}
+	return "não abriu o programa"
+}
+
+// Ultima devolve o que se sabe, com o número vivo, sem rodar nada. Janela que já voltou some: o número de antes não vale mais.
+func (l *LeitorLimites) Ultima(ia string) UsoIA { return l.ver(ia, true) }
+
+// Lida: só a leitura completa, para quem precisa da prova dela (limite_volta.go).
+func (l *LeitorLimites) Lida(ia string) UsoIA { return l.ver(ia, false) }
+
+func (l *LeitorLimites) ver(ia string, comVivas bool) UsoIA {
 	u := UsoIA{IA: ia}
 	e := l.ias[ia]
 	if e == nil {
@@ -229,13 +291,25 @@ func (l *LeitorLimites) Ultima(ia string) UsoIA {
 		u.Ausente, u.SemLeitura = true, programasUso[ia].nome+" "+errSemPrograma.Error()
 		return u
 	}
-	velho := l.intervalo() + usoFolga
+	intervalo := l.intervalo()
+	velho := intervalo + usoFolga
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	agora := l.agora()
-	u.UsoPago, u.Quando = e.dados.usoPago, e.quando
-	u.Velha = !e.quando.IsZero() && (e.erro != nil || agora.Sub(e.quando) > velho)
-	for _, j := range e.dados.janelas {
+	janelas, quando, erro := e.dados.janelas, e.quando, e.erro
+	if viva := e.ultimaViva(); comVivas && !viva.IsZero() {
+		fresca := agora.Sub(viva) <= velho
+		janelas = e.comVivas(fresca && agora.Sub(e.quando) > max(intervalo, usoSemAgente)+usoFolga)
+		if viva.After(quando) {
+			quando = viva
+		}
+		if fresca && viva.After(e.tentou) { // a leitura falhou, mas há número de agora
+			erro = nil
+		}
+	}
+	u.UsoPago, u.Quando = e.dados.usoPago, quando
+	u.Velha = !quando.IsZero() && (erro != nil || agora.Sub(quando) > velho)
+	for _, j := range janelas {
 		if !j.Volta.IsZero() && !j.Volta.After(agora) {
 			u.Velha = true
 			continue
@@ -243,9 +317,9 @@ func (l *LeitorLimites) Ultima(ia string) UsoIA {
 		u.Janelas = append(u.Janelas, j)
 	}
 	switch {
-	case e.erro != nil:
-		u.SemLeitura = fraseSemLeitura(programasUso[ia].nome, e.erro)
-	case e.quando.IsZero():
+	case erro != nil:
+		u.SemLeitura = fraseSemLeitura(programasUso[ia].nome, erro)
+	case quando.IsZero():
 		u.SemLeitura = "Não lida"
 	case len(u.Janelas) == 0:
 		u.SemLeitura = "O limite renovou. Lendo de novo em breve"
@@ -307,8 +381,18 @@ func rodarLeitura(ctx context.Context, ia string) (dadosUso, error) {
 	if exe == "" {
 		return dadosUso{}, errSemPrograma
 	}
+	args := p.args
+	if ia == usoClaude {
+		casa, err := os.UserHomeDir()
+		if err == nil {
+			args, err = argsLimitesClaude(casa)
+		}
+		if err != nil {
+			return dadosUso{}, fmt.Errorf("não abriu: %w", err)
+		}
+	}
 	// pasta neutra: nenhum CLAUDE.md, hook ou MCP de projeto
-	return conversar(ctx, exe, p.args, envLeitura(os.Environ()), os.TempDir(), p.fala)
+	return conversar(ctx, exe, args, envLeitura(os.Environ()), os.TempDir(), p.fala)
 }
 
 // conversar abre o programa num job próprio, entrega a entrada e a saída dele a fala e, na volta (ou quando ctx acaba),

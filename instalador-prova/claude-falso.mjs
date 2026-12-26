@@ -33,13 +33,19 @@ const comando = (h, entrada) =>
     p.stdin.end(entrada);
   });
 
+/** $VAR e ${VAR:-} pelo ambiente, como o Claude faz nos headers dos hooks e do .mcp.json. */
+const expandir = headers =>
+  Object.fromEntries(
+    Object.entries(headers ?? {}).map(([k, v]) => [k, v.replace(/\$(?:\{(\w+):-\}|(\w+))/g, (_, a, b) => process.env[a ?? b] ?? '')]),
+  );
+
 /** Roda os hooks do evento; devolve o que o de asyncRewake respondeu (é ele que acorda a sessão). */
 async function hooks(evento) {
   const entrada = JSON.stringify({ hook_event_name: evento, session_id: sessao, transcript_path: transcricao, source: 'startup' });
   let acordou;
   for (const h of (ajustes.hooks[evento] ?? []).flatMap(g => g.hooks)) {
     if (h.type === 'http') {
-      const r = await fetch(h.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: entrada });
+      const r = await fetch(h.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...expandir(h.headers) }, body: entrada });
       if (!r.ok) throw new Error(`hook ${evento}: ${r.status} ${await r.text()}`);
     } else if (h.asyncRewake) acordou = comando(h, entrada);
     else {
@@ -53,10 +59,9 @@ async function hooks(evento) {
 /** Uma ferramenta do compasso, com os headers do .mcp.json da pasta. O Node manda o header em latin1, como o Claude. */
 async function ferramenta(nome, argumentos) {
   const { url, headers } = JSON.parse(fs.readFileSync('.mcp.json', 'utf8')).mcpServers.compasso;
-  const expandidos = Object.entries(headers).map(([k, v]) => [k, v.replace(/\$\{(\w+):-\}/g, (_, n) => process.env[n] ?? '')]);
   const r = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...Object.fromEntries(expandidos) },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...expandir(headers) },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: nome, arguments: argumentos } }),
   });
   const corpo = await r.text();

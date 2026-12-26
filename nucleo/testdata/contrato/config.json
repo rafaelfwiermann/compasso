@@ -1,0 +1,119 @@
+{
+  "bypass_orquestrador": true,
+  "pergunta_prazo_ligado": true,
+  "pergunta_prazo_s": 60,
+  "abrir_missao_em": "conversa",
+  "fila_ligada": true,
+  "fila_memoria_pct": 10,
+  "fila_processador_pct": 60,
+  "fila_aviso_s": 900,
+  "limite_continuar": true,
+  "limite_avisar": true,
+  "memoria_ligada": true,
+  "colar_imagem": "area",
+  "uso_ligado": true,
+  "uso_a_cada_min": 5,
+  "uso_teto_5h_pct": 80,
+  "uso_teto_semana_pct": 85,
+  "ajudante_permissao": "esperar",
+  "f5_reorganiza": true,
+  "projeto_retomar": true,
+  "arquivo_manda": {
+    "c:\\projetos\\loja": true
+  },
+  "claude_ligado": true,
+  "ias_ordem": [
+    "claude",
+    "codex",
+    "antigravity"
+  ],
+  "claude_permissao": "edicoes",
+  "claude_verbose": true,
+  "claude_idioma": "pt",
+  "claude_compactar": "200k",
+  "claude_assinar": true,
+  "claude_barra_5h": true,
+  "claude_barra_semana": true,
+  "claude_barra_fable": true,
+  "claude_ultimo_padrao": true,
+  "claude_modelos": {
+    "lista": [
+      {
+        "id": "opus",
+        "nome": "Opus",
+        "hoje": "Opus 9",
+        "frase": "Inventada.",
+        "efforts": [
+          "low",
+          "high"
+        ],
+        "effort": "high",
+        "fora": true,
+        "fixo": true
+      }
+    ],
+    "padrao": "opus",
+    "lida_em": "2026-01-02T10:00:00Z",
+    "versao": "9.9.9"
+  },
+  "codex_ligado": true,
+  "codex_permissao": "perguntar",
+  "codex_verbose": true,
+  "codex_idioma": "es",
+  "codex_compactar": "100k",
+  "codex_rapido": true,
+  "codex_barra_5h": true,
+  "codex_barra_semana": true,
+  "codex_ultimo_padrao": true,
+  "codex_modelos": {
+    "lista": [
+      {
+        "id": "opus",
+        "nome": "Opus",
+        "hoje": "Opus 9",
+        "frase": "Inventada.",
+        "efforts": [
+          "low",
+          "high"
+        ],
+        "effort": "high",
+        "fora": true,
+        "fixo": true
+      }
+    ],
+    "padrao": "opus",
+    "lida_em": "2026-01-02T10:00:00Z",
+    "versao": "9.9.9"
+  },
+  "antigravity_ligado": true,
+  "antigravity_permissao": "bypass",
+  "antigravity_verbose": true,
+  "antigravity_barra_5h": true,
+  "antigravity_barra_semana": true,
+  "antigravity_ultimo_padrao": true,
+  "antigravity_modelos": {
+    "lista": [
+      {
+        "id": "opus",
+        "nome": "Opus",
+        "hoje": "Opus 9",
+        "frase": "Inventada.",
+        "efforts": [
+          "low",
+          "high"
+        ],
+        "effort": "high",
+        "fora": true,
+        "fixo": true
+      }
+    ],
+    "padrao": "opus",
+    "lida_em": "2026-01-02T10:00:00Z",
+    "versao": "9.9.9"
+  },
+  "codex_teto_5h_pct": 60,
+  "codex_teto_semana_pct": 65,
+  "antigravity_teto_5h_pct": 70,
+  "antigravity_teto_semana_pct": 75,
+  "estragado": "o arquivo tem um erro"
+}

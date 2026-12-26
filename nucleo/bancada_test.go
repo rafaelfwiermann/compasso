@@ -15,12 +15,20 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// paciencia: o prazo de quem espera algo acontecer. É folgado para a máquina cheia não dar falha falsa; só demora mais
+// quem ia falhar. Prazo que prova que algo NÃO acontece tem o seu próprio número.
+const (
+	paciencia   = time.Minute
+	pacienciaMs = uint32(paciencia / time.Millisecond)
 )
 
 // bancada: um Nucleo atrás do httptest e o abridor falso, que abre processos de verdade (o próprio binário de teste).
@@ -36,24 +44,87 @@ type bancada struct {
 	recusa  error
 	env     []string // do processo que ele abre
 
-	mu   sync.Mutex
-	abs  []Abertura
-	cmds []Comando
-	proc map[int64]*exec.Cmd
+	mu     sync.Mutex
+	abs    []Abertura
+	cmds   []Comando
+	proc   map[int64]*exec.Cmd
+	chaves map[*aberturaAgente]string
+}
+
+// bancadas por endereço. Todo pedido do teste a uma delas sai com a chave de quem é dono da rota, como na vida real; quem
+// testa a falta dela usa o semChave (chave_test.go).
+var bancadas sync.Map
+
+type comAChave struct{ puro http.RoundTripper }
+
+func init() { http.DefaultTransport = comAChave{http.DefaultTransport} }
+
+func (c comAChave) RoundTrip(r *http.Request) (*http.Response, error) {
+	if b, ok := bancadas.Load(r.URL.Host); ok && r.Header.Get(HeaderChave) == "" {
+		r = r.Clone(r.Context())
+		r.Header.Set(HeaderChave, b.(*bancada).chaveDoPedido(r))
+	}
+	return c.puro.RoundTrip(r)
+}
+
+func (b *bancada) chaveDoPedido(r *http.Request) string {
+	q := r.URL.Query()
+	switch {
+	case r.URL.Path == "/mcp":
+		return b.chave(r.Header.Get(HeaderWS), r.Header.Get(HeaderAgente))
+	case donoDaRota[r.Method+" "+r.URL.Path] == "agente":
+		return b.chave(q.Get("ws"), q.Get("agente"))
+	}
+	return b.chaveDoServidor()
+}
+
+func (b *bancada) chaveDoServidor() string {
+	x, _ := os.ReadFile(arqChave(b.n.dados(b.n.Casa), b.n.Porta))
+	return string(x)
+}
+
+// chave: a do agente. Só o processo dele a recebe, então o teste a troca por outra quando a pede; a de quem encerrou é a última.
+func (b *bancada) chave(ws, agente string) string {
+	id, _ := strconv.ParseInt(agente, 10, 64)
+	e, err := b.n.espacoID(ws)
+	if err != nil {
+		return ""
+	}
+	a, err := e.reg.Agente(id)
+	if err != nil {
+		return ""
+	}
+	v := b.n.abertura(e, id)
+	resumo := func() string { b.n.trava.Lock(); defer b.n.trava.Unlock(); return v.acesso.Resumo }
+	// "vivo" aparece antes de o olá responder, e é nessa resposta que a chave nasce no wt
+	for fim := time.Now().Add(paciencia); a.Estado == "vivo" && a.Terminal == "wt" && resumo() == "" && time.Now().Before(fim); {
+		time.Sleep(time.Millisecond)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !confere(b.chaves[v], resumo()) && a.Estado != "encerrado" {
+		if b.chaves[v], err = b.n.darChave(e, a, 0); err != nil {
+			b.t.Error(err)
+		}
+	}
+	return b.chaves[v]
 }
 
 func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *bancada {
 	t.Helper()
-	b := &bancada{t: t, n: NovoNucleo(), projeto: projeto, proc: map[int64]*exec.Cmd{}}
+	b := &bancada{t: t, n: NovoNucleo(), projeto: projeto, proc: map[int64]*exec.Cmd{}, chaves: map[*aberturaAgente]string{}}
 	b.n.Casa, b.n.Exe, b.n.Abridor = casa, `C:\pasta x\nucleo.exe`, b
 	b.n.Ociosa = time.Hour
+	// o prazo de 1 s da pasta vence sozinho em máquina carregada; diferentes entre si, o relógio falso os distingue
+	b.n.PrazoPasta, b.n.PrazoDono = paciencia, paciencia+time.Second
 	// nenhum teste depende da máquina: o computador é folgado, e a fila só é conferida quando o teste manda
 	b.n.Medir, b.n.Leitura = folgada, time.Hour
 	b.n.uso.leitor.instalado, b.n.OlhaUso = func(string) bool { return false }, time.Hour // nem abre as IAs dela
 	if ajustar != nil {
 		ajustar(b.n)
 	}
-	b.srv = httptest.NewServer(b.n.Handler(""))
+	b.srv = httptest.NewServer(b.n.Handler())
+	bancadas.Store(strings.TrimPrefix(b.srv.URL, "http://"), b)
 	if err := b.n.Iniciar(func() {}); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +246,7 @@ func (b *bancada) sessao(ws string, agente int64, id, source string) string {
 func (b *bancada) espera(ws string, agente int64, estado string) RegAgente {
 	b.t.Helper()
 	var a RegAgente
-	for fim := time.Now().Add(10 * time.Second); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
 		if a, _ = b.reg(ws).reg.Agente(agente); a.Estado == estado {
 			return a
 		}
@@ -184,18 +255,17 @@ func (b *bancada) espera(ws string, agente int64, estado string) RegAgente {
 	return a
 }
 
-// encerrar mata o processo e espera o registro e a cópia da transcrição.
+// encerrar mata o processo de quem já falou com o compasso (o que nunca falou abre de novo: de_novo_test.go) e espera o
+// registro e a cópia da transcrição.
 func (b *bancada) encerrar(ws string, agente int64) {
 	b.t.Helper()
+	b.n.firmar(b.n.abertura(b.reg(ws), agente))
 	b.matar(agente)
 	b.espera(ws, agente, "encerrado")
-	for fim := time.Now().Add(5 * time.Second); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
-		s, err := b.reg(ws).reg.UltimaSessao(agente)
-		if err != nil || s.Copia != "" {
-			return
-		}
+	b.n.fila.Wait() // o fim só acaba depois da cópia
+	if s, err := b.reg(ws).reg.UltimaSessao(agente); err == nil && s.Copia == "" {
+		b.t.Fatal("a transcrição não foi copiada")
 	}
-	b.t.Fatal("a transcrição não foi copiada")
 }
 
 func (b *bancada) arvore(ws string) (v arvore) {
@@ -236,7 +306,7 @@ func (b *bancada) app() func(tipo string) eventoJSON {
 	<-pronto
 	return func(tipo string) eventoJSON {
 		b.t.Helper()
-		limite := time.After(10 * time.Second)
+		limite := time.After(paciencia)
 		for {
 			select {
 			case ev := <-evs:
@@ -264,7 +334,7 @@ func (b *bancada) ate(ws, codigo, estado string) RegAgente {
 	b.t.Helper()
 	e := b.reg(ws)
 	var a RegAgente
-	for fim := time.Now().Add(10 * time.Second); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(5 * time.Millisecond) {
 		tk, err := e.reg.TaskPorCodigo(codigo)
 		if err != nil {
 			b.t.Fatal(err)
@@ -291,7 +361,7 @@ func (b *bancada) urlAguardar(ws string, agente int64) string {
 
 func (b *bancada) aviso(ws string, agente int64) string {
 	b.t.Helper()
-	ctx, cancelar := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancelar := context.WithTimeout(context.Background(), paciencia)
 	defer cancelar()
 	txt, err := aguardarCliente(ctx, b.urlAguardar(ws, agente), func() error { return nil })
 	if err != nil {
@@ -301,20 +371,32 @@ func (b *bancada) aviso(ws string, agente int64) string {
 }
 
 // headers põe em toda requisição o que o .mcp.json manda.
-type headers struct{ projeto, agente string }
+type headers struct{ projeto, ws, agente, chave string }
 
 func (h headers) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set(HeaderProjeto, h.projeto)
 	r.Header.Set(HeaderAgente, h.agente)
+	r.Header.Set(HeaderWS, h.ws)
+	r.Header.Set(HeaderChave, h.chave)
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// conectar abre uma sessão MCP como o agente (o id no registro; "" = sessão aberta à mão).
+// conectar abre uma sessão MCP como o agente (o id no registro) de uma bancada.
 func conectar(t *testing.T, url, projeto, agente string) *mcp.ClientSession {
 	t.Helper()
+	b, _ := bancadas.Load(strings.TrimPrefix(url, "http://"))
+	e, err := b.(*bancada).n.espaco(projeto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return conectarCom(t, url, headers{projeto: projeto, ws: e.ID, agente: agente})
+}
+
+func conectarCom(t *testing.T, url string, h http.RoundTripper) *mcp.ClientSession {
+	t.Helper()
 	c := mcp.NewClient(&mcp.Implementation{Name: "teste", Version: "t"}, nil)
-	s, err := c.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: url + "/mcp", HTTPClient: &http.Client{Transport: headers{projeto, agente}}}, nil)
+	s, err := c.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: url + "/mcp", HTTPClient: &http.Client{Transport: h}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

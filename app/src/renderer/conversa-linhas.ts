@@ -1,6 +1,6 @@
 // Cada linha da conversa (conversa.ts): quais são, a partir dos itens que chegam, e como cada uma aparece. Script comum
 // (sem import), depois de marcacao.js e conversa-caixa.js; os estilos estão em conversa.css.
-type AcaoFeita = { id: string; nome: string; resumo: string; erro: boolean };
+type AcaoFeita = { id: string; nome: string; resumo: string; erro: boolean; espera: boolean };
 /** Uma linha da lista. cabeca: leva o nome de quem fala e a hora. */
 type LinhaConversa =
   | { k: string; tipo: 'fala'; item: ItemConversa; cabeca: boolean }
@@ -26,13 +26,19 @@ const LinhasDaConversa = (() => {
   /** As linhas da lista: ações seguidas viram uma só, e o que ainda espera fica no fim. Pura. */
   function montarLinhas(itens: ItemConversa[], envios: Envio[] = []): LinhaConversa[] {
     const linhas: LinhaConversa[] = [];
-    const fim = new Map(itens.filter(i => i.tipo === 'uso-fim').map(i => [i.id, !!i.erro]));
+    const fim = new Map(itens.filter(i => i.tipo === 'uso-fim').map(i => [i.id, i]));
     let falando = ''; // de quem é o trecho: o nome só aparece quando muda
     for (const i of itens) {
       const k = chaveItem(i);
       if (i.tipo === 'uso-fim' || i.tipo === 'fila') continue;
       if (i.tipo === 'uso') {
-        const acao = { id: i.id, nome: nomeAcao(i.nome ?? ''), resumo: i.resumo ?? '', erro: !!fim.get(i.id) };
+        const acao = {
+          id: i.id,
+          nome: nomeAcao(i.nome ?? ''),
+          resumo: i.resumo ?? '',
+          erro: !!fim.get(i.id)?.erro,
+          espera: !!fim.get(i.id)?.espera,
+        };
         const ultima = linhas[linhas.length - 1];
         if (ultima?.tipo === 'acoes') ultima.acoes.push(acao);
         else linhas.push({ k, tipo: 'acoes', em: i.em, acoes: [acao], cabeca: falando !== 'orquestrador' });
@@ -136,6 +142,7 @@ const LinhasDaConversa = (() => {
 
     function linhaAcoes(l: Extract<LinhaConversa, { tipo: 'acoes' }>) {
       const falhas = l.acoes.filter(a => a.erro).length;
+      const esperas = l.acoes.filter(a => a.espera).length;
       const nomes = [...new Set(l.acoes.map(a => a.nome))];
       return h(
         'div',
@@ -147,6 +154,8 @@ const LinhasDaConversa = (() => {
             h('span', null, contar(l.acoes.length, 'ação', 'ações')),
             h('span', { class: 'conversa-fraco nome' }, nomes.slice(0, 3).join(', ') + (nomes.length > 3 ? '…' : '')),
             falhas > 0 && h('span', { class: 'conversa-falha' }, contar(falhas, 'falhou', 'falharam')),
+            esperas > 0 &&
+              h('span', { class: 'conversa-fraco' }, contar(esperas, 'ainda não feita', 'ainda não feitas')),
           ],
           () =>
             h(
@@ -160,6 +169,7 @@ const LinhasDaConversa = (() => {
                   ' ',
                   a.resumo,
                   a.erro && h('span', { class: 'conversa-falha' }, ' falhou'),
+                  a.espera && h('span', { class: 'conversa-fraco' }, ' ainda não feita'),
                 ),
               ),
             ),
@@ -179,7 +189,7 @@ const LinhasDaConversa = (() => {
           ? `Comando do Windows: ${item.texto ?? ''}`
           : `Comando ${item.nome ?? ''} ${item.texto ?? ''}`;
       const textos: Partial<Record<ItemConversa['tipo'], string>> = {
-        aviso: `${item.nome === 'peer' ? 'Outra sessão' : 'Aviso'}: ${item.resumo ?? ''}`,
+        aviso: `${{ peer: 'Outra sessão', compasso: 'Aviso do compasso' }[item.nome ?? ''] ?? 'Aviso'}: ${item.resumo ?? ''}`,
         resumo: 'Conversa resumida para continuar',
         interrompida: 'Trabalho interrompido',
         'nova-sessao': 'Nova sessão',

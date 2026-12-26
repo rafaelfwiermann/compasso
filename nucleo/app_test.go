@@ -37,7 +37,7 @@ func TestComandoApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	quer := []string{app, "--nucleo", `C:\n.exe`, "--porta", "17977", "--pasta", projeto, "--missao", "M1", "--do-zero"}
+	quer := []string{app, "--nucleo", `C:\n.exe`, "--porta", "17977", "--chave", arqChave(dirUsuario(), 17977), "--pasta", projeto, "--missao", "M1", "--do-zero"}
 	if !slices.Equal(c.Args[1:], quer) {
 		t.Fatalf("args: %q", c.Args[1:])
 	}
@@ -83,7 +83,7 @@ func pacoteFalso(t *testing.T) (dir, exe string) {
 func TestComandoAppInstalado(t *testing.T) {
 	dir, exe := pacoteFalso(t)
 	projeto := t.TempDir()
-	quer := []string{filepath.Join(dir, "Compasso.exe"), "--nucleo", exe, "--porta", "17977", "--pasta", projeto, "--missao", "M1"}
+	quer := []string{filepath.Join(dir, "Compasso.exe"), "--nucleo", exe, "--porta", "17977", "--chave", arqChave(dirUsuario(), 17977), "--pasta", projeto, "--missao", "M1"}
 	for nome, app := range map[string]string{"achado pelo nucleo.exe": "", "por -app": dir} {
 		c, err := comandoApp(exe, 17977, pedidoApp{Projeto: projeto, App: app, Missao: "M1"})
 		if err != nil || !slices.Equal(c.Args, quer) || c.Path != quer[0] || !slices.Contains(c.Env, "NUCLEO_MODO=app") {
@@ -97,7 +97,7 @@ func TestAppSemProjeto(t *testing.T) {
 	perfilFalso(t)
 	dir, exe := pacoteFalso(t)
 	porta := portaLivre(t)
-	base := []string{filepath.Join(dir, "Compasso.exe"), "--nucleo", exe, "--porta", strconv.Itoa(porta)}
+	base := []string{filepath.Join(dir, "Compasso.exe"), "--nucleo", exe, "--porta", strconv.Itoa(porta), "--chave", arqChave(dirUsuario(), porta)}
 	if c, err := prepararApp(exe, porta, pedidoApp{}); err != nil || !slices.Equal(c.Args, base) {
 		t.Fatal(c, err)
 	}
@@ -231,7 +231,7 @@ func TestRodarApp(t *testing.T) {
 	if err := app.Wait(); err != nil {
 		t.Fatalf("app: %v %s", err, b.String())
 	}
-	if !morreu(neto, 5000) {
+	if !morreu(neto, pacienciaMs) {
 		t.Fatal("o neto sobreviveu à saída do app")
 	}
 
@@ -259,7 +259,7 @@ func TestRodarApp(t *testing.T) {
 	pid, _ = strconv.Atoi(string(re.FindSubmatch(b.Bytes())[1]))
 	neto = segurar(t, pid)
 	ler(regexp.MustCompile(`exit status 1`))
-	if !morreu(neto, 5000) {
+	if !morreu(neto, pacienciaMs) {
 		t.Fatal("o neto sobreviveu à queda do Electron")
 	}
 	entrada.Close()

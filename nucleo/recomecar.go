@@ -17,15 +17,18 @@ func (n *Nucleo) recomecar(e *espaco, id int64) (RegAgente, error) {
 		return a, err
 	}
 	switch {
-	case a.Estado == "abrindo":
+	case a.Estado == estadoAbrindo:
 		return a, recusado("%s ainda está abrindo", a.Codigo())
-	case a.Estado != "vivo" || a.FecharEm != "":
+	case a.Estado != estadoVivo || a.FecharEm != "":
 		return a, recusado("%s não está aberto", a.Codigo())
 	case a.Terminal != "app":
 		return a, recusado("%s está num terminal fora do app", a.Codigo())
 	}
+	if err := n.claudeBarrado("claude"); err != nil { // só ele volta a uma conversa; fechado agora, não abriria de novo
+		return a, err
+	}
 	// tudo é conferido antes de matar: sem conversa para retomar, ele fica como está
-	sessao, err := e.sessaoParaRetomar(a)
+	volta, err := e.sessaoParaRetomar(a)
 	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, ErrRegTransicao) {
 		return a, recusado("%s ainda não tem conversa para retomar: nada foi fechado", a.Codigo())
 	} else if err != nil {
@@ -38,15 +41,15 @@ func (n *Nucleo) recomecar(e *espaco, id int64) (RegAgente, error) {
 		v := n.abertura(e, id)
 		n.matar(e, a, v)
 		n.fim(e, id, v, "saiu", nil)
-		if a, err = e.reg.Agente(id); err == nil && a.Estado != "encerrado" {
+		if a, err = e.reg.Agente(id); err == nil && a.Estado != estadoEncerrado {
 			err = recusado("%s não fechou", a.Codigo())
 		}
 		return a, err
 	}
-	return n.recomecarAjudante(e, a, sessao)
+	return n.recomecarAjudante(e, a, volta)
 }
 
-func (n *Nucleo) recomecarAjudante(e *espaco, a RegAgente, sessao string) (RegAgente, error) {
+func (n *Nucleo) recomecarAjudante(e *espaco, a RegAgente, volta retomada) (RegAgente, error) {
 	m, err := e.reg.Missao(a.MissaoID)
 	if err != nil {
 		return a, err
@@ -62,8 +65,10 @@ func (n *Nucleo) recomecarAjudante(e *espaco, a RegAgente, sessao string) (RegAg
 	if !ehClaude(partes[0]) {
 		return a, recusado("%s usa a CLI %q, e só o claude volta a uma conversa", a.Codigo(), a.CLI)
 	}
-	volta := retomada{sessao: sessao}
-	if volta.origem, err = e.origemDaSessao(a.ID, sessao); err != nil {
+	if _, err := e.pastaParaAbrir(a); err != nil { // antes de matar
+		return a, err
+	}
+	if volta.origem, err = e.origemDaSessao(a.ID, volta.sessao); err != nil {
 		return a, err
 	}
 	deve, err := e.reg.DeveEntrega(a.ID)
@@ -104,7 +109,7 @@ func (n *Nucleo) recomecarAjudante(e *espaco, a RegAgente, sessao string) (RegAg
 		err = n.abrirNoApp(l.no(cmd), ab)
 	}
 	if err != nil {
-		n.falhou(e, a.ID, nova, "nao_abriu") // agora sim ele não está de pé: o orquestrador é avisado
+		n.falhou(e, a.ID, nova, motivoDeNaoAbrir(err)) // agora sim ele não está de pé: o orquestrador é avisado
 	}
 	return a, err
 }

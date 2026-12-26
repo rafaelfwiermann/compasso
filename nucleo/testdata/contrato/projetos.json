@@ -1,0 +1,29 @@
+{
+  "itens": [
+    {
+      "ws": "0f8f0000-0000-4000-8000-000000000001",
+      "nome": "loja",
+      "caminho": "C:\\Projetos\\loja",
+      "usado_em": "2026-01-02T10:00:00Z",
+      "existe": true,
+      "aberto": true,
+      "contas": {
+        "vivos": 4,
+        "trabalham": 2,
+        "parados": 1,
+        "precisam": 1
+      }
+    },
+    {
+      "ws": "0f8f0000-0000-4000-8000-000000000002",
+      "nome": "site",
+      "caminho": "C:\\Projetos\\site",
+      "usado_em": "2026-01-01T10:00:00Z",
+      "existe": false,
+      "motivo": "sem_acesso",
+      "aberto": false,
+      "contas": null,
+      "erro": "não li"
+    }
+  ]
+}

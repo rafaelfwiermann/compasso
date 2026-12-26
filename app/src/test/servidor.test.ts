@@ -9,10 +9,11 @@ import * as path from 'path';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
 import type { Config, EstadoTela, FalhasTela } from '../comum/ipc';
+import type { Comando } from '../main/aberturas';
 import { arquivador } from '../main/arquivar';
 import { Arvore, estadoTela } from '../main/estado';
 import { Falhas } from '../main/falhas';
-import { Comando, Servidor } from '../main/servidor';
+import { Servidor } from '../main/servidor';
 
 // O "agente": imprime o que recebeu de env e cwd e fica vivo, repetindo de qual abertura é.
 const AGENTE = `process.stdout.write('ag='+process.env.COMPASSO_AGENTE+' cwd='+process.cwd()+' fim');setInterval(()=>process.stdout.write(' vez='+process.env.VEZ+';'),15);`;
@@ -64,6 +65,7 @@ async function montar(
   {
     semConfig = false,
     semArquivar = false, // servidor antigo, sem a rota de arquivar
+    aoAbrir = undefined as object | undefined, // a resposta de /api/ia/claude/abrir; sem ela, servidor antigo
     recusaOrquestrador = '', // a frase de um 409
     // o que a tela faz ao receber a aba; o padrão é responder na hora
     tela = undefined as ((id: string) => void) | undefined,
@@ -94,11 +96,13 @@ async function montar(
       buscas++;
       return void res.end(JSON.stringify(arvore));
     }
+    if (req.url === '/api/ia/claude/abrir' && aoAbrir) return void res.end(JSON.stringify(aoAbrir));
     // a rota é só de POST: ao GET, o Go responde 405; o servidor antigo, 404
     if (req.url === '/api/missao/arquivar' && req.method === 'GET')
       return void res
         .writeHead(semArquivar ? 404 : 405)
         .end(semArquivar ? '404 page not found\n' : 'Method Not Allowed\n');
+    if (req.url?.startsWith('/api/ia/')) return void res.writeHead(404).end('404 page not found\n'); // servidor antigo
     if (req.url === '/api/config' && semConfig) return void res.writeHead(404).end('404 page not found\n');
     if (req.url === '/api/config' && req.method === 'GET') return void res.end(JSON.stringify(config));
     let txt = '';
@@ -144,7 +148,7 @@ async function montar(
   const usos: string[] = [];
   const ptys = new Ptys({
     dados: (id, d) => (saida[id] = (saida[id] ?? '') + d),
-    saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`), s.saiu(id, codigo)),
+    saiu: (id, codigo) => void (saiu.push(`${id} código ${codigo}`), ordem.push(`saiu ${id}`), void s.saiu(id, codigo)),
   });
   const abrir = ptys.abrir.bind(ptys);
   ptys.abrir = (...a) => {
@@ -500,6 +504,8 @@ test('frentes, etapas, perguntas e prova vêm da árvore; etapa estranha e agent
             { codigo: 'P8', texto: 'x'.repeat(5000), por: 'dono' },
             { codigo: 'P9', texto: 'cor?', por: 'prazo', so_dono: false, resposta: 'azul', nao_vista: true },
             { codigo: 'P10', texto: 'pago?', por: '', so_dono: true },
+            { codigo: 'P11', texto: 'sigo?', por: '', tipo: 'pausa', frente: 'F3' },
+            { codigo: 'P12', texto: 'sigo?', por: '', tipo: 'pausa', frente: 'F3 <b>' },
           ],
         },
       ],
@@ -525,6 +531,8 @@ test('frentes, etapas, perguntas e prova vêm da árvore; etapa estranha e agent
     // só o servidor novo manda os três; sem eles (P7 e P8), a tela fica como antes
     { codigo: 'P9', texto: 'cor?', vence: '', por: 'prazo', soDono: false, naoVista: true, resposta: 'azul' },
     { codigo: 'P10', texto: 'pago?', vence: '', por: '', soDono: true, naoVista: false, resposta: '' },
+    { codigo: 'P11', texto: 'sigo?', vence: '', por: '', tipo: 'pausa', frente: 'F3' },
+    { codigo: 'P12', texto: 'sigo?', vence: '', por: '', tipo: 'pausa' },
   ]);
   assert.deepEqual(
     e.agentes.map(a => a.prova),
@@ -831,6 +839,8 @@ test('saiu da fila sem abrir não é falha; sem o campo, como antes', () => {
   );
   const antigo = tela({});
   assert.deepEqual([antigo.situacao, 'naoAbriu' in antigo], ['falhou', false]);
+  // a pasta de quem trabalha numa cópia: só quando vem
+  assert.deepEqual([tela({ pasta: 'C:\\cópia' }).pasta, 'pasta' in antigo], ['C:\\cópia', false]);
 });
 
 test('fila: abrir agora vai ao servidor, a recusa vira mensagem e o evento na_fila relê a árvore', async () => {
@@ -872,12 +882,67 @@ test('configurações: ida e volta em ordem, e a recusa vira mensagem para a tel
   }
 });
 
+test('o evento "config" lê a configuração de novo, de qualquer projeto', async () => {
+  const m = await montar(() => 200);
+  try {
+    await m.s.conectar();
+    const antes = m.configs.length;
+    m.evento({ tipo: 'config', ws: '' });
+    await esperar(() => m.configs.length === antes + 1);
+  } finally {
+    await m.fim();
+  }
+});
+
 test('servidor antigo sem /api/config: a tela recebe null, sem erro', async () => {
   const m = await montar(() => 200, { semConfig: true });
   try {
     await m.s.lerConfig();
     await m.s.mudarConfig({ bypass_orquestrador: false });
     assert.deepEqual([m.configs, m.erros], [[null, null], []]);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('o avulso só usa o que o arquivo manda no projeto escolhido; sem o campo ou sem servidor, abre pela assinatura', async () => {
+  for (const semConfig of [false, true]) {
+    const m = await montar(() => 200, { semConfig });
+    try {
+      await m.s.conectar();
+      await m.s.partir(m.pasta, '', false);
+      const modo = async (arquivo_manda?: Record<string, boolean>) => {
+        await m.s.mudarConfig({ bypass_orquestrador: true, arquivo_manda });
+        return m.s.modoAvulso({ tipo: 'claude', modelo: 'opus', effort: '' }, true);
+      };
+      const pasta = m.pasta.toLowerCase();
+      const quer = {
+        permissao: semConfig ? '' : 'bypassPermissions',
+        arquivoManda: false,
+        settings: {},
+        modelo: 'opus',
+        effort: '',
+      };
+      assert.deepEqual(await modo(), quer); // servidor de antes do campo
+      assert.deepEqual(await modo({ 'c:\\outro': true, [pasta]: false }), quer);
+      assert.deepEqual(await modo({ [pasta]: true }), { ...quer, arquivoManda: !semConfig });
+    } finally {
+      await m.fim();
+    }
+  }
+});
+
+test('a linha de status do avulso vem do servidor, no settings de como abrir', async () => {
+  const settings = { statusLine: { type: 'command', command: "'C:/n.exe' linha 'http://x'" } };
+  const aberto = { permissao: 'default', settings, modelo: 'opus', effort: '' };
+  const m = await montar(() => 200, { aoAbrir: { ...aberto, arquivo_manda: false } });
+  try {
+    await m.s.conectar();
+    await m.s.partir(m.pasta, '', false);
+    assert.deepEqual(await m.s.modoAvulso({ tipo: 'claude', modelo: '', effort: '' }, true), {
+      ...aberto,
+      arquivoManda: false,
+    });
   } finally {
     await m.fim();
   }
@@ -918,7 +983,7 @@ test('tela que responde a tempo: a reserva não faz nada', async t => {
   }
 });
 
-// o 'pty-abrir' como em main/index.ts: sessão viva só é redimensionada
+// o 'pty-abrir' como em main/terminais.ts: sessão viva só é redimensionada
 test('resposta antes, junto ou depois da reserva: um processo só, redimensionado', async t => {
   const r = relogio(t);
   for (const quando of ['antes', 'junto', 'depois']) {
@@ -1092,6 +1157,23 @@ test('partida com todas as missões arquivadas: o estado chega e a caixinha fica
     assert.deepEqual(m.falhas.at(-1), { itens: [], andamento: null });
     assert.deepEqual(m.erros, []);
     assert.equal(m.estados.at(-1)!.missoes[0].arquivada, true);
+  } finally {
+    await m.fim();
+  }
+});
+
+test('fechado enquanto o servidor abria o orquestrador: o app o encerra, e ele não fica preso até o prazo', async t => {
+  const m = await montar(() => 200);
+  const pedir = m.s.pedir.bind(m.s);
+  t.mock.method(m.s, 'pedir', async (rota: string, ...a: [object?, number?]) => {
+    const r = await pedir(rota, ...a);
+    if (rota === '/api/orquestrador') m.s.parar(); // o × chegou antes da resposta
+    return r;
+  });
+  try {
+    await m.s.partir(m.pasta, 'M1', false);
+    assert.deepEqual(m.pedidos.at(-1), { rota: '/api/projeto/fechar', corpo: { ws: 'ab-cd' } });
+    assert.deepEqual([m.abas, m.falhas.at(-1)?.itens ?? []], [[], []]);
   } finally {
     await m.fim();
   }

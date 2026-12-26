@@ -6,13 +6,16 @@
 //	nucleo orquestrador        [-projeto .] [-missao <nome ou M<n>>] [-do-zero] [-porta N] [-imprimir]
 //	nucleo subir               [-porta N]  sobe o serve em segundo plano, sem janela, se não estiver rodando
 //	nucleo serve               [-porta N]
-//	nucleo app                 [-projeto .] [-missao <nome ou M<n>>] [-do-zero] [-porta N] [-app <pasta>]  o app Electron
-//	                           (-projeto= : o último projeto usado; é o que o programa instalado passa)
+//	nucleo app                 [-porta N] [-app <pasta>]  o app Electron, na Home (a lista de projetos)
+//	                           [-projeto <pasta>] [-missao <nome ou M<n>>] [-do-zero]  direto num projeto
+//	                           (-projeto= : o último projeto usado)
+//	                           (pelo atalho que o compasso cria: sempre na Home, veja atalho.go)
 //	                           (por atalho: sem janela de console, saída em app.log e erro numa caixa de mensagem)
 //	nucleo instalar            [-projeto .] [-porta N] [-wt <settings.json> | -sem-wt] [-sem-skill] [-atalho <pasta> | -atalho ""] [-atalho-app] [-iniciar-com-windows]
 //	nucleo log                 [-projeto .] [-task <id>] [-erros] [-n 50]  últimas linhas dos eventos do projeto
 //	nucleo hook <url>          (hook SessionStart) repassa o JSON do stdin ao servidor
 //	nucleo aguardar <url>      (hook Stop) espera um aviso; com aviso, escreve no stderr e sai com 2
+//	nucleo linha <url>         (linha de status) manda ao servidor os limites que vieram no stdin e roda a linha da pessoa
 //	nucleo medir <pid>...      (interno) linhas e colunas do console de cada pid
 package main
 
@@ -31,6 +34,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -58,11 +62,11 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		_ = fs.Parse(os.Args[2:])
-		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *porta))
+		n := novoServidor(*porta, exe)
+		ln, err := n.ouvir()
 		if err != nil {
 			log.Fatal(err)
 		}
-		n := novoServidor(*porta, exe)
 		if os.Getenv("NUCLEO_MODO") == "app" { // o "nucleo app" marca; o "subir" do app e dos hooks herda
 			n.Modo = "app"
 		}
@@ -89,6 +93,11 @@ func main() {
 			fmt.Fprint(os.Stderr, aviso)
 			os.Exit(2)
 		}
+	case "linha":
+		if len(os.Args) != 3 {
+			log.Fatal("uso: nucleo linha <url>")
+		}
+		os.Exit(linhaDeStatus(os.Args[2], os.Stdin, os.Stdout, os.Stderr))
 	case "log":
 		task := fs.String("task", "", "só os eventos desta task")
 		erros := fs.Bool("erros", false, "só os eventos com erro (ok:false ou erro não vazio)")
@@ -112,10 +121,11 @@ func main() {
 		_ = fs.Parse(os.Args[2:])
 		saida(orquestrador(exe, *porta, pedidoOrq{Projeto: *projeto, Missao: *missao, DoZero: *doZero}, *imprimir))
 	case "app":
+		args := semProjetoDoAtalho(atalhoDeOrigem(), os.Args[2:])
 		logArq := os.Getenv(envLogApp)
 		_ = os.Unsetenv(envLogApp) // o Electron e os agentes não herdam
 		if logArq == "" && consoleSoMeu() {
-			err := relancarSemJanela(exe, os.Args[1:], filepath.Join(dirUsuario(), "app.log"))
+			err := relancarSemJanela(exe, append([]string{"app"}, args...), filepath.Join(dirUsuario(), "app.log"))
 			if err == nil {
 				return
 			}
@@ -128,12 +138,9 @@ func main() {
 			}
 			fs.Init("app", flag.ContinueOnError) // opção errada no atalho também vai para a caixa
 		}
-		missao := fs.String("missao", "", "M<n>, o nome de uma missão ou um nome novo (sem ela, a última usada)")
-		doZero := opcaoDoZero(fs)
-		dir := fs.String("app", "", "pasta do app Electron ou do programa instalado (vazio: procura perto do nucleo.exe)")
-		err := fs.Parse(os.Args[2:])
+		p, err := lerPedidoApp(fs, projeto, args)
 		if err == nil {
-			err = abrirApp(exe, *porta, pedidoApp{Projeto: *projeto, Missao: *missao, App: *dir, DoZero: *doZero})
+			err = abrirApp(exe, *porta, p)
 		}
 		if err != nil {
 			texto := ""
@@ -199,7 +206,7 @@ func novoServidor(porta int, exe string) *Nucleo {
 
 // servir atende em ln até o servidor ficar sem agente vivo por Ociosa.
 func servir(n *Nucleo, ln net.Listener) error {
-	srv := &http.Server{Handler: n.Handler("")}
+	srv := &http.Server{Handler: n.Handler()}
 	srv.RegisterOnShutdown(n.Soltar)
 	fim := make(chan error, 2)
 	// com a porta já escutando: quem chega durante a reconciliação espera na fila em vez de subir outro servidor
@@ -257,11 +264,56 @@ type optsInstalar struct {
 // entradaMCP: o servidor no .mcp.json. O Claude Code expande ${VAR:-} com o ambiente de quem abriu a sessão.
 func entradaMCP(projeto string, porta int) map[string]any {
 	return map[string]any{"type": "http", "url": fmt.Sprintf("http://127.0.0.1:%d/mcp", porta),
-		"headers": map[string]string{HeaderProjeto: caminhoNoHeader(projeto), HeaderAgente: "${COMPASSO_AGENTE:-}", HeaderWS: "${COMPASSO_WS:-}"}}
+		"headers": map[string]string{HeaderProjeto: caminhoNoHeader(projeto), HeaderAgente: "${COMPASSO_AGENTE:-}", HeaderWS: "${COMPASSO_WS:-}", HeaderChave: chaveNoMCP}}
+}
+
+const chaveNoMCP = "${" + envChave + ":-}"
+
+var muMCP sync.Mutex // dois agentes podem abrir ao mesmo tempo
+
+// mandarChaveNoMCP acerta o .mcp.json gravado por uma versão que não tinha chave: sem o header, o agente que vai abrir ficaria
+// sem ferramentas. Projeto sem a entrada deste servidor fica como está.
+func mandarChaveNoMCP(projeto string) error {
+	muMCP.Lock()
+	defer muMCP.Unlock()
+	arq := filepath.Join(projeto, ".mcp.json")
+	cfg := map[string]any{}
+	if err := lerJSON(arq, &cfg); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("%s ilegível: %w", arq, err)
+	}
+	srvs, _ := cfg["mcpServers"].(map[string]any)
+	srv, _ := srvs[nomeServidor()].(map[string]any)
+	h, _ := srv["headers"].(map[string]any)
+	if h == nil || h[HeaderChave] == chaveNoMCP {
+		return nil
+	}
+	h[HeaderChave] = chaveNoMCP
+	return gravarMCP(arq, cfg)
+}
+
+var errMCPSoLeitura = errors.New("está somente leitura, e o compasso precisa gravar nele. Se o projeto é SVN, trave o arquivo (svn lock); senão, desmarque \"Somente leitura\" nas propriedades dele. Depois tente de novo")
+
+// gravarMCP grava o .mcp.json, que pode estar no controle de versão: igual ao do disco, fica como está. O só leitura o compasso
+// não tira: no SVN, é o que protege o lock de outra pessoa.
+func gravarMCP(arq string, cfg map[string]any) error {
+	atual := map[string]any{}
+	if lerJSON(arq, &atual) == nil {
+		a, errA := json.Marshal(atual)
+		b, errB := json.Marshal(cfg)
+		if errA == nil && errB == nil && bytes.Equal(a, b) {
+			return nil
+		}
+	}
+	if st, err := os.Stat(arq); err == nil && st.Mode().Perm()&0o200 == 0 {
+		return fmt.Errorf("o arquivo %s %w", arq, errMCPSoLeitura)
+	}
+	return gravarJSON(arq, cfg)
 }
 
 func instalar(o optsInstalar) (string, error) {
-	p, err := filepath.Abs(o.Projeto)
+	p, err := pastaProjeto(o.Projeto)
 	if err != nil {
 		return "", err
 	}
@@ -278,7 +330,7 @@ func instalar(o optsInstalar) (string, error) {
 	}
 	srv[nomeServidor()] = entradaMCP(p, o.Porta)
 	cfg["mcpServers"] = srv
-	if err := gravarJSON(mcpArq, cfg); err != nil {
+	if err := gravarMCP(mcpArq, cfg); err != nil {
 		return "", err
 	}
 	msgs = append(msgs, "MCP "+nomeServidor()+" registrado em "+mcpArq)
@@ -295,7 +347,7 @@ func instalar(o optsInstalar) (string, error) {
 			if _, err := dirApp(o.Exe); err != nil { // não cria um atalho que não abriria
 				return "", err
 			}
-			nome, dir = "Compasso"+strings.Replace(sufixo, "-", " ", 1), p
+			nome, dir = nomeAtalhoApp(), p
 			args = "app -projeto " + syscall.EscapeArg(p) + " -porta " + strconv.Itoa(o.Porta)
 		}
 		lnk := filepath.Join(o.Atalho, nome+".lnk")

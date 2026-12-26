@@ -342,7 +342,7 @@ func (n *Nucleo) vigiarLimite(e *espaco, id int64, v *aberturaAgente) {
 // olharLimite refaz a situação pela conversa. false = o agente acabou, ou esta abertura não é mais a dele.
 func (n *Nucleo) olharLimite(e *espaco, id int64, v *aberturaAgente) bool {
 	a, err := e.reg.Agente(id)
-	if err == nil && a.Estado != "vivo" || n.abertura(e, id) != v {
+	if err == nil && a.Estado != estadoVivo || n.abertura(e, id) != v {
 		return false
 	}
 	n.trava.Lock()
@@ -471,7 +471,7 @@ func (n *Nucleo) seguraAviso(e *espaco, id int64) bool {
 
 // limiteAgora: a situação de quem está parado pelo limite e ainda tem o que fazer. false = não está.
 func (n *Nucleo) limiteAgora(e *espaco, a RegAgente) (limiteAgente, bool) {
-	if a.Estado != "vivo" {
+	if a.Estado != estadoVivo {
 		return limiteAgente{}, false
 	}
 	v := n.abertura(e, a.ID)

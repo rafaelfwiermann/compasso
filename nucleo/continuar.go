@@ -5,7 +5,6 @@ package main
 // ferramenta espera que o levem: não sobra para outra abertura nem para outro ajudante.
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -126,7 +125,7 @@ func (c chamador) alvoContinuar(id string) (RegAgente, RegTask, error) {
 		return RegAgente{}, t, err
 	}
 	a, err := c.e.ajudante(t)
-	if errors.Is(err, sql.ErrNoRows) {
+	if err == nil && a.ID == 0 {
 		err = fmt.Errorf("%s nunca foi delegada", t.Codigo)
 	}
 	return a, t, err
@@ -182,12 +181,14 @@ func (e *espaco) recusaRegistro(a RegAgente, t RegTask) error {
 	switch {
 	case a.NaFila():
 		return fmt.Errorf("%s ainda está na fila: ele abre e começa sozinho quando houver espaço", cod)
-	case a.Estado == "abrindo":
+	case a.Estado == estadoAbrindo:
 		return fmt.Errorf("%s ainda está abrindo: ele começa sozinho", cod)
-	case a.Estado != "vivo" || a.FecharEm != "":
+	case a.Estado != estadoVivo || a.FecharEm != "":
 		return fmt.Errorf("%s já foi fechado: se falta algo na task %s, delegue de novo", cod, t.Codigo)
 	case e.reaberto(a):
 		return fmt.Errorf("%s foi reaberto pelo dono e conversa com ele: quem manda continuar é o dono", cod)
+	case a.sumiu():
+		return fmt.Errorf("%s está vivo no registro, %s e delegue de novo", cod, fimSemGravar)
 	case e.semSessao(a) != "":
 		return fmt.Errorf("%s está com o terminal aberto, mas o Claude Code dele foi fechado: c-close e delegue de novo", cod)
 	}

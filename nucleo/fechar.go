@@ -37,7 +37,7 @@ func (n *Nucleo) fechar(c chamador, a argsID) (string, error) {
 	switch {
 	case aj.NaFila():
 		msg = fmt.Sprintf("%s saiu da fila; não chegou a abrir (task %s).", aj.Codigo(), t.Codigo)
-	case depois.Estado != "vivo" && aj.Estado != "abrindo":
+	case depois.Estado != estadoVivo && aj.Estado != estadoAbrindo:
 		msg = fmt.Sprintf("%s já estava encerrado; o painel dele sai do app (task %s: %s).", aj.Codigo(), t.Codigo, t.Estado)
 	}
 	for _, x := range abertos {
@@ -69,15 +69,15 @@ func (n *Nucleo) pedirFechamento(e *espaco, id int64, dono bool) (antes, depois 
 		}
 		v.dono = v.dono || dono
 		switch {
-		case depois.Estado == "vivo":
-		case antes.Estado == "abrindo": // virou falhou agora; um olá atrasado é morto
+		case depois.Estado == estadoVivo:
+		case antes.Estado == estadoAbrindo: // virou falhou agora; um olá atrasado é morto
 			n.acabouDeAbrir(e, depois, v)
 		default: // já tinha acabado: o evento faz o app reler a árvore e tirar o painel
 			n.publicar(Evento{Tipo: depois.Estado, WS: e.ID, Agente: id})
 		}
 		return depois, nil
 	})
-	if err == nil && depois.Estado == "vivo" {
+	if err == nil && depois.Estado == estadoVivo {
 		n.fundo(func() { n.matar(e, antes, v) })
 	}
 	return antes, depois, err
@@ -113,7 +113,7 @@ func (n *Nucleo) fecharAnteriores(e *espaco, t RegTask, atual int64) (abertos []
 			if err != nil {
 				return a, err
 			}
-			if a.Estado == "vivo" || a.Estado == "abrindo" {
+			if a.DePe() {
 				abertos = append(abertos, a.Codigo())
 				return a, nil
 			}
@@ -128,22 +128,31 @@ func (n *Nucleo) fecharAnteriores(e *espaco, t RegTask, atual int64) (abertos []
 	return abertos, nil
 }
 
-// encerrarApp: o app vai fechar e matar os terminais dele. Só volta com as transcrições copiadas. A fila sai antes: senão
-// ela andaria com o lugar dos que vão acabar.
-func (n *Nucleo) encerrarApp() (total int, err error) {
-	es := n.projetos()
+// encerrarNoApp acaba com os agentes dos projetos es que rodam em terminais do app: todos, quando ele vai fechar, ou um só
+// (projetos.go). Só volta com as transcrições copiadas. A fila sai antes: senão ela andaria com o lugar dos que vão acabar.
+func (n *Nucleo) encerrarNoApp(es []*espaco) (total int, err error) {
 	err = n.esvaziarFilaDoApp(es)
-	var fins sync.WaitGroup
-	for _, e := range es {
-		vivos, e2 := e.reg.AgentesVivos()
-		err = errors.Join(err, e2)
-		for _, a := range vivos {
-			if a.Terminal == "app" {
-				total++
+	type quem struct {
+		e  *espaco
+		id int64
+	}
+	vistos := map[quem]bool{}
+	// de novo até não aparecer ninguém: um orquestrador pode ter delegado enquanto os outros acabavam
+	for novos := true; novos; {
+		novos = false
+		var fins sync.WaitGroup
+		for _, e := range es {
+			vivos, e2 := e.reg.AgentesVivos()
+			err = errors.Join(err, e2)
+			for _, a := range vivos {
+				if a.Terminal != "app" || vistos[quem{e, a.ID}] {
+					continue
+				}
+				vistos[quem{e, a.ID}], novos = true, true
 				fins.Go(func() { n.fim(e, a.ID, n.abertura(e, a.ID), "app", nil) })
 			}
 		}
+		fins.Wait()
 	}
-	fins.Wait()
-	return total, err
+	return len(vistos), err
 }

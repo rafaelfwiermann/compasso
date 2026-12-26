@@ -60,7 +60,7 @@ test('na fila: situação, frase de cada motivo, motivo que esta tela não conhe
   assert.equal(t.visual(agente('A1', naFila(1))), 'fila');
   assert.equal(t.visual(agente('A1', { ...naFila(1), situacao: 'trabalhando' })), 'trabalhando');
   assert.deepEqual(
-    ['memoria', 'processador', 'medindo', 'app', 'disco', 'constructor'].map(m =>
+    ['memoria', 'processador', 'medindo', 'app', 'desligado', 'disco', 'constructor'].map(m =>
       t.lugarFila(agente('A1', naFila(2, m))),
     ),
     [
@@ -68,6 +68,7 @@ test('na fila: situação, frase de cada motivo, motivo que esta tela não conhe
       '2º na fila, esperando o processador',
       '2º na fila, medindo o computador',
       '2º na fila, esperando o app',
+      '2º na fila, o Claude está desligado nas Configurações',
       '2º na fila, esperando a vez',
       '2º na fila, esperando a vez',
     ],
@@ -172,4 +173,31 @@ test('tirar da fila de quem já saiu dela enquanto a pergunta estava na tela: na
   a = agente('A2');
   m.confirmar();
   assert.deepEqual([m.fechados, m.avisos], [[], ['A2 já saiu da fila: nada foi feito.']]);
+});
+
+test('a janela de quem espera: com o Claude desligado não oferece "Abrir agora", que seria recusado', () => {
+  const abertas: { acoes: { texto: string }[]; textos: string[] }[] = [];
+  const nos: { textContent: string; dataset: object; replaceChildren: () => void }[] = [];
+  const FilaDela = runInThisContext(`(function (Pecas) {${ler('agentes')}\n${ler('fila')}\nreturn Fila; })`)({
+    h: (_: string, __: object, texto = '') => {
+      const no = { textContent: texto, dataset: {}, replaceChildren: () => {} };
+      nos.push(no);
+      return no;
+    },
+    janela: (_: string, __: unknown, acoes: { texto: string }[]) => {
+      abertas.push({ acoes, textos: nos.splice(0).map(n => n.textContent) });
+      return { addEventListener: () => {}, open: true };
+    },
+  }) as typeof Fila;
+  const mostrar = (motivo: string) => {
+    const missoes = [missao(agente('A1', { ...naFila(1, motivo), task: null }))];
+    const estado = () => ({ missoes }) as unknown as import('../comum/ipc').EstadoTela;
+    FilaDela.criar({ ponte: {}, estado, tirar: () => {}, avisar: () => {} }).mostrar('a1');
+    const { acoes, textos } = abertas.at(-1)!;
+    return { acoes: acoes.map(a => a.texto), texto: textos.join(' ') };
+  };
+  assert.deepEqual(mostrar('memoria').acoes, ['Abrir agora', 'Tirar da fila']);
+  const desligado = mostrar('desligado');
+  assert.deepEqual(desligado.acoes, ['Tirar da fila']);
+  assert.match(desligado.texto, /quando você ligar o Claude de novo: Configurações, Suas IAs, Claude Code/);
 });

@@ -11,18 +11,20 @@ const Abr = runInThisContext(
 
 type Ia = import('../comum/ipc').IaTela;
 type Item = ReturnType<typeof Abr.itens>[number];
+type Modelos = import('../comum/ia-claude').ModelosClaude;
 type Entrada = Extract<Item, { texto: string }>;
 
 const ia = (chave: Ia['chave'], instalada = true): Ia => ({ chave, nome: chave, instalada, versao: '', caminho: '' });
 const TRES = [ia('claude'), ia('codex'), ia('antigravity')];
 
-function montar(ias: Ia[]) {
+function montar(ias: Ia[] | undefined, modelos?: Parameters<typeof Abr.itens>[4]) {
   const feito: unknown[] = [];
   const itens = Abr.itens(
     ias,
     () => feito.push('nova'),
     e => feito.push(e),
     () => feito.push('mais'),
+    modelos,
   );
   return { itens, feito };
 }
@@ -40,6 +42,71 @@ test('menu com 0, 1 e 3 IAs: só as instaladas', () => {
   assert.deepEqual(textos(montar(TRES).itens), [...INICIO, 'Claude', 'Codex', 'Antigravity', ...FIM]);
 });
 
+test('antes de a resposta chegar, o menu diz que procura as IAs', () => {
+  assert.deepEqual(textos(montar(undefined).itens), [...INICIO, 'Procurando as IAs…', ...FIM]);
+});
+
+const LISTA: Modelos = {
+  lista: [
+    { id: 'fable', nome: 'Fable', efforts: ['low', 'high', 'novo'] },
+    { id: 'claude-opus-4-6', nome: 'Opus 4.6', fixo: true },
+    { id: 'sonnet', nome: 'Sonnet', fora: true },
+  ],
+  padrao: '',
+  lida_em: '',
+  versao: '',
+};
+
+test('o menu do Claude segue a lista do dono: ordem, quem saiu, esforços e o nome do padrão', () => {
+  const modelos = filhos(achar(montar(TRES, { claude: LISTA }).itens, 'Claude'));
+  assert.deepEqual(textos(modelos), ['Padrão', 'Fable', 'Opus 4.6']);
+  assert.equal(achar(modelos, 'Padrão').nota, 'o do seu Claude');
+  assert.deepEqual(textos(filhos(achar(modelos, 'Fable'))), ['Esforço', 'padrão', 'baixo', 'alto']);
+  assert.equal(filhos(achar(modelos, 'Opus 4.6')).length, 7);
+  const comPadrao = filhos(achar(montar(TRES, { claude: { ...LISTA, padrao: 'fable' } }).itens, 'Claude'));
+  assert.equal(achar(comPadrao, 'Padrão').nota, 'Fable');
+  assert.equal(filhos(achar(comPadrao, 'Padrão')).length, 4); // os esforços do padrão
+});
+
+test('IA desligada sai do menu e da última escolha; o modelo que saiu da lista volta ao padrão', () => {
+  const desligado = [{ ...ia('claude'), desligada: true }, ia('codex')];
+  assert.deepEqual(textos(montar(desligado).itens), [...INICIO, 'Codex', ...FIM]);
+  assert.deepEqual(Abr.ultima(JSON.stringify(pedido('claude', 'opus')), desligado), pedido('codex'));
+  const ultima = (modelo: string, effort: string) =>
+    Abr.ultima(JSON.stringify(pedido('claude', modelo, effort)), TRES, { claude: LISTA });
+  assert.deepEqual(ultima('sonnet', 'high'), pedido('claude', '', 'high'));
+  assert.deepEqual(ultima('fable', 'max'), pedido('claude', 'fable'));
+  assert.deepEqual(ultima('claude-opus-4-6', 'max'), pedido('claude', 'claude-opus-4-6', 'max'));
+});
+
+test('Codex e Antigravity: a lista de cada um, só com os esforços do modelo; lista vazia abre no padrão', () => {
+  const codex: Modelos = {
+    ...LISTA,
+    lista: [
+      { id: 'gpt-a', nome: 'GPT-A', efforts: ['low', 'ultra', 'persistent'] },
+      { id: 'gpt-b', nome: 'GPT-B' },
+      { id: 'gpt-c', nome: 'GPT-C', efforts: ['low'], fora: true },
+    ],
+  };
+  const antigravity: Modelos = { ...LISTA, lista: [] };
+  const { itens, feito } = montar(TRES, { claude: LISTA, codex, antigravity });
+  const modelos = filhos(achar(itens, 'Codex'));
+  assert.deepEqual(textos(modelos), ['Padrão', 'GPT-A', 'GPT-B']);
+  assert.equal(achar(modelos, 'Padrão').nota, 'o do seu Codex');
+  assert.deepEqual(textos(filhos(achar(modelos, 'GPT-A'))), ['Esforço', 'padrão', 'baixo', 'ultra', 'persistente']);
+  // sem saber o modelo, um esforço errado impediria de abrir
+  for (const semEsforco of ['Padrão', 'GPT-B']) assert.equal(achar(modelos, semEsforco).filhos, undefined, semEsforco);
+  achar(filhos(achar(modelos, 'GPT-A')), 'ultra').fazer!();
+  assert.equal(achar(itens, 'Antigravity').filhos, undefined);
+  achar(itens, 'Antigravity').fazer!();
+  assert.deepEqual(feito, [pedido('codex', 'gpt-a', 'ultra'), pedido('antigravity')]);
+  // a escolha antiga com "nenhum", que o menu já ofereceu, volta ao padrão
+  assert.deepEqual(
+    Abr.ultima(JSON.stringify(pedido('antigravity', '', 'none')), TRES, { antigravity }),
+    pedido('antigravity'),
+  );
+});
+
 test('cada IA do menu leva a marca dela', () => {
   const { itens } = montar(TRES);
   const icones = ['Claude', 'Codex', 'Antigravity', 'Terminal de comandos'].map(t => achar(itens, t).icone);
@@ -55,7 +122,7 @@ test('cada caminho do menu gera o pedido dele', () => {
   assert.deepEqual(textos(filhos(opus)), ['Esforço', 'padrão', 'baixo', 'médio', 'alto', 'muito alto', 'máximo']);
   achar(filhos(opus), 'muito alto').fazer!();
   achar(itens, 'Codex').fazer!();
-  achar(filhos(achar(itens, 'Antigravity')), 'nenhum').fazer!();
+  achar(itens, 'Antigravity').fazer!();
   achar(itens, 'Terminal de comandos').fazer!();
   achar(itens, 'Nova missão').fazer!();
   achar(itens, 'Mais opções…').fazer!();
@@ -63,7 +130,7 @@ test('cada caminho do menu gera o pedido dele', () => {
     pedido('claude', 'opus'),
     pedido('claude', 'opus', 'xhigh'),
     pedido('codex'),
-    pedido('antigravity', '', 'none'),
+    pedido('antigravity'),
     pedido('terminal'),
     'nova',
     'mais',
@@ -116,6 +183,11 @@ test('o + da barra abre o mesmo menu da seta, preso a ele, e cada item faz o mes
     achar(itens, 'Terminal de comandos').fazer!();
   }
   assert.equal(novas, 2);
+  const procura = (i: number) => textos(abertos[i].itens).includes('Procurando as IAs…');
+  assert.equal(procura(0), false, 'lado principal antigo, que nunca responde');
+  Object.assign(ponte, { lerIas: () => {} });
+  mais.onclick!();
+  assert.equal(procura(2), true);
   assert.deepEqual(pedidos[0], pedidos[1]);
   assert.deepEqual(pedidos[0], { ...pedido('terminal'), missao: 'M1' });
 });

@@ -1,5 +1,6 @@
-// Caixa de avisos: perguntas, falhas, entregas e o limite da conta nesta sessão do app, com "não lido". Script comum
-// (sem import), depois de agentes.js e avisos-limite.js; os estilos estão em avisos.css.
+// Caixa de avisos: perguntas, falhas, entregas, o limite da conta e o que tenta trocar a assinatura, nesta sessão do app, com
+// "não lido". Script comum (sem import), depois de agentes.js, avisos-limite.js e avisos-cobranca.js; os estilos estão em
+// avisos.css.
 
 interface Aviso {
   chave: string;
@@ -7,8 +8,8 @@ interface Aviso {
   missao: string;
   codigo: string;
   nome: string;
-  tipo: 'precisa' | 'falhou' | 'entregou' | 'decidido' | 'limite'; // decidido: a pergunta venceu sem o dono
-  titulo?: string; // no 'limite', que não é de um agente só
+  tipo: 'precisa' | 'falhou' | 'entregou' | 'decidido' | 'limite' | 'cobranca' | 'config'; // decidido: a pergunta venceu sem o dono
+  titulo?: string; // no 'limite', no 'cobranca' e no 'config', que não são de um agente só
   pergunta?: string; // o código dela (P7), no 'decidido'
   valeu?: string; // o que o prazo escolheu; o servidor antigo não diz
   prova?: ReturnType<typeof textoProva>; // no 'entregou'
@@ -57,7 +58,7 @@ function atualizarAvisos(antes: RegistroAvisos | null, missoes: MissaoTela[], ag
       if (tipo !== 'precisa' && tipo !== 'falhou' && tipo !== 'entregou') continue;
       if (tipo === 'precisa' && a.limite) continue; // entra no aviso do limite, que é um só
       const chave = `${a.id} ${tipo} ${a.desde}`; // reaberto que entrega de novo tem outro horário
-      const texto = tipo === 'precisa' ? a.pergunta : a.resumo;
+      const texto = tipo === 'precisa' ? a.pergunta : tipo === 'falhou' ? a.motivo || a.resumo : a.resumo;
       const prova = tipo === 'entregou' ? textoProva(a.prova) : null;
       const ja = lista.find(v => v.chave === chave);
       if (ja) Object.assign(ja, { texto: texto || ja.texto, prova: prova ?? ja.prova, pendente: tipo === 'precisa' });
@@ -98,16 +99,37 @@ function atualizarAvisos(antes: RegistroAvisos | null, missoes: MissaoTela[], ag
   return { vistos: [...vistos], lista: arrumarLista(lista) };
 }
 
+/** O arquivo de configurações com erro: um aviso só, até o erro mudar; corrigido, o aviso sai. avisado: o último erro. Pura. */
+function juntarConfig(avisado: string, lista: Aviso[], estragado: string, agora: number): Aviso[] {
+  if (estragado && estragado === avisado) return lista;
+  const resto = lista.filter(v => v.tipo !== 'config');
+  if (!estragado) return resto;
+  const texto =
+    `${estragado}. Nada foi apagado. Até você corrigir, valem as últimas configurações sem erro. ` +
+    'Sem elas, o que dá permissão ou gasta sem você fica desligado.';
+  return [
+    ...resto,
+    {
+      ...{ chave: 'config', id: '', missao: '', codigo: '', nome: '', tipo: 'config', texto },
+      ...{ titulo: 'O arquivo de configurações está com erro', desde: new Date(agora).toISOString() },
+      ...{ lido: false, pendente: false },
+    },
+  ];
+}
+
 const Avisos = {
   /** aoEscolher recebe o aviso clicado, já marcado como lido. O registro sobrevive à recarga da página, não ao app. */
   criar(sino: HTMLElement, caixa: HTMLElement, aoEscolher: (v: Aviso) => void) {
     const CHAVE = 'compasso.avisos';
     const CHAVE_TETOS = 'compasso.avisos.tetos';
+    const CHAVE_COBRANCA = 'compasso.avisos.cobranca';
+    const CHAVE_CONFIG = 'compasso.avisos.config';
     let registro: RegistroAvisos | null = JSON.parse(window.sessionStorage.getItem(CHAVE) ?? 'null');
     let nomes = new Map<string, string>(); // das missões; vazio com uma só
     let desenhado = '';
     let avisarLimite = true; // até a configuração chegar
     let configurado = false;
+    let estragado = '';
     let uso: UsoTela | null = null;
     let ultimas: MissaoTela[] | undefined;
 
@@ -133,7 +155,13 @@ const Avisos = {
       if (v.prova) cabeca.append(' · ', novo('span', `prova ${v.prova.classe}`, v.prova.texto));
       const sit = v.tipo === 'limite' && v.pendente ? 'precisa' : v.tipo; // amarelo só com alguém parado no dono
       b.append(
-        sit === 'decidido' ? icone('orquestrador', 14) : icone(sit, 14, `sit-${sit}`),
+        sit === 'decidido'
+          ? icone('orquestrador', 14)
+          : sit === 'cobranca'
+            ? icone('chave', 14)
+            : sit === 'config'
+              ? icone('engrenagem', 14)
+              : icone(sit, 14, `sit-${sit}`),
         cabeca,
         quando,
         ...(v.valeu ? [novo('span', 'resumo', `Valeu: ${v.valeu}`)] : []),
@@ -142,7 +170,7 @@ const Avisos = {
       if (v.nome) b.append(novo('span', 'onde', missao ? `${v.nome}, em ${missao}` : v.nome));
       b.title = v.texto; // o resumo é cortado em 6 linhas
       b.onclick = () => {
-        ler(x => x === v);
+        ler(x => x.chave === v.chave); // cada estado recria os avisos, e o botão continua o mesmo
         aoEscolher(v);
       };
       return b;
@@ -211,14 +239,38 @@ const Avisos = {
       config(c: import('../comum/ipc').Config | null) {
         avisarLimite = c?.limite_avisar !== false;
         configurado = true;
+        estragado = c?.estragado ?? '';
+        if (c && !estragado) this.arquivo(); // corrigido: o aviso sai de todas as páginas
         verTetos();
+      },
+      /** O erro do arquivo de configurações. No localStorage: um aviso para todas as páginas, sem repetir ao reabrir o app. */
+      arquivo() {
+        if (!registro || !configurado) return;
+        const lista = juntarConfig(
+          window.localStorage.getItem(CHAVE_CONFIG) ?? '',
+          registro.lista,
+          estragado,
+          Date.now(),
+        );
+        registro.lista = arrumarLista(lista);
+        window.localStorage.setItem(CHAVE_CONFIG, estragado);
+        desenhar();
       },
       uso(u: UsoTela | null) {
         uso = u;
         verTetos();
       },
-      /** O dono foi até o agente: os avisos dele estão lidos. O do limite é da conta, não de um agente. */
-      lerAgente: (id: string) => ler(v => v.id === id && v.tipo !== 'limite'),
+      /** O que os arquivos tentam trocar. No localStorage: reabrir o app não repete o aviso. */
+      cobranca(c: CobrancaTela, liberado: boolean) {
+        if (!registro) return; // o primeiro estado pede a leitura de novo
+        const antes = window.localStorage.getItem(CHAVE_COBRANCA) ?? '{}';
+        const r = juntarCobranca(JSON.parse(antes), registro.lista, c, { liberado, agora: Date.now() });
+        registro.lista = arrumarLista(r.lista);
+        window.localStorage.setItem(CHAVE_COBRANCA, JSON.stringify(r.avisadas));
+        desenhar();
+      },
+      /** O dono foi até o agente: os avisos dele estão lidos. O do limite é da conta, e o da cobrança, do projeto. */
+      lerAgente: (id: string) => ler(v => !!id && v.id === id && v.tipo !== 'limite'),
     };
   },
 };

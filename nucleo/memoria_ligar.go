@@ -217,18 +217,21 @@ func (m *memoria) somarAoSettings(arq, papel string) error {
 
 // comMemoria: o agente foi aberto com a memória do compasso. Está no settings.json dele, que vale também depois de o
 // servidor reiniciar.
-func (e *espaco) comMemoria(a RegAgente) bool {
+func (e *espaco) comMemoria(a RegAgente) (bool, error) {
 	dir, err := e.dirAgente(a)
 	if err != nil {
-		return false
+		return false, err
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
-	return err == nil && strings.Contains(string(b), memoriaMCP)
+	if errors.Is(err, os.ErrNotExist) { // o de outra IA, ou quem ainda abre: a memória só entra depois desse arquivo
+		return false, nil
+	}
+	return strings.Contains(string(b), memoriaMCP), err
 }
 
 // linhaMemoria: o que o c-my-task diz da memória ao ajudante que a tem.
 func (e *espaco) linhaMemoria(a RegAgente) string {
-	if !e.comMemoria(a) {
+	if usa, _ := e.comMemoria(a); !usa { // na dúvida, sem a linha: as ferramentas da memória se explicam sozinhas
 		return ""
 	}
 	return fmt.Sprintf("- Antes de perguntar ou refazer algo já decidido, consulte a memória do projeto: memory_query, sempre com workspace=\"default\" "+
@@ -251,8 +254,16 @@ func (n *Nucleo) fimNaMemoria(e *espaco, id int64, sessao string) (avisar func(p
 	if err == nil {
 		m, err = e.reg.Missao(a.MissaoID)
 	}
-	if err != nil || a.Papel != "orquestrador" || !e.comMemoria(a) { // sem sessão, não há conversa a encerrar
-		return func(time.Duration) {}
+	nada := func(time.Duration) {}
+	if err != nil || a.Papel != "orquestrador" { // sem sessão, não há conversa a encerrar
+		return nada
+	}
+	usa, err := e.comMemoria(a)
+	if err != nil {
+		n.eventoAgente(e, a, "fim_na_memoria", err)
+	}
+	if !usa {
+		return nada
 	}
 	return func(prazo time.Duration) {
 		ctx, cancelar := context.WithTimeout(n.ctx, prazo)

@@ -148,19 +148,26 @@ const TabelaRegras = (() => {
     skills: [],
   });
 
-  /** A cópia entra logo depois, com um nome que ainda não existe (o servidor recusa repetido). */
+  /** Um nome que ainda não existe, dentro do limite de letras (o servidor recusa repetido). */
+  function nomeDaCopia(de: string, usados: string[], max: number): string {
+    const nomes = usados.map(u => u.trim().toLowerCase());
+    let nome = '';
+    for (let n = 1; !nome || nomes.includes(nome.toLowerCase()); n++) {
+      const fim = n === 1 ? ' (cópia)' : ` (cópia ${n})`;
+      nome = `${de.trim().slice(0, max - fim.length)}${fim}`.trim();
+    }
+    return nome;
+  }
+
+  /** A cópia entra logo depois. */
   function duplicar(linhas: LinhaTabela[], id: string): LinhaTabela[] {
     const i = linhas.findIndex(l => l.id === id);
-    const nomes = linhas.map(l => l.titulo.trim().toLowerCase());
-    let titulo = '';
-    for (let n = 1; !titulo || nomes.includes(titulo.toLowerCase()); n++) {
-      const fim = n === 1 ? ' (cópia)' : ` (cópia ${n})`;
-      titulo = `${linhas[i].titulo.trim().slice(0, MAX.titulo - fim.length)}${fim}`.trim();
-    }
+    const nomes = linhas.map(l => l.titulo);
+    const titulo = nomeDaCopia(linhas[i].titulo, nomes, MAX.titulo);
     return [...linhas.slice(0, i + 1), { ...linhas[i], id: idNovo(linhas), titulo }, ...linhas.slice(i + 1)];
   }
 
-  function mover(linhas: LinhaTabela[], id: string, passo: 1 | -1): LinhaTabela[] {
+  function mover<T extends { id: string }>(linhas: T[], id: string, passo: 1 | -1): T[] {
     const i = linhas.findIndex(l => l.id === id);
     const novas = [...linhas];
     if (novas[i + passo]) [novas[i], novas[i + passo]] = [novas[i + passo], novas[i]];
@@ -240,7 +247,22 @@ const TabelaRegras = (() => {
     }
   }
 
+  /**
+   * O rascunho guardado deste projeto ('' na Home): cada um é uma página, e todas dividem o armazenamento. O da chave
+   * única, de antes, muda para a dele uma vez só, se `meu` o aceitar.
+   */
+  function rascunhoDe(onde: Storage, chave: string, projeto: string, meu: (antigo: string) => boolean): string | null {
+    const nova = `${chave}|${projeto}`;
+    const antigo = onde.getItem(chave);
+    if (antigo !== null && onde.getItem(nova) === null && meu(antigo)) {
+      onde.setItem(nova, antigo);
+      onde.removeItem(chave);
+    }
+    return onde.getItem(nova);
+  }
+
   return {
+    rascunhoDe,
     MAX,
     nomeLinha,
     camposMudados,
@@ -250,6 +272,7 @@ const TabelaRegras = (() => {
     lerErro,
     avisosDaLinha,
     linhaNova,
+    nomeDaCopia,
     duplicar,
     mover,
     somarSkills,

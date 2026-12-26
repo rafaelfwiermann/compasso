@@ -3,11 +3,11 @@ package main
 // Task para um ajudante: criar (c-prepare-task), delegar (c-delegate) e reabrir a conversa de um que já acabou.
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -25,6 +25,7 @@ type argsDelegar struct {
 	Effort string   `json:"effort,omitempty" jsonschema:"low, medium, high, xhigh ou max"`
 	Porque string   `json:"porque,omitempty" jsonschema:"o motivo, se trocar algo da linha"`
 	Skills []string `json:"skills,omitempty" jsonschema:"para o ajudante carregar, além das da linha"`
+	Pasta  string   `json:"pasta,omitempty" jsonschema:"caminho completo da cópia de trabalho (git worktree) em que ele abre; vazio: a do projeto"`
 	Etapa  string   `json:"etapa,omitempty" jsonschema:"F3.2: a etapa a que a task pertence; vazio: avulsa ou, se redelegada, a mesma"`
 }
 
@@ -99,11 +100,26 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	r, tab, err := n.escolher(c.e, a)
+	et, err := c.e.etapaDaTask(c.m, t, a.Etapa)
+	if err != nil {
+		return "", err
+	}
+	passo, anexo, lembrete, err := c.passoDaTask(t, et)
+	if err != nil {
+		return "", err
+	}
+	r, tab, err := n.escolher(c.e, a, passo)
+	if err != nil {
+		return "", err
+	}
+	pasta, err := n.pastaPedida(c.e.Caminho, a.Pasta)
 	if err != nil {
 		return "", err
 	}
 	partes, err := moldeDe(c.e.dir, r.CLI)
+	if err == nil {
+		err = n.claudeBarrado(partes[0])
+	}
 	if err != nil {
 		return "", err
 	}
@@ -114,10 +130,6 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 		return "", fmt.Errorf("effort %q não existe. Use %s", r.Effort, strings.Join(esforcos, ", "))
 	case !reToken.MatchString(r.Modelo) || !reToken.MatchString(r.Effort):
 		return "", fmt.Errorf("modelo %q ou effort %q inválido", r.Modelo, r.Effort)
-	}
-	et, err := c.e.etapaDaTask(c.m, t, a.Etapa)
-	if err != nil {
-		return "", err
 	}
 	if c.a.Terminal == "wt" && n.Abridor == nil {
 		return "", errors.New("este servidor não tem abridor de terminal wt")
@@ -132,14 +144,18 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 				return err
 			}
 		}
-		if err := gravarTask(c.e.dirTask(c.m, t), a.Task); err != nil {
+		if err := gravarGuardando(filepath.Join(c.e.dirTask(c.m, t), "task.md"), a.Task+anexo); err != nil {
 			return err
 		}
-		return n.guardarEscolha(c, t, aj, r)
+		return n.guardarEscolha(c, t, aj, r, pasta)
+	}
+	fim := recibo(r, tab) + n.ignorados(c.e.Caminho, cmp.Or(pasta, c.e.Caminho), partes[0]) + lembrete
+	if pasta != "" {
+		fim = "\nEle trabalha em " + pasta + "." + fim
 	}
 	if n.config().FilaLigada {
 		txt, err := n.delegarNaFila(c, t, novo, gravar)
-		return txt + recibo(r, tab), err
+		return txt + fim, err
 	}
 	aj, v, err := n.abrirAgente(c.e, func() (RegAgente, error) { return c.e.reg.Delegar(t.ID, c.a.ID, novo) })
 	if err != nil {
@@ -154,7 +170,7 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err := n.lancar(c.e, c.m, t, aj, v, partes); err != nil {
 		return "", err
 	}
-	return textoAbrindo(aj, t) + recibo(r, tab), nil
+	return textoAbrindo(aj, t) + fim, nil
 }
 
 func textoAbrindo(aj RegAgente, t RegTask) string {
@@ -172,7 +188,7 @@ func (n *Nucleo) lancar(e *espaco, m RegMissao, t RegTask, aj RegAgente, v *aber
 	ab := n.aberturaDe(e, m, aj, filepath.Join(e.dirTask(m, t), aj.Codigo()))
 	cmd, err := n.comandoAjudante(e, t, ab, partes, retomada{})
 	if err != nil {
-		n.falhou(e, aj.ID, v, "nao_abriu")
+		n.falhou(e, aj.ID, v, motivoDeNaoAbrir(err))
 		return err
 	}
 	n.fundo(func() {
@@ -211,11 +227,11 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 		return aj, recusado("%s é um orquestrador anterior da M%d e não reabre; o atual é o %s", aj.Codigo(), m.Num, atual.Codigo())
 	case aj.Papel == "orquestrador":
 		return aj, recusado("%s é o orquestrador da M%d: reabra a missão, não o ajudante", aj.Codigo(), m.Num)
-	case aj.Estado != "encerrado" && aj.Estado != "falhou":
+	case aj.DePe():
 		return aj, recusado("%s já está aberto", aj.Codigo())
 	}
 	if i := slices.IndexFunc(as, func(x RegAgente) bool {
-		return x.TaskID == aj.TaskID && (x.Estado == "vivo" || x.Estado == "abrindo")
+		return x.TaskID == aj.TaskID && x.DePe()
 	}); i >= 0 {
 		return aj, recusado("a task está com o %s", as[i].Codigo())
 	}
@@ -231,10 +247,16 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 	if err != nil || !ehClaude(partes[0]) {
 		return aj, recusado("%s usa a CLI %q, e só o claude volta a uma conversa", aj.Codigo(), aj.CLI)
 	}
-	retomar, err := e.sessaoParaRetomar(aj)
+	if err := n.claudeBarrado(partes[0]); err != nil {
+		return aj, err
+	}
+	volta, err := e.sessaoParaRetomar(aj)
 	if errors.Is(err, sql.ErrNoRows) {
 		return aj, recusado("%s não tem conversa gravada para continuar", aj.Codigo())
 	} else if err != nil {
+		return aj, err
+	}
+	if _, err := e.pastaParaAbrir(aj); err != nil {
 		return aj, err
 	}
 	if err := n.semApp(); err != nil {
@@ -245,34 +267,13 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 		return aj, err
 	}
 	ab := n.aberturaDe(e, m, aj, filepath.Join(e.dirTask(m, t), aj.Codigo()))
-	cmd, err := n.comandoAjudante(e, t, ab, partes, retomada{sessao: retomar, origem: "resume"})
+	cmd, err := n.comandoAjudante(e, t, ab, partes, volta)
 	if err == nil {
 		l, _ := n.ligarMemoria(e, ab)
 		err = n.abrirNoApp(l.no(cmd), ab)
 	}
 	if err != nil {
-		n.falhou(e, id, v, "nao_abriu")
+		n.falhou(e, id, v, motivoDeNaoAbrir(err))
 	}
 	return aj, err
-}
-
-// gravarTask grava o task.md; o anterior vira task-<n>.md.
-func gravarTask(dirT, texto string) error {
-	if err := os.MkdirAll(dirT, 0o755); err != nil {
-		return err
-	}
-	arq := filepath.Join(dirT, "task.md")
-	if _, err := os.Stat(arq); err == nil {
-		velho := ""
-		for i := 1; ; i++ {
-			velho = filepath.Join(dirT, fmt.Sprintf("task-%d.md", i))
-			if _, err := os.Stat(velho); errors.Is(err, os.ErrNotExist) {
-				break
-			}
-		}
-		if err := os.Rename(arq, velho); err != nil {
-			return err
-		}
-	}
-	return os.WriteFile(arq, []byte(texto), 0o644)
 }

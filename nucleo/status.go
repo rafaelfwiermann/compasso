@@ -16,12 +16,12 @@ type argsStatus struct {
 }
 
 func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
-	if a.Frente != "" && c.m.ID != 0 {
+	if a.Frente != "" {
 		txt, err := c.e.frenteInteira(c.m, a.Frente)
 		return c.cabecalho() + "\n\n" + txt, err
 	}
 	missoes := []RegMissao{c.m}
-	if a.Todas || c.a.ID == 0 {
+	if a.Todas {
 		var err error
 		if missoes, err = c.e.reg.Missoes(); err != nil {
 			return "", err
@@ -35,18 +35,18 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		linhas, feitas, abertos := c.e.tarefas(ts, a.Concluidas)
+		q, err := c.e.quadro(m)
+		if err != nil {
+			return "", err
+		}
+		linhas, feitas, abertos := c.e.tarefas(m, ts, q.Agentes, a.Concluidas)
 		tasks, porID := map[int64]string{}, map[int64]RegTask{}
 		for _, t := range ts {
 			tasks[t.ID], porID[t.ID] = " (task "+t.Codigo+")", t
 		}
-		as, err := c.e.reg.Agentes(m.ID)
-		if err != nil {
-			return "", err
-		}
 		var det strings.Builder
 		esperando, parados := 0, 0
-		for _, x := range as {
+		for _, x := range q.Agentes {
 			if p := n.pendente(c.e, x); p.desde != "" {
 				esperando++
 				fmt.Fprintf(&det, "esperando o dono: %s%s há %s, na tela dele: %s\n", x.Codigo(), tasks[x.TaskID], idade(p.desde), umaLinha(p.pergunta, 200))
@@ -76,7 +76,7 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 		contaFila := ""
 		if naFila > 0 {
 			contaFila = fmt.Sprintf(" · %d na fila", naFila)
-			det.WriteString(n.linhaFila(c.e, as))
+			det.WriteString(n.linhaFila(c.e, q.Agentes))
 		}
 		abertas := len(ts) - feitas
 		fmt.Fprintf(&b, "\nM%d %s — %d task(s): %d não concluída(s) · %d entrega(s) não lida(s) · %d esperando o dono · %d parado(s)%s · %d concluída(s)",
@@ -84,11 +84,7 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 		if feitas > 0 && !a.Concluidas {
 			b.WriteString(" (c-status com concluidas: true lista)")
 		}
-		frentes, err := c.e.resumoFrentes(m, n.horaLimite())
-		if err != nil {
-			return "", err
-		}
-		b.WriteString("\n" + frentes)
+		b.WriteString("\n" + q.resumo(n.horaLimite()))
 		for _, l := range linhas {
 			b.WriteString(l + "\n")
 		}
@@ -101,13 +97,14 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 }
 
 // tarefas: as linhas das tasks, sem as concluídas (done) a não ser que peçam; quantas são e, das que ficaram de fora,
-// quais ainda têm o ajudante aberto (falta o c-close).
-func (e *espaco) tarefas(ts []RegTask, concluidas bool) (linhas []string, feitas int, abertos []string) {
+// quais ainda têm o ajudante aberto (falta o c-close). as são os agentes da missão.
+func (e *espaco) tarefas(m RegMissao, ts []RegTask, as []RegAgente, concluidas bool) (linhas []string, feitas int, abertos []string) {
 	for _, t := range ts {
+		a := ajudanteAtual(as, t.ID)
 		if t.Estado == "done" {
 			feitas++
 			if !concluidas {
-				if a, err := e.ajudante(t); err == nil && (a.Estado == "vivo" || a.Estado == "abrindo") {
+				if a.DePe() {
 					x := a.Codigo() + " (task " + t.Codigo
 					if e.reaberto(a) {
 						x += ", reaberto"
@@ -117,31 +114,36 @@ func (e *espaco) tarefas(ts []RegTask, concluidas bool) (linhas []string, feitas
 				continue
 			}
 		}
-		linhas = append(linhas, e.linhaTask(t))
+		linhas = append(linhas, e.linhaTask(m, t, a))
 	}
 	return linhas, feitas, abertos
 }
 
-// ajudante da task: o que está de pé (pode ser um antigo, reaberto) ou o último. sql.ErrNoRows = nunca foi delegada.
-func (e *espaco) ajudante(t RegTask) (RegAgente, error) {
-	as, err := e.reg.Agentes(t.MissaoID)
-	if err != nil {
-		return RegAgente{}, err
-	}
-	for _, a := range as {
-		if a.TaskID == t.ID && (a.Estado == "vivo" || a.Estado == "abrindo") {
-			return a, nil
+// ajudanteAtual da task: o que está de pé (pode ser um antigo, reaberto; o banco não deixa haver dois) ou, sem nenhum, o último.
+// ID 0 = nunca foi delegada.
+func ajudanteAtual(as []RegAgente, taskID int64) (atual RegAgente) {
+	for i := range as { // pelo índice: o agente é grande, e isto roda uma vez por task
+		x := &as[i]
+		if x.TaskID == taskID && (x.DePe() || !atual.DePe() && x.ID > atual.ID) {
+			atual = *x
 		}
 	}
-	return e.reg.AjudanteDaTask(t.ID)
+	return atual
 }
 
-func (e *espaco) linhaTask(t RegTask) string {
+// ajudante é o ajudanteAtual para quem só quer o de uma task.
+func (e *espaco) ajudante(t RegTask) (RegAgente, error) {
+	as, err := e.reg.Agentes(t.MissaoID)
+	return ajudanteAtual(as, t.ID), err
+}
+
+// linhaTask: a é o ajudanteAtual dela.
+func (e *espaco) linhaTask(m RegMissao, t RegTask, a RegAgente) string {
 	s := t.Codigo + " | " + t.Estado
 	if t.Motivo != "" {
 		s += " (" + t.Motivo + ")"
 	}
-	if a, err := e.ajudante(t); err == nil {
+	if a.ID != 0 {
 		situacao := a.Estado
 		switch {
 		case a.NaFila():
@@ -154,15 +156,18 @@ func (e *espaco) linhaTask(t RegTask) string {
 			s += " (reaberto)"
 		}
 		switch situacao {
-		case "vivo":
+		case estadoVivo:
 			s += " há " + idade(a.VivoEm) + e.semSessao(a)
-		case "abrindo":
+		case estadoAbrindo:
 			s += " há " + idade(a.CriadoEm)
 		case "na fila":
 			s += " há " + idade(a.FilaEm)
 			if l, ok := e.lugar(a.ID); ok {
 				s += fmt.Sprintf(" (%dº)", l.posicao)
 			}
+		}
+		if p := e.outraPasta(m, t, a); p != "" {
+			s += " em " + p
 		}
 	}
 	nome := t.Nome
@@ -172,8 +177,12 @@ func (e *espaco) linhaTask(t RegTask) string {
 	return s + " | " + nome
 }
 
-// semSessao avisa do terminal aberto em que nenhuma sessão do Claude Code está de pé.
+// semSessao avisa de quem está vivo só no registro (o banco recusou o fim dele) e do terminal aberto em que nenhuma sessão do
+// Claude Code está de pé.
 func (e *espaco) semSessao(a RegAgente) string {
+	if a.sumiu() {
+		return ", " + fimSemGravar
+	}
 	ss, err := e.reg.Sessoes(a.ID)
 	if vivo, _ := time.Parse(time.RFC3339, a.VivoEm); err != nil || len(ss) == 0 || time.Since(vivo) < time.Minute {
 		return ""
@@ -183,6 +192,8 @@ func (e *espaco) semSessao(a RegAgente) string {
 	}
 	return ", sem sessão do Claude"
 }
+
+const fimSemGravar = "mas o processo acabou e o compasso não conseguiu gravar o fim: chame c-close"
 
 func idade(ts string) string {
 	t, err := time.Parse(time.RFC3339, ts)
@@ -205,7 +216,7 @@ func duracao(d time.Duration) string {
 
 // reaberto: o agente está de pé e continua uma conversa que já tinha acabado.
 func (e *espaco) reaberto(a RegAgente) bool {
-	if a.Estado != "vivo" && a.Estado != "abrindo" {
+	if !a.DePe() {
 		return false
 	}
 	ss, err := e.reg.Sessoes(a.ID)

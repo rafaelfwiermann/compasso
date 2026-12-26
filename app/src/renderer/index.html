@@ -17,7 +17,12 @@
     <link rel="stylesheet" href="conversa.css" />
     <link rel="stylesheet" href="lado.css" />
     <link rel="stylesheet" href="config.css" />
+    <link rel="stylesheet" href="barra.css" />
+    <link rel="stylesheet" href="config-ia.css" />
     <link rel="stylesheet" href="config-tabela.css" />
+    <link rel="stylesheet" href="config-workflows.css" />
+    <link rel="stylesheet" href="workflow-editor.css" />
+    <link rel="stylesheet" href="pergunta-ok.css" />
     <link rel="stylesheet" href="abrir.css" />
     <link rel="stylesheet" href="inicio.css" />
     <link rel="stylesheet" href="mapa.css" />
@@ -56,9 +61,9 @@
         compasso
       </span>
       <button id="alternar-lateral" class="barra-botao" type="button" aria-controls="lateral"></button>
-      <nav id="projetos" aria-label="Projetos">
+      <nav id="projetos" aria-label="Projetos abertos">
         <span id="aba-config" hidden>
-          <button type="button" class="projeto">Configurações</button>
+          <button type="button" class="projeto" title="Configurações">Configurações</button>
           <button
             type="button"
             class="botao-icone"
@@ -131,16 +136,35 @@
     <script src="agentes.js"></script>
     <script src="marcas.js"></script>
     <script src="pecas.js"></script>
+    <script src="aviso.js"></script>
+    <script src="clique-inteiro.js"></script>
+    <script src="barra.js"></script>
+    <script src="fechar-projeto.js"></script>
+    <script src="pedidos-numerados.js"></script>
+    <script src="workflows-pedidos.js"></script>
+    <script src="workflow-regras.js"></script>
+    <script src="pergunta-ok.js"></script>
     <script src="lateral.js"></script>
     <script src="missoes-lista.js"></script>
     <script src="uso.js"></script>
     <script src="avisos-limite.js"></script>
+    <script src="avisos-cobranca.js"></script>
     <script src="avisos.js"></script>
     <script src="grade.js"></script>
     <script src="arrastar.js"></script>
     <script src="paineis.js"></script>
     <script src="copiar.js"></script>
     <script src="emenda.js"></script>
+    <script src="config-ia-campos.js"></script>
+    <script src="config-ia-comum.js"></script>
+    <script src="config-ia-claude.js"></script>
+    <script src="config-ia-codex.js"></script>
+    <script src="config-ia-antigravity.js"></script>
+    <script src="config-ia-modelos.js"></script>
+    <script src="config-ia-cli.js"></script>
+    <script src="config-ia.js"></script>
+    <script src="config-ias.js"></script>
+    <script src="config-cobranca.js"></script>
     <script src="config-prazo.js"></script>
     <script src="config-ajudantes.js"></script>
     <script src="config-limite.js"></script>
@@ -149,6 +173,13 @@
     <script src="tabela-regras.js"></script>
     <script src="config-tabela-linha.js"></script>
     <script src="config-tabela.js"></script>
+    <script src="workflow-passos.js"></script>
+    <script src="workflow-editor-regras.js"></script>
+    <script src="workflow-editor-passo.js"></script>
+    <script src="workflow-editor-partes.js"></script>
+    <script src="workflow-editor.js"></script>
+    <script src="workflows-lista.js"></script>
+    <script src="config-workflows.js"></script>
     <script src="config.js"></script>
     <script src="abrir.js"></script>
     <script src="menu-missao.js"></script>
@@ -167,6 +198,7 @@
     <script src="terminal.js"></script>
     <script src="fechar.js"></script>
     <script src="fila.js"></script>
+    <script src="usar-workflow.js"></script>
     <script src="falhas.js"></script>
     <script src="saida.js"></script>
     <script src="renderer.js"></script>

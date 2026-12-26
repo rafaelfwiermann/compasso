@@ -25,43 +25,58 @@ func (n *Nucleo) passo(c chamador, a argsPasso) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if faltas := faltaNaEtapa(et); et.Estado == "aberta" && estado == "feita" && nota == "" && len(faltas) > 0 {
+	q, err := c.e.quadro(c.m)
+	if err != nil {
+		return "", err
+	}
+	if err := q.conferirPasso(et, estado, nota); err != nil {
+		return "", err
+	}
+	faltas := faltaNaEtapa(et, true)
+	if et.Estado == "aberta" && estado == "feita" && nota == "" && len(faltas) > 0 {
 		return "", fmt.Errorf("%s ainda não pode ser feita: %s. Resolva ou, se está feita mesmo assim, chame de novo com nota dizendo por quê",
 			et.Codigo(), strings.Join(faltas, "; "))
 	}
-	if et, err = c.e.reg.MudarEtapa(et.ID, estado, nota); errors.Is(err, ErrRegTransicao) && estado != "aberta" {
+	if et, err = c.e.reg.MudarEtapa(et.ID, estado, nota, et.passo().Pausa); errors.Is(err, ErrRegTransicao) && estado != "aberta" {
 		return "", fmt.Errorf("%w (para mudar uma etapa fechada, reabra antes com estado aberta)", err)
 	} else if err != nil {
 		return "", err
 	}
 	n.atualizarMissao(c.e, c.m.ID)
 	n.publicar(Evento{Tipo: "frente", WS: c.e.ID})
-	f, err := c.e.reg.Frente(c.m.ID, et.FrenteNum)
-	if err != nil {
+	if q, err = c.e.quadro(c.m); err != nil {
 		return "", err
 	}
-	feitas, total, concluida := contagem(f)
+	f := q.daEtapa(et)
+	feitas, total, concluida := contagem(f, q.Perguntas)
 	txt := fmt.Sprintf("%s %s: %s. %s %s: %d de %d etapas feitas", et.Codigo(), et.Nome, et.Estado, f.Codigo(), f.Nome, feitas, total)
 	if concluida {
 		txt += "; frente concluída"
 	}
-	return txt + ".", nil
+	txt += "."
+	if f.Workflow == "" {
+		return txt, nil
+	}
+	if estado == "feita" && len(faltas) > 0 { // sem entrega não chega aqui: é prova que falhou, e a nota diz por que vale
+		txt += " Atenção: " + strings.Join(faltas, "; ") + "."
+	}
+	return txt + q.oQueVem(f, et), nil
 }
 
-// faltaNaEtapa: as tasks que valem (as não refeitas) sem entrega done ou com prova que falhou na última entrega.
-func faltaNaEtapa(et RegEtapa) (faltas []string) {
+// faltaNaEtapa: as tasks que valem (as não refeitas) sem entrega done ou, com provas, com prova que falhou na última entrega.
+func faltaNaEtapa(et RegEtapa, provas bool) (faltas []string) {
 	for _, t := range et.Tasks {
 		if refeita(t, et.Tasks) {
 			continue
 		}
 		falharam := 0
 		if t.Entrega != nil {
-			_, falharam = t.Entrega.Prova.contar()
+			falharam = t.Entrega.Prova.Falharam
 		}
 		switch {
 		case t.Estado != "done":
 			faltas = append(faltas, fmt.Sprintf("a task %03d está sem entrega pronta (%s)", t.Num, estadoTask[t.Estado]))
-		case falharam > 0:
+		case provas && falharam > 0:
 			faltas = append(faltas, fmt.Sprintf("a task %03d tem %d prova(s) que falharam", t.Num, falharam))
 		}
 	}

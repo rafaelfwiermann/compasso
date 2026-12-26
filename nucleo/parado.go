@@ -6,13 +6,15 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"io"
+	"os"
 	"regexp"
 	"strings"
 	"time"
 )
 
-// parada: o turno do ajudante nesta abertura (com a trava na mão). Só em memória: se o servidor reiniciar, quem já
-// estava parado não é avisado.
+// parada: o turno do ajudante nesta abertura (com a trava na mão). Só em memória: o servidor que sobe a refaz pela conversa
+// (recuperarParada).
 type parada struct {
 	motivo      string // "" = não está parado
 	desde       string
@@ -43,6 +45,9 @@ func (p *parada) subagente() bool {
 	}
 	return false
 }
+
+// folgaAvisada: na conversa, o fim do turno pode levar uma hora um pouco mais nova que a do aviso que sai na hora.
+const folgaAvisada = 10 * time.Second
 
 const motivoStop = "terminou o turno e ficou parado"
 
@@ -194,7 +199,7 @@ func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
 	}
 	_, err := n.mudar(e, id, v, func() (RegAgente, error) {
 		a, err := e.reg.Agente(id)
-		if err != nil || a.Estado != "vivo" || a.FecharEm != "" || e.reaberto(a) { // reaberto é conversa com o dono
+		if err != nil || a.Estado != estadoVivo || a.FecharEm != "" || e.reaberto(a) { // reaberto é conversa com o dono
 			return a, err
 		}
 		n.trava.Lock()
@@ -221,9 +226,101 @@ func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
 	}
 }
 
+// recuperarParada: o servidor subiu, e a conversa, já em dia, diz que o turno do ajudante acabou em parou. Refaz o que os hooks
+// teriam contado: avisa quem ainda não foi avisado, e não repete o aviso que já saiu.
+// shortcut: a recusa com texto logo antes de parar não é vista; ler o resultado da ferramenta se avisar à toa.
+func (n *Nucleo) recuperarParada(e *espaco, a RegAgente, v *aberturaAgente, parou time.Time) {
+	interrompeu, falou, err := e.donoNaConversa(a)
+	var fundo map[string]bool
+	avisado := false
+	if err == nil {
+		fundo, err = e.fundoNaConversa(a)
+	}
+	if err == nil {
+		avisado, err = e.reg.ParadaAvisada(a, parou.Add(-folgaAvisada))
+	}
+	if err != nil {
+		n.eventoAgente(e, a, "parado", err)
+		return
+	}
+	n.trava.Lock()
+	defer n.trava.Unlock()
+	p := &v.par
+	if v.conversa.ouvido || p.motivo != "" { // um hook já contou
+		return
+	}
+	p.interrompeu, p.conversa, p.fundo = interrompeu, interrompeu || falou, fundo
+	if len(fundo) > 0 { // o que acabar o acorda
+		return
+	}
+	if avisado {
+		p.motivo, p.avisada = motivoStop, true
+	} else {
+		n.armar(e, a.ID, v, motivoStop, n.Tolerancia)
+	}
+	p.desde = parou.Format(time.RFC3339)
+}
+
+// fundoNaConversa: o que esta abertura pôs em segundo plano e ainda não acabou; true = é um subagente.
+func (e *espaco) fundoNaConversa(a RegAgente) (map[string]bool, error) {
+	s, err := e.reg.UltimaSessao(a.ID)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(s.Transcricao)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	inicio, _ := time.Parse(time.RFC3339, a.VivoEm)
+	return lerFundo(f, st.Size(), inicio)
+}
+
+func lerFundo(r io.ReaderAt, tam int64, inicio time.Time) (map[string]bool, error) {
+	fundo, acabou := map[string]bool{}, map[string]bool{}
+	err := linhasDeTras(r, tam, func(_ int64, l []byte) bool {
+		var x struct {
+			Timestamp   string
+			IsSidechain bool
+			Uso         json.RawMessage `json:"toolUseResult"`
+		}
+		if json.Unmarshal(l, &x) != nil || x.IsSidechain {
+			return true
+		}
+		if em, err := time.Parse(time.RFC3339, x.Timestamp); err == nil && em.Before(inicio) {
+			return false
+		}
+		for _, m := range reTarefa.FindAllSubmatch(l, -1) { // o aviso do fim, que vem depois do começo
+			acabou[string(m[1])] = true
+		}
+		var uso struct {
+			Comando   string `json:"backgroundTaskId"`
+			Subagente string `json:"agentId"`
+			Status    string `json:"status"`
+			Parada    string `json:"task_id"` // o TaskStop: quem ele para não manda aviso
+		}
+		if json.Unmarshal(x.Uso, &uso) != nil { // em muitas ferramentas, é só um texto
+			return true
+		}
+		acabou[uso.Parada] = true
+		if uso.Comando != "" && !acabou[uso.Comando] {
+			fundo[uso.Comando] = false
+		}
+		if uso.Status == "async_launched" && uso.Subagente != "" && !acabou[uso.Subagente] {
+			fundo[uso.Subagente] = true
+		}
+		return true
+	})
+	return fundo, err
+}
+
 // paradoAgora: o motivo e desde quando, do ajudante vivo cujo aviso já saiu e que continua parado.
 func (n *Nucleo) paradoAgora(e *espaco, a RegAgente) (motivo, desde string) {
-	if a.Estado != "vivo" {
+	if a.Estado != estadoVivo {
 		return "", ""
 	}
 	v := n.abertura(e, a.ID)

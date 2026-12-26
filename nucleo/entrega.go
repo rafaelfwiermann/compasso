@@ -49,7 +49,7 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 - Reaberto depois de entregar: converse com o dono e só chame c-deliver de novo se o resultado mudar.
 - Não feche a janela: o orquestrador fecha.
 
-`, t.Codigo, linhaSkills(filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo()))+c.e.linhaMemoria(c.a)) + string(b), nil
+`, t.Codigo, c.e.linhaPasta(c.m, t, c.a)+linhaSkills(filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo()))+c.e.linhaMemoria(c.a)) + string(b), nil
 }
 
 func (n *Nucleo) entregar(c chamador, a argsEntregar) (string, error) {
@@ -74,7 +74,7 @@ func (n *Nucleo) entregar(c chamador, a argsEntregar) (string, error) {
 		return "", err
 	}
 	md := fmt.Sprintf("# Resultado — %s\n## Status: %s\n## Resumo\n%s\n%s## Detalhes\n%s\n", t.Codigo, a.Estado, a.Resumo, secaoProva(ent.Prova), strings.TrimSpace(a.Detalhes))
-	err = os.WriteFile(arqEntrega(c, t, ent.N), []byte(md), 0o644)
+	err = gravarAtomico(arqEntrega(c, t, ent.N), md)
 	n.evento(c.e.Caminho, map[string]any{"ev": "aviso", "task": t.Codigo, "estado": a.Estado, "agente": c.a.SessaoNome, "n": ent.N})
 	n.publicar(Evento{Tipo: "entrega", WS: c.e.ID, Agente: c.a.ID})
 	n.avisar(c.e, c.m.ID) // depois do arquivo, que o c-result vai ler
@@ -96,7 +96,11 @@ func (n *Nucleo) resultado(c chamador, a argsResultado) (string, error) {
 	}
 	ent, err := c.e.reg.LerEntrega(t.ID, a.N, c.a.ID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("%s sem essa entrega: %s", t.Codigo, c.e.linhaTask(t))
+		aj, err := c.e.ajudante(t)
+		if err != nil {
+			return "", err
+		}
+		return "", fmt.Errorf("%s sem essa entrega: %s", t.Codigo, c.e.linhaTask(c.m, t, aj))
 	}
 	if err != nil {
 		return "", err

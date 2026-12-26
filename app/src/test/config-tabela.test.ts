@@ -5,139 +5,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 import { validar } from '../comum/ipc';
+import { documento, El, focar, guardado } from './dom-falso';
 import type { LinhaTabela, PedidoTabela, RespostaTabela, TabelaTela } from '../comum/tabela';
 
-let ativo: El | null = null;
-const focar = (e: El) => void (ativo = e);
-class El {
-  attrs: Record<string, string> = {};
-  childNodes: (El | string)[] = [];
-  pai: El | null = null;
-  value = '';
-  innerHTML = '';
-  inert = false;
-  [k: string]: unknown;
-  constructor(public tag: string) {}
-  dataset = new Proxy({} as Record<string, string | undefined>, {
-    get: (_, k) => this.attrs[`data-${String(k)}`],
-    set: (_, k, v) => ((this.attrs[`data-${String(k)}`] = String(v)), true),
-  });
-  get className() {
-    return this.attrs.class ?? '';
-  }
-  set className(v: string) {
-    this.attrs.class = v;
-  }
-  get id() {
-    return this.attrs.id ?? '';
-  }
-  set id(v: string) {
-    this.attrs.id = v;
-  }
-  get hidden() {
-    return 'hidden' in this.attrs;
-  }
-  set hidden(v: boolean) {
-    this.toggleAttribute('hidden', v);
-  }
-  get disabled() {
-    return 'disabled' in this.attrs;
-  }
-  set disabled(v: boolean) {
-    this.toggleAttribute('disabled', v);
-  }
-  setAttribute(k: string, v: string) {
-    this.attrs[k] = String(v);
-  }
-  getAttribute(k: string) {
-    return this.attrs[k] ?? null;
-  }
-  removeAttribute(k: string) {
-    delete this.attrs[k];
-  }
-  toggleAttribute(k: string, sim: boolean) {
-    if (sim) this.attrs[k] = '';
-    else delete this.attrs[k];
-  }
-  hasChildNodes() {
-    return this.childNodes.length > 0;
-  }
-  get children() {
-    return this.childNodes.filter((n): n is El => n instanceof El);
-  }
-  append(...ns: (El | string)[]) {
-    for (const n of ns) {
-      if (n instanceof El) {
-        n.remove();
-        n.pai = this;
-      }
-      this.childNodes.push(n);
-    }
-  }
-  before(n: El) {
-    const p = this.pai!;
-    n.pai = p;
-    p.childNodes.splice(p.childNodes.indexOf(this), 0, n);
-  }
-  replaceChildren(...ns: (El | string)[]) {
-    for (const c of this.children) c.pai = null;
-    this.childNodes = [];
-    this.append(...ns);
-  }
-  remove() {
-    if (this.pai) this.pai.childNodes = this.pai.childNodes.filter(n => n !== this);
-    this.pai = null;
-  }
-  get textContent(): string {
-    return this.childNodes.map(n => (n instanceof El ? n.textContent : n)).join('');
-  }
-  set textContent(t: string) {
-    this.replaceChildren(...(t ? [t] : []));
-  }
-  todos(): El[] {
-    return this.children.flatMap(c => [c, ...c.todos()]);
-  }
-  /** Só ".classe", "[atributo]" e '[atributo="valor"]', separados por vírgula. */
-  matches(seletor: string): boolean {
-    return seletor.split(', ').some(s => {
-      if (s[0] === '.') return this.className.split(' ').includes(s.slice(1));
-      const [, k, v] = /^\[([\w-]+)(?:="(.*)")?\]$/.exec(s)!;
-      return k in this.attrs && (v === undefined || this.attrs[k] === v);
-    });
-  }
-  querySelectorAll(seletor: string) {
-    return this.todos().filter(e => e.matches(seletor));
-  }
-  querySelector(seletor: string) {
-    return this.querySelectorAll(seletor)[0] ?? null;
-  }
-  closest(seletor: string): El | null {
-    return this.matches(seletor) ? this : (this.pai?.closest(seletor) ?? null);
-  }
-  contains(e: El | null) {
-    return !!e && (e === this || this.todos().includes(e));
-  }
-  scrollIntoView() {}
-  focus() {
-    if (!this.disabled && !this.hidden) focar(this);
-  }
-}
-
-const documento = {
-  createElement: (t: string) => new El(t),
-  body: new El('body'),
-  get activeElement() {
-    return ativo;
-  },
-};
-const guardado = (de: Map<string, string>) => ({
-  getItem: (k: string) => de.get(k) ?? null,
-  setItem: (k: string, v: string) => void de.set(k, v),
-  removeItem: (k: string) => void de.delete(k),
-});
 const local = new Map<string, string>();
 const sessao = new Map<string, string>();
-const janelas: { titulo: string; acoes: { texto: string; fazer: () => unknown }[] }[] = [];
+const janelas: { titulo: string; acoes: { texto: string; fazer: () => unknown }[]; open?: boolean }[] = [];
 let menu: { texto: string; fazer: () => void }[] = [];
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
@@ -145,8 +18,13 @@ const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.
 const montar = runInThisContext(`(function (window, document, ponte, janelas, aoMenu, setTimeout, clearTimeout) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
   ${['agentes', 'marcas', 'pecas', 'abrir', 'tabela-regras', 'config-tabela-linha', 'config-tabela'].map(ler).join('\n')}
-  Pecas.janela = (titulo, corpo, acoes) => janelas.push({ titulo, acoes });
-  Pecas.confirmar = (titulo, texto, acao, fazer) => janelas.push({ titulo, acoes: [{ texto: acao, fazer }] });
+  const abrirJanela = (titulo, acoes) => {
+    const j = { titulo, acoes, open: true, close: () => (j.open = false) };
+    janelas.push(j);
+    return j;
+  };
+  Pecas.janela = (titulo, corpo, acoes) => abrirJanela(titulo, acoes);
+  Pecas.confirmar = (titulo, texto, acao, fazer) => abrirJanela(titulo, [{ texto: acao, fazer }]);
   Pecas.menu = (ancora, itens) => aoMenu(itens);
   return ConfigTabela; })`);
 
@@ -169,7 +47,8 @@ const vista = (versao: number, linhas: LinhaTabela[], mais: Partial<TabelaTela> 
   ...mais,
 });
 
-function abrir({ ponteAntiga = false } = {}) {
+/** projeto: a pasta da página, '' na Home; null: ainda não se sabe. */
+function abrir({ ponteAntiga = false, projeto = 'C:\\exemplo\\horta' as string | null } = {}) {
   const pedidos: PedidoTabela[] = [];
   const sumiu: boolean[] = [];
   const prazos: (() => void)[] = [];
@@ -191,7 +70,12 @@ function abrir({ ponteAntiga = false } = {}) {
     (f: () => void) => prazos.push(f),
     () => {},
   ) as typeof ConfigTabela;
-  const p = Config.criar(s => sumiu.push(s));
+  const falhas: string[] = [];
+  const p = Config.criar(
+    s => sumiu.push(s),
+    f => falhas.push(f),
+  );
+  if (projeto !== null) p.projeto(projeto);
   const raiz = p.pagina[0] as unknown as El;
   const visivel = (e: El): boolean => !e.hidden && (!e.pai || visivel(e.pai));
   const k = (chave: string) => raiz.todos().find(e => e.dataset.k === chave);
@@ -206,6 +90,7 @@ function abrir({ ponteAntiga = false } = {}) {
     p,
     pedidos,
     sumiu,
+    falhas,
     prazos,
     k,
     botao,
@@ -215,7 +100,7 @@ function abrir({ ponteAntiga = false } = {}) {
     recusar: (erro: string, mudou = false) => receber({ pedido: 'salvar', erro, mudou }),
     digitar: (chave: string, valor: string) => {
       const e = k(chave)!;
-      ativo = e;
+      focar(e);
       e.value = valor;
       (e.oninput as (ev: object) => void)({ target: e });
     },
@@ -245,7 +130,7 @@ beforeEach(() => {
   local.clear();
   sessao.clear();
   janelas.length = 0;
-  ativo = null;
+  focar(null);
 });
 
 test('a categoria só aparece quando o servidor tem a tabela', () => {
@@ -313,7 +198,7 @@ test('digitar mostra o que falta salvar; salvar manda tudo, e o que a tela não 
   t.ok('salvar', vista(5, [linha('a', 'Outro'), linha('b', 'B')]));
   assert.match(t.situacao(), /^Salvo\./);
   assert.equal(t.botao('Salvar'), undefined);
-  assert.equal(ativo?.textContent, 'Nova linha'); // o botão sumiu com o foco nele
+  assert.equal(documento.activeElement?.textContent, 'Nova linha'); // o botão sumiu com o foco nele
 });
 
 test('modelo e esforço: só os do servidor, mais o que já estava escrito no arquivo', () => {
@@ -336,8 +221,8 @@ test('400: a recusa abre a linha, aparece no campo com o foco, e some ao corrigi
   t.menuDe('b', 'Subir');
   t.apertar(t.botao('Salvar'));
   t.recusar('linha 1 (B): skills: a skill x não está nesta máquina');
-  assert.equal(ativo?.dataset.k, 'skills:b');
-  assert.equal(ativo!.getAttribute('aria-invalid'), 'true');
+  assert.equal(documento.activeElement?.dataset.k, 'skills:b');
+  assert.equal(documento.activeElement!.getAttribute('aria-invalid'), 'true');
   assert.match(t.texto('.p-campo'), /A skill x não está neste computador/);
   assert.match(t.falhou(), /veja a linha marcada/);
   assert.equal(t.situacao(), 'Falta salvar: ordem das linhas');
@@ -407,6 +292,56 @@ test('o rascunho volta depois da recarga; se a tabela mudou nesse meio, avisa', 
   assert.deepEqual([outra.nomes(), local.size], [['A dela'], 0]);
 });
 
+/** Uma página de projeto que já leu a tabela. Todas dividem o armazenamento, como no app. */
+function paginaDe(projeto: string): Tela {
+  const t = abrir({ projeto });
+  t.p.ler();
+  t.ok('ler', vista(4, [linha('a', 'A')]));
+  return t;
+}
+function renomear(t: Tela, nome: string) {
+  if (!t.k('titulo:a')) t.apertar(t.k('abre:a'));
+  t.digitar('titulo:a', nome);
+}
+
+test('dois projetos abertos e a Home: nenhum grava nem apaga o rascunho do outro', () => {
+  renomear(paginaDe('C:\\a'), 'Do A');
+  const b = paginaDe('C:\\b'); // abrir no outro não apaga o do primeiro
+  assert.deepEqual(b.nomes(), ['A']);
+  assert.deepEqual(paginaDe('C:\\a').nomes(), ['Do A']);
+  renomear(b, 'Do B');
+  assert.deepEqual(paginaDe('C:\\a').nomes(), ['Do A']);
+  const home = paginaDe('');
+  assert.deepEqual(home.nomes(), ['A']);
+  renomear(home, 'Da Home');
+  b.apertar(b.botao('Descartar'));
+  janelas.at(-1)!.acoes[0].fazer();
+  assert.deepEqual(
+    ['C:\\a', 'C:\\b', ''].map(p => paginaDe(p).nomes()[0]),
+    ['Do A', 'A', 'Da Home'],
+  );
+});
+
+test('o rascunho da chave única, de antes, vai uma vez para a primeira página que ler', () => {
+  renomear(paginaDe('C:\\a'), 'De antes');
+  const [[chave, guardado]] = [...local];
+  local.delete(chave);
+  local.set('compasso.tabela', guardado);
+  assert.deepEqual(paginaDe('C:\\b').nomes(), ['De antes']);
+  assert.deepEqual([...local.keys()], ['compasso.tabela|C:\\b']);
+  assert.deepEqual(paginaDe('C:\\a').nomes(), ['A']);
+});
+
+test('a tabela lida antes de saber o projeto recebe o rascunho dele quando se sabe', () => {
+  renomear(paginaDe('C:\\a'), 'Do A');
+  const t = abrir({ projeto: null });
+  t.p.ler();
+  t.ok('ler', vista(4, [linha('a', 'A')]));
+  assert.deepEqual(t.nomes(), ['A']);
+  t.p.projeto('C:\\a');
+  assert.deepEqual(t.nomes(), ['Do A']);
+});
+
 test('histórico e desfazer: voltam pelo id, e ficam parados com algo por salvar', () => {
   const t = abrir();
   t.p.ler();
@@ -462,4 +397,36 @@ test('com 30 linhas não dá para criar mais, e a tela diz por quê', () => {
     menu.map(i => i.texto),
     ['Descer', 'Apagar a linha'],
   );
+});
+
+test('sair com o Salvar a caminho não pergunta; recusado, avisa, volta a perguntar e nada se perde', () => {
+  const t = comTabela(linha('a', 'A'));
+  t.menuDe('a', 'Duplicar');
+  t.apertar(t.botao('Salvar'));
+  let saiu = 0;
+  assert.equal(
+    t.p.segurar(() => saiu++),
+    false,
+  );
+  assert.equal(janelas.length, 0);
+  t.recusar('o disco está cheio');
+  assert.deepEqual(t.falhas, ['A tabela não foi salva: o disco está cheio']);
+  assert.deepEqual(t.nomes(), ['A', 'A (cópia)']);
+  assert.equal(
+    t.p.segurar(() => saiu++),
+    true,
+  );
+  assert.equal(saiu, 0);
+});
+
+test('a pergunta que perdeu o sentido se fecha sozinha e segue para onde se ia', () => {
+  const t = comTabela(linha('a', 'A'));
+  t.menuDe('a', 'Duplicar');
+  let saiu = 0;
+  t.p.segurar(() => saiu++);
+  t.p.ler();
+  t.responder(null); // o servidor voltou sem a tabela: não há mais o que salvar
+  assert.equal(janelas.at(-1)!.open, false);
+  t.prazos.at(-1)!();
+  assert.equal(saiu, 1);
 });

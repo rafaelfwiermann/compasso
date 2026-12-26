@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { EstadoTela } from '../comum/ipc';
 import { aplicar, ehF5, f5Ligado, Tela, Trecho, vigiar } from '../main/recarga';
+import { paginaFalsa } from './pagina-falsa';
 
 const pausa = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -121,6 +122,18 @@ test('saida guardada respeita o limite, mantem os modos do terminal e nao repete
   assert.ok(d.startsWith('\x1b[?2004hlinha '), JSON.stringify(d));
   assert.ok(d.endsWith('linha 49\nfim'), JSON.stringify(d));
   assert.ok(d.length <= 100 + '\x1b[?2004h'.length);
+});
+
+test('a recarga não repete a cópia de um programa (OSC 52): o que o dono copiou depois fica', () => {
+  const { t, msgs, recarregar } = tela();
+  t.enviar('aba-abrir', 'p1', 'claude', 1);
+  const copias = '\x1b]52;c;dGV4dG8=\x07 meio \x1b]52;c;dGV4dG8=\x1b\\';
+  t.enviar('pty-dados', 'p1', `antes ${copias} \x1b]8;;https://exemplo.invalid\x07link\x1b]8;;\x07 depois`);
+  assert.ok((msgs.at(-1)![2] as string).includes(copias), 'ao vivo, a cópia chega à tela');
+  recarregar();
+  msgs.length = 0;
+  t.abrir('p1', true);
+  assert.equal(msgs[0][2], 'antes  meio  \x1b]8;;https://exemplo.invalid\x07link\x1b]8;;\x07 depois');
 });
 
 test('a saida e reposta nos tamanhos em que foi gerada; so a primeira entrega deixa o tamanho com a pagina', async () => {
@@ -345,4 +358,24 @@ test('os limites das contas voltam na recarga, e o que mudou durante ela também
   msgs.length = 0;
   t.repor();
   assert.deepEqual(msgs, [['uso', uso(false)]]);
+});
+
+test('o que respondeu com a página ainda carregando chega depois: Vamos começar, projetos e abas', async () => {
+  const { pagina, de } = paginaFalsa();
+  const wc = pagina.wc as unknown as { loadFile: () => Promise<void> };
+  let ouvindo = false;
+  wc.loadFile = async () => {
+    pagina.enviar('abas', []); // a página pediu, e ainda não acabou de carregar
+    ouvindo = true;
+  };
+  await pagina.carregar('home.html');
+  assert.ok(ouvindo);
+  assert.equal(de('abas').length, 2, 'uma antes de ela ouvir, outra depois');
+
+  const { t, msgs } = tela();
+  t.prender(); // o F5
+  t.enviar('projetos', []);
+  t.enviar('projetos', null);
+  t.repor();
+  assert.deepEqual(msgs, [['projetos', null]]);
 });

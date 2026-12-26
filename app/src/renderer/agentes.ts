@@ -62,6 +62,7 @@ const MOTIVOS = new Map([
   ['processador', 'esperando o processador'],
   ['medindo', 'medindo o computador'],
   ['app', 'esperando o app'],
+  ['desligado', 'o Claude está desligado nas Configurações'],
 ]);
 // só para quem está na fila
 const posicaoFila = (a: AgenteTela) => `${a.fila!.posicao}º na fila`;
@@ -125,6 +126,14 @@ const modeloEsforco = ({ modelo, effort }: { modelo?: string; effort?: string })
     .filter(Boolean)
     .join(', ');
 
+/** A segunda linha do terminal avulso. */
+const apoioAvulso = (a: AvulsoTela) =>
+  a.comando
+    ? MARCAS[iaDoComando(a.titulo)].nome
+    : a.tipo === 'terminal'
+      ? 'PowerShell'
+      : modeloEsforco(a) || 'modelo padrão';
+
 /** "agora", "4 min", "2 h", "3 d"; '' quando não se sabe desde quando. */
 function tempo(desde: string, agora = Date.now()): string {
   const min = Math.floor((agora - Date.parse(desde)) / 60000);
@@ -186,6 +195,9 @@ function perguntasAbertas(m: MissaoTela) {
   };
 }
 
+/** As que se respondem com um botão (pergunta-ok.ts): na lateral, cada uma tem o cartão dela, com o texto. */
+const perguntasDeBotao = (m: MissaoTela) => (m.perguntas ?? []).filter(p => !p.por && p.tipo);
+
 /**
  * As frentes da missão: as abertas, com quem pede o dono na frente, e as guardadas (paradas e concluídas). Etapa
  * cancelada não conta.
@@ -221,28 +233,33 @@ function textoProva(p: ProvaTela | null) {
   return { texto: `${p.passaram} ${p.passaram > 1 ? 'conferências' : 'conferência'}`, classe: '' };
 }
 
+/** A missão que ninguém retomou: o que o clique nela faz. */
+const CONTINUAR = 'clique para continuar';
+
 /** O número, o selo e a situação da linha da missão. */
 function resumoMissao(m: MissaoTela, vivo: (id: string) => boolean) {
-  const abertos = m.agentes.filter(a => !estaEncerrado(a, vivo(a.id)));
-  const conta = (v: Visual) => abertos.filter(a => visual(a) === v).length;
+  const abertos = m.agentes.map(a => comPergunta(m, a)).filter(a => !estaEncerrado(a, vivo(a.id)));
+  const conta = (v: Visual) => (v === 'precisa' ? quantosPrecisam(m) : abertos.filter(a => visual(a) === v).length);
   const [precisam, falharam, naFila] = [conta('precisa'), conta('falhou'), conta('fila')];
   const parouNoMeio = conta('interrompido');
   const n = abertos.length - naFila; // quem está na fila ainda não abriu: conta à parte
   const v = URGENCIA.find(conta);
+  // quem parou no meio só volta depois do orquestrador: a linha diz o que o clique faz
+  const espera = !m.aberta && (!v || v === 'interrompido');
   return {
     codigo: m.codigo,
     nome: m.nome,
     abertos: n,
     naFila,
     selo: precisam ? 'precisa' : falharam ? 'falhou' : '',
-    /** Em poucas palavras, só a mais importante: "3 trabalhando", "parada". */
-    situacao: !v
-      ? m.aberta
+    /** Em poucas palavras, só a mais importante: "3 trabalhando"; o orquestrador de pé e sem turno, "aberta". */
+    situacao: espera
+      ? CONTINUAR
+      : !v
         ? 'abrindo'
-        : 'fechada'
-      : v === 'parado' && conta(v) === 1
-        ? 'parada'
-        : quantosEm(conta(v), v),
+        : v === 'parado' && conta(v) === 1 && m.aberta
+          ? 'aberta'
+          : quantosEm(conta(v), v),
     frase: [
       `${n} ${n === 1 ? 'agente aberto' : 'agentes abertos'}`,
       precisam && quantosEm(precisam, 'precisa'),
@@ -258,9 +275,10 @@ function resumoMissao(m: MissaoTela, vivo: (id: string) => boolean) {
 /** Quem trabalha na missão, na ordem da lateral: o orquestrador e, um nível para dentro, os ajudantes por urgência. */
 function equipe(m: MissaoTela, vivo: (id: string) => boolean) {
   const urgencia = (a: AgenteTela) => URGENCIA.indexOf(visual(a));
+  const orq = m.agentes.find(orquestradorAtual);
   return {
     // fica mesmo encerrado: é nele que se clica para continuar a missão
-    orq: m.agentes.find(orquestradorAtual),
+    orq: orq && comPergunta(m, orq),
     ajudantes: m.agentes
       .filter(a => !orquestradorAtual(a) && !estaEncerrado(a, vivo(a.id)))
       .sort((a, b) => urgencia(a) - urgencia(b)),
@@ -279,14 +297,25 @@ function montarLateral(
   aberta: (codigo: string) => boolean = () => true,
 ) {
   const em = (m: MissaoTela) => (m.codigo === vista ? '' : m.nome);
+  const comuns = (m: MissaoTela) => perguntasAbertas({ ...m, perguntas: (m.perguntas ?? []).filter(p => !p.tipo) });
   const soltos = avulsos.filter(a => !a.missao);
   const vivos = (lista: AvulsoTela[]) => lista.filter(a => a.vivo).length;
   return {
     // orquestrador que já está na lista por um diálogo leva as perguntas na mesma linha
     perguntas: missoes.flatMap(m => {
-      const p = perguntasAbertas(m);
+      const p = comuns(m);
       return p && !p.orq?.precisa ? [{ ...p, em: em(m) }] : [];
     }),
+    decisoes: missoes.flatMap(m =>
+      perguntasDeBotao(m).map(p => ({
+        ...perguntasAbertas({ ...m, perguntas: [p] })!,
+        // a frente: o mesmo workflow usado duas vezes deixa pausas de texto igual
+        quantas: p.tipo === 'pausa' ? `pausa do workflow${p.frente ? ` · ${p.frente}` : ''}` : 'workflow para você ver',
+        p,
+        aberta: m.aberta,
+        em: em(m),
+      })),
+    ),
     precisam: missoes.flatMap(m =>
       m.agentes
         .filter(a => a.precisa)
@@ -294,11 +323,10 @@ function montarLateral(
           a,
           missao: m.codigo,
           em: em(m),
-          perguntas: orquestradorAtual(a) ? perguntasAbertas(m) : null,
+          perguntas: orquestradorAtual(a) ? comuns(m) : null,
         })),
     ),
-    missoes: missoes.map(crua => {
-      const m = { ...crua, agentes: crua.agentes.map(a => comPergunta(crua, a)) };
+    missoes: missoes.map(m => {
       const daqui = avulsos.filter(a => a.missao === m.codigo);
       const r = resumoMissao(m, vivo);
       const n = vivos(daqui);
@@ -344,13 +372,19 @@ function comPergunta(m: MissaoTela, a: AgenteTela): AgenteTela {
 }
 
 /**
+ * Quantos precisam do dono na missão: cada agente parado nele e cada pergunta aberta. É a conta do servidor (a da Home),
+ * e a de toda a tela.
+ */
+const quantosPrecisam = (m: MissaoTela) => m.agentes.filter(a => a.precisa).length + (perguntasAbertas(m)?.n ?? 0);
+
+/**
  * Quem o botão da barra mostra: o próximo da fila depois do agente ativo, em qualquer missão, do que espera há mais tempo
  * para o mais novo. primeiro: o começo da fila, para quem a agulha aponta.
  */
 function proximoQuePrecisa(missoes: MissaoTela[], ativo: string) {
   let total = 0;
   const fila = missoes.flatMap(m => {
-    total += m.agentes.filter(a => a.precisa).length + (perguntasAbertas(m)?.n ?? 0); // cada pergunta conta
+    total += quantosPrecisam(m);
     // o orquestrador entra uma vez só na fila: o id repetido prenderia a volta nele
     return m.agentes.map(a => ({ a: comPergunta(m, a), missao: m })).filter(x => x.a.precisa);
   });

@@ -10,7 +10,7 @@ import (
 // Alvo: até 4 workers, uma coluna de alturas iguais; de 5 a 8, as linhas se dividem em duas subcolunas.
 // O wt 1.25 só divide painéis folha pela linha de comando: o worker novo divide a maior folha (empate: a última, para a
 // coluna ser a cadeia W1/(W2/(W3...)), em que toda divisão tem um painel para focar). Depois de abrir ou fechar,
-// layout() mede os painéis e corrige cada divisão com a tecla resizePane do wt (Alt+Shift+seta), como o Igualar-Paineis.
+// layout() mede os painéis e corrige cada divisão com a tecla resizePane do wt (Alt+Shift+seta).
 type no struct {
 	ID  string `json:"id,omitempty"`  // folha: id da task
 	Dir string `json:"dir,omitempty"` // nó: H = B abaixo de A; V = B à direita de A
@@ -95,11 +95,7 @@ func inserir(raiz *no, alvo, id, dir string) *no {
 	return &no{Dir: raiz.Dir, A: inserir(raiz.A, alvo, id, dir), B: inserir(raiz.B, alvo, id, dir)}
 }
 
-// remover: como o wt, o irmão herda o espaço do painel fechado.
-func remover(raiz *no, id string) *no {
-	return podar(raiz, func(x string) bool { return x != id })
-}
-
+// podar deixa só os que ficam. Como no wt, o irmão herda o espaço do painel fechado.
 func podar(n *no, fica func(string) bool) *no {
 	if n == nil {
 		return nil

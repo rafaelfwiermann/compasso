@@ -163,8 +163,12 @@ export function motivoDoErro(e: Error, pasta: string): Motivo {
   return { motivo: 'O Windows não abriu o programa. Tente de novo; se repetir, veja os detalhes.', detalhe };
 }
 
-/** e: o que o "nucleo subir" disse (nucleo/porta.go diz quem ocupa a porta). */
+/** O servidor é de outra versão, ou outro programa: ele mesmo diz para fechar e abrir o compasso. */
+const semChave = (e: Error) => e instanceof ErroHttp && e.status === 401;
+
+/** e: o que o "nucleo subir" disse (nucleo/porta.go diz quem ocupa a porta), ou por que o servidor não deixou ligar. */
 export function motivoForaDoAr(e: Error): Motivo {
+  if (semChave(e)) return { motivo: e.message, detalhe: '/api/eventos: HTTP 401' };
   const quem = /está ocupada por (.+?) \(PID/.exec(e.message)?.[1];
   return {
     motivo: quem
@@ -173,6 +177,30 @@ export function motivoForaDoAr(e: Error): Motivo {
     detalhe: semSegredo(e.message),
   };
 }
+
+export const motivoDoPrazo: Motivo = {
+  motivo: 'Não ficou pronto a tempo. Tente de novo.',
+  detalhe: 'O servidor não recebeu o olá no prazo.',
+};
+
+/**
+ * O agente que o servidor deu por falho. daTask: o motivo da task dele. Só vale a frase dita deste agente, sem a ordem ao
+ * orquestrador que vem depois; só com o código ("(prazo)"), de outro agente ou sem motivo (servidor antigo), o do prazo.
+ */
+export function motivoDoServidor(codigo: string, daTask = ''): Motivo {
+  const inicio = `${codigo} não abriu: `;
+  const frase = daTask.startsWith(inicio)
+    ? semSegredo(daTask.slice(inicio.length).split('. ')[0].replace(/\.$/, ''))
+    : '';
+  if (!frase) return motivoDoPrazo;
+  return { motivo: `${frase[0].toUpperCase()}${frase.slice(1)}. Tente de novo.`, detalhe: `${inicio}${frase}.` };
+}
+
+/** O processo abriu, e o servidor não ficou com ele. */
+export const motivoDoOla = (e: Error, status: number): Motivo => ({
+  motivo: `O servidor do compasso ${status === 503 ? 'não respondeu' : 'não aceitou este terminal'}, e ele foi fechado. Tente de novo.`,
+  detalhe: semSegredo(e.message),
+});
 
 const NA_HORA = 15000;
 const SEM_ERRO = 3000;
@@ -202,6 +230,7 @@ export function motivoDaRecusa(e: Error, orquestrador: boolean): Motivo & { acao
     recado,
   });
   if (semResposta(e)) return como(SEM_RESPOSTA);
+  if (semChave(e)) return como(e.message);
   if (!(e instanceof ErroHttp) || e.status !== 409)
     return como('O servidor do compasso não conseguiu abrir. Tente de novo; se repetir, veja os detalhes.');
   if (!/^a conversa do \S+ não existe mais|não tem conversa gravada/.test(e.message))

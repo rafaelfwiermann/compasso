@@ -47,6 +47,9 @@ const IA_DO_AGENTE: Marca = 'claude';
 // shortcut: o painel só recebe o título ("Codex 2"), que começa pelo nome; trocar quando 'aba-abrir' trouxer o tipo
 const iaDoTitulo = (titulo: string) =>
   (Object.keys(MARCAS) as Marca[]).find(ia => titulo.toLowerCase().startsWith(ia)) ?? null;
+/** A do terminal que roda um comando dela: "Atualizar o Codex", "Entrar na conta do Codex" (main/avulsos.ts). */
+const iaDoComando = (titulo: string) =>
+  (Object.keys(MARCAS) as Marca[]).find(ia => titulo.toLowerCase().includes(ia)) ?? 'claude';
 
 /** A marca e o nome ao lado. */
 const marcaComNome = (ia: Marca) => [Pecas.icone(ia, 14), novo('span', '', MARCAS[ia].nome)];

@@ -62,6 +62,7 @@ func (c *cenaUso) leu(quando string, quer ...string) {
 	c.lidas = nil
 	c.mu.Unlock()
 	c.n.rodadaUso()
+	c.n.fila.Wait() // a rodada da volta, que a leitura do Claude começa
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !slices.Equal(c.lidas, quer) {
@@ -95,7 +96,7 @@ func TestUsoSoComApp(t *testing.T) {
 	c.n.vendoApp, c.n.uso.appDesde = 1, c.hora
 	c.leu("o app acabou de chegar")
 	c.passar(usoEsperaApp)
-	c.leu("app ligado", ordemUso...)
+	c.leu("app ligado", iasConhecidas...)
 	c.leu("nada venceu")
 
 	// o app sai e volta: só lê se venceu
@@ -114,9 +115,9 @@ func TestUsoIntervalo(t *testing.T) {
 			t.Fatalf("velha dentro do intervalo de %v", d)
 		}
 		c.passar(time.Second)
-		c.leu(fmt.Sprint("em ", d), ordemUso...)
+		c.leu(fmt.Sprint("em ", d), iasConhecidas...)
 	}
-	c.leu("primeira", ordemUso...)
+	c.leu("primeira", iasConhecidas...)
 	passa(usoSemAgente) // sem agente vivo, os 5 min do padrão viram 15
 	c.configurar(`{"uso_a_cada_min":60}`)
 	passa(time.Hour) // o do dono, por ser maior
@@ -138,21 +139,21 @@ func TestUsoIntervalo(t *testing.T) {
 func TestUsoLeDeNovoDepoisDaVolta(t *testing.T) {
 	c := cenaComApp(t)
 	c.volta = c.hora.Add(4 * time.Minute)
-	c.leu("primeira", ordemUso...)
+	c.leu("primeira", iasConhecidas...)
 	c.passar(4*time.Minute + usoDepoisVolta - time.Second)
 	c.leu("ainda não faz 1 min que voltou")
 	c.passar(time.Second)
-	c.leu("1 min depois da volta", ordemUso...)
+	c.leu("1 min depois da volta", iasConhecidas...)
 	// o programa repetiu a hora que já passou: não pode virar leitura sem parar
 	c.leu("a mesma volta de novo")
 	c.passar(usoSemAgente)
-	c.leu("segue o intervalo", ordemUso...)
+	c.leu("segue o intervalo", iasConhecidas...)
 }
 
 func TestUsoAtualizar(t *testing.T) {
 	c := cenaComApp(t)
 	c.falha[usoCodex], c.falha[usoAntigravity] = errSemConsulta, errGastou
-	c.leu("primeira", ordemUso...)
+	c.leu("primeira", iasConhecidas...)
 	c.passar(usoPiso - time.Second)
 	if r := c.atualizar(); r.Lendo {
 		t.Fatal("dentro do piso")
@@ -189,7 +190,7 @@ func TestUsoAusenteEConfigAntiga(t *testing.T) {
 		t.Fatalf("padrões: %+v", r)
 	}
 	for i, ausente := range []bool{false, true, false} {
-		if u := r.IAs[i]; u.IA != ordemUso[i] || u.Ausente != ausente || (len(u.Janelas) == 0) != ausente {
+		if u := r.IAs[i]; u.IA != iasConhecidas[i] || u.Ausente != ausente || (len(u.Janelas) == 0) != ausente {
 			t.Fatalf("%d: %+v", i, u)
 		}
 	}
@@ -236,7 +237,7 @@ func recebe[T any](t *testing.T, que string, c <-chan T) (v T) {
 	t.Helper()
 	select {
 	case v = <-c:
-	case <-time.After(15 * time.Second):
+	case <-time.After(paciencia):
 		t.Fatal("não aconteceu:", que)
 	}
 	return v
@@ -266,7 +267,7 @@ func TestUsoPeloServidor(t *testing.T) {
 	if r := p.http("POST", "/api/uso/ler"); !r.Lendo {
 		t.Fatalf("%+v", r)
 	}
-	for _, ia := range ordemUso {
+	for _, ia := range iasConhecidas {
 		if x := recebe(t, "ler "+ia, p.entrou); x != ia || len(p.entrou) != 0 {
 			t.Fatalf("uma por vez, na ordem: %s, quero %s", x, ia)
 		}
@@ -323,5 +324,45 @@ func TestUsoPararOServidorEncerraALeitura(t *testing.T) {
 	}
 	if err := <-p.saiu; err != context.Canceled || len(p.entrou) != 0 {
 		t.Fatal(err, len(p.entrou))
+	}
+}
+
+func TestUsoAcordarEncurtaORecuo(t *testing.T) {
+	c := cenaComApp(t)
+	l := c.n.uso.leitor
+	for _, ia := range iasConhecidas {
+		c.falha[ia] = errSemConsulta
+	}
+	c.leu("1ª falha", iasConhecidas...)
+	c.passar(10 * time.Minute)
+	c.leu("2ª falha", iasConhecidas...)
+	c.passar(20 * time.Minute)
+	c.leu("3ª falha", iasConhecidas...)
+
+	// tique normal não solta o recuo
+	l.Tique()
+	c.passar(usoPulo)
+	l.Tique()
+	c.leu("acordado, em recuo")
+
+	// dorme; ao acordar a internet ainda não voltou: tenta depois do piso, e o recuo recomeça do primeiro
+	c.passar(5 * time.Minute)
+	l.Tique()
+	c.leu("acabou de acordar")
+	c.passar(usoPiso)
+	c.leu("piso depois de acordar", iasConhecidas...)
+	c.passar(recuoUso[0] - time.Second)
+	c.leu("antes do primeiro recuo")
+	c.passar(time.Second)
+	c.leu("primeiro recuo, de novo", iasConhecidas...)
+
+	l.Tique()
+	c.passar(5 * time.Minute)
+	clear(c.falha)
+	l.Tique()
+	c.passar(usoPiso)
+	c.leu("acordou com internet", iasConhecidas...)
+	if u := c.uso().IAs[0]; u.SemLeitura != "" || u.Velha {
+		t.Fatalf("o número não voltou: %+v", u)
 	}
 }

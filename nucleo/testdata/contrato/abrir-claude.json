@@ -1,0 +1,11 @@
+{
+  "modelo": "opus",
+  "effort": "high",
+  "padrao_mudou": true,
+  "nao_guardei": "não guardei o padrão",
+  "permissao": "acceptEdits",
+  "arquivo_manda": true,
+  "settings": {
+    "verbose": true
+  }
+}

@@ -22,6 +22,7 @@ type usoLigado struct {
 	lendo     atomic.Bool
 	appDesde  time.Time // com a n.trava: quando chegou o primeiro app dos que estão ligados
 	acordando bool      // com a n.trava: a rodada da volta do limite está andando (limite_volta.go)
+	codex     codexAbertos
 }
 
 func (n *Nucleo) novoUso() usoLigado {
@@ -36,12 +37,30 @@ func (n *Nucleo) novoUso() usoLigado {
 		}
 		return cada
 	}
+	l.espacar = func() bool { // acordando quem parou, cada leitura conta
+		n.trava.Lock()
+		defer n.trava.Unlock()
+		return !n.uso.acordando
+	}
 	return usoLigado{leitor: l, acordar: make(chan struct{}, 1)}
 }
 
 // comecarUso segue até o Soltar; quem espera a leitura em andamento é o leitor.Parar.
 func (n *Nucleo) comecarUso() {
+	go func() { // à parte: uma leitura demorada não pode parecer o computador dormindo
+		t := time.NewTicker(n.OlhaUso)
+		defer t.Stop()
+		for {
+			select {
+			case <-n.ctx.Done():
+				return
+			case <-t.C:
+				n.uso.leitor.Tique()
+			}
+		}
+	}()
 	go func() {
+		n.limparVivos()
 		t := time.NewTicker(n.OlhaUso)
 		defer t.Stop()
 		for {
@@ -96,24 +115,34 @@ func (n *Nucleo) mudouUso(ligado bool) {
 	if !ligado {
 		n.uso.leitor.Interromper()
 	}
+	n.uso.codex.mu.Lock()
+	n.acertarVigia(ligado)
+	n.uso.codex.mu.Unlock()
 	n.publicar(Evento{Tipo: eventoUso})
 	n.acordarUso()
 }
 
 type respostaUso struct {
-	Ligado     bool    `json:"ligado"`
-	Lendo      bool    `json:"lendo"`
-	Teto5h     int     `json:"teto5h"`
-	TetoSemana int     `json:"tetoSemana"`
-	IAs        []UsoIA `json:"ias"`
+	Ligado bool `json:"ligado"`
+	Lendo  bool `json:"lendo"`
+	// os do Claude, para a tela antiga, que não olha o de cada IA
+	Teto5h     int         `json:"teto5h"`
+	TetoSemana int         `json:"tetoSemana"`
+	IAs        []usoNaTela `json:"ias"`
+}
+
+type usoNaTela struct {
+	UsoIA
+	Teto5h     int `json:"teto5h"`
+	TetoSemana int `json:"tetoSemana"`
 }
 
 // usoHTTP: GET /api/uso. Só o que já se sabe: não roda programa nem espera leitura.
 func (n *Nucleo) usoHTTP(w http.ResponseWriter, _ *http.Request) {
 	c := n.config()
 	r := respostaUso{Ligado: c.UsoLigado, Lendo: c.UsoLigado && n.uso.lendo.Load(), Teto5h: c.UsoTeto5hPct, TetoSemana: c.UsoTetoSemanaPct}
-	for _, ia := range ordemUso {
-		r.IAs = append(r.IAs, n.uso.leitor.Ultima(ia))
+	for _, ia := range c.IasOrdem {
+		r.IAs = append(r.IAs, usoNaTela{n.uso.leitor.Ultima(ia), c.ia(ia).teto5h, c.ia(ia).tetoSemana})
 	}
 	responder(w, r, nil)
 }
@@ -122,7 +151,7 @@ func (n *Nucleo) usoHTTP(w http.ResponseWriter, _ *http.Request) {
 func (n *Nucleo) lerUsoHTTP(w http.ResponseWriter, r *http.Request) {
 	if n.semApp() == nil && n.uso.leitor.permitida() {
 		pediu := false
-		for _, ia := range ordemUso {
+		for _, ia := range iasConhecidas {
 			pediu = n.uso.leitor.Pedir(ia) || pediu
 		}
 		if pediu {

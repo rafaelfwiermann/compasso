@@ -29,9 +29,13 @@ const ConfigTabela = (() => {
     ],
   };
 
-  /** aoAparecer: a categoria passou a existir (false) ou sumiu (true). */
-  function criar(aoAparecer: (sumiu: boolean) => void) {
+  /**
+   * aoAparecer: a categoria passou a existir (false) ou sumiu (true).
+   * aoFalhar: o Salvar foi recusado; quem chama avisa se a página já não está à vista.
+   */
+  function criar(aoAparecer: (sumiu: boolean) => void, aoFalhar: (texto: string) => void) {
     const { h, icone, botao, etiqueta } = Pecas;
+    let projeto: string | undefined; // a pasta desta página, '' na Home; sem saber, o rascunho não se lê nem se grava
     let base: Tabela | null = null; // a do servidor, a que se compara
     let atual: Tabela = { versao: 0, padrao: {}, linhas: [] };
     let vista: TabelaTela | null = null; // a última resposta: avisos, histórico e arquivo estragado
@@ -41,6 +45,8 @@ const ConfigTabela = (() => {
     let recado = ''; // o que acabou de acontecer
     let seguir: (() => void) | null = null; // o que o dono ia fazer quando pediu para salvar
     let verHistorico = false;
+    // a janela aberta sobre o que falta salvar; depois: para onde o dono ia
+    let pergunta: { janela: HTMLDialogElement; depois?: () => void } | null = null;
     const abertas = new Set<string>();
     let semResposta: ReturnType<typeof setTimeout>;
 
@@ -103,6 +109,14 @@ const ConfigTabela = (() => {
       desenhar();
       if (erro.id) focar(`${erro.campo || 'abre'}:${erro.id}`);
       if (mudou || some) aoAparecer(some);
+      if (r && 'erro' in r && r.pedido === 'salvar') aoFalhar(`A tabela não foi salva: ${r.erro}`);
+      // sem nada por salvar, a pergunta perdeu o sentido
+      if (pergunta?.janela.open && !falta().length) {
+        const { janela, depois } = pergunta;
+        pergunta = null;
+        janela.close();
+        if (depois) setTimeout(depois); // depois que ela devolver o foco
+      }
       if (r && 'ok' in r && r.pedido === 'salvar') {
         const depois = seguir;
         seguir = null;
@@ -118,7 +132,10 @@ const ConfigTabela = (() => {
       guardar();
     }
     function leu(t: TabelaTela) {
-      const guardado = base ? null : R.lerRascunho(window.localStorage.getItem(RASCUNHO));
+      const guardado =
+        base || projeto === undefined
+          ? null
+          : R.lerRascunho(R.rascunhoDe(window.localStorage, RASCUNHO, projeto, () => true));
       if (guardado) ({ base, atual } = guardado);
       if (!base || !falta().length) {
         const recusa = erro;
@@ -167,8 +184,19 @@ const ConfigTabela = (() => {
 
     // ---------- mudar a tabela
     function guardar() {
-      if (falta().length) window.localStorage.setItem(RASCUNHO, JSON.stringify({ base, atual }));
-      else window.localStorage.removeItem(RASCUNHO);
+      if (projeto === undefined) return;
+      const chave = `${RASCUNHO}|${projeto}`;
+      if (falta().length) window.localStorage.setItem(chave, JSON.stringify({ base, atual }));
+      else window.localStorage.removeItem(chave);
+    }
+    function abrirProjeto(caminho: string) {
+      if (projeto !== undefined) return; // uma página, um projeto
+      projeto = caminho;
+      // a tabela chegou antes: o rascunho dele entra agora
+      if (!base || falta().length) return;
+      base = null;
+      leu(vista!);
+      desenhar();
     }
     /** Troca as linhas e redesenha. foco: o data-k de quem recebe o teclado. */
     function trocar(linhas: LinhaTabela[], foco = '') {
@@ -381,14 +409,16 @@ const ConfigTabela = (() => {
     const situacao = h('p', { role: 'status' });
     const botaoDescartar = botao(
       'Descartar',
-      () =>
-        !gravando() &&
-        Pecas.confirmar(
+      () => {
+        if (gravando()) return;
+        const janela = Pecas.confirmar(
           'Descartar as mudanças?',
           'O que falta salvar se perde, e a tabela fica como estava.',
           'Descartar',
           descartar,
-        ),
+        );
+        pergunta = { janela };
+      },
       'liso',
     );
     const botaoSalvar = botao('Salvar', () => (outra ? recarregar() : salvar()), 'forte');
@@ -490,8 +520,10 @@ const ConfigTabela = (() => {
     /** Com algo por salvar, pergunta antes de sair e devolve true; depois da resposta, faz `ir`. */
     function segurar(ir: () => void): boolean {
       const mudancas = falta();
-      if (!mudancas.length) return false;
-      Pecas.janela(
+      // o que está indo já foi pedido: não se pergunta, e quem saiu não é levado de volta quando a resposta chega
+      if (ocupado === 'salvar') seguir = null;
+      if (!mudancas.length || ocupado === 'salvar') return false;
+      const janela = Pecas.janela(
         'Salvar as mudanças da tabela?',
         [
           h(
@@ -525,6 +557,7 @@ const ConfigTabela = (() => {
         ],
         { 'data-cancelar': 'Continuar aqui' },
       );
+      pergunta = { janela, depois: ir };
       return true;
     }
 
@@ -533,7 +566,7 @@ const ConfigTabela = (() => {
     ponte.aoTabela?.(receber);
     if (!ponte.aoTabela) categoria.oculta = true; // preload antigo
     desenhar();
-    return { pagina: [pagina], ler: reler, segurar };
+    return { pagina: [pagina], ler: reler, segurar, projeto: abrirProjeto };
   }
 
   return { categoria, criar };

@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # a versão é a da linha toolchain do go.mod; com GOTOOLCHAIN=local no env, a ação a ignoraria
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: nucleo/go.mod
@@ -34,7 +35,27 @@ jobs:
           $fora = gofmt -l .
           if ($fora) { "Fora do gofmt:"; $fora; exit 1 }
       - run: go vet ./...
-      - run: go test ./...
+      - run: ./testar.ps1
+
+  corrida:
+    name: Go, detector de corrida
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: nucleo
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: nucleo/go.mod
+          cache-dependency-path: nucleo/go.sum
+      # o prazo do go é menor que o do job, para falhar o passo e não cancelar
+      - run: go test -race -timeout 20m ./...
+        env:
+          CGO_ENABLED: '1'
 
   app:
     name: App (Electron)

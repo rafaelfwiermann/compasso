@@ -156,8 +156,15 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 - **Um lugar forte por chamado: onde o dono vai responder.** É o terminal de quem chama, com cabeçalho e moldura em `--aviso-cheio`. Vários chamando, cada terminal acende o seu.
 - Quando a agulha aponta para a barra, o lugar forte é o botão dela (`#chamada.forte`).
 - No resto fala baixo: na lateral e no botão da barra só o ícone é `--aviso`; o selo da missão é cinza, com o "?". Não crie outro lugar.
+- A pausa e a proposta de workflow têm um cartão cada na lateral, com a pergunta e os botões, que são neutros. As
+  outras perguntas seguem numa linha só, e nenhuma aparece nos dois.
+- A pausa diz a frente dela ("pausa do workflow · F3"; no painel da missão e no Mapa, junto da pergunta): o mesmo workflow
+  usado duas vezes repete o texto. Vai na linha que já existe, sem aumentar o cartão.
 - A exceção é a faixa acima da caixa da conversa, só para o orquestrador: diz a pergunta inteira e leva ao terminal, em `--aviso-fundo`, mais fraca que o botão da barra.
 - A frase é sempre "precisa de você": "1 precisa de você" na barra, com o código e a pergunta ao lado.
+- **Uma regra e uma conta, em toda a tela:** a pergunta aberta é do orquestrador (`comPergunta`), e quem precisa do dono se
+  conta por `quantosPrecisam` (cada pergunta vale um, como na Home). Lateral, Início, Mapa, painel, menu da missão e a faixa
+  da conversa dizem o mesmo.
 - Pergunta aberta diz, em letra fraca, "vence em 12 min", "só você decide" ou "esperando você". A que o prazo decidiu é um
   aviso no sino, com a agulha e sem cor: não é alarme nem erro.
 
@@ -169,12 +176,13 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 
 | O que é                    | Nome na tela                                                                                                                                                     | Não use                               |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| o que a pessoa paga        | assinatura                                                                                                                                                       | OAuth, plano                          |
 | situação de agente         | as de `PALAVRA` (`agentes.ts`): precisa de você, falhou, interrompido, trabalhando, abrindo, na fila, esperando o limite, parado, entregou, não abriu, encerrado | travou, esperando você, saiu, fechado |
-| missão                     | aberta, fechada                                                                                                                                                  | encerrada                             |
+| missão                     | aberta, fechada; na lista, a fechada diz o que o clique faz: "clique para continuar"                                                                             | encerrada, parada                     |
 | o que se abre e se vê      | terminal; sem orquestrador, terminal avulso                                                                                                                      | painel (só no código)                 |
 | avulso sem IA              | Terminal de comandos                                                                                                                                             | PowerShell como nome                  |
 | trabalho de um ajudante    | task                                                                                                                                                             | tarefa                                |
-| IA neste computador        | instalada, não instalada                                                                                                                                         | ligada                                |
+| IA neste computador        | instalada, não instalada; a do Claude, que se desliga no compasso: ligada, desligada, falta entrar                                                               | conectada                             |
 | opção que já vem escolhida | Padrão                                                                                                                                                           | padrão, automático                    |
 
 **Ainda não:** quase todas as palavras da última coluna aparecem em algum lugar do app.
@@ -201,9 +209,11 @@ Em `src/renderer/pecas.ts` e `pecas.css`. Tela nova monta tudo com `Pecas.h` e e
 | decidir antes de seguir                | `Pecas.janela`; se não tem volta, `Pecas.confirmar`                                            |
 | o que não abriu, até resolver          | a caixinha no pé da lateral (`falhas.ts`), com o motivo e o botão que resolve                  |
 | o que se consulta de relance na barra  | um `popover` preso ao botão, como `#avisos` e `#uso-quadro`: Esc, clique fora e foco de volta  |
-| recado que some                        | `avisar()` (`renderer.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro` |
+| sim ou ainda não a uma pausa           | `PerguntaOk.botoes` (`pergunta-ok.ts`), onde a pergunta já aparece                             |
+| copiar um texto                        | `copiarConferido` (`copiar.ts`): "copiado" só depois de reler a área                           |
+| recado que some                        | `avisar()` (`aviso.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro`    |
 
-- Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.projeto` (`tema.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`setinha`, em `lateral.ts`), e diga no PR que faltou a peça.
+- Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.aba` (`barra.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`setinha`, em `lateral.ts`), e diga no PR que faltou a peça.
 - Peça nova vai em arquivo próprio: `pecas.ts` está no teto de linhas.
 - **Ainda não:** a janela de fechar ajudante foi feita à mão no `index.html`; há três desenhos de abre-e-fecha.
 
@@ -224,7 +234,19 @@ Peça ou tela nova só está pronta com os oito:
 ## Telas
 
 - **Barra:** uma só, para o que vale no app inteiro. O lado direito começa numa divisa (`--fio-em-pe`) e no **+**, que abre o mesmo menu da seta de "Nova missão" e não some nem anda. Ação de uma tela fica na tela. A exceção é a missão à vista: "Conversa | Terminais" e o menu dela ficam na barra, porque uma segunda barra tiraria linha dos terminais.
+- **Abas da barra** (`barra.ts`): Home, projetos e Configurações, nesta ordem. A aba encolhe até 128 px; as que ainda não cabem vão
+  para "mais N", que leva o "?" em `--aviso` se alguém ali precisa do dono. A que está em uso nunca some. Antes de esconder
+  aba, a barra cede os enfeites (`.apertada`): versão, "Mapa" e o tempo dos limites; mais estreita, o nome na marca, "Home" e as
+  barras dos limites. O texto da pergunta também ganha esses enfeites; com menos de 96 px ele sai inteiro, em vez de virar "O…",
+  e "1 precisa de você" fica. Só no limite (até 840 px, com as Configurações atrás e pergunta aberta) o × da aba em uso dá o lugar ao nome.
+- **Home** (`home.ts`): uma coluna de 860 px. Linha inteira clicável, com o nome, a pasta e, à direita, quem precisa do dono, quem
+  trabalha e quantos estão abertos sem trabalhar; sem aba e com terminais abertos, a linha tem o × da aba. O que não se sabe
+  fica sem número, nunca zero. Cada motivo de a pasta não servir tem a sua frase na linha. A recusa fica em `--erro` no alto da lista até o próximo pedido: ela diz o que fazer, e não pode sumir sozinha. Pasta nova é tela, e
+  não janela (decisão do dono, 24/12/2026). O sino só entra na barra dela com um aviso do limite para mostrar.
+- **Fechar um projeto** (`fechar-projeto.ts`): a janela de confirmar, com "Cancelar" (onde começa o teclado), "Manter trabalhando"
+  e, em vermelho, "Encerrar 3 processos". O número muda com ela aberta.
 - **Limites das contas, na barra:** discretos (`--texto-fraco`) até perto do teto. Encolhem antes de empurrar o vizinho, nesta ordem: o tempo, as barras; ficam os ícones, com um fio embaixo de quem está perto ou no teto. O lugar de "Conversa | Terminais" fica guardado quando ele some, para o + e o botão não andarem.
+- **Projeto liberado** (usa a chave ou o endereço dos arquivos dele): uma frase em letra comum no Claude do quadro dos limites, sem cor nem selo na barra.
 - **Uso no menu de abrir:** ao lado de cada IA, no nível de cima, a janela mais perto do teto (barrinha, % e tempo), com as cores da barra; sem leitura, nada. Entra pela `nota` do item (`usoNoMenu`, `uso.ts`).
 - **Conversa:** texto em até 820 px de largura. O dono num balão à direita; o orquestrador sem balão, para tabela e código terem a largura toda. O painel ao lado tem de 300 a 720 px, e a conversa continua legível com 300.
 - **Lateral** (decisão do dono, 23/12/2026: "mais minimalistas e cada missão ser retrátil"): quem precisa do dono, depois as
@@ -253,10 +275,34 @@ Peça ou tela nova só está pronta com os oito:
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.
 - **Página que se salva** (Quem faz cada tarefa): só quando um ajuste depende de outros e não dá para valer na hora. Uma barra
   no pé da página, que não some ao rolar, diz o que falta salvar, com Descartar e Salvar; sem isso nem um recado, ela não existe.
-  A linha nova ou mudada leva uma etiqueta neutra. A recusa abre a linha e fica no campo. Sair com algo por salvar pergunta.
+  A linha nova ou mudada leva uma etiqueta neutra. A recusa abre a linha e fica no campo. Sair com algo por salvar pergunta;
+  com o Salvar a caminho, não, e a recusa que chega depois vira aviso.
+- **Liberar um projeto** (Cobrança): a pergunta abre dentro do cartão, no lugar do botão, com o foco em Cancelar; `Esc` desiste.
+  Voltar à assinatura não pergunta. O aviso do sino leva a chave, sem cor: nada parou, e ninguém espera o dono.
+- **Página de uma IA** (`config-ia.ts`, igual para todas; o que cada uma tem vem da tabela dela, como `config-ia-claude.ts`,
+  e o texto que se repete, de `config-ia-comum.ts`):
+  dentro de Suas IAs, com o caminho no alto. O que vale "só no compasso" vem separado do
+  que muda "no computador inteiro". Nada abre janela: o que roda um comando leva ao terminal, no projeto, e a pergunta antes de
+  desligar aparece na própria página, com o teclado em Cancelar e Esc para desistir. Diz "assinatura", nunca "OAuth". Sem saber da conta,
+  diz que não deu para conferir, e "Entrar" fica sem destaque. Os limites são as barras do quadro da barra de cima. Modelo tirado da lista fica no lugar, em `--texto-suave`, com "Pôr de volta".
+- **Workflows** (`config-workflows.ts`): a página tem telas dentro, com o caminho no alto ("Workflows › nome"). Uma placa por passo;
+  os que andam juntos, lado a lado, com um fio à esquerda; a pausa é uma linha própria entre eles, com `--borda-ativo`, sem
+  amarelo, porque ali ninguém chama. O amarelo só entra no que o dono decide naquela tela: o aviso antes de aprovar. A decisão
+  fica numa barra no pé, como na página que se salva, e a recusa do servidor aparece nela. A pausa que some numa proposta vem
+  primeiro, em `--erro`.
+- **Editor de workflow** (`workflow-editor.ts`): é uma página que se salva, com a barra sempre à vista. Cada passo é uma placa que
+  abre e fecha; fechada, mostra o número, o nome e as etiquetas neutras "junto com o anterior" e "para e pergunta". As setas de
+  subir e descer ficam à vista, porque se usam várias vezes seguidas; duplicar e tirar vão no "⋯". O que quase nunca muda fica
+  em "Mais opções", que fechado resume o que há dentro. A recusa abre o passo e põe o teclado no primeiro campo errado. Nenhum
+  YAML aparece ali; ele só existe em "Editar o texto" e "Ver o arquivo".
+- **Texto de fora** (workflow do projeto, proposta de agente): só como texto, com as quebras dele, sem link nem formatação.
 - **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.
 - Cada tela tem um jeito visível de sair, mais o `Esc` em janela e menu.
 - Nome cortado tem o texto inteiro no `title`. Pergunta para o dono aparece inteira em algum lugar a um clique.
+- **Barra com a aba das Configurações:** o nome das abas não some. O texto da pergunta cede primeiro (em qualquer barra).
+  Depois, até 1500 px com pergunta aberta, as barras dos limites; até 1240 px, também o nome na marca, a versão e o texto
+  "Mapa"; até 1000 px, as folgas e o lugar do seletor coberto. Com a aba atrás e o seletor à vista, até 1000 px a pergunta
+  vira só a conta; até 840 px, some " precisa de você" (ficam ícone e número). Nenhum botão some.
 - Confira em 1920x1030, 1280x720 e 800x500.
 - **Ainda não:** Configurações tem três jeitos de fechar; em 800 de largura o detalhe do Mapa corta a árvore.
 

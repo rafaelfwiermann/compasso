@@ -74,14 +74,14 @@ func TestMorteSemEntrega(t *testing.T) {
 	if x := b.aviso(r.WS, r.Agente); !strings.Contains(x, "[orq:001] sem_entrega — A1 saiu (código 1) sem c-deliver") {
 		t.Fatal(x)
 	}
-	recusa(t, conectar(t, b.srv.URL, b.projeto, fmt.Sprint(a.ID)), "c-deliver", map[string]any{"estado": "done", "resumo": "x"}, "c-deliver recusado")
+	recusa(t, conectar(t, b.srv.URL, b.projeto, fmt.Sprint(a.ID)), "c-deliver", map[string]any{"estado": "done", "resumo": "x"}, errForaDoCompasso.Error())
 	recusa(t, orq, "c-result", map[string]any{"id": id}, "sem_entrega")
 
 	b.mu.Lock()
 	b.recusa, b.demora = errors.New("wt não existe"), 200*time.Millisecond // senão o aviso já vem na resposta do c-delegate
 	b.mu.Unlock()
 	id = b.delegar(orq, "Não abrir")
-	if x := b.aviso(r.WS, r.Agente); !strings.Contains(x, "[orq:002] sem_entrega — A2 não abriu (nao_abriu)") {
+	if x := b.aviso(r.WS, r.Agente); !strings.Contains(x, "[orq:002] sem_entrega — A2 não abriu: o terminal dele não chegou a abrir. Delegue de novo se ainda precisar") {
 		t.Fatal(x)
 	}
 	b.ate(r.WS, id, "falhou")
@@ -95,10 +95,8 @@ func TestMorteSemEntrega(t *testing.T) {
 	b.sessao(r.WS, r.Agente, "orq-1", "startup")
 	b.encerrar(r.WS, r.Agente)
 	deve(t, conectar(t, b.srv.URL, b.projeto, fmt.Sprint(a.ID)), "c-deliver", map[string]any{"estado": "done", "resumo": "Sozinho."}, "Entregue")
-	recusa(t, orq, "c-prepare-task", map[string]any{"pedido": "x"}, "O1 está encerrado")
-	if txt := deve(t, orq, "c-status", map[string]any{"concluidas": true}, id+" | done"); strings.Contains(txt, "Avisos do compasso") {
-		t.Fatal("o orquestrador encerrado gastou o aviso do próximo:", txt)
-	}
+	recusa(t, orq, "c-prepare-task", map[string]any{"pedido": "x"}, errForaDoCompasso.Error())
+	recusa(t, orq, "c-status", nil, errForaDoCompasso.Error()) // nem gasta o aviso do próximo
 	r2, _ := b.orq(pedidoOrq{})
 	if r2.Comando.Args[0] != "--resume" || r2.Comando.Args[1] != "orq-1" || !strings.HasPrefix(r2.Comando.Args[len(r2.Comando.Args)-1], "Voce e o O1") {
 		t.Fatalf("retomar com aviso pendente: %q", r2.Comando.Args)
@@ -188,7 +186,7 @@ func TestOlaAtrasado(t *testing.T) {
 	id := b.delegar(orq, "Demorar")
 	rel.vencerAte(b.n, b.n.Prazo) // o do orquestrador, já vivo, não faz nada
 	velho := b.ate(r.WS, id, "falhou")
-	if x := b.aviso(r.WS, r.Agente); !strings.Contains(x, "A1 não abriu (prazo)") {
+	if x := b.aviso(r.WS, r.Agente); !strings.Contains(x, "A1 não abriu: não ficou pronto a tempo. Delegue de novo se ainda precisar") {
 		t.Fatal(x)
 	}
 	if cod, corpo := b.ola(r.WS, velho.ID, os.Getpid()); cod != 400 {
@@ -207,7 +205,7 @@ func TestOlaAtrasado(t *testing.T) {
 	}
 	morto := make(chan struct{})
 	go func() { _ = b.proc[velho.ID].Wait(); close(morto) }()
-	if !encerrou(morto, 5*time.Second) {
+	if !encerrou(morto, paciencia) {
 		t.Fatal("o processo duplicado continua vivo")
 	}
 	b.ate(r.WS, id, "vivo")
@@ -223,7 +221,7 @@ func TestCloseMataNetoOrfao(t *testing.T) {
 	b.ate(r.WS, id, "vivo")
 	escrever(t, arq+".ja", "")
 	pid := 0
-	for fim := time.Now().Add(10 * time.Second); pid == 0 && time.Now().Before(fim); time.Sleep(10 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); pid == 0 && time.Now().Before(fim); time.Sleep(10 * time.Millisecond) {
 		x, _ := os.ReadFile(arq)
 		pid, _ = strconv.Atoi(string(x))
 	}
@@ -235,7 +233,7 @@ func TestCloseMataNetoOrfao(t *testing.T) {
 	t.Cleanup(func() { _ = neto.Matar() })
 	time.Sleep(200 * time.Millisecond) // o do meio sai
 	deve(t, orq, "c-close", map[string]any{"id": id}, "fechando")
-	if !encerrou(morreu, 5*time.Second) {
+	if !encerrou(morreu, paciencia) {
 		t.Fatal("o neto órfão sobreviveu ao c-close")
 	}
 }
@@ -253,7 +251,7 @@ func TestAncoraMortaLevaOJob(t *testing.T) {
 		var morreram []chan struct{}
 		for _, f := range []string{arq, arq + ".filho"} {
 			pid := 0
-			for fim := time.Now().Add(10 * time.Second); pid == 0 && time.Now().Before(fim); time.Sleep(10 * time.Millisecond) {
+			for fim := time.Now().Add(paciencia); pid == 0 && time.Now().Before(fim); time.Sleep(10 * time.Millisecond) {
 				x, _ := os.ReadFile(f)
 				pid, _ = strconv.Atoi(string(x))
 			}
@@ -275,7 +273,7 @@ func TestAncoraMortaLevaOJob(t *testing.T) {
 			if recarga && encerrou(m, 500*time.Millisecond) {
 				t.Fatalf("a recarga matou o %s", quem)
 			}
-			if !recarga && !encerrou(m, 5*time.Second) {
+			if !recarga && !encerrou(m, paciencia) {
 				t.Errorf("o %s sobreviveu à âncora morta", quem)
 			}
 		}

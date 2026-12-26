@@ -62,6 +62,7 @@ func TestArquivosQueCobram(t *testing.T) {
 		{"sem arquivo nenhum", nil, nil},
 		{"settings sem nada que cobre, vazio ou desligado", map[string]string{
 			"casa/.claude/settings.json": `{"env":{"ANTHROPIC_API_KEY":"","HTTPS_PROXY":"§","ANTHROPIC_MODEL":"§","CLAUDE_CODE_USE_BEDROCK":"0",
+				"NODE_EXTRA_CA_CERTS":"§","NODE_TLS_REJECT_UNAUTHORIZED":"0",
 				"OPENAI_API_KEY":"§","GEMINI_API_KEY":"§"},
 				"apiKeyHelper":"","forceLoginMethod":"claudeai","model":"§"}`,
 			"projeto/.claude/settings.json": "  ",
@@ -74,13 +75,12 @@ func TestArquivosQueCobram(t *testing.T) {
 			"claude pessoa settings.json env.ANTHROPIC_API_KEY chave",
 			"claude pessoa settings.json env.ANTHROPIC_AUTH_TOKEN chave",
 			"claude pessoa settings.json env.ANTHROPIC_CUSTOM_HEADERS chave",
-			"claude pessoa settings.json env.CLAUDE_CODE_OAUTH_TOKEN chave",
 			"claude pessoa settings.json env.CLAUDE_CODE_USE_VERTEX endereco",
 			"claude pessoa settings.json env.anthropic_base_url endereco",
 		}},
 		{"claude do projeto e do computador", map[string]string{
 			"projeto/.claude/settings.json":              `{"env":{"ANTHROPIC_BASE_URL":"§"},"forceLoginMethod":"console"}`,
-			"projeto/.claude/settings.local.json":        `{"apiKeyHelper":"§","awsAuthRefresh":"§"}`,
+			"projeto/.claude/settings.local.json":        `{"apiKeyHelper":"§","awsAuthRefresh":"§","env":{"NODE_EXTRA_CA_CERTS":"§","NODE_TLS_REJECT_UNAUTHORIZED":0}}`,
 			"programas/ClaudeCode/managed-settings.json": `{"forceLoginGatewayUrl":"§","forceLoginMethod":"gateway"}`,
 		}, []string{
 			"claude computador managed-settings.json forceLoginGatewayUrl endereco",
@@ -89,6 +89,8 @@ func TestArquivosQueCobram(t *testing.T) {
 			"claude projeto settings.json env.ANTHROPIC_BASE_URL endereco",
 			"claude projeto settings.local.json apiKeyHelper comando",
 			"claude projeto settings.local.json awsAuthRefresh comando",
+			"claude projeto settings.local.json env.NODE_EXTRA_CA_CERTS certificado",
+			"claude projeto settings.local.json env.NODE_TLS_REJECT_UNAUTHORIZED certificado",
 		}},
 		{"perfil padrão", map[string]string{
 			"appdata/Anthropic/configs/default.json": `{"authentication":{"type":"oidc_federation","x":"§"},"base_url":"§"}`,
@@ -129,9 +131,12 @@ openai_base_url = "§"
 			"codex pessoa config.toml openai_base_url endereco",
 		}},
 		{"codex em tabela numa linha só", map[string]string{
-			"casa/.codex/config.toml": `model_providers = { a = { name = "§", base_url = "§" } }` + "\n" +
+			"casa/.codex/config.toml": "model_provider = \"a\"\n" + `model_providers = { a = { name = "§", base_url = "§" } }` + "\n" +
 				`model_providers.b = { experimental_bearer_token = "§" }`,
-		}, []string{"codex pessoa config.toml model_providers.base_url endereco", "codex pessoa config.toml model_providers.experimental_bearer_token chave"}},
+		}, []string{"codex pessoa config.toml model_provider endereco", "codex pessoa config.toml model_providers.base_url endereco", "codex pessoa config.toml model_providers.experimental_bearer_token chave"}},
+		{"codex com provedor descrito e não escolhido", map[string]string{
+			"casa/.codex/config.toml": "[model_providers.ollama]\nbase_url = \"§\"\n",
+		}, nil},
 		{"codex do projeto: só o modo de entrar", map[string]string{
 			"projeto/.codex/config.toml": "model_provider = \"§\"\nopenai_base_url = \"§\"\nforced_login_method = \"api\"\n",
 		}, []string{"codex projeto config.toml forced_login_method chave"}},
@@ -187,6 +192,19 @@ func TestCobrancaCodexHomeEProjetoNaRede(t *testing.T) {
 	quer := []string{"codex pessoa .env OPENAI_BASE_URL endereco", "claude projeto settings.json !",
 		"claude projeto settings.local.json !", "codex projeto config.toml !"}
 	if !slices.Equal(tem, quer) {
+		t.Errorf("tem %q, quer %q", tem, quer)
+	}
+}
+
+// A pasta da pessoa aberta como projeto: o settings.json dela não aparece duas vezes, nem como se fosse de um projeto.
+func TestCobrancaNaPastaDaPessoa(t *testing.T) {
+	p := pastasDeTeste(t, map[string]string{
+		"casa/.claude/settings.json":       `{"env":{"ANTHROPIC_API_KEY":"§","NODE_EXTRA_CA_CERTS":"§"}}`,
+		"casa/.claude/settings.local.json": `{"env":{"ANTHROPIC_BASE_URL":"§"}}`,
+	})
+	p.projeto = strings.ToUpper(p.casa) + `\`
+	quer := []string{"claude pessoa settings.json env.ANTHROPIC_API_KEY chave", "claude projeto settings.local.json env.ANTHROPIC_BASE_URL endereco"}
+	if tem := resumo(t, arquivosQueCobram(p)); !slices.Equal(tem, quer) {
 		t.Errorf("tem %q, quer %q", tem, quer)
 	}
 }

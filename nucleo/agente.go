@@ -73,15 +73,23 @@ type aberturaAgente struct {
 	// com a trava na mão: marca vai na URL dos hooks desta abertura ("" = não tem hooks); pronto = algum deles já chegou
 	marca    string
 	pronto   bool
+	sessao   string // o session_id do último hook, já conferido no registro (sessaoPerdida)
 	dialogos dialogosAbertos
 	conf     conferencia
 	par      parada
 	conversa turnoConversa
-	guarda   sync.Mutex // um por vez grava os diálogos (guardados.go); antes da trava
+	guarda   sync.Mutex // um por vez grava os diálogos (guardados.go) ou a chave (chave.go); antes da trava
 	lim      limiteAgente
 	recusas  int              // permissões recusadas neste turno (permissao.go)
 	chamada  *pedidoContinuar // o c-continue que ele ainda não atendeu
 	ouvindo  bool             // orquestrador: o dono falou no turno em curso (pergunta.go)
+	acesso   acesso           // com a trava na mão: a chave dele (chave.go); vazio = ninguém passa por ele
+	vez      int              // com a guarda na mão: a maior tentativa de olá que recebeu chave
+	// de_novo.go: firme = se cair, não se abre de novo sozinho (já chamou uma ferramenta, o dono digitou, o compasso o matou
+	// ou esta já é a segunda vez); caido = o pid que caiu e fez nascer esta abertura
+	firme bool
+	caido int
+	fins  int // com a trava na mão: quantas vezes o banco recusou o fim (tentarFim)
 }
 
 // Quem ainda abre tem chave própria: o prazo que vence junto com o olá não desconta o agente vivo.
@@ -108,11 +116,16 @@ func (n *Nucleo) novaAbertura(e *espaco, id int64, em time.Time) *aberturaAgente
 // matar derruba a árvore do agente; o registro muda quando o fim do processo chegar.
 func (n *Nucleo) matar(e *espaco, a RegAgente, v *aberturaAgente) {
 	n.trava.Lock()
+	v.firme = true
 	p := n.processos[e.chave(a.ID)]
 	if n.aberturas[e.chave(a.ID)] != v { // morreu sozinho e já foi reaberto
 		p = nil
 	}
 	n.trava.Unlock()
+	if p == nil && a.sumiu() { // acabou, e o fim não foi gravado
+		n.fim(e, a.ID, v, "sumiu", nil)
+		return
+	}
 	if p == nil { // o olá ainda está guardando o handle: ele vê o fechar_em e volta aqui
 		return
 	}
@@ -143,6 +156,9 @@ func (n *Nucleo) eventoAgente(e *espaco, a RegAgente, acao string, err error) {
 func (n *Nucleo) abrirAgente(e *espaco, f func() (RegAgente, error)) (RegAgente, *aberturaAgente, error) {
 	e.transicao.Lock()
 	defer e.transicao.Unlock()
+	if err := n.segurar(e); err != nil {
+		return RegAgente{}, nil, err
+	}
 	a, err := f()
 	if err != nil {
 		return a, nil, err
@@ -172,7 +188,7 @@ func (n *Nucleo) mudar(e *espaco, id int64, v *aberturaAgente, f func() (RegAgen
 	return f()
 }
 
-// falhou: "prazo" ou "nao_abriu". Depois do olá, ou de outra abertura, não faz nada.
+// falhou: "prazo", "nao_abriu", semComando ou semPasta. Depois do olá, ou de outra abertura, não faz nada.
 func (n *Nucleo) falhou(e *espaco, id int64, v *aberturaAgente, motivo string) {
 	_, err := n.mudar(e, id, v, func() (RegAgente, error) {
 		a, err := e.reg.Falhou(id, motivo)
@@ -184,6 +200,7 @@ func (n *Nucleo) falhou(e *espaco, id int64, v *aberturaAgente, motivo string) {
 	if err != nil && !errors.Is(err, ErrRegTransicao) {
 		n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "falhou", "id": id, "erro": err.Error()})
 		n.vida.Sair(v.abrindo())
+		n.tentarFim(v, func() { n.falhou(e, id, v, motivo) })
 	}
 }
 
@@ -201,10 +218,19 @@ func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codi
 	defer n.vida.Sair(v.chave)
 	defer n.vida.Sair(v.abrindo()) // o "app" encerra também quem ainda abria
 	avisarMemoria := n.fimNaMemoria(e, id, "")
+	deNovo := false
 	a, err := n.mudar(e, id, v, func() (RegAgente, error) {
-		if p := n.tirar(e.chave(id)); p != nil {
-			p.terminarJob() // a âncora morreu: o claude e os netos vão junto
-			p.soltar()
+		n.largar(e, id) // a âncora morreu: o claude e os netos vão junto
+		if motivo == "saiu" && codigo != nil {
+			a, err := e.reg.Agente(id)
+			if err == nil {
+				a, deNovo, err = n.tentarDeNovo(e, a, v, a.PID, *codigo)
+			}
+			if deNovo {
+				return a, nil
+			} else if err != nil { // vale como fim
+				n.eventoAgente(e, a, "caiu_ao_abrir", err)
+			}
 		}
 		if v.dono {
 			motivo = "dono"
@@ -219,7 +245,11 @@ func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codi
 	if err != nil {
 		if !errors.Is(err, ErrRegTransicao) {
 			n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "encerrado", "id": id, "erro": err.Error()})
+			n.tentarFim(v, func() { n.fim(e, id, v, motivo, codigo) })
 		}
+		return
+	}
+	if deNovo {
 		return
 	}
 	n.avisar(e, a.MissaoID)
@@ -231,6 +261,27 @@ func (n *Nucleo) fim(e *espaco, id int64, v *aberturaAgente, motivo string, codi
 		n.fundo(func() { avisarMemoria(prazoFimMemoria) })
 	}
 	n.copiar(e, a)
+}
+
+// esperasFim: o banco pode estar preso por outro programa ou o disco, cheio. Depois da última, o c-status conta (semSessao), e
+// o c-close, ou o servidor ao subir, grava o fim.
+var esperasFim = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
+
+// tentarFim marca outra tentativa de gravar o fim, ou a falha ao abrir, que o banco recusou: sem ele, a task fica presa num
+// ajudante que já morreu ou que nunca abriu.
+func (n *Nucleo) tentarFim(v *aberturaAgente, gravar func()) {
+	n.trava.Lock()
+	vez := v.fins
+	v.fins++
+	n.trava.Unlock()
+	if vez < len(esperasFim) {
+		n.Depois(esperasFim[vez], func() { n.fundo(gravar) })
+	}
+}
+
+// sumiu: o registro diz vivo, e o processo já não existe.
+func (a RegAgente) sumiu() bool {
+	return a.Estado == estadoVivo && a.PID != 0 && inicioProc(a.PID) != uint64(a.InicioProc)
 }
 
 var errDuplicado = errors.New("o lugar deste agente já foi ocupado, ou ele foi fechado: o processo será morto")
@@ -261,7 +312,7 @@ func (n *Nucleo) ola(e *espaco, id int64, pid int) (RegAgente, error) {
 	p := &processo{h: h}
 	a, err = n.mudar(e, id, v, func() (RegAgente, error) {
 		a, err := e.reg.Ola(id, pid, int64(h.Inicio()))
-		if err == nil && a.Estado == "vivo" && n.guardar(e.chave(id), p) {
+		if err == nil && a.Estado == estadoVivo && n.guardar(e.chave(id), p) {
 			vale = true
 			n.vida.Entrar(v.chave)
 		}
@@ -271,7 +322,7 @@ func (n *Nucleo) ola(e *espaco, id int64, pid int) (RegAgente, error) {
 		h.Fechar()
 		return a, err
 	}
-	if a.Estado != "vivo" {
+	if a.Estado != estadoVivo {
 		n.eventoAgente(e, a, "duplicado", h.Matar())
 		n.vida.Sair(v.abrindo())
 		return a, errDuplicado

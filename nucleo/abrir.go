@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,7 +64,9 @@ type config struct {
 }
 
 // nome próprio: o .compasso do usuário também guarda restos do harness antigo
-func arqUltimo() string { return filepath.Join(dirUsuario(), "lancador.json") }
+const arqLancador = "lancador.json"
+
+func arqUltimo() string { return filepath.Join(dirUsuario(), arqLancador) }
 
 // ultimoProjeto: a pasta aberta por último, pelo app ou pelo modo terminal ("" = nenhuma).
 func ultimoProjeto() string {
@@ -123,6 +126,8 @@ func subir(exe string, porta int) (string, error) {
 	iniciar := func(flags uint32) error {
 		c := exec.Command(exe, "serve", "-porta", strconv.Itoa(porta))
 		c.Dir, c.Stdout, c.Stderr = dirUsuario(), lf, lf
+		// quem sobe o servidor pode ser um agente, e a chave dele não é do servidor
+		c.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(strings.ToUpper(v), envChave+"=") })
 		c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: flags, ParentProcess: pai}
 		if err := c.Start(); err != nil {
 			return err
@@ -148,20 +153,31 @@ func subir(exe string, porta int) (string, error) {
 
 // api chama o servidor local. O prazo é folgado: a 1ª abertura de um projeto migra o .nucleo e readota os agentes.
 func api(porta int, metodo, rota string, corpo, saida any) error {
-	var b io.Reader
+	var j []byte
 	if corpo != nil {
-		j, err := json.Marshal(corpo)
-		if err != nil {
+		var err error
+		if j, err = json.Marshal(corpo); err != nil {
 			return err
 		}
-		b = bytes.NewReader(j)
 	}
-	req, err := http.NewRequest(metodo, fmt.Sprintf("http://127.0.0.1:%d%s", porta, rota), b)
-	if err != nil {
-		return err
+	mandar := func(chave string) (*http.Response, error) {
+		req, err := http.NewRequest(metodo, fmt.Sprintf("http://127.0.0.1:%d%s", porta, rota), bytes.NewReader(j))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(HeaderChave, chave)
+		return (&http.Client{Timeout: 2 * time.Minute}).Do(req)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := (&http.Client{Timeout: 2 * time.Minute}).Do(req)
+	chave := lerChave(porta)
+	resp, err := mandar(chave)
+	if err == nil && resp.StatusCode == http.StatusUnauthorized {
+		// o servidor que está subindo já aceita a ligação antes de trocar a chave: a que se leu pode ser a da partida anterior
+		if nova := lerChave(porta); nova != chave {
+			resp.Body.Close()
+			resp, err = mandar(nova)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -222,12 +238,9 @@ func novoAbridor(n *Nucleo, wt func([]string) error) Abridor {
 // pergunta a missão se não veio, cria o O<n> pela API e abre o terminal dele.
 // imprimir: não abre nada nem pergunta; devolve a linha para outro terminal rodar (a interface).
 func orquestrador(exe string, porta int, p pedidoOrq, imprimir bool) (string, error) {
-	pasta, err := filepath.Abs(p.Projeto)
+	pasta, err := pastaProjeto(p.Projeto)
 	if err != nil {
 		return "", err
-	}
-	if st, err := os.Stat(pasta); err != nil || !st.IsDir() {
-		return "", fmt.Errorf("pasta do projeto não existe: %s", pasta)
 	}
 	p.Projeto, p.Terminal = pasta, "wt"
 	var msgs []string
@@ -427,19 +440,28 @@ func (n *Nucleo) removerSkillAntiga(projeto string) {
 // aprovarMCP: põe o servidor do canal em enabledMcpjsonServers do .claude\settings.local.json (sem a pergunta de aprovação).
 func aprovarMCP(p string) (string, error) {
 	nome := nomeServidor()
-	arq := filepath.Join(p, ".claude", "settings.local.json")
-	cfg := map[string]any{}
-	if err := lerJSON(arq, &cfg); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("%s ilegível: %w", arq, err)
+	arq, cfg, aprovado, err := aprovacaoMCP(p)
+	if err != nil {
+		return "", err
 	}
-	lista, _ := cfg["enabledMcpjsonServers"].([]any)
-	for _, x := range lista {
-		if x == nome {
-			return "MCP " + nome + " já aprovado em " + arq, nil
-		}
+	if aprovado {
+		return "MCP " + nome + " já aprovado em " + arq, nil
 	}
-	cfg["enabledMcpjsonServers"] = append(lista, nome)
+	lista, _ := cfg[campoAprovados].([]any)
+	cfg[campoAprovados] = append(lista, nome)
 	return "MCP " + nome + " aprovado em " + arq, gravarJSON(arq, cfg)
+}
+
+const campoAprovados = "enabledMcpjsonServers"
+
+// aprovacaoMCP só lê: o arquivo, o que há nele e se o servidor do canal já está aprovado.
+func aprovacaoMCP(p string) (arq string, cfg map[string]any, aprovado bool, err error) {
+	arq, cfg = filepath.Join(p, ".claude", "settings.local.json"), map[string]any{}
+	if err := lerJSON(arq, &cfg); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return arq, nil, false, fmt.Errorf("%s ilegível: %w", arq, err)
+	}
+	lista, _ := cfg[campoAprovados].([]any)
+	return arq, cfg, slices.Contains(lista, any(nomeServidor())), nil
 }
 
 // criarAtalho: .lnk pelo WScript.Shell (EncodedCommand: sem problema de aspas). estilo 7 = minimizado.

@@ -36,8 +36,12 @@ function Invoke-Ciclo {
     Get-ChildItem $bin -Filter 'nucleo.velho-*.exe' | Remove-Item -ErrorAction SilentlyContinue
     if (Test-Path $exe) { Move-Item $exe (Join-Path $bin "nucleo.velho-$(Get-Date -Format yyyyMMddHHmmssfff).exe") }
     Move-Item $novo $exe
+    # o servidor so atende quem traz a chave dele; sem o arquivo, e um servidor antigo, que nao pede
+    $arq = Join-Path $env:USERPROFILE ".compasso\dev\servidor-$Porta.chave"
+    $h = @{}
+    if (Test-Path -LiteralPath $arq) { $h['X-Compasso-Chave'] = [IO.File]::ReadAllText($arq) }
     try {
-        $r = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$Porta/interno/recarregar" -TimeoutSec 10
+        $r = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$Porta/interno/recarregar" -Headers $h -TimeoutSec 10
         Write-Host "recarga pedida: servidor novo pid $($r.pid)"
         if ($r.exe -ne $exe) { Write-Host "AVISO: o servidor da porta $Porta roda de $($r.exe), nao de $exe. Encerre-o e rode de novo." -ForegroundColor Yellow }
     } catch {

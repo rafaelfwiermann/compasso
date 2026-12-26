@@ -13,7 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 //go:embed esquema.sql
@@ -68,8 +69,19 @@ type RegAgente struct {
 	MotivoFim, FecharEm     string
 	Inbox                   string
 	CriadoEm, VivoEm, FimEm string
-	FilaEm                  string // quando entrou na fila; só vale com o Estado: use NaFila
+	// Quando entrou na fila; só vale com o Estado: use NaFila. Situação nova de agente (uma pausa, por exemplo) faz igual:
+	// uma coluna de hora, e não um quinto estado. O CHECK do banco só aceita os quatro, mudá-lo exige refazer a tabela, e a
+	// tela antiga segue mostrando um estado que ela conhece.
+	FilaEm string
 }
+
+// Os estados do agente: os mesmos do CHECK da tabela agente.
+const (
+	estadoAbrindo   = "abrindo"
+	estadoVivo      = "vivo"
+	estadoEncerrado = "encerrado"
+	estadoFalhou    = "falhou"
+)
 
 // Codigo é o O<n> / A<n> do agente.
 func (a RegAgente) Codigo() string {
@@ -98,6 +110,20 @@ type RegEntrega struct {
 	LidaEm                 string
 	LidaPor                int64
 	Prova                  *RegProva // nil = entregou sem prova
+}
+
+// RegUltimaEntrega é a entrega sem o texto da prova: para quem lê a de todas as tasks de uma vez.
+type RegUltimaEntrega struct {
+	TaskID     int64
+	N          int
+	Resumo, Em string
+	Prova      RegContaProva
+}
+
+// RegContaProva: quantas conferências passaram e falharam, e se algo ficou sem conferir. Zerada = nada declarado.
+type RegContaProva struct {
+	Passaram, Falharam int
+	Ressalva           bool
 }
 
 type RegMensagem struct {
@@ -143,6 +169,12 @@ func regCompactar(caminho string) error {
 // regFoto grava em para uma cópia inteira de um banco, que pode estar aberto em outro programa.
 func regFoto(caminho, para string) error {
 	return regEmOutro(caminho, "VACUUM INTO '"+strings.ReplaceAll(para, "'", "''")+"'")
+}
+
+// regEstragado: o arquivo não é um banco que se consiga ler. Disco cheio e banco preso não contam.
+func regEstragado(err error) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && (e.Code()&0xff == sqlite3.SQLITE_CORRUPT || e.Code()&0xff == sqlite3.SQLITE_NOTADB)
 }
 
 // regEsquecerPreferencias: o ai-memory guarda o nome das preferências esquecidas, que traz as palavras delas.
@@ -263,9 +295,14 @@ func regMudou(res sql.Result, err error) error {
 
 // ---------- banco do projeto ----------
 
-func abrirRegistro(caminho string) (*Registro, error) {
+// regMigracoesProjeto: migração nova entra no fim.
+func regMigracoesProjeto() []string {
 	_, projeto, _ := strings.Cut(regEsquema, "-- @projeto")
-	db, err := regAbrir(caminho, []string{projeto, regEsquema2, regEsquema3})
+	return []string{projeto, regEsquema2, regEsquema3}
+}
+
+func abrirRegistro(caminho string) (*Registro, error) {
+	db, err := regAbrir(caminho, regMigracoesProjeto())
 	if err != nil {
 		return nil, err
 	}

@@ -11,7 +11,7 @@ const aoSair = new Map<string, (codigo: number) => void>();
 ouvir('pty-dados', (id, dados) => aoDados.get(id)?.(dados));
 ouvir('pty-saiu', (id, codigo) => aoSair.get(id)?.(codigo));
 
-const ponte: Ponte = {
+const ponte: Required<Ponte> = {
   abrir: (id, cols, rows) => enviar('pty-abrir', id, cols, rows),
   escrever: (id, dados) => enviar('pty-escrever', id, dados),
   redimensionar: (id, cols, rows) => enviar('pty-redimensionar', id, cols, rows),
@@ -67,6 +67,18 @@ const ponte: Ponte = {
   aoTabela: f => {
     ouvir('tabela', f);
   },
+  workflows: (n, pedido) => enviar('workflows', n, pedido),
+  aoWorkflows: f => {
+    ouvir('workflows', f);
+  },
+  iaClaude: (n, pedido) => enviar('ia-claude', n, pedido),
+  aoIaClaude: f => {
+    ouvir('ia-claude', f);
+  },
+  lerCobranca: () => enviar('cobranca-ler'),
+  aoCobranca: f => {
+    ouvir('cobranca', f);
+  },
   atualizarUso: () => enviar('uso-ler'),
   aoUso: f => {
     ouvir('uso', f);
@@ -84,6 +96,28 @@ const ponte: Ponte = {
   },
   aoEnvio: f => {
     ouvir('conversa-envio', f);
+  },
+  lerProjetos: () => enviar('projetos-ler'),
+  irProjeto: ws => enviar('projeto-ir', ws),
+  escolherProjeto: () => enviar('projeto-escolher'),
+  gravarProjeto: n => enviar('projeto-gravar', n),
+  procurarProjeto: ws => enviar('projeto-procurar', ws),
+  fecharProjeto: (ws, como) => enviar('projeto-fechar', ws, como),
+  esquecerProjeto: ws => enviar('projeto-esquecer', ws),
+  aoProjetos: f => {
+    ouvir('projetos', f);
+  },
+  aoAbas: f => {
+    ouvir('abas', f);
+  },
+  aoAbrindo: f => {
+    ouvir('projeto-abrindo', f);
+  },
+  aoPastaNova: f => {
+    ouvir('pasta-nova', f);
+  },
+  aoFechando: f => {
+    ouvir('projeto-fechando', f);
   },
   // corpo em bloco: o retorno do Map.set nao pode voltar pelo contextBridge (nao e clonavel)
   aoAbrirAba: f => {

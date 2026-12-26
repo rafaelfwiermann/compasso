@@ -120,6 +120,29 @@ test('ler e tentar perguntam ao servidor e a tela não recebe o caminho', async 
   assert.deepEqual(sem.rotas, ['GET /api/memoria']);
 });
 
+test('a falha da cópia de segurança chega à tela, e a memória segue funcionando', async () => {
+  const aviso = 'não consegui fazer a cópia de segurança da memória: disco cheio';
+  const b = bancada(() => ({ modo: 'nossa', motivo: '', aviso, pasta }));
+  await b.pedir('ler');
+  const m = { ...de('nossa'), aviso };
+  assert.deepEqual(b.estados, [m]);
+  assert.equal(
+    tela.falhaDaCopia(ligada, m),
+    'Não consegui fazer a cópia de segurança da memória: disco cheio. O compasso tenta de novo quando o próximo agente abrir.',
+  );
+  assert.equal(tela.estado(ligada, m).selo, 'funcionando');
+  // sem falha, lado principal antigo (sem o campo), desligada, com o ai-memory da pessoa e sem resposta: nada
+  for (const [c, r] of [
+    [ligada, de('nossa')],
+    [desligada, m],
+    [ligada, { ...m, modo: 'do_dono' }],
+    [ligada, null],
+    [ligada, undefined],
+    [null, m],
+  ] as const)
+    assert.equal(tela.falhaDaCopia(c, r), '');
+});
+
 test('servidor antigo vira null; fora do ar e recusa viram motivo', async () => {
   for (const [erro, esperado] of [
     [new ErroHttp(404, '404 page not found'), null],

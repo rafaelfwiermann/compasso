@@ -139,7 +139,7 @@ func (n *Nucleo) restaurarLimite(e *espaco, a RegAgente, v *aberturaAgente) {
 // leituraDaVolta: a última leitura do Claude, se serve de prova. Desligada, velha, que falhou ou sem uma das duas janelas da
 // conta, não.
 func (n *Nucleo) leituraDaVolta() (UsoIA, bool) {
-	u := n.uso.leitor.Ultima(usoClaude)
+	u := n.uso.leitor.Lida(usoClaude)
 	_, tem5h := u.daConta(janela5h)
 	_, temSemana := u.daConta(janelaSemana)
 	return u, tem5h && temSemana && !u.Velha && u.SemLeitura == "" && n.config().UsoLigado
@@ -290,7 +290,7 @@ func (n *Nucleo) olharNaVolta(e *espaco, id int64, u UsoIA) (x naVolta, err erro
 	if x.a, err = e.reg.Agente(id); err != nil {
 		return x, err
 	}
-	f := fatosVolta{modelo: x.a.Modelo, vivo: x.a.Estado == "vivo"}
+	f := fatosVolta{modelo: x.a.Modelo, vivo: x.a.Estado == estadoVivo}
 	if s, err := e.reg.UltimaSessao(id); err == nil && s.Modelo != "" { // o id que o Claude Code diz que usa
 		f.modelo = s.Modelo
 	}
@@ -442,7 +442,7 @@ func (n *Nucleo) avisarVolta(m missaoVolta, orq *naVolta, ajs []naVolta) bool {
 		n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "limite", "erro": err.Error()})
 		return false
 	}
-	if !slices.ContainsFunc(as, func(a RegAgente) bool { return a.Papel == "orquestrador" && a.Estado == "vivo" }) {
+	if !slices.ContainsFunc(as, func(a RegAgente) bool { return a.Papel == "orquestrador" && a.Estado == estadoVivo }) {
 		return false
 	}
 	agora := n.horaLimite()
@@ -561,5 +561,5 @@ func (n *Nucleo) acordarNaVolta(x naVolta) {
 		}
 		return tinha
 	})
-	n.avisarDoParado(x.e, x.a, x.v, "não continuou depois que o limite voltou: "+strings.TrimPrefix(err.Error(), x.a.Codigo()+" "))
+	n.avisarDoParado(x.e, x.a, x.v, "não continuou depois que o limite voltou: "+strings.TrimPrefix(textoRecusa(err), x.a.Codigo()+" "))
 }

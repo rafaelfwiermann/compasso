@@ -38,6 +38,21 @@ const Marcacao = (() => {
       semFim.add(marca);
       return -1;
     };
+    // onde começa cada grupo de crases, por tamanho: procurar o fecho de cada tamanho varreria o texto inteiro
+    let crases: Map<number, number[]> | undefined;
+    const fechaCrases = (n: number, de: number) => {
+      if (!crases) {
+        crases = new Map();
+        // de trás para a frente: o próximo de cada tamanho fica no fim da lista
+        for (const m of [...s.matchAll(/`+/g)].reverse()) {
+          if (!crases.has(m[0].length)) crases.set(m[0].length, []);
+          crases.get(m[0].length)!.push(m.index);
+        }
+      }
+      const onde = crases.get(n) ?? [];
+      while (onde.length && onde[onde.length - 1] < de) onde.pop();
+      return onde[onde.length - 1] ?? -1;
+    };
     for (let i = 0; i < s.length;) {
       const c = s[i];
       if (c === '\\' && '*_`|[]'.includes(s[i + 1] || ' ')) {
@@ -48,14 +63,15 @@ const Marcacao = (() => {
       if (c === '`') {
         let n = 1;
         while (s[i + n] === '`') n++;
-        const marca = '`'.repeat(n);
-        const fim = fecha(marca, i + n, j => s[j - 1] !== '`' && s[j + n] !== '`');
+        const fim = fechaCrases(n, i + n);
         if (fim > 0) {
           const dentro = s.slice(i + n, fim);
-          por({ t: 'code', texto: /^ .*[^ ].* $/s.test(dentro) ? dentro.slice(1, -1) : dentro });
+          // um espaço de cada lado é só folga; sem expressão com `.*`, que volta atrás num texto grande
+          const folga = dentro.startsWith(' ') && dentro.endsWith(' ') && /[^ ]/.test(dentro);
+          por({ t: 'code', texto: folga ? dentro.slice(1, -1) : dentro });
           i = fim + n;
         } else {
-          solto += marca;
+          solto += s.slice(i, i + n);
           i += n;
         }
         continue;
@@ -95,7 +111,13 @@ const Marcacao = (() => {
     return saida;
   }
 
-  const CERCA = /^(\s*)(`{3,}|~{3,})[^`]*$/;
+  // o (?!…) pega a marca inteira de uma vez: sem ele, muitos `~` e uma crase fazem a expressão voltar atrás
+  const CERCA = /^(\s*)(`{3,}(?!`)|~{3,}(?!~))[^`]*$/;
+  const FECHO = /^(?:`{3,}|~{3,})$/;
+  // medido: 20 mil células desenham em até 0,6 s no pior formato; 200 linhas × 10 colunas são 2 mil
+  const TETO_TABELA = 20_000;
+  // somadas todas as tabelas de um texto, senão muitas pequenas travam do mesmo jeito
+  const TETO_TEXTO = 50_000;
   const TITULO = /^(#{1,6})\s+(\S.*)$/;
   const ITEM = /^(\s*)(?:[-*+]|(\d{1,9})[.)])\s+(\S.*)$/;
   const recuo = (l: string) => l.length - l.trimStart().length;
@@ -112,9 +134,23 @@ const Marcacao = (() => {
     return divisa.every(c => /^:?-+:?$/.test(c)) && divisa.length === celulas(linhas[i]).length;
   };
 
+  /** De cada linha até o fim, o maior fecho de cada sinal: sem isto, cada cerca que não fecha leria o texto todo. */
+  function maioresFechos(linhas: string[]): Record<string, number>[] {
+    let maior: Record<string, number> = { '`': 0, '~': 0 };
+    const de = new Array<Record<string, number>>(linhas.length + 1);
+    de[linhas.length] = maior;
+    for (let i = linhas.length - 1; i >= 0; i--) {
+      const t = linhas[i].trim();
+      if (FECHO.test(t) && t.length > maior[t[0]]) maior = { ...maior, [t[0]]: t.length };
+      de[i] = maior;
+    }
+    return de;
+  }
+
   /** O bloco de código que começa em i e a linha depois dele; null se ele não fecha. */
-  function cerca(linhas: string[], i: number): [Bloco, number] | null {
+  function cerca(linhas: string[], i: number, fechos: Record<string, number>[]): [Bloco, number] | null {
     const [, margem, marca] = CERCA.exec(linhas[i])!;
+    if (fechos[i + 1][marca[0]] < marca.length) return null;
     for (let f = i + 1; f < linhas.length; f++) {
       const t = linhas[f].trim();
       if (t.length < marca.length || t !== marca[0].repeat(t.length)) continue;
@@ -125,7 +161,7 @@ const Marcacao = (() => {
   }
 
   /** Dois níveis: o que estiver mais fundo fica no segundo. */
-  function lista(linhas: string[], i: number): [Bloco, number] {
+  function lista(linhas: string[], i: number, fechos: Record<string, number>[]): [Bloco, number] {
     const base = recuo(linhas[i]);
     const nova = (numero: string | undefined) => ({
       t: 'lista' as const,
@@ -135,8 +171,12 @@ const Marcacao = (() => {
     const raiz = nova(ITEM.exec(linhas[i])![2]);
     let texto: string[] = [];
     let atual: ItemLista | undefined;
+    let recuoAtual = 0;
+    // onde entra o texto que está sendo juntado: o item, ou um parágrafo depois de um bloco dele
+    let destino: { trechos: Trecho[] } | undefined;
+    let depoisDeBloco = false;
     const fechar = () => {
-      if (atual) atual.trechos = trechos(texto.join('\n'));
+      if (destino) destino.trechos = trechos(texto.join('\n'));
     };
     for (; i < linhas.length; i++) {
       const l = linhas[i];
@@ -150,19 +190,36 @@ const Marcacao = (() => {
       const fundo = recuo(l) >= base + 2;
       if (atual && !fundo && (!m || !!m[2] !== (raiz.inicio !== null))) break;
       if (atual && fundo && CERCA.test(l)) {
-        const c = cerca(linhas, i);
+        const c = cerca(linhas, i, fechos);
         if (c) {
           raiz.itens[raiz.itens.length - 1].filhos.push(c[0]);
+          depoisDeBloco = true;
           i = c[1] - 1;
           continue;
         }
       }
       if (!m) {
+        const cima = raiz.itens[raiz.itens.length - 1];
+        // depois de linha em branco e sem o recuo do item de dentro, o texto é do item de cima
+        const saiu = atual !== cima && !linhas[i - 1].trim() && recuo(l) <= recuoAtual;
+        // o que vem depois de um bloco sai depois dele, e não junto do texto de antes
+        if (depoisDeBloco || saiu) {
+          fechar();
+          const p = { t: 'p' as const, trechos: [] };
+          cima.filhos.push(p);
+          destino = p;
+          atual = cima;
+          texto = [];
+          depoisDeBloco = false;
+        }
         texto.push(l.trim());
         continue;
       }
       fechar();
       atual = { trechos: [], filhos: [] };
+      destino = atual;
+      recuoAtual = recuo(l);
+      depoisDeBloco = false;
       texto = [m[3]];
       if (!fundo || !raiz.itens.length) raiz.itens.push(atual);
       else {
@@ -181,6 +238,8 @@ const Marcacao = (() => {
     const linhas = texto.replace(/\r\n?/g, '\n').split('\n');
     const blocos: Bloco[] = [];
     let p: string[] = [];
+    let celulasLivres = TETO_TEXTO;
+    const fechos = maioresFechos(linhas);
     const fecharP = () => {
       if (p.length) blocos.push({ t: 'p', trechos: trechos(p.join('\n')) });
       p = [];
@@ -193,7 +252,7 @@ const Marcacao = (() => {
         i++;
       } else if (CERCA.test(l)) {
         fecharP();
-        const c = cerca(linhas, i);
+        const c = cerca(linhas, i, fechos);
         // não fechou: o resto pode ser código, e formatá-lo o estragaria
         if (!c) return [...blocos, { t: 'p', trechos: [linhas.slice(i).join('\n')] }];
         blocos.push(c[0]);
@@ -204,24 +263,33 @@ const Marcacao = (() => {
         i++;
       } else if (ITEM.test(l)) {
         fecharP();
-        const [bloco, depois] = lista(linhas, i);
+        const [bloco, depois] = lista(linhas, i, fechos);
         blocos.push(bloco);
         i = depois;
       } else if (ehTabela(linhas, i)) {
         fecharP();
         const topo = celulas(l);
-        const corpo: string[][] = [];
-        for (i += 2; i < linhas.length && linhas[i].includes('|'); i++) {
-          const c = celulas(linhas[i]);
-          // célula a mais junta na última: nada do que foi escrito some
-          if (c.length > topo.length) c.push(c.splice(topo.length - 1).join(' | '));
-          corpo.push(topo.map((_, k) => c[k] ?? ''));
+        let fim = i + 2;
+        while (fim < linhas.length && linhas[fim].includes('|')) fim++;
+        // contadas antes de criar: a linha curta é completada, e poucos KB virariam um milhão de células
+        const total = topo.length * (fim - i - 1);
+        if (total > Math.min(TETO_TABELA, celulasLivres)) {
+          blocos.push({ t: 'p', trechos: [linhas.slice(i, fim).join('\n')] });
+        } else {
+          celulasLivres -= total;
+          const corpo = linhas.slice(i + 2, fim).map(linha => {
+            const c = celulas(linha);
+            // célula a mais junta na última: nada do que foi escrito some
+            if (c.length > topo.length) c.push(c.splice(topo.length - 1).join(' | '));
+            return topo.map((_, k) => c[k] ?? '');
+          });
+          blocos.push({
+            t: 'tabela',
+            topo: topo.map(c => trechos(c)),
+            linhas: corpo.map(l => l.map(c => trechos(c))),
+          });
         }
-        blocos.push({
-          t: 'tabela',
-          topo: topo.map(c => trechos(c)),
-          linhas: corpo.map(l => l.map(c => trechos(c))),
-        });
+        i = fim;
       } else {
         p.push(l);
         i++;

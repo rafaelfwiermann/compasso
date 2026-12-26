@@ -13,13 +13,21 @@ import (
 //go:embed esquema-3.sql
 var regEsquema3 string
 
-const regOndeFila = "estado = 'abrindo' AND fila_em IS NOT NULL"
+// As mesmas regras do DePe e do NaFila, para o banco.
+const (
+	regOndeDePe = "estado IN ('" + estadoAbrindo + "','" + estadoVivo + "')"
+	regOndeFila = "estado = '" + estadoAbrindo + "' AND fila_em IS NOT NULL"
+)
+
+// DePe: ocupa o lugar dele, a task ou a missão. Conta quem ainda abre e quem espera na fila; para "já tem processo" é o
+// estadoVivo.
+func (a RegAgente) DePe() bool { return a.Estado == estadoVivo || a.Estado == estadoAbrindo }
 
 // NaFila: criado, mas ainda sem processo nem prazo do olá.
-func (a RegAgente) NaFila() bool { return a.Estado == "abrindo" && a.FilaEm != "" }
+func (a RegAgente) NaFila() bool { return a.Estado == estadoAbrindo && a.FilaEm != "" }
 
 // SaiuSemAbrir: saiu da fila sem nunca ter tido processo. Só TirarDaFila deixa "falhou" com fila_em: abrir e reabrir o apagam.
-func (a RegAgente) SaiuSemAbrir() bool { return a.Estado == "falhou" && a.FilaEm != "" }
+func (a RegAgente) SaiuSemAbrir() bool { return a.Estado == estadoFalhou && a.FilaEm != "" }
 
 // TemAviso: a task já recebeu um aviso com este texto. É o que diz quem tirou da fila: o motivo_fim é "c-close" para os dois.
 func (r *Registro) TemAviso(taskID int64, texto string) (tem bool, err error) {
@@ -31,7 +39,7 @@ func (r *Registro) TemAviso(taskID int64, texto string) (tem bool, err error) {
 // "abrindo" comum, que o prazo do olá encerra com aviso, em vez de alguém na fila com o texto errado.
 func (r *Registro) EntrarNaFila(id int64) (RegAgente, error) {
 	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
-		if a.Estado != "abrindo" {
+		if a.Estado != estadoAbrindo {
 			return regRecusa(a, "a fila")
 		}
 		_, err := tx.Exec("UPDATE agente SET fila_em = criado_em WHERE id = ?", id)

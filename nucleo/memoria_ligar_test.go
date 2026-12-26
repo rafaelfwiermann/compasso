@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -396,4 +397,78 @@ func TestMemoriaDesligadaFechaAQueSobrou(t *testing.T) {
 	}
 	defer novo.Parar("ocioso")
 	ate(t, "fechar a que sobrou", func() bool { return inicioProc(a.PID) == 0 })
+}
+
+// O nome curto é também o do projeto na memória: tirado da lista, continua sendo dele.
+func TestMemoriaNaoPassaParaOutraPasta(t *testing.T) {
+	b := bancadaMemoria(t, nil)
+	raiz := t.TempDir()
+	pasta := func(onde string) string {
+		p := filepath.Join(raiz, onde, "loja")
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	// memoria: onde fica a do orquestrador que abre na pasta; no fim, o projeto sai da lista
+	memoria := func(p string, lugar int64) string {
+		t.Helper()
+		r, _ := b.orqEm(p, lugar)
+		i := slices.IndexFunc(r.Comando.Env, func(v string) bool { return strings.HasPrefix(v, "AI_MEMORY_HOME=") })
+		if i < 0 {
+			t.Fatalf("abriu sem a memória: %q", r.Comando.Env)
+		}
+		b.pede("fechar", pedidoProjeto{WS: r.WS}, 200, `"encerrados":1`)
+		b.pede("esquecer", pedidoProjeto{WS: r.WS}, 200, r.WS)
+		return r.Comando.Env[i]
+	}
+	um, dois := pasta("um"), pasta("dois")
+	primeira := memoria(um, 1)
+	if !strings.HasSuffix(primeira, `\loja-dev`) {
+		t.Fatal(primeira)
+	}
+	segunda := memoria(dois, 2)
+	if segunda == primeira {
+		t.Fatalf("a outra pasta pegou a memória da primeira: %s", segunda)
+	}
+	// de volta à lista, cada uma com a sua
+	if v := memoria(um, 3); v != primeira {
+		t.Fatalf("a primeira voltou com %s", v)
+	}
+	if v := memoria(dois, 4); v != segunda {
+		t.Fatalf("a segunda voltou com %s", v)
+	}
+}
+
+// Sem conseguir ler o settings.json de um agente aberto, não se sabe se ele usa a memória: apagar e restaurar esperam.
+func TestMemoriaNaDuvidaNaoTroca(t *testing.T) {
+	b := bancadaMemoria(t, nil)
+	r, _ := b.orq(pedidoOrq{})
+	pedir := func(rota string, corpo map[string]any, trecho string) {
+		t.Helper()
+		if cod, txt, _ := b.dadosMemoria("/api/memoria/"+rota, corpo); cod != 409 || !strings.Contains(txt, trecho) {
+			t.Fatal(rota, cod, txt)
+		}
+	}
+	tudo := map[string]any{"tudo": true, "confirma": confirmaTudo}
+	(&cenaMemoria{t: t, n: b.n, m: b.n.mem}).linha("x") // sem nada guardado não há cópia
+	if err := b.n.mem.Copiar(false); err != nil {
+		t.Fatal(err)
+	}
+	copia := regOk(b.n.mem.listarCopias())(t)[0].Nome
+	nome := regOk(syscall.UTF16PtrFromString(filepath.Join(r.Dir, "settings.json")))(t)
+	preso := regOk(syscall.CreateFile(nome, syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0))(t)
+	const duvida = "não consegui ver se "
+	pedir("apagar", tudo, duvida+r.SessaoNome)
+	pedir("restaurar", map[string]any{"copia": copia, "confirma": copia}, duvida+r.SessaoNome)
+	if err := syscall.CloseHandle(preso); err != nil {
+		t.Fatal(err)
+	}
+	if ls := strings.Join(regOk(lerLog(b.projeto, "", true, 0))(t), "\n"); !strings.Contains(ls, `"acao":"usa_a_memoria"`) {
+		t.Fatal(ls)
+	}
+	pedir("apagar", tudo, "feche antes")
+	if !existe(b.n.mem.banco()) {
+		t.Fatal("mexeu na memória")
+	}
 }

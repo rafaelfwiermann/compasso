@@ -207,20 +207,18 @@ func TestMotivosFila(t *testing.T) {
 		m                     Medida
 		c                     Config
 		recentes, trabalhando int
-		doApp                 []bool
-		app                   bool
+		impedidos             []string
 		quer                  string
 	}{
-		{"cabem quatro", medidaDe(76, 15), ligada, 0, 0, make([]bool, 6), false, ",,,,processador,processador"},
-		{"apertado sem ninguém: um por vez", medidaDe(5, 100), ligada, 0, 0, make([]bool, 3), false, ",memoria,memoria"},
-		{"os recentes pesam", medidaDe(120, 60), ligada, 2, 2, make([]bool, 2), false, "processador,processador"},
-		{"sem o app, quem é do terminal passa à frente", medidaDe(120, 10), ligada, 0, 1, []bool{true, false, true}, false, "app,,app"},
-		{"com o app", medidaDe(120, 10), ligada, 0, 1, []bool{true, false}, true, ","},
-		{"sem o app e apertado", medidaDe(23, 10), ligada, 0, 1, []bool{true, false, false}, false, "app,memoria,memoria"},
-		{"medição falhou", Medida{Erro: errors.New("x")}, ligada, 0, 9, make([]bool, 2), false, ","},
-		{"desligada", medidaDe(5, 100), desligada, 9, 9, make([]bool, 2), false, ","},
+		{"cabem quatro", medidaDe(76, 15), ligada, 0, 0, make([]string, 6), ",,,,processador,processador"},
+		{"apertado sem ninguém: um por vez", medidaDe(5, 100), ligada, 0, 0, make([]string, 3), ",memoria,memoria"},
+		{"os recentes pesam", medidaDe(120, 60), ligada, 2, 2, make([]string, 2), "processador,processador"},
+		{"sem o app, quem é do terminal passa à frente", medidaDe(120, 10), ligada, 0, 1, []string{"app", "", "app"}, "app,,app"},
+		{"sem o app e apertado", medidaDe(23, 10), ligada, 0, 1, []string{"app", "", ""}, "app,memoria,memoria"},
+		{"medição falhou", Medida{Erro: errors.New("x")}, ligada, 0, 9, make([]string, 2), ","},
+		{"desligada", medidaDe(5, 100), desligada, 9, 9, make([]string, 2), ","},
 	} {
-		if got := strings.Join(motivosFila(x.m, x.c, x.recentes, x.trabalhando, x.doApp, x.app), ","); got != x.quer {
+		if got := strings.Join(motivosFila(x.m, x.c, x.recentes, x.trabalhando, x.impedidos), ","); got != x.quer {
 			t.Errorf("%s: %q, quero %q", x.nome, got, x.quer)
 		}
 	}
@@ -803,8 +801,8 @@ func TestFilaCaiuEntreSairEAbrir(t *testing.T) {
 	if a := c.espera(c.r.WS, a2.ID, "falhou"); a.MotivoFim != "prazo" {
 		t.Fatalf("%+v", a)
 	}
-	c.confereTask(c.r.WS, id2, "sem_entrega", "A2 não abriu (prazo)")
-	if got := c.pendentes(c.r.WS, c.r.Agente); !slices.Equal(got, []string{"[orq:002] sem_entrega — A2 não abriu (prazo)"}) {
+	c.confereTask(c.r.WS, id2, "sem_entrega", "A2 não abriu: não ficou pronto a tempo. Delegue de novo se ainda precisar")
+	if got := c.pendentes(c.r.WS, c.r.Agente); !slices.Equal(got, []string{"[orq:002] sem_entrega — A2 não abriu: não ficou pronto a tempo. Delegue de novo se ainda precisar"}) {
 		t.Fatalf("%q", got)
 	}
 }
@@ -827,7 +825,7 @@ func TestFilaCaiuAntesDoTaskMD(t *testing.T) {
 	if err == nil || a.Estado != "abrindo" || a.NaFila() {
 		t.Fatalf("%v, antes do task.md: %+v", err, a)
 	}
-	c.confereTask(c.r.WS, id, "sem_entrega", "A2 não abriu (nao_abriu)")
+	c.confereTask(c.r.WS, id, "sem_entrega", "A2 não abriu: o terminal dele não chegou a abrir. Delegue de novo se ainda precisar")
 }
 
 // O clis.json mudou durante a espera e o comando não pode mais ser montado: ele falha com aviso e o próximo anda.
@@ -854,7 +852,7 @@ func TestFilaComandoNaoMonta(t *testing.T) {
 	if a := c.ate(c.r.WS, id2, "falhou"); a.MotivoFim != "nao_abriu" {
 		t.Fatalf("%+v", a)
 	}
-	c.confereTask(c.r.WS, id2, "sem_entrega", "A2 não abriu (nao_abriu)")
+	c.confereTask(c.r.WS, id2, "sem_entrega", "A2 não abriu: o terminal dele não chegou a abrir. Delegue de novo se ainda precisar")
 	// quem saiu da fila para abrir e não conseguiu falhou de verdade
 	for _, a := range c.arvore(c.r.WS).Missoes[0].Agentes {
 		if a.NaoAbriu != "" {
@@ -991,4 +989,28 @@ func TestFilaFecharNoInstanteDeAbrir(t *testing.T) {
 		}
 	}
 	t.Logf("saíram da fila %d, abriram e fecharam %d", saiu, abriu)
+}
+
+// A pasta do ajudante sumiu enquanto ele esperava: o motivo diz isso, e o que fazer.
+func TestFilaPastaSumiu(t *testing.T) {
+	c := novaCenaFila(t, "wt")
+	_, a1 := c.abrir("Trabalha")
+	c.medida(5, 100)
+	pasta := filepath.Join(c.projeto, "cópia de trabalho")
+	if err := os.Mkdir(pasta, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id := strings.Fields(deve(t, c.orq, "c-prepare-task", map[string]any{"pedido": "Dois"}, "id: "))[1]
+	args := delegacaoDe(id)
+	args["pasta"] = pasta
+	deve(t, c.orq, "c-delegate", args, "na fila para "+id)
+	if err := os.Remove(pasta); err != nil {
+		t.Fatal(err)
+	}
+	c.entregar(a1)
+	c.conferirFila()
+	if a := c.ate(c.r.WS, id, "falhou"); a.MotivoFim != "nao_abriu" {
+		t.Fatalf("%+v", a)
+	}
+	c.confereTask(c.r.WS, id, "sem_entrega", "A2 não abriu: a pasta de trabalho dele não existe mais; crie a pasta de novo no mesmo lugar. Delegue de novo se ainda precisar")
 }

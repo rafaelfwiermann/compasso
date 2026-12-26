@@ -2,10 +2,7 @@ package main
 
 // A árvore de missões, tasks e agentes que a tela mostra (GET /api/arvore).
 
-import (
-	"fmt"
-	"time"
-)
+import "time"
 
 // arvoreFila: o lugar de quem espera para abrir. Sem os números da medida, que mudam a cada 5 s e redesenhariam a tela.
 type arvoreFila struct {
@@ -56,6 +53,8 @@ type arvoreAgente struct {
 	Limite *arvoreLimite `json:"limite,omitempty"`
 	// só em quem saiu da fila sem abrir (dono, orquestrador, app ou parou); o estado segue "falhou", que é o de uma tela antiga
 	NaoAbriu string `json:"nao_abriu,omitempty"`
+	// só no ajudante que trabalha fora da pasta do projeto (pasta_ajudante.go)
+	Pasta string `json:"pasta,omitempty"`
 }
 
 type arvoreTask struct {
@@ -96,32 +95,27 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 		return v, err
 	}
 	for _, m := range ms {
-		am := arvoreMissao{Codigo: fmt.Sprintf("M%d", m.Num), Nome: m.Nome, Estado: m.Estado, ArquivadaEm: m.ArquivadaEm,
+		am := arvoreMissao{Codigo: m.Codigo(), Nome: m.Nome, Estado: m.Estado, ArquivadaEm: m.ArquivadaEm,
 			Agentes: []arvoreAgente{}, Tasks: []arvoreTask{}}
 		ts, err := e.reg.Tasks(m.ID)
 		if err != nil {
 			return v, err
 		}
-		codigo := map[int64]string{}
+		q, err := e.quadro(m)
+		if err != nil {
+			return v, err
+		}
+		porID := map[int64]RegTask{}
 		for _, t := range ts {
-			codigo[t.ID] = t.Codigo
+			porID[t.ID] = t
 			at := arvoreTask{Codigo: t.Codigo, Nome: t.Nome, Pedido: t.Pedido, Estado: t.Estado, Motivo: t.Motivo}
-			ents, err := e.reg.Entregas(t.ID) // não marca como lida, ao contrário do LerEntrega
-			if err != nil {
-				return v, err
-			}
-			if len(ents) > 0 {
-				ent := ents[len(ents)-1]
+			if ent := q.Entregas[t.ID]; ent != nil {
 				at.Resumo, at.EntregueEm, at.Prova = ent.Resumo, ent.Em, provaNaArvore(ent.Prova)
 			}
 			am.Tasks = append(am.Tasks, at)
 		}
-		as, err := e.reg.Agentes(m.ID)
-		if err != nil {
-			return v, err
-		}
-		atual := orqAtual(as)
-		for _, a := range as {
+		atual := orqAtual(q.Agentes)
+		for _, a := range q.Agentes {
 			p := n.pendente(e, a)
 			if a.Papel != "orquestrador" { // o ajudante parado sem entregar tem aviso próprio (parado.go)
 				p.parado = ""
@@ -142,12 +136,10 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 				return v, err
 			}
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
-				a.SessaoNome, a.PID, a.PaiID, codigo[a.TaskID], a.CriadoEm, a.FimEm, a.FecharEm != "",
-				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu})
+				a.SessaoNome, a.PID, a.PaiID, porID[a.TaskID].Codigo, a.CriadoEm, a.FimEm, a.FecharEm != "",
+				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, e.outraPasta(m, porID[a.TaskID], a)})
 		}
-		if am.Frentes, am.Perguntas, err = e.arvoreFrentes(m); err != nil {
-			return v, err
-		}
+		am.Frentes, am.Perguntas = q.arvore()
 		v.Missoes = append(v.Missoes, am)
 	}
 	return v, nil

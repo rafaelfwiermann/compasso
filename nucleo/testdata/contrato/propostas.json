@@ -1,0 +1,69 @@
+{
+  "itens": [
+    {
+      "nome": "Vendas",
+      "origem": "dono",
+      "arquivo": "C:\\wf\\vendas.yaml",
+      "versao": "abc123",
+      "texto": "nome: Vendas",
+      "workflow": {
+        "formato": 1,
+        "nome": "Vendas",
+        "entrega": "o total",
+        "perguntas": [
+          {
+            "pergunta": "Qual mês?",
+            "padrao": "o atual"
+          }
+        ],
+        "passos": [
+          {
+            "nome": "Somar",
+            "area": "dados",
+            "quem": "ajudante",
+            "junto": true,
+            "para_cada": "loja",
+            "modelo": "opus",
+            "effort": "high",
+            "skills": [
+              "dataviz"
+            ],
+            "faz": "soma tudo",
+            "entrega": "a soma",
+            "pronto": [
+              "bate com o caixa"
+            ],
+            "pausa": "Posso seguir?"
+          }
+        ]
+      },
+      "problemas": {
+        "erros": [
+          {
+            "linha": 3,
+            "pergunta": 1,
+            "passo": 2,
+            "campo": "faz",
+            "texto": "falta dizer o que fazer"
+          }
+        ],
+        "avisos": [
+          {
+            "linha": 3,
+            "pergunta": 1,
+            "passo": 2,
+            "campo": "faz",
+            "texto": "falta dizer o que fazer"
+          }
+        ]
+      },
+      "encoberto": "projeto",
+      "comentarios": true,
+      "versao_atual": "def456",
+      "missao": "M1",
+      "pergunta": "P12",
+      "quem": "A3"
+    }
+  ],
+  "erro": "não li outra pasta"
+}

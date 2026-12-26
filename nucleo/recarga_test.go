@@ -27,7 +27,7 @@ func portaLivre(t *testing.T) int {
 
 func ate(t *testing.T, que string, ok func() bool) {
 	t.Helper()
-	for fim := time.Now().Add(15 * time.Second); time.Now().Before(fim); time.Sleep(20 * time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(20 * time.Millisecond) {
 		if ok() {
 			return
 		}
@@ -43,10 +43,10 @@ func TestRecarga(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	escrever(t, filepath.Join(casa, ".compasso", "dev", "config.json"), `{"uso_ligado":false}`) // não abre as IAs da máquina
+	t.Setenv("USERPROFILE", casa)                                                               // é onde o api() lê a chave do servidor
 	porta := portaLivre(t)
 	url := fmt.Sprintf("http://127.0.0.1:%d", porta)
 	srv := exec.Command(exe, "serve", "-porta", fmt.Sprint(porta))
-	srv.Env = append(os.Environ(), "USERPROFILE="+casa)
 	if err := srv.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -63,9 +63,14 @@ func TestRecarga(t *testing.T) {
 	ate(t, "servidor no ar", func() bool { return servidorVivo(porta) })
 
 	// o app de mentira: sem ele o terminal "app" é recusado
-	app, err := http.Get(url + "/api/eventos")
-	if err != nil {
+	if err := api(porta, "GET", "/api/config", nil, new(any)); err != nil { // daqui em diante a chave é a desta partida
 		t.Fatal(err)
+	}
+	pedido, _ := http.NewRequest("GET", url+"/api/eventos", nil)
+	pedido.Header.Set(HeaderChave, lerChave(porta))
+	app, err := http.DefaultClient.Do(pedido)
+	if err != nil || app.StatusCode != 200 {
+		t.Fatal(app, err)
 	}
 	defer app.Body.Close()
 	go func() { _, _ = io.Copy(io.Discard, bufio.NewReader(app.Body)) }()
@@ -92,7 +97,8 @@ func TestRecarga(t *testing.T) {
 	var r respostaOrq
 	post("/api/orquestrador", pedidoOrq{Projeto: projeto, Terminal: "app"}, &r)
 	post("/interno/ola", map[string]any{"ws": r.WS, "agente": r.Agente, "pid": processo().Process.Pid}, nil)
-	orq := conectar(t, url, projeto, fmt.Sprint(r.Agente))
+	chave, _ := strings.CutPrefix(r.Comando.Env[len(r.Comando.Env)-1], envChave+"=")
+	orq := conectarCom(t, url, headers{projeto, r.WS, fmt.Sprint(r.Agente), chave})
 	id := b.delegar(orq, "Sobreviver")
 	ajudante := func() (a arvoreAgente) {
 		var v arvore
@@ -142,8 +148,10 @@ func TestRecarga(t *testing.T) {
 	if a := ajudante(); a.Estado != "vivo" || a.PID != aj.Process.Pid {
 		t.Fatalf("depois da recarga: %+v", a)
 	}
-	deve(t, orq, "c-status", nil, id+" | delegada") // a mesma sessão MCP, sem reconectar
-	_ = aj.Process.Kill()                           // só o handle readotado avisa o fim
+	deve(t, orq, "c-status", nil, id+" | delegada") // a mesma sessão MCP e a mesma chave, sem reconectar
+	// o dono digitou nele: a queda é fim, e não uma abertura a repetir (de_novo.go)
+	post("/interno/caiu", quedaNoApp{WS: r.WS, Agente: ajudante().ID, PID: aj.Process.Pid, Codigo: 1, Digitou: true}, nil)
+	_ = aj.Process.Kill() // só o handle readotado avisa o fim
 	ate(t, "fim visto pelo handle", func() bool { return ajudante().Motivo == "saiu" })
 }
 

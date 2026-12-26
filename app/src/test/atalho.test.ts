@@ -4,11 +4,13 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { argsNucleo, chamarNucleo } from '../main/atalho';
 
-test('sem argumentos pede o ultimo projeto; so passa o que o nucleo app conhece', () => {
-  assert.deepEqual(argsNucleo(['C:\\x\\Compasso.exe']), ['app', '-projeto=']);
+test('sem argumentos abre a Home; so passa o que o nucleo app conhece', () => {
+  assert.deepEqual(argsNucleo(['C:\\x\\Compasso.exe']), ['app']);
+  // a missao e de um projeto: sem dizer qual, o ultimo usado
+  assert.deepEqual(argsNucleo(['C:\\x\\Compasso.exe', '-missao', 'M2']), ['app', '-missao', 'M2', '-projeto=']);
   assert.deepEqual(
     argsNucleo(['C:\\x\\Compasso.exe', '--updated', '-porta', '7999', '-projeto', 'C:\\João e cia', '-missao']),
-    ['app', '-projeto=', '-projeto', 'C:\\João e cia', '-porta', '7999'],
+    ['app', '-projeto', 'C:\\João e cia', '-porta', '7999'],
   );
 });
 

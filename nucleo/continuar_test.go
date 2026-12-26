@@ -48,7 +48,7 @@ func (c cenaParado) aguardar(rota string) <-chan string {
 		txt, _ := aguardarCliente(ctx, c.b.srv.URL+rota, func() error { return nil })
 		veio <- txt
 	}()
-	for fim := time.Now().Add(10 * time.Second); atual() == antes; time.Sleep(time.Millisecond) {
+	for fim := time.Now().Add(paciencia); atual() == antes; time.Sleep(time.Millisecond) {
 		if time.Now().After(fim) {
 			c.b.t.Fatal("o aguardar não ligou")
 		}
@@ -77,7 +77,7 @@ func vem[T any](t *testing.T, c <-chan T) T {
 	select {
 	case v := <-c:
 		return v
-	case <-time.After(10 * time.Second):
+	case <-time.After(paciencia):
 		t.Fatal("não veio")
 		panic("")
 	}
@@ -87,7 +87,7 @@ func vem[T any](t *testing.T, c <-chan T) T {
 func (c cenaParado) chamando() {
 	c.b.t.Helper()
 	v := c.b.n.abertura(c.b.reg(c.r.WS), c.a.ID)
-	for fim := time.Now().Add(10 * time.Second); time.Now().Before(fim); time.Sleep(time.Millisecond) {
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(time.Millisecond) {
 		c.b.n.trava.Lock()
 		tem := v.chamada != nil
 		c.b.n.trava.Unlock()
@@ -121,7 +121,7 @@ func (c cenaParado) acorda(args map[string]any) (leu, resposta string) {
 	case x := <-r:
 		c.b.t.Fatalf("respondeu antes de ele acordar: %+v", x)
 	case leu = <-veio:
-	case <-time.After(10 * time.Second):
+	case <-time.After(paciencia):
 		c.b.t.Fatal("o recado não veio")
 	}
 	c.acordou(leu)
@@ -339,6 +339,7 @@ func (c cenaParado) conversaNova(linhas ...string) {
 // O recado que não chega não fica para depois, e a ferramenta diz.
 func TestContinuarNaoChegou(t *testing.T) {
 	vencer := func(c cenaParado) {
+		c.rel.armou(c.b.t, esperaAcordar) // o pedido entra antes de o prazo dele ser armado
 		c.rel.vencer(c.b.n, func(d time.Duration) bool { return d == esperaAcordar })
 	}
 	comRecado := func(c cenaParado) map[string]any { return map[string]any{"id": c.id, "recado": "x"} }
@@ -498,4 +499,19 @@ func TestHookQueAcordaOAjudante(t *testing.T) {
 	if n := strings.Count(conteudo(t, c.settingsAjudante()), `"asyncRewake": true`); n != 2 {
 		t.Fatal(n, "hooks acordam")
 	}
+}
+
+// O dono pode cancelar o c-continue no meio, e o servidor não fica sabendo: a entrega que chega enquanto ele espera não vai na
+// resposta, que talvez ninguém leia. Fica para o fim do turno ou a próxima ferramenta.
+func TestContinuarNaoGastaOsAvisos(t *testing.T) {
+	c := novaCenaParado(t)
+	c.disparar("Stop", fundo())
+	e := c.b.reg(c.r.WS)
+	if err := e.reg.CriarMensagem(RegMensagem{MissaoID: c.a.MissaoID, Tipo: "texto", Texto: "ENTREGA DE OUTRO"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, resposta := c.acorda(map[string]any{"id": c.id}); strings.Contains(resposta, "ENTREGA DE OUTRO") {
+		t.Fatal(resposta)
+	}
+	deve(t, c.orq, "c-status", nil, "ENTREGA DE OUTRO")
 }

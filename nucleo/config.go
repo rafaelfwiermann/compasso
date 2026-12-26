@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,20 +40,100 @@ type Config struct {
 	// quanto já se usou do limite em cada IA (limites_ligar.go); desligada, nenhum programa é aberto para ler
 	UsoLigado   bool `json:"uso_ligado"`
 	UsoACadaMin int  `json:"uso_a_cada_min"` // com agente vivo
-	// a partir daqui o app avisa; não impede abrir ajudante
+	// a partir daqui o app avisa; não impede abrir ajudante. São os do Claude
 	UsoTeto5hPct     int `json:"uso_teto_5h_pct"`
 	UsoTetoSemanaPct int `json:"uso_teto_semana_pct"`
 	// ajudante que pede permissão para um comando (permissao.go); esperar: a pergunta fica na tela até o dono responder
 	AjudantePermissao string `json:"ajudante_permissao"`
 	// F5 no app redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro
 	F5Reorganiza bool `json:"f5_reorganiza"`
+	// abrir um projeto retoma a conversa do orquestrador da missão mais recente (projetos.go); desligada, espera o clique
+	ProjetoRetomar bool `json:"projeto_retomar"`
+	// projetos (chavePasta) em que o Claude usa a chave, o endereço ou o comando que os arquivos de configuração mandam; nos
+	// outros, só a assinatura (cobranca.go). Vale na próxima abertura. É pela pasta, e não pelo id do projeto, porque o id
+	// fica no banco dele, que um repositório baixado pode trazer pronto
+	ArquivoManda map[string]bool `json:"arquivo_manda,omitempty"`
+	// a página do Claude em Suas IAs (ia_claude.go). Desligado, nada novo abre com ele; os abertos continuam
+	ClaudeLigado bool     `json:"claude_ligado"`
+	IasOrdem     []string `json:"ias_ordem"` // no menu de abrir e na barra dos limites
+	// só dos terminais que o dono abre; sem escolha dele, começa igual à do orquestrador
+	ClaudePermissao string `json:"claude_permissao"`
+	// os quatro seguintes valem para todo Claude novo; no padrão, vale o que está no Claude da pessoa
+	ClaudeVerbose   bool   `json:"claude_verbose"`
+	ClaudeIdioma    string `json:"claude_idioma"`
+	ClaudeCompactar string `json:"claude_compactar"`
+	ClaudeAssinar   bool   `json:"claude_assinar"` // Co-Authored-By nos commits e a linha dele nos pull requests
+	// quais limites do Claude aparecem na barra; esconder não desliga os tetos
+	ClaudeBarra5h     bool `json:"claude_barra_5h"`
+	ClaudeBarraSemana bool `json:"claude_barra_semana"`
+	ClaudeBarraFable  bool `json:"claude_barra_fable"`
+	// o modelo que o dono abre pelo menu vira o padrão
+	ClaudeUltimoPadrao bool      `json:"claude_ultimo_padrao"`
+	ClaudeModelos      ModelosIA `json:"claude_modelos"` // só muda pelas rotas dela (ia_modelos.go)
+	// as páginas do Codex (ia_codex.go) e do Antigravity (ia_antigravity.go). Valem no próximo terminal que o dono abrir; no
+	// padrão, nada vai na linha de comando, e vale o que está no programa da pessoa
+	CodexLigado       bool      `json:"codex_ligado"`
+	CodexPermissao    string    `json:"codex_permissao"`
+	CodexVerbose      bool      `json:"codex_verbose"`
+	CodexIdioma       string    `json:"codex_idioma"`
+	CodexCompactar    string    `json:"codex_compactar"`
+	CodexRapido       bool      `json:"codex_rapido"` // responde mais depressa e gasta mais do limite
+	CodexBarra5h      bool      `json:"codex_barra_5h"`
+	CodexBarraSemana  bool      `json:"codex_barra_semana"`
+	CodexUltimoPadrao bool      `json:"codex_ultimo_padrao"`
+	CodexModelos      ModelosIA `json:"codex_modelos"`
+
+	AntigravityLigado       bool      `json:"antigravity_ligado"`
+	AntigravityPermissao    string    `json:"antigravity_permissao"`
+	AntigravityVerbose      bool      `json:"antigravity_verbose"`
+	AntigravityBarra5h      bool      `json:"antigravity_barra_5h"`
+	AntigravityBarraSemana  bool      `json:"antigravity_barra_semana"`
+	AntigravityUltimoPadrao bool      `json:"antigravity_ultimo_padrao"`
+	AntigravityModelos      ModelosIA `json:"antigravity_modelos"`
+	// o teto de cada IA; o do Claude é o uso_teto_*. Sem escolha (0), segue o dele, que já foi o das três (herdados)
+	CodexTeto5hPct           int `json:"codex_teto_5h_pct"`
+	CodexTetoSemanaPct       int `json:"codex_teto_semana_pct"`
+	AntigravityTeto5hPct     int `json:"antigravity_teto_5h_pct"`
+	AntigravityTetoSemanaPct int `json:"antigravity_teto_semana_pct"`
+	// só na resposta: o arquivo que não deu para ler, ou o campo errado nele, e por quê; "" = está certo
+	Estragado string `json:"estragado,omitempty"`
+}
+
+// herdados: o campo que ninguém escolheu segue outro, de que se separou; ao mudar o outro, fica com o valor que tinha.
+var herdados = map[string]string{"claude_permissao": "bypass_orquestrador",
+	"codex_teto_5h_pct": "uso_teto_5h_pct", "codex_teto_semana_pct": "uso_teto_semana_pct",
+	"antigravity_teto_5h_pct": "uso_teto_5h_pct", "antigravity_teto_semana_pct": "uso_teto_semana_pct"}
+
+func (c *Config) herdar() {
+	if c.ClaudePermissao == "" {
+		c.ClaudePermissao = permissaoHerdada(c.BypassOrquestrador)
+	}
+	c.CodexTeto5hPct = cmp.Or(c.CodexTeto5hPct, c.UsoTeto5hPct)
+	c.CodexTetoSemanaPct = cmp.Or(c.CodexTetoSemanaPct, c.UsoTetoSemanaPct)
+	c.AntigravityTeto5hPct = cmp.Or(c.AntigravityTeto5hPct, c.UsoTeto5hPct)
+	c.AntigravityTetoSemanaPct = cmp.Or(c.AntigravityTetoSemanaPct, c.UsoTetoSemanaPct)
 }
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
 	LimiteAvisar: true, MemoriaLigada: true, ColarImagem: "arquivo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
-	F5Reorganiza: true}
+	F5Reorganiza: true, ProjetoRetomar: true,
+	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
+	ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeModelos: modelosPadrao,
+	CodexLigado: true, CodexPermissao: permissaoPadrao, CodexIdioma: opcoesIdioma[0], CodexCompactar: opcoesCompactaCodex[0],
+	CodexBarra5h: true, CodexBarraSemana: true, CodexModelos: semModelos,
+	AntigravityLigado: true, AntigravityPermissao: permissaoPadrao, AntigravityBarra5h: true, AntigravityBarraSemana: true,
+	AntigravityModelos: semModelos}
+
+// configSegura é a reserva de quando o arquivo não diz e ainda não houve leitura boa: o que amplia permissão, gasta ou decide sem
+// o dono fica desligado.
+func configSegura() Config {
+	c := configPadrao
+	c.BypassOrquestrador, c.LimiteContinuar, c.PerguntaPrazoLigado = false, false, false
+	c.ClaudePermissao, c.CodexPermissao, c.AntigravityPermissao = permissaoPerguntar, permissaoPerguntar, permissaoPerguntar
+	return c
+}
 
 const (
 	prazoMinS, prazoMaxS                         = 10, 24 * 60 * 60
@@ -93,6 +174,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.MemoriaLigada, nome, valor)
 	case "f5_reorganiza":
 		return ligaDesliga(&c.F5Reorganiza, nome, valor)
+	case "projeto_retomar":
+		return ligaDesliga(&c.ProjetoRetomar, nome, valor)
 	case "uso_ligado":
 		return ligaDesliga(&c.UsoLigado, nome, valor)
 	case "uso_a_cada_min":
@@ -105,8 +188,76 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return umDe(&c.AbrirMissaoEm, nome, valor, "terminais", "conversa", "ultima")
 	case "colar_imagem":
 		return umDe(&c.ColarImagem, nome, valor, "arquivo", "area")
+	case "arquivo_manda":
+		return porPasta(&c.ArquivoManda, nome, valor)
 	case "ajudante_permissao":
 		return umDe(&c.AjudantePermissao, nome, valor, "recusar", "esperar")
+	case "claude_ligado":
+		return ligaDesliga(&c.ClaudeLigado, nome, valor)
+	case "ias_ordem":
+		return ordemDasIas(&c.IasOrdem, nome, valor)
+	case "claude_permissao":
+		return umDe(&c.ClaudePermissao, nome, valor, permissaoBypass, permissaoEdicoes, permissaoPerguntar)
+	case "claude_verbose":
+		return ligaDesliga(&c.ClaudeVerbose, nome, valor)
+	case "claude_idioma":
+		return umDe(&c.ClaudeIdioma, nome, valor, opcoesIdioma...)
+	case "claude_compactar":
+		return umDe(&c.ClaudeCompactar, nome, valor, opcoesCompacta...)
+	case "claude_assinar":
+		return ligaDesliga(&c.ClaudeAssinar, nome, valor)
+	case "claude_barra_5h":
+		return ligaDesliga(&c.ClaudeBarra5h, nome, valor)
+	case "claude_barra_semana":
+		return ligaDesliga(&c.ClaudeBarraSemana, nome, valor)
+	case "claude_barra_fable":
+		return ligaDesliga(&c.ClaudeBarraFable, nome, valor)
+	case "claude_ultimo_padrao":
+		return ligaDesliga(&c.ClaudeUltimoPadrao, nome, valor)
+	case "claude_modelos":
+		return modelosDoArquivo(&c.ClaudeModelos, usoClaude, valor)
+	case "codex_modelos":
+		return modelosDoArquivo(&c.CodexModelos, usoCodex, valor)
+	case "antigravity_modelos":
+		return modelosDoArquivo(&c.AntigravityModelos, usoAntigravity, valor)
+	case "codex_ligado":
+		return ligaDesliga(&c.CodexLigado, nome, valor)
+	case "codex_permissao":
+		return umDe(&c.CodexPermissao, nome, valor, permissaoPadrao, permissaoBypass, permissaoPerguntar)
+	case "codex_verbose":
+		return ligaDesliga(&c.CodexVerbose, nome, valor)
+	case "codex_idioma":
+		return umDe(&c.CodexIdioma, nome, valor, opcoesIdioma...)
+	case "codex_compactar":
+		return umDe(&c.CodexCompactar, nome, valor, opcoesCompactaCodex...)
+	case "codex_rapido":
+		return ligaDesliga(&c.CodexRapido, nome, valor)
+	case "codex_barra_5h":
+		return ligaDesliga(&c.CodexBarra5h, nome, valor)
+	case "codex_barra_semana":
+		return ligaDesliga(&c.CodexBarraSemana, nome, valor)
+	case "codex_ultimo_padrao":
+		return ligaDesliga(&c.CodexUltimoPadrao, nome, valor)
+	case "codex_teto_5h_pct":
+		return inteiro(&c.CodexTeto5hPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
+	case "codex_teto_semana_pct":
+		return inteiro(&c.CodexTetoSemanaPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
+	case "antigravity_ligado":
+		return ligaDesliga(&c.AntigravityLigado, nome, valor)
+	case "antigravity_permissao":
+		return umDe(&c.AntigravityPermissao, nome, valor, permissaoPadrao, permissaoBypass, permissaoEdicoes, permissaoPerguntar)
+	case "antigravity_verbose":
+		return ligaDesliga(&c.AntigravityVerbose, nome, valor)
+	case "antigravity_barra_5h":
+		return ligaDesliga(&c.AntigravityBarra5h, nome, valor)
+	case "antigravity_barra_semana":
+		return ligaDesliga(&c.AntigravityBarraSemana, nome, valor)
+	case "antigravity_ultimo_padrao":
+		return ligaDesliga(&c.AntigravityUltimoPadrao, nome, valor)
+	case "antigravity_teto_5h_pct":
+		return inteiro(&c.AntigravityTeto5hPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
+	case "antigravity_teto_semana_pct":
+		return inteiro(&c.AntigravityTetoSemanaPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
 	}
 	return fmt.Errorf("%w: %s", errCampo, nome)
 }
@@ -118,6 +269,58 @@ func ligaDesliga(destino *bool, nome string, valor json.RawMessage) error {
 	}
 	*destino = *v
 	return nil
+}
+
+// ordemDasIas: a IA que não veio vai para o fim, na ordem de sempre.
+func ordemDasIas(destino *[]string, nome string, valor json.RawMessage) error {
+	var v []string
+	err := json.Unmarshal(valor, &v)
+	for i, ia := range v {
+		if !slices.Contains(iasConhecidas, ia) || slices.Index(v, ia) != i {
+			err = errCampo
+		}
+	}
+	if err != nil || len(v) == 0 {
+		return fmt.Errorf("%s: esperava uma lista com %s, sem repetir", nome, strings.Join(iasConhecidas, ", "))
+	}
+	for _, ia := range iasConhecidas {
+		if !slices.Contains(v, ia) {
+			v = append(v, ia)
+		}
+	}
+	*destino = v
+	return nil
+}
+
+// porPasta: um ligar e desligar para cada pasta de projeto.
+func porPasta(destino *map[string]bool, nome string, valor json.RawMessage) error {
+	var v map[string]*bool
+	if err := json.Unmarshal(valor, &v); err != nil || v == nil {
+		return fmt.Errorf("%s: esperava um objeto com o caminho de cada projeto e true ou false", nome)
+	}
+	m := map[string]bool{}
+	for pasta, liga := range v {
+		if liga == nil || !filepath.IsAbs(pasta) {
+			return fmt.Errorf("%s: esperava o caminho completo do projeto e true ou false", nome)
+		}
+		m[chavePasta(pasta)] = *liga
+	}
+	*destino = m
+	return nil
+}
+
+// juntarPastas muda só os projetos recebidos: com dois projetos abertos, a tela de um não desfaz a escolha do outro.
+func juntarPastas(nome string, antes, muda json.RawMessage) (json.RawMessage, error) {
+	var a, b map[string]bool
+	if err := porPasta(&b, nome, muda); err != nil {
+		return nil, err
+	}
+	if porPasta(&a, nome, antes) != nil { // ausente, ou estragado e já no log: nenhum
+		a = map[string]bool{}
+	}
+	maps.Copy(a, b)
+	maps.DeleteFunc(a, func(_ string, liga bool) bool { return !liga })
+	return json.Marshal(a)
 }
 
 func umDe(destino *string, nome string, valor json.RawMessage, opcoes ...string) error {
@@ -143,77 +346,130 @@ func (n *Nucleo) arqConfig() string { return filepath.Join(n.dados(n.Casa), "con
 
 // camposConfig: o arquivo campo a campo, para o desconhecido sobreviver à gravação. Sem arquivo = nenhum campo.
 func (n *Nucleo) camposConfig() (map[string]json.RawMessage, error) {
-	b, err := os.ReadFile(n.arqConfig())
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]json.RawMessage{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	var m map[string]json.RawMessage
-	// o Bloco de Notas e o PowerShell 5 gravam com BOM
-	if json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &m) != nil || m == nil {
+	err := lerJSON(n.arqConfig(), &m)
+	switch leitura := (*os.PathError)(nil); {
+	case errors.Is(err, os.ErrNotExist):
+		return map[string]json.RawMessage{}, nil
+	case errors.As(err, &leitura):
+		return nil, err
+	case err != nil || m == nil:
 		return nil, errConfigEstragado
 	}
 	return m, nil
 }
 
-// avisarConfig registra o problema uma vez, até ele mudar ou sumir (vazio): a fila lê o arquivo a cada 5 s.
-// Só com a travaConfig na mão.
+// avisarConfig registra o problema uma vez, até ele mudar ou sumir (vazio): a fila lê o arquivo a cada 5 s. A tela lê de novo a
+// cada mudança dele. Só com a travaConfig na mão.
 func (n *Nucleo) avisarConfig(problema string) {
+	if problema != n.configAvisado {
+		n.publicar(Evento{Tipo: "config"})
+	}
 	if problema != "" && problema != n.configAvisado {
 		n.evento(n.Casa, map[string]any{"ev": "config", "arquivo": n.arqConfig(), "erro": problema})
 	}
 	n.configAvisado = problema
 }
 
-// montarConfig: os padrões com o que o arquivo traz de válido, e o que ele traz de inválido.
-func (n *Nucleo) montarConfig(campos map[string]json.RawMessage) (Config, string) {
-	c := configPadrao
-	var ruins []string
-	for _, nome := range slices.Sorted(maps.Keys(campos)) { // em ordem: o mesmo arquivo dá o mesmo texto
-		// o campo desconhecido é de outra versão: fica no arquivo, sem aviso
-		if err := c.aplicar(nome, campos[nome]); err != nil && !errors.Is(err, errCampo) {
-			ruins = append(ruins, err.Error())
-		}
-	}
-	return c, strings.Join(ruins, "; ")
+// camposDe: a configuração campo a campo, como no arquivo.
+func camposDe(c Config) (m map[string]json.RawMessage) {
+	b, _ := json.Marshal(c)
+	_ = json.Unmarshal(b, &m)
+	return m
 }
 
-// config nunca falha: arquivo ilegível vale os padrões, com registro no log.
+// montarConfig: os padrões com o que o arquivo traz de válido. No lugar do inválido vale a última configuração boa ou, sem ela, a
+// segura; com o arquivo ilegível (err), ela inteira. Só com a travaConfig na mão.
+func (n *Nucleo) montarConfig(campos map[string]json.RawMessage, err error) (Config, string) {
+	c, reserva, problema := configPadrao, configSegura(), ""
+	if n.configBoa != nil {
+		reserva = *n.configBoa
+	}
+	if err != nil {
+		c, problema = reserva, err.Error()
+	} else {
+		var ruins []string
+		daReserva := camposDe(reserva)
+		for _, nome := range slices.Sorted(maps.Keys(campos)) { // em ordem: o mesmo arquivo dá o mesmo texto
+			// o campo desconhecido é de outra versão: fica no arquivo, sem aviso
+			if err := c.aplicar(nome, campos[nome]); err != nil && !errors.Is(err, errCampo) {
+				ruins = append(ruins, err.Error())
+				_ = c.aplicar(nome, daReserva[nome]) // vazio na reserva: fica o padrão dele, que é o seguro
+			}
+		}
+		problema = strings.Join(ruins, "; ")
+	}
+	if err == nil {
+		boa := c // antes da herança: o que ninguém escolheu segue o valor de agora do outro campo
+		n.configBoa = &boa
+	}
+	c.herdar()
+	if problema != "" {
+		c.Estragado = n.arqConfig() + ": " + problema
+	}
+	return c, problema
+}
+
+// config nunca falha: o que não deu para ler vai para o log e para a tela.
 func (n *Nucleo) config() Config {
 	n.travaConfig.Lock()
 	defer n.travaConfig.Unlock()
-	campos, err := n.camposConfig()
-	c, problema := n.montarConfig(campos)
-	if err != nil {
-		problema = err.Error()
-	}
+	c, problema := n.montarConfig(n.camposConfig())
 	n.avisarConfig(problema)
 	return c
 }
 
-// mudarConfig grava só os campos recebidos, já validados. O arquivo estragado é guardado ao lado antes de ser trocado.
+// mudarConfig grava só os campos recebidos, já validados.
 func (n *Nucleo) mudarConfig(mudancas map[string]json.RawMessage) (Config, error) {
+	return n.mudarConfigCom(func(Config) (map[string]json.RawMessage, error) { return mudancas, nil })
+}
+
+// mudarConfigCom: f recebe a configuração de agora e diz o que muda, sem ninguém gravar no meio. O arquivo estragado é
+// copiado ao lado antes de ser trocado, e o que valia no lugar dele passa a estar escrito.
+func (n *Nucleo) mudarConfigCom(f func(Config) (map[string]json.RawMessage, error)) (Config, error) {
 	n.travaConfig.Lock()
 	defer n.travaConfig.Unlock()
 	campos, err := n.camposConfig()
+	atual, _ := n.montarConfig(campos, err)
+	mudancas, recusa := f(atual)
+	if recusa != nil {
+		return Config{}, recusa
+	}
 	if errors.Is(err, errConfigEstragado) {
 		guardado := n.arqConfig() + ".estragado-" + time.Now().Format("20060102-150405.000")
-		if err := os.Rename(n.arqConfig(), guardado); err != nil {
-			return Config{}, err
+		texto, erro := os.ReadFile(n.arqConfig())
+		if erro == nil {
+			erro = gravarAtomico(guardado, string(texto))
+		}
+		if erro != nil {
+			return Config{}, fmt.Errorf("%s está estragado, e não consegui guardar uma cópia antes de trocá-lo: %w", n.arqConfig(), erro)
 		}
 		n.avisarConfig(fmt.Sprintf("%s; guardado em %s", errConfigEstragado, guardado))
-		campos, err = map[string]json.RawMessage{}, nil
+		campos, err = camposDe(atual), nil
+		padrao := camposDe(configPadrao)
+		maps.DeleteFunc(campos, func(nome string, v json.RawMessage) bool { return nome == "estragado" || bytes.Equal(v, padrao[nome]) })
 	}
 	if err != nil {
 		return Config{}, err
 	}
+	const porProjeto = "arquivo_manda"
+	antes := campos[porProjeto]
+	valem := camposDe(atual)
+	for campo, outro := range herdados {
+		if _, tem := campos[campo]; !tem && mudancas[outro] != nil {
+			campos[campo] = valem[campo]
+		}
+	}
 	maps.Copy(campos, mudancas)
+	if muda, tem := mudancas[porProjeto]; tem {
+		if campos[porProjeto], err = juntarPastas(porProjeto, antes, muda); err != nil {
+			return Config{}, err
+		}
+	}
 	if err := gravarJSON(n.arqConfig(), campos); err != nil {
 		return Config{}, err
 	}
-	depois, problema := n.montarConfig(campos)
+	depois, problema := n.montarConfig(campos, nil)
 	n.avisarConfig(problema)
 	return depois, nil
 }
@@ -233,7 +489,11 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var confere Config
 	for nome, v := range mudancas {
-		if err := confere.aplicar(nome, v); err != nil {
+		err := confere.aplicar(nome, v)
+		if ia, ok := strings.CutSuffix(nome, "_modelos"); ok && slices.Contains(iasConhecidas, ia) { // a lista inteira apagaria o modelo que entrou no meio
+			err = fmt.Errorf("%s: muda por POST /api/ia/%s/modelos", nome, ia)
+		}
+		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -248,7 +508,7 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	n.conferirPerguntas() // o prazo delas pode ter mudado
 	for nome := range mudancas {
-		if strings.HasPrefix(nome, "uso_") {
+		if strings.HasPrefix(nome, "uso_") || strings.Contains(nome, "_teto_") || nome == "ias_ordem" {
 			n.mudouUso(c.UsoLigado)
 			break
 		}

@@ -78,7 +78,8 @@
   background: var(--erro);
 }
 
-.uso-ia.apagada {
+/* só a marca apaga: o "–" ao lado é texto */
+.uso-ia.apagada > .icone {
   opacity: 0.45;
 }
 
@@ -283,8 +284,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-.uso-lista .apagada :is(h3 > .icone, ul) {
+/* leitura velha: a transparência fica na barra; na letra, o contraste não chegava a 4,5:1 */
+.uso-lista .apagada :is(h3 > .icone, li > i) {
   opacity: 0.5;
+}
+
+.uso-lista .apagada ul {
+  color: var(--texto-suave);
 }
 
 #uso-quadro footer {

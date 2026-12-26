@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +18,20 @@ func TestMain(m *testing.M) {
 	if pids := os.Getenv("NUCLEO_TESTE_JOB"); pids != "" {
 		donoDoJob(pids)
 		return
+	}
+	if os.Getenv("COMPASSO_TESTE_ECO") == "1" { // linha_test.go
+		fmt.Print(strings.Join(os.Args[1:], "|"))
+		return
+	}
+	if saida := os.Getenv("NUCLEO_TESTE_ATALHO"); saida != "" { // atalho_test.go
+		_ = gravarAtomico(saida, strings.Join(semProjetoDoAtalho(atalhoDeOrigem(), os.Args[2:]), "|"))
+		return
+	}
+	// rodado de dentro de um agente, o teste herdaria o endereço e a chave do compasso aberto, e falaria com ele
+	if os.Getenv("PAINEL_CLI") == "" { // o filho do painel_foco_test.go recebe as dele
+		for _, v := range []string{"COMPASSO_URL", envChave, "COMPASSO_WS", "COMPASSO_AGENTE"} {
+			_ = os.Unsetenv(v)
+		}
 	}
 	os.Exit(m.Run())
 }
@@ -65,6 +81,34 @@ func (r *relogioFake) vencerAte(n *Nucleo, max time.Duration) {
 func (r *relogioFake) vencer(n *Nucleo, vale func(time.Duration) bool) {
 	r.soltar(vale)
 	n.fila.Wait()
+}
+
+// vivos: quantos prazos ainda podem vencer.
+func (r *relogioFake) vivos(vale func(time.Duration) bool) (n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, d := range r.ds {
+		if vale(d) && !r.parado[i] {
+			n++
+		}
+	}
+	return n
+}
+
+// armou espera haver um prazo de d à espera de vencer.
+func (r *relogioFake) armou(t *testing.T, d time.Duration) {
+	t.Helper()
+	for fim := time.Now().Add(paciencia); time.Now().Before(fim); time.Sleep(time.Millisecond) {
+		r.mu.Lock()
+		for i := range r.ds {
+			if r.ds[i] == d && !r.parado[i] {
+				r.mu.Unlock()
+				return
+			}
+		}
+		r.mu.Unlock()
+	}
+	t.Fatal("ninguém armou o prazo de", d)
 }
 
 // soltar dispara os prazos sem esperar o trabalho de fundo.
@@ -129,7 +173,7 @@ func TestVidaRelogioReal(t *testing.T) {
 	sai := make(chan struct{})
 	v := NovaVida(20*time.Millisecond, func() { close(sai) })
 	v.Sair("")
-	if !encerrou(sai, 2*time.Second) {
+	if !encerrou(sai, paciencia) {
 		t.Fatal("o timer real não venceu")
 	}
 }

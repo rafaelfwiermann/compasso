@@ -46,10 +46,29 @@ func procEsperar(t *testing.T, c chan int) int {
 	select {
 	case codigo := <-c:
 		return codigo
-	case <-time.After(10 * time.Second):
+	case <-time.After(paciencia):
 		t.Fatal("o fim do processo não chegou")
 		return 0
 	}
+}
+
+// procAbrir inicia o comando e chama fim(código de saída) numa goroutine quando o processo termina (pode ser antes de
+// procAbrir devolver).
+func procAbrir(c Comando, fim func(codigo int)) (*procHandle, error) {
+	cmd := exec.Command(c.Exe, c.Args...)
+	cmd.Env, cmd.Dir = c.Env, c.Cwd
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	// o os.Process ainda segura o processo, então o pid é dele até o Release
+	p, err := procAdotar(cmd.Process.Pid, 0, time.Time{}, fim)
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, err
+	}
+	_ = cmd.Process.Release()
+	return p, nil
 }
 
 func TestProcFimComCodigo(t *testing.T) {
@@ -106,7 +125,7 @@ func TestProcMatarArvore(t *testing.T) {
 	}
 	defer p.Matar()
 	var neto int
-	for prazo := time.Now().Add(10 * time.Second); neto == 0; time.Sleep(20 * time.Millisecond) {
+	for prazo := time.Now().Add(paciencia); neto == 0; time.Sleep(20 * time.Millisecond) {
 		b, _ := os.ReadFile(arq)
 		if neto, _ = strconv.Atoi(string(b)); neto == 0 && time.Now().After(prazo) {
 			t.Fatal("o neto não abriu")

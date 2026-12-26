@@ -30,13 +30,15 @@ type dialogosAbertos []dialogoAberto
 
 // sinalHook: o que os hooks de diálogo mandam ao /interno/espera.
 type sinalHook struct {
-	Evento     string          `json:"hook_event_name"`
-	Subagente  string          `json:"agent_id"`
-	ID         string          `json:"tool_use_id"`
-	Ferramenta string          `json:"tool_name"`
-	Entrada    json.RawMessage `json:"tool_input"`
-	Mensagem   string          `json:"message"` // Elicitation: o diálogo de um servidor MCP; Notification: o texto
-	Aviso      string          `json:"notification_type"`
+	Evento      string          `json:"hook_event_name"`
+	Sessao      string          `json:"session_id"`
+	Transcricao string          `json:"transcript_path"`
+	Subagente   string          `json:"agent_id"`
+	ID          string          `json:"tool_use_id"`
+	Ferramenta  string          `json:"tool_name"`
+	Entrada     json.RawMessage `json:"tool_input"`
+	Mensagem    string          `json:"message"` // Elicitation: o diálogo de um servidor MCP; Notification: o texto
+	Aviso       string          `json:"notification_type"`
 	// o turno do ajudante
 	Prompt   string          `json:"prompt"`        // UserPromptSubmit
 	Erro     string          `json:"error"`         // StopFailure: o tipo do erro
@@ -281,9 +283,9 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) (recus
 // pendente: o que o agente espera do dono. Só de quem está vivo: agente encerrado não espera ninguém.
 func (n *Nucleo) pendente(e *espaco, a RegAgente) pendencia {
 	switch a.Estado {
-	case "abrindo":
+	case estadoAbrindo:
 		return pendencia{trava: "abrindo"}
-	case "vivo":
+	case estadoVivo:
 	default:
 		return pendencia{}
 	}

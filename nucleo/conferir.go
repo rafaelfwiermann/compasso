@@ -260,7 +260,7 @@ func (n *Nucleo) vigiar(e *espaco, id int64, v *aberturaAgente) {
 
 func (n *Nucleo) conferir(e *espaco, id int64, v *aberturaAgente) {
 	a, err := e.reg.Agente(id)
-	if err == nil && a.Estado != "vivo" || n.abertura(e, id) != v {
+	if err == nil && a.Estado != estadoVivo || n.abertura(e, id) != v {
 		return
 	}
 	inicio, _ := time.Parse(time.RFC3339, a.VivoEm)
@@ -286,9 +286,12 @@ func (n *Nucleo) conferir(e *espaco, id int64, v *aberturaAgente) {
 			v.conversa.parou = f.turno
 		}
 	}
-	avisar := false
+	avisar, parou := false, time.Time{} // parou: a última olhada de quem subiu com ele parado
 	if err == nil {
 		v.conf.tam, v.conf.faltam, v.conf.erro = c.tam, max(c.faltam-1, 0), ""
+		if a.Papel == "ajudante" && c.faltam == 1 && v.pronto && !v.conversa.ouvido && !v.conversa.ocupado && !fins[""].turno.Before(inicio) {
+			parou = v.conversa.parou
+		}
 	} else { // sem ler, não se confia: tenta de novo na próxima
 		avisar = err.Error() != v.conf.erro
 		v.conf.erro = err.Error()
@@ -301,6 +304,9 @@ func (n *Nucleo) conferir(e *espaco, id int64, v *aberturaAgente) {
 	}
 	if avisar {
 		n.eventoAgente(e, a, "conferir", err)
+	}
+	if !parou.IsZero() {
+		n.recuperarParada(e, a, v, parou)
 	}
 	if mudou {
 		n.publicar(Evento{Tipo: "espera", WS: e.ID, Agente: id})
@@ -330,16 +336,17 @@ func (e *espaco) sinaisDe(a RegAgente) (marca string, pronto bool) {
 	return string(m[1]), errors.Join(err, erroSessao, erroHora) == nil && aberta.After(st.ModTime())
 }
 
-// recuperar refaz o que o servidor anterior sabia dos diálogos do agente e da parada pelo limite.
+// recuperar refaz o que o servidor anterior sabia do agente: os diálogos, a parada pelo limite e a chave dele.
 func (n *Nucleo) recuperar(e *espaco, a RegAgente, v *aberturaAgente) {
 	marca, pronto := e.sinaisDe(a)
 	guardados, err := e.dialogosGuardados(a, marca)
 	if err != nil { // sem eles, vale o que a transcrição disser
 		n.eventoAgente(e, a, "dialogos", err)
 	}
+	g := n.recuperarAcesso(e, a, marca)
 	n.trava.Lock()
-	v.marca, v.pronto = marca, pronto
-	if a.Estado == "vivo" { // quem ainda abre não chamou o Claude: os sinais dele virão todos para cá
+	v.marca, v.pronto, v.acesso = marca, pronto, g
+	if a.Estado == estadoVivo { // quem ainda abre não chamou o Claude: os sinais dele virão todos para cá
 		v.conf.faltam, v.dialogos = olhadasAoSubir, guardados
 	}
 	n.trava.Unlock()

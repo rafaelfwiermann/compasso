@@ -175,9 +175,9 @@ func (a *AbridorWT) lerArvore(e *espaco, missao int64) (arq string, t arvoreWT, 
 		t = arvoreWT{}
 	}
 	antes := folhas(t.Raiz)
-	t.Raiz = podar(t.Raiz, func(id string) bool { return de[id].Estado == "abrindo" || de[id].Estado == "vivo" })
+	t.Raiz = podar(t.Raiz, func(id string) bool { return de[id].DePe() })
 	for _, f := range antes {
-		if x := de[f.ID]; x.Estado != "abrindo" && x.Estado != "vivo" {
+		if x := de[f.ID]; !x.DePe() {
 			logPainel(e.Caminho, "fechado", codigoTask(e, x), x.PID, "", len(folhas(t.Raiz)))
 		}
 	}
@@ -193,7 +193,7 @@ func codigoTask(e *espaco, a RegAgente) string {
 func (a *AbridorWT) janelaDaArvore(t arvoreWT, de map[string]RegAgente) uintptr {
 	pids := map[uint32]bool{}
 	for _, ag := range de {
-		if ag.Estado == "vivo" && (ag.ID == t.Orq || ag.PaiID == t.Orq) {
+		if ag.Estado == estadoVivo && (ag.ID == t.Orq || ag.PaiID == t.Orq) {
 			pids[uint32(ag.PID)] = true
 		}
 	}
@@ -257,7 +257,7 @@ func (a *AbridorWT) arrumar(k chaveWT) bool {
 	}
 	// shortcut: o olá que chega depois do prazo volta à árvore no lugar que escolher() daria, não no que o wt dividiu
 	for nome, ag := range de {
-		if ag.Estado == "vivo" && ag.PaiID == t.Orq && ag.Terminal == "wt" && !na[nome] {
+		if ag.Estado == estadoVivo && ag.PaiID == t.Orq && ag.Terminal == "wt" && !na[nome] {
 			_, dir, alvo := escolher(t.Raiz)
 			t.Raiz = inserir(t.Raiz, alvo, nome, dir)
 		}
@@ -268,7 +268,7 @@ func (a *AbridorWT) arrumar(k chaveWT) bool {
 	fs := folhas(t.Raiz)
 	orqVivo := false
 	for _, x := range de {
-		orqVivo = orqVivo || (x.ID == t.Orq && x.Estado == "vivo")
+		orqVivo = orqVivo || (x.ID == t.Orq && x.Estado == estadoVivo)
 	}
 	if len(fs) < 2 || !orqVivo { // sem o painel do orquestrador a contagem do nextInOrder muda
 		return false
@@ -351,13 +351,14 @@ func (a *AbridorWT) gravarPS1(nome string, c Comando, ab Abertura) (string, erro
 	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
 		return "", err
 	}
-	return arq, os.WriteFile(arq, []byte(scriptPS1(c, ab, a.n.Exe, u.Port())), 0o644)
+	return arq, os.WriteFile(arq, []byte(scriptPS1(c, ab, a.n.Exe, u.Port(), arqChave(a.n.dados(a.n.Casa), a.n.Porta))), 0o644)
 }
 
 // scriptPS1: a âncora do agente. Limpa o ambiente de sessão herdado e o que cobraria por uso, manda o olá e só com o 200 abre a CLI (é no olá que
 // o ajudante entra no job). Servidor fora (ou saindo, 503): "nucleo subir" e de novo; qualquer outra recusa (400, 404,
-// 409, 410) sai sem abrir. Os argumentos vão citados um a um; aspas duplas dentro deles o PowerShell 5 perde.
-func scriptPS1(c Comando, ab Abertura, exe, porta string) string {
+// 409, 410) sai sem abrir. O script fica em disco e não tem chave nenhuma: o olá vai com a do servidor, lida na hora, e traz a
+// do agente. Os argumentos vão citados um a um; aspas duplas dentro deles o PowerShell 5 perde.
+func scriptPS1(c Comando, ab Abertura, exe, porta, arqChave string) string {
 	var b strings.Builder
 	b.WriteString("\uFEFFGet-ChildItem env: | Where-Object { $_.Name -match '^(CLAUDE|COMPASSO)|^NO_COLOR$|" + semCobranca + "' } | " +
 		"ForEach-Object { Remove-Item -LiteralPath \"env:$($_.Name)\" }\r\n")
@@ -366,15 +367,20 @@ func scriptPS1(c Comando, ab Abertura, exe, porta string) string {
 		fmt.Fprintf(&b, "Set-Item -LiteralPath 'env:%s' -Value '%s'\r\n", q(nome), q(valor))
 	}
 	fmt.Fprintf(&b, "Set-Location -LiteralPath '%s'\r\n", q(c.Cwd))
-	fmt.Fprintf(&b, `$ola = '{"ws":"%s","agente":%d,"pid":' + $PID + '}'
+	fmt.Fprintf(&b, "$arq = '%s'\r\n", q(arqChave))
+	fmt.Fprintf(&b, `$ola = '{"ws":"%s","agente":%d,"pid":' + $PID + ',"vez":'
 $vivo = $false
 for ($i = 0; $i -lt 30 -and -not $vivo; $i++) {
   try {
-    $null = Invoke-WebRequest -UseBasicParsing -Method Post -Uri '%s/interno/ola' -ContentType 'application/json' -Body $ola -TimeoutSec 30
+    $h = @{}
+    if (Test-Path -LiteralPath $arq) { $h['`+HeaderChave+`'] = [IO.File]::ReadAllText($arq) }
+    $r = Invoke-WebRequest -UseBasicParsing -Method Post -Uri '%s/interno/ola' -Headers $h -ContentType 'application/json' -Body ($ola + $i + '}') -TimeoutSec 30
+    $env:`+envChave+` = ($r.Content | ConvertFrom-Json).chave
     $vivo = $true
   } catch {
     $cod = 0
     if ($_.Exception.Response) { $cod = [int]$_.Exception.Response.StatusCode }
+    if ($cod -eq 401 -and $i -lt 3) { Start-Sleep -Seconds 1; continue } # o servidor acabou de subir e trocou a chave
     if ($cod -ne 0 -and $cod -ne 503) { Write-Host "compasso: olá recusado ($cod), a CLI não vai abrir. $_"; exit 1 }
     & '%s' subir -porta %s
     Start-Sleep -Seconds 1

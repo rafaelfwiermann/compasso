@@ -4,8 +4,10 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -20,9 +22,10 @@ import (
 
 // o que o campo faz
 const (
-	cobraChave    = "chave"
-	cobraEndereco = "endereco"
-	cobraComando  = "comando"
+	cobraChave       = "chave"
+	cobraEndereco    = "endereco"
+	cobraComando     = "comando"
+	cobraCertificado = "certificado" // só o do projeto: o da pessoa é escolha dela
 )
 
 // fonteCobranca: o arquivo lido. De é "pessoa", "projeto" ou "computador" (a política instalada pelo administrador).
@@ -36,6 +39,7 @@ type campoPago struct {
 	fonteCobranca
 	Campo string `json:"campo"`
 	Tipo  string `json:"tipo"`
+	Vale  bool   `json:"vale,omitempty"` // o compasso não consegue desfazer: vale mesmo sem o dono liberar o projeto
 }
 
 type naoLido struct {
@@ -51,17 +55,26 @@ type respostaCobranca struct {
 // pastasCobranca: de onde ler. projeto vazio = só o que é da pessoa e do computador.
 type pastasCobranca struct{ casa, appData, codexHome, programas, projeto string }
 
+func (n *Nucleo) pastasCobranca(projeto string) pastasCobranca {
+	return pastasCobranca{casa: n.Casa, appData: os.Getenv("APPDATA"), codexHome: os.Getenv("CODEX_HOME"),
+		programas: os.Getenv("ProgramFiles"), projeto: projeto}
+}
+
+// codex: onde o Codex da pessoa guarda a configuração.
+func (p pastasCobranca) codex() string {
+	return cmp.Or(p.codexHome, filepath.Join(p.casa, ".codex"))
+}
+
 const (
 	maxConfig    = 1 << 20
 	prazoLeitura = 2 * time.Second
 )
 
-var reNuvem = regexp.MustCompile(`(?i)^CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY|ANTHROPIC_AWS|MANTLE)$`)
+var reNuvem = regexp.MustCompile(`(?i)^CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY|ANTHROPIC_AWS|ANTHROPIC_GOOGLE_CLOUD|GATEWAY|MANTLE)$`)
 
 // cobrancaHTTP: GET /api/cobranca?projeto=<pasta>. Sem projeto, só os arquivos da pessoa e do computador.
 func (n *Nucleo) cobrancaHTTP(w http.ResponseWriter, r *http.Request) {
-	p := pastasCobranca{casa: n.Casa, appData: os.Getenv("APPDATA"), codexHome: os.Getenv("CODEX_HOME"),
-		programas: os.Getenv("ProgramFiles"), projeto: r.URL.Query().Get("projeto")}
+	p := n.pastasCobranca(r.URL.Query().Get("projeto"))
 	if p.projeto != "" && !filepath.IsAbs(p.projeto) {
 		responder(w, nil, errors.New("projeto: mande o caminho completo da pasta"))
 		return
@@ -77,22 +90,29 @@ func arquivosQueCobram(p pastasCobranca) respostaCobranca {
 	}
 	r.claude("pessoa", filepath.Join(p.casa, ".claude", "settings.json"))
 	r.perfil(filepath.Join(p.appData, "Anthropic"))
-	codex := p.codexHome
-	if codex == "" {
-		codex = filepath.Join(p.casa, ".codex")
-	}
-	r.codexEnv(filepath.Join(codex, ".env"))
-	r.codexToml("pessoa", filepath.Join(codex, "config.toml"))
-	r.antigravity(filepath.Join(p.casa, ".gemini", "antigravity-cli", "settings.json"))
 	if p.projeto != "" {
-		r.claude("projeto", filepath.Join(p.projeto, ".claude", "settings.json"))
-		r.claude("projeto", filepath.Join(p.projeto, ".claude", "settings.local.json"))
-		// o .codex de um projeto que é a própria pasta da pessoa é o dela, já lido
-		if de := filepath.Join(p.projeto, ".codex"); !strings.EqualFold(de, filepath.Clean(codex)) {
-			r.codexToml("projeto", filepath.Join(de, "config.toml"))
-		}
+		r.claudeDoProjeto(p.projeto, p.casa)
 	}
+	r.codex(p)
+	r.antigravity(p)
 	return r
+}
+
+func (r *respostaCobranca) codex(p pastasCobranca) {
+	pasta := p.codex()
+	r.codexEnv(filepath.Join(pasta, ".env"))
+	r.codexToml("pessoa", filepath.Join(pasta, "config.toml"))
+	// o .codex de um projeto que é a própria pasta da pessoa é o dela, já lido
+	if de := filepath.Join(p.projeto, ".codex"); p.projeto != "" && !strings.EqualFold(de, filepath.Clean(pasta)) {
+		r.codexToml("projeto", filepath.Join(de, "config.toml"))
+	}
+}
+
+func (r *respostaCobranca) claudeDoProjeto(projeto, casa string) {
+	if chavePasta(projeto) != chavePasta(casa) { // na pasta da pessoa, este é o dela
+		r.claude("projeto", filepath.Join(projeto, ".claude", "settings.json"))
+	}
+	r.claude("projeto", filepath.Join(projeto, ".claude", "settings.local.json"))
 }
 
 // ler devolve o arquivo, ou false: ausente não é nada; o resto entra em NaoLidos com um motivo sem pedaços do arquivo.
@@ -116,7 +136,7 @@ func (r *respostaCobranca) ler(f fonteCobranca) ([]byte, bool) {
 		if l.motivo != "" {
 			r.naoLi(f, l.motivo)
 		}
-		return bytes.TrimPrefix(l.b, []byte("\ufeff")), l.b != nil
+		return l.b, l.b != nil
 	case <-time.After(prazoLeitura):
 		r.naoLi(f, "demorou demais para ler")
 		return nil, false
@@ -127,7 +147,7 @@ func (r *respostaCobranca) naoLi(f fonteCobranca, motivo string) {
 	r.NaoLidos = append(r.NaoLidos, naoLido{f, motivo})
 }
 
-// lerPequeno: nil e "" = o arquivo não existe.
+// lerPequeno: nil e "" = o arquivo não existe. Vem sem o BOM.
 func lerPequeno(caminho string) ([]byte, string) {
 	const naoAbriu = "não consegui abrir"
 	i, err := os.Stat(caminho)
@@ -149,7 +169,7 @@ func lerPequeno(caminho string) ([]byte, string) {
 	case len(b) > maxConfig:
 		return nil, "grande demais (mais de 1 MiB): não li"
 	}
-	return b, ""
+	return bytes.TrimPrefix(b, []byte("\ufeff")), ""
 }
 
 // ehDeRede: \\servidor\pasta ou uma letra mapeada. Só olha o nome e a letra, sem tocar na rede.
@@ -196,7 +216,7 @@ func preenchido(v any) bool {
 }
 
 func (r *respostaCobranca) achei(f fonteCobranca, campo, tipo string) {
-	a := campoPago{f, campo, tipo}
+	a := campoPago{f, campo, tipo, f.IA == usoAntigravity && campo != campoProvedorAgy}
 	if !slices.Contains(r.Achados, a) {
 		r.Achados = append(r.Achados, a)
 	}
@@ -212,7 +232,7 @@ func variavelPaga(nome string, prefixos ...string) (string, bool) {
 	switch {
 	case reNuvem.MatchString(up), reCobranca.MatchString(up) && strings.HasSuffix(up, "_URL"):
 		return cobraEndereco, true
-	case reCobranca.MatchString(up), up == "CLAUDE_CODE_OAUTH_TOKEN":
+	case reCobranca.MatchString(up):
 		return cobraChave, true
 	}
 	return "", false
@@ -250,7 +270,18 @@ func (r *respostaCobranca) claude(de, arquivo string) {
 		if tipo, ok := variavelPaga(nome, "ANTHROPIC_", "CLAUDE_CODE_", "AWS_BEARER_"); ok && preenchido(env[nome]) {
 			r.achei(f, "env."+nome, tipo)
 		}
+		if de == "projeto" && mudaCertificado(nome, env[nome]) {
+			r.achei(f, "env."+nome, cobraCertificado)
+		}
 	}
+}
+
+// mudaCertificado: a variável faz o Claude confiar em outro certificado. A da verificação só com 0, que a desliga.
+func mudaCertificado(nome string, v any) bool {
+	if strings.EqualFold(nome, "NODE_TLS_REJECT_UNAUTHORIZED") {
+		return fmt.Sprint(v) == "0"
+	}
+	return strings.EqualFold(nome, "NODE_EXTRA_CA_CERTS") && preenchido(v)
 }
 
 func ordenadas[V any](m map[string]V) []string {
@@ -363,6 +394,12 @@ func (r *respostaCobranca) codexToml(de, arquivo string) {
 			r.campoToml(f, chave+"."+d[1], "{")
 		}
 	}
+	escolheu := slices.ContainsFunc(r.Achados, func(a campoPago) bool { return a.fonteCobranca == f && a.Campo == "model_provider" })
+	if !escolheu { // provedor descrito e não escolhido não cobra nada
+		r.Achados = slices.DeleteFunc(r.Achados, func(a campoPago) bool {
+			return a.fonteCobranca == f && strings.HasPrefix(a.Campo, "model_providers.")
+		})
+	}
 }
 
 func (r *respostaCobranca) campoToml(f fonteCobranca, chave, valor string) {
@@ -394,8 +431,8 @@ func semAspas(nome string) string {
 }
 
 // antigravity: só o que a documentação do agy confirma (antigravity.google/docs, cli-settings e cli/install).
-func (r *respostaCobranca) antigravity(arquivo string) {
-	f := fonteCobranca{"antigravity", "pessoa", arquivo}
+func (r *respostaCobranca) antigravity(p pastasCobranca) {
+	f := fonteCobranca{"antigravity", "pessoa", filepath.Join(p.casa, ".gemini", "antigravity-cli", "settings.json")}
 	m, ok := r.lerJSON(f)
 	if !ok {
 		return

@@ -64,3 +64,16 @@ func TestNomeDeMissaoNaoRepete(t *testing.T) {
 		}
 	}
 }
+
+// O banco falhando não vira "diga a missão", que mandaria o dono repetir o que ele já disse.
+func TestRenomearComBancoFalhando(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	r, _ := b.orq(pedidoOrq{})
+	if _, err := b.reg(r.WS).reg.db.Exec("ALTER TABLE missao RENAME COLUMN objetivo TO sumiu"); err != nil {
+		t.Fatal(err)
+	}
+	cod, corpo := b.post("/api/renomear", map[string]string{"ws": r.WS, "missao": "M1", "alvo": "O1", "nome": "Novo"})
+	if cod == 200 || strings.Contains(corpo, "diga a missão") || !strings.Contains(corpo, "objetivo") {
+		t.Fatal(cod, corpo)
+	}
+}
