@@ -218,9 +218,6 @@ func lerDecisao(corpo []byte, linhas []LinhaTabela) (d decisao, _ *falhaDecisor)
 
 // ---------- perguntar ----------
 
-// redirecionar levaria o texto, e talvez a chave, a outro endereço
-var clienteDecisor = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-
 // chamar devolve o corpo de um 200. O erro nunca cita o que foi mandado nem o que o serviço respondeu.
 func (d decisor) chamar(ctx context.Context, s servicoDecisor, metodo, endereco string, corpo []byte) ([]byte, *falhaDecisor) {
 	if s.erroChave != nil {
@@ -234,7 +231,7 @@ func (d decisor) chamar(ctx context.Context, s servicoDecisor, metodo, endereco 
 	}
 	req.Header.Set("Authorization", "Bearer "+s.chave)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := clienteDecisor.Do(req)
+	resp, err := clienteSemRedirecionar.Do(req)
 	var b []byte
 	if err == nil {
 		defer resp.Body.Close()

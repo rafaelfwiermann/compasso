@@ -286,6 +286,7 @@ isso a v2 aninha as tasks em `missoes\M<n>\tasks\` e não usa o `tasks\` da raiz
   serve.log                 novo lugar do stdout do serve (hoje ~\.nucleo\serve.log)
   servidor-<porta>.chave    a chave do servidor (6.3); só o usuário do Windows abre, e muda a cada partida
   decisor-<serviço>.chave   a chave do serviço do decisor (6.2.1), cifrada pelo Windows (DPAPI); idem
+  voz-groq.chave            a chave do Groq, da voz (6.2.2); cifrada como a do decisor
   vivos\                    o último limite que cada Claude aberto mandou (5.2.2); sai depois de uma semana parado
   nucleo\nucleo.exe         stable (já existe; continua aqui)
   dev\                      novo: compasso.db, eventos e serve.log do canal dev
@@ -746,6 +747,15 @@ Com `decisor_ligado`, a chave de um serviço e linhas na tabela, quem escolhe a 
 - **Registro:** `A<n>\escolha.json` traz `decisor: {linha, certeza, segunda, certeza_segunda, servico, tentativas: [{servico, falha?, ms}], motivo?}` e `dono`, e o log, os eventos `escolha` e `decisor` (este, na falha). O texto enviado não fica em nenhum.
 - **Textos:** a descrição do `c-delegate` muda no pedido seguinte do Claude Code, e o prompt do orquestrador, na próxima abertura; até lá, vale o que o `c-prepare-task` diz.
 
+#### 6.2.2 A voz
+
+O app grava, o servidor transcreve (`nucleo\voz.go`): o Whisper `whisper-large-v3` do Groq, em português, com o `voz_vocabulario` como prompt. Só com `voz_servico` groq alguém é chamado.
+
+- **Áudio e texto:** só na memória. Teto de 2 MB e de 5 minutos (a duração é a que o app diz). O texto volta sem caractere de controle nem quebra de linha, e sem os trechos que o Whisper marca como silêncio.
+- **Falha:** um `caso` por tipo, com o que dizer em `motivo`; prazo de 30 s e nenhuma repetição sozinha. O log leva o `caso` e o código, nunca a chave, o áudio, o texto ou a resposta do Groq.
+- **Chave:** `nucleo\chave_servico.go`, a mesma do decisor.
+- **`voz_servico` claude:** nada passa pelo servidor. O `--settings` de cada Claude aberto leva `voice: {enabled, mode: "hold", autoSubmit: false}` e o idioma (`nucleo\ia_claude.go`). É sempre segurar, porque no modo de tocar o Claude Code envia o pedido sozinho; a tecla é a dele, porque só se muda no `keybindings.json`.
+
 ### 6.3 API interna (127.0.0.1; recusa pedido com `Origin` e `Host` diferente de 127.0.0.1:<porta>)
 
 Todo pedido traz uma chave no `X-Compasso-Chave`. O dono de cada rota está em `donoDaRota` (`nucleo\chave.go`), e o servidor não
@@ -786,6 +796,10 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `GET /api/decisor` | app | `{servicos: [{id, nome, tem_chave, erro?}]}` (`nucleo\decisor_chave.go`). `erro`: há chave gravada, e ela não abre. A chave nunca volta |
 | `POST /api/decisor/chave`, `POST /api/decisor/chave/apagar` | app | `{servico, chave}` e `{servico}`; respondem como o `GET`. 400: serviço que não existe ou texto que não parece chave |
 | `POST /api/decisor/chave/testar` | app | `{servico}` → `{ok, motivo?}`: pergunta ao serviço se a chave gravada vale, sem mandar texto de task; leva até 3 s |
+| `GET /api/voz` | app | `{tem_chave, erro?}` (`nucleo\voz.go`). `erro`: há chave gravada, e ela não abre. A chave nunca volta |
+| `POST /api/voz/chave`, `POST /api/voz/chave/apagar` | app | `{chave}` e sem corpo; respondem como o `GET`. 400: texto que não parece chave |
+| `POST /api/voz/chave/testar` | app | sem corpo → `{ok, motivo?}`: pergunta ao Groq se a chave vale, sem áudio. Só com `voz_servico` groq |
+| `POST /api/voz/transcrever` | app | `{audio, ms, vocabulario?}`, o áudio em webm/opus e base64 → sempre 200: `{texto}`, ou `{caso, motivo, espera_s?}`. Leva até 30 s; fechar o pedido cancela |
 | `GET /api/workflows?ws=` | app | `{itens, apagados, editor, erro?}` (`nucleo\workflow_http.go`): do projeto, do dono e do compasso, com `{nome, origem, arquivo?, versao, texto, workflow, problemas: {erros, avisos}, encoberto?, comentarios?}`. `apagados`: até 20 `{nome, origem, id, quando}`, os que só estão no histórico. `editor` é sempre `true`: por ele a tela sabe que pode gravar pelos campos. `encoberto` é a origem que vale no lugar; `novo`, do projeto e ainda sem o ok do dono neste computador; `erro`, pasta que não se leu. Sem `ws`, só os do dono e os do compasso |
 | `GET /api/workflows/um?ws=&nome=&origem=` | app | um item como os de cima; sem `origem`, o que vale |
 | `POST /api/workflows?ws=` | app | `{origem: "dono" ou "projeto", nome?, versao, texto ou workflow}`; `workflow` são os campos, como em `itens`; `versao` é a lida, vazia ao criar; `nome` é o lido, e se o novo é outro o workflow troca de nome. Responde o item. 400: `{erro, problemas: [{linha?, pergunta?, passo?, campo?, texto}]}`; 409: mudou desde a leitura; 500: o disco |

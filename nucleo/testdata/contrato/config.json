@@ -117,5 +117,9 @@
   "antigravity_teto_semana_pct": 75,
   "decisor_ligado": true,
   "decisor_servico": "typesafe",
+  "voz_servico": "groq",
+  "voz_tecla": "F8",
+  "voz_modo": "alternar",
+  "voz_vocabulario": "compasso",
   "estragado": "o arquivo tem um erro"
 }

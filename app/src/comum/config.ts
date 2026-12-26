@@ -100,6 +100,16 @@ export interface Config {
   decisor_ligado?: boolean;
   /** O serviço perguntado primeiro; o outro, se tiver chave, fica para quando ele falhar. */
   decisor_servico?: 'typesafe' | 'openrouter';
+  /**
+   * Falar em vez de digitar. groq: o app grava e o servidor transcreve (/api/voz), com a tecla, o modo e o vocabulário
+   * daqui; claude: o /voice do Claude Code nos Claudes abertos depois, sempre segurando e com a tecla dele. Opcional como
+   * os de cima, e os três seguintes.
+   */
+  voz_servico?: 'desligada' | 'groq' | 'claude';
+  voz_tecla?: 'F2' | 'F4' | 'F7' | 'F8' | 'F9';
+  voz_modo?: 'segurar' | 'alternar';
+  /** Palavras que ajudam a transcrição a acertar a grafia; até 600 letras. */
+  voz_vocabulario?: string;
   /** Só para ler: muda por 'ia-claude'. */
   claude_modelos?: ModelosClaude;
   /** Só para ler: o arquivo que o servidor não conseguiu ler, ou o campo errado nele. Ausente: está certo, ou o servidor é antigo. */
@@ -156,6 +166,10 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   projeto_retomar: ligaDesliga,
   decisor_ligado: ligaDesliga,
   decisor_servico: umDe('typesafe', 'openrouter'),
+  voz_servico: umDe('desligada', 'groq', 'claude'),
+  voz_tecla: umDe('F2', 'F4', 'F7', 'F8', 'F9'),
+  voz_modo: umDe('segurar', 'alternar'),
+  voz_vocabulario: v => typeof v === 'string' && [...v].length <= 600,
   claude_modelos: () => false,
   codex_ligado: ligaDesliga,
   codex_permissao: umDe('padrao', 'bypass', 'perguntar'),
@@ -195,6 +209,7 @@ const erroConfig: { [C in keyof Config]?: string } = {
   codex_teto_semana_pct: TETO_SEMANA,
   antigravity_teto_5h_pct: TETO_5H,
   antigravity_teto_semana_pct: TETO_SEMANA,
+  voz_vocabulario: 'o vocabulário da voz tem de ser um texto de até 600 letras',
   claude_modelos: 'a lista de modelos muda pela página do Claude',
   codex_modelos: 'a lista de modelos muda pela página do Codex',
   antigravity_modelos: 'a lista de modelos muda pela página do Antigravity',

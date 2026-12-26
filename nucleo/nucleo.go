@@ -100,6 +100,7 @@ type Nucleo struct {
 	PrazoDono  time.Duration       // quanto espera quem o dono pediu para abrir ou conferir: menos que os 15 s da tela
 
 	decisor decisor // quem escolhe a linha da tabela ao delegar (decisor.go); o teste troca os endereços e os prazos
+	voz     voz     // quem transcreve o que o dono fala (voz.go); o teste troca os endereços e o prazo
 
 	OlhaUso time.Duration // de quanto em quanto tempo vê se está na hora de ler o limite de alguma IA
 	uso     usoLigado
@@ -132,7 +133,7 @@ func NovoNucleo() *Nucleo {
 		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute, Leitura: leituraCada,
 		EsperaMemoria: 8 * time.Second, OlhaUso: 5 * time.Second,
 		VerPasta: motivoDaPasta, PrazoPasta: time.Second, PrazoDono: 5 * time.Second, presas: map[string]chan struct{}{},
-		ctx: ctx, cancelar: cancelar, Medir: lerWindows, decisor: decisorPadrao(),
+		ctx: ctx, cancelar: cancelar, Medir: lerWindows, decisor: decisorPadrao(), voz: vozPadrao(),
 		Depois: func(d time.Duration, f func()) func() {
 			t := time.AfterFunc(d, f)
 			return func() { t.Stop() }

@@ -481,6 +481,10 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/decisor/chave': 'a tela ainda não tem',
   '/api/decisor/chave/apagar': 'a tela ainda não tem',
   '/api/decisor/chave/testar': 'a tela ainda não tem',
+  '/api/voz/chave': 'a tela ainda não tem',
+  '/api/voz/chave/apagar': 'a tela ainda não tem',
+  '/api/voz/chave/testar': 'a tela ainda não tem',
+  '/api/voz/transcrever': 'a tela ainda não tem',
 };
 
 /** Faz o app mandar tudo o que ele manda, pelas funções de verdade. */
@@ -740,6 +744,12 @@ test('regras: o app aceita em cada configuração o mesmo que o servidor', () =>
   for (const [nome, valor] of Object.entries(contrato('config')))
     assert.equal(aceita(nome, valor), !soLeitura.includes(nome), `${nome}: o valor do servidor não passa no app`);
   assert.ok(aceita('ias_ordem', ias), 'ias_ordem: o app não conhece todas as IAs do servidor');
+  const { letras_do_vocabulario: letras } = contrato<{ letras_do_vocabulario: number }>('regras');
+  assert.deepEqual(
+    [letras, letras + 1].map(n => aceita('voz_vocabulario', 'á'.repeat(n))),
+    [true, false],
+    'o teto do vocabulário da voz não é o do servidor',
+  );
 });
 
 test('regras: modelo e esforço que o servidor aceita, a tela consegue pedir', () => {

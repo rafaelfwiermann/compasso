@@ -1,99 +1,21 @@
 package main
 
-// A chave de cada serviço do decisor: um arquivo por serviço, que só o usuário do Windows abre (gravarSoMeu) e cifrado pelo
-// Windows para ele (DPAPI), ao lado do config.json. Ela entra pela rota de gravar e só sai no cabeçalho do pedido ao serviço:
-// nenhuma resposta, erro, log ou linha de comando a leva.
+// A chave de cada serviço do decisor (o arquivo e a cifra são os de chave_servico.go) e as rotas que a gravam, apagam e testam.
 
 import (
-	"encoding/base64"
-	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
-	"sync"
-	"unsafe"
-
-	"golang.org/x/sys/windows"
-)
-
-var (
-	reChaveDecisor    = regexp.MustCompile(`^[!-~]{8,512}$`)
-	travaChaveDecisor sync.Mutex // gravar e apagar
-	errChaveFechada   = errors.New("a chave gravada não abre neste computador ou neste usuário do Windows: grave-a de novo")
 )
 
 func (n *Nucleo) arqChaveDecisor(servico string) string {
-	return filepath.Join(n.dados(n.Casa), "decisor-"+servico+".chave")
-}
-
-// peloWindows cifra ou abre com a senha do usuário do Windows. Sem janela: quem chama é um servidor.
-func peloWindows(entra []byte, cifrar bool) ([]byte, error) {
-	if len(entra) == 0 {
-		return nil, errChaveFechada
-	}
-	in, out := windows.DataBlob{Size: uint32(len(entra)), Data: &entra[0]}, windows.DataBlob{}
-	var err error
-	if cifrar {
-		err = windows.CryptProtectData(&in, nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out)
-	} else {
-		err = windows.CryptUnprotectData(&in, nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out)
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data)))
-	return slices.Clone(unsafe.Slice(out.Data, out.Size)), nil
+	return n.arqChaveServico("decisor-" + servico)
 }
 
 // chaveDecisor: "" = não há chave gravada.
 func (n *Nucleo) chaveDecisor(servico string) (string, error) {
-	b, err := os.ReadFile(n.arqChaveDecisor(servico))
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("não consegui ler o arquivo da chave: %w", err)
-	}
-	cifrada, err := base64.StdEncoding.DecodeString(string(b))
-	if err != nil {
-		return "", errChaveFechada
-	}
-	chave, err := peloWindows(cifrada, false)
-	if err != nil || !reChaveDecisor.Match(chave) {
-		return "", errChaveFechada
-	}
-	return string(chave), nil
-}
-
-func (n *Nucleo) gravarChaveDecisor(servico, chave string) error {
-	chave = strings.TrimSpace(chave)
-	if !reChaveDecisor.MatchString(chave) {
-		return errors.New("isso não parece uma chave: esperava de 8 a 512 letras, números e sinais, sem espaço")
-	}
-	cifrada, err := peloWindows([]byte(chave), true)
-	if err != nil {
-		return fmt.Errorf("o Windows não cifrou a chave: %w", err)
-	}
-	travaChaveDecisor.Lock()
-	defer travaChaveDecisor.Unlock()
-	if err := os.MkdirAll(n.dados(n.Casa), 0o755); err != nil {
-		return err
-	}
-	return gravarSoMeu(n.arqChaveDecisor(servico), base64.StdEncoding.EncodeToString(cifrada))
-}
-
-func (n *Nucleo) apagarChaveDecisor(servico string) error {
-	travaChaveDecisor.Lock()
-	defer travaChaveDecisor.Unlock()
-	err := insistir(func() error { return os.Remove(n.arqChaveDecisor(servico)) })
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
+	return n.chaveServico("decisor-" + servico)
 }
 
 // ---------- as rotas, só do app ----------
@@ -140,7 +62,7 @@ func (n *Nucleo) gravarChaveHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s, err := n.servicoDecisor(p.Servico)
 	if err == nil {
-		err = n.gravarChaveDecisor(s.id, p.Chave)
+		err = n.gravarChaveServico("decisor-"+s.id, p.Chave)
 	}
 	n.responderDecisor(w, err)
 }
@@ -154,7 +76,7 @@ func (n *Nucleo) apagarChaveHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s, err := n.servicoDecisor(p.Servico)
 	if err == nil {
-		err = n.apagarChaveDecisor(s.id)
+		err = n.apagarChaveServico("decisor-" + s.id)
 	}
 	n.responderDecisor(w, err)
 }

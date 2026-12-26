@@ -156,6 +156,7 @@ func exemploConfig(m ModelosIA) Config {
 		AntigravityLigado: true, AntigravityPermissao: permissaoBypass, AntigravityVerbose: true, AntigravityBarra5h: true,
 		AntigravityBarraSemana: true, AntigravityUltimoPadrao: true, AntigravityModelos: m, AntigravityTeto5hPct: 70, AntigravityTetoSemanaPct: 75,
 		DecisorLigado: true, DecisorServico: "typesafe",
+		VozServico: vozGroq, VozTecla: "F8", VozModo: "alternar", VozVocabulario: "compasso",
 		Estragado: "o arquivo tem um erro"}
 }
 
@@ -522,7 +523,7 @@ func lidoAqui(no ast.Node) (tipo ast.Expr) {
 	nome := ""
 	ast.Inspect(no, func(x ast.Node) bool {
 		c, ok := x.(*ast.CallExpr)
-		if !ok || len(c.Args) != 3 || fmt.Sprint(c.Fun) != "ler" {
+		if !ok || len(c.Args) != 3 || fmt.Sprint(c.Fun) != "ler" && fmt.Sprint(c.Fun) != "lerFalado" {
 			return true
 		}
 		if u, ok := c.Args[2].(*ast.UnaryExpr); ok {
@@ -588,7 +589,7 @@ func regrasRepetidas(t *testing.T) map[string]any {
 	config := map[string]any{}
 	faixa, opcoes := regexp.MustCompile(`, de (\d+) a (\d+)$`), regexp.MustCompile(`^\w+: esperava (\S+(?:, \S+)*) ou (\S+)$`)
 	for nome, valor := range camposDe(exemploConfig(ModelosIA{})) {
-		if !strings.HasPrefix(string(valor), `"`) && !regexp.MustCompile(`^\d+$`).Match(valor) {
+		if nome == "voz_vocabulario" || !strings.HasPrefix(string(valor), `"`) && !regexp.MustCompile(`^\d+$`).Match(valor) {
 			continue
 		}
 		var c Config
@@ -617,7 +618,7 @@ func regrasRepetidas(t *testing.T) map[string]any {
 		ids[id] = reIDModelo.MatchString(id)
 	}
 	return map[string]any{"config": config, "ias": iasConhecidas, "esforcos": esforcosPorIA, "ids_de_modelo": ids,
-		"queda_ao_abrir_ms": cedoDemais.Milliseconds(), "letras_da_pergunta": maxPergunta, "letras_da_resposta": maxTextoPergunta}
+		"queda_ao_abrir_ms": cedoDemais.Milliseconds(), "letras_da_pergunta": maxPergunta, "letras_do_vocabulario": maxVocabulario, "letras_da_resposta": maxTextoPergunta}
 }
 
 // quemPrecisa: uma missão por caso, a árvore que a tela recebe e quantos o servidor diz, na Home, que precisam do dono.

@@ -200,6 +200,16 @@
       "used_percentage": "número"
     }
   },
+  "/api/voz/chave": {
+    "chave": "texto"
+  },
+  "/api/voz/chave/apagar": "nada",
+  "/api/voz/chave/testar": "nada",
+  "/api/voz/transcrever": {
+    "audio": "texto",
+    "ms": "número",
+    "vocabulario": "texto"
+  },
   "/api/workflows": {
     "id": "texto",
     "nome": "texto",
