@@ -185,6 +185,23 @@
   min-width: 0;
 }
 
+/* a pergunta antes de executar */
+.faixa.pergunta {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: var(--erro-fundo);
+  overflow-wrap: anywhere;
+}
+
+.pergunta > div:first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.da-internet {
+  font-weight: var(--peso-forte);
+}
+
 /* ---------- texto com número de linha; o número não entra na seleção */
 .folha-texto {
   min-width: 100%;
@@ -360,6 +377,11 @@
   padding: var(--esp-24);
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+.leitor-outro > .p-acoes {
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 .leitor-outro > .icone {

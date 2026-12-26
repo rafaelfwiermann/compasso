@@ -97,6 +97,7 @@ const Arquivos = (() => {
       abrir: caminho => abrir(caminho),
       web: endereco => (ponte.abrirLink ? ponte.abrirLink(endereco) : avisar(REABRIR, 8000, 'erro')),
       mostrarNaPasta: () => lendo && ponte.mostrarNaPasta?.(lendo.caminho),
+      abrirFora: (executar, marca) => lendo && ponte.abrirFora?.({ caminho: lendo.caminho, executar, marca }),
       copiar: (texto, dito) =>
         void copiarConferido(texto).then(ok =>
           ok ? avisar(dito, 2500) : avisar('Não copiei: o Windows não liberou a área de transferência.', 8000, 'erro'),
@@ -254,11 +255,16 @@ const Arquivos = (() => {
       const ficha = await pedirLer(a.caminho);
       if (!abertos.includes(a)) return; // fechado enquanto lia
       if (!ficha) a.motivo = REABRIR;
-      else if (ficha.tipo === 'erro') Object.assign(a, { motivo: ficha.motivo, sumiu: !!ficha.sumiu });
+      else if (ficha.tipo === 'erro')
+        Object.assign(a, { motivo: ficha.motivo, sumiu: !!ficha.sumiu, confirma: undefined });
       else {
         const mudou = a.ficha && (a.ficha.mudou !== ficha.mudou || a.ficha.tamanho !== ficha.tamanho);
         if (mudou) a.mudou = hora();
-        if (!a.ficha || mudou) a.ficha = ficha;
+        if (!a.ficha || mudou || a.ficha.marca !== ficha.marca || a.ficha.fora !== ficha.fora) a.ficha = ficha;
+        if (a.confirma !== undefined && a.confirma !== ficha.marca) {
+          a.confirma = undefined;
+          a.recusa = 'O arquivo mudou enquanto você decidia, e não foi executado. Confira de novo antes.';
+        }
         Object.assign(a, { motivo: undefined, sumiu: false, lido: hora() });
       }
       desenhar();
@@ -359,6 +365,18 @@ const Arquivos = (() => {
       true,
     );
 
+    ponte.aoAberto?.((caminho, motivo) => {
+      const a = achar(caminho);
+      if (!motivo)
+        return avisar(
+          `Pedi ao Windows para ${a?.ficha?.fora === 'executar' ? 'executar' : 'abrir'} ${Leitor.nomeDe(caminho)}.`,
+          4000,
+        );
+      if (!a || a !== lendo) return avisar(motivo, 8000, 'erro');
+      a.recusa = motivo;
+      desenhar();
+      void ler(a); // sumiu ou mudou: a tela acompanha
+    });
     ponte.aoArquivoMudou?.((caminho, existe) => {
       const a = achar(caminho);
       if (!a) return;

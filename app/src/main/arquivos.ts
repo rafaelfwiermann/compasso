@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Achado, Codificacao, FichaArquivo } from '../comum/arquivos';
 import type { Mandar, Receber } from './pagina';
+import { abrirFora, comFora, marcaDe, type AbreFora } from './programas';
 
 const win = path.win32;
 export const MAX_LEITURA = 2 * 1024 * 1024;
@@ -102,7 +103,7 @@ export async function ler(caminho: string, redeLiberada: boolean): Promise<Ficha
   try {
     const info = await fs.promises.stat(p);
     if (!info.isFile()) return { tipo: 'erro', caminho: p, motivo: 'Isto não é um arquivo que se leia.' };
-    const base = { caminho: p, tamanho: info.size, mudou: info.mtimeMs };
+    const base = { caminho: p, tamanho: info.size, mudou: info.mtimeMs, marca: marcaDe(info) };
     if (NAO_TEXTO.test(p.replace(/[ .]+$/, ''))) return { tipo: 'outro', ...base };
     const quanto = Math.min(info.size, MAX_LEITURA);
     const buffer = Buffer.alloc(quanto);
@@ -156,7 +157,7 @@ export function vigia(avisar: (caminho: string, existe: boolean) => void, interv
 }
 
 /** O que só o Electron faz. */
-export interface Windows {
+export interface Windows extends Partial<AbreFora> {
   mostrarNaPasta(caminho: string): void;
   abrirPagina(endereco: string): void;
 }
@@ -181,7 +182,19 @@ export function ligarArquivos({ receber, enviar, bases, raiz, windows, intervalo
     void procurar(grupos, bases(id), raiz).then(achados => enviar('arquivo-achados', n, achados));
   });
   receber('arquivo-arrastado', c => void arrastados.add(chave(c)));
-  receber('arquivo-ler', (n, c) => void ler(c, liberada(c)).then(ficha => enviar('arquivo-lido', n, ficha)));
+  receber('arquivo-ler', (n, c) => {
+    void ler(c, liberada(c))
+      .then(f => comFora(f, windows?.programaDe))
+      .then(ficha => enviar('arquivo-lido', n, ficha));
+  });
+  receber('arquivo-abrir', pedido => {
+    const { abrir, programaDe } = windows ?? {};
+    const nao = recusa(pedido.caminho, liberada(pedido.caminho));
+    if (nao || !abrir || !programaDe) return enviar('arquivo-aberto', pedido.caminho, nao || 'Não dá para abrir aqui.');
+    void abrirFora(pedido, { abrir, programaDe })
+      .catch((e: NodeJS.ErrnoException) => motivo(e))
+      .then(m => enviar('arquivo-aberto', pedido.caminho, m));
+  });
   receber('arquivo-vigiar', lista => vigiar(lista.filter(c => !recusa(c, liberada(c)))));
   receber('arquivo-mostrar', c => {
     if (!recusa(c, liberada(c))) windows?.mostrarNaPasta(win.resolve(c));

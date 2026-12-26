@@ -21,6 +21,7 @@ import { coresGuardadas, guardarCores, opcoesDaJanela, pintar } from './moldura'
 import { Pagina, PREFERENCIAS } from './pagina';
 import { limitarPermissoes } from './permissoes';
 import { Primeira } from './primeira';
+import { programaDe } from './programas';
 import { Projeto } from './projeto';
 import { Projetos, type Direto } from './projetos';
 import { envLimpo } from './ptys';
@@ -103,6 +104,8 @@ function mudou(): void {
 const windows = {
   mostrarNaPasta: (caminho: string) => shell.showItemInFolder(caminho),
   abrirPagina: (endereco: string) => void shell.openExternal(endereco),
+  abrir: (caminho: string) => shell.openPath(caminho),
+  programaDe,
 };
 
 /** O que toda página tem: os botões da janela e o aviso de fechar o app. */

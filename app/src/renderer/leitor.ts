@@ -18,6 +18,10 @@ interface ArquivoAberto {
   cru?: boolean;
   linha?: number;
   rolagem?: number;
+  /** A pergunta "Executar?" está aberta para o arquivo com esta marca. */
+  confirma?: string;
+  /** Por que o Windows não recebeu o último pedido de abrir. */
+  recusa?: string;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o arquivos.js
@@ -43,6 +47,17 @@ const Leitor = (() => {
   const ehMd = (c: string) => /\.(md|markdown|mdown)$/i.test(c);
   const comoTexto = (a: ArquivoAberto) =>
     a.ficha?.tipo === 'texto' && (!ehMd(a.caminho) || (a.cru ?? (!!a.linha || a.ficha.texto.length > FORMATA_ATE)));
+
+  /** O que o Windows vai fazer com o programa, para a pergunta. Pura. */
+  function vaiFazer(caminho: string): string {
+    const ext = caminho.slice(caminho.lastIndexOf('.') + 1).toLowerCase();
+    if (ext === 'reg') return 'O Windows vai gravar o que está nele no Registro deste computador.';
+    if (/^(msi|msp|msu|appx|appxbundle|msix|msixbundle|appinstaller|application)$/.test(ext))
+      return 'O Windows vai começar a instalar um programa neste computador.';
+    if (ext === 'lnk' || ext === 'url')
+      return 'É um atalho: o Windows vai abrir o que ele aponta, que pode ser um programa.';
+    return 'O Windows vai executá-lo com as suas permissões: ele pode mudar ou apagar arquivos.';
+  }
 
   const decodificado = (s: string) => {
     try {
@@ -84,6 +99,7 @@ const Leitor = (() => {
     abrir(caminho: string): void;
     web(endereco: string): void;
     mostrarNaPasta(): void;
+    abrirFora(executar: boolean, marca: string): void;
     copiar(texto: string, dito: string): void;
     /** A vista mudou (formatado ou texto): desenhar de novo. */
     redesenhar(): void;
@@ -185,6 +201,56 @@ const Leitor = (() => {
       return caixa;
     }
 
+    // ---------- o que vai para o Windows: abrir direto, ou perguntar antes de executar
+    const focarEm = (k: string) => raiz.querySelector<HTMLElement>(`[data-k="${k}"]`)?.focus();
+    function pedirFora(a: ArquivoAberto) {
+      const f = a.ficha!;
+      a.recusa = undefined;
+      if (f.fora === 'executar') a.confirma = f.marca;
+      else acoes.abrirFora(false, f.marca ?? ''); // antes de redesenhar: ainda dentro do clique
+      acoes.redesenhar(); // e o erro do pedido anterior sai
+      if (a.confirma) focarEm('cancelar');
+    }
+    function responder(a: ArquivoAberto, sim: boolean) {
+      const marca = a.confirma!;
+      a.confirma = undefined; // vale uma vez
+      if (sim) acoes.abrirFora(true, marca); // antes de redesenhar: ainda dentro do clique
+      acoes.redesenhar();
+      focarEm('abrir-fora');
+      if (!raiz.contains(document.activeElement)) rolo.focus({ preventScroll: true });
+    }
+    const botaoFora = (a: ArquivoAberto, classe: '' | 'forte') =>
+      botao(a.ficha!.fora === 'executar' ? 'Executar…' : 'Abrir no programa do PC', () => pedirFora(a), classe, {
+        'data-k': 'abrir-fora',
+        disabled: !!a.sumiu,
+      });
+    function pergunta(a: ArquivoAberto): HTMLElement {
+      const f = a.ficha!;
+      const pasta = a.caminho.slice(0, a.caminho.lastIndexOf('\\'));
+      return h(
+        'section',
+        { class: 'faixa pergunta', role: 'group', 'aria-labelledby': 'executar-titulo' },
+        h(
+          'div',
+          { id: 'executar-texto' },
+          h('b', { id: 'executar-titulo' }, `Executar ${nomeDe(a.caminho)}?`),
+          h('p', null, `Na pasta ${pasta}`),
+          h('p', null, vaiFazer(a.caminho)),
+          f.internet &&
+            h('p', { class: 'da-internet' }, 'Este arquivo veio da internet. Execute só se confia em quem mandou.'),
+        ),
+        h(
+          'div',
+          { class: 'p-acoes' },
+          botao('Cancelar', () => responder(a, false), 'liso', {
+            'data-k': 'cancelar',
+            'aria-describedby': 'executar-texto',
+          }),
+          botao('Executar', () => responder(a, true), 'perigo', { 'data-k': 'executar' }),
+        ),
+      );
+    }
+
     const semTexto = (nome: string, ...dentro: (Node | string | false)[]) =>
       h('div', { class: 'leitor-outro' }, icone('arquivo', 24), h('h3', null, nome), ...dentro);
 
@@ -196,8 +262,13 @@ const Leitor = (() => {
         return semTexto(
           nomeDe(a.caminho),
           h('p', { class: 'p-ajuda' }, `${tamanhoLegivel(f.tamanho)} · ${data}`),
-          h('p', null, 'Este tipo não aparece aqui.'),
-          botao('Mostrar na pasta', acoes.mostrarNaPasta, '', { 'data-k': 'na-pasta', disabled: !!a.sumiu }, 'pasta'),
+          h('p', null, f.fora === 'executar' ? 'É um programa. Não há o que ler aqui.' : 'Este tipo não aparece aqui.'),
+          h(
+            'div',
+            { class: 'p-acoes' },
+            f.fora && botaoFora(a, f.fora === 'abrir' ? 'forte' : ''),
+            botao('Mostrar na pasta', acoes.mostrarNaPasta, '', { 'data-k': 'na-pasta', disabled: !!a.sumiu }, 'pasta'),
+          ),
         );
       }
       return comoTexto(a) ? folha(f.texto, a.linha) : Marcacao.montar(f.texto, extras);
@@ -232,6 +303,7 @@ const Leitor = (() => {
           : []),
         { texto: 'Copiar o caminho', icone: 'duplicar', fazer: () => acoes.copiar(a.caminho, 'Caminho copiado') },
         ...(a.sumiu ? [] : [{ texto: 'Mostrar na pasta', icone: 'pasta' as const, fazer: acoes.mostrarNaPasta }]),
+        ...(f?.fora === 'abrir' && !a.sumiu ? [{ texto: 'Abrir no programa do PC', fazer: () => pedirFora(a) }] : []),
         ...(comoTexto(a)
           ? [
               'divisa' as const,
@@ -315,6 +387,7 @@ const Leitor = (() => {
                 vista(true, 'Texto'),
               ),
             h('span', { class: 'leitor-info' }, info),
+            f.fora === 'executar' && botaoFora(a, ''),
             botaoIcone('busca', 'Buscar no arquivo (Ctrl+F)', abrirBusca, { 'data-k': 'buscar' }),
             h(
               'button',
@@ -411,7 +484,8 @@ const Leitor = (() => {
 
     raiz.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
-        if (busca) fecharBusca();
+        if (atual?.confirma) responder(atual, false);
+        else if (busca) fecharBusca();
         else acoes.voltar();
       } else if (e.key === 'Enter' && e.target === campo) andar(e.shiftKey ? -1 : 1);
       else return;
@@ -429,7 +503,10 @@ const Leitor = (() => {
         redesenhar(raiz, () => {
           topo.replaceChildren(...cabeca(a, j));
           faixas.replaceChildren(
-            ...avisos(a).map(t => h('div', { class: 'faixa' }, icone('info', 16), h('p', null, t))),
+            ...[...avisos(a), ...(a.recusa ? [a.recusa] : [])].map(t =>
+              h('div', { class: 'faixa' }, icone('info', 16), h('p', null, t)),
+            ),
+            ...(a.confirma ? [pergunta(a)] : []),
           );
           rolo.classList.toggle('quebra', quebra);
           if (chave.every((v, i) => v === desenhado[i])) return;
@@ -447,7 +524,7 @@ const Leitor = (() => {
       },
       /** Esconder: a rolagem fica com o arquivo, e a busca fecha. */
       largar() {
-        if (atual) atual.rolagem = rolo.scrollTop;
+        if (atual) Object.assign(atual, { rolagem: rolo.scrollTop, confirma: undefined, recusa: undefined });
         fecharBusca(false);
         atual = null;
         desenhado = [];
