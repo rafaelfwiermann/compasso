@@ -112,10 +112,10 @@ var (
 	automaticos = []string{"<task-notification", "<cross-session-message"}
 )
 
-// automatico: mensagem que o Claude Code põe na fila sozinho, e não o dono.
+// automatico: mensagem que o Claude Code põe na fila sozinho, ou o compasso, e não o dono.
 func automatico(texto string) bool {
 	t := strings.TrimSpace(texto)
-	return continuacaoLimite(t) || slices.ContainsFunc(automaticos, func(p string) bool { return strings.HasPrefix(t, p) })
+	return continuacaoLimite(t) || recadoDoCompasso(t) || slices.ContainsFunc(automaticos, func(p string) bool { return strings.HasPrefix(t, p) })
 }
 
 // blocosDe aceita as duas formas do conteúdo: um texto ou uma lista de blocos.

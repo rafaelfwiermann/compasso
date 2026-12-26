@@ -49,7 +49,10 @@ func (p *parada) subagente() bool {
 // folgaAvisada: na conversa, o fim do turno pode levar uma hora um pouco mais nova que a do aviso que sai na hora.
 const folgaAvisada = 10 * time.Second
 
-const motivoStop = "terminou o turno e ficou parado"
+const (
+	motivoStop     = "terminou o turno e ficou parado"
+	motivoEstranho = "não sei por quê"
+)
 
 var reTarefa = regexp.MustCompile(`<task-id>([^<]*)</task-id>`)
 
@@ -70,6 +73,8 @@ var errosFixos = map[string]string{
 	"invalid_request":        "pedido recusado pela API",
 	"model_not_found":        "modelo indisponível",
 	"cloud_credential_error": "credencial da nuvem inválida",
+	"context_window":         "a conversa não cabe mais no modelo", // este e o de baixo, só do Codex (errosCodex)
+	"policy":                 "pedido recusado pelas regras de uso da IA",
 }
 
 // erroTurno: o motivo e quanto esperar antes de avisar (0 = na hora).
@@ -81,6 +86,8 @@ func (n *Nucleo) erroTurno(tipo string) (string, time.Duration) {
 		return motivoLimite, n.Tolerancia
 	case "max_output_tokens":
 		return "resposta passou do tamanho máximo", n.Tolerancia
+	case erroEstranho:
+		return motivoEstranho, n.Tolerancia
 	case "unknown", "":
 		return "erro da API", n.Tolerancia
 	}
@@ -129,7 +136,7 @@ func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, aber
 		case strings.HasPrefix(texto, "<task-notification>"): // uma tarefa de fundo acordou o agente
 			delete(p.fundo, tarefaAcabou(texto))
 		// shortcut: o prompt agendado é comparado inteiro e o hook o corta em 1000 letras; um longo conta como do dono
-		case !p.agendados[h.Prompt] && !continuacaoLimite(texto) && !strings.Contains(texto, chamadaInicial):
+		case !p.agendados[h.Prompt] && !continuacaoLimite(texto) && !recadoDoCompasso(texto) && !strings.Contains(texto, chamadaInicial):
 			p.conversa, p.interrompeu = true, false
 		}
 	case "PostToolUse":
@@ -173,10 +180,8 @@ func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
 		return
 	}
 	texto := "parou sem entregar (" + motivo + "). Para ele seguir, chame c-continue."
-	if a, err := e.reg.Agente(id); err == nil {
-		if codex, _ := e.emCodex(a); codex { // o c-continue ainda não o acorda
-			texto = "parou sem entregar (" + motivo + "). Para ele seguir, " + falarComDono + ", ou c-close e delegue de novo."
-		}
+	if motivo == motivoEstranho {
+		texto = "parou, e não sei por quê: o compasso não entendeu o que o Codex gravou. Peça ao dono para olhar o terminal dele; para ele seguir, chame c-continue."
 	}
 	if prazo == 0 { // não passa sozinho
 		texto = "parou sem entregar (" + motivo + "). Resolvido isso, chame c-continue para ele seguir."
@@ -244,6 +249,10 @@ func (n *Nucleo) recuperarParada(e *espaco, a RegAgente, v *aberturaAgente, paro
 	if err == nil {
 		avisado, err = e.reg.ParadaAvisada(a, parou.Add(-folgaAvisada))
 	}
+	motivo, prazo := motivoStop, n.Tolerancia
+	if err == nil {
+		motivo, prazo, err = n.motivoDaParada(e, a)
+	}
 	if err != nil {
 		n.eventoAgente(e, a, "parado", err)
 		return
@@ -259,15 +268,18 @@ func (n *Nucleo) recuperarParada(e *espaco, a RegAgente, v *aberturaAgente, paro
 		return
 	}
 	if avisado {
-		p.motivo, p.avisada = motivoStop, true
+		p.motivo, p.avisada = motivo, true
 	} else {
-		n.armar(e, a.ID, v, motivoStop, n.Tolerancia)
+		n.armar(e, a.ID, v, motivo, prazo)
 	}
 	p.desde = parou.Format(time.RFC3339)
 }
 
 // fundoNaConversa: o que esta abertura pôs em segundo plano e ainda não acabou; true = é um subagente.
 func (e *espaco) fundoNaConversa(a RegAgente) (map[string]bool, error) {
+	if codex, err := e.emCodex(a); err == nil && codex { // nele, nada em segundo plano o acorda
+		return nil, nil
+	}
 	s, err := e.reg.UltimaSessao(a.ID)
 	if err != nil {
 		return nil, err

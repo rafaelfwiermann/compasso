@@ -1,7 +1,8 @@
 package main
 
 // Com o Codex de verdade, contra uma OpenAI de mentira: o ajudante recebe a task, tem o git commit e o push negados, muda um
-// arquivo e entrega. É o que acusa uma versão nova que mudou os hooks, a confiança neles, o -c, o MCP ou a lista de modelos.
+// arquivo e entrega. É o que acusa uma versão nova que mudou os hooks, a confiança neles, o -c, o MCP, a lista de modelos, o arquivo da
+// conversa ou a fila de recados.
 // Rode ao atualizar o Codex, uns 20 s:
 //
 //	$env:COMPASSO_CODEX_REAL='1'; go test -count=1 -v -run TestAjudanteNoCodexReal .
@@ -182,6 +183,26 @@ func TestAjudanteNoCodexReal(t *testing.T) {
 	deve(t, orq, "c-result", map[string]any{"id": id}, "criei o feito.txt")
 	if se, err := b.reg(r.WS).reg.UltimaSessao(agente); err != nil || se.FechadaEm == "" || !strings.HasPrefix(se.Transcricao, casa) {
 		t.Errorf("a conversa não ficou no registro: %+v %v", se, err)
+	}
+	// o compasso ainda entende o fim do turno e a fila
+	e := b.reg(r.WS)
+	if tu, err := e.turnoCodexDe(regOk(e.reg.Agente(agente))(t)); err != nil || tu.em.IsZero() || tu.ocupado || tu.erro != "" {
+		t.Errorf("o fim do turno no arquivo da conversa: %+v %v", tu, err)
+	}
+	conversa := regOk(e.reg.UltimaSessao(agente))(t).SessionID
+	if err := conversarCodex(t.Context(), argsUsoCodex, func(f *falaCodex) error {
+		f.experimental = true
+		if err := f.porNaFila(conversa, clienteFila+"1", "siga"); err != nil {
+			return err
+		}
+		for _, quer := range []bool{true, false} {
+			if estava, err := f.tirarDaFila(conversa, clienteFila+"1"); err != nil || estava != quer {
+				return fmt.Errorf("tirar da fila: %t, quero %t: %w", estava, quer, err)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Error(err)
 	}
 	if t.Failed() {
 		t.Logf("%s", saida)

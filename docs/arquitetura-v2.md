@@ -415,7 +415,7 @@ computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila 
 
 Quem espera o limite voltar e continua é o próprio Claude Code. O compasso liga a espera, reconhece a parada e barra quem já
 acabou; o texto pela metade do dono fica onde está. Quem o Claude Code não espera é acordado pelo compasso (5.2.1). Medido no
-Claude Code 2.1.357.
+Claude Code 2.1.357. O ajudante em Codex usa as mesmas situações e os mesmos avisos; como se sabe que ele parou está em 5.8.
 
 - **Ligar:** o `settings.json` de cada agente, nos dois papéis, leva `autoContinueAtUsageLimit` com o valor de
   `limite_continuar` (Configurações; o padrão é ligado). Vence a configuração da pessoa, que não é tocada, e vale desde a
@@ -451,7 +451,7 @@ Claude Code 2.1.357.
 #### 5.2.1 A volta do limite (`nucleo\limite_volta.go`)
 
 O Claude Code continua sozinho quem ele ficou esperando. O compasso cuida dos outros: a semana (faltavam mais de 24 horas),
-quem ele desistiu de esperar e quem perdeu a hora com o computador dormindo.
+quem ele desistiu de esperar, quem perdeu a hora com o computador dormindo e todos os do Codex, que nunca volta sozinho.
 
 - **Guardado:** `limite.json`, na pasta do compasso no projeto, tem quem está parado, a hora da volta e se já entrou no aviso.
   Não é o arquivo de cada agente porque a janela fechada também conta. A marca da abertura (`ab`) invalida a parada de quem foi reaberto.
@@ -459,15 +459,17 @@ quem ele desistiu de esperar e quem perdeu a hora com o computador dormindo.
   abaixo de 100%, e a janela do modelo dele também. Sem a hora (a nota não a traz), a janela de 5 horas tem de ter começado
   depois da parada. Janela cheia corrige a hora de quem está parado: é assim que "volta às 23h30" vira a hora da semana. Leitura
   desligada, velha, com erro ou sem uma das duas janelas não prova nada. O teto do dono não entra na conta.
-- **A rodada** começa depois de cada leitura do Claude e faz uma coisa a cada 30 s, refazendo a conta do zero: primeiro os avisos aos
+- **Cada um pela leitura da IA dele:** a do Codex não prova nada para o Claude, nem o contrário. No Codex basta uma das duas janelas,
+  porque há plano com uma só, e quem para no limite faz o compasso ler o uso na hora.
+- **A rodada** começa depois de cada fila de leituras com a do Claude ou a do Codex e faz uma coisa a cada 30 s, refazendo a conta do zero: primeiro os avisos aos
   orquestradores, depois os ajudantes, na ordem em que pararam, pelo `acordar` do `c-continue` (5.3). Se alguém parou depois da
-  leitura, ela já não vale, e a fila para até a próxima. Se o orquestrador também parou, os ajudantes dele esperam até 3 min que ele comece.
+  leitura, ela já não vale, e a fila daquela IA para até a próxima. Se o orquestrador também parou, os ajudantes dele esperam até 3 min que ele comece.
 - **Uma vez por volta:** o ajudante sai do arquivo quando volta a trabalhar; o que entrou no aviso não entra em outro. Se não deu
   para acordá-lo, o orquestrador é avisado e não se tenta de novo.
 - **O aviso** é um só por missão e tira da fila os avisos de parada que o orquestrador ainda não leu. Com o orquestrador parado e sem
   poder continuar (espera cancelada pelo dono, opção desligada), ele fica para quando o dono voltar a falar com ele.
 - **Não são acordados:** quem entregou, foi reaberto, trabalha, tem pergunta aberta, teve a espera cancelada, abriu com
-  `limite_continuar` desligado (ou ele está desligado agora). A janela fechada só entra no aviso.
+  `limite_continuar` desligado (ou ele está desligado agora; no Codex só conta o de agora). A janela fechada só entra no aviso.
 - **O menu do limite:** quando não vai esperar, o Claude Code abre um menu, uma vez por janela, e nenhum hook, opção ou recado na fila
   o evita. Ele segura o recado. Passados 5 s do recado sem o agente começar, o evento `fechar_menu` pede ao app um Esc naquele
   terminal: fecha o menu sem escolher opção. É a única tecla que o servidor pede. Não vai para quem o Claude Code vai
@@ -538,6 +540,7 @@ opção. Medido no Claude Code 2.1.357.
 - **Avisos:** é a única ferramenta do orquestrador que não os leva no fim da resposta. Ela espera até 15 s, e o dono pode
   cancelá-la sem o servidor saber: iriam para uma resposta que ninguém lê.
 - A URL do `aguardar` leva a marca da abertura (`ab`): o processo que sobrou de outra recebe 410 e sai.
+- **No Codex** as recusas são as mesmas e o recado vai pela fila dele (5.8).
 
 ---
 
@@ -717,7 +720,7 @@ O estado mora na frente e é calculado. Vale o primeiro caso:
 - Na árvore da tela, cada frente leva `estado` e, se há, `espera`: o anotado ou, sem ele, "responder P3: …" com a primeira pergunta aberta numa etapa dela. O servidor antigo não manda nenhum dos dois, e a aba Missão fica como era.
 - O `missao.md` separa em andamento, paradas e concluídas pelo mesmo estado; o `c-step` só diz "frente concluída" quando ele é concluído.
 
-### 5.8 Ajudante em Codex (`nucleo\ajudante_codex.go` e `nucleo\hook_codex.go`)
+### 5.8 Ajudante em Codex (`nucleo\ajudante_codex.go`, `hook_codex.go`, `turno_codex.go` e `fila_codex.go`)
 
 Configuração `ajudante_codex`, de fábrica desligada. A CLI `codex` existe mesmo sem estar no `clis.json`; o molde só diz modelo, esforço e
 pergunta inicial, e o resto o servidor põe na frente, por `-c`. Nada é gravado no `~\.codex`. Conferido no Codex 0.180.0.
@@ -738,8 +741,34 @@ pergunta inicial, e o resto o servidor põe na frente, por `-c`. Nada é gravado
 - **Pergunta na abertura:** com um hook sem confiança, a tela do Codex abre "Hooks need review" e espera; em repositório novo, pergunta se confia na
   pasta. A confiança na pasta vai por `-c projects`, só na sessão. Contra as perguntas que não se conhecem: se nenhum hook chega em 2 min
   depois do olá, o orquestrador é avisado (`vigiarInicio`).
-- **Ainda não faz:** o Codex não dispara hook quando o turno acaba no limite ou em erro, e o ajudante parado assim não avisa; `c-continue`,
-  reabrir e recomeçar recusam; sem memória do compasso nem aba Conversa. As skills e os `mcps` do `c-delegate` são do Claude e não vão. A
+- **Parou no limite ou em erro** (`nucleo\turno_codex.go`): o Codex não dispara hook. Enquanto um turno corre, a cada 5 s se lê o que cresceu
+  no arquivo da conversa, e o fim que nenhum hook contou vira o sinal que o Claude Code mandaria (`StopFailure`; `Stop` ou `Interrupt`, 10 s
+  depois). Daí em diante é tudo o do Claude: 5.2, 5.3 e o aviso de parado. Do arquivo só saem o que houve e a hora, nunca um texto.
+
+  | no arquivo (`event_msg`) | vira |
+  |---|---|
+  | `task_started` | trabalhando |
+  | `task_complete` com `error.codex_error_info` = `usage_limit_exceeded` | limite; a volta é a da janela a 100% no `token_count` logo antes, ou a da leitura do uso |
+  | outro `codex_error_info` conhecido (`errosCodex`) | o erro de mesmo nome do Claude |
+  | erro ou interrupção que não se conhece | "parou, e não sei por quê", com o nome no log |
+  | nenhum começo ou fim deste turno | uma linha no log; com o arquivo parado há 10 min, "parou, e não sei por quê" |
+
+  O servidor que sobe lê o mesmo arquivo: quem parou antes, e ainda não tinha aviso, é avisado.
+- **Acordar** (`nucleo\fila_codex.go`): `c-continue` e a volta do limite põem o recado na fila que o Codex tem por conversa. É a do `codex queue`,
+  mas pelo app-server (`thread/queue/*`, que pede `experimentalApi`), porque só ele tira. Medido no 0.180.0:
+
+  | o terminal está | o recado |
+  |---|---|
+  | parado, também depois de limite ou erro, com texto pela metade ou o `/model` aberto | começa em 2 a 9 s, e o texto pela metade fica |
+  | no meio de um turno | espera, e vira o turno seguinte |
+  | interrompido por um Esc | espera até a pessoa escrever de novo |
+  | na conversa nova de um `/new` | acorda a conversa antiga, no mesmo programa, sem aparecer na tela |
+  | fechado | fica em disco, e roda sozinho no próximo `codex resume` |
+
+  Por isso o que não começou em 35 s é tirado, e o id fica em `fila-codex.json`, na pasta do compasso no projeto, até isso: o servidor que sobe tira
+  o que o anterior deixou. Antes de pôr, na mesma conversa, confere a conta como na abertura (login do ChatGPT, sem crédito pago) e se há espaço. O
+  recado chega como mensagem; pelo começo dele (`recadoDoCompasso`) e pelo `client_id` na conversa, não conta como fala do dono.
+- **Ainda não faz:** reabrir e recomeçar recusam; sem memória do compasso nem aba Conversa. As skills e os `mcps` do `c-delegate` são do Claude e não vão. A
   trava de `app\node_modules` e `app\dist` do repositório do compasso também não vale nele.
 - **Versão nova do Codex:** `$env:COMPASSO_CODEX_REAL='1'; go test -count=1 -v -run TestAjudanteNoCodexReal .` roda o ciclo no Codex instalado, contra
   uma OpenAI de mentira.
