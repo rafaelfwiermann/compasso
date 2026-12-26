@@ -6,8 +6,18 @@ export const MAX_GRUPOS = 500; // trechos procurados num pedido
 export const MAX_CANDIDATOS = 24; // jeitos de ler um trecho (o nome com espaço começa em vários lugares)
 
 export type Codificacao = 'UTF-8' | 'UTF-16' | 'Windows-1252';
+/** O que o Windows faz se o dono mandar abrir. */
+export type Fora = 'abrir' | 'executar';
+/** Sem `fora` (lado principal antigo) não há botão. */
+interface ParaFora {
+  /** Qual arquivo foi mostrado: volta no pedido de executar. */
+  marca?: string;
+  fora?: Fora;
+  /** Executável com a marca do Windows de baixado. */
+  internet?: boolean;
+}
 export type FichaArquivo =
-  | {
+  | (ParaFora & {
       tipo: 'texto';
       caminho: string;
       texto: string;
@@ -15,10 +25,16 @@ export type FichaArquivo =
       tamanho: number;
       mudou: number; // ms
       cortado: boolean; // só o começo veio
-    }
-  | { tipo: 'outro'; caminho: string; tamanho: number; mudou: number }
+    })
+  | (ParaFora & { tipo: 'outro'; caminho: string; tamanho: number; mudou: number })
   | { tipo: 'erro'; caminho: string; motivo: string; sumiu?: boolean };
 
+export interface PedidoAbrir {
+  caminho: string;
+  /** O dono respondeu "Executar" à pergunta. */
+  executar: boolean;
+  marca: string;
+}
 export interface PedidoProcura {
   /** O terminal: o caminho relativo parte da pasta dele. */
   id: string;
@@ -36,6 +52,8 @@ export interface ParaMainArquivos {
   /** Todos os abertos: o que sair da lista deixa de ser vigiado. */
   'arquivo-vigiar': [caminhos: string[]];
   'arquivo-mostrar': [caminho: string];
+  /** Só o preload manda, de dentro de um clique ou tecla do dono. */
+  'arquivo-abrir': [pedido: PedidoAbrir];
   /** Link de um .md, clicado: só http e https. */
   'arquivo-link': [endereco: string];
 }
@@ -44,6 +62,8 @@ export interface ParaRendererArquivos {
   'arquivo-achados': [n: number, achados: Achado[]];
   'arquivo-lido': [n: number, ficha: FichaArquivo];
   'arquivo-mudou': [caminho: string, existe: boolean];
+  /** motivo '': entregue ao Windows. */
+  'arquivo-aberto': [caminho: string, motivo: string];
 }
 /** Opcional como todo método novo da Ponte: a tela pode recarregar com o preload antigo. */
 export interface PonteArquivos {
@@ -55,6 +75,8 @@ export interface PonteArquivos {
   aoArquivoMudou?(f: (...a: ParaRendererArquivos['arquivo-mudou']) => void): void;
   mostrarNaPasta?(...a: ParaMainArquivos['arquivo-mostrar']): void;
   abrirLink?(...a: ParaMainArquivos['arquivo-link']): void;
+  abrirFora?(...a: ParaMainArquivos['arquivo-abrir']): void;
+  aoAberto?(f: (...a: ParaRendererArquivos['arquivo-aberto']) => void): void;
   /** O caminho de cada arquivo arrastado do Windows; o que não vem do disco fica de fora. */
   arrastados?(arquivos: File[]): string[];
 }
@@ -93,6 +115,12 @@ export const validadoresArquivos: { [C in keyof ParaMainArquivos]: (a: unknown[]
   'arquivo-arrastado': a => [caminho(args(a, 1)[0])],
   'arquivo-vigiar': a => [lista(args(a, 1)[0], MAX_ABERTOS, 'abertos', caminho)],
   'arquivo-mostrar': a => [caminho(args(a, 1)[0])],
+  'arquivo-abrir': a => {
+    const { caminho: c, executar, marca } = (args(a, 1)[0] ?? {}) as Partial<PedidoAbrir>;
+    if (typeof executar !== 'boolean' || typeof marca !== 'string' || marca.length > 100)
+      throw new Error('pedido de abrir invalido');
+    return [{ caminho: caminho(c), executar, marca }];
+  },
   'arquivo-link': a => {
     const [e] = args(a, 1);
     const url = typeof e === 'string' && e.length <= 2000 && URL.canParse(e) ? new URL(e) : null;

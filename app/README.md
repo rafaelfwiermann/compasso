@@ -293,6 +293,12 @@ relativo vale a partir da pasta em que o agente daquele terminal abriu e, depois
 trecho vira link é o arquivo existir. O leitor fica por cima, sem redimensionar terminal nenhum: ao lado do terminal de
 onde veio, quando sobra lugar; senão, sobre tudo à direita da lateral. Lê até 2 MB ou 50.000 linhas e avisa que cortou.
 
+**Abrir e executar** (`main/programas.ts`): o lado principal decide, pelo nome e pelo registro do Windows, se o arquivo
+abre num programa ou se roda, e confere de novo na hora de entregar (`shell.openPath`, como um clique duplo). O preload só
+deixa o pedido passar de dentro de um clique ou tecla de verdade, um por vez. Executar leva a marca do arquivo que foi
+mostrado. Sem extensão, ou com ponto, espaço ou letra invisível no fim do nome, não abre. Em teste, o `openPath` é sempre
+de mentira. Com o leitor por cima do destino, o ditado não grava.
+
 ### Imagem colada ou arrastada
 
 `Ctrl+V` com um print, ou arrastar arquivos para um terminal, guarda a imagem e cola o caminho na linha, sem Enter. Com texto
@@ -471,6 +477,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login        |
 | `src/main/imagens.ts`      | imagem colada ou arrastada: confere, guarda nos prints da missão e cita o caminho              |
 | `src/main/arquivos.ts`     | arquivos abertos: recusa, procura, lê, decodifica e vigia, sem Electron                        |
+| `src/main/programas.ts`    | o que abre e o que executa, e a conferência antes de entregar ao Windows                       |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                  |
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                      |
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                            |

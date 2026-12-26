@@ -6,6 +6,18 @@ const enviar = <C extends keyof ParaMain>(canal: C, ...a: ParaMain[C]) => ipcRen
 const ouvir = <C extends keyof ParaRenderer>(canal: C, f: (...a: ParaRenderer[C]) => void) =>
   ipcRenderer.on(canal, (_e, ...a) => f(...(a as ParaRenderer[C])));
 
+// abrir e executar arquivo só de dentro de um clique (ou Enter num botão) de verdade, e um pedido por clique
+let clique = false;
+window.addEventListener(
+  'click',
+  e => {
+    if (!e.isTrusted) return;
+    clique = true;
+    setTimeout(() => (clique = false));
+  },
+  true,
+);
+
 const aoDados = new Map<string, (dados: string) => void>();
 const aoSair = new Map<string, (codigo: number) => void>();
 ouvir('pty-dados', (id, dados) => aoDados.get(id)?.(dados));
@@ -156,6 +168,14 @@ const ponte: Required<Ponte> = {
   },
   mostrarNaPasta: caminho => enviar('arquivo-mostrar', caminho),
   abrirLink: endereco => enviar('arquivo-link', endereco),
+  abrirFora: pedido => {
+    if (!clique) return;
+    clique = false;
+    enviar('arquivo-abrir', pedido);
+  },
+  aoAberto: f => {
+    ouvir('arquivo-aberto', f);
+  },
   // o caminho sai do arquivo de verdade: a página não consegue inventar um para liberar a rede
   arrastados: arquivos =>
     arquivos.flatMap(f => {

@@ -19,6 +19,9 @@ interface TelaDoProjeto extends TelaDoTerminal, Omit<TelaDitado, 'onde' | 'mudou
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js e o janela-terminal.js
 const DestinosDitado = (() => {
+  /** O que o leitor de arquivos cobre fica inerte: o dono não vê o texto entrar ali. */
+  const coberto = (el: Element) => !!el.closest?.('[inert]');
+
   /** null: ele não recebe texto (saiu, ou está numa janela própria, que tem o ditado dela). */
   function terminal(id: string, { abas, paineis, estado, coberta }: TelaDoTerminal): DestinoDitado | null {
     const aba = abas.get(id);
@@ -32,7 +35,7 @@ const DestinosDitado = (() => {
       nome: agente()?.codigo ?? estado()?.avulsos?.find(a => a.id === id)?.titulo ?? 'O terminal',
       lugar() {
         const quadro = paineis.quadro(id);
-        return !coberta() && quadro?.offsetParent ? quadro : null;
+        return !coberta() && quadro?.offsetParent && !coberto(quadro) ? quadro : null;
       },
       // o id pode voltar com outro terminal
       vivo: () => abas.get(id) === aba && aba.saiu === null,
@@ -55,7 +58,10 @@ const DestinosDitado = (() => {
       return {
         chave: `conversa ${codigo}`,
         nome: `a conversa de ${missao()!.nome}`,
-        lugar: () => (!coberta() && vista.conversando() && paineis.aVista() === codigo ? conversa.faixa : null),
+        lugar: () =>
+          !coberta() && vista.conversando() && paineis.aVista() === codigo && !coberto(conversa.faixa)
+            ? conversa.faixa
+            : null,
         vivo: () => !!missao(),
         pergunta: () => false, // a caixa é do app: o texto fica nela, e quem envia é o dono
         colar: texto => conversa.ditado(codigo, texto),
@@ -66,7 +72,8 @@ const DestinosDitado = (() => {
       if (coberta()) return null;
       const id = o.ativo();
       const noTerminal = o.abas.get(id)?.term.element?.contains(document.activeElement);
-      return vista.conversando() && !noTerminal ? daConversa() : terminal(id, o);
+      const destino = vista.conversando() && !noTerminal ? daConversa() : terminal(id, o);
+      return destino?.lugar() ? destino : null; // fora da vista, a tecla não grava
     }
     function mudou() {
       microfone.hidden = !ditado.ligado();
