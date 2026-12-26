@@ -124,5 +124,10 @@
   "voz_vocabulario": "compasso",
   "voz_modelo": "whisper-large-v3-turbo",
   "ajudante_mcps_enxutos": true,
+  "claude_extras": {
+    "": {
+      "skill:resumir-ata": false
+    }
+  },
   "estragado": "o arquivo tem um erro"
 }

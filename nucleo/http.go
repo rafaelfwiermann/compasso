@@ -197,6 +197,8 @@ func (n *Nucleo) Handler() http.Handler {
 	for _, rota := range []string{"copiar", "restaurar", "apagar"} {
 		api.HandleFunc("POST /api/memoria/"+rota, n.mudarMemoriaHTTP)
 	}
+	api.HandleFunc("GET /api/extras", n.segurando(n.extrasHTTP))
+	api.HandleFunc("POST /api/extras", n.segurando(n.mudarExtraHTTP))
 	api.HandleFunc("GET /api/tabela", n.lerTabelaHTTP)
 	api.HandleFunc("POST /api/tabela", n.gravarTabelaHTTP)
 	api.HandleFunc("GET /api/tabela/historico", n.historicoTabelaHTTP)

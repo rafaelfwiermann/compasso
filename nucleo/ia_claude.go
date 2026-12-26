@@ -82,6 +82,7 @@ func (n *Nucleo) abrirClaude(p pedidoAbrir) (r aberturaClaude, err error) {
 	}
 	c := n.config()
 	r.Permissao, r.ArquivoManda, r.Settings = modosPermissao[c.ClaudePermissao], n.arquivoManda(p.Projeto), opcoesClaude(c)
+	somarExtras(r.Settings, escolhasDoClaude(c, p.Projeto), n.nomeMCP(), nil)
 	n.porStatusLine(r.Settings, p.Projeto, "/api/uso/vivo")
 	return r, nil
 }

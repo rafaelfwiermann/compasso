@@ -72,6 +72,10 @@ func exemplos() map[string]any {
 			Recusa: "Essa pasta não serve.", Instalado: true, Grava: []gravaJSON{{".mcp.json", "acrescenta"}}},
 		"projeto-aberto": projetoAberto{wsContrato, "loja", pastaContrato, "M3", true},
 		"config":         exemploConfig(modelos),
+		"extras": respostaExtras{[]ItemExtra{{Tipo: extraMCP, Nome: "plugin:ajuda:notas", Origem: mcpDePlugin, Plugin: "ajuda@loja",
+			Descricao: "Inventado.", Ligado: true, Preso: "não muda", Erro: "não abriu", Tokens: 24, ForaDoAjudante: true, DesligadoNoClaude: true,
+			TodoAjudante: true, TodoAjudantePreso: "vai sempre"}},
+			map[string]string{parteSkills: "demorou", partePlugins: "não listou", parteMCPs: "não li"}, "2026-01-02T10:00:00Z"},
 		"decisor": listaDecisor{[]servicoNaTela{{ID: "typesafe", Nome: "TypeSafe", TemChave: true},
 			{ID: "openrouter", Nome: "OpenRouter", Erro: errChaveFechada.Error()}}},
 		"voz": chaveVozTela{TemChave: true, Erro: errChaveFechada.Error()},
@@ -161,7 +165,8 @@ func exemploConfig(m ModelosIA) Config {
 		AntigravityBarraSemana: true, AntigravityUltimoPadrao: true, AntigravityModelos: m, AntigravityTeto5hPct: 70, AntigravityTetoSemanaPct: 75,
 		DecisorLigado: true, DecisorServico: "typesafe", AjudanteMCPsEnxutos: true,
 		VozServico: vozGroq, VozTecla: "F8", VozModo: "alternar", VozVocabulario: "compasso", VozModelo: modeloVozRapido,
-		Estragado: "o arquivo tem um erro"}
+		ClaudeExtras: map[string]map[string]bool{"": {"skill:resumir-ata": false}},
+		Estragado:    "o arquivo tem um erro"}
 }
 
 // preenchidos anota em viu cada campo da resposta, e se ele apareceu preenchido em algum lugar.
@@ -314,6 +319,7 @@ func TestContratoRotasRespondemComoOsExemplos(t *testing.T) {
 		{"projeto-conferido", "/api/projeto?caminho=" + pasta, nil},
 		{"projeto-aberto", "/api/projeto/abrir", map[string]any{"ws": e.ID}},
 		{"config", "/api/config", nil},
+		{"extras", "/api/extras?ws=" + e.ID, nil},
 		{"decisor", "/api/decisor", nil},
 		{"voz", "/api/voz", nil},
 		{"uso", "/api/uso", nil},

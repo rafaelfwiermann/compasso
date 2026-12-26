@@ -809,6 +809,8 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /api/memoria/copiar`, `restaurar`, `apagar` | app | corpo `{}`, `{copia, confirma}` e `{projeto, confirma}` ou `{tudo: true, confirma: "apagar tudo"}`; `confirma` repete o nome. Respondem como o `GET` acima, já com o resultado. 409: `do_dono`, agente aberto com a memória ou memória ocupada; 400: o resto |
 | `POST /api/memoria/tentar?ws=` | app | abre de novo a que parou, ou troca a que não responde, espera até 8 s e responde como o `GET`. Funcionando, `do_dono` ou `desligada`: não faz nada |
 | `GET /api/cobranca?projeto=` | app | os arquivos de configuração que fariam uma IA cobrar por uso ou falar com outro endereço (`nucleo\cobranca_arquivo.go`): `{achados: [{ia, de, arquivo, campo, tipo, vale?}], nao_lidos: [{ia, de, arquivo, motivo}]}`. `ia` é `claude`, `codex` ou `antigravity`; `de` é `pessoa`, `projeto` ou `computador`; `tipo` é `chave`, `endereco`, `comando` ou `certificado` (este só do projeto); `vale` marca o que o compasso não consegue desfazer; nenhum valor sai. `projeto` é o caminho completo da pasta; sem ele, só o que não é de projeto. Só lê: não registra o projeto, não roda o `apiKeyHelper` e não muda a abertura de ninguém |
+| `GET /api/extras?ws=&atualizar=` | app | a lista "Skills e MCPs" do Claude (`nucleo\extras.go`): `{itens, erros?, lido_em}`. Cada item: `{tipo, nome, origem, ligado, plugin?, descricao?, preso?, erro?, tokens?, fora_do_ajudante?, desligado_no_claude?, todo_ajudante?, todo_ajudante_preso?}`. `erros` vai por parte (`skills`, `plugins`, `mcps`), e as outras vêm. Sem `ws`, só o que é da pessoa. Guardada por 1 min; `atualizar=1` lê de novo. Leva de 0,5 a 20 s |
+| `POST /api/extras` | app | `{ws?, tipo, nome}` e `ligado` ou, num MCP, `todo_ajudante`; responde como o `GET`. 409: a chave está presa, com o motivo; 400: não está na lista. Grava `claude_extras` no `config.json`, que o `POST /api/config` recusa |
 | `GET /api/tabela?ws=` | app | a tabela "Quem faz cada tarefa" do dono (`nucleo\tabela.go`, `nucleo\tabela_http.go`): `{versao, padrao, linhas, avisos, historico, erro?}`. `avisos` vai por id de linha (`""` é o padrão) e diz o que está quebrado e o que vale no lugar; `historico` diz se há cópia para desfazer; `erro`, que o arquivo está estragado e vale a vazia. `ws`, opcional nas três que conferem, soma as CLIs e as skills do projeto |
 | `POST /api/tabela?ws=` | app | `{versao, padrao, linhas}`, com a `versao` lida; responde como o `GET`. 400: "linha 2 (Título): campo: motivo", e nada é gravado; 409: mudou desde a leitura, releia; 500: o disco |
 | `GET /api/tabela/historico` | app | `[{id, quando, versao, linhas}]`, da mais nova à mais velha, até 20 |
@@ -870,6 +872,15 @@ nasce; o de plugin se nega como `plugin:PLUGIN:SERVIDOR`, e as skills dele ficam
 plugin e para o ajudante num aviso) nem `--strict-mcp-config` (obrigaria a copiar a definição dos que ficam, que pode ter senha). Só
 nomes e origem saem da leitura. Arquivo ilegível: nada é negado, e o log diz qual. Conferido no Claude Code 2.1.358
 (`mcps_real_test.go`).
+
+**Skills, agents, plugins e MCPs do Claude** (`nucleo\extras*.go`, configuração `claude_extras`, por `""` (todos os projetos) ou pela pasta do
+projeto, com `"tipo:nome"`). **Listar:** só quando a rota é pedida. Skills e agents saem de um `claude -p` em stream-json
+(`initialize` e `get_context_usage`, o mesmo canal dos modelos) com `--strict-mcp-config` e `disableAllHooks`: nenhuma mensagem, MCP ou
+hook; os tamanhos pedem `count_tokens` à Anthropic e têm prazo de 10 s. Plugins: `claude plugin list --json`, sem ler o `mcpServers`
+dele, que tem comando e ambiente. MCPs: os arquivos (`mcps.go`). Com o `.claude.json` estragado o Claude não é aberto, porque ele
+gravaria uma cópia na pasta da pessoa. Mensagem de programa passa pelo filtro de segredo. **Aplicar:** no `settings.json` de cada
+sessão, somando ao que já vai lá: `skillOverrides`, `permissions.deny` de `Agent(nome)`, `enabledPlugins` e `deniedMcpServers`.
+Skill de plugin só sai com o plugin (`skillOverrides` não a alcança). Conferido no Claude Code 2.1.358 (`extras_real_test.go`).
 
 **Trava do app** (issue #173): só quando a pasta do app em uso (`dirApp`) fica dentro do projeto, ou seja, no repositório do compasso. Todo
 ajudante dele leva `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1` (o `cd` não passa ao comando seguinte, no Bash e no PowerShell) e
