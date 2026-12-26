@@ -281,6 +281,16 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
 | `Ctrl+V`                   | cola texto; imagem é guardada, e o caminho dela entra na linha                   |
 | arrastar imagem            | o mesmo, com um ou vários arquivos                                               |
+| `Ctrl+clique` num caminho  | abre o arquivo no leitor, ao lado                                                |
+| no leitor                  | `Esc` volta, `Ctrl+F` busca, `Ctrl+Shift+Enter` amplia, `F6` vai à lateral       |
+| setas e `Delete`, na lista | nos arquivos abertos: andam e fecham                                             |
+
+### Arquivos abertos
+
+Quem lê o disco é o lado principal (`main/arquivos.ts`), que confere caminho, tipo e tamanho; a página só pede. Caminho
+relativo vale a partir da pasta em que o agente daquele terminal abriu e, depois, da pasta do projeto. O que decide se um
+trecho vira link é o arquivo existir. O leitor fica por cima, sem redimensionar terminal nenhum: ao lado do terminal de
+onde veio, quando sobra lugar; senão, sobre tudo à direita da lateral. Lê até 2 MB ou 50.000 linhas e avisa que cortou.
 
 ### Imagem colada ou arrastada
 
@@ -439,6 +449,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                               |
 | `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login      |
 | `src/main/imagens.ts`      | imagem colada ou arrastada: confere, guarda nos prints da missão e cita o caminho            |
+| `src/main/arquivos.ts`     | arquivos abertos: recusa, procura, lê, decodifica e vigia, sem Electron                      |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                |
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                    |
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                          |
@@ -479,6 +490,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/ia-claude.ts`   | a página de cada IA: tipos dos modelos, pedidos e respostas, e a conferência do pedido       |
 | `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                        |
+| `src/comum/arquivos.ts`    | o contrato dos arquivos abertos: tipos, limites e conferência                                |
 | `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                    |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |
@@ -494,6 +506,10 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                  |
 | `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, tamanho e saída                                       |
 | `src/renderer/imagens.ts`  | imagem colada ou arrastada: manda guardar e cola o caminho; na opção antiga, vira Alt+V      |
+| `src/renderer/arquivos.ts` | a lista na lateral, o lugar do leitor, arrastar para ler e "Arquivos citados"                |
+| `src/renderer/leitor.*`    | o leitor: cabeçalho, texto numerado, `.md`, busca e o que não é texto                        |
+| `src/renderer/caminhos.ts` | acha caminhos no texto do terminal, inclusive quebrados, e faz o link do `Ctrl+clique`       |
+| `src/renderer/chamada.ts`  | a barra "precisa de você"                                                                    |
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                      |
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                        |
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                            |
@@ -524,7 +540,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/conversa-linhas.ts`     | quais são as linhas da conversa e como cada uma aparece                                      |
 | `…/conversa-caixa.ts`      | a caixa de escrever: rascunho, textos colados e as frases de cada situação de envio          |
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado e a memória de como cada missão ficou                |
-| `src/renderer/marcacao.ts` | negrito, listas, tabelas e código, elemento a elemento, sem HTML; tabela enorme fica texto   |
+| `src/renderer/marcacao.ts` | negrito, listas, tabelas e código (e, no leitor, links e títulos), sem HTML                  |
 | `src/renderer/config.*`    | a aba de Configurações                                                                       |
 | `…/config-ias.ts`          | a página "Suas IAs": as que este computador tem                                              |
 | `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                 |

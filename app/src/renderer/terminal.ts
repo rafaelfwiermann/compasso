@@ -25,6 +25,8 @@ interface TelaTerminal {
   sincronizar(): void;
   /** Sem ele (tela "Vamos começar"), a imagem colada é sempre do programa. */
   imagens?: ReturnType<typeof Imagens.criar>;
+  /** Sem ele (janela separada), caminho no texto não vira link. */
+  arquivos?: Pick<ReturnType<typeof Arquivos.criar>, 'ligarTerminal'>;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
@@ -33,7 +35,8 @@ const Terminais = {
    * Cria o terminal de ID dentro de el e o põe em abas. Devolve a primeira abertura, que o renderer chama depois de
    * arrumar a tela; medir: quem chama decide em que tamanho o ajustar() vale.
    */
-  criar(ID: string, el: HTMLElement, { ponte, abas, paineis, avisar, sincronizar, imagens }: TelaTerminal) {
+  criar(ID: string, el: HTMLElement, tela: TelaTerminal) {
+    const { ponte, abas, paineis, avisar, sincronizar, imagens, arquivos } = tela;
     const term = new Terminal({
       ...TERMINAL_BASE,
       fontSize: aparencia.letra,
@@ -57,6 +60,7 @@ const Terminais = {
     term.loadAddon(new Unicode11Addon.Unicode11Addon());
     term.unicode.activeVersion = '11';
     term.open(el);
+    arquivos?.ligarTerminal(ID, term);
     const copiar = ligarCopia(term, el, () => avisar('copiado', 1500));
     const emenda = criarEmenda(term);
     const tamanho = new ResizeObserver(() => ajustar());

@@ -31,6 +31,9 @@ export class Ptys {
   private tamanhos = new WeakMap<pty.IPty, string>();
   /** Uma por sessao que ainda nao saiu (viva ou fechando); fim resolve no onExit. */
   private pendentes = new Set<{ id: string; fim: Promise<void> }>();
+  /** A pasta em que cada um abriu; fica depois de ele sair, que o texto continua na tela. */
+  private pastas = new Map<string, string>();
+  readonly pasta = (id: string): string | undefined => this.pastas.get(id);
   constructor(
     private ev: Eventos,
     private loteMs = 8,
@@ -41,6 +44,7 @@ export class Ptys {
     const c = linhaDeComando(cmd, args, env);
     const p = pty.spawn(c.exe, c.args, { name: 'xterm-256color', cols, rows, cwd, env });
     this.m.set(id, p);
+    this.pastas.set(id, cwd);
     this.tamanhos.set(p, `${cols}x${rows}`);
     this.ev.tamanho?.(id, cols, rows);
     let terminou = () => {};

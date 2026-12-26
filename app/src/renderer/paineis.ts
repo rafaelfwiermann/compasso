@@ -245,6 +245,7 @@ const Paineis = {
       if (!porRepor) window.sessionStorage?.setItem(CHAVE, JSON.stringify([...arranjos]));
       for (const [missao, { ordem }] of arranjos) if (ordem) ordens.gravar(missao, ordem);
       arraste.medir();
+      raiz.dispatchEvent?.(new Event('grade')); // quem está por cima dos terminais (arquivos.ts) se ajusta
     }
     /** A área ou a letra mudaram: outra conta de quantos cabem. */
     function remedir() {

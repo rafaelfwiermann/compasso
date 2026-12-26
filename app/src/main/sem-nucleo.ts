@@ -2,6 +2,7 @@
 // start" de quem mexe na tela, e o autoteste. Sem Electron aqui.
 import * as path from 'path';
 import type { EstadoTela } from '../comum/ipc';
+import { ligarArquivos, type Windows } from './arquivos';
 import { Avulsos, lerIas, soAssinatura, soPadrao } from './avulsos';
 import { Falhas } from './falhas';
 import { arrumarIas } from './ias';
@@ -17,9 +18,10 @@ interface Opcoes {
   claude: string;
   versao: string;
   mudou(): void;
+  windows?: Windows;
 }
 
-export function semNucleo({ pagina, pasta, claude, versao, mudou }: Opcoes) {
+export function semNucleo({ pagina, pasta, claude, versao, mudou, windows }: Opcoes) {
   const { enviar, receber } = pagina;
   let estado: EstadoTela | undefined;
   const falhas = new Falhas(f => enviar('falhas', f));
@@ -27,6 +29,7 @@ export function semNucleo({ pagina, pasta, claude, versao, mudou }: Opcoes) {
   receber('falha-fechar', chave => falhas.fechar(chave));
   const terminais: Terminais = new Terminais(pagina, { saiu: (id, c) => void avulsos.saiu(id, c), mudou });
   const { ptys } = terminais;
+  const arquivos = ligarArquivos({ receber, enviar, bases: id => [ptys.pasta(id), pasta], raiz: pasta, windows });
   const avulsos: Avulsos = new Avulsos({
     pasta,
     ptys,
@@ -72,6 +75,9 @@ export function semNucleo({ pagina, pasta, claude, versao, mudou }: Opcoes) {
       enviar('aba-abrir', 'p1', 'claude', 0);
       avulsos.estado({ projeto: path.basename(pasta), caminho: pasta, missoes: [] });
     },
-    parar: () => avulsos.encerrar(),
+    parar: () => {
+      arquivos.parar();
+      avulsos.encerrar();
+    },
   };
 }

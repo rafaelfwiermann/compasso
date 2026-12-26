@@ -36,6 +36,7 @@ const paineis = Paineis.criar(
     ativoId = id ?? '';
     lerAvisos();
     desenharChamada();
+    if (pedido && id) arquivos.descobrir(id);
     // na conversa, um ajudante que chega ou sai não tira o teclado de quem escreve
     if (vista.conversando() ? pedido && ativa : Terminais.levaTeclado(pedido, document.activeElement))
       ativa?.term.focus();
@@ -50,7 +51,8 @@ const paineis = Paineis.criar(
   },
 );
 const emJanela = EmJanela.criar({ ponte, abas, paineis, estado: () => ultimo, sincronizar: () => sincronizar() });
-const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar });
+const citados = (id: string) => arquivos.citados(id);
+const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar, citados });
 const fechar = Fechar.criar({
   ponte,
   abas,
@@ -117,32 +119,24 @@ const botaoConfig = document.getElementById('ver-config')!;
 botaoConfig.append(icone('engrenagem', 16));
 botaoConfig.onclick = () => config.abrir();
 
-// "Precisa de você" na barra: quantos esperam e a pergunta do próximo, que é para onde o clique vai.
-const chamada = document.getElementById('chamada')!;
 // O terminal em que o dono está; sem nenhum (outra tela, ou a conversa sem a aba Agentes), a fila começa do primeiro.
 const terminalAVista = () => (salvo.frente || config.avista() || !vista.comTerminais() ? '' : ativoId);
 const aSeguir = () => proximoQuePrecisa(ultimo?.missoes ?? [], terminalAVista());
-const bussola = Bussola.criar(document.getElementById('marca')!, chamada, document.getElementById('paineis')!);
-function desenharChamada() {
-  const p = aSeguir();
-  chamada.hidden = !p;
-  bussola.apontar(p && !config.avista() ? paineis.quadro(p.primeiro.id) : null); // as Configurações cobrem os terminais
-  if (!p) return;
-  const onde = p.missao.codigo === paineis.aVista() ? '' : ` em ${p.missao.nome}`;
-  const pergunta = p.a.pergunta || nomeAgente(p.a);
-  const quantos = novo('b', '');
-  const total = `${p.total} ${p.total > 1 ? 'precisam' : 'precisa'} de você`;
-  // o resto do texto cede o lugar ao nome das abas na janela estreita (config.css)
-  const resto = novo('span', 'chamada-resto', total.slice(String(p.total).length));
-  quantos.append(icone('precisa', 12), String(p.total), resto);
-  chamada.replaceChildren(quantos, novo('span', '', `${p.a.codigo}${onde}: ${pergunta}`));
-  chamada.title = `${p.total > 1 ? 'Ir para o próximo' : 'Ir para ele'}: ${pergunta}`;
-  chamada.setAttribute('aria-label', `${total}. ${chamada.title}`);
-}
-chamada.onclick = () => {
-  const p = aSeguir();
-  if (p) escolher(p.missao.codigo, p.a.id);
-};
+const desenharChamada = Chamada.criar({
+  aSeguir,
+  paineis,
+  coberto: id => config.avista() || arquivos.cobre(id),
+  ir: escolher,
+});
+const arquivos = Arquivos.criar({
+  ponte,
+  abas,
+  paineis,
+  avisar,
+  ativo: () => ativoId,
+  focar: focarMissao,
+  mudou: desenharChamada,
+});
 
 const caixaAvisos = document.getElementById('avisos')!;
 const avisos = Avisos.criar(document.getElementById('sino')!, caixaAvisos, v => {
@@ -205,7 +199,7 @@ const config = Configuracoes.criar(
     desenharChamada();
     (alternarLateral as HTMLButtonElement).disabled = avista; // a lateral está coberta
     barra.cobrir(avista);
-    if (avista) return;
+    if (avista) return arquivos.sair();
     if (salvo.frente) return focarFrente();
     lerAvisos();
     focarMissao();
@@ -246,6 +240,7 @@ const vista = Lado.criar(ponte, conversa, paineis, {
     arrumar();
     lerAvisos();
     desenharChamada();
+    if (foco) arquivos.sair();
     if (foco && !config.avista()) focarMissao();
   },
   escolher,
@@ -268,6 +263,7 @@ function lerAvisos() {
 }
 /** O terminal, na tela; com a conversa na frente, o do ajudante aparece na aba Agentes. */
 function mostrarTerminal(id: string) {
+  arquivos.descobrir(id);
   const orq = id === orquestradorAVista()?.id;
   if (vista.conversando() && orq) return conversa.focar();
   if (vista.conversando()) vista.mostrarAgentes();
@@ -319,6 +315,7 @@ const mapa = Mapa.criar(telaMapa, { vivo, ir: escolher, irAvulso: verAvulso });
 /** Só troca o que está na frente; nada abre nem fecha. */
 function mostrar(frente: Frente, codigo = paineis.aVista()) {
   inicioSozinho = false;
+  if (frente || codigo !== paineis.aVista()) arquivos.sair();
   salvo.frente = frente;
   telaInicio.hidden = frente !== 'inicio';
   telaMapa.hidden = frente !== 'mapa';
@@ -478,6 +475,7 @@ const receberEstado = semCortarClique((cru: import('../comum/ipc').EstadoTela) =
   vista.estado(e);
   menuMissao.estado(e);
   barra.projeto(e.projeto, e.caminho);
+  arquivos.projeto(e.caminho ?? '');
   document.getElementById('versao')!.textContent = e.versao ? `v${e.versao}` : '';
   avisos.estado(cru.missoes);
   if (primeiro) ponte.lerCobranca?.();
@@ -523,7 +521,7 @@ function chegou(fora: boolean, ID: string, titulo: string, numero: number) {
   const el = paineis.adicionar(ID, titulo, missao);
   const abrir = fora
     ? emJanela.criar(ID, el)
-    : Terminais.criar(ID, el, { ponte, abas, paineis, avisar, sincronizar, imagens });
+    : Terminais.criar(ID, el, { ponte, abas, paineis, avisar, sincronizar, imagens, arquivos });
   aplicarEstado();
   repor?.();
   if (fora && paineis.ampliados().includes(ID)) paineis.ampliar(ID); // ampliado, o lugar vazio taparia os outros
