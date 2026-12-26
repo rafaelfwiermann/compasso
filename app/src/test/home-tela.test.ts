@@ -18,7 +18,7 @@ const mouse = (tipo: string) => {
   for (const [qual, f] of naJanela) if (qual === tipo) f({ button: 0, target: { closest: () => ({}) } });
 };
 const { Home: H, Barra: B } = runInThisContext(
-  `(function (window, document, avisar, ResizeObserver, addEventListener) {${ler('agentes', 'marcas', 'pecas', 'clique-inteiro', 'barra', 'home')}
+  `(function (window, document, avisar, ResizeObserver, addEventListener) {${ler('agentes', 'marcas', 'pecas-menu', 'pecas', 'clique-inteiro', 'barra', 'home')}
 return { Home, Barra }; })`,
 )(
   janela,

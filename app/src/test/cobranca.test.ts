@@ -54,7 +54,7 @@ const sujo = () =>
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const montar = runInThisContext(`(function (window, document, ponte, setTimeout, clearTimeout) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas', 'avisos-limite', 'avisos-cobranca', 'avisos', 'config-cobranca'].map(ler).join('\n')}
+  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'avisos-limite', 'avisos-cobranca', 'avisos', 'config-cobranca'].map(ler).join('\n')}
   return { juntarCobranca, Avisos, ConfigCobranca }; })`);
 type Tela = {
   juntarCobranca: typeof juntarCobranca;

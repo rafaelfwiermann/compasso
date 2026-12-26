@@ -10,7 +10,7 @@ import { documento, El, focar } from './dom-falso';
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const { ConfigAjudantes, PrazoPergunta } = runInThisContext(`(function (window, document) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas', 'config-prazo', 'config-ajudantes'].map(ler).join('\n')}
+  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-prazo', 'config-ajudantes'].map(ler).join('\n')}
   return { ConfigAjudantes, PrazoPergunta }; })`)({}, documento);
 
 const CONFIG: Config = {

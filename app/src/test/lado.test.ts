@@ -71,7 +71,9 @@ beforeEach(() => {
 });
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas', 'abrir', 'menu-missao', 'frentes-estado', 'lado'].map(ler).join('\n');
+const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'abrir', 'menu-missao', 'frentes-estado', 'lado']
+  .map(ler)
+  .join('\n');
 const carregar = runInThisContext(
   `(function (window, document, sessionStorage, localStorage) {${fonte}\nreturn { Lado, porTempo }; })`,
 ) as (janela: object, documento: object) => { Lado: typeof Lado };

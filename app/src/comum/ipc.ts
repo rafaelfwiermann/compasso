@@ -1,5 +1,7 @@
 // Contrato do IPC entre main e renderer. O preload (sandbox) so importa tipos daqui; o main valida tudo que chega.
-import { IAS, type ChaveIa } from './ias';
+import { IAS } from './ias';
+import type { IaTela, PedidoAvulso, TipoAvulso } from './avulsos';
+import type { EstadoTela, FalhasTela } from './estado';
 import { validadoresArquivos, type ParaMainArquivos, type ParaRendererArquivos, type PonteArquivos } from './arquivos';
 import type { CobrancaTela } from './cobranca';
 import { mudancas, type Config } from './config';
@@ -23,7 +25,22 @@ import type { UsoTela } from './uso';
 import { validadoresVoz, type ParaMainVoz, type ParaRendererVoz, type PonteVoz } from './voz';
 import { pedidoWorkflows, type PedidoWorkflows, type RespostaWorkflows } from './workflows';
 
+export type { AvulsoTela, IaTela, PedidoAvulso, TipoAvulso } from './avulsos';
 export type { Config } from './config';
+export type {
+  AgenteTela,
+  EstadoTela,
+  EtapaTela,
+  FalhaTela,
+  FalhasTela,
+  FilaTela,
+  FrenteTela,
+  LimiteTela,
+  MissaoTela,
+  PerguntaTela,
+  ProvaTela,
+  Situacao,
+} from './estado';
 export { MAX_MENSAGEM } from './conversa';
 export type { ItemConversa, MotivoEnvio, PaginaConversa, ParteEnvio, SituacaoEnvio } from './conversa';
 export type { AcaoPrimeira, CuidadoPasta, EstadoPrimeira } from './primeira';
@@ -105,157 +122,6 @@ export interface AvisoSaida {
   acao?: string;
   titulo: string;
   texto: string;
-}
-
-export type TipoAvulso = ChaveIa | 'terminal';
-/** '' = padrão da CLI. missao: 'M1' ou '' (nenhuma). */
-export interface PedidoAvulso {
-  tipo: TipoAvulso;
-  modelo: string;
-  effort: string;
-  missao: string;
-}
-/** Só do app: o servidor não os conhece. */
-export interface AvulsoTela {
-  id: string; // v1, v2...: o mesmo de 'aba-abrir' e 'pty-*'
-  tipo: TipoAvulso;
-  titulo: string;
-  missao: string;
-  vivo: boolean;
-  modelo?: string; // '' = o padrão da CLI
-  effort?: string;
-  desde?: string; // ISO: quando o processo abriu
-  pasta?: string; // onde ele roda, se não é a do projeto
-  comando?: boolean; // roda um comando de uma IA (entrar, atualizar), e não o PowerShell
-}
-export interface IaTela {
-  chave: ChaveIa;
-  nome: string;
-  instalada: boolean;
-  versao: string; // '' se não respondeu no prazo
-  caminho: string;
-  desligada?: boolean; // o dono a desligou no compasso: nada novo abre com ela
-  /** O lado principal atende a página dela. O antigo não manda, e responderia a um pedido de outra IA como se fosse do Claude. */
-  pagina?: boolean;
-}
-
-export type Situacao = 'abrindo' | 'trabalhando' | 'entregou' | 'travou' | 'falhou' | 'encerrado' | 'interrompido';
-export interface AgenteTela {
-  id: string; // o mesmo id de 'aba-abrir' e 'pty-*'
-  pai: string | null; // id do orquestrador que o abriu; null no orquestrador
-  codigo: string; // O1, A3
-  papel: 'orquestrador' | 'ajudante';
-  situacao: Situacao;
-  /** O orquestrador de pé sem turno em curso (situacao 'trabalhando'; desde: quando parou). O servidor antigo não manda. */
-  parado?: boolean;
-  fechado: boolean; // c-close pedido e processo acabado: o painel sai do app
-  task: string | null; // código da task, ex.: 001-tema
-  modelo: string; // '' se não informado
-  effort: string;
-  anterior: boolean; // orquestrador substituído: fica na lista e não abre
-  reaberto: boolean;
-  precisa: boolean; // espera o dono: diálogo na tela, ou task blocked dele sem resposta
-  pergunta: string; // a do diálogo ou, blocked, o resumo da entrega; cortada
-  aberto?: string; // ISO: quando o processo abriu. O lado principal antigo não manda
-  desde: string; // ISO: desde quando está na situação atual (ou esperando); '' se não se sabe
-  resumo: string; // o da última entrega, só no último ajudante da task; cortado
-  prova: ProvaTela | null; // da última entrega; null: não há prova
-  /** Só em quem espera para abrir (situacao 'abrindo'; desde: quando entrou). O servidor antigo não manda. */
-  fila?: FilaTela;
-  /** Só em quem está parado pelo limite da conta. O servidor antigo não manda. */
-  limite?: LimiteTela;
-  /**
-   * Só em quem saiu da fila sem abrir (situacao 'encerrado'): dono, orquestrador, app ou parou. O servidor antigo não
-   * manda, e ele aparece como 'falhou'.
-   */
-  naoAbriu?: string;
-  /** Só no ajudante que não abriu (situacao 'falhou'): por que, para o sino. O lado principal antigo não manda. */
-  motivo?: string;
-  /** Só no ajudante que trabalha fora da pasta do projeto (cópia de trabalho). O servidor antigo não manda. */
-  pasta?: string;
-  /** Quem escolheu a linha da tabela dele, já em frase. O servidor antigo não manda. */
-  escolha?: string;
-}
-export interface LimiteTela {
-  situacao: string; // esperando, falta-enter, parou ou cancelada
-  volta: string; // ISO; '': não se sabe
-  sozinho: boolean; // continua sem o dono
-}
-export interface FilaTela {
-  posicao: number; // conta todas as missões e projetos do servidor
-  motivo: string; // memoria, processador, medindo ou app; um novo aparece como "esperando a vez"
-  demorou: boolean; // passou do tempo do aviso
-}
-/** A prova da entrega, resumida. */
-export interface ProvaTela {
-  passaram: number; // conferências que passaram
-  falharam: number;
-  ressalva: boolean; // ficou algo sem conferir
-}
-export interface EtapaTela {
-  codigo: string; // F3.2
-  nome: string;
-  situacao: 'a fazer' | 'andando' | 'travou' | 'esperando você' | 'conferir' | 'feita' | 'cancelada';
-  agente: string | null; // id do painel de quem está nela
-}
-export interface FrenteTela {
-  codigo: string; // F3
-  nome: string;
-  parada: boolean; // guardada para depois
-  estado?: 'esperando você' | 'andamento' | 'decidido' | 'pensado' | 'adiado' | 'concluído'; // o servidor antigo não manda
-  espera?: string; // o que falta do dono (o anotado ou a pergunta aberta); ausente: nada
-  etapas: EtapaTela[];
-}
-export interface PerguntaTela {
-  codigo: string; // P7
-  texto: string;
-  vence: string; // ISO; '': não vence (ou já decidida)
-  por: '' | 'dono' | 'prazo'; // quem decidiu; '': aberta
-  // os três de baixo, o servidor ou o lado principal antigo não mandam
-  soDono?: boolean; // nunca vence
-  resposta?: string; // o que valeu, na decidida pelo prazo
-  naoVista?: boolean; // decidida pelo prazo, e o dono ainda não falou com o orquestrador
-  tipo?: 'pausa' | 'workflow'; // responde-se com sim ou ainda não (pergunta-ok.ts); ausente: na conversa
-  frente?: string; // F3, a da pausa; o servidor ou o lado principal antigo não mandam
-}
-export interface MissaoTela {
-  codigo: string;
-  nome: string;
-  atual: boolean; // a última que o app abriu
-  aberta: boolean; // o orquestrador dela está abrindo ou vivo
-  agentes: AgenteTela[];
-  frentes: FrenteTela[]; // vazias com o servidor antigo
-  perguntas: PerguntaTela[];
-  arquivada?: boolean; // fora da lista até o dono trazer de volta
-}
-export interface EstadoTela {
-  projeto: string;
-  caminho: string;
-  missoes: MissaoTela[];
-  avulsos?: AvulsoTela[];
-  /** Versão do app. Campo novo do estado é sempre opcional: a tela recarrega antes do lado principal. */
-  versao?: string;
-  arquiva?: boolean; // o servidor sabe arquivar; o antigo, não
-  janelas?: boolean; // o lado principal leva terminal para uma janela própria; o antigo, não
-}
-
-/** Algo que não abriu (main/falhas.ts); fica até abrir ou o dono fechar. */
-export interface FalhaTela {
-  /** Id do painel; 'servidor'; 'missao:M2' ('missao:' na partida); 'nova:<nome>'; 'avulso:<tipo>'. */
-  chave: string;
-  nome: string; // o que se sabe sem o estado
-  missao: string; // M2; '' se não se sabe
-  motivo: string; // o que houve e o que fazer
-  detalhe: string; // técnico, sem segredo
-  /** do-zero: a conversa sumiu, e o orquestrador só abre com uma nova. orquestrador: só ele resolve, delegando de novo. */
-  acao: 'tentar' | 'do-zero' | 'orquestrador';
-  tentando: boolean;
-  vez: number; // aumenta a cada falha nova da mesma coisa
-}
-export interface FalhasTela {
-  itens: FalhaTela[];
-  /** Só na partida do app. nome e chave: o que está abrindo agora. */
-  andamento: { feitos: number; total: number; chave: string; nome: string } | null;
 }
 
 /** Mensagens main -> renderer (webContents.send). */

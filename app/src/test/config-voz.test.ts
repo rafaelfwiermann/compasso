@@ -11,7 +11,7 @@ import { documento, El, focar, guardado } from './dom-falso';
 
 const CHAVE = 'gsk_de-mentira-0123456789';
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const SCRIPTS = ['agentes', 'marcas', 'pecas', 'chave-linha', 'config-audio', 'config-ditado'];
+const SCRIPTS = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'chave-linha', 'config-audio', 'config-ditado'];
 const carregar = runInThisContext(
   `(function (window, document, ponte, navigator, AudioContext, MediaRecorder, setTimeout, clearTimeout, setInterval, clearInterval) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas', 'copiar', 'abrir', 'busca', 'opcoes'].map(ler).join('\n');
+const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'copiar', 'abrir', 'busca', 'opcoes'].map(ler).join('\n');
 const t = runInThisContext(
   `(function (window, ponte) {${fonte}
 return { podeNoTerminal, itensDoTerminal, detalhesDoTerminal, avisoRecomecar, contaBusca, textoDoTerminal, Opcoes }; })`,

@@ -109,7 +109,9 @@ test('o terminal comum abre no escolhido; o comando de uma IA não muda', async 
 
 test('a opção some com servidor ou lado principal antigo, e mostra só os instalados', () => {
   const fonte = fs.readFileSync(path.join(__dirname, '../renderer/config-shell.js'), 'utf8');
-  const pecas = fs.readFileSync(path.join(__dirname, '../renderer/pecas.js'), 'utf8');
+  const pecas = ['pecas-menu', 'pecas']
+    .map(n => fs.readFileSync(path.join(__dirname, `../renderer/${n}.js`), 'utf8'))
+    .join('\n');
   const agentes = fs.readFileSync(path.join(__dirname, '../renderer/agentes.js'), 'utf8');
   const ConfigShell = runInThisContext(`(function (window, document) {
     class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
