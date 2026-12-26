@@ -100,7 +100,8 @@ falta para renovar a janela mais perto do teto. A 10 pontos do teto a IA fica em
 ou sem leitura fica apagado, com o motivo ao passar o mouse. O menu do **+** e da seta mostra, ao lado de cada IA, a %
 e o tempo da janela mais perto do teto; sem leitura, nada. O teto não impede abrir. O clique abre o quadro: cada janela com o % usado e a marca do
 teto, o botão de atualizar e "Ajustar tetos", que leva à página da IA ou, com mais de uma, a Suas IAs: cada uma tem os seus tetos. Limite de um modelo só aparece no quadro e não conta na barra nem no aviso, a não
-ser na IA que não tem outro (o Antigravity). Sem IA instalada, com a opção desligada ou com servidor antigo, o botão não existe.
+ser na IA que não tem outro (o Antigravity). Abrir o quadro já pede a leitura nova, com os números de antes à vista
+enquanto ela vem; o servidor não lê a mesma IA duas vezes em menos de 30 s. Sem IA instalada, com a opção desligada ou com servidor antigo, o botão não existe.
 
 O orquestrador sem nada rodando diz "parado", com o tempo desde o fim do último turno, no painel Missão, na lateral, no Mapa e
 no cabeçalho do terminal. Enquanto o Claude Code carrega ou mostra um aviso de abertura, ele diz "abrindo".
@@ -336,6 +337,9 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workfl
 - **Tamanho da letra dos terminais**: de 12 a 18 (padrão 13).
 - **Ao colar imagem** (página Terminal): guardar na missão e escrever o caminho (padrão), ou deixar o programa ler a área de
   transferência (`Alt+V`, como era). Vale na hora; arrastar guarda sempre. Com servidor antigo, a opção não aparece e vale o `Alt+V`.
+- **Terminal comum abre com** (página Terminal): o PowerShell mais novo (padrão), o Windows PowerShell, o Git Bash ou o
+  Prompt de comando; só os instalados aparecem. Vale no próximo terminal comum; os abertos não mudam. Se o escolhido sumir
+  da máquina, abre no padrão e avisa. Com servidor antigo, a opção não aparece.
 - **F5 reorganiza a tela** (página Terminal): ligado por padrão. Desligado, o `F5` vai para o programa de dentro do
   terminal, e o item do menu "⋯" continua. Vale na hora. Com servidor antigo, a opção não aparece e o `F5` fica ligado.
 - **Trabalhar sem pedir permissão** (bypass permissions, só o orquestrador): vale na próxima abertura. Os ajudantes seguem sempre em bypass. Se
@@ -485,6 +489,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/escrevendo.ts`   | avisa o servidor de que há texto por enviar ao orquestrador, para a pergunta não vencer        |
 | `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima           |
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                    |
+| `src/main/shells.ts`       | o programa do terminal comum: quais há na máquina e como abrir o escolhido                     |
 | `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                             |
 | `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador             |
 | `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página               |
@@ -517,6 +522,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                        |
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                          |
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                              |
+| `…/config-shell.ts`        | o cartão "Terminal comum", da página Terminal                                                  |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                     |
 | `src/renderer/saida.ts`    | mostra o aviso de fechar o app e devolve a resposta                                            |
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                  |

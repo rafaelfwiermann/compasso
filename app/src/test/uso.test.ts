@@ -9,6 +9,7 @@ import { validar } from '../comum/ipc';
 import { usoTela, type UsoTela } from '../comum/uso';
 import { ErroHttp } from '../main/pedido';
 import { limites } from '../main/uso';
+import { documento, El } from './dom-falso';
 
 const fonte = ['agentes', 'marcas', 'uso', 'avisos-limite', 'avisos', 'config-limite']
   .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
@@ -333,4 +334,40 @@ test('com o aviso desligado nada vai ao sino, nem ao religar na mesma janela; o 
   assert.deepEqual(sino(false).ver(claude(semana(95))), []);
   assert.deepEqual(sino().ver(claude(semana(50), { ...semana(99), grupo: 'Fable' })), []);
   assert.deepEqual(sino().ver(claude(semana(95)), AGORA, { ligado: false }), []);
+});
+
+test('abrir o quadro pede uma leitura, e reabrir em seguida não vira recado', () => {
+  const scripts = ['agentes', 'marcas', 'pecas', 'uso'].map(n =>
+    readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'),
+  );
+  const Uso = runInThisContext(`(function (window, document) {
+    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
+    ${scripts.join('\n')}\nreturn Uso; })`)({}, documento) as {
+    criar(b: El, q: El, a: { atualizar(): void; ajustar(): void }): { mostrar(u: UsoTela): void };
+  };
+  let toggle: (e: object) => void = () => {};
+  let pedidos = 0;
+  const [botao, quadro] = [new El('button'), new El('div')];
+  quadro.addEventListener = (nome: string, f: typeof toggle) => void (nome === 'toggle' && (toggle = f));
+  quadro.matches = () => false;
+  const uso = Uso.criar(botao, quadro, { atualizar: () => pedidos++, ajustar: () => {} });
+  const lido = recebe([claude(cinco(17, '2999-01-01T00:00:00Z'))]); // o quadro usa o relógio de verdade
+  uso.mostrar(lido);
+  const abrir = () => toggle({ newState: 'open' });
+  abrir();
+  assert.equal(pedidos, 1);
+  const numeros = quadro.textContent;
+  assert.match(numeros, /17%/);
+  // o servidor segurou o pedido: a resposta é a de antes, sem "lendo"
+  uso.mostrar(lido);
+  toggle({ newState: 'closed' });
+  abrir();
+  uso.mostrar(lido);
+  assert.equal(pedidos, 2);
+  assert.doesNotMatch(quadro.textContent, /nada novo/);
+  assert.match(quadro.textContent, /17%/);
+  // já lendo: não pede de novo
+  uso.mostrar({ ...lido, lendo: true });
+  abrir();
+  assert.equal(pedidos, 2);
 });
