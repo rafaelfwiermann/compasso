@@ -9,7 +9,7 @@ import { documento, El, focar } from './dom-falso';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const criar = runInThisContext(
-  `(function (window, document, ResizeObserver) {${['agentes', 'marcas', 'pecas', 'em-janela'].map(ler).join('\n')}
+  `(function (window, document, ResizeObserver) {${['agentes', 'marcas', 'pecas-menu', 'pecas', 'em-janela'].map(ler).join('\n')}
 return EmJanela.criar; })`,
 )({}, documento, class {}) as (typeof EmJanela)['criar'];
 

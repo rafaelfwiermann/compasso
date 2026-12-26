@@ -1,0 +1,440 @@
+/* O leitor de arquivos (leitor.ts) e a lista "Arquivos abertos" no pé da lateral (arquivos.ts). O leitor vai por cima dos
+   terminais, que não mudam de tamanho. O .md formatado parte do .marcacao (conversa.css). */
+
+/* ---------- a lista */
+.arquivos {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 84px;
+  max-height: 40%;
+  padding-bottom: var(--esp-8);
+  border-top: 1px solid;
+  border-image: var(--fio) 1;
+}
+
+.arquivos .secao {
+  flex: none;
+  justify-content: flex-start;
+  gap: var(--esp-8);
+  margin-top: var(--esp-4);
+}
+
+.arquivos .secao > .botao-icone {
+  margin-left: auto;
+}
+
+.arquivos-rolo {
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.arquivos .nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* o fundo do escolhido é da linha, com o × dentro */
+#lateral .arquivos .agente[aria-current] {
+  background: none;
+  box-shadow: none;
+}
+
+.recolhida .arquivos :is(.secao, .embaixo, .avulso-fechar) {
+  display: none;
+}
+
+/* ---------- o leitor */
+#leitor {
+  position: absolute;
+  inset-block: 0;
+  z-index: var(--camada-pagina);
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  background: var(--fundo);
+  animation: surgir var(--tempo-entrada);
+}
+
+#leitor::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 1px solid var(--borda-media);
+  border-radius: var(--raio-painel);
+  box-shadow: 0 0 0 var(--raio-painel) var(--moldura);
+  pointer-events: none;
+}
+
+#leitor:focus-within::after {
+  border-color: var(--borda-ativo);
+}
+
+.leitor-topo {
+  flex: none;
+  padding: var(--esp-6) var(--esp-8) var(--esp-6) var(--esp-12);
+  border-bottom: 1px solid var(--borda);
+  background: var(--topo);
+}
+
+.leitor-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  min-width: 0;
+  min-height: 32px;
+}
+
+.leitor-linha > .icone {
+  flex: none;
+  color: var(--texto-suave);
+}
+
+.leitor-linha h2 {
+  flex: 0 1 auto;
+  min-width: 60px;
+  overflow: hidden;
+  font-size: var(--letra-14);
+  font-weight: var(--peso-forte);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leitor-pasta,
+.leitor-info {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--texto-suave);
+  font-size: var(--letra-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leitor-pasta {
+  flex: 1 2 0;
+}
+
+.leitor-info {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 420px) {
+  .leitor-pasta {
+    display: none;
+  }
+}
+
+.leitor-rolo {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+}
+
+/* o contorno claro do leitor já diz onde o teclado está */
+.leitor-rolo:focus-visible,
+.leitor-rolo [tabindex='-1']:focus {
+  outline: 0;
+}
+
+/* aqui a busca não flutua: por cima, ela tapava a primeira achada */
+#leitor .busca {
+  position: static;
+  flex: none;
+  max-width: none;
+  padding: var(--esp-4) var(--esp-8);
+  border: 0;
+  border-bottom: 1px solid var(--borda);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+::highlight(achadas) {
+  background-color: var(--borda-media);
+  color: var(--texto);
+}
+
+::highlight(achada) {
+  background-color: var(--texto);
+  color: var(--fundo);
+}
+
+.leitor-faixas {
+  flex: none;
+}
+
+.faixa {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-10);
+  padding: var(--esp-8) var(--esp-12);
+  border-bottom: 1px solid var(--borda);
+  background: var(--superficie-alta);
+  font-size: var(--letra-13);
+}
+
+.faixa > .icone {
+  flex: none;
+  color: var(--texto-suave);
+}
+
+.faixa > p {
+  flex: 1;
+  min-width: 0;
+}
+
+/* a pergunta antes de executar */
+.faixa.pergunta {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: var(--erro-fundo);
+  overflow-wrap: anywhere;
+}
+
+.pergunta > div:first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.da-internet {
+  font-weight: var(--peso-forte);
+}
+
+/* ---------- texto com número de linha; o número não entra na seleção */
+.folha-texto {
+  min-width: 100%;
+  padding: var(--esp-8) 0;
+  font: var(--letra-13) / 18px var(--fonte-mono);
+  tab-size: 4;
+}
+
+.leitor-rolo:not(.quebra) .folha-texto {
+  width: max-content;
+}
+
+.bloco {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(var(--linhas) * 18px);
+}
+
+.linha {
+  position: relative;
+  padding: 0 var(--esp-12) 0 calc(var(--digitos) + var(--esp-24) + var(--esp-4));
+  white-space: pre;
+}
+
+.quebra .linha {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.linha::before {
+  content: attr(data-n);
+  position: absolute;
+  left: var(--esp-10);
+  width: var(--digitos);
+  color: var(--texto-fraco);
+  text-align: right;
+}
+
+.linha.citada {
+  background: var(--superficie-alta);
+  box-shadow: inset 3px 0 var(--borda-ativo);
+}
+
+.linha.citada::before {
+  color: var(--texto);
+}
+
+.leitor-nada {
+  padding: var(--esp-24);
+  color: var(--texto-suave);
+}
+
+/* ---------- .md formatado */
+.leitor-rolo > .marcacao {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: var(--esp-20) var(--esp-24) var(--esp-24);
+  font-size: var(--letra-14);
+  line-height: 22px;
+}
+
+/* só o que está à vista é desenhado */
+.leitor-rolo > .marcacao > * {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 44px;
+}
+
+.leitor-rolo .marcacao > :is(h3, h4, h5, h6) {
+  margin-top: var(--esp-24);
+  font-weight: var(--peso-forte);
+  scroll-margin-top: var(--esp-12);
+}
+
+.leitor-rolo .marcacao > :first-child {
+  margin-top: 0;
+}
+
+.leitor-rolo .marcacao > .md-t1 {
+  font: var(--peso-forte) var(--letra-24) / 32px var(--fonte-titulo);
+}
+
+.leitor-rolo .marcacao > .md-t2 {
+  font-size: var(--letra-16);
+}
+
+.leitor-rolo .marcacao > :is(.md-t3, .md-t4) {
+  font-size: var(--letra-14);
+}
+
+.leitor-rolo :is(code, pre) {
+  font-family: var(--fonte-mono);
+  font-size: var(--letra-13);
+}
+
+.leitor-rolo pre {
+  margin: 0;
+  padding: var(--esp-10) var(--esp-12);
+  overflow: auto;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio);
+  background: var(--superficie);
+}
+
+.leitor-rolo .marcacao > * + pre {
+  margin-top: var(--esp-10);
+}
+
+.leitor-rolo pre code {
+  padding: 0;
+  background: none;
+}
+
+.leitor-rolo blockquote {
+  margin-inline: 0;
+  padding-left: var(--esp-12);
+  border-left: 2px solid var(--borda-media);
+  color: var(--texto-suave);
+}
+
+.leitor-rolo hr {
+  border: 0;
+  border-top: 1px solid var(--borda);
+}
+
+.marcacao li.md-tarefa {
+  margin-left: calc(-1 * var(--esp-20));
+  list-style: none;
+}
+
+.marcacao li > input {
+  width: 14px;
+  height: 14px;
+  margin: 0 var(--esp-6) 0 0;
+  vertical-align: -2px;
+  accent-color: var(--texto);
+}
+
+.md-link {
+  border-radius: var(--raio);
+  color: var(--texto);
+  text-decoration: underline;
+  text-decoration-color: var(--texto-fraco);
+  text-underline-offset: 3px;
+}
+
+.md-link:hover {
+  text-decoration-color: currentcolor;
+}
+
+/* para onde o link leva, à vista */
+.leitor-destino {
+  position: absolute;
+  bottom: var(--esp-8);
+  left: var(--esp-8);
+  z-index: var(--camada-painel);
+  max-width: calc(100% - var(--esp-16));
+  padding: var(--esp-2) var(--esp-8);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio);
+  background: var(--superficie-alta);
+  color: var(--texto-suave);
+  font-size: var(--letra-12);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- o que não é texto */
+.leitor-outro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-8);
+  min-height: 100%;
+  padding: var(--esp-24);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.leitor-outro > .p-acoes {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.leitor-outro > .icone {
+  color: var(--texto-fraco);
+}
+
+.leitor-outro h3 {
+  font-size: var(--letra-16);
+  font-weight: var(--peso-forte);
+}
+
+/* ---------- onde o arquivo arrastado vai cair */
+.solta-alvo {
+  position: absolute;
+  z-index: var(--camada-aviso);
+  display: grid;
+  place-content: center;
+  padding: var(--esp-12);
+  border: 2px dashed var(--borda-ativo);
+  border-radius: var(--raio-painel);
+  background: var(--veu);
+  text-align: center;
+  pointer-events: none;
+}
+
+.solta-alvo p {
+  display: grid;
+  gap: var(--esp-4);
+  padding: var(--esp-12) var(--esp-16);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie-alta);
+  box-shadow: var(--sombra);
+}
+
+.solta-alvo span {
+  color: var(--texto-suave);
+  font-size: var(--letra-13);
+}
+
+/* ---------- "Arquivos citados" */
+.citados {
+  display: grid;
+  gap: var(--esp-4);
+  padding: var(--esp-4); /* o contorno de foco não sai cortado */
+}
+
+.citados .p-botao {
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.citados .p-botao span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

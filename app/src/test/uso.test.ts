@@ -337,7 +337,7 @@ test('com o aviso desligado nada vai ao sino, nem ao religar na mesma janela; o 
 });
 
 test('abrir o quadro pede uma leitura, e reabrir em seguida não vira recado', () => {
-  const scripts = ['agentes', 'marcas', 'pecas', 'uso'].map(n =>
+  const scripts = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'uso'].map(n =>
     readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'),
   );
   const Uso = runInThisContext(`(function (window, document) {

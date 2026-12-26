@@ -21,6 +21,7 @@ import { coresGuardadas, guardarCores, opcoesDaJanela, pintar } from './moldura'
 import { Pagina, PREFERENCIAS } from './pagina';
 import { limitarPermissoes } from './permissoes';
 import { Primeira } from './primeira';
+import { programaDe } from './programas';
 import { Projeto } from './projeto';
 import { Projetos, type Direto } from './projetos';
 import { envLimpo } from './ptys';
@@ -99,6 +100,14 @@ function mudou(): void {
   projetos?.atualizar();
 }
 
+/** O que os arquivos abertos pedem ao Windows. */
+const windows = {
+  mostrarNaPasta: (caminho: string) => shell.showItemInFolder(caminho),
+  abrirPagina: (endereco: string) => void shell.openExternal(endereco),
+  abrir: (caminho: string) => shell.openPath(caminho),
+  programaDe,
+};
+
 /** O que toda página tem: os botões da janela e o aviso de fechar o app. */
 function daJanela(p: Pagina): Pagina {
   p.receber('saida', passo => p === aVista() && saida.passo(passo));
@@ -175,6 +184,7 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
       return lido.replace(/\r/g, '') === texto.replace(/\r/g, '');
     },
     mudou,
+    windows,
   });
   vistas.set(projeto, vista);
   return projeto;
@@ -374,7 +384,7 @@ async function iniciarSemNucleo(): Promise<void> {
   win.setTitle(`compasso — ${pasta}`);
   casa = daJanela(new Pagina(win.webContents));
   casa.ouvirF5(() => true);
-  const sem = (solto = semNucleo({ pagina: casa, pasta, claude, versao: app.getVersion(), mudou }));
+  const sem = (solto = semNucleo({ pagina: casa, pasta, claude, versao: app.getVersion(), mudou, windows }));
   // sem await aqui: o autoteste espera o did-finish-load, que ja teria passado
   void casa.carregar('index.html').then(() => sem.abrir());
   if (!autoteste) return ligarRecarga();

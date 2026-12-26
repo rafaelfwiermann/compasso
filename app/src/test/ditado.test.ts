@@ -10,7 +10,9 @@ import { transcrever } from '../main/voz';
 import { documento, focar } from './dom-falso';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const SCRIPTS = 'agentes marcas pecas config-audio ditado-regras ditado-faixa ditado ditado-destinos'.split(' ');
+const SCRIPTS = 'agentes marcas pecas-menu pecas config-audio ditado-regras ditado-faixa ditado ditado-destinos'.split(
+  ' ',
+);
 const carregar = runInThisContext(
   `(function (window, document, Gravador, copiarConferido) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
@@ -404,7 +406,8 @@ test('terminal: cola com o colar do xterm e um espaço; o que reabriu com o mesm
   const aba = { saiu: null as number | null, term: { paste: (x: string) => colados.push(x) } };
   const abas = new Map([['p1', aba]]);
   const agente = { id: 'p1', codigo: 'A7', precisa: false, situacao: 'trabalhando' };
-  const quadro = { offsetParent: {} };
+  let leitorPorCima = false;
+  const quadro = { offsetParent: {}, closest: () => (leitorPorCima ? {} : null) };
   let coberta = false;
   const tela = {
     ...{ abas, paineis: { quadro: () => quadro }, coberta: () => coberta },
@@ -415,6 +418,9 @@ test('terminal: cola com o colar do xterm e um espaço; o que reabriu com o mesm
   d.colar('olá');
   assert.deepEqual(colados, ['olá ']);
   assert.deepEqual([d.nome, d.vivo(), d.pergunta(), d.lugar()], ['A7', true, false, quadro]);
+  leitorPorCima = true;
+  assert.equal(d.lugar(), null, 'o leitor de arquivos cobre o terminal');
+  leitorPorCima = false;
   coberta = true;
   assert.equal(d.lugar(), null);
   agente.precisa = true;

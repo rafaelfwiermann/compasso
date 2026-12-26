@@ -2,6 +2,7 @@
 // Um por projeto, sem nada em comum com o dos outros além do que é de todos (gerais.ts). Sem Electron aqui.
 import type { EstadoTela } from '../comum/ipc';
 import { arquivador } from './arquivar';
+import { ligarArquivos, type Windows } from './arquivos';
 import { Avulsos, soPadrao } from './avulsos';
 import { cobranca } from './cobranca';
 import { Conversa } from './conversa';
@@ -31,6 +32,8 @@ interface Opcoes extends Destino, OpcoesJanelas {
   copiar(texto: string): Promise<boolean>;
   /** Um processo abriu ou saiu, ou o estado mudou. */
   mudou(): void;
+  /** "Mostrar na pasta" e o link de um .md. */
+  windows?: Windows;
 }
 
 /** O que abrir. missao '' com retomar: a última usada. */
@@ -59,6 +62,7 @@ export class Projeto {
   private servidor: Servidor;
   private conversa: Conversa;
   private relogio: NodeJS.Timeout;
+  private arquivos: ReturnType<typeof ligarArquivos>;
 
   constructor(private o: Opcoes) {
     const { pagina, caminho, gerais } = o;
@@ -85,6 +89,8 @@ export class Projeto {
       mudou: () => o.mudou(),
     }));
     const { ptys } = terminais;
+    const bases = (id: string) => [ptys.pasta(id), caminho];
+    this.arquivos = ligarArquivos({ receber, enviar, bases, raiz: caminho, windows: o.windows });
     const avulsos: Avulsos = (this.avulsos = new Avulsos({
       pasta: caminho,
       ptys,
@@ -225,6 +231,7 @@ export class Projeto {
   /** Nada mais abre. Quem avisa o servidor é quem chama, antes: ele copia as conversas com os processos de pé. */
   parar(): void {
     clearInterval(this.relogio);
+    this.arquivos.parar();
     this.conversa.fechar();
     this.avulsos.encerrar();
     this.servidor.parar();

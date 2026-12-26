@@ -320,7 +320,7 @@ test('versões e cuidados com a pasta', () => {
 test('a página: todo estado tem texto, e todo botão é uma ação que o lado principal aceita', () => {
   const ler = (n: string) => fs.readFileSync(path.join(__dirname, `../renderer/${n}.js`), 'utf8');
   const { claude, conta, pasta, abrir } = runInThisContext(
-    `(function (window, document) {${['agentes', 'marcas', 'pecas', 'primeira'].map(ler).join('\n')}
+    `(function (window, document) {${['agentes', 'marcas', 'pecas-menu', 'pecas', 'primeira'].map(ler).join('\n')}
     return { claude: linhaClaude, conta: linhaConta, pasta: linhaPasta, abrir: textoAbrir }; })`,
   )({}, { getElementById: () => null });
   const base: EstadoPrimeira = {

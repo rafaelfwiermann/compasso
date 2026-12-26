@@ -13,7 +13,7 @@ import { documento, El, focar } from './dom-falso';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const montar = runInThisContext(`(function (window, document, ponte, setTimeout, clearTimeout) {
-  ${['agentes', 'marcas', 'pecas', 'config-ajudantes', 'extras-regras', 'config-extras'].map(ler).join('\n')}
+  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-ajudantes', 'extras-regras', 'config-extras'].map(ler).join('\n')}
   return { ConfigExtras, ExtrasRegras }; })`) as (...a: unknown[]) => {
   ConfigExtras: typeof ConfigExtras;
   ExtrasRegras: typeof ExtrasRegras;

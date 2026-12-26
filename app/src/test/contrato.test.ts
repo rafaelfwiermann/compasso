@@ -447,7 +447,7 @@ test('contrato: a config, os modelos e a prova têm no app os mesmos campos que 
     ['comum/config.ts', 'Config', config],
     ['comum/ia-claude.ts', 'ModelosClaude', modelos],
     ['comum/ia-claude.ts', 'ModeloClaude', modelos.lista[0]],
-    ['comum/ipc.ts', 'ProvaTela', missao.tasks[0].prova!],
+    ['comum/estado.ts', 'ProvaTela', missao.tasks[0].prova!],
     ['comum/decisor.ts', 'ServicoDecisor', contrato<{ servicos: object[] }>('decisor').servicos[1]],
     ['comum/voz.ts', 'ChaveVoz', contrato('voz')],
     ['comum/extras.ts', 'ItemExtra', contrato<{ itens: object[] }>('extras').itens[0]],

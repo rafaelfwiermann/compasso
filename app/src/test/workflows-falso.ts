@@ -24,6 +24,7 @@ const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.
 const SCRIPTS = [
   'agentes',
   'marcas',
+  'pecas-menu',
   'pecas',
   'pedidos-numerados',
   'workflows-pedidos',

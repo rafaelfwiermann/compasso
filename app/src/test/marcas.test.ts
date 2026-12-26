@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 
 // agentes.js, marcas.js e pecas.js são scripts comuns: avaliados dentro de uma função, com um document que só guarda.
-const fonte = ['agentes', 'marcas', 'pecas']
+const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas']
   .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
   .join('\n');
 const documento = { createElement: () => ({ setAttribute() {}, append() {}, className: '', innerHTML: '' }) };

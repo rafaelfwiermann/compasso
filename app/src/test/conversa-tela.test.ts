@@ -159,7 +159,18 @@ const documento = {
 };
 const copiados: string[] = [];
 let recusaCalada = false; // o Windows com a área ocupada: o writeText resolve e nada muda nela
-const scripts = ['agentes', 'marcas', 'copiar', 'pecas', 'marcacao', 'conversa-caixa', 'conversa-linhas', 'conversa'];
+const scripts = [
+  'agentes',
+  'marcas',
+  'copiar',
+  'pecas-menu',
+  'pecas',
+  'marcacao',
+  'conversa-caixa',
+  'conversa-linhas',
+  'conversa-lista',
+  'conversa',
+];
 const fonte = scripts.map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
 const app = runInThisContext(
   `(function (window, document, navigator, ResizeObserver) {${fonte}\nreturn { Conversa, CaixaDaConversa, LinhasDaConversa }; })`,

@@ -282,6 +282,22 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `Ctrl+C` com texto marcado | copia em vez de interromper (também `Ctrl+Shift+C` e `Ctrl+Insert`)              |
 | `Ctrl+V`                   | cola texto; imagem é guardada, e o caminho dela entra na linha                   |
 | arrastar imagem            | o mesmo, com um ou vários arquivos                                               |
+| `Ctrl+clique` num caminho  | abre o arquivo no leitor, ao lado                                                |
+| no leitor                  | `Esc` volta, `Ctrl+F` busca, `Ctrl+Shift+Enter` amplia, `F6` vai à lateral       |
+| setas e `Delete`, na lista | nos arquivos abertos: andam e fecham                                             |
+
+### Arquivos abertos
+
+Quem lê o disco é o lado principal (`main/arquivos.ts`), que confere caminho, tipo e tamanho; a página só pede. Caminho
+relativo vale a partir da pasta em que o agente daquele terminal abriu e, depois, da pasta do projeto. O que decide se um
+trecho vira link é o arquivo existir. O leitor fica por cima, sem redimensionar terminal nenhum: ao lado do terminal de
+onde veio, quando sobra lugar; senão, sobre tudo à direita da lateral. Lê até 2 MB ou 50.000 linhas e avisa que cortou.
+
+**Abrir e executar** (`main/programas.ts`): o lado principal decide, pelo nome e pelo registro do Windows, se o arquivo
+abre num programa ou se roda, e confere de novo na hora de entregar (`shell.openPath`, como um clique duplo). O preload só
+deixa o pedido passar de dentro de um clique ou tecla de verdade, um por vez. Executar leva a marca do arquivo que foi
+mostrado. Sem extensão, ou com ponto, espaço ou letra invisível no fim do nome, não abre. Em teste, o `openPath` é sempre
+de mentira. Com o leitor por cima do destino, o ditado não grava.
 
 ### Imagem colada ou arrastada
 
@@ -460,6 +476,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/atalho.ts`       | dois cliques no programa instalado: chama o `nucleo app` e sai                                 |
 | `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login        |
 | `src/main/imagens.ts`      | imagem colada ou arrastada: confere, guarda nos prints da missão e cita o caminho              |
+| `src/main/arquivos.ts`     | arquivos abertos: recusa, procura, lê, decodifica e vigia, sem Electron                        |
+| `src/main/programas.ts`    | o que abre e o que executa, e a conferência antes de entregar ao Windows                       |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                  |
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                      |
 | `src/main/noPath.ts`       | procura um programa no PATH (o Claude, as outras IAs, o PowerShell)                            |
@@ -498,12 +516,15 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                    |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                                |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                            |
+| `…/estado.ts`              | o que a tela mostra: missões, agentes, frentes, perguntas, limites e o que não abriu           |
+| `…/avulsos.ts`             | os terminais avulsos e as IAs que os abrem                                                     |
 | `src/comum/primeira.ts`    | os tipos e as ações da tela "Vamos começar"                                                    |
 | `…/janela-terminal.ts`     | as mensagens que levam o terminal a uma janela própria e o trazem                              |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                   |
 | `src/comum/ia-claude.ts`   | a página de cada IA: tipos dos modelos, pedidos e respostas, e a conferência do pedido         |
 | `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                  |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                          |
+| `src/comum/arquivos.ts`    | o contrato dos arquivos abertos: tipos, limites e conferência                                  |
 | `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                      |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor             |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta                 |
@@ -517,10 +538,20 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/barra.*`     | as abas da barra, nas duas páginas: quais cabem, "mais N" e o ×                                |
 | `…/fechar-projeto.ts`      | a pergunta antes de fechar um projeto com alguém trabalhando                                   |
 | `src/renderer/aviso.ts`    | o recado que some sozinho                                                                      |
-| `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais; atalhos                          |
+| `src/renderer/renderer.ts` | a tela: liga a lateral, os painéis e as vistas aos terminais                                   |
+| `…/barra-de-cima.ts`       | recolher a lateral, as abas, o Mapa e as Configurações, ligados à tela                         |
+| `…/avisos-ligados.ts`      | o sino e o uso das contas ligados à tela                                                       |
+| `…/falhas-ligadas.ts`      | a recusa de um pedido e o que não abriu, ligados à tela                                        |
+| `…/chegada.ts`             | a chegada de um terminal: onde ele entra e quem ganha o teclado                                |
+| `…/config-ligada.ts`       | as Configurações e a aparência ligadas à tela                                                  |
+| `…/atalhos.ts`             | os atalhos de teclado da tela do projeto                                                       |
 | `src/renderer/primeira.*`  | a página "Vamos começar": as três linhas, os textos, os botões e o terminal                    |
 | `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, tamanho e saída                                         |
 | `src/renderer/imagens.ts`  | imagem colada ou arrastada: manda guardar e cola o caminho; na opção antiga, vira Alt+V        |
+| `src/renderer/arquivos.ts` | a lista na lateral, o lugar do leitor, arrastar para ler e "Arquivos citados"                  |
+| `src/renderer/leitor.*`    | o leitor: cabeçalho, texto numerado, `.md`, busca e o que não é texto                          |
+| `src/renderer/caminhos.ts` | acha caminhos no texto do terminal, inclusive quebrados, e faz o link do `Ctrl+clique`         |
+| `src/renderer/chamada.ts`  | a barra "precisa de você"                                                                      |
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                        |
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                          |
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                              |
@@ -536,6 +567,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/menu-missao.ts`         | o menu "⋯" da missão (barra e lateral), Informações, renomear e o desenho de frente e etapa    |
 | `…/frentes-estado.ts`      | as frentes da aba Missão em grupos por estado, com o abre e fecha                              |
 | `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela         |
+| `…/arranjo.ts`             | quem fica à vista, em que ordem e quem é o ativo: funções puras                                |
 | `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar             |
 | `…/em-janela.ts`           | o lugar, na grade, de um terminal em janela própria, e os itens do menu dele                   |
 | `…/janela-terminal.*`      | a página da janela própria de um terminal                                                      |
@@ -545,14 +577,16 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/bussola.ts`  | a agulha da marca: para onde aponta e quando o chamado da barra fica forte                     |
 | `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                   |
 | `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                                 |
+| `…/pecas-menu.ts`          | o menu em cascata, entregue como `Pecas.menu`                                                  |
 | `src/renderer/abrir.*`     | botão "Nova missão", o + da barra, o menu dos dois e a janela "Abrir um terminal"              |
 | `src/renderer/inicio.*`    | o Início do projeto                                                                            |
 | `src/renderer/mapa.*`      | o Mapa                                                                                         |
-| `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega, a lista e a rolagem; estilos em `conversa.css`     |
+| `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega e o que se envia; estilos em `conversa.css`         |
+| `…/conversa-lista.ts`      | a lista de balões, a rolagem e o recado de lista vazia                                         |
 | `…/conversa-linhas.ts`     | quais são as linhas da conversa e como cada uma aparece                                        |
 | `…/conversa-caixa.ts`      | a caixa de escrever: rascunho, textos colados e as frases de cada situação de envio            |
 | `src/renderer/lado.*`      | Conversa ou Terminais, o painel ao lado e a memória de como cada missão ficou                  |
-| `src/renderer/marcacao.ts` | negrito, listas, tabelas e código, elemento a elemento, sem HTML; tabela enorme fica texto     |
+| `src/renderer/marcacao.ts` | negrito, listas, tabelas e código (e, no leitor, links e títulos), sem HTML                    |
 | `src/renderer/config.*`    | a aba de Configurações                                                                         |
 | `…/config-ias.ts`          | a página "Suas IAs": as que este computador tem                                                |
 | `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                   |
