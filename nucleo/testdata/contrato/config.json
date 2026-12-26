@@ -122,5 +122,6 @@
   "voz_modo": "alternar",
   "voz_vocabulario": "compasso",
   "voz_modelo": "whisper-large-v3-turbo",
+  "ajudante_mcps_enxutos": true,
   "estragado": "o arquivo tem um erro"
 }

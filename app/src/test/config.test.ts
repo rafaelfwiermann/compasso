@@ -248,6 +248,7 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   for (const palavra of ['anthropic_api_key', 'certificado', 'gateway'])
     assert.deepEqual(achados(palavra), [['cobranca', 'Liberar este projeto']], palavra);
   assert.deepEqual(achados('cofre'), []);
+  assert.deepEqual(achados('plugin'), [['ajudantes', 'Ajudante abre só com os MCPs que usa']]);
 });
 
 test('o que está na página do Claude leva até ela; o resto, à página da categoria', () => {
