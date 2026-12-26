@@ -27,7 +27,8 @@ type argsDelegar struct {
 	Skills []string `json:"skills,omitempty" jsonschema:"para o ajudante carregar, além das da linha"`
 	Pasta  string   `json:"pasta,omitempty" jsonschema:"caminho completo da cópia de trabalho (git worktree) em que ele abre; vazio: a do projeto"`
 	Etapa  string   `json:"etapa,omitempty" jsonschema:"F3.2: a etapa a que a task pertence; vazio: avulsa ou, se redelegada, a mesma"`
-	Dono   string   `json:"-"` // só com o decisor
+	// sem o decisor é ignorado com aviso: o orquestrador aberto antes de ele ser desligado ainda manda
+	Dono string `json:"dono,omitempty" jsonschema:"só vale com o decisor ligado"`
 }
 
 // argsDelegarDecisor: os mesmos campos, na mesma ordem, como o orquestrador os vê com o decisor ligado.

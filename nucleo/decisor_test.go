@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -596,6 +597,12 @@ func TestChaveDoDecisorNaoVaza(t *testing.T) {
 	if x := strings.Join(disse, "\n"); strings.Contains(x, "de-mentira") {
 		t.Fatal("a chave voltou numa resposta:", x)
 	}
+	semChaveEmArquivo(t, c)
+}
+
+// semChaveEmArquivo varre o que o compasso e o projeto gravaram: decisor.json, eventos, config.
+func semChaveEmArquivo(t *testing.T, c cenaDecisor) {
+	t.Helper()
 	vistos := 0
 	for _, pasta := range []string{c.n.Casa, c.projeto} {
 		err := filepath.WalkDir(pasta, func(p string, d fs.DirEntry, err error) error {
@@ -621,17 +628,120 @@ func TestChaveDoDecisorNaoVaza(t *testing.T) {
 	}
 }
 
+// logGuardado junta o que o Go escreve no log, de qualquer goroutine.
+type logGuardado struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *logGuardado) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+// Resposta malformada que repete o Authorization: o texto de erro do Go cita pedaços dela.
+func TestDecisorChaveNaoVazaPelaRede(t *testing.T) {
+	c := novaCenaDecisor(t, linhasTeste(), "typesafe")
+	var escrito logGuardado
+	antes := log.Writer()
+	log.SetOutput(&escrito)
+	t.Cleanup(func() { log.SetOutput(antes) })
+	var disse []string
+	for _, molde := range []string{"HTTP/1.1 200 OK\r\nCabecalho ruim %s\r\n\r\n", "HTTP/1.1 200 OK\r\nTransfer-Encoding: %s\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}HTTP/1.1 200 %s\r\n\r\n"} {
+		c.jev.mu.Lock()
+		c.jev.responde = func(w http.ResponseWriter, r *http.Request, _ string, _ int) {
+			conn, buf, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer conn.Close()
+			fmt.Fprintf(buf, molde, r.Header.Get("Authorization"))
+			_ = buf.Flush()
+			_, _ = io.Copy(io.Discard, conn) // até o cliente fechar: o que ele ia pôr no log, já pôs
+		}
+		c.jev.mu.Unlock()
+		disse = append(disse, c.falha(c.comTask(nil)))
+		_, txt := c.post("/api/decisor/chave/testar", map[string]any{"servico": "typesafe"})
+		disse = append(disse, txt)
+	}
+	escrito.mu.Lock()
+	disse = append(disse, escrito.b.String())
+	escrito.mu.Unlock()
+	if x := strings.Join(disse, "\n"); strings.Contains(x, "de-mentira") {
+		t.Fatal("a chave saiu:", x)
+	}
+	semChaveEmArquivo(t, c)
+}
+
+// Desligado ou sem chave entre uma tentativa e outra, nada mais sai.
+func TestDecisorParaNoMeio(t *testing.T) {
+	for nome, mexer := range map[string]struct {
+		rota  string
+		corpo map[string]any
+	}{"desligado": {"/api/config", map[string]any{"decisor_ligado": false}}, "sem chave": {"/api/decisor/chave/apagar", map[string]any{"servico": "typesafe"}}} {
+		t.Run(nome, func(t *testing.T) {
+			c := novaCenaDecisor(t, linhasTeste(), "typesafe")
+			c.jev.responde = func(w http.ResponseWriter, _ *http.Request, _ string, n int) {
+				if n == 1 {
+					if cod, corpo := c.post(mexer.rota, mexer.corpo); cod != 200 {
+						t.Error(cod, corpo)
+					}
+				}
+				w.WriteHeader(500)
+			}
+			txt := c.falha(c.comTask(nil))
+			if ps := c.jev.recebidos(); len(ps) != 1 || !strings.Contains(txt, "o Jev foi desligado ou ficou sem chave") {
+				t.Fatal(len(ps), txt)
+			}
+		})
+	}
+}
+
+// A tabela passa pelo mesmo tratamento do trecho, e a linha escolhida volta a ser a da tabela.
+func TestDecisorTabelaSemSenhaNemCaminho(t *testing.T) {
+	tab := linhasTeste()
+	tab.Linhas[0].Titulo = "Trocar senha padrao"
+	tab.Linhas[0].Exemplos = []string{`mexer em C:\Clientes\Fulano\soma.go`, "a senha do banco é masterkey"}
+	tab.Linhas[1].Descricao, tab.Linhas[1].NaoE = "ler clientes/joao/notas", "senha abacaxi"
+	c := novaCenaDecisor(t, tab, "typesafe")
+	c.jev.responde = sempre(200, respostaBoa("Trocar senha (oculto)", 0.92, 0.97))
+	c.jev.responde = sempre(200, `{"answers":{"linha":{"choice":"Trocar senha (oculto)","probabilities":{"Trocar senha (oculto)":0.92,"Procurar":0.08}},"serve":{"noul":1}}}`)
+	recibo, a, g := c.abre(map[string]any{"task": taskTeste})
+	if !strings.HasPrefix(recibo, "Linha: Trocar senha padrao, 92%") || a.Modelo != "sonnet" || g.Decisor.Linha != "Trocar senha padrao" {
+		t.Fatalf("%q %+v", recibo, a)
+	}
+	corpo := c.jev.recebidos()[0].Corpo
+	for _, fora := range []string{"Fulano", "masterkey", "joao", "abacaxi", "padrao"} {
+		if strings.Contains(corpo, fora) {
+			t.Errorf("saiu %q: %s", fora, corpo)
+		}
+	}
+	if !strings.Contains(corpo, "soma.go") {
+		t.Error("o nome do arquivo vai:", corpo)
+	}
+}
+
 func TestCitaOQueODonoPediu(t *testing.T) {
 	for _, c := range []struct {
 		frase, modelo string
 		quer          bool
 	}{{"usa o Opus aqui", "opus", true}, {"usa o opus aqui", "claude-opus-9[1m]", true}, {"no claude mesmo", "claude-opus-9", false}, {"usa opusplan", "opus", false},
 		{"com o gpt 6 luna", "gpt-6-luna", true}, {"faz a 6", "gpt-6-luna", false}, {"", "opus", false}, {"usa o opus", "", false}} {
-		if citaModelo(c.frase, c.modelo) != c.quer {
+		if citaModelo(ditas(c.frase), c.modelo) != c.quer {
 			t.Errorf("%q %q: quero %v", c.frase, c.modelo, c.quer)
 		}
 	}
-	if cita("esforço xhigh", "high") || !cita("esforço Alto!", efforts["high"]...) || cita("a falta", efforts["high"]...) {
-		t.Error("effort")
+	for _, c := range []struct {
+		frase, effort string
+		quer          bool
+	}{{"usa high aqui", "high", true}, {"esforço xhigh", "high", false}, {"esforço Alto!", "high", true}, {"a falta de esforço", "high", false},
+		{"effort máximo nessa", "max", true}, {"no máximo 3 arquivos", "max", false}, {"esforço altíssimo", "xhigh", true}, {"bota muito alto o esforço", "xhigh", true},
+		{"o esforço é seu. Põe no alto", "high", false}, {"sem esforço alto", "high", false}, {"esforço alto, sem pressa", "high", true}, {"Não. Esforço baixo", "low", true}} {
+		if citaEsforco(ditas(c.frase), c.effort) != c.quer {
+			t.Errorf("%q %q: quero %v", c.frase, c.effort, c.quer)
+		}
 	}
 }

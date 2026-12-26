@@ -22,7 +22,7 @@ export function decisor(servidor: Pick<Servidor, 'pedir'>, responder: (r: Respos
           { servico: p.servico },
           15000,
         );
-        return { ...de, teste: { ok: r?.ok === true, motivo: String(r?.motivo ?? '') } };
+        return { ...de, teste: { ok: r?.ok === true, motivo: semSegredo(String(r?.motivo ?? '')) } };
       }
       const r =
         p.tipo === 'gravar'

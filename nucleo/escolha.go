@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -201,35 +202,60 @@ func (d *decisao) recibo() string {
 }
 
 // quemFaz: com o que o ajudante nasce. Com o decisor, valem nesta ordem o que o dono pediu, o passo do workflow e a linha que
-// ele escolher. O que o orquestrador diz só vale depois de ele falhar nesta task.
+// ele escolher. O que o orquestrador diz só vale depois de ele falhar nesta task, e o pedido do dono continua por cima.
 func (n *Nucleo) quemFaz(c chamador, t RegTask, a argsDelegar, passo PassoWorkflow) (Resolvido, Tabela, error) {
 	tab := n.tabela(c.e.Caminho)
 	servicos := n.servicosDoDecisor(tab)
 	frase := strings.TrimSpace(a.Dono)
 	if len(servicos) == 0 {
 		r, err := n.escolher(c.e, tab, a, passo)
+		if frase != "" {
+			r.Avisos = append(r.Avisos, "dono foi ignorado: o Jev está desligado, sem chave ou sem tabela, e linha, cli, modelo e effort valem como você mandou")
+		}
 		return r, tab, err
 	}
-	dirTask := c.e.dirTask(c.m, t)
-	if frase == "" && strings.TrimSpace(a.Linha) != "" {
-		var falha decisao
-		err := lerJSON(arqDecisor(dirTask), &falha)
-		if err == nil {
-			r, err := n.escolher(c.e, tab, a, passo)
-			r.Decisor = &falha
-			return r, tab, err
-		}
-		if !errors.Is(err, os.ErrNotExist) {
+	var falha *decisao // o decisor já falhou nesta task, e o orquestrador disse a linha
+	if strings.TrimSpace(a.Linha) != "" {
+		var guardada decisao
+		switch err := lerJSON(arqDecisor(c.e.dirTask(c.m, t)), &guardada); {
+		case err == nil:
+			falha = &guardada
+		case !errors.Is(err, os.ErrNotExist):
 			return Resolvido{}, tab, fmt.Errorf("não consegui ler se o decisor já falhou nesta task: %w", err)
 		}
+	}
+	if falha != nil && frase == "" {
+		r, err := n.escolher(c.e, tab, a, passo)
+		r.Decisor = falha
+		return r, tab, err
 	}
 	p, avisos, err := n.pedidoComDecisor(c, tab, a, passo, frase)
 	if err != nil {
 		return Resolvido{}, tab, err
 	}
+	doDono := p.Linha != ""
+	if falha != nil { // a linha e o resto do orquestrador, como sem a frase, e o que o dono pediu por cima
+		p.Troca = Escolha{CLI: a.CLI, Modelo: a.Modelo, Effort: a.Effort, Skills: a.Skills}
+		if p.Dono.CLI != "" {
+			p.Troca.CLI = ""
+		}
+		if p.Dono.Modelo != "" {
+			p.Troca.Modelo = ""
+		}
+		if p.Dono.Effort != "" {
+			p.Troca.Effort = ""
+		}
+		_, avisos = doPasso(passo, &p.Troca)
+		p.Porque = a.Porque
+		if !doDono {
+			if p.Linha, err = acharLinha(tab, strings.TrimSpace(a.Linha)); err != nil {
+				return Resolvido{}, tab, err
+			}
+		}
+	}
 	var d *decisao
 	if p.Linha == "" && (p.Dono.Modelo+p.Passo.Modelo == "" || p.Dono.Effort+p.Passo.Effort == "") { // senão, não há o que escolher
-		if d, err = n.perguntarAoDecisor(c, t, a, tab, servicos); err != nil {
+		if d, err = n.perguntarAoDecisor(c, t, a, tab); err != nil {
 			return Resolvido{}, tab, err
 		}
 		if p.Linha, err = acharLinha(tab, d.Linha); err != nil {
@@ -245,10 +271,13 @@ func (n *Nucleo) quemFaz(c chamador, t RegTask, a argsDelegar, passo PassoWorkfl
 	r.Avisos = append(r.Avisos, avisos...)
 	r.Decisor = d
 	r.Dono = frase
-	if d != nil {
+	switch {
+	case d != nil:
 		r.De["linha"] = "decisor"
-	} else if p.Linha != "" {
+	case doDono:
 		r.De["linha"] = "dono"
+	case falha != nil:
+		r.Decisor = falha
 	}
 	return r, tab, err
 }
@@ -274,27 +303,47 @@ func (n *Nucleo) pedidoComDecisor(c chamador, tab Tabela, a argsDelegar, passo P
 		}
 		linha = tab.Linhas[slices.IndexFunc(tab.Linhas, func(l LinhaTabela) bool { return l.ID == id })]
 	}
-	var fora []string
-	for _, x := range []struct {
-		nome, valor, vale string
-		citou             bool
-		destino           *string
-	}{{"linha", linha.Titulo, linha.ID, cita(frase, linha.Titulo), &p.Linha}, {"cli", a.CLI, a.CLI, cita(frase, a.CLI), &p.Dono.CLI},
-		{"modelo", a.Modelo, a.Modelo, citaModelo(frase, a.Modelo), &p.Dono.Modelo}, {"effort", a.Effort, a.Effort, cita(frase, append(efforts[a.Effort], a.Effort)...), &p.Dono.Effort}} {
-		if x.citou {
-			*x.destino = x.vale
-		} else if x.valor != "" {
-			fora = append(fora, x.nome+" "+x.valor)
+	// citados separa o que as palavras do dono pedem do que veio junto
+	citados := func(d []dita) (pede PedidoTabela, fora, porques []string) {
+		for _, x := range []struct {
+			nome, valor, vale string
+			cita              bool
+			nomes             []string
+			destino           *string
+		}{{"linha", linha.Titulo, linha.ID, cita(d, linha.Titulo), []string{linha.Titulo}, &pede.Linha},
+			{"cli", a.CLI, a.CLI, cita(d, a.CLI), []string{a.CLI}, &pede.Dono.CLI},
+			{"modelo", a.Modelo, a.Modelo, citaModelo(d, a.Modelo), nomesModelo(a.Modelo), &pede.Dono.Modelo},
+			{"effort", a.Effort, a.Effort, citaEsforco(d, a.Effort), append(slices.Clone(efforts[a.Effort]), a.Effort), &pede.Dono.Effort}} {
+			if x.cita {
+				*x.destino = x.vale
+			} else if x.valor != "" {
+				fora = append(fora, x.nome+" "+x.valor)
+				if porque := porqueNaoVale(d, x.nome, x.nomes); porque != "" {
+					porques = append(porques, porque)
+				}
+			}
 		}
+		return pede, fora, porques
 	}
-	if p.Linha+p.Dono.CLI+p.Dono.Modelo+p.Dono.Effort == "" {
-		return p, nil, errado("dono: a frase %q não cita linha, cli, modelo nem effort que você tenha mandado. Só vale o que ele disse pelo nome: pergunte a ele, ou tire os cinco e deixe o decisor escolher", frase)
+	nada := func(x PedidoTabela) bool { return x.Linha+x.Dono.CLI+x.Dono.Modelo+x.Dono.Effort == "" }
+	pede, fora, porques := citados(ditas(frase))
+	if nada(pede) {
+		return p, nil, errado("dono: a frase %q não cita linha, cli, modelo nem effort que você tenha mandado. %sSó vale o que ele disse pelo nome: pergunte a ele, ou tire os cinco e deixe o decisor escolher", frase, dizer(porques))
 	}
-	if err := n.donoDisse(c, frase); err != nil {
+	comoDisse, err := n.donoDisse(c, frase)
+	if err != nil {
 		return p, nil, err
 	}
+	if pede, fora, porques = citados(comoDisse); nada(pede) { // a mensagem inteira pode negar o que o recorte afirma
+		return p, nil, errado("dono: %q não vale como pedido. %sPergunte a ele e copie a resposta", frase, dizer(porques))
+	}
+	p.Linha, p.Dono = pede.Linha, pede.Dono
 	if len(fora) > 0 {
-		avisos = append(avisos, "ficou de fora o que a frase do dono não cita: "+strings.Join(fora, " e "))
+		aviso := "ficou de fora o que a frase do dono não cita: " + strings.Join(fora, " e ")
+		if len(porques) > 0 {
+			aviso += " (" + strings.Join(porques, "; ") + ")"
+		}
+		avisos = append(avisos, aviso)
 	}
 	if p.Dono.CLI == "" && reModelo.MatchString(p.Dono.Modelo) {
 		p.Dono.CLI = "claude" // são os nomes dela
@@ -316,23 +365,109 @@ func palavras(s string) string {
 	return " " + strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ") + " "
 }
 
-func cita(frase string, nomes ...string) bool {
+// dita é uma palavra do dono, na frase (até o ponto) em que ele a escreveu.
+type dita struct {
+	p      string
+	frase  int
+	negada bool // há uma negação antes dela na mesma frase
+}
+
+var (
+	reFimDeFrase = regexp.MustCompile(`[.!?;]+(\s+|$)|\n[ \t\r]*\n`) // a quebra de linha sozinha não: ele quebra no meio
+	negacoes     = []string{"não", "nao", "ñ", "n", "nem", "nunca", "jamais", "sem", "not", "don", "never"}
+)
+
+func ditas(s string) (d []dita) {
+	for i, f := range reFimDeFrase.Split(s, -1) {
+		negada := false
+		for _, p := range strings.Fields(palavras(f)) {
+			d = append(d, dita{p, i, negada})
+			negada = negada || slices.Contains(negacoes, p)
+		}
+	}
+	return d
+}
+
+// onde: as posições em que o nome aparece inteiro.
+func onde(d []dita, nome string) (em []int) {
+	n := strings.Fields(palavras(nome))
+	for i := 0; len(n) > 0 && i+len(n) <= len(d); i++ {
+		if slices.EqualFunc(d[i:i+len(n)], n, func(x dita, p string) bool { return x.p == p }) {
+			em = append(em, i)
+		}
+	}
+	return em
+}
+
+// cita: o dono disse algum dos nomes, sem negar antes.
+func cita(d []dita, nomes ...string) bool {
 	return slices.ContainsFunc(nomes, func(x string) bool {
-		x = palavras(x)
-		return strings.TrimSpace(x) != "" && strings.Contains(palavras(frase), x)
+		return slices.ContainsFunc(onde(d, x), func(i int) bool { return !d[i].negada })
 	})
 }
 
-// citaModelo: basta a família: "opus" pede claude-opus-9[1m].
-func citaModelo(frase, modelo string) bool {
-	return cita(frase, modelo) || slices.ContainsFunc(strings.Fields(palavras(modelo)), func(x string) bool {
-		return len(x) > 2 && x != "claude" && strings.IndexFunc(x, unicode.IsNumber) < 0 && cita(frase, x)
+// nomesModelo: o id inteiro e a família: "opus" pede claude-opus-9[1m].
+func nomesModelo(modelo string) []string {
+	nomes := []string{modelo}
+	for _, x := range strings.Fields(palavras(modelo)) {
+		if len(x) > 2 && x != "claude" && strings.IndexFunc(x, unicode.IsNumber) < 0 {
+			nomes = append(nomes, x)
+		}
+	}
+	return nomes
+}
+
+func citaModelo(d []dita, modelo string) bool { return cita(d, nomesModelo(modelo)...) }
+
+// citaEsforco: o nome em inglês vale sozinho; "alto" e os outros em português, só com "esforço" ou "effort" por perto, porque
+// sozinhos falam de prioridade, de tela e do que for. "muito alto" é xhigh, e não high.
+func citaEsforco(d []dita, effort string) bool {
+	if cita(d, effort) {
+		return true
+	}
+	return slices.ContainsFunc(efforts[effort], func(nome string) bool {
+		tam := len(strings.Fields(nome))
+		return slices.ContainsFunc(onde(d, nome), func(i int) bool {
+			if d[i].negada || effort == "high" && i > 0 && d[i-1].p == "muito" {
+				return false
+			}
+			for j := max(0, i-3); j < min(len(d), i+tam+3); j++ {
+				if d[j].frase == d[i].frase && slices.Contains([]string{"esforço", "esforco", "effort"}, d[j].p) {
+					return true
+				}
+			}
+			return false
+		})
 	})
+}
+
+// porqueNaoVale: o nome está lá e mesmo assim não é um pedido; "" = não está.
+func porqueNaoVale(d []dita, campo string, nomes []string) string {
+	for _, nome := range nomes {
+		for _, i := range onde(d, nome) {
+			switch {
+			case d[i].negada:
+				return fmt.Sprintf("antes de %s há uma negação (não, sem, nunca)", nome)
+			case campo == "effort" && i > 0 && d[i-1].p == "muito":
+				return "“muito alto” é xhigh, e não high"
+			case campo == "effort":
+				return "baixo, médio, alto e máximo só valem com “esforço” ou “effort” por perto"
+			}
+		}
+	}
+	return ""
+}
+
+func dizer(porques []string) string {
+	if len(porques) == 0 {
+		return ""
+	}
+	return strings.Join(porques, "; ") + ". "
 }
 
 // perguntarAoDecisor manda o trecho e devolve a escolha. Na falha, guarda o motivo na pasta da task e devolve as linhas. Só
 // depois do que recusaria a delegação de qualquer jeito, para não mandar texto à toa.
-func (n *Nucleo) perguntarAoDecisor(c chamador, t RegTask, a argsDelegar, tab Tabela, servicos []servicoDecisor) (*decisao, error) {
+func (n *Nucleo) perguntarAoDecisor(c chamador, t RegTask, a argsDelegar, tab Tabela) (*decisao, error) {
 	if err := c.e.jaNaFila(t); err != nil {
 		return nil, err
 	}
@@ -346,9 +481,11 @@ func (n *Nucleo) perguntarAoDecisor(c chamador, t RegTask, a argsDelegar, tab Ta
 	d := decisao{Tentativas: []tentativaDecisor{}, Motivo: cmp.Or(motivo, dadoNasLinhas(tab.Linhas))}
 	if d.Motivo == "" {
 		var err error
-		if d, err = n.decisor.decidir(n.ctx, servicos, trecho, tab.Linhas); err != nil {
+		linhas, de := linhasParaEnviar(tab.Linhas)
+		if d, err = n.decisor.decidir(n.ctx, func() []servicoDecisor { return n.servicosDoDecisor(tab) }, trecho, linhas); err != nil {
 			return nil, err
 		}
+		d.Linha, d.Segunda = de[d.Linha], de[d.Segunda]
 	}
 	if d.Linha != "" {
 		return &d, nil
@@ -358,18 +495,17 @@ func (n *Nucleo) perguntarAoDecisor(c chamador, t RegTask, a argsDelegar, tab Ta
 		return nil, fmt.Errorf("o decisor falhou, e não consegui guardar isso na task: %w", err)
 	}
 	return nil, &decisorFalhou{fmt.Sprintf("Nenhum ajudante abriu para %s: o decisor falhou (%s).\nConte isso ao dono em uma linha. Nesta task, agora quem escolhe é você: "+
-		"chame c-delegate de novo, com a mesma task e a linha.\n%s", t.Codigo, d.porque(), listaLinhas(tab))}
+		"chame c-delegate de novo, com a mesma task e a linha. O que o dono pediu continua valendo: mantenha dono e o que foi com ele.\n%s", t.Codigo, d.porque(), listaLinhas(tab))}
 }
 
-// donoDisse confere que a frase está numa mensagem que o dono escreveu nesta missão, para o palpite não entrar como pedido
-// dele. Texto que ele colou não conta: pode ser de outra pessoa.
-func (n *Nucleo) donoDisse(c chamador, frase string) error {
-	if len(strings.Fields(palavras(frase))) < 2 {
-		return errado("dono: copie a frase inteira do dono, e não uma palavra só")
-	}
+// donoDisse acha a frase nas mensagens que o dono escreveu nesta missão, da mais nova para a mais velha, e devolve as
+// palavras dela como estão lá, com a negação que a mensagem põe antes. Uma palavra só vale quando é a mensagem inteira, para o
+// palpite não entrar como pedido dele. Texto que ele colou não conta: pode ser de outra pessoa.
+func (n *Nucleo) donoDisse(c chamador, frase string) (comoDisse []dita, err error) {
+	tam := len(strings.Fields(palavras(frase)))
 	as, err := c.e.reg.Agentes(c.m.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, a := range slices.Backward(as) {
 		if a.Papel != "orquestrador" {
@@ -377,16 +513,29 @@ func (n *Nucleo) donoDisse(c chamador, frase string) error {
 		}
 		l, err := c.e.leitorConversa(a)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		achou, err := l.algum(func(it itemConversa) bool {
-			return (it.Tipo == "dono" || it.Tipo == "fila" || it.Tipo == "comando") && cita(it.Texto, frase)
+			if it.Tipo != "dono" && it.Tipo != "fila" && it.Tipo != "comando" {
+				return false
+			}
+			d := ditas(it.Texto)
+			em := onde(d, frase)
+			if len(em) == 0 || tam == 1 && len(d) != 1 {
+				return false
+			}
+			i := em[len(em)-1] // repetida na mensagem, vale o que ele disse por último
+			comoDisse = d[i : i+tam]
+			return true
 		})
 		if achou || err != nil {
-			return err
+			return comoDisse, err
 		}
 	}
-	return errado("dono: não achei %q nas mensagens do dono nesta missão. Copie a frase como ele escreveu, ou tire dono, linha, cli, modelo e effort e deixe o decisor escolher", frase)
+	if tam == 1 {
+		return nil, errado("dono: copie a frase inteira do dono: %q é uma palavra só, e só vale quando é a mensagem inteira dele", frase)
+	}
+	return nil, errado("dono: não achei %q nas mensagens do dono nesta missão. Copie a frase como ele escreveu, ou tire dono, linha, cli, modelo e effort e deixe o decisor escolher", frase)
 }
 
 // naTela é a frase dos Detalhes e do Mapa: quem escolheu a linha do ajudante; "" = não houve linha nem pedido do dono.

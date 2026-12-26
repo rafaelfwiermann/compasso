@@ -82,6 +82,7 @@ type decisao struct {
 	Servico        string             `json:"servico,omitempty"`
 	Tentativas     []tentativaDecisor `json:"tentativas"`
 	Motivo         string             `json:"motivo,omitempty"` // falhou sem perguntar a ninguém
+	Parou          bool               `json:"parou,omitempty"`  // desligado ou sem chave no meio das tentativas
 }
 
 func porcento(p float64) string { return fmt.Sprintf("%d%%", int(p*100+1e-9)) } // para baixo: 69,9% não aparece como 70%
@@ -94,7 +95,9 @@ func (d decisao) porque() string {
 	for i, t := range d.Tentativas {
 		s = append(s, fmt.Sprintf("%dª, %s: %s", i+1, t.Servico, t.Falha))
 	}
-	if falta := decisorTentativas - len(s); falta > 0 {
+	if d.Parou {
+		s = append(s, "parei de perguntar: o Jev foi desligado ou ficou sem chave")
+	} else if falta := decisorTentativas - len(s); falta > 0 {
 		s = append(s, fmt.Sprintf("as que faltavam (%d) contaram como falha, porque repetir igual não mudaria a resposta", falta))
 	}
 	return strings.Join(s, "; ")
@@ -229,7 +232,8 @@ func lerDecisao(corpo []byte, linhas []LinhaTabela) (d decisao, _ *falhaDecisor)
 
 // ---------- perguntar ----------
 
-// chamar devolve o corpo de um 200. O erro nunca cita o que foi mandado nem o que o serviço respondeu.
+// chamar devolve o corpo de um 200. O erro é sempre uma frase nossa: o texto de erro do Go cita pedaços da resposta, e o
+// serviço pode repetir a chave nela.
 func (d decisor) chamar(ctx context.Context, s servicoDecisor, metodo, endereco string, corpo []byte) ([]byte, *falhaDecisor) {
 	if s.erroChave != nil {
 		return nil, &falhaDecisor{s.erroChave.Error(), true}
@@ -242,6 +246,7 @@ func (d decisor) chamar(ctx context.Context, s servicoDecisor, metodo, endereco 
 	}
 	req.Header.Set("Authorization", "Bearer "+s.chave)
 	req.Header.Set("Content-Type", "application/json")
+	req.Close = true // com a conexão aberta, o Go escreve no log o que o serviço mandar a mais, e pode ser a chave
 	resp, err := clienteSemRedirecionar.Do(req)
 	var b []byte
 	if err == nil {
@@ -256,7 +261,7 @@ func (d decisor) chamar(ctx context.Context, s servicoDecisor, metodo, endereco 
 	case ctx.Err() != nil:
 		return nil, &falhaDecisor{motivo: fmt.Sprintf("não respondeu em %s", emSegundos(d.prazo))}
 	case errors.As(err, &naRede):
-		return nil, &falhaDecisor{motivo: "sem conexão com o serviço: " + naRede.Err.Error()}
+		return nil, &falhaDecisor{motivo: "sem conexão com o serviço"}
 	case err != nil:
 		return nil, &falhaDecisor{motivo: "a conexão caiu no meio da resposta"}
 	case len(b) > decisorMaxResposta:
@@ -269,21 +274,32 @@ func emSegundos(d time.Duration) string {
 	return strings.Replace(fmt.Sprintf("%g s", d.Seconds()), ".", ",", 1)
 }
 
-// decidir tenta até 3 vezes, trocando de serviço a cada uma quando há dois. Leva no máximo 3 prazos e 2 pausas. O erro é só
-// o de ctx: o servidor está saindo.
-func (d decisor) decidir(ctx context.Context, servicos []servicoDecisor, tr trechoTask, linhas []LinhaTabela) (decisao, error) {
+// decidir tenta até 3 vezes, trocando de serviço a cada uma quando há dois. Leva no máximo 3 prazos e 2 pausas. com é lido
+// antes de cada tentativa: desligado ou sem chave no meio, para. O erro é só o de ctx: o servidor está saindo.
+func (d decisor) decidir(ctx context.Context, com func() []servicoDecisor, tr trechoTask, linhas []LinhaTabela) (decisao, error) {
 	falhou := decisao{Tentativas: []tentativaDecisor{}}
 	anterior := ""
+	var fora []string // perguntar igual a eles daria no mesmo
 	for i := range decisorTentativas {
-		if len(servicos) == 0 {
-			break
+		proximo := func() (servicoDecisor, bool) {
+			ligados := com()
+			falhou.Parou = len(ligados) == 0
+			ligados = slices.DeleteFunc(ligados, func(x servicoDecisor) bool { return slices.Contains(fora, x.id) })
+			if len(ligados) == 0 {
+				return servicoDecisor{}, false
+			}
+			return ligados[i%len(ligados)], true
 		}
-		s := servicos[i%len(servicos)]
-		if s.id == anterior {
+		s, ha := proximo()
+		if ha && s.id == anterior {
 			select {
 			case <-ctx.Done():
 			case <-time.After(d.pausa):
 			}
+			s, ha = proximo()
+		}
+		if !ha {
+			break
 		}
 		anterior = s.id
 		t0 := time.Now()
@@ -307,7 +323,7 @@ func (d decisor) decidir(ctx context.Context, servicos []servicoDecisor, tr trec
 		t.Falha = falha.motivo
 		falhou.Tentativas = append(falhou.Tentativas, t)
 		if falha.definitiva {
-			servicos = slices.DeleteFunc(slices.Clone(servicos), func(x servicoDecisor) bool { return x.id == s.id })
+			fora = append(fora, s.id)
 		}
 	}
 	return falhou, nil

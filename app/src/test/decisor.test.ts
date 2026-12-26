@@ -269,3 +269,28 @@ test('lado principal: a chave sai da mensagem de erro, o servidor antigo é null
     0,
   );
 });
+
+test('lado principal: o motivo do teste sai sem a chave, se o servidor a repetir', async () => {
+  const respostas: (RespostaDecisor | null)[] = [];
+  const jev = decisor({ pedir: async <T>() => ({ ok: false, motivo: `recusou Bearer ${CHAVE}` }) as T }, r =>
+    respostas.push(r),
+  );
+  await jev({ tipo: 'testar', servico: 'typesafe' });
+  assert.deepEqual(respostas, [
+    { pedido: 'testar', servico: 'typesafe', teste: { ok: false, motivo: 'recusou [oculto]' } },
+  ]);
+});
+
+test('ao lado do Testar, a tela diz que ele funciona com o Jev desligado; sem o botão, nada', () => {
+  const t = abrir();
+  t.config(false);
+  t.lista(dois({ tem_chave: true }));
+  const nota = (id: string) =>
+    t
+      .linha(id)
+      .todos()
+      .find(e => e.tag === 'p' && /Testar .*desligado/.test(e.textContent))!;
+  assert.ok(t.botao('openrouter', 'Testar'));
+  assert.ok(t.visivel(nota('openrouter')));
+  assert.ok(!t.visivel(nota('typesafe')));
+});

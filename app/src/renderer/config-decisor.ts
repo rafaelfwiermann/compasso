@@ -16,8 +16,11 @@ const ConfigDecisor = (() => {
   };
   const SAI =
     'O título, o objetivo, o que fazer e os nomes de arquivo de cada task, e as linhas da tabela, são enviados ao ' +
-    'serviço escolhido. Contexto, prints, caminhos e código não vão. Task com e-mail, IP, CPF, CNPJ, senha ou token ' +
-    'não é enviada. Nome de cliente o compasso não reconhece.';
+    'serviço escolhido. Contexto, prints, caminhos e código não vão. Task com e-mail, telefone, IP, CPF, CNPJ, RG, ' +
+    'cartão, texto de conexão, chave, senha ou token reconhecível não é enviada; o que vem depois de “senha” ou ' +
+    '“token” e pode ser o valor é escondido. Nome de cliente, e senha escrita sem essas palavras antes, o compasso ' +
+    'não reconhece.';
+  const TESTAR = 'Testar só roda no seu clique, não leva texto de task e funciona também com o Jev desligado.';
   // quem manda na linha com o Jev rodando; sem ele, vale a frase da própria tabela
   const ORDEM =
     'Quem manda: primeiro, o que você pede; depois, o passo do workflow; por último, a linha que o Jev escolher. O ' +
@@ -136,6 +139,7 @@ const ConfigDecisor = (() => {
       const selo = h('span');
       const nome = h('span');
       const guarda = h('p', { class: 'p-ajuda' }, GUARDA[id] ?? '');
+      const sobreTestar = h('p', { class: 'p-ajuda' }, TESTAR);
       const falha = h('p', { class: 'p-erro', role: 'alert' });
       const bom = h('p', { class: 'p-ajuda', role: 'status' });
       const controle = h(
@@ -162,7 +166,7 @@ const ConfigDecisor = (() => {
       const el = h(
         'div',
         { class: 'p-linha decisor-linha', 'data-servico': id },
-        h('div', { class: 'p-texto' }, h('div', { class: 'p-titulo' }, nome, selo), guarda, falha, bom),
+        h('div', { class: 'p-texto' }, h('div', { class: 'p-titulo' }, nome, selo), guarda, sobreTestar, falha, bom),
         controle,
       );
 
@@ -176,7 +180,7 @@ const ConfigDecisor = (() => {
         campo.setAttribute('aria-label', `Chave do ${s.nome}`);
         campo.hidden = gravarBotao.hidden = !escrevendo || apagando;
         cancelar.hidden = !trocando;
-        testar.hidden = trocar.hidden = !tem || trocando || apagando;
+        testar.hidden = trocar.hidden = sobreTestar.hidden = !tem || trocando || apagando;
         apagar.hidden = !(tem || fechada) || trocando || apagando;
         pergunta.hidden = nao.hidden = sim.hidden = !apagando;
         ocupar(gravarBotao, ocupado === 'gravar', ocupado === 'gravar' ? 'Gravando…' : 'Gravar');
