@@ -47,6 +47,18 @@ func (n *Nucleo) novoUso() usoLigado {
 
 // comecarUso segue até o Soltar; quem espera a leitura em andamento é o leitor.Parar.
 func (n *Nucleo) comecarUso() {
+	go func() { // à parte: uma leitura demorada não pode parecer o computador dormindo
+		t := time.NewTicker(n.OlhaUso)
+		defer t.Stop()
+		for {
+			select {
+			case <-n.ctx.Done():
+				return
+			case <-t.C:
+				n.uso.leitor.Tique()
+			}
+		}
+	}()
 	go func() {
 		n.limparVivos()
 		t := time.NewTicker(n.OlhaUso)
