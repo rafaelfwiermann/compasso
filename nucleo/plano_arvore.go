@@ -13,6 +13,8 @@ type arvoreFrente struct {
 	Codigo string        `json:"codigo"`
 	Nome   string        `json:"nome"`
 	Parada bool          `json:"parada"`
+	Estado string        `json:"estado"`
+	Espera string        `json:"espera,omitempty"` // o que falta do dono: o anotado ou a pergunta aberta
 	Etapas []arvoreEtapa `json:"etapas"`
 }
 
@@ -33,7 +35,8 @@ func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
 	fs, ps := []arvoreFrente{}, []arvorePergunta{}
 	frenteDa := map[int64]string{} // etapa -> F<n>
 	for _, f := range q.Frentes {
-		af := arvoreFrente{Codigo: f.Codigo(), Nome: f.Nome, Parada: f.Parada, Etapas: []arvoreEtapa{}}
+		af := arvoreFrente{Codigo: f.Codigo(), Nome: f.Nome, Parada: f.Parada,
+			Estado: estadoFrente(f, q.Perguntas), Espera: f.falta(q.Perguntas), Etapas: []arvoreEtapa{}}
 		for _, et := range f.Etapas {
 			frenteDa[et.ID] = f.Codigo()
 			s, t := situacaoEtapa(et, q.Perguntas)

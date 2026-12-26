@@ -310,6 +310,8 @@
           "codigo": "F1",
           "nome": "Somar as vendas",
           "parada": true,
+          "estado": "esperando você",
+          "espera": "testar a soma",
           "etapas": [
             {
               "codigo": "F1.1",
