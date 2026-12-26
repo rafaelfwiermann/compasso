@@ -195,8 +195,8 @@ A missão à vista tem duas caras, trocadas pelo controle **Conversa | Terminais
 sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
 
 - **Conversa**: as mensagens do orquestrador e a caixa de escrever. Ao lado, um painel com as abas **Missão** (orquestrador,
-  frentes com etapas, perguntas abertas) e **Agentes** (os terminais dos ajudantes e avulsos, na mesma grade, sem o
-  orquestrador). O botão no canto fecha e abre o painel. Ele começa aberto em Missão, que não mexe no tamanho dos terminais;
+  frentes com etapas, perguntas abertas), **Agentes** (os terminais dos ajudantes e avulsos, na mesma grade, sem o
+  orquestrador), **Arquivos** e **Código** (abaixo). O botão no canto fecha e abre o painel. Ele começa aberto em Missão, que não mexe no tamanho dos terminais;
   em janela com menos de 1000 px, começa fechado.
 - **O que o compasso escreve** na conversa (a pergunta de abertura ou reabertura e os avisos das tarefas) aparece como recado do
   compasso, em palavras, sem nome de ferramenta, e não como mensagem sua. O que o compasso recusa porque ainda não é a hora
@@ -218,6 +218,20 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
   Fixar no topo (ou Soltar), Arquivar e Reorganizar a tela.
 
 Com o servidor ou o lado principal antigos, a missão abre em terminais, e a conversa diz para fechar e abrir o compasso.
+
+### Arquivos e Código ao lado
+
+- **Arquivos**: os abertos no leitor e, embaixo, os citados na conversa desta missão que existem no disco, do mais novo
+  para o mais velho, sem repetir. Só entra o que a conversa já carregou na tela.
+- **Código**: o que ainda não foi gravado no git, por arquivo (novo, mudado, apagado, renomeado, conflito), com as linhas
+  que entraram e saíram. Abrir um mostra as mudanças; "Ver o arquivo" abre no leitor. No alto escolhe-se entre a pasta do
+  projeto e as cópias de trabalho dos ajudantes de pé da missão. Atualiza a cada 5 s só enquanto está à vista, e tem
+  botão. Arquivo com cara de senha ou chave só mostra as mudanças num segundo clique.
+- **Só leitura** (`main/codigo.ts`, `main/git.ts`): precisa do Git 2.31 ou mais novo no PATH; SVN não entra. O git roda
+  sem travar o repositório e sem rodar filtro, diff externo, hook ou monitor que o projeto configure, então arquivo
+  tratado por um filtro do próprio repositório (um Git LFS instalado só nele, por exemplo) pode aparecer como mudado.
+  A lista para em 2000 arquivos e um diff em 3000 linhas, e a tela diz. Mudança dentro de submódulo não aparece. A
+  página escolhe a pasta por número: caminho nenhum vai dela para o git.
 
 **Enquanto você escreve**, a pergunta com prazo não vence: com texto na caixa da conversa, ou no terminal do orquestrador,
 o app avisa o servidor a cada 3 s, sem mandar o texto. No terminal vale a sua tecla, não o que o programa escreve; quando
@@ -285,6 +299,7 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `Ctrl+clique` num caminho  | abre o arquivo no leitor, ao lado                                                |
 | no leitor                  | `Esc` volta, `Ctrl+F` busca, `Ctrl+Shift+Enter` amplia, `F6` vai à lateral       |
 | setas e `Delete`, na lista | nos arquivos abertos: andam e fecham                                             |
+| `↑` e `↓`, ao lado         | andam pelos arquivos das abas Arquivos e Código                                  |
 
 ### Arquivos abertos
 
@@ -477,6 +492,9 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/primeira.ts`     | tela "Vamos começar": confere Claude Code, conta e pasta, e roda a instalação e o login        |
 | `src/main/imagens.ts`      | imagem colada ou arrastada: confere, guarda nos prints da missão e cita o caminho              |
 | `src/main/arquivos.ts`     | arquivos abertos: recusa, procura, lê, decodifica e vigia, sem Electron                        |
+| `src/main/codigo.ts`       | a aba Código: as pastas oferecidas, a lista e as mudanças, um pedido por vez, sem Electron     |
+| `src/main/git.ts`          | roda o git só para ler: ambiente fechado, prazo e teto de tamanho                              |
+| `src/main/git-saida.ts`    | a leitura da saída do git e o que parece senha ou chave (puras)                                |
 | `src/main/programas.ts`    | o que abre e o que executa, e a conferência antes de entregar ao Windows                       |
 | `src/main/ptys.ts`         | sessões node-pty: lotes de saída de 8 ms, ambiente limpo, liberação do ConPTY                  |
 | `src/main/claude.ts`       | onde está o Claude Code e como abrir o `.exe` ou o `.cmd`                                      |
@@ -525,6 +543,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                  |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                          |
 | `src/comum/arquivos.ts`    | o contrato dos arquivos abertos: tipos, limites e conferência                                  |
+| `src/comum/codigo.ts`      | o contrato da aba Código: tipos e conferência do pedido                                        |
 | `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                      |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor             |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta                 |
@@ -549,6 +568,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/terminal.ts` | um xterm.js por sessão: Ctrl+V nativo, tamanho e saída                                         |
 | `src/renderer/imagens.ts`  | imagem colada ou arrastada: manda guardar e cola o caminho; na opção antiga, vira Alt+V        |
 | `src/renderer/arquivos.ts` | a lista na lateral, o lugar do leitor, arrastar para ler e "Arquivos citados"                  |
+| `…/lado-arquivos.ts`       | a aba Arquivos ao lado da conversa: os abertos e os citados                                    |
+| `…/lado-codigo.ts`         | a aba Código: a lista do que mudou, as linhas e a escolha da pasta (`lado-abas.css`)           |
 | `src/renderer/leitor.*`    | o leitor: cabeçalho, texto numerado, `.md`, busca e o que não é texto                          |
 | `src/renderer/caminhos.ts` | acha caminhos no texto do terminal, inclusive quebrados, e faz o link do `Ctrl+clique`         |
 | `src/renderer/chamada.ts`  | a barra "precisa de você"                                                                      |

@@ -185,6 +185,8 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
     },
     mudou,
     windows,
+    // backgroundThrottling desligado: a página escondida não sabe que está escondida
+    aVista: () => !win!.isMinimized() && vista.getVisible(),
   });
   vistas.set(projeto, vista);
   return projeto;

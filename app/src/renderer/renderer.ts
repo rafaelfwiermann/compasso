@@ -114,6 +114,7 @@ const arquivos = Arquivos.criar({
   ativo: () => ativoId,
   focar: focarMissao,
   mudou: desenharChamada,
+  listou: () => ladoArquivos.mudou(),
 });
 
 const { avisos, uso, verTetos } = AvisosLigados.ligar({
@@ -150,7 +151,11 @@ const config = ConfiguracoesLigadas.ligar({
 });
 
 // A missão à vista tem duas caras: os terminais e a conversa com o orquestrador, com um painel ao lado.
-const conversa = Conversa.criar(document.getElementById('conversa')!, ponte, { terminal: irAoTerminal, avisar });
+const conversa = Conversa.criar(document.getElementById('conversa')!, ponte, {
+  terminal: irAoTerminal,
+  avisar,
+  chegou: () => ladoArquivos.mudou(),
+});
 const menuMissao = MenuMissao.criar(ponte, {
   vivo,
   escolher,
@@ -163,7 +168,17 @@ const menuMissao = MenuMissao.criar(ponte, {
   avisar,
   redesenhar: () => sincronizar(),
 });
-const vista = Lado.criar(ponte, conversa, paineis, {
+const ladoArquivos: ReturnType<typeof LadoArquivos.criar> = LadoArquivos.criar(
+  document.getElementById('lado-arquivos')!,
+  { arquivos, conversa, projeto: () => ultimo?.caminho ?? '', contar: () => vista.contar() },
+);
+const ladoCodigo = LadoCodigo.criar(document.getElementById('lado-codigo')!, {
+  ponte,
+  abrir: caminho => arquivos.abrir(caminho),
+  contar: () => vista.contar(),
+});
+const vista: ReturnType<typeof Lado.criar> = Lado.criar(ponte, conversa, paineis, {
+  paginas: { arquivos: ladoArquivos, codigo: ladoCodigo },
   vivo,
   mudou: foco => {
     arrumar();
