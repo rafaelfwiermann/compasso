@@ -17,7 +17,10 @@ import (
 // Sem hooks, plugins nem apps. Os MCP da pessoa só abrem numa conversa, que aqui não existe.
 var argsUsoCodex = []string{"app-server", "--disable", "hooks", "--disable", "plugins", "--disable", "apps"}
 
-const ola = `{"id":0,"method":"initialize","params":{"clientInfo":{"name":"compasso","title":"compasso","version":"1"}}}` + "\n"
+const (
+	ola             = `{"id":0,"method":"initialize","params":{"clientInfo":{"name":"compasso","title":"compasso","version":"1"}}}` + "\n"
+	olaExperimental = `{"id":0,"method":"initialize","params":{"clientInfo":{"name":"compasso","title":"compasso","version":"1"},"capabilities":{"experimentalApi":true}}}` + "\n"
+)
 
 func falarCodex(entrada io.WriteCloser, saida io.Reader) (dadosUso, error) {
 	linha, err := perguntarCodex(entrada, saida, "account/rateLimits/read", nil)
@@ -37,6 +40,8 @@ type falaCodex struct {
 	entrada io.Writer
 	linhas  *bufio.Scanner
 	vez     int // o id da última pergunta; 0 = ainda não se apresentou
+	// a fila de recados (fila_codex.go) só responde a quem pede os métodos experimentais
+	experimental bool
 }
 
 func novaFalaCodex(entrada io.Writer, saida io.Reader) *falaCodex {
@@ -48,7 +53,11 @@ func novaFalaCodex(entrada io.Writer, saida io.Reader) *falaCodex {
 // perguntar devolve a linha da resposta, que só vale até a próxima pergunta.
 func (f *falaCodex) perguntar(metodo string, params any) ([]byte, error) {
 	if f.vez == 0 {
-		if _, err := io.WriteString(f.entrada, ola); err != nil {
+		oi := ola
+		if f.experimental {
+			oi = olaExperimental
+		}
+		if _, err := io.WriteString(f.entrada, oi); err != nil {
 			return nil, errFormato
 		}
 		if _, err := f.resposta(0); err != nil {

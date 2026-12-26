@@ -61,6 +61,9 @@ func (n *Nucleo) continuar(c chamador, a argsContinuar) (string, error) {
 func (n *Nucleo) acordar(e *espaco, aj RegAgente, t RegTask, texto string) (limite limiteAgente, err error) {
 	v, cod := n.abertura(e, aj.ID), aj.Codigo()
 	n.olharLimite(e, aj.ID, v) // parado há poucos segundos, a situação pode não estar em dia
+	if codex, err := e.emCodex(aj); err == nil && codex {
+		return n.acordarCodex(e, aj, t, v, texto)
+	}
 	ch := &pedidoContinuar{texto: texto, comecou: make(chan struct{})}
 	if _, err := n.mudar(e, aj.ID, v, func() (RegAgente, error) {
 		limite, err = n.chamar(e, aj.ID, t, v, ch)
@@ -131,8 +134,18 @@ func (c chamador) alvoContinuar(id string) (RegAgente, RegTask, error) {
 	return a, t, err
 }
 
+// Como começam os recados do compasso: no Codex eles chegam como mensagem, e não são do dono.
+const (
+	recadoContinue = "O orquestrador pede que você continue a task "
+	recadoVolta    = "O limite da conta voltou; siga a task "
+)
+
+func recadoDoCompasso(texto string) bool {
+	return strings.HasPrefix(texto, recadoContinue) || strings.HasPrefix(texto, recadoVolta)
+}
+
 func textoContinuar(t RegTask, recado string) string {
-	s := fmt.Sprintf("O orquestrador pede que você continue a task %s de onde parou. Confira o que já está pronto antes de refazer.\n", t.Codigo)
+	s := fmt.Sprintf(recadoContinue+"%s de onde parou. Confira o que já está pronto antes de refazer.\n", t.Codigo)
 	if recado != "" {
 		s += "Recado do orquestrador: " + recado + "\n"
 	}
@@ -235,7 +248,7 @@ func (v *aberturaAgente) recusaContinuar(acorda bool, agora time.Time) string {
 	return ""
 }
 
-// temAguardar: os hooks com que o ajudante foi aberto incluem o que o acorda.
+// temAguardar: os hooks com que o ajudante foi aberto incluem o que o acorda, ou ele roda no Codex, que tem a fila dele.
 func (e *espaco) temAguardar(a RegAgente) (bool, error) {
 	dir, err := e.dirAgente(a)
 	if err != nil {
@@ -243,7 +256,7 @@ func (e *espaco) temAguardar(a RegAgente) (bool, error) {
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
 	if errors.Is(err, os.ErrNotExist) { // outra CLI
-		return false, nil
+		return e.emCodex(a)
 	}
 	return strings.Contains(string(b), rotaAguardar), err
 }
@@ -260,6 +273,9 @@ func (e *espaco) donoNaConversa(a RegAgente) (interrompeu, falou bool, err error
 	}
 	defer f.Close()
 	inicio, _ := time.Parse(time.RFC3339, a.VivoEm)
+	if codex, err := e.emCodex(a); err == nil && codex {
+		return donoNoCodex(f, tam, inicio)
+	}
 	return donoFalou(f, tam, inicio)
 }
 

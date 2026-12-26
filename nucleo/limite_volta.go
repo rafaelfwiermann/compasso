@@ -1,7 +1,7 @@
 package main
 
 // A volta do limite da conta. O Claude Code continua sozinho quem ele ficou esperando (limite.go); daqui saem os outros: a
-// semana, quem ele desistiu de esperar e quem perdeu a hora. Cada leitura nova do uso (limites_ligar.go) dá uma rodada: com
+// semana, quem ele desistiu de esperar, quem perdeu a hora e todos os do Codex, que não espera. Cada leitura nova do uso (limites_ligar.go) dá uma rodada: com
 // espaço nas 5 horas e na semana, o orquestrador recebe um aviso só e os ajudantes são acordados um de cada vez, pelo caminho
 // do c-continue. Cada passo recomeça do que está guardado e da última leitura, e por isso nada se perde nem se repete se o
 // servidor reiniciar no meio.
@@ -136,13 +136,13 @@ func (n *Nucleo) restaurarLimite(e *espaco, a RegAgente, v *aberturaAgente) {
 
 // ---------- o que a leitura prova ----------
 
-// leituraDaVolta: a última leitura do Claude, se serve de prova. Desligada, velha, que falhou ou sem uma das duas janelas da
-// conta, não.
-func (n *Nucleo) leituraDaVolta() (UsoIA, bool) {
-	u := n.uso.leitor.Lida(usoClaude)
+// leituraDaVolta: a última leitura desta IA, se serve de prova. Desligada, velha, que falhou ou sem uma das duas janelas da
+// conta, não. O Codex tem planos de uma janela só.
+func (n *Nucleo) leituraDaVolta(ia string) (UsoIA, bool) {
+	u := n.uso.leitor.Lida(ia)
 	_, tem5h := u.daConta(janela5h)
 	_, temSemana := u.daConta(janelaSemana)
-	return u, tem5h && temSemana && !u.Velha && u.SemLeitura == "" && n.config().UsoLigado
+	return u, (tem5h && temSemana || ia == usoCodex && (tem5h || temSemana)) && !u.Velha && u.SemLeitura == "" && n.config().UsoLigado
 }
 
 func (u UsoIA) daConta(nome string) (JanelaUso, bool) {
@@ -228,6 +228,12 @@ func (p paradoLimite) destino(u UsoIA, f fatosVolta) (destinoVolta, string) {
 
 // impedeVolta: por que o compasso não faz este agente continuar; "" = faz.
 func (n *Nucleo) impedeVolta(e *espaco, a RegAgente) string {
+	if codex, err := e.emCodex(a); err == nil && codex { // quem o acorda é sempre o compasso: vale a opção de agora
+		if !n.config().LimiteContinuar {
+			return "continuar sozinho está desligado nas Configurações"
+		}
+		return ""
+	}
 	opcao, err := e.abertoSozinho(a)
 	acorda := false
 	if err == nil {
@@ -247,6 +253,9 @@ func (n *Nucleo) impedeVolta(e *espaco, a RegAgente) string {
 // comVolta diz se o compasso o fará continuar, para quem vai mostrar ou descrever a parada. Passada a hora por muito tempo, a
 // leitura não está conseguindo provar a volta: ele precisa de alguém.
 func (n *Nucleo) comVolta(e *espaco, a RegAgente, l limiteAgente) limiteAgente {
+	if l.situacao != "" {
+		l.codex, _ = e.emCodex(a)
+	}
 	if l.situacao == "" || l.sozinho || l.situacao == limiteCancelada || l.volta.IsZero() || n.horaLimite().Sub(l.volta) > demoraVolta ||
 		n.semApp() != nil || !n.config().UsoLigado || e.reaberto(a) { // sem app ninguém lê
 		return l
@@ -262,17 +271,18 @@ type naVolta struct {
 	a       RegAgente
 	t       RegTask
 	v       *aberturaAgente
+	ia      string // de quem é o limite
 	destino destinoVolta
 	motivo  string
 }
 
-// paradosNaVolta: quem está guardado no projeto, com o que fazer de cada um pela leitura. Esquece quem não conta mais.
-func (n *Nucleo) paradosNaVolta(e *espaco, u UsoIA) (ps []naVolta) {
+// paradosNaVolta: quem está guardado no projeto, com o que fazer de cada um pela leitura da IA dele. Esquece quem não conta mais.
+func (n *Nucleo) paradosNaVolta(e *espaco, lidas map[string]UsoIA) (ps []naVolta) {
 	e.parados.mu.Lock()
 	ids := slices.Sorted(maps.Keys(e.parados.m))
 	e.parados.mu.Unlock()
 	for _, id := range ids {
-		x, err := n.olharNaVolta(e, id, u)
+		x, err := n.olharNaVolta(e, id, lidas)
 		switch {
 		case err != nil: // fica guardado: a próxima leitura tenta de novo
 			n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "limite", "id": id, "erro": err.Error()})
@@ -285,11 +295,15 @@ func (n *Nucleo) paradosNaVolta(e *espaco, u UsoIA) (ps []naVolta) {
 	return ps
 }
 
-func (n *Nucleo) olharNaVolta(e *espaco, id int64, u UsoIA) (x naVolta, err error) {
-	x = naVolta{e: e, v: n.abertura(e, id)}
+func (n *Nucleo) olharNaVolta(e *espaco, id int64, lidas map[string]UsoIA) (x naVolta, err error) {
+	x = naVolta{e: e, v: n.abertura(e, id), ia: usoClaude}
 	if x.a, err = e.reg.Agente(id); err != nil {
 		return x, err
 	}
+	if codex, err := e.emCodex(x.a); err == nil && codex {
+		x.ia = usoCodex
+	}
+	u := lidas[x.ia]
 	f := fatosVolta{modelo: x.a.Modelo, vivo: x.a.Estado == estadoVivo}
 	if s, err := e.reg.UltimaSessao(id); err == nil && s.Modelo != "" { // o id que o Claude Code diz que usa
 		f.modelo = s.Modelo
@@ -373,19 +387,31 @@ func (n *Nucleo) rodadaVolta() {
 	n.trava.Unlock()
 }
 
-// passoVolta faz uma coisa só: um aviso ou um ajudante acordado. false = não há mais o que fazer com esta leitura.
+// passoVolta faz uma coisa só: um aviso ou um ajudante acordado. false = não há mais o que fazer com estas leituras.
 func (n *Nucleo) passoVolta() bool {
-	u, serve := n.leituraDaVolta()
-	if !serve {
+	lidas := map[string]UsoIA{}
+	for _, ia := range []string{usoClaude, usoCodex} {
+		if u, serve := n.leituraDaVolta(ia); serve {
+			lidas[ia] = u
+		}
+	}
+	if len(lidas) == 0 {
 		return false
 	}
 	var todos []naVolta
 	for _, e := range n.projetos() {
-		todos = append(todos, n.paradosNaVolta(e, u)...)
+		todos = append(todos, n.paradosNaVolta(e, lidas)...)
 	}
-	// alguém parou depois da leitura: ela já não prova nada, e a fila para até a próxima
-	if slices.ContainsFunc(todos, func(x naVolta) bool { return !x.Voltou && x.Desde.After(u.Quando) }) {
-		return false
+	// alguém parou depois da leitura da IA dele: ela já não prova nada, e a fila dessa IA para até a próxima
+	for _, x := range todos {
+		if !x.Voltou && x.Desde.After(lidas[x.ia].Quando) {
+			delete(lidas, x.ia)
+		}
+	}
+	for i := range todos {
+		if _, prova := lidas[todos[i].ia]; !prova {
+			todos[i].destino, todos[i].motivo = voltaEspera, ""
+		}
 	}
 	slices.SortStableFunc(todos, func(a, b naVolta) int { return a.Desde.Compare(b.Desde) })
 	orqs, ajs := map[missaoVolta]*naVolta{}, map[missaoVolta][]naVolta{}
@@ -520,6 +546,9 @@ func textoDaVolta(orqParado bool, ajs []naVolta, agora time.Time) (texto string,
 		tem = tem || x.destino != voltaEspera && x.destino != voltaDepois
 	}
 	texto = "O limite da conta voltou."
+	if !slices.ContainsFunc(ajs, func(x naVolta) bool { return x.ia != usoCodex && x.Contado.IsZero() && x.destino != voltaEspera }) {
+		texto = "O limite da conta do Codex voltou."
+	}
 	if orqParado {
 		texto = "O limite da conta voltou; siga de onde parou."
 	}
@@ -542,7 +571,7 @@ func textoDaVolta(orqParado bool, ajs []naVolta, agora time.Time) (texto string,
 }
 
 func textoSiga(t RegTask) string {
-	return fmt.Sprintf("O limite da conta voltou; siga a task %s de onde parou. Confira o que já está pronto antes de refazer.\n", t.Codigo)
+	return fmt.Sprintf(recadoVolta+"%s de onde parou. Confira o que já está pronto antes de refazer.\n", t.Codigo)
 }
 
 // acordarNaVolta acorda um ajudante. Se não der e ele seguir parado, o orquestrador fica sabendo, e não se tenta de novo.

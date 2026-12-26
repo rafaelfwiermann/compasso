@@ -72,7 +72,7 @@ test('ajudantes em Codex: servidor antigo não mostra; desligada de fábrica, gr
   assert.deepEqual([cartao.hidden, chave.disabled, chave.checked], [false, false, false]);
   assert.match(
     cartao.textContent,
-    /pode parar sem avisar.*Padrão: desligada.*Desligada: nenhum ajudante abre no Codex/,
+    /o orquestrador é avisado, e o ajudante continua sozinho.*Padrão: desligada.*Desligada: nenhum ajudante abre no Codex/,
   );
   chave.checked = true;
   (chave.onchange as (ev: { target: El }) => void)({ target: chave });

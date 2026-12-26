@@ -156,8 +156,9 @@ const ConfigAjudantes = (() => {
       false,
       v => gravar({ ajudante_codex: v }),
       'O orquestrador passa a poder abrir ajudantes no Codex, com a sua assinatura do ChatGPT. Só abre aqui no app, e não ' +
-        'abre com chave de API nem com créditos pagos na conta. Se o limite do Codex acabar no meio de uma task, o ajudante ' +
-        'pode parar sem avisar. Vale no próximo ajudante. Padrão: desligada.',
+        'abre com chave de API nem com créditos pagos na conta. Se o limite do Codex acabar no meio de uma task, o ' +
+        'orquestrador é avisado, e o ajudante continua sozinho quando ele voltar, com “Continuar quando o limite voltar” e ' +
+        '“Mostrar os limites na barra de cima” ligadas em Limite de uso. Vale no próximo ajudante. Padrão: desligada.',
     );
     noCodex.dataset.ajuste = CODEX;
     const emCodex = noCodex.querySelector('input')!;

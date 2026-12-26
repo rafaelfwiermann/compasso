@@ -1,7 +1,8 @@
 package main
 
 // O ajudante em Codex: quando ele pode abrir, com que argumentos e a prova de que os hooks do compasso rodam nele. O lado dos
-// hooks é o hook_codex.go. Conferido no 0.180.0 (codex_real_test.go).
+// hooks é o hook_codex.go; como se sabe que ele parou, turno_codex.go; como é acordado, fila_codex.go. Conferido no 0.180.0
+// (codex_real_test.go).
 //
 // O Codex só roda um hook em que a pessoa confiou, e pula os outros calado. A confiança vai na linha de comando, por hook, e só
 // nos nossos: o resumo de cada um quem dá é o app-server. Nada é gravado no ~\.codex.
@@ -77,18 +78,69 @@ type hookDoCodexLido struct {
 	Ligado  bool   `json:"enabled"`
 }
 
-// examinarCodex pergunta ao Codex, sem gastar mensagem, se este ajudante pode abrir, e devolve o -c que confia nos hooks dele.
-func (n *Nucleo) examinarCodex(e *espaco, pasta, modelo, effort string) (confianca string, err error) {
+// assinaturaParaAjudante: o assinaturaDoCodex, com a recusa do projeto em que o dono deixou os arquivos mandarem.
+func (n *Nucleo) assinaturaParaAjudante(e *espaco, pasta string) ([]string, error) {
 	if n.arquivoManda(e.Caminho) {
-		return "", naoAbreCodex("neste projeto o dono liberou a chave ou o endereço dos arquivos de configuração (Configurações, Cobrança), " +
+		return nil, naoAbreCodex("neste projeto o dono liberou a chave ou o endereço dos arquivos de configuração (Configurações, Cobrança), " +
 			"e o ajudante em Codex só usa a assinatura do ChatGPT")
 	}
 	assinatura, err := n.assinaturaDoCodex(pasta)
 	if err != nil {
-		return "", recusaCodex{textoRecusa(err)}
+		return nil, recusaCodex{textoRecusa(err)}
 	}
+	return assinatura, nil
+}
+
+// contaDaAssinatura: quanto já se usou da conta, ou a recusa de uma que cobraria por uso.
+func (f *falaCodex) contaDaAssinatura() (uso dadosUso, err error) {
 	var conta contaCodex
-	var uso dadosUso
+	if err := f.resultado("account/read", map[string]any{}, &conta); err != nil {
+		return uso, err
+	}
+	if conta.Account.Tipo != "chatgpt" { // sem ela, a pergunta do limite só daria erro
+		return uso, contaNaoServe(conta.Account.Tipo)
+	}
+	linha, err := f.perguntar("account/rateLimits/read", nil)
+	if err == nil {
+		uso, err = lerUsoCodex(linha)
+	}
+	switch {
+	case err != nil:
+		return uso, err
+	case uso.usoPago == nil:
+		return uso, naoAbreCodex("o Codex não disse se a conta tem créditos pagos, que ele gastaria sozinho depois do limite")
+	case *uso.usoPago:
+		return uso, naoAbreCodex("a conta do ChatGPT tem créditos pagos, e o Codex os gasta sozinho depois do limite")
+	}
+	return uso, nil
+}
+
+// recusaDe: o que deu errado na conversa com o app-server, como recusa.
+func recusaDe(err error) error {
+	switch r := (recusaCodex{}); {
+	case errors.As(err, &r):
+		return r
+	case errors.Is(err, errSemPrograma):
+		return naoAbreCodex("não achei o Codex neste computador")
+	case errors.Is(err, errSemLogin):
+		return contaNaoServe("")
+	case errors.Is(err, errSemConsulta):
+		return naoAbreCodex("não consegui conferir o limite e os créditos da conta. Confira a internet")
+	case errors.Is(err, context.DeadlineExceeded):
+		return naoAbreCodex("o Codex demorou demais para responder")
+	case errors.Is(err, errFormato):
+		return naoAbreCodex("a versão instalada do Codex não respondeu ao que o compasso precisa saber. Se ela é antiga, atualize o Codex; " +
+			"se é nova, o compasso ainda não a conhece")
+	}
+	return naoAbreCodex("%v", err)
+}
+
+// examinarCodex pergunta ao Codex, sem gastar mensagem, se este ajudante pode abrir, e devolve o -c que confia nos hooks dele.
+func (n *Nucleo) examinarCodex(e *espaco, pasta, modelo, effort string) (confianca string, err error) {
+	assinatura, err := n.assinaturaParaAjudante(e, pasta)
+	if err != nil {
+		return "", err
+	}
 	var modelos respostaModelosCodex
 	var hooks struct {
 		Data []struct{ Hooks []hookDoCodexLido }
@@ -97,17 +149,7 @@ func (n *Nucleo) examinarCodex(e *espaco, pasta, modelo, effort string) (confian
 	defer parar()
 	args := slices.Concat([]string{"app-server", "--disable", "plugins", "--disable", "apps"}, assinatura, n.argsHooksCodex())
 	err = conversarCodex(ctx, args, func(f *falaCodex) error {
-		if err := f.resultado("account/read", map[string]any{}, &conta); err != nil {
-			return err
-		}
-		if conta.Account.Tipo != "chatgpt" { // sem ela, a pergunta do limite só daria erro
-			return contaNaoServe(conta.Account.Tipo)
-		}
-		linha, err := f.perguntar("account/rateLimits/read", nil)
-		if err == nil {
-			uso, err = lerUsoCodex(linha)
-		}
-		if err != nil {
+		if _, err := f.contaDaAssinatura(); err != nil {
 			return err
 		}
 		if err := f.resultado("model/list", map[string]int{"limit": maxModelos}, &modelos); err != nil {
@@ -115,26 +157,8 @@ func (n *Nucleo) examinarCodex(e *espaco, pasta, modelo, effort string) (confian
 		}
 		return f.resultado("hooks/list", map[string]any{"cwds": []string{pasta}}, &hooks)
 	})
-	switch r := (recusaCodex{}); {
-	case errors.As(err, &r):
-		return "", r
-	case errors.Is(err, errSemPrograma):
-		return "", naoAbreCodex("não achei o Codex neste computador")
-	case errors.Is(err, errSemLogin):
-		return "", contaNaoServe("")
-	case errors.Is(err, errSemConsulta):
-		return "", naoAbreCodex("não consegui conferir o limite e os créditos da conta. Confira a internet")
-	case errors.Is(err, context.DeadlineExceeded):
-		return "", naoAbreCodex("o Codex demorou demais para responder")
-	case errors.Is(err, errFormato):
-		return "", naoAbreCodex("a versão instalada do Codex não respondeu ao que o compasso precisa saber. Se ela é antiga, atualize o Codex; " +
-			"se é nova, o compasso ainda não a conhece")
-	case err != nil:
-		return "", naoAbreCodex("%v", err)
-	case uso.usoPago == nil:
-		return "", naoAbreCodex("o Codex não disse se a conta tem créditos pagos, que ele gastaria sozinho depois do limite")
-	case *uso.usoPago:
-		return "", naoAbreCodex("a conta do ChatGPT tem créditos pagos, e o Codex os gasta sozinho depois do limite")
+	if err != nil {
+		return "", recusaDe(err)
 	}
 	if err := modelos.serve(modelo, effort); err != nil {
 		return "", err
@@ -266,11 +290,13 @@ func (n *Nucleo) sessaoCodex(e *espaco, ab Abertura, pasta string) (exe string, 
 // ---------- a prova de que começou ----------
 
 // vigiarInicio: o Codex que abre com uma pergunta (rever hooks, confiar na pasta, uma versão nova) espera uma tecla sem dizer a
-// ninguém, e nem chega ao c-my-task. Sem hook nenhum dentro da tolerância, o orquestrador é avisado.
+// ninguém, e nem chega ao c-my-task. Sem hook nenhum dentro da tolerância, o orquestrador é avisado. Daqui sai
+// também a vigia dos turnos dele.
 func (n *Nucleo) vigiarInicio(e *espaco, a RegAgente, v *aberturaAgente) {
 	if codex, err := e.emCodex(a); err != nil || !codex || a.Papel != "ajudante" {
 		return
 	}
+	n.vigiarTurno(e, a.ID, v, olhadaCodex{})
 	n.Depois(n.Tolerancia, func() {
 		n.fundo(func() {
 			n.trava.Lock()

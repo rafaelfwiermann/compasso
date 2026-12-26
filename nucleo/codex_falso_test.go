@@ -24,6 +24,7 @@ type codexFeito struct {
 	Conta, Limite, Modelos string // o result de cada pergunta; "" = ele não conhece o método
 	SemHook                string // o evento que não aparece no hooks/list
 	Mudo                   bool   // não responde nada
+	SemFila                string // o método da fila de recados que esta versão não tem
 	// o Codex de verdade, os argumentos a mais dele e se é o da tela ou o "codex exec"
 	Real   string
 	Mais   []string
@@ -119,14 +120,20 @@ func rodarCodexFalso() {
 		paraOReal = p
 		defer func() { _ = p.Close(); _ = real.Wait() }()
 	}
+	experimental := false
 	for linhas := bufio.NewScanner(os.Stdin); linhas.Scan(); {
 		var p struct {
 			ID     *int
 			Method string
+			Params json.RawMessage
 		}
 		_ = json.Unmarshal(linhas.Bytes(), &p)
 		resposta, sei := map[string]string{"initialize": "{}", "account/read": f.Conta, "account/rateLimits/read": f.Limite,
 			"model/list": f.Modelos, "hooks/list": hooksDosArgs(args, f.SemHook)}[p.Method]
+		experimental = experimental || p.Method == "initialize" && strings.Contains(string(p.Params), `"experimentalApi":true`)
+		if metodo, ok := strings.CutPrefix(p.Method, "thread/queue/"); ok && experimental && metodo != f.SemFila && real == nil {
+			resposta, sei = mexerNaFila(metodo, p.Params), true
+		}
 		switch {
 		case f.Mudo || p.ID == nil && real == nil:
 		case real != nil && !strings.HasPrefix(p.Method, "account/"):
@@ -137,6 +144,48 @@ func rodarCodexFalso() {
 			fmt.Printf(`{"id":%d,"result":%s}`+"\n", *p.ID, resposta)
 		}
 	}
+}
+
+// recadoFalso: a fila de recados do Codex de mentira, num arquivo ao lado do codexFeito: ela sobrevive a ele, como a de verdade.
+type recadoFalso struct {
+	ID       string `json:"id"`
+	Cliente  string `json:"clientUserMessageId"`
+	Conversa string `json:"threadId"`
+	Input    []struct{ Text string }
+}
+
+func filaFalsa() (arq string, fila []recadoFalso) {
+	arq = os.Getenv(envCodexFalso) + ".fila"
+	_ = lerJSON(arq, &fila)
+	return arq, fila
+}
+
+func mexerNaFila(metodo string, params json.RawMessage) string {
+	arq, fila := filaFalsa()
+	var r recadoFalso
+	_ = json.Unmarshal(params, &r)
+	switch metodo {
+	case "add":
+		r.ID = fmt.Sprint("q", len(fila)+1)
+		if err := gravarJSON(arq, append(fila, r)); err != nil {
+			log.Fatal(err)
+		}
+		b, _ := json.Marshal(map[string]any{"queuedSubmission": r})
+		return string(b)
+	case "list":
+		b, _ := json.Marshal(map[string]any{"data": slices.DeleteFunc(fila, func(x recadoFalso) bool { return x.Conversa != r.Conversa })})
+		return string(b)
+	}
+	var qual struct {
+		ID string `json:"queuedSubmissionId"`
+	}
+	_ = json.Unmarshal(params, &qual)
+	antes := len(fila)
+	fila = slices.DeleteFunc(fila, func(x recadoFalso) bool { return x.ID == qual.ID })
+	if err := gravarJSON(arq, fila); err != nil {
+		log.Fatal(err)
+	}
+	return fmt.Sprintf(`{"deleted":%t}`, len(fila) < antes)
 }
 
 var reHookDoArg = regexp.MustCompile(`^hooks\.(\w+)=\[\{hooks=\[\{type="command",command=(".*")\}\]\}\]$`)
