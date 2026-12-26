@@ -19,12 +19,16 @@ import (
 
 // Handler serve /mcp, /interno/* e /api/*. Quem pode chamar cada rota está em donoDaRota (chave.go).
 func (n *Nucleo) Handler() http.Handler {
-	aberto, fechado := n.servidorMCP(), n.mcpFechado()
+	aberto, comDecisor, fechado := n.servidorMCP(false), n.servidorMCP(true), n.mcpFechado()
 	mux := http.NewServeMux()
 	// o go-sdk já recusa Host que não é local, e navegador não manda application/json a outra origem sem preflight
 	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
-		if _, err := n.quem(r.Header); err != nil {
+		c, err := n.quem(r.Header)
+		switch {
+		case err != nil:
 			return fechado
+		case n.decisorRoda(c.e):
+			return comDecisor
 		}
 		return aberto
 	}, &mcp.StreamableHTTPOptions{Stateless: true}))
@@ -191,6 +195,15 @@ func (n *Nucleo) Handler() http.Handler {
 	api.HandleFunc("POST /api/tabela", n.gravarTabelaHTTP)
 	api.HandleFunc("GET /api/tabela/historico", n.historicoTabelaHTTP)
 	api.HandleFunc("POST /api/tabela/desfazer", n.desfazerTabelaHTTP)
+	api.HandleFunc("GET /api/decisor", n.decisorHTTP)
+	api.HandleFunc("POST /api/decisor/chave", n.gravarChaveHTTP)
+	api.HandleFunc("POST /api/decisor/chave/apagar", n.apagarChaveHTTP)
+	api.HandleFunc("POST /api/decisor/chave/testar", n.testarChaveHTTP)
+	api.HandleFunc("GET /api/voz", n.vozHTTP)
+	api.HandleFunc("POST /api/voz/chave", n.gravarChaveVozHTTP)
+	api.HandleFunc("POST /api/voz/chave/apagar", n.apagarChaveVozHTTP)
+	api.HandleFunc("POST /api/voz/chave/testar", n.testarChaveVozHTTP)
+	api.HandleFunc("POST /api/voz/transcrever", n.transcreverHTTP)
 	api.HandleFunc("GET /api/workflows", n.listarWorkflowsHTTP)
 	api.HandleFunc("POST /api/workflows", n.gravarWorkflowHTTP)
 	api.HandleFunc("GET /api/workflows/um", n.umWorkflowHTTP)

@@ -166,7 +166,7 @@ func (e *espaco) linhaTask(m RegMissao, t RegTask, a RegAgente) string {
 				s += fmt.Sprintf(" (%dº)", l.posicao)
 			}
 		}
-		if p := e.outraPasta(m, t, a); p != "" {
+		if p := e.doEscolha(m, t, a).pasta; p != "" {
 			s += " em " + p
 		}
 	}

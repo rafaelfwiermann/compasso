@@ -16,6 +16,16 @@
     "ws": "texto"
   },
   "/api/config": "campos livres",
+  "/api/decisor/chave": {
+    "chave": "texto",
+    "servico": "texto"
+  },
+  "/api/decisor/chave/apagar": {
+    "servico": "texto"
+  },
+  "/api/decisor/chave/testar": {
+    "servico": "texto"
+  },
   "/api/ia/antigravity/abrir": {
     "do_menu": "sim ou não",
     "effort": "texto",
@@ -189,6 +199,16 @@
       "resets_at": "número",
       "used_percentage": "número"
     }
+  },
+  "/api/voz/chave": {
+    "chave": "texto"
+  },
+  "/api/voz/chave/apagar": "nada",
+  "/api/voz/chave/testar": "nada",
+  "/api/voz/transcrever": {
+    "audio": "texto",
+    "ms": "número",
+    "vocabulario": "texto"
   },
   "/api/workflows": {
     "id": "texto",

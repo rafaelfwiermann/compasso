@@ -68,6 +68,10 @@
       "arquivo",
       "area"
     ],
+    "decisor_servico": [
+      "typesafe",
+      "openrouter"
+    ],
     "fila_aviso_s": {
       "ate": 86400,
       "de": 60
@@ -95,7 +99,27 @@
     "uso_teto_semana_pct": {
       "ate": 100,
       "de": 50
-    }
+    },
+    "voz_modelo": [
+      "whisper-large-v3",
+      "whisper-large-v3-turbo"
+    ],
+    "voz_modo": [
+      "segurar",
+      "alternar"
+    ],
+    "voz_servico": [
+      "desligada",
+      "groq",
+      "claude"
+    ],
+    "voz_tecla": [
+      "F2",
+      "F4",
+      "F7",
+      "F8",
+      "F9"
+    ]
   },
   "esforcos": {
     "antigravity": [
@@ -139,5 +163,6 @@
   },
   "letras_da_pergunta": 4000,
   "letras_da_resposta": 2000,
+  "letras_do_vocabulario": 600,
   "queda_ao_abrir_ms": 15000
 }

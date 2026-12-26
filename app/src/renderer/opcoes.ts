@@ -94,6 +94,7 @@ function detalhesDoTerminal({ agente, avulso }: DonoTerminal, pasta: string, ago
     ['Modelo', ia ? comMaiuscula(modelo) || 'Padrão' : ''],
     ['Esforço', ia ? comMaiuscula(effort ? (Abrir.ESFORCO[effort] ?? effort) : 'padrão') : ''],
     ['Task', agente?.task ? nomeAgente(agente) : ''],
+    ['Escolha', agente?.escolha],
     ['Pasta', agente?.pasta ?? avulso?.pasta ?? pasta],
     ['Aberto desde', passou && `${hora}${passou === 'agora' ? '' : ` (há ${passou})`}`],
   ];

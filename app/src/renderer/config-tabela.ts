@@ -26,14 +26,20 @@ const ConfigTabela = (() => {
     ajustes: [
       [LINHAS, 'delegar ajudante opus sonnet haiku fable effort exemplo'],
       [HISTORICO, 'desfazer voltar versão'],
+      ['Ligar o Jev', 'decisor modelo escolhe typesafe openrouter chave'], // config-decisor.ts
     ],
   };
 
   /**
    * aoAparecer: a categoria passou a existir (false) ou sumiu (true).
    * aoFalhar: o Salvar foi recusado; quem chama avisa se a página já não está à vista.
+   * aoLinhas: quantas linhas tem a salva no servidor (config-decisor.ts); undefined: ainda não veio.
    */
-  function criar(aoAparecer: (sumiu: boolean) => void, aoFalhar: (texto: string) => void) {
+  function criar(
+    aoAparecer: (sumiu: boolean) => void,
+    aoFalhar: (texto: string) => void,
+    aoLinhas?: (n?: number) => void,
+  ) {
     const { h, icone, botao, etiqueta } = Pecas;
     let projeto: string | undefined; // a pasta desta página, '' na Home; sem saber, o rascunho não se lê nem se grava
     let base: Tabela | null = null; // a do servidor, a que se compara
@@ -492,6 +498,7 @@ const ConfigTabela = (() => {
         botaoExemplo.hidden = atual.linhas.length > 0;
         cheia.hidden = atual.linhas.length < R.MAX.linhas;
         botaoNova.disabled = !cheia.hidden;
+        aoLinhas?.(vista?.tabela.linhas.length);
         desenharBarra();
       });
     }
@@ -500,22 +507,13 @@ const ConfigTabela = (() => {
       desenhar();
     }
 
-    const pagina = h(
-      'div',
-      { class: 'tabela' },
-      h(
-        'p',
-        { class: 'p-ajuda' },
-        'Quem manda: primeiro, o que você pede; depois, o orquestrador, se escrever o motivo; por último, esta tabela. ' +
-          'Mudar aqui vale para os próximos ajudantes.',
-      ),
-      estragada,
-      lista,
-      cheia,
-      acoesTabela,
-      historico,
-      barra,
+    const ordem = h(
+      'p',
+      { class: 'p-ajuda' },
+      'Quem manda: primeiro, o que você pede; depois, o orquestrador, se escrever o motivo; por último, esta tabela. ' +
+        'Mudar aqui vale para os próximos ajudantes.',
     );
+    const pagina = h('div', { class: 'tabela' }, ordem, estragada, lista, cheia, acoesTabela, historico, barra);
 
     /** Com algo por salvar, pergunta antes de sair e devolve true; depois da resposta, faz `ir`. */
     function segurar(ir: () => void): boolean {
@@ -566,7 +564,7 @@ const ConfigTabela = (() => {
     ponte.aoTabela?.(receber);
     if (!ponte.aoTabela) categoria.oculta = true; // preload antigo
     desenhar();
-    return { pagina: [pagina], ler: reler, segurar, projeto: abrirProjeto };
+    return { pagina: [pagina], ler: reler, segurar, projeto: abrirProjeto, ordem };
   }
 
   return { categoria, criar };

@@ -453,10 +453,13 @@ type Resolvido struct {
 	Escolha
 	Linha  string `json:"linha"` // id usado; "" = padrão
 	Titulo string `json:"titulo"`
-	// campo (cli, conta, modelo, effort, agente, skill:<nome>) -> dono, passo, troca, linha ou padrão
+	// campo (cli, conta, modelo, effort, agente, skill:<nome>) -> dono, passo, troca, linha ou padrão; linha -> dono ou decisor
 	De     map[string]string `json:"de"`
 	Porque string            `json:"porque,omitempty"`
 	Avisos []string          `json:"avisos"`
+	// só com o decisor (escolha.go): a frase em que o dono pediu, e o que o decisor respondeu
+	Dono    string   `json:"dono,omitempty"`
+	Decisor *decisao `json:"decisor,omitempty"`
 }
 
 func (r *Resolvido) somarSkills(de string, skills []string, m Maquina) {

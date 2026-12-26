@@ -359,6 +359,10 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
     dois mexeram.
   - "Desfazer a última mudança" e o Histórico (até 20) também se desfazem. Com algo por salvar, ficam parados.
   - Conta, agente e outra CLI, escritos no arquivo, não aparecem e são mantidos. Com servidor antigo, a categoria não aparece.
+  - No alto dela fica o **Jev**, o modelo que escolhe a linha: ligar, o serviço perguntado primeiro e as chaves. Ali tudo vale na
+    hora, sem a barra de salvar. A chave sai do campo assim que é mandada, não volta do servidor, não vai para rascunho nem log, e
+    as recusas da validação não a repetem. Com servidor antigo, só essa seção some.
+  - Quem escolheu a linha de cada ajudante vem pronto do servidor (`escolha`, na árvore) e aparece nos Detalhes e no Mapa.
 
 - **Workflows**: as propostas que esperam o seu ok, os Seus, os do projeto e os do compasso; os com erro ficam no fim, com a
   frase e sem "Usar". Com servidor antigo, a categoria não aparece.
@@ -453,6 +457,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/cobranca.ts`     | o que tenta trocar a assinatura no projeto aberto: pergunta ao servidor quando a tela pede   |
 | `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar  |
 | `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico          |
+| `src/main/decisor.ts`      | as chaves do Jev: lê, grava, testa e apaga no servidor, um pedido por vez                    |
 | `src/main/workflows.ts`    | os workflows: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor       |
 | `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                    |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
@@ -477,6 +482,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                    |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |
+| `src/comum/decisor.ts`     | as chaves do Jev: tipos e conferência, sem repetir a chave no erro                           |
 | `src/comum/workflows.ts`   | os workflows: tipos, conferência e limite do texto, que pode ser de fora                     |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/home.*`      | a Home: a lista, a primeira vez e a pasta nova                                               |
@@ -526,6 +532,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                        |
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                   |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                               |
+| `…/config-decisor.*`       | a seção do Jev no alto dela: ligar, serviço, chaves e a situação em uma frase                |
 | `…/tabela-regras.ts`       | as contas dela: o que mudou, juntar com outra janela, onde está o erro, os exemplos          |
 | `…/config-workflows.*`     | a página "Workflows": um aberto, a proposta, o histórico e apagar                            |
 | `…/workflows-lista.ts`     | a lista dela, só o desenho                                                                   |

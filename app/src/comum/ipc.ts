@@ -2,6 +2,7 @@
 import { IAS, type ChaveIa } from './ias';
 import type { CobrancaTela } from './cobranca';
 import { mudancas, type Config } from './config';
+import { validadoresDecisor, type ParaMainDecisor, type ParaRendererDecisor, type PonteDecisor } from './decisor';
 import {
   MAX_MENSAGEM,
   partesEnvio,
@@ -26,7 +27,7 @@ export type { ItemConversa, MotivoEnvio, PaginaConversa, ParteEnvio, SituacaoEnv
 export type { AcaoPrimeira, CuidadoPasta, EstadoPrimeira } from './primeira';
 
 /** Mensagens renderer -> main (ipcRenderer.send). */
-export interface ParaMain extends ParaMainProjetos, ParaMainJanela {
+export interface ParaMain extends ParaMainProjetos, ParaMainDecisor, ParaMainJanela {
   'pty-abrir': [id: string, cols: number, rows: number];
   'pty-escrever': [id: string, dados: string];
   'pty-redimensionar': [id: string, cols: number, rows: number];
@@ -170,6 +171,8 @@ export interface AgenteTela {
   motivo?: string;
   /** Só no ajudante que trabalha fora da pasta do projeto (cópia de trabalho). O servidor antigo não manda. */
   pasta?: string;
+  /** Quem escolheu a linha da tabela dele, já em frase. O servidor antigo não manda. */
+  escolha?: string;
 }
 export interface LimiteTela {
   situacao: string; // esperando, falta-enter, parou ou cancelada
@@ -252,7 +255,7 @@ export interface FalhasTela {
 }
 
 /** Mensagens main -> renderer (webContents.send). */
-export interface ParaRenderer extends ParaRendererProjetos, ParaRendererJanela {
+export interface ParaRenderer extends ParaRendererProjetos, ParaRendererDecisor, ParaRendererJanela {
   /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
   'aba-abrir': [id: string, titulo: string, missao: number];
   'pty-dados': [id: string, dados: string];
@@ -291,7 +294,7 @@ export interface ParaRenderer extends ParaRendererProjetos, ParaRendererJanela {
 }
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
-export interface Ponte extends PonteProjetos, PonteJanela {
+export interface Ponte extends PonteProjetos, PonteDecisor, PonteJanela {
   abrir(...a: ParaMain['pty-abrir']): void;
   escrever(...a: ParaMain['pty-escrever']): void;
   redimensionar(...a: ParaMain['pty-redimensionar']): void;
@@ -436,6 +439,7 @@ function qtd(a: unknown[], n: number, canal: string): unknown[] {
 
 const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   ...validadoresProjetos,
+  ...validadoresDecisor,
   'terminal-janela': a => [id(qtd(a, 2, 'terminal-janela')[0]), acaoJanela(a[1])],
   'pty-abrir': a => {
     const [i, c, r] = qtd(a, 3, 'pty-abrir');

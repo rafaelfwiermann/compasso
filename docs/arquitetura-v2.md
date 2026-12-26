@@ -285,6 +285,8 @@ isso a v2 aninha as tasks em `missoes\M<n>\tasks\` e não usa o `tasks\` da raiz
   eventos-2026-12.jsonl     novo: início, fim e recarga do servidor, reconciliação (resolve P9)
   serve.log                 novo lugar do stdout do serve (hoje ~\.nucleo\serve.log)
   servidor-<porta>.chave    a chave do servidor (6.3); só o usuário do Windows abre, e muda a cada partida
+  decisor-<serviço>.chave   a chave do serviço do decisor (6.2.1), cifrada pelo Windows (DPAPI); idem
+  voz-groq.chave            a chave do Groq, da voz (6.2.2); cifrada como a do decisor
   vivos\                    o último limite que cada Claude aberto mandou (5.2.2); sai depois de uma semana parado
   nucleo\nucleo.exe         stable (já existe; continua aqui)
   dev\                      novo: compasso.db, eventos e serve.log do canal dev
@@ -716,7 +718,7 @@ aberta, a resposta lembra dela. O passo do orquestrador não tem como ser barrad
 | ferramenta | quem | entrada | saída | grava |
 |---|---|---|---|---|
 | `c-status` | orquestrador e ajudante | `todas?: bool` (todas as missões), `concluidas?: bool`, `frente?` (F3: só ela, inteira) | cabeçalho; frentes abertas e tasks da missão (estado, ajudante, cli/modelo/effort, aberto há quanto, sessão ou "sem sessão há 2 min"); entregas não lidas; quem está na fila, com a medida e quem fechar; avisos pendentes | marca os avisos como entregues (`via=resposta`) |
-| `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) e, com linhas na tabela "Quem faz cada tarefa", o título, o que é e o que não é de cada uma | task `preparada` na missão do chamador |
+| `c-prepare-task` | orquestrador | `pedido` | `id` (005-slug), modelo da task, CLIs, uma linha sobre a fila (ligada ou não) e, com linhas na tabela "Quem faz cada tarefa", o título, o que é e o que não é de cada uma; com o decisor (6.2.1), no lugar delas, o aviso de que é ele quem escolhe | task `preparada` na missão do chamador |
 | `c-delegate` | orquestrador | `id, task`, `linha?` ou `cli, modelo, effort` (**sai** `orquestrador`), `skills?`, `porque?` (obrigatório para trocar o que a linha usa), `pasta?` (caminho completo de onde ele abre: cópia de trabalho do mesmo repositório ou pasta dentro do projeto; vazio, a do projeto), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila. Na linha seguinte, o recibo: linha, skills, troca com o motivo e avisos; sem tabela nem skills, nada | passo 2; `A<n>\escolha.json` e o evento `escolha` |
 | `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo (com as skills a carregar, do `escolha.json`) + task.md | — |
 | `c-workflow` | orquestrador e ajudante | nada, `nome` ou `texto` (o YAML inteiro) | a lista; o texto e de onde ele veio; ou os erros, ou "Guardado como proposta, P12" com o que mostrar ao dono. A do ajudante avisa o orquestrador (5.6) | `propostas\<nome>.yaml`, `pergunta` |
@@ -732,6 +734,27 @@ aberta, a resposta lembra dela. O passo do orquestrador não tem como ser barrad
 - Toda resposta de ferramenta do orquestrador, menos a do `c-continue` (5.3), termina com os avisos pendentes ("⚠ 005 sem_entrega: A3 saiu sem c-deliver").
 - Nenhuma ferramenta espera processo, layout ou sleep: todas respondem em milissegundos, menos o `c-continue`, que espera até 15 s pelo ajudante acordar. É bem abaixo do limite de 60 s por pedido HTTP do Claude Code (`MCP_TIMEOUT`).
 - O protocolo do ajudante perde o passo do SendMessage, se a S1 confirmar (D1). Também perde o "não mexa em .nucleo\", que vira "não mexa em .compasso\".
+
+#### 6.2.1 O decisor
+
+Com `decisor_ligado`, a chave de um serviço e linhas na tabela, quem escolhe a linha é um modelo de decisão, e não o orquestrador (`nucleo\decisor.go`; a ordem está em `quemFaz`, `nucleo\escolha.go`). Sem um dos três, tudo segue como na tabela acima.
+
+- **Ordem:** o que o dono pediu, o passo do workflow, a linha do decisor, o padrão. Se os dois primeiros já dizem modelo e effort, ou o dono disse a linha, ninguém é perguntado.
+- **O dono pediu:** o orquestrador manda o que ele pediu e, em `dono`, a frase dele. O servidor a procura nas mensagens que o dono escreveu ao orquestrador nesta missão; se não acha, recusa. Texto colado não conta, e só vale o que a frase cita pelo nome (o título da linha, a família do modelo, o effort também em português); o resto fica de fora, com aviso. Nome com negação antes, na mesma frase da mensagem, não conta, mesmo que o `dono` seja um recorte sem ela; `baixo`, `médio`, `alto` e `máximo` só valem com `esforço` ou `effort` por perto; uma palavra só vale quando é a mensagem inteira. Com o decisor desligado, `dono` é ignorado, com aviso. Sem `dono`, `linha`, `cli`, `modelo` e `effort` são ignorados, com aviso no recibo.
+- **Pergunta:** uma escolha entre as linhas e, junto, "alguma linha serve?". Vale com 70% nas duas. O trecho, a trava de dado pessoal, o que se esconde depois de "senha" e a tirada dos caminhos estão em `nucleo\decisor_trecho.go`; a tabela passa pelo mesmo tratamento, e a linha respondida volta a ser a da tabela.
+- **Tentativas:** até 3, de 3 s cada, sem trava presa; com chave nos dois serviços, uma em cada, começando pelo `decisor_servico`. O que daria no mesmo não se repete no mesmo serviço (chave recusada, dúvida, pedido recusado) e conta pelas que faltavam. Trecho com dado pessoal conta pelas três. A configuração e as chaves são relidas antes de cada uma: desligado ou sem chave, para. O motivo da falha é sempre frase do compasso, sem texto do Go nem do serviço, e cada pedido fecha a conexão, para o Go não escrever no log o que o serviço mandar a mais.
+- **Falhou:** o `c-delegate` não abre ninguém, guarda o motivo em `tasks\<código>\decisor.json` e devolve as linhas. Com esse arquivo, a `linha` do orquestrador vale para a task, sem nova pergunta; com `dono`, o pedido do dono fica por cima dela.
+- **Registro:** `A<n>\escolha.json` traz `decisor: {linha, certeza, segunda, certeza_segunda, servico, tentativas: [{servico, falha?, ms}], motivo?}` e `dono`, e o log, os eventos `escolha` e `decisor` (este, na falha). O texto enviado não fica em nenhum.
+- **Textos:** a descrição do `c-delegate` muda no pedido seguinte do Claude Code, e o prompt do orquestrador, na próxima abertura; até lá, vale o que o `c-prepare-task` diz.
+
+#### 6.2.2 A voz
+
+O app grava, o servidor transcreve (`nucleo\voz.go`): o Whisper do Groq escolhido em `voz_modelo` (`whisper-large-v3` de fábrica, ou `whisper-large-v3-turbo`), em português, com o `voz_vocabulario` como prompt. Só com `voz_servico` groq alguém é chamado.
+
+- **Áudio e texto:** só na memória. Teto de 2 MB e de 5 minutos (a duração é a que o app diz). O texto volta sem caractere de controle nem quebra de linha, e sem os trechos que o Whisper marca como silêncio.
+- **Falha:** um `caso` por tipo, com o que dizer em `motivo`; prazo de 30 s e nenhuma repetição sozinha. O log leva o `caso` e o código, nunca a chave, o áudio, o texto ou a resposta do Groq.
+- **Chave:** `nucleo\chave_servico.go`, a mesma do decisor.
+- **`voz_servico` claude:** nada passa pelo servidor. O `--settings` de cada Claude aberto leva `voice: {enabled, mode: "hold", autoSubmit: false}` e o idioma (`nucleo\ia_claude.go`). É sempre segurar, porque no modo de tocar o Claude Code envia o pedido sozinho; a tecla é a dele, porque só se muda no `keybindings.json`.
 
 ### 6.3 API interna (127.0.0.1; recusa pedido com `Origin` e `Host` diferente de 127.0.0.1:<porta>)
 
@@ -770,6 +793,13 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /api/tabela?ws=` | app | `{versao, padrao, linhas}`, com a `versao` lida; responde como o `GET`. 400: "linha 2 (Título): campo: motivo", e nada é gravado; 409: mudou desde a leitura, releia; 500: o disco |
 | `GET /api/tabela/historico` | app | `[{id, quando, versao, linhas}]`, da mais nova à mais velha, até 20 |
 | `POST /api/tabela/desfazer?ws=` | app | `{versao, id}`: volta à cópia do histórico, e a atual vai para ele; responde e recusa como o `POST /api/tabela` |
+| `GET /api/decisor` | app | `{servicos: [{id, nome, tem_chave, erro?}]}` (`nucleo\decisor_chave.go`). `erro`: há chave gravada, e ela não abre. A chave nunca volta |
+| `POST /api/decisor/chave`, `POST /api/decisor/chave/apagar` | app | `{servico, chave}` e `{servico}`; respondem como o `GET`. 400: serviço que não existe ou texto que não parece chave |
+| `POST /api/decisor/chave/testar` | app | `{servico}` → `{ok, motivo?}`: pergunta ao serviço se a chave gravada vale, sem mandar texto de task; leva até 3 s; funciona com o decisor desligado |
+| `GET /api/voz` | app | `{tem_chave, erro?}` (`nucleo\voz.go`). `erro`: há chave gravada, e ela não abre. A chave nunca volta |
+| `POST /api/voz/chave`, `POST /api/voz/chave/apagar` | app | `{chave}` e sem corpo; respondem como o `GET`. 400: texto que não parece chave |
+| `POST /api/voz/chave/testar` | app | sem corpo → `{ok, motivo?}`: pergunta ao Groq se a chave vale, sem áudio. Só com `voz_servico` groq |
+| `POST /api/voz/transcrever` | app | `{audio, ms, vocabulario?}`, o áudio em webm/opus e base64 → sempre 200: `{texto}`, ou `{caso, motivo, espera_s?}`. Leva até 30 s; fechar o pedido cancela |
 | `GET /api/workflows?ws=` | app | `{itens, apagados, editor, erro?}` (`nucleo\workflow_http.go`): do projeto, do dono e do compasso, com `{nome, origem, arquivo?, versao, texto, workflow, problemas: {erros, avisos}, encoberto?, comentarios?}`. `apagados`: até 20 `{nome, origem, id, quando}`, os que só estão no histórico. `editor` é sempre `true`: por ele a tela sabe que pode gravar pelos campos. `encoberto` é a origem que vale no lugar; `novo`, do projeto e ainda sem o ok do dono neste computador; `erro`, pasta que não se leu. Sem `ws`, só os do dono e os do compasso |
 | `GET /api/workflows/um?ws=&nome=&origem=` | app | um item como os de cima; sem `origem`, o que vale |
 | `POST /api/workflows?ws=` | app | `{origem: "dono" ou "projeto", nome?, versao, texto ou workflow}`; `workflow` são os campos, como em `itens`; `versao` é a lida, vazia ao criar; `nome` é o lido, e se o novo é outro o workflow troca de nome. Responde o item. 400: `{erro, problemas: [{linha?, pergunta?, passo?, campo?, texto}]}`; 409: mudou desde a leitura; 500: o disco |
