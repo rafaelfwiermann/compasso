@@ -110,7 +110,7 @@ func (n *Nucleo) lerFatos(projeto string) fatosExtras {
 
 	var pessoa claudeLido
 	_, ilegivel := lerDoClaude(".claude.json", claudeJSON, &pessoa)
-	switch desligado := n.claudeBarrado("claude"); {
+	switch desligado := n.cliBarrada("claude"); {
 	case desligado != nil:
 		somarErro(parteSkills, textoRecusa(desligado))
 		somarErro(partePlugins, textoRecusa(desligado))

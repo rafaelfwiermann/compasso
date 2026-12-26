@@ -717,6 +717,33 @@ O estado mora na frente e é calculado. Vale o primeiro caso:
 - Na árvore da tela, cada frente leva `estado` e, se há, `espera`: o anotado ou, sem ele, "responder P3: …" com a primeira pergunta aberta numa etapa dela. O servidor antigo não manda nenhum dos dois, e a aba Missão fica como era.
 - O `missao.md` separa em andamento, paradas e concluídas pelo mesmo estado; o `c-step` só diz "frente concluída" quando ele é concluído.
 
+### 5.8 Ajudante em Codex (`nucleo\ajudante_codex.go` e `nucleo\hook_codex.go`)
+
+Configuração `ajudante_codex`, de fábrica desligada. A CLI `codex` existe mesmo sem estar no `clis.json`; o molde só diz modelo, esforço e
+pergunta inicial, e o resto o servidor põe na frente, por `-c`. Nada é gravado no `~\.codex`. Conferido no Codex 0.180.0.
+
+- **Pode abrir?** Uma conversa só com o `codex app-server` (uns 350 ms, sem gastar mensagem): `account/read` (login do ChatGPT),
+  `account/rateLimits/read` (sem créditos pagos; se não diz, também recusa), `model/list` (o modelo existe, não quer troca e tem o esforço) e
+  `hooks/list`. Pergunta que a versão não conhece é recusa. Roda no `c-delegate`, antes de criar o ajudante, e de novo na abertura, porque
+  entre as duas pode haver a fila; ali a recusa vai no aviso de quem não abriu. Também recusam: opção ou Codex desligado, terminal `wt`
+  e projeto em `arquivo_manda`.
+- **Hooks:** vão por `-c hooks.<Evento>`, e o Codex pula calado o hook em que a pessoa não confiou. A confiança (`-c hooks.state`) leva a chave e o
+  resumo que o `hooks/list` deu, só dos nossos. O comando é PowerShell, igual para todos os ajudantes: `& '<exe>' hook-codex`. Quem é
+  o agente e a marca da abertura vão no ambiente (`COMPASSO_HOOK`), e é do `comando.json` que o servidor que sobe tira a marca.
+- **Guarda do git:** o `hook-codex` nega ali mesmo, no `PreToolUse`, `git commit`, `git push` e a pergunta à pessoa: vale com o servidor fora. Sai
+  sempre com código 0, porque com erro o Codex ignora a resposta e roda o comando. O texto do `apply_patch` não é comando e passa.
+- **Prova da guarda:** antes de cada ferramenta o hook manda `CodexPreToolUse` ao servidor, sem o comando. O `c-my-task` só entrega a task se
+  esse sinal já chegou nesta abertura; como o hook roda antes do próprio `c-my-task`, faltar quer dizer que ele não roda. Aí o ajudante
+  é mandado parar e o orquestrador é avisado, uma vez.
+- **Pergunta na abertura:** com um hook sem confiança, a tela do Codex abre "Hooks need review" e espera; em repositório novo, pergunta se confia na
+  pasta. A confiança na pasta vai por `-c projects`, só na sessão. Contra as perguntas que não se conhecem: se nenhum hook chega em 2 min
+  depois do olá, o orquestrador é avisado (`vigiarInicio`).
+- **Ainda não faz:** o Codex não dispara hook quando o turno acaba no limite ou em erro, e o ajudante parado assim não avisa; `c-continue`,
+  reabrir e recomeçar recusam; sem memória do compasso nem aba Conversa. As skills e os `mcps` do `c-delegate` são do Claude e não vão. A
+  trava de `app\node_modules` e `app\dist` do repositório do compasso também não vale nele.
+- **Versão nova do Codex:** `$env:COMPASSO_CODEX_REAL='1'; go test -count=1 -v -run TestAjudanteNoCodexReal .` roda o ciclo no Codex instalado, contra
+  uma OpenAI de mentira.
+
 ## 6. Ferramentas `c-*` e identidade
 
 ### 6.1 Como cada agente sabe quem é e a que missão pertence
@@ -843,8 +870,8 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `GET /api/ia/codex/plano` | app | `{plano}`: do `account/read` do `codex app-server`, sem o e-mail; `""` = não se sabe. Precisa de internet |
 | `POST /interno/ola` | run.ps1, abrir.ps1, app | `{ws, agente, pid}`; de agente do Windows Terminal, a resposta traz a chave dele (6.1) |
 | `POST /interno/caiu` | app | `{ws, agente, pid, codigo, digitou}`: o processo saiu com erro logo ao abrir. Devolve `{de_novo}`; `true` = o servidor manda abrir de novo |
-| `POST /interno/sessao?ws=&agente=` | `nucleo hook` (SessionStart) e hook http (SessionEnd) | SessionStart/SessionEnd. Responde 204; ao `compact` e ao `clear` do orquestrador, 200 com a lista das frentes, que o `nucleo hook` escreve no stdout (5.7) |
-| `POST /interno/espera?ws=&agente=&ab=` | hook http | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado. Responde 204, menos ao barrar a volta do limite (5.2) e ao recusar a permissão de um ajudante (6.4) |
+| `POST /interno/sessao?ws=&agente=` | `nucleo hook` (SessionStart) e hook http (SessionEnd); `nucleo hook-codex` | SessionStart/SessionEnd. Responde 204; ao `compact` e ao `clear` do orquestrador, 200 com a lista das frentes, que o `nucleo hook` escreve no stdout (5.7) |
+| `POST /interno/espera?ws=&agente=&ab=` | hook http; `nucleo hook-codex` | os hooks de diálogo e de turno (6.4); `ab` é a marca da abertura, e hook de outra é ignorado. Responde 204, menos ao barrar a volta do limite (5.2) e ao recusar a permissão de um ajudante (6.4) |
 | `GET /interno/aguardar?ws=&agente=&ab=` | `nucleo aguardar` | espera longa (≤ 10 min) por aviso ou, no ajudante, pelo `c-continue` (5.3) |
 | `POST /interno/uso?ws=&agente=&ab=` | `nucleo linha` do agente | os limites da linha de status (5.2.2): `{five_hour?, seven_day?}`, cada um com `used_percentage` e `resets_at`. 204; 400 se não der para entender |
 | `POST /api/uso/vivo` | `nucleo linha` do Claude avulso, com a chave do servidor | o mesmo. O app recebe o comando pronto na `statusLine` do `settings` de `POST /api/ia/claude/abrir` |
@@ -908,8 +935,9 @@ da vez anterior. Por isso o servidor espera a linha `[Bootstrap]` do `--debug-fi
 repete o pedido. Nada disso é documentado: sem a linha, a lista vale com `conferida: false`. Os apelidos (`opus`, `sonnet`) apontam
 para a versão que o programa instalado conhece, e só mudam ao atualizar o Claude Code.
 
-**O Codex e o Antigravity** (`codex_*` e `antigravity_*`, `nucleo\ia_codex.go` e `nucleo\ia_antigravity.go`): só o avulso. O que é comum
-às três está em `nucleo\ia.go` e `nucleo\ia_modelos.go`. No padrão não vai argumento nenhum. No Codex cada escolha é um `-c`, e cada um
+**O Codex e o Antigravity** (`codex_*` e `antigravity_*`, `nucleo\ia_codex.go` e `nucleo\ia_antigravity.go`): o avulso; o ajudante em
+Codex está em 5.8. O que é comum às três está em `nucleo\ia.go` e `nucleo\ia_modelos.go`. No padrão só vai, no Codex, `service_tier="default"`: sem
+ele, a tela do Codex manda os pedidos no modo rápido (`priority`), que gasta mais. No Codex cada escolha é um `-c`, e cada um
 soma um aviso no rodapé dele; no Antigravity elas vão num `--settings` só, e uma chave que ele não conhece impede de abrir. Conferido
 no Codex 0.180.0 e no agy 1.6.3, com servidores de mentira:
 - **Idioma do Codex:** `developer_instructions` toma o lugar da instrução da pessoa. O servidor lê a dela com `config/read` e manda as duas

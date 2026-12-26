@@ -58,6 +58,31 @@ test('prazo da pergunta: a resposta de outro ajuste deixa os minutos que se digi
   assert.deepEqual([minutos.value, minutos.getAttribute('aria-invalid')], ['30', null]);
 });
 
+test('ajudantes em Codex: servidor antigo não mostra; desligada de fábrica, grava e diz o que muda', () => {
+  const gravado: Partial<Config>[] = [];
+  const { pagina, pintar } = ConfigAjudantes.criar((m: Partial<Config>) => gravado.push(m), '') as {
+    pagina: El[];
+    pintar(c: Config | null, aviso: string): void;
+  };
+  const cartao = pagina.at(-2)!;
+  const chave = cartao.querySelectorAll('input')[0];
+  pintar(CONFIG, '');
+  assert.deepEqual([cartao.hidden, chave.disabled], [true, true]);
+  pintar({ ...CONFIG, ajudante_codex: false }, '');
+  assert.deepEqual([cartao.hidden, chave.disabled, chave.checked], [false, false, false]);
+  assert.match(
+    cartao.textContent,
+    /pode parar sem avisar.*Padrão: desligada.*Desligada: nenhum ajudante abre no Codex/,
+  );
+  chave.checked = true;
+  (chave.onchange as (ev: { target: El }) => void)({ target: chave });
+  assert.deepEqual(gravado, [{ ajudante_codex: true }]);
+  pintar({ ...CONFIG, ajudante_codex: true, codex_ligado: false }, '');
+  assert.match(cartao.textContent, /O Codex está desligado em Suas IAs/);
+  pintar({ ...CONFIG, ajudante_codex: true, codex_ligado: true }, '');
+  assert.match(cartao.textContent, /Ligada: .*sem a memória do compasso/);
+});
+
 test('MCPs do ajudante: servidor antigo não mostra a chave; com o campo, ela grava e diz o que muda desligada', () => {
   const gravado: Partial<Config>[] = [];
   const { pagina, pintar } = ConfigAjudantes.criar((m: Partial<Config>) => gravado.push(m), '') as {

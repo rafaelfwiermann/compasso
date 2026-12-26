@@ -43,9 +43,16 @@ func (c cenaIA) abrir(corpo map[string]any) (int, aberturaIA, string) {
 	return cod, a, x
 }
 
+// semRapido: sem ele, a tela do Codex manda o pedido no modo rápido, que gasta mais, com a Resposta rápida desligada.
+var semRapido = []string{"-c", `service_tier="default"`}
+
 func (c cenaIA) quer(corpo map[string]any, args ...string) aberturaIA {
 	c.t.Helper()
 	cod, a, x := c.abrir(corpo)
+	// vai sempre no Codex; quem testa a velocidade o pede por extenso
+	if i := slices.Index(a.Args, semRapido[1]); i > 0 && !slices.Contains(args, semRapido[1]) {
+		a.Args = slices.Delete(a.Args, i-1, i+1)
+	}
 	if cod != 200 || !slices.Equal(a.Args, args) {
 		c.t.Fatalf("%v: %d %s\nquero %q", corpo, cod, x, args)
 	}
@@ -83,7 +90,7 @@ func (c cenaIA) comModelos(ms ...ModeloIA) {
 	}
 }
 
-// O que o avulsos.ts monta sozinho com o servidor antigo, sem o --no-daemon e o --no-server.
+// O que o avulsos.ts monta sozinho com o servidor antigo, sem o --no-daemon e o --no-server; no Codex, mais a velocidade.
 func TestSemEscolhaALinhaEADeSempre(t *testing.T) {
 	for ia, comTudo := range map[string][]string{
 		usoCodex:       {"-m", "x-1", "-c", "model_reasoning_effort=high"},
@@ -111,7 +118,7 @@ func TestOpcoesDoCodex(t *testing.T) {
 		{`{"codex_verbose":false,"codex_compactar":"200k"}`, []string{"-c", "model_auto_compact_token_limit=200000"}},
 		{`{"codex_compactar":"100k"}`, []string{"-c", "model_auto_compact_token_limit=100000"}},
 		{`{"codex_compactar":"automatico","codex_rapido":true}`, []string{"-c", `service_tier="fast"`}},
-		{`{"codex_rapido":false}`, nil},
+		{`{"codex_rapido":false}`, semRapido},
 	} {
 		c.config(x.corpo)
 		c.quer(nil, x.quer...)

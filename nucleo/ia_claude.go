@@ -60,10 +60,17 @@ func opcoesClaude(c Config) map[string]any {
 	return s
 }
 
-// claudeBarrado: com o Claude desligado, nada novo abre com ele; quem já está aberto continua.
-func (n *Nucleo) claudeBarrado(exe string) error {
-	if ehClaude(exe) && !n.config().ClaudeLigado {
+// cliBarrada: com a IA desligada, nada novo abre com ela; quem já está aberto continua. O ajudante em Codex tem ainda a sua
+// própria opção.
+func (n *Nucleo) cliBarrada(exe string) error {
+	c := n.config()
+	switch {
+	case ehClaude(exe) && !c.ClaudeLigado:
 		return errDesligada(usoClaude)
+	case ehCodex(exe) && !c.CodexLigado:
+		return errDesligada(usoCodex)
+	case ehCodex(exe) && !c.AjudanteCodex:
+		return recusado("Os ajudantes em Codex estão desligados no compasso. Para ligar: Configurações, Ajudantes, Ajudantes em Codex")
 	}
 	return nil
 }

@@ -94,7 +94,7 @@ func TestFluxoHTTP(t *testing.T) {
 
 	deve(t, orq, "c-prepare-task", map[string]any{"pedido": "Resumir o README"}, "## Critérios de pronto")
 	id := "001-resumir-readme"
-	args := map[string]any{"id": id, "task": "Resumir o README.", "cli": "codex", "modelo": "haiku", "effort": "low"}
+	args := map[string]any{"id": id, "task": "Resumir o README.", "cli": "gemini", "modelo": "haiku", "effort": "low"}
 	recusa(t, orq, "c-delegate", args, "clis.json")
 	args["cli"] = "claude"
 	deve(t, orq, "c-delegate", args, "A1 abrindo para "+id)
