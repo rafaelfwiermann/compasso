@@ -24,7 +24,7 @@ func (n *Nucleo) recomecar(e *espaco, id int64) (RegAgente, error) {
 	case a.Terminal != "app":
 		return a, recusado("%s está num terminal fora do app", a.Codigo())
 	}
-	if err := n.claudeBarrado("claude"); err != nil { // só ele volta a uma conversa; fechado agora, não abriria de novo
+	if err := n.cliBarrada("claude"); err != nil { // só ele volta a uma conversa; fechado agora, não abriria de novo
 		return a, err
 	}
 	// tudo é conferido antes de matar: sem conversa para retomar, ele fica como está

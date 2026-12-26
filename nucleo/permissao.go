@@ -6,7 +6,7 @@ package main
 // maxRecusas por turno: quem insiste depois disso não achou outro jeito, e a pergunta aparece para o dono.
 const maxRecusas = 3
 
-const recadoRecusa = "compasso: o comando NÃO rodou, porque o Claude Code pediu permissão para ele e aqui ninguém responde na hora. " +
+const recadoRecusa = "compasso: o comando NÃO rodou, porque o programa em que você roda pediu permissão para ele e aqui ninguém responde na hora. " +
 	"O motivo mais comum é apagar um alvo que só se descobre na hora. " +
 	"Refaça com o caminho inteiro escrito por extenso, sem $(...), sem variável e sem *. " +
 	"Se não há outro jeito, chame c-deliver com estado blocked e diga o que precisa."

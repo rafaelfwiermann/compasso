@@ -39,18 +39,21 @@ const rotaAguardar = "/interno/aguardar"
 // chamadaInicial vai na pergunta inicial do ajudante: é como o UserPromptSubmit dela se distingue de uma mensagem do dono.
 const chamadaInicial = "Chame a ferramenta c-my-task"
 
-// lerCLIs lê o clis.json da pasta; sem o arquivo, grava o padrão (o dono edita para trocar o molde).
+// lerCLIs lê o clis.json da pasta; sem o arquivo, grava o padrão (o dono edita para trocar o molde). O "codex" existe mesmo
+// sem estar no arquivo, que pode ser de antes dele.
 func lerCLIs(dir string) (map[string]string, error) {
 	c := map[string]string{}
 	caminho := filepath.Join(dir, "clis.json")
 	err := lerJSON(caminho, &c)
 	if errors.Is(err, os.ErrNotExist) {
-		return cliPadrao, gravarJSON(caminho, cliPadrao)
-	}
-	if err != nil {
+		c, err = maps.Clone(cliPadrao), gravarJSON(caminho, cliPadrao)
+	} else if err != nil {
 		return nil, fmt.Errorf("clis.json ilegível: %w", err)
 	}
-	return c, nil
+	if c[usoCodex] == "" {
+		c[usoCodex] = moldeCodex
+	}
+	return c, err
 }
 
 // partir separa o molde em argumentos: espaço divide, aspas simples ou duplas juntam, barra invertida é literal.
@@ -91,9 +94,11 @@ func partir(linha string) ([]string, error) {
 	return out, nil
 }
 
-func ehClaude(exe string) bool {
+func ehClaude(exe string) bool { return nomeDoExe(exe) == "claude" }
+
+func nomeDoExe(exe string) string {
 	nome := strings.ToLower(filepath.Base(exe))
-	return strings.TrimSuffix(nome, filepath.Ext(nome)) == "claude"
+	return strings.TrimSuffix(nome, filepath.Ext(nome))
 }
 
 // negadasClaude: o ajudante não commita nem dá push. A regra de deny vale mesmo com --dangerously-skip-permissions.
@@ -155,8 +160,16 @@ func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []str
 			args = append(mcp, args...) // na frente, como o da memória (ligacao.no)
 		}
 	}
+	var env []string
+	if ehCodex(exe) {
+		var opcoes []string
+		if exe, opcoes, env, err = n.sessaoCodex(e, ab, pasta); err != nil {
+			return Comando{}, err
+		}
+		args = append(opcoes, args...)
+	}
 	cmd := n.comando(e, aj, exe, args)
-	cmd.Cwd = pasta
+	cmd.Cwd, cmd.Env = pasta, append(cmd.Env, env...)
 	if n.appNoProjeto(e) != "" {
 		cmd.Env = append(cmd.Env, voltaParaCasa)
 	}

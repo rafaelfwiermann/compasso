@@ -117,6 +117,7 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
       codex_idioma: 'fr',
       codex_compactar: '400k', // passa da janela dele
       codex_rapido: 'sim',
+      ajudante_codex: 'sim',
       codex_barra_5h: 0,
       codex_barra_semana: 0,
       codex_ultimo_padrao: 'x',

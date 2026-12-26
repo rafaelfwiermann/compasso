@@ -399,7 +399,9 @@ func (e *espaco) abertoSozinho(a RegAgente) (bool, error) {
 	var s struct {
 		Sozinho bool `json:"autoContinueAtUsageLimit"`
 	}
-	err = lerJSON(filepath.Join(dir, "settings.json"), &s)
+	if err = lerJSON(filepath.Join(dir, "settings.json"), &s); errors.Is(err, os.ErrNotExist) { // o de outra CLI
+		err = nil
+	}
 	return s.Sozinho, err
 }
 

@@ -88,7 +88,7 @@ func TestLogFerramentasEFiltro(t *testing.T) {
 	r, orq := b.orq(pedidoOrq{})
 	id := "001-testar-log"
 	deve(t, orq, "c-prepare-task", map[string]any{"pedido": "Testar o log"}, "id: "+id)
-	args := map[string]any{"id": id, "task": "SEGREDO-DA-TASK " + strings.Repeat("y", 1000), "cli": "codex", "modelo": "haiku", "effort": "low"}
+	args := map[string]any{"id": id, "task": "SEGREDO-DA-TASK " + strings.Repeat("y", 1000), "cli": "gemini", "modelo": "haiku", "effort": "low"}
 	recusa(t, orq, "c-delegate", args, "clis.json")
 	args["cli"] = "claude"
 	deve(t, orq, "c-delegate", args, "abrindo")

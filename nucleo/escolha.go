@@ -59,7 +59,7 @@ func (n *Nucleo) maquina(e *espaco) (Maquina, error) {
 	var m Maquina
 	if e != nil {
 		projeto = e.Caminho
-		moldes, err := lerCLIs(e.dir)
+		moldes, err := n.clisAbertas(e.dir)
 		if err != nil {
 			return m, err
 		}
@@ -162,7 +162,7 @@ func (n *Nucleo) escolher(e *espaco, t Tabela, a argsDelegar, passo PassoWorkflo
 		return r, err
 	}
 	if pedido.CLI != "" { // a CLI que falta na linha cai no padrão; a que falta no pedido é engano de quem pede
-		if _, err := moldeDe(e.dir, pedido.CLI); err != nil {
+		if _, err := n.moldeAberto(e.dir, pedido.CLI); err != nil {
 			return r, err
 		}
 	}
@@ -350,7 +350,7 @@ func (n *Nucleo) pedidoComDecisor(c chamador, tab Tabela, a argsDelegar, passo P
 		p.Dono.CLI = "claude" // são os nomes dela
 	}
 	if p.Dono.CLI != "" { // engano de quem pede não cai no padrão
-		_, err = moldeDe(c.e.dir, p.Dono.CLI)
+		_, err = n.moldeAberto(c.e.dir, p.Dono.CLI)
 	}
 	return p, avisos, err
 }

@@ -53,6 +53,8 @@ export interface Config {
    * Vale nos próximos ajudantes. Opcional como os de cima.
    */
   ajudante_mcps_enxutos?: boolean;
+  /** O orquestrador pode abrir ajudante no Codex; desligada, o servidor recusa. Vale no próximo. Opcional como os de cima. */
+  ajudante_codex?: boolean;
   /** F5 redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro. Opcional como os de cima. */
   f5_reorganiza?: boolean;
   /**
@@ -166,6 +168,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   uso_teto_semana_pct: entre(50, 100),
   ajudante_permissao: v => v === 'recusar' || v === 'esperar',
   ajudante_mcps_enxutos: v => typeof v === 'boolean',
+  ajudante_codex: ligaDesliga,
   f5_reorganiza: v => typeof v === 'boolean',
   arquivo_manda: v =>
     typeof v === 'object' &&

@@ -34,24 +34,43 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	codex, err := c.e.emCodex(c.a)
+	if err != nil {
+		return "", err
+	}
+	if codex {
+		if err := n.conferirGuarda(c); err != nil {
+			return "", err
+		}
+	}
 	b, err := os.ReadFile(filepath.Join(c.e.dirTask(c.m, t), "task.md"))
 	if err != nil {
 		return "", err
 	}
+	dir := filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo())
+	p := protocoloDoClaude
+	p.extra = linhaSkills(dir) + c.e.linhaMemoria(c.a) + linhaMCPs(dir)
+	if codex {
+		p = protocoloDoCodex
+	}
 	return c.cabecalho() + "\n\n" + fmt.Sprintf(`# Protocolo do ajudante (task %s)
 - Faça o que a task pede, do jeito mais direto; decida sozinho os detalhes.
 - Cuidado: não apague nem reescreva o que a task não pede; nada de git commit/push nem SVN de escrita; não mexa em .compasso\.
-- Pasta temporária: anote o caminho ao criar e apague por ele, escrito por extenso; rm com $(...), variável ou * trava.
+- Pasta temporária: anote o caminho ao criar e apague por ele, escrito por extenso%s.
 - Mexeu em código: rode o build e os testes que existirem.
 - Só pare (estado blocked) se faltar dado ou decisão que só o dono tem; diga o que precisa.
-%s- No fim: c-deliver(estado done|blocked|failed, resumo do que foi feito, detalhes). O compasso avisa o orquestrador; não mande SendMessage.
+%s- No fim: c-deliver(estado done|blocked|failed, resumo do que foi feito, detalhes). O compasso avisa o orquestrador%s.
 - Mudou arquivo? No c-deliver, preencha também arquivos, provas (cada coisa que rodou ou olhou, o que deu e se passou; a que falhou também entra) e nao_conferi (o que ficou sem conferir e por quê).
-- Reaberto depois de entregar: converse com o dono e só chame c-deliver de novo se o resultado mudar.
-- Não feche a janela: o orquestrador fecha.
+%s- Não feche a janela: o orquestrador fecha.
 
-`, t.Codigo, c.e.linhaPasta(c.m, t, c.a)+linhaSkills(filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo()))+c.e.linhaMemoria(c.a)+
-		linhaMCPs(filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo()))) + string(b), nil
+`, t.Codigo, p.apagar, c.e.linhaPasta(c.m, t, c.a)+p.extra, p.recado, p.reaberto) + string(b), nil
 }
+
+// protocolo: o que muda no texto do c-my-task conforme o programa em que o ajudante roda.
+type protocolo struct{ apagar, extra, recado, reaberto string }
+
+var protocoloDoClaude = protocolo{apagar: "; rm com $(...), variável ou * trava", recado: "; não mande SendMessage",
+	reaberto: "- Reaberto depois de entregar: converse com o dono e só chame c-deliver de novo se o resultado mudar.\n"}
 
 func (n *Nucleo) entregar(c chamador, a argsEntregar) (string, error) {
 	if a.Estado != "done" && a.Estado != "blocked" && a.Estado != "failed" {
