@@ -326,3 +326,43 @@ func TestUsoPararOServidorEncerraALeitura(t *testing.T) {
 		t.Fatal(err, len(p.entrou))
 	}
 }
+
+func TestUsoAcordarEncurtaORecuo(t *testing.T) {
+	c := cenaComApp(t)
+	l := c.n.uso.leitor
+	for _, ia := range iasConhecidas {
+		c.falha[ia] = errSemConsulta
+	}
+	c.leu("1ª falha", iasConhecidas...)
+	c.passar(10 * time.Minute)
+	c.leu("2ª falha", iasConhecidas...)
+	c.passar(20 * time.Minute)
+	c.leu("3ª falha", iasConhecidas...)
+
+	// tique normal não solta o recuo
+	l.Tique()
+	c.passar(usoPulo)
+	l.Tique()
+	c.leu("acordado, em recuo")
+
+	// dorme; ao acordar a internet ainda não voltou: tenta depois do piso, e o recuo recomeça do primeiro
+	c.passar(5 * time.Minute)
+	l.Tique()
+	c.leu("acabou de acordar")
+	c.passar(usoPiso)
+	c.leu("piso depois de acordar", iasConhecidas...)
+	c.passar(recuoUso[0] - time.Second)
+	c.leu("antes do primeiro recuo")
+	c.passar(time.Second)
+	c.leu("primeiro recuo, de novo", iasConhecidas...)
+
+	l.Tique()
+	c.passar(5 * time.Minute)
+	clear(c.falha)
+	l.Tique()
+	c.passar(usoPiso)
+	c.leu("acordou com internet", iasConhecidas...)
+	if u := c.uso().IAs[0]; u.SemLeitura != "" || u.Velha {
+		t.Fatalf("o número não voltou: %+v", u)
+	}
+}

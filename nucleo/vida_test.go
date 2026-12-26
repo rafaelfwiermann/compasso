@@ -27,6 +27,12 @@ func TestMain(m *testing.M) {
 		_ = gravarAtomico(saida, strings.Join(semProjetoDoAtalho(atalhoDeOrigem(), os.Args[2:]), "|"))
 		return
 	}
+	// rodado de dentro de um agente, o teste herdaria o endereço e a chave do compasso aberto, e falaria com ele
+	if os.Getenv("PAINEL_CLI") == "" { // o filho do painel_foco_test.go recebe as dele
+		for _, v := range []string{"COMPASSO_URL", envChave, "COMPASSO_WS", "COMPASSO_AGENTE"} {
+			_ = os.Unsetenv(v)
+		}
+	}
 	os.Exit(m.Run())
 }
 

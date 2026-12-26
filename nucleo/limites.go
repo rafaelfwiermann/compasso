@@ -2,13 +2,14 @@ package main
 
 // Quanto já se usou das 5 horas e da semana em cada IA, lido pelos comandos oficiais dela, sem gastar tokens. Aqui: o que
 // quem usa recebe, quando ler de novo e como o programa é achado e aberto. O que cada um devolve está em limites_<ia>.go.
-// Nada da saída crua é guardado nem vai para o log: só o que os tipos abaixo dizem.
+// Nada da saída crua é guardado nem vai para o log: só o que os tipos abaixo dizem e, na falha, o motivo (motivoNoLog).
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,6 +32,7 @@ const (
 	usoFolga       = 5 * time.Minute  // passado o intervalo entre leituras e mais isto, o número é velho
 	usoDepoisVolta = time.Minute      // a janela que voltou é lida de novo depois disto
 	usoPiso        = 30 * time.Second // entre leituras pedidas da mesma IA: clique repetido não abre programa em série
+	usoPulo        = time.Minute      // entre dois tiques: mais que isto, o computador dormiu
 )
 
 var recuoUso = []time.Duration{10 * time.Minute, 20 * time.Minute, time.Hour} // depois de cada falha seguida
@@ -92,6 +94,7 @@ type LeitorLimites struct {
 	ctx       context.Context
 	parar     context.CancelFunc
 	ias       map[string]*estadoUso // fixo depois de criado
+	tique     time.Time             // o último visto por Tique, que é o único a mexer nele
 }
 
 type estadoUso struct {
@@ -113,9 +116,9 @@ type estadoUso struct {
 // vence: quando ler de novo. Só com o mu na mão e fora do errGastou.
 func (e *estadoUso) vence(intervalo time.Duration, espacar bool) time.Time {
 	switch {
-	case e.pedida || e.quando.IsZero() && e.falhas == 0:
+	case e.pedida || e.quando.IsZero() && e.proxima.IsZero():
 		return time.Time{}
-	case e.falhas > 0:
+	case !e.proxima.IsZero():
 		return e.proxima
 	}
 	v := e.quando.Add(intervalo)
@@ -173,6 +176,24 @@ func (l *LeitorLimites) Pedir(ia string) bool {
 	return true
 }
 
+// Tique percebe o computador acordando (o relógio pulou) e encurta o recuo: quem falhou tenta de novo depois do piso, que
+// dá tempo de a internet voltar, e o recuo recomeça do primeiro.
+func (l *LeitorLimites) Tique() {
+	agora := l.agora().Round(0) // só o relógio de parede: o monotônico pode não contar o tempo dormindo
+	antes := l.tique
+	l.tique = agora
+	if antes.IsZero() || agora.Sub(antes) <= usoPulo {
+		return
+	}
+	for _, e := range l.ias {
+		e.mu.Lock()
+		if !e.proxima.IsZero() {
+			e.proxima, e.falhas = agora.Add(usoPiso), 0
+		}
+		e.mu.Unlock()
+	}
+}
+
 // Interromper encerra a leitura em andamento, sem contar como falha, e esquece as pedidas. Não espera.
 func (l *LeitorLimites) Interromper() {
 	for _, e := range l.ias {
@@ -211,6 +232,7 @@ func (l *LeitorLimites) Ler(ia string) UsoIA {
 		e.mu.Unlock()
 		return l.Ultima(ia)
 	}
+	anotarNoLog(ia, e.erro, err)
 	e.erro = err
 	if err == nil {
 		e.dados, e.quando, e.falhas, e.proxima = d, l.agora(), 0, time.Time{}
@@ -221,6 +243,35 @@ func (l *LeitorLimites) Ler(ia string) UsoIA {
 	}
 	e.mu.Unlock()
 	return l.Ultima(ia)
+}
+
+// anotarNoLog: uma linha quando a leitura começa a falhar, quando o motivo muda e quando volta; repetição não entra.
+func anotarNoLog(ia string, antes, agora error) {
+	switch {
+	case agora == nil:
+		if antes != nil {
+			log.Printf("limite do %s: voltei a ler", programasUso[ia].nome)
+		}
+	case antes == nil || motivoNoLog(antes) != motivoNoLog(agora):
+		log.Printf("limite do %s: não consegui ler: %s", programasUso[ia].nome, motivoNoLog(agora))
+	}
+}
+
+// motivoNoLog: só texto nosso ou do Windows. O erro de abrir leva o caminho do programa, que tem o nome da pessoa.
+func motivoNoLog(err error) string {
+	for _, e := range []error{errSemPrograma, errSemLogin, errSemConsulta, errFormato, errGastou} {
+		if errors.Is(err, e) {
+			return e.Error()
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "passou do prazo"
+	}
+	var doWindows syscall.Errno
+	if errors.As(err, &doWindows) {
+		return "não abriu o programa: " + doWindows.Error()
+	}
+	return "não abriu o programa"
 }
 
 // Ultima devolve o que se sabe, com o número vivo, sem rodar nada. Janela que já voltou some: o número de antes não vale mais.
