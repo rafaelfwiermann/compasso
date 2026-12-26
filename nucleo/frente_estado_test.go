@@ -2,9 +2,13 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -40,7 +44,12 @@ func TestEstadoFrente(t *testing.T) {
 		{"pausa", frente(etapa("feita"), RegEtapa{ID: 2, Estado: "aberta"}), pausa, estEsperando},
 		{"pergunta de fora ou respondida", frente(etapa("aberta")), outra, estDecidido},
 		{"adiada vence espera", RegFrente{Parada: true, Ideia: true, Espera: "x"}, aberta, estAdiado},
-		{"concluída vence o resto", RegFrente{Parada: true, Ideia: true, Espera: "x", Etapas: []RegEtapa{etapa("feita")}}, nil, estConcluido},
+		{"tudo feito sem espera", frente(etapa("feita")), nil, estConcluido},
+		{"tudo feito com espera", RegFrente{Espera: "testar", Etapas: []RegEtapa{etapa("feita")}}, nil, estEsperando},
+		{"tudo feito com pergunta aberta", frente(etapa("feita")), aberta, estEsperando},
+		{"adiada com tudo feito e espera", RegFrente{Parada: true, Espera: "x", Etapas: []RegEtapa{etapa("feita")}}, nil, estAdiado},
+		{"adiada com tudo feito e pergunta", RegFrente{Parada: true, Etapas: []RegEtapa{etapa("feita")}}, aberta, estAdiado},
+		{"adiada com tudo feito e nada", RegFrente{Parada: true, Ideia: true, Etapas: []RegEtapa{etapa("feita")}}, nil, estConcluido},
 	} {
 		if tem := estadoFrente(c.f, c.ps); tem != c.quer {
 			t.Errorf("%s: %q, quero %q", c.nome, tem, c.quer)
@@ -81,6 +90,30 @@ func TestEstadoNoPlanoENaLista(t *testing.T) {
 	deve(t, orq, "c-status", nil, "Decidido:\nF1 Modo escuro (0 de 0) · sem etapas\nF2 Arquivos na tela")
 }
 
+func TestEstadoTudoFeitoEsperandoODono(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	r, orq := b.orq(pedidoOrq{Terminal: "wt"})
+	um := []map[string]any{{"nome": "Só"}}
+
+	deve(t, orq, "c-plan", map[string]any{"nome": "Tela", "etapas": um, "espera": "testar a tela"}, "F1 criada")
+	if txt := deve(t, orq, "c-step", map[string]any{"etapa": "F1.1", "estado": "feita"}, "1 de 1"); strings.Contains(txt, "concluída") {
+		t.Fatalf("disse concluída com o dono devendo: %s", txt)
+	}
+	deve(t, orq, "c-plan", map[string]any{"nome": "Depois", "etapas": um, "parada": true, "espera": "comprar o domínio"}, "F2 criada")
+	deve(t, orq, "c-plan", map[string]any{"nome": "Cor", "etapas": um}, "F3 criada")
+	deve(t, orq, "c-ask", map[string]any{"perguntas": []map[string]any{{"pergunta": "Qual cor?", "etapa": "F3.1"}}}, "P1")
+	deve(t, orq, "c-step", map[string]any{"etapa": "F3.1", "estado": "feita"}, "1 de 1")
+
+	deve(t, orq, "c-status", nil, "Esperando você:\nF1 Tela (1 de 1) · falta: testar a tela\nF3 Cor (1 de 1)\n"+
+		"Adiado:\nF2 Depois (0 de 1) · falta: comprar o domínio\n")
+	arv := b.arvore(r.WS).Missoes[0].Frentes
+	if arv[0].Estado != estEsperando || arv[0].Espera != "testar a tela" ||
+		arv[1].Estado != estAdiado || arv[1].Espera != "comprar o domínio" ||
+		arv[2].Estado != estEsperando || arv[2].Espera != "responder P1: Qual cor?" {
+		t.Fatalf("árvore: %+v", arv)
+	}
+}
+
 func TestFrentesDepoisDoResumoDaConversa(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
 	r, orq := b.orq(pedidoOrq{Terminal: "wt"})
@@ -117,23 +150,77 @@ func TestFrentesDepoisDoResumoDaConversa(t *testing.T) {
 	}
 }
 
+// O banco da versão 3 sobe para a 4 sem perder nada: com falha e queda no meio, reaberto, e com a cópia que serve de volta.
 func TestEstadoMigracaoPreservaTudo(t *testing.T) {
 	v3 := append(regMigV2(), regEsquema3)
 	p := filepath.Join(t.TempDir(), "compasso.db")
 	db := regOk(regAbrir(p, v3))(t)
 	defer db.Close()
 	regOk(db.Exec(regDadosV2))(t)
-	antes := regConteudo(t, db)
-	regMigrou(t, p, antes)
-	r := regOk(abrirRegistro(p))(t)
-	defer r.Fechar()
-	for _, f := range regOk(r.Frentes(1))(t) {
-		if f.Ideia || f.Espera != "" {
-			t.Fatalf("a frente antiga migrou marcada: %+v", f)
+	regOk(db.Exec("UPDATE agente SET fila_em = 'q2' WHERE id = 2; INSERT INTO frente VALUES (2, 1, 2, 'Adiada', '', 1, 'f2')"))(t)
+	fila := func(db *sql.DB) []string { return regTextos(t, db, "SELECT quote(fila_em) FROM agente ORDER BY id") }
+	antes, naFila, formato := regConteudo(t, db), fila(db), regFormato(t, db)
+	igual := func(onde string, db *sql.DB) {
+		t.Helper()
+		if !reflect.DeepEqual(antes, regConteudo(t, db)) || !reflect.DeepEqual(naFila, fila(db)) {
+			t.Fatalf("%s: o conteúdo mudou", onde)
+		}
+		regIntegro(t, db)
+	}
+
+	// erro depois das duas colunas novas: nada fica
+	if _, err := regAbrir(p, append(slices.Clone(v3), regEsquema4+"SELECT nada FROM nao_existe;")); err == nil {
+		t.Fatal("migração quebrada passou")
+	}
+	if !reflect.DeepEqual(formato, regFormato(t, db)) {
+		t.Fatal("a migração que falhou deixou rastro")
+	}
+	// processo que morre antes do commit: o banco e o WAL como estão no disco nessa hora
+	caiu := filepath.Join(t.TempDir(), "compasso.db")
+	tx := regOk(db.Begin())(t)
+	regOk(tx.Exec(regEsquema4 + "PRAGMA user_version = 4;"))(t)
+	for _, suf := range []string{"", "-wal"} {
+		if err := os.WriteFile(caiu+suf, regOk(os.ReadFile(p+suf))(t), 0o644); err != nil {
+			t.Fatal(err)
 		}
 	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := regVersao(t, caiu); v != 3 {
+		t.Fatalf("depois da queda: versão %d", v)
+	}
+
+	var novo *Registro
+	for _, banco := range []string{p, caiu, p} { // o último: aberto de novo, já na versão 4
+		r := regOk(abrirRegistro(banco))(t)
+		igual(banco, r.db)
+		for _, f := range regOk(r.Frentes(1))(t) {
+			if f.Ideia || f.Espera != "" {
+				t.Fatalf("a frente antiga migrou marcada: %+v", f)
+			}
+		}
+		if err := r.Fechar(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	novo = regOk(abrirRegistro(filepath.Join(t.TempDir(), "compasso.db")))(t)
+	defer novo.Fechar()
+	if a, b := regFormato(t, db), regFormato(t, novo.db); !reflect.DeepEqual(a, b) {
+		t.Fatalf("migrado e novo diferem:\n%q\n%q", a, b)
+	}
+
+	// duas cópias (a da tentativa que falhou e a da que deu certo), e reabrir não faz outra; o servidor anterior abre as duas
 	copias := regCopiasDe(t, p)
-	if len(copias) != 1 {
+	if len(copias) != 2 {
 		t.Fatalf("cópias: %v", copias)
+	}
+	for _, c := range copias {
+		volta := regOk(regAbrir(c, v3))(t)
+		igual(c, volta)
+		volta.Close()
+	}
+	if _, err := regAbrir(p, v3); err == nil || !strings.Contains(err.Error(), "atualize o nucleo") {
+		t.Fatalf("o servidor anterior devia recusar, veio %v", err)
 	}
 }

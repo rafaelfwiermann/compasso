@@ -470,10 +470,10 @@ func (q quadro) markdown() string {
 	}
 	var andando, paradas, concluidas []RegFrente
 	for _, f := range q.Frentes {
-		switch _, _, fim := contagem(f, q.Perguntas); {
-		case fim:
+		switch estadoFrente(f, q.Perguntas) {
+		case estConcluido:
 			concluidas = append(concluidas, f)
-		case f.Parada:
+		case estAdiado:
 			paradas = append(paradas, f)
 		default:
 			andando = append(andando, f)

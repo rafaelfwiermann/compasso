@@ -702,9 +702,9 @@ O estado mora na frente e é calculado. Vale o primeiro caso:
 
 | estado | quando |
 |---|---|
-| concluído | há etapas, nenhuma aberta nem com pausa à espera do dono |
-| adiado | `frente.parada` |
-| esperando você | `frente.espera` com texto, ou pergunta aberta numa etapa da frente (a pausa de workflow é uma) |
+| adiado | `frente.parada`, com etapa por fazer ou algo do dono pendente |
+| esperando você | algo do dono pendente, mesmo com tudo feito: `frente.espera` com texto, ou pergunta aberta numa etapa da frente (a pausa de workflow é uma) |
+| concluído | há etapas, nenhuma aberta |
 | andamento | alguma etapa feita, ou com task que já saiu de `preparada` |
 | pensado | `frente.ideia` |
 | decidido | o resto |
@@ -712,7 +712,8 @@ O estado mora na frente e é calculado. Vale o primeiro caso:
 - `c-plan`: `ideia` marca ou desmarca; `espera` grava o texto (até 300 letras), vazio limpa e ausente não mexe. A frente pode nascer só com o nome.
 - A lista por estado sai no `c-status` e no prompt do orquestrador, na ordem esperando você, andamento, decidido, pensado, adiado; das concluídas, só o número.
 - **Quando chega ao orquestrador:** na conversa nova e na reaberta, no `prompt.md`. O `/compact` (automático ou não) e o `/clear` mantêm o prompt da abertura, então a resposta do `SessionStart` leva a lista de agora. O `/resume` digitado dentro do Claude Code não leva: fica a do prompt.
-- Na árvore da tela, cada frente leva `estado` e, se há, `espera`; o servidor antigo não manda nenhum dos dois.
+- Na árvore da tela, cada frente leva `estado` e, se há, `espera`: o anotado ou, sem ele, "responder P3: …" com a primeira pergunta aberta numa etapa dela. O servidor antigo não manda nenhum dos dois, e a aba Missão fica como era.
+- O `missao.md` separa em andamento, paradas e concluídas pelo mesmo estado; o `c-step` só diz "frente concluída" quando ele é concluído.
 
 ## 6. Ferramentas `c-*` e identidade
 

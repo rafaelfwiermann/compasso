@@ -28,23 +28,35 @@ var gruposDaLista = []struct{ estado, titulo string }{
 	{estPensado, "Pensado"}, {estAdiado, "Adiado"},
 }
 
+// falta: o que a frente espera do dono, o anotado ou, sem ele, a primeira pergunta aberta numa etapa dela (a pausa de
+// workflow é uma). "" = nada.
+func (f RegFrente) falta(ps []RegPergunta) string {
+	if f.Espera != "" {
+		return f.Espera
+	}
+	for _, p := range ps {
+		if p.Aberta() && slices.ContainsFunc(f.Etapas, func(e RegEtapa) bool { return e.ID == p.EtapaID }) {
+			return "responder " + p.Codigo() + ": " + umaLinha(p.Texto, maxEspera)
+		}
+	}
+	return ""
+}
+
 // estadoFrente calcula o estado. Valendo mais de um caso, vence o primeiro: por isso uma ideia que ganhou trabalho vira
-// andamento sem ninguém desmarcar.
+// andamento sem ninguém desmarcar. Com algo do dono pendente a frente não conclui, mesmo com tudo feito.
 func estadoFrente(f RegFrente, ps []RegPergunta) string {
 	_, _, concluida := contagem(f, ps)
-	doDono := func(p RegPergunta) bool { // a pausa de workflow é uma pergunta aberta da etapa
-		return p.Aberta() && slices.ContainsFunc(f.Etapas, func(e RegEtapa) bool { return e.ID == p.EtapaID })
-	}
+	pendente := f.falta(ps) != ""
 	comecou := func(e RegEtapa) bool {
 		return e.Estado == "feita" || slices.ContainsFunc(e.Tasks, func(t RegEtapaTask) bool { return t.Estado != "preparada" })
 	}
 	switch {
+	case f.Parada && (pendente || !concluida):
+		return estAdiado
+	case pendente:
+		return estEsperando
 	case concluida:
 		return estConcluido
-	case f.Parada:
-		return estAdiado
-	case f.Espera != "" || slices.ContainsFunc(ps, doDono):
-		return estEsperando
 	case slices.ContainsFunc(f.Etapas, comecou):
 		return estAndamento
 	case f.Ideia:
@@ -53,7 +65,7 @@ func estadoFrente(f RegFrente, ps []RegPergunta) string {
 	return estDecidido
 }
 
-// linhaFrente: a frente na lista. Pensada e adiada não dizem das etapas.
+// linhaFrente: a frente na lista. Pensada e adiada não dizem das etapas; o que foi anotado que falta, a adiada diz.
 func (q quadro) linhaFrente(f RegFrente, estado string) string {
 	s := f.Codigo() + " " + umaLinha(f.Nome, 80)
 	if estado == estPensado {
@@ -61,11 +73,11 @@ func (q quadro) linhaFrente(f RegFrente, estado string) string {
 	}
 	feitas, total, _ := contagem(f, q.Perguntas)
 	s += fmt.Sprintf(" (%d de %d)", feitas, total)
-	if estado == estAdiado {
-		return s
-	}
 	if f.Espera != "" {
 		s += " · falta: " + umaLinha(f.Espera, maxEspera)
+	}
+	if estado == estAdiado {
+		return s
 	}
 	var agora []string
 	proxima := ""
@@ -89,6 +101,9 @@ func (q quadro) linhaFrente(f RegFrente, estado string) string {
 		agora = []string{proxima}
 	}
 	if len(agora) == 0 {
+		if total > 0 { // tudo feito, e ainda esperando o dono
+			return s
+		}
 		agora = []string{"sem etapas"}
 	}
 	return s + " · " + strings.Join(agora, "; ")

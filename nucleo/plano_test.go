@@ -198,8 +198,8 @@ func TestPlanoMissaoMD(t *testing.T) {
 		M: RegMissao{Num: 1, Nome: "Primeira missão", Objetivo: "Linha um\n\n## não é título"},
 		Frentes: []RegFrente{
 			{Num: 1, Nome: "Cofre", Etapas: []RegEtapa{
-				{FrenteNum: 1, Num: 1, Nome: "Guardar", Estado: "feita", Nota: "conferido na tela"},
-				{FrenteNum: 1, Num: 2, Nome: "Sair", Estado: "cancelada"}}},
+				{ID: 11, FrenteNum: 1, Num: 1, Nome: "Guardar", Estado: "feita", Nota: "conferido na tela"},
+				{ID: 12, FrenteNum: 1, Num: 2, Nome: "Sair", Estado: "cancelada"}}},
 			{Num: 3, Nome: "Arquivos na tela", Etapas: []RegEtapa{
 				{ID: 31, FrenteNum: 3, Num: 1, Nome: "Plano", Estado: "aberta", Tasks: []RegEtapaTask{pronta}},
 				{ID: 32, FrenteNum: 3, Num: 2, Nome: "Ver .md e texto", Estado: "aberta", Pronto: "abre", Tasks: []RegEtapaTask{andando}},

@@ -480,6 +480,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/missoes-lista.ts`       | a ordem das fixadas, a seção Arquivadas e arquivar ou trazer de volta                        |
 | `src/renderer/historico.*` | o Histórico, no pé da lateral: frentes paradas e concluídas e os encerrados, com busca       |
 | `…/menu-missao.ts`         | o menu "⋯" da missão (barra e lateral), Informações, renomear e o desenho de frente e etapa  |
+| `…/frentes-estado.ts`      | as frentes da aba Missão em grupos por estado, com o abre e fecha                            |
 | `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela       |
 | `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar           |
 | `src/renderer/busca.*`     | a caixa de buscar no terminal                                                                |
