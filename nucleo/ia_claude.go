@@ -48,6 +48,15 @@ func opcoesClaude(c Config) map[string]any {
 	if !c.ClaudeAssinar {
 		s["attribution"] = semAssinatura
 	}
+	if c.VozServico == vozClaude {
+		// sempre segurar: no tap o Claude Code envia o pedido sozinho, e aqui nada é enviado sem o dono
+		// (https://code.claude.com/docs/en/voice-dictation). A tecla é a do ~\.claude\keybindings.json dele, fora do settings
+		s["voice"] = map[string]any{"enabled": true, "mode": "hold", "autoSubmit": false}
+		// sem isto o ditado é em inglês, e "português do Brasil" não é um nome que ele reconhece
+		if c.ClaudeIdioma == "padrao" || c.ClaudeIdioma == "pt" || c.ClaudeIdioma == "" {
+			s["language"] = "portuguese"
+		}
+	}
 	return s
 }
 
