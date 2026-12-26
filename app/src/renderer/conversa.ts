@@ -19,6 +19,8 @@ interface AcoesConversa {
   /** Leva ao terminal do orquestrador (o id é o do painel); encerrado, reabre. */
   terminal(id: string): void;
   avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
+  /** Chegou coisa da conversa. */
+  chegou?(): void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
@@ -350,6 +352,7 @@ const Conversa = (() => {
       }
       desenhar();
       pintarPe();
+      acoes.chegou?.();
     });
 
     function esvaziar() {
@@ -414,6 +417,8 @@ const Conversa = (() => {
         segundos = undefined;
       },
       focar: () => escrever.focar(),
+      /** O que se leu da conversa à vista, e de qual terminal é. */
+      lido: (): { id: string; itens: readonly ItemConversa[] } => ({ id: vendo, itens }),
       ...{ faixa: escrever.faixa, microfone: escrever.microfone },
       /** O texto falado: no cursor da caixa à vista ou, com outra missão na tela, no fim da caixa daquela. */
       ditado(codigo: string, texto: string) {

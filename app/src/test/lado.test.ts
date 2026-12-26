@@ -235,8 +235,31 @@ test('dois projetos abertos: a escolha de um não apaga a que o outro guardou de
 
 test('guardado estragado, ou de uma versão com outra aba, não derruba a tela', () => {
   sessao.setItem('compasso.vistas', '{');
-  guardado.setItem('compasso.vistas', JSON.stringify({ 'C:\\p|M1': { vista: 'conversa', aba: 'arquivos' } }));
+  guardado.setItem('compasso.vistas', JSON.stringify({ 'C:\\p|M1': { vista: 'conversa', aba: 'quadros' } }));
   assert.equal(pronta({ abrir_missao_em: 'ultima' }).vista(), 'conversa missao');
+});
+
+test('as quatro abas: as setas andam em roda, e cada uma lembra por missão', () => {
+  const j = pronta({ abrir_missao_em: 'conversa' });
+  const abas = j.nos['lado-topo'].filhos[0] as No & { onkeydown(e: object): void };
+  const onde = () => ['lado-missao', 'paineis', 'lado-arquivos', 'lado-codigo'].filter(id => !j.nos[id].hidden).join();
+  const tecla = (key: string) => {
+    abas.onkeydown({ key, preventDefault() {} });
+    return onde();
+  };
+  assert.deepEqual(['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'Home', 'End'].map(tecla), [
+    'paineis',
+    'lado-arquivos',
+    'lado-codigo',
+    'lado-missao',
+    'lado-codigo',
+    'lado-missao',
+    'lado-codigo',
+  ]);
+  assert.equal(foco!.attrs.id, 'aba-codigo');
+  j.ver('M2');
+  j.ver('M1');
+  assert.equal(onde(), 'lado-codigo');
 });
 
 test('o painel começa fechado na janela estreita, e o botão abre em Missão', () => {

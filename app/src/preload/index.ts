@@ -180,6 +180,10 @@ const ponte: Required<Ponte> = {
   aoAberto: f => {
     ouvir('arquivo-aberto', f);
   },
+  codigo: (n, pedido) => enviar('codigo', n, pedido),
+  aoCodigo: f => {
+    ouvir('codigo-resposta', f);
+  },
   // o caminho sai do arquivo de verdade: a página não consegue inventar um para liberar a rede
   arrastados: arquivos =>
     arquivos.flatMap(f => {

@@ -176,6 +176,8 @@
   --camada-painel: 5; /* a moldura, acima do terminal */
   --camada-pagina: 6; /* a tela que cobre os painéis (Configurações) */
   --camada-aviso: 10; /* a mensagem de recusa, acima de tudo */
+  --entrou: var(--ok); /* na aba Código: a linha que entrou e a que saiu */
+  --saiu: var(--erro);
 }
 
 :root {

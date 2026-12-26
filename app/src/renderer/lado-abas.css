@@ -1,0 +1,204 @@
+/* As abas Arquivos (lado-arquivos.ts) e Código (lado-codigo.ts), ao lado da conversa. A caixa das abas é a de lado.css. */
+:is(#lado-arquivos, #lado-codigo) {
+  flex: 1;
+  min-height: 0;
+  padding: var(--esp-12) var(--esp-8);
+  overflow: hidden auto;
+  font-size: var(--letra-13);
+}
+
+:is(#lado-arquivos, #lado-codigo) .lado-nada,
+.codigo-mudancas > p {
+  padding: 0 var(--esp-6);
+}
+
+#lado-arquivos > section + section {
+  margin-top: var(--esp-16);
+  padding-top: var(--esp-16);
+  border-top: 1px solid;
+  border-image: var(--fio) 1;
+}
+
+:is(#lado-arquivos, #lado-codigo) h2 {
+  margin-bottom: var(--esp-6);
+  padding: 0 var(--esp-6);
+  font-size: var(--letra-14);
+  font-weight: var(--peso-forte);
+}
+
+/* as duas listas: o desenho na frente, o nome e, embaixo, o resto */
+.lado-arquivo,
+.codigo-arquivo {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  column-gap: var(--esp-6);
+  align-items: center;
+  width: 100%;
+  padding: var(--esp-4) var(--esp-6);
+  border-radius: var(--p-raio);
+  text-align: left;
+}
+
+:is(.lado-arquivo, .codigo-arquivo):hover {
+  background: var(--sobre);
+}
+
+:is(.lado-arquivo, .codigo-arquivo):active {
+  background: var(--apertado);
+}
+
+:is(.lado-arquivo, .codigo-arquivo) > :is(.nome, .embaixo) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.lado-arquivo, .codigo-arquivo) > .nome {
+  font-weight: var(--peso-medio);
+}
+
+:is(.lado-arquivo, .codigo-arquivo) > .embaixo {
+  grid-column: 2 / -1;
+  color: var(--texto-suave);
+  font-size: var(--letra-12);
+}
+
+.codigo-arquivo > .embaixo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+}
+
+.codigo-arquivo > .embaixo > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.codigo-arquivo > .seta {
+  color: var(--texto-fraco);
+}
+
+.codigo-arquivo[aria-expanded='true'] > .seta {
+  transform: rotate(90deg);
+}
+
+#lado-codigo ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.codigo-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8);
+  margin-bottom: var(--esp-8);
+}
+
+.codigo-topo > .p-seletor {
+  flex: 1;
+  min-width: 0;
+}
+
+.codigo-topo > h2 {
+  margin: 0;
+}
+
+.codigo-resumo {
+  display: flex;
+  gap: var(--esp-8);
+  margin-bottom: var(--esp-6);
+  padding: 0 var(--esp-6);
+}
+
+.codigo-resumo,
+.codigo-contas {
+  font-variant-numeric: tabular-nums;
+}
+
+.codigo-contas {
+  display: flex;
+  gap: var(--esp-6);
+  color: var(--texto-suave);
+  font-size: var(--letra-12);
+}
+
+/* quatro abas no painel estreito: menos folga; e, com conta grande, quebram em duas linhas em vez de empurrar o
+   botão de recolher para fora */
+#lado.ao-lado:not(.fechado) > #lado-topo {
+  container-type: inline-size;
+}
+
+.lado-abas {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+@container (max-width: 380px) {
+  .lado-abas {
+    gap: var(--esp-2);
+  }
+
+  .lado-abas button {
+    gap: var(--esp-4);
+    padding: 0 var(--esp-4);
+  }
+}
+
+#lado-codigo .entrou {
+  color: var(--entrou);
+}
+
+#lado-codigo .saiu {
+  color: var(--saiu);
+}
+
+.codigo-aviso {
+  margin-bottom: var(--esp-8);
+  padding: var(--esp-6) var(--esp-8);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio);
+}
+
+.codigo-mudancas {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-6);
+  padding: var(--esp-4) 0 var(--esp-12);
+}
+
+.codigo-mudancas > .p-botao {
+  margin-left: var(--esp-6);
+}
+
+.diff {
+  align-self: stretch;
+  padding: var(--esp-4) 0;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio);
+  background: var(--fundo);
+  font: var(--letra-12)/18px var(--fonte-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.diff:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 2px;
+}
+
+/* o sinal fica na margem, para a continuação da linha comprida não se confundir com outra */
+.diff > div {
+  min-height: 18px;
+  padding: 0 var(--esp-6) 0 var(--esp-16);
+  text-indent: calc(0px - var(--esp-10));
+}
+
+.diff > .diff-onde {
+  padding-top: var(--esp-4);
+  color: var(--texto-suave);
+  font-family: var(--fonte-tela);
+  text-indent: 0;
+}

@@ -20,6 +20,8 @@ interface TelaArquivos {
   focar(): void;
   /** O que está coberto mudou. */
   mudou(): void;
+  /** A lista dos abertos mudou. */
+  listou?(): void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
@@ -31,7 +33,8 @@ const Arquivos = (() => {
   const REABRIR = 'Para abrir arquivos aqui, feche e abra o compasso.';
   const REDE = 'Caminho de rede não abre pelo terminal: arraste o arquivo para o compasso.';
   /** O que o leitor pode cobrir. Coberto fica inerte: o teclado não vai ao que não se vê. */
-  const COBRIVEIS = '.quadro, #fora, #conversa > *, #lado-topo, #lado-missao, #inicio > *, #mapa > *';
+  const COBRIVEIS =
+    '.quadro, #fora, #conversa > *, #lado-topo, #lado-missao, #lado-arquivos, #lado-codigo, #inicio > *, #mapa > *';
 
   /**
    * O menor lugar ao lado, de cima a baixo, que não encosta no terminal de onde o dono veio; no empate, o da direita.
@@ -181,6 +184,7 @@ const Arquivos = (() => {
       );
       const rolo = lista.querySelector('.arquivos-rolo');
       if (rolo) rolo.scrollTop = rolagem;
+      tela.listou?.();
     }
     lista.addEventListener('keydown', e => {
       const linhas = [...lista.querySelectorAll<HTMLElement>('.agente')];
@@ -475,6 +479,10 @@ const Arquivos = (() => {
     }
 
     return {
+      /** Os da lista da lateral, para a aba Arquivos. */
+      abertos: () => abertos.map(({ caminho, sumiu }) => ({ caminho, sumiu: !!sumiu })),
+      abrir,
+      procurar,
       ligarTerminal(id: string, term: import('@xterm/xterm').Terminal) {
         Caminhos.ligar(term, {
           procurar: grupos => procurar(id, grupos),
