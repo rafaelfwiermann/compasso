@@ -39,6 +39,8 @@ const Configuracoes = {
     ConfigTabela.categoria,
     ConfigLimite.categoria,
     ConfigMemoria.categoria,
+    ConfigAudio.categoria,
+    ConfigDitado.categoria,
     {
       id: 'terminal',
       grupo: 'Aplicativo',
@@ -147,6 +149,8 @@ const Configuracoes = {
       some && atual() === id ? mostrarPagina('') : redesenhar(lista, desenharMenu);
     const naFrente = (id: string) => () => !secao.hidden && atual() === id;
     const jev = ConfigDecisor.criar(gravar);
+    const audio = ConfigAudio.criar();
+    const ditado = ConfigDitado.criar(gravar, aoAparecer('ditado'));
     const tabela = ConfigTabela.criar(
       aoAparecer('tabela'),
       texto => !naFrente('tabela')() && avisar(texto),
@@ -174,6 +178,7 @@ const Configuracoes = {
       imagem.pintar(real, aviso);
       perguntas.pintar(real);
       jev.pintar(real, aviso);
+      ditado.pintar(real, aviso);
       ias.pintar(real, aviso);
     }
     let semResposta: ReturnType<typeof setTimeout>;
@@ -253,6 +258,8 @@ const Configuracoes = {
       tabela: () => [...jev.pagina, ...tabela.pagina],
       limite: () => limite.pagina,
       memoria: () => memoria.pagina,
+      audio: () => audio.pagina,
+      ditado: () => ditado.pagina,
       terminal: () => [
         imagem.recado,
         cartao(
@@ -389,6 +396,7 @@ const Configuracoes = {
       rota = Configuracoes.buscar('').some(a => a.c.id === para.split('/')[0]) ? para : Configuracoes.categorias[0].id;
       window.sessionStorage.setItem(CHAVE_CATEGORIA, rota);
       areas.forEach((a, i) => (a.hidden = Configuracoes.categorias[i].id !== atual()));
+      if (atual() !== 'audio') audio.parar(); // o microfone não fica aberto numa página que saiu da frente
       ias.desenhar();
       conteudo.scrollTop = 0;
       // o menu é redesenhado: quem estava nele volta ao item
@@ -399,7 +407,8 @@ const Configuracoes = {
         const alvo = titulos.querySelector<HTMLElement>(`[data-ajuste="${ajuste}"]`);
         const controle = alvo?.matches('button')
           ? alvo
-          : (alvo?.querySelector<HTMLElement>('input:checked') ?? alvo?.querySelector<HTMLElement>('input, select'));
+          : (alvo?.querySelector<HTMLElement>('input:checked') ??
+            alvo?.querySelector<HTMLElement>('input, select, textarea, button'));
         alvo?.scrollIntoView({ block: 'nearest' });
         if (controle && !(controle as HTMLInputElement).disabled) controle.focus();
         else item().focus();
@@ -410,6 +419,7 @@ const Configuracoes = {
 
     function mostrar(avista: boolean) {
       secao.hidden = !avista;
+      if (!avista) audio.parar();
       // cobertos, sem foco nem leitor de tela, e com o mesmo tamanho: o pty não encolhe
       for (const outra of el('corpo').children) if (outra !== secao) (outra as HTMLElement).inert = avista;
       if (avista) titulo.setAttribute('aria-current', 'page');
@@ -421,6 +431,8 @@ const Configuracoes = {
       ponte.lerConfig();
       tabela.ler();
       jev.ler();
+      audio.ler();
+      ditado.ler();
       workflows.ler();
       ias.procurar();
       cobranca.ler();

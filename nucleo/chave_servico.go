@@ -26,8 +26,19 @@ var (
 	errChaveFechada   = errors.New("a chave gravada não abre neste computador ou neste usuário do Windows: grave-a de novo")
 )
 
-// redirecionar levaria o que foi mandado, e talvez a chave, a outro endereço
-var clienteSemRedirecionar = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+// clienteSemRedirecionar é o de todo pedido que leva uma chave: redirecionar levaria o que foi mandado, e talvez a chave, a
+// outro endereço; e numa conexão guardada o Go escreve no log o que o serviço mandar a mais, que pode ser a chave.
+var clienteSemRedirecionar = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	Transport:     semGuardarConexao(),
+}
+
+// semGuardarConexao: o transporte de sempre (com o proxy do ambiente), uma conexão por pedido.
+func semGuardarConexao() http.RoundTripper {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DisableKeepAlives = true
+	return t
+}
 
 func (n *Nucleo) arqChaveServico(nome string) string {
 	return filepath.Join(n.dados(n.Casa), nome+".chave")

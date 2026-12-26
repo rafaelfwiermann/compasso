@@ -11,6 +11,7 @@ import { f5Ligado } from './recarga';
 import type { Servidor } from './servidor';
 import { tabela } from './tabela';
 import { limites } from './uso';
+import { voz } from './voz';
 import { workflows } from './workflows';
 
 interface Opcoes {
@@ -22,6 +23,8 @@ interface Opcoes {
   buscar(endereco: string): Promise<string>;
   /** Devolve '' ou por que não abriu. */
   abrirPasta(pasta: string): Promise<string>;
+  /** Abre um endereço no navegador; só os fixos deste lado. */
+  abrirPagina(endereco: string): void;
 }
 type PaginaLigada = Pick<Pagina, 'enviar' | 'receber'>;
 interface Ligacao {
@@ -102,6 +105,12 @@ export class Gerais {
     p.receber('tabela', pedido => void daTabela(pedido));
     const doDecisor = decisor(servidor, r => p.enviar('decisor', r));
     p.receber('decisor', pedido => void doDecisor(pedido));
+    const daVoz = voz(
+      servidor,
+      r => p.enviar('voz', r),
+      e => this.o.abrirPagina(e),
+    );
+    p.receber('voz', pedido => void daVoz(pedido));
     const dosWorkflows = workflows(servidor, (n, r) => p.enviar('workflows', n, r));
     p.receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
     const dasIas = paginaIas({

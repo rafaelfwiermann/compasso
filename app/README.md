@@ -299,7 +299,18 @@ sem missão, para `<projeto>\.compasso\prints` (dev: `.compasso\dev\prints`). O 
 
 A engrenagem no fim da barra de cima abre "Configurações" numa aba depois das dos projetos, em tela cheia abaixo das abas, com um
 menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workflows, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória,
-Terminal e Aparência; os terminais seguem rodando atrás.
+Áudio, Ditado, Terminal e Aparência; os terminais seguem rodando atrás.
+
+- **Áudio** (`config-audio.ts`): microfone e alto-falante, com "Padrão do Windows" primeiro, o nível ao vivo e "Testar", que
+  grava até 5 s e toca de volta. O microfone só abre no teste e fecha quando ele termina, ao sair da página e ao fechar as
+  Configurações. A escolha fica no `localStorage` deste computador (`compasso.voz.microfone` e `compasso.voz.alto-falante`);
+  aparelho que sumiu dá lugar ao padrão, com aviso, e volta quando religado. O teste toca por `AudioContext`, porque a CSP
+  não deixa um `<audio>` abrir o que foi gravado.
+- **Ditado** (`config-ditado.ts`): quem transcreve (Desligado, de fábrica; Groq; Claude Code) e só os ajustes da escolha.
+  Vale na hora. A chave do Groq usa a mesma linha das do Jev (`chave-linha.ts`). A tecla ainda não grava, e a página diz
+  isso (`EM_BREVE`). Com servidor antigo, a seção some.
+- **Permissões** (`main/permissoes.ts`): a página do app pode usar o microfone, escolher o alto-falante e a área de
+  transferência. Câmera, o resto e qualquer outra origem são negados.
 
 - **Suas IAs**: quais CLIs este computador tem, e a página de cada uma, com a mesma peça: conta, limites e tetos, modelos do menu,
   como ela trabalha, versão e atualização. O que uma IA não faz não aparece na página dela. Com servidor antigo, a do Codex e a do
@@ -458,6 +469,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar  |
 | `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico          |
 | `src/main/decisor.ts`      | as chaves do Jev: lê, grava, testa e apaga no servidor, um pedido por vez                    |
+| `src/main/voz.ts`          | a chave da voz: lê, grava, testa e apaga no servidor, e abre a página do ditado do Claude    |
+| `src/main/permissoes.ts`   | o que a página pode pedir ao Electron: só o app, e de mídia só áudio                         |
 | `src/main/workflows.ts`    | os workflows: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor       |
 | `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                    |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                     |
@@ -483,6 +496,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor           |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta               |
 | `src/comum/decisor.ts`     | as chaves do Jev: tipos e conferência, sem repetir a chave no erro                           |
+| `src/comum/voz.ts`         | a chave da voz: tipos e conferência, sem repetir a chave no erro                             |
 | `src/comum/workflows.ts`   | os workflows: tipos, conferência e limite do texto, que pode ser de fora                     |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                     |
 | `src/renderer/home.*`      | a Home: a lista, a primeira vez e a pasta nova                                               |
@@ -533,6 +547,9 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                   |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                               |
 | `…/config-decisor.*`       | a seção do Jev no alto dela: ligar, serviço, chaves e a situação em uma frase                |
+| `…/config-audio.ts`        | a página "Áudio": os aparelhos, o teste, e `abrirMicrofone()` para quem for gravar           |
+| `…/config-ditado.ts`       | a página "Ditado"; o estilo das duas em `config-voz.css`                                     |
+| `…/chave-linha.*`          | a linha de uma chave (gravar, testar, trocar, apagar), a mesma no Jev e na voz               |
 | `…/tabela-regras.ts`       | as contas dela: o que mudou, juntar com outra janela, onde está o erro, os exemplos          |
 | `…/config-workflows.*`     | a página "Workflows": um aberto, a proposta, o histórico e apagar                            |
 | `…/workflows-lista.ts`     | a lista dela, só o desenho                                                                   |

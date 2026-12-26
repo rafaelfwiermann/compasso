@@ -1,6 +1,6 @@
 // A seção do Jev, no alto de "Quem faz cada tarefa" (config.ts): ligar o modelo que escolhe a linha, o serviço perguntado
-// primeiro, a chave de cada serviço e, numa frase, se ele vai rodar. A chave sai do campo no mesmo instante em que vai, e não
-// é guardada em lugar nenhum daqui. Script comum (sem import), depois de pecas.js e antes de config.js.
+// primeiro, a chave de cada serviço (chave-linha.ts) e, numa frase, se ele vai rodar. Script comum (sem import), depois de
+// pecas.js e chave-linha.js e antes de config.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
 const ConfigDecisor = (() => {
@@ -9,7 +9,6 @@ const ConfigDecisor = (() => {
   type Resposta = import('../comum/ipc').ParaRenderer['decisor'][0];
 
   const LIGAR = 'Ligar o Jev'; // o mesmo nome está na busca (config-tabela.ts)
-  const SEM_NADA = 'Nada respondeu: feche e abra o compasso.';
   const GUARDA: Record<string, string> = {
     openrouter: 'O compasso exige que o texto não seja guardado.',
     typesafe: 'Não guardar o texto depende do seu contrato com eles.',
@@ -25,8 +24,6 @@ const ConfigDecisor = (() => {
   const ORDEM =
     'Quem manda: primeiro, o que você pede; depois, o passo do workflow; por último, a linha que o Jev escolher. O ' +
     'orquestrador só escolhe depois de o Jev falhar na task. Mudar aqui vale para os próximos ajudantes.';
-
-  const maiuscula = (s: string) => s && s[0].toUpperCase() + s.slice(1);
 
   /** A frase da situação, e se o Jev vai ser perguntado. linhas: as da tabela salva; undefined: ainda não veio. Pura. */
   function situacao(ligado: boolean, preferido: string, servicos: Servico[], linhas?: number) {
@@ -47,188 +44,23 @@ const ConfigDecisor = (() => {
     return { texto: `Rodando: o Jev escolhe a linha, pelo ${primeiro.nome}.${outro}`, roda: true };
   }
 
-  /** Só troca o que mudou: o leitor de tela não repete o que já disse. */
-  const escrever = (el: HTMLElement, texto: string) => {
-    if (el.textContent !== texto) el.textContent = texto;
-  };
-  const ocupar = (b: HTMLElement, ocupado: boolean, texto: string) => {
-    escrever(b, texto);
-    if (ocupado) b.setAttribute('aria-disabled', 'true');
-    else b.removeAttribute('aria-disabled');
-  };
-
   function criar(gravar: (m: Partial<ConfigServidor>) => unknown) {
-    const { h, botao, cartao, chave, etiqueta, linha, seletor } = Pecas;
+    const { h, cartao, chave, linha, seletor } = Pecas;
+    const { escrever } = LinhaChave;
     let config: ConfigServidor | null = null;
     let servicos: Servico[] | null = null; // null: não veio, ou o servidor não tem o Jev
     let linhas: number | undefined;
     let ordem: { el: HTMLElement; semJev: string } | undefined;
 
     /** Uma linha por serviço: a chave dele e o que se faz com ela. */
-    function doServico(id: string) {
-      let s: Servico = { id, nome: id, tem_chave: false };
-      let ocupado: '' | 'gravar' | 'apagar' | 'testar' = '';
-      let trocando = false;
-      let apagando = false;
-      let erro = '';
-      let certo = '';
-      let prazo: ReturnType<typeof setTimeout>;
-
-      function pedir(tipo: 'gravar' | 'apagar' | 'testar', valor = '') {
-        ocupado = tipo;
-        erro = certo = '';
-        // lado principal que não responde: os botões voltam
-        prazo = setTimeout(() => receber({ pedido: tipo, servico: id, erro: SEM_NADA }), 20000);
-        ponte.decisor?.((tipo === 'gravar' ? { tipo, servico: id, chave: valor } : { tipo, servico: id }) as Pedido);
-        desenhar();
-      }
-      const campo = h('input', {
-        type: 'password',
-        autocomplete: 'new-password', // o navegador não preenche sozinho
-        spellcheck: 'false',
-        maxlength: '4096',
-        placeholder: 'Cole a chave aqui',
-        onkeydown: (e: KeyboardEvent) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            gravarChave();
-          }
-        },
+    const doServico = (id: string) =>
+      LinhaChave.criar({
+        id,
+        guarda: GUARDA[id] ?? '',
+        testar: TESTAR,
+        pedir: (tipo, valor) =>
+          ponte.decisor?.((tipo === 'gravar' ? { tipo, servico: id, chave: valor } : { tipo, servico: id }) as Pedido),
       });
-      function gravarChave() {
-        if (ocupado) return;
-        const valor = campo.value;
-        campo.value = ''; // sai da tela agora, dê certo ou não
-        if (valor.trim()) return pedir('gravar', valor);
-        erro = 'Cole a chave no campo antes de gravar.';
-        certo = '';
-        desenhar();
-        campo.focus();
-      }
-      /** Sai de "Trocar" ou da pergunta de apagar, e devolve o teclado a quem abriu. */
-      function desistir() {
-        const volta = apagando ? apagar : trocar;
-        trocando = apagando = false;
-        campo.value = '';
-        erro = '';
-        desenhar();
-        volta.focus();
-      }
-
-      const gravarBotao = botao('Gravar', gravarChave);
-      const cancelar = botao('Cancelar', desistir, 'liso');
-      const testar = botao('Testar', () => !ocupado && pedir('testar'));
-      const trocar = botao('Trocar', () => {
-        if (ocupado) return;
-        trocando = true;
-        erro = certo = '';
-        desenhar();
-        campo.focus();
-      });
-      const apagar = botao('Apagar', () => {
-        if (ocupado) return;
-        apagando = true;
-        erro = certo = '';
-        desenhar();
-        nao.focus();
-      });
-      const pergunta = h('span', null, 'Apagar a chave?');
-      const nao = botao('Cancelar', desistir, 'liso');
-      const sim = botao('Apagar a chave', () => !ocupado && pedir('apagar'), 'perigo');
-
-      const selo = h('span');
-      const nome = h('span');
-      const guarda = h('p', { class: 'p-ajuda' }, GUARDA[id] ?? '');
-      const sobreTestar = h('p', { class: 'p-ajuda' }, TESTAR);
-      const falha = h('p', { class: 'p-erro', role: 'alert' });
-      const bom = h('p', { class: 'p-ajuda', role: 'status' });
-      const controle = h(
-        'div',
-        {
-          class: 'p-controle',
-          onkeydown: (e: KeyboardEvent) => {
-            if (e.key !== 'Escape' || ocupado || !(trocando || apagando)) return;
-            e.preventDefault();
-            e.stopPropagation(); // o Esc é só desta linha
-            desistir();
-          },
-        },
-        campo,
-        gravarBotao,
-        cancelar,
-        testar,
-        trocar,
-        apagar,
-        pergunta,
-        nao,
-        sim,
-      );
-      const el = h(
-        'div',
-        { class: 'p-linha decisor-linha', 'data-servico': id },
-        h('div', { class: 'p-texto' }, h('div', { class: 'p-titulo' }, nome, selo), guarda, sobreTestar, falha, bom),
-        controle,
-      );
-
-      function desenhar() {
-        const tem = s.tem_chave;
-        const fechada = !tem && !!s.erro; // há uma gravada, e ela não abre
-        const escrevendo = !tem || trocando;
-        escrever(nome, s.nome);
-        const marca = tem ? 'chave gravada' : fechada ? 'não abre' : '';
-        if (selo.textContent !== marca) selo.replaceChildren(marca ? etiqueta(marca, tem ? 'ok' : 'erro') : '');
-        campo.setAttribute('aria-label', `Chave do ${s.nome}`);
-        campo.hidden = gravarBotao.hidden = !escrevendo || apagando;
-        cancelar.hidden = !trocando;
-        testar.hidden = trocar.hidden = sobreTestar.hidden = !tem || trocando || apagando;
-        apagar.hidden = !(tem || fechada) || trocando || apagando;
-        pergunta.hidden = nao.hidden = sim.hidden = !apagando;
-        ocupar(gravarBotao, ocupado === 'gravar', ocupado === 'gravar' ? 'Gravando…' : 'Gravar');
-        ocupar(testar, ocupado === 'testar', ocupado === 'testar' ? 'Testando…' : 'Testar');
-        ocupar(sim, ocupado === 'apagar', ocupado === 'apagar' ? 'Apagando…' : 'Apagar a chave');
-        // o que se apertou diz a quem: há duas linhas com os mesmos botões
-        for (const b of [gravarBotao, testar, trocar, apagar]) b.setAttribute('aria-describedby', `decisor-${id}`);
-        escrever(falha, erro || (fechada ? `${maiuscula(s.erro!)}.` : ''));
-        escrever(bom, certo);
-      }
-
-      function receber(r: NonNullable<Resposta>) {
-        clearTimeout(prazo);
-        ocupado = '';
-        const tinha = el.contains(document.activeElement); // o botão que some leva o teclado junto
-        if ('erro' in r) erro = r.erro;
-        else if ('teste' in r) {
-          if (r.teste.ok) certo = 'A chave funcionou.';
-          else erro = `O teste falhou: ${r.teste.motivo}.`;
-        } else {
-          trocando = apagando = false;
-          certo = r.pedido === 'gravar' ? 'Chave gravada. Use Testar para conferir.' : 'Chave apagada.';
-        }
-        desenhar();
-        if (!tinha) return;
-        if ('erro' in r && r.pedido === 'gravar') campo.focus();
-        else if (r.pedido === 'gravar') testar.focus();
-        else if (r.pedido === 'apagar' && !('erro' in r)) campo.focus();
-      }
-
-      nome.id = `decisor-${id}`;
-      return {
-        el,
-        receber,
-        mudou(novo: Servico) {
-          s = novo;
-          desenhar();
-        },
-        /** Ao abrir as Configurações de novo: o que ficou pela metade não volta. */
-        limpar() {
-          campo.value = '';
-          if (ocupado) return;
-          trocando = apagando = false;
-          erro = certo = '';
-          desenhar();
-        },
-      };
-    }
     const doId = new Map<string, ReturnType<typeof doServico>>();
 
     const liga = chave(

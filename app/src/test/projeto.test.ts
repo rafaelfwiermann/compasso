@@ -61,6 +61,7 @@ async function montar(t: TestContext) {
     vista: () => abertos[0].pg.pagina,
     buscar: async () => '',
     abrirPasta: async () => '',
+    abrirPagina: () => {},
   });
   const criar = async (ws: string) => {
     const pg = paginaFalsa();

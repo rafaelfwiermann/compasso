@@ -22,6 +22,8 @@ import type { PedidoIa } from '../main/avulsos';
 import { ConfigServidor } from '../main/config';
 import { Conversa } from '../main/conversa';
 import { decisor } from '../main/decisor';
+import { voz } from '../main/voz';
+import { chaveRecebida } from '../comum/voz';
 import { Escrevendo } from '../main/escrevendo';
 import { type Arvore, estadoTela, idPainel } from '../main/estado';
 import { Falhas, saiuNaHora } from '../main/falhas';
@@ -223,6 +225,7 @@ const LEITURAS: Leitura[] = [
   { arquivo: 'projeto-aberto', ler: projetoAberto, exige: ['ws', 'caminho'] },
   { arquivo: 'uso', ler: usoTela, exige: ['ligado', 'ias'] },
   { arquivo: 'decisor', ler: servicosRecebidos, exige: ['servicos'] },
+  { arquivo: 'voz', ler: chaveRecebida },
   { arquivo: 'cobranca', ler: arquivosCobranca, exige: ['achados', 'nao_lidos'] },
   { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v) },
   { arquivo: 'abrir-outra', ler: v => abrirIa('codex', v) },
@@ -443,6 +446,7 @@ test('contrato: a config, os modelos e a prova têm no app os mesmos campos que 
     ['comum/ia-claude.ts', 'ModeloClaude', modelos.lista[0]],
     ['comum/ipc.ts', 'ProvaTela', missao.tasks[0].prova!],
     ['comum/decisor.ts', 'ServicoDecisor', contrato<{ servicos: object[] }>('decisor').servicos[1]],
+    ['comum/voz.ts', 'ChaveVoz', contrato('voz')],
   ];
   for (const [arquivo, nome, doServidor] of pares) {
     const app = doTipo(arquivo, nome);
@@ -482,9 +486,6 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
-  '/api/voz/chave': 'a tela ainda não tem',
-  '/api/voz/chave/apagar': 'a tela ainda não tem',
-  '/api/voz/chave/testar': 'a tela ainda não tem',
   '/api/voz/transcrever': 'a tela ainda não tem',
 };
 
@@ -552,6 +553,14 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   const jev = decisor(servidor, () => {});
   for (const tipo of ['gravar', 'testar', 'apagar'])
     await jev(...validar('decisor', [{ tipo, servico: 'typesafe', chave: 'sk-de-mentira-0123456789' }]));
+
+  const fala = voz(
+    servidor,
+    () => {},
+    () => {},
+  );
+  for (const tipo of ['gravar', 'testar', 'apagar'])
+    await fala(...validar('voz', [{ tipo, chave: 'gsk_de-mentira-0123456789' }]));
 
   await arquivador(servidor, () => {})('M3', true);
   await limites(servidor, { uso: () => {}, erro: () => {} }).atualizar();

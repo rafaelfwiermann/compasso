@@ -287,12 +287,15 @@ func (n *Nucleo) transcreverHTTP(w http.ResponseWriter, r *http.Request) {
 	responder(w, resposta, nil)
 }
 
+// chaveVozTela é o que a tela sabe da chave: se há, e nunca qual.
+type chaveVozTela struct {
+	TemChave bool   `json:"tem_chave"`
+	Erro     string `json:"erro,omitempty"` // há uma gravada, e ela não abre
+}
+
 func (n *Nucleo) responderVoz(w http.ResponseWriter, err error) {
 	chave, erro := n.chaveServico(chaveDaVoz)
-	v := struct {
-		TemChave bool   `json:"tem_chave"`
-		Erro     string `json:"erro,omitempty"` // há uma gravada, e ela não abre
-	}{TemChave: chave != ""}
+	v := chaveVozTela{TemChave: chave != ""}
 	if erro != nil {
 		v.Erro = erro.Error()
 	}

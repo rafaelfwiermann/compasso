@@ -74,6 +74,7 @@ func exemplos() map[string]any {
 		"config":         exemploConfig(modelos),
 		"decisor": listaDecisor{[]servicoNaTela{{ID: "typesafe", Nome: "TypeSafe", TemChave: true},
 			{ID: "openrouter", Nome: "OpenRouter", Erro: errChaveFechada.Error()}}},
+		"voz": chaveVozTela{TemChave: true, Erro: errChaveFechada.Error()},
 		"uso": respostaUso{Ligado: true, Lendo: true, Teto5h: 80, TetoSemana: 85, IAs: []usoNaTela{
 			{UsoIA{IA: usoClaude, Janelas: []JanelaUso{{janela5h, "Opus", 42.5, horaContrato(30)}}, UsoPago: &sim, Quando: horaContrato(0), Velha: true}, 70, 75},
 			{UsoIA{IA: usoCodex, SemLeitura: "não está conectado", Ausente: true}, 60, 65}}},
@@ -314,6 +315,7 @@ func TestContratoRotasRespondemComoOsExemplos(t *testing.T) {
 		{"projeto-aberto", "/api/projeto/abrir", map[string]any{"ws": e.ID}},
 		{"config", "/api/config", nil},
 		{"decisor", "/api/decisor", nil},
+		{"voz", "/api/voz", nil},
 		{"uso", "/api/uso", nil},
 		{"cobranca", "/api/cobranca?projeto=" + pasta, nil},
 		{"abrir-claude", "/api/ia/claude/abrir", abrir},
