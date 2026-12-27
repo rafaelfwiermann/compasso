@@ -3,10 +3,11 @@
 import { app, session, shell, WebContentsView } from 'electron';
 import type { BrowserWindow, DownloadItem, Session, WebContents } from 'electron';
 import * as fs from 'fs';
-import * as path from 'path';
 import type { EstadoNavegador, LugarNavegador, PedidoNavegador } from '../comum/navegador';
+import { Baixados } from './navegador-baixar';
 import { Nomes } from './navegador-nomes';
 import { largarPergunta, ligarPerguntas, type Perguntas } from './navegador-perguntas';
+import { PESO_DO_PEDIDO, Ritmo, TETO_DO_DONO, vigiar } from './navegador-ritmo';
 import {
   abasDoArquivo,
   agente,
@@ -43,7 +44,9 @@ interface Aba extends Perguntas, Volta {
   /** Sem ela, a aba ainda não foi olhada (ou o painel fechou): não há processo. */
   vista?: WebContentsView;
   erro: string;
-  falha: '' | 'caiu' | 'travou';
+  /** parou: o compasso a tirou, por não parar de trabalhar; fica o endereço, sem view. */
+  falha: EstadoNavegador['falha'];
+  ritmo?: Ritmo;
   avisos: string[];
   /** A aba que a abriu: volta a ela quando o site a fecha (popup de login). */
   pai?: number;
@@ -80,7 +83,7 @@ export class Navegador {
   private mandando = false;
   private guardando?: NodeJS.Timeout;
   private guardado = '';
-  private baixados: { nome: string; situacao: string }[] = [];
+  private baixados = new Baixados(() => this.mudou());
   private certificados = new Set<string>();
   private readonly particao: string;
   private readonly sessao: Session;
@@ -94,19 +97,23 @@ export class Navegador {
       portas: portasDoCompasso(o.porta),
       nomes: this.nomes,
       levar: async (wc, url) => {
-        const aba = this.abas.find(a => a.vista?.webContents?.id === wc);
+        const aba = this.daPagina(wc);
         return aba
           ? deixarLevar(aba, url, { parar: () => aba.vista?.webContents?.stop(), mudou: () => this.mudou() })
           : null;
       },
       agente: agente(app.userAgentFallback),
       avisar: (wc, aviso) => {
-        const aba = this.abas.find(a => a.vista?.webContents?.id === wc) ?? this.achar(this.ativa);
+        const aba = this.daPagina(wc) ?? this.achar(this.ativa);
         if (aba) this.avisar(aba, aviso);
       },
       certificadoAceito: host => this.certificados.add(nomeDe(host)),
       baixou: (item, wc) => this.baixou(item, wc),
     });
+    // todo pedido da página conta no ritmo dela, também o negado
+    const pediu = (d: { webContentsId?: number }) => this.contar(d.webContentsId, PESO_DO_PEDIDO);
+    this.sessao.webRequest.onCompleted(pediu);
+    this.sessao.webRequest.onErrorOccurred(pediu);
     o.pagina.receber('navegador', p => this.pedido(p));
     o.pagina.wc.on('focus', () => (this.comTeclado = false));
     // a tela recarregando (F5) não diz mais onde a view fica: ela some até a tela voltar
@@ -154,6 +161,24 @@ export class Navegador {
     return (aba.vista ?? this.montar(aba)).webContents;
   }
 
+  private daPagina(wc?: number): Aba | undefined {
+    return wc ? this.abas.find(a => a.vista?.webContents?.id === wc) : undefined;
+  }
+
+  /** A página que não para prenderia o app: ela sai, e a aba fica, com o endereço, até o dono mandar abrir de novo. */
+  private contar(wc: number | undefined, peso?: number): void {
+    const aba = this.daPagina(wc);
+    if (!aba?.ritmo?.chegou(peso)) return;
+    const comTeclado = this.comTeclado && aba.id === this.ativa;
+    this.desmontar(aba);
+    aba.falha = 'parou';
+    if (comTeclado) {
+      this.comTeclado = false;
+      this.o.devolverTeclado();
+    }
+    this.mudou();
+  }
+
   // ---------- a view ----------
 
   private montar(aba: Aba, adotar?: WebContents): WebContentsView {
@@ -161,6 +186,7 @@ export class Navegador {
       adotar ? { webContents: adotar } : { webPreferences: preferenciasDoSite(this.particao) },
     );
     aba.vista = vista;
+    aba.ritmo = new Ritmo(TETO_DO_DONO);
     vista.setBackgroundColor('#ffffff'); // página sem fundo próprio é branca, como em qualquer navegador
     vista.setVisible(false);
     this.o.janela.contentView.addChildView(vista);
@@ -201,7 +227,8 @@ export class Navegador {
   /** Só a aba à vista aparece, onde a tela disse; sem página para mostrar, o lugar é da tela. */
   private acomodar(): void {
     for (const aba of this.abas) {
-      const aqui = aba.id === this.ativa && this.avista && !!this.lugar && !aba.erro && aba.falha !== 'caiu';
+      const aqui =
+        aba.id === this.ativa && this.avista && !!this.lugar && !aba.erro && !['caiu', 'parou'].includes(aba.falha);
       if (aqui && (aba.vista || aba.url)) {
         const vista = aba.vista ?? this.montar(aba);
         vista.setBounds(this.lugar!);
@@ -211,6 +238,8 @@ export class Navegador {
   }
 
   private ligar(aba: Aba, wc: WebContents): void {
+    const { id } = wc;
+    vigiar(wc, peso => this.contar(id, peso));
     ligarPerguntas(
       aba,
       wc,
@@ -331,7 +360,6 @@ export class Navegador {
     this.mudou();
   }
 
-  /** Quem pergunta onde guardar é a janela do Windows; o arquivo nunca abre sozinho. */
   private baixou(item: DownloadItem, wc?: WebContents): boolean {
     const nome = item.getFilename().slice(0, MAX_LETRAS);
     const aba = this.abas.find(a => a.vista?.webContents === wc);
@@ -346,22 +374,7 @@ export class Navegador {
       return false;
     }
     aba.podeBaixar = false;
-    item.setSaveDialogOptions({ title: 'Onde guardar', defaultPath: path.join(app.getPath('downloads'), nome) });
-    const linha = { nome, situacao: 'começando' };
-    this.baixados = [...this.baixados, linha].slice(-3);
-    item.on('updated', (_e, estado) => {
-      const [veio, total] = [item.getReceivedBytes(), item.getTotalBytes()];
-      linha.situacao =
-        estado === 'interrupted' ? 'parou no meio' : total ? `${Math.floor((veio / total) * 100)}%` : 'baixando';
-      this.mudou();
-    });
-    item.once('done', (_e, estado) => {
-      linha.nome = path.basename(item.getSavePath()) || nome;
-      linha.situacao =
-        estado === 'completed' ? 'guardado' : estado === 'cancelled' ? 'cancelado' : 'não terminou de baixar';
-      this.mudou();
-    });
-    this.mudou();
+    this.baixados.levar(item, nome);
     return true;
   }
 
@@ -412,8 +425,8 @@ export class Navegador {
     const r = endereco(texto);
     if ('recusa' in r) return this.mandar({ recusa: r.recusa });
     aba.podeBaixar = true;
+    Object.assign(aba, { erro: '', falha: '', avisos: [] });
     if (aba.vista) {
-      Object.assign(aba, { erro: '', falha: '', avisos: [] });
       this.tentar(aba, () => this.carregar(aba, r.url));
     } else Object.assign(aba, { url: r.url, titulo: '' });
     this.acomodar(); // sem view ainda, ela nasce aqui e carrega
@@ -437,8 +450,9 @@ export class Navegador {
     const deNovo = !!aba.erro || aba.falha !== '';
     aba.erro = '';
     aba.falha = '';
-    if (wc && deNovo) this.carregar(aba, aba.url);
-    else this.tentar(aba, () => wc?.reload());
+    // a parada não tem página: o acomodar a cria e carrega
+    if (!deNovo) this.tentar(aba, () => wc?.reload());
+    else if (wc) this.carregar(aba, aba.url);
     this.acomodar();
     this.mudou();
   }
@@ -523,7 +537,7 @@ export class Navegador {
       erro: aba?.erro ?? '',
       falha: aba?.falha ?? '',
       avisos,
-      baixando: this.baixados.map(b => `${b.nome}: ${b.situacao}`),
+      baixando: this.baixados.textos,
       pergunta: aba?.pergunta && {
         id: aba.pergunta.id,
         texto: aba.pergunta.texto,

@@ -310,7 +310,9 @@ pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`
   (`navegador-perto.ts`), lê-se só o que está na tela e perto dela; com mais de 300 mil nós (uns 100 mil elementos), contados pelo
   Chromium e não pela página, ou mais de 10 milhões de letras, a leitura é recusada, com o motivo.
 - **Página que não para** (`navegador-ritmo.ts`): console, pedidos, título ou quadros em laço passam pelo processo principal e parariam
-  todos os terminais. Acima do teto, a aba fecha, e o agente é avisado para não abrir de novo.
+  todos os terminais. Acima do teto, a aba do agente fecha, e ele é avisado para não abrir de novo. A do dono não fecha: a
+  página sai (o que estava digitado se perde), e o painel diz o que houve, com o endereço mantido e "Abrir de novo". O teto
+  dela é o triplo (45 mil contra 15 mil), para um sistema de 3 mil arquivos recarregado duas vezes seguidas não parar.
 - **Área de transferência:** é do dono. Com o agente na vez, copiar, recortar e colar são barrados em toda página, antes de ela ver:
   um site leria o que o dono copiou, ou poria ali um comando para ele colar num terminal. Com a aba assumida, funcionam.
 - **Digitar** é tecla por tecla até 200 letras, para a máscara que só reage a elas; texto maior ou de várias linhas entra de uma vez.
@@ -368,7 +370,7 @@ pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`
   Com um time salvo que valha no projeto, "Quem faz" escolhe com quem a missão começa (`inicio-time.ts`). O servidor confere tudo
   antes de criar a missão, e a recusa volta para o Início, com o pedido e o time no lugar, também depois de um F5.
 - **Terminais avulsos** (o **+** da barra, a seta ao lado de "Nova missão", ou "Eu abro os terminais" no Início): Claude, Codex, Antigravity
-  (só as instaladas) ou PowerShell, sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
+  (só as instaladas) ou o terminal comum (Configurações, Terminal), sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
   estiver vivo. Sobrevivem à recarga da tela, não a fechar o app. No Claude, quem diz como abrir (modelo padrão, permissão,
   idioma e o resto) é o servidor, em `POST /api/ia/claude/abrir`; com servidor antigo, vale a permissão do orquestrador. O
   "claude update" e o login da conta abrem num painel desses, mas rodam na pasta do usuário (os Detalhes dizem qual): na do
@@ -680,6 +682,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/navegador-sessao.ts`    | o perfil: requisições, permissões, certificado e download                                      |
 | `…/navegador-nomes.ts`     | o que cada nome já mostrou ser: da internet ou de dentro, sem Electron                         |
 | `…/navegador-volta.ts`     | site de fora que leva a aba do dono para dentro: a pergunta e a volta de login                 |
+| `…/navegador-baixar.ts`    | onde guardar cada download do navegador do dono e como ele vai                                 |
 | `…/navegador-perguntas.ts` | o que o site pergunta (sair, `alert`, `confirm`), respondido no painel                         |
 | `…/navegador-agentes.ts`   | as abas dos agentes de um projeto e o que o painel mostra delas                                |
 | `…/navegador-agente.ts`    | a aba de um agente: a view, o perfil, a foto e os prazos                                       |
@@ -698,7 +701,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/navegador-formas.ts`    | acha um valor do cofre escrito de outro jeito; pura                                            |
 | `…/navegador-login.ts`     | o passo `cofre` dentro da página, a trava do campo e a do copiar e colar, sem Electron         |
 | `…/navegador-console.ts`   | o console de uma página de agente, sem Electron                                                |
-| `…/navegador-ritmo.ts`     | a página de agente que não para, e prenderia o app                                             |
+| `…/navegador-ritmo.ts`     | a página (do agente ou do dono) que não para, e prenderia o app                                |
 | `…/navegador-teclado.ts`   | quem tem o teclado, a tela ou a página do site, e as teclas que o levam de volta               |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                                |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                            |

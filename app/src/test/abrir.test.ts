@@ -157,9 +157,8 @@ test('cada caminho do menu gera o pedido dele', () => {
 test('o uso da conta só vai ao lado das IAs, no nível de cima', () => {
   const { itens } = montar(TRES);
   const comNota = (l: Item[]) => textos(l.filter(i => typeof i !== 'string' && 'nota' in i && !!i.nota));
-  assert.deepEqual(comNota(itens), ['Claude', 'Codex', 'Antigravity', 'Terminal de comandos']);
+  assert.deepEqual(comNota(itens), ['Claude', 'Codex', 'Antigravity']); // sem a config, o terminal fica sem nota
   assert.equal(typeof achar(itens, 'Claude').nota, 'function');
-  assert.equal(achar(itens, 'Terminal de comandos').nota, 'PowerShell');
   assert.deepEqual(comNota(filhos(achar(itens, 'Claude'))), []);
 });
 
@@ -221,4 +220,26 @@ test('última escolha: a guardada volta; estragada ou impossível não quebra', 
   assert.deepEqual(ler(pedido('claude'), []), pedido('terminal')); // a IA guardada sumiu
   assert.deepEqual(ler(pedido('codex'), [ia('antigravity')]), pedido('antigravity'));
   assert.deepEqual(Abr.ultima(JSON.stringify(pedido('codex')), undefined), pedido('codex')); // lista não chegou
+});
+
+test('a nota do terminal é o programa escolhido nas Configurações, e muda junto; servidor antigo, sem nota', () => {
+  let mudou: (c: object | null) => void = () => {};
+  const ponte = { aoConfig: (f: typeof mudou) => (mudou = f) };
+  const Com = runInThisContext(
+    `(function (window, ponte) {${readFileSync(join(__dirname, '../renderer/abrir.js'), 'utf8')}\nreturn Abrir; })`,
+  )({}, ponte) as typeof Abrir;
+  const nada = () => {};
+  const nota = () => achar(Com.itens(TRES, nada, nada, nada), 'Terminal de comandos').nota;
+  const com = (terminal_comum?: string, terminal_instalados?: string[]) => {
+    mudou({ terminal_comum, terminal_instalados });
+    return nota();
+  };
+  const todos = ['novo', 'windows', 'gitbash', 'cmd'];
+  assert.equal(nota(), undefined);
+  assert.equal(com('novo', todos), 'PowerShell');
+  assert.equal(com('windows', todos), 'Windows PowerShell');
+  assert.equal(com('gitbash', todos), 'Git Bash');
+  assert.equal(com('cmd'), 'Prompt de comando'); // lado principal antigo: não diz os instalados
+  assert.equal(com('gitbash', ['novo', 'cmd']), 'PowerShell'); // o escolhido sumiu
+  assert.equal(com(undefined, todos), undefined);
 });

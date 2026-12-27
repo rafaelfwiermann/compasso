@@ -62,7 +62,7 @@ export interface EstadoNavegador {
   zoom: number;
   /** Por que a página não abriu; '' se abriu. */
   erro: string;
-  falha: '' | 'caiu' | 'travou';
+  falha: '' | 'caiu' | 'travou' | 'parou';
   /** O que foi negado ou bloqueado, e o que o dono precisa saber do endereço. */
   avisos: string[];
   /** Um por download, o mais novo por último. */
