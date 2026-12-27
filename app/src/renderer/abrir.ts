@@ -9,6 +9,8 @@ const Abrir = (() => {
   type Modelos = import('../comum/ia-claude').ModelosClaude;
   type Listas = Partial<Record<Tipo, Modelos>>;
   type Escolhido = Pick<Pedido, 'tipo' | 'modelo' | 'effort'>;
+  /** O que o resto da tela põe no grupo "Abrir", em volta do terminal de comandos. */
+  type Lugares = Partial<Record<'arquivos' | 'navegador', ItemMenu>>;
 
   // Os esforços que cada IA conhece, na ordem do menu, e os modelos sem a lista do dono, que vem do servidor (doTipo): o Codex e
   // o Antigravity, sem ela, abrem no padrão deles. '' = padrão.
@@ -114,6 +116,7 @@ const Abrir = (() => {
     escolher: (e: Escolhido) => void,
     maisOpcoes: () => void,
     m = modelos,
+    { arquivos, navegador }: Lugares = {},
   ): ItemMenu[] {
     const item = (tipo: Tipo, texto: string, modelo = '', effort = ''): Entrada => ({
       texto,
@@ -149,8 +152,12 @@ const Abrir = (() => {
       // o uso da conta só aqui, no nível de cima
       ...(lista ? [] : [{ titulo: 'Procurando as IAs…' }]),
       ...instaladas(lista ?? []).map(t => ({ ...ia(t), nota: () => usoNoMenu(t) })),
-      { ...item('terminal', CATALOGO.terminal.nome), icone: 'terminal', nota: 'PowerShell' },
       { texto: 'Mais opções…', icone: 'ajustes', dica: 'IA, modelo, esforço e onde abrir', fazer: maisOpcoes },
+      'divisa',
+      { titulo: 'Abrir' },
+      ...(arquivos ? [arquivos] : []),
+      { ...item('terminal', CATALOGO.terminal.nome), icone: 'terminal', nota: 'PowerShell' },
+      ...(navegador ? [navegador] : []),
     ];
   }
 
@@ -260,19 +267,21 @@ const Abrir = (() => {
     pedir: Pedir,
     missao: () => string,
     mais: HTMLElement,
-    outros: () => ItemMenu[] = () => [],
+    lugares: () => Lugares = () => ({}),
   ): HTMLElement {
     const menu = (ancora: HTMLElement) => {
       ponte.lerIas?.();
-      Pecas.menu(ancora, [
-        ...itens(
+      Pecas.menu(
+        ancora,
+        itens(
           ias ?? (ponte.lerIas ? undefined : []), // lado principal antigo: a lista nunca chega
           aoNovaMissao,
           e => abrir(pedir, e, missao()),
           () => janela(pedir, missao()),
+          modelos,
+          lugares(),
         ),
-        ...outros(),
-      ]);
+      );
     };
     mais.append(Pecas.icone('mais', 16));
     mais.onclick = () => menu(mais);

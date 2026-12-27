@@ -27,6 +27,10 @@ export const PRAZO_MS = 27_000;
 const PARADOS =
   'O dono parou os agentes no navegador. Não repita: siga com o que não depende da página, ou entregue blocked dizendo isso.';
 
+/** A aba que o dono assumiu (navegador-agentes.ts): o agente espera. */
+export const NO_CONTROLE =
+  'O dono assumiu a sua aba e está mexendo nela. Não insista: espere ele devolver, fazendo o que não depende da página, ou diga a ele que está esperando. O que estava em andamento pode ter ficado pela metade: quando ele devolver, leia a página antes de agir.';
+
 /** O "Parar agentes": um só para todos os projetos do app. */
 export class Freio {
   parados = false;

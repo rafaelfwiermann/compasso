@@ -310,9 +310,28 @@ function verAvulso(id: string, missao = avulsoDe(id)?.missao) {
   if (abas.has(id)) return mostrarTerminal(id);
   avisar(`${avulsoDe(id)?.titulo ?? id} já saiu e não tem mais o que mostrar. O × tira ele da lista.`);
 }
-const botaoNova = Abrir.botaoNova(irAoInicio, pedirAvulso, missaoAVista, document.getElementById('mais')!, () =>
-  navegador.itensMenu(),
-);
+/** "Arquivos", no menu do "+": leva aonde eles aparecem. Sem missão na tela, é a lista da lateral. */
+function verArquivos() {
+  config.ocultar();
+  if (!missaoAVista()) {
+    if (!arquivos.focarLista())
+      avisar(
+        'Nenhum arquivo aberto. Ctrl+clique num caminho no terminal, ou arraste um arquivo para o compasso.',
+        8000,
+      );
+    return;
+  }
+  if (salvo.frente) mostrar('');
+  vista.verArquivos();
+  // em janela estreita o navegador fica no lugar do painel ao lado
+  if (document.getElementById('lado')!.offsetWidth) return;
+  navegador.fechar();
+  vista.verArquivos();
+}
+const botaoNova = Abrir.botaoNova(irAoInicio, pedirAvulso, missaoAVista, document.getElementById('mais')!, () => ({
+  arquivos: { texto: 'Arquivos', icone: 'arquivo', fazer: verArquivos },
+  navegador: navegador.itemMenu(),
+}));
 botaoNova.dataset.menuComeco = ''; // o menu da seta alinha com o botão inteiro
 document.getElementById('lateral')!.prepend(botaoNova);
 mostrar(salvo.frente);

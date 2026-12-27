@@ -1,12 +1,14 @@
 // A aba de um agente: uma página só dele, num perfil em memória que some com ela, sem os logins do dono. Fica escondida e
 // funciona mesmo com o painel fechado ou a janela minimizada. Quem a comanda é o Chromium DevTools Protocol só desta página,
-// sem porta aberta. O dono pode ver, e o mouse e o teclado dele não chegam a ela.
+// sem porta aberta. O dono pode ver; o mouse e o teclado dele só chegam a ela enquanto ele a assume (navegador-assumido.ts).
 import { app, nativeImage, session, WebContentsView } from 'electron';
-import type { BrowserWindow, NativeImage, Session, WebContents } from 'electron';
+import type { BrowserWindow, Input, NativeImage, Session, WebContents } from 'electron';
 import { networkInterfaces } from 'os';
 import type { LugarNavegador } from '../comum/navegador';
+import type { AbaDeAgente } from '../comum/navegador-agentes';
 import { agir, type Mesa, type Passo } from './navegador-agir';
-import { caber, escrever, instantaneo, PADRAO_LETRAS, trazer, type Cdp } from './navegador-ler';
+import { doApp, espiarSenhas, type ParaOApp } from './navegador-assumido';
+import { caber, comCorte, escrever, instantaneo, PADRAO_LETRAS, trazer, type Cdp } from './navegador-ler';
 import { ligarPerguntas, type Perguntas } from './navegador-perguntas';
 import { type Args, PRAZO_MS, type Quem, Recusa, type RespostaAgente } from './navegador-pedidos';
 import { agente, enderecoDoAgente, erroDeCarga, foraDaqui, particaoDe, portasDoCompasso } from './navegador-regras';
@@ -30,8 +32,12 @@ interface Opcoes {
   janela: BrowserWindow;
   ws: string;
   porta: number;
-  /** Tira o teclado desta página: ele é sempre do dono. */
+  /** Põe o teclado onde o dono o deixou, fora desta página. */
   devolverTeclado(): void;
+  /** O dono pôs o teclado nesta página, que ele assumiu. */
+  entrou(): void;
+  /** Na página assumida, ele teclou o que é do app. */
+  atalho(para: ParaOApp, t: Input): void;
   /** Algo que a tela mostra mudou. */
   mudou(): void;
   /** A página caiu: a aba não serve mais. */
@@ -39,6 +45,10 @@ interface Opcoes {
 }
 
 export class AbaDoAgente implements Perguntas {
+  /** O dono está com ela: o mouse e o teclado dele chegam à página, e o agente espera. */
+  assumida = false;
+  /** O teclado do dono está nesta página. */
+  comTeclado = false;
   pergunta?: Perguntas['pergunta'];
   tentou?: () => void;
   podeSair?: boolean;
@@ -98,6 +108,7 @@ export class AbaDoAgente implements Perguntas {
       await this.wc.debugger.sendCommand('DOM.enable');
       await this.wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
       await this.medida(1);
+      await espiarSenhas(this.wc, (...senha) => this.assumida && this.segredos.digitando(...senha));
     });
     this.pronta.catch(() => {}); // quem espera por ela é o primeiro pedido
   }
@@ -143,14 +154,25 @@ export class AbaDoAgente implements Perguntas {
     });
     wc.on('page-title-updated', () => this.o.mudou());
     wc.on('console-message', e => {
+      if (this.assumida) return; // o que a página diz enquanto o dono mexe não é guardado para o agente
       const nivel = { error: 'erro', warning: 'aviso' }[e.level as string] ?? 'log';
       if (nivel === 'erro') this.errosNovos++;
       this.console = [...this.console, `${nivel}: ${e.message.slice(0, MAX_GUARDADAS)}`].slice(-MAX_LINHAS);
     });
-    // o dono só assiste. O teclado dele nem passa por aqui, e o clique não o traz: ele voltaria ao terminal
-    wc.on('before-mouse-event', e => this.doAgente || e.preventDefault());
-    wc.on('before-input-event', e => e.preventDefault()); // as teclas do agente não passam por este evento
-    wc.on('focus', () => setImmediate(() => this.fechada || this.o.devolverTeclado()));
+    // sem assumir, o dono só assiste: o teclado dele nem passa por aqui, e o clique não o traz, que voltaria ao terminal
+    wc.on('before-mouse-event', e => this.doAgente || this.assumida || e.preventDefault());
+    // as teclas do agente não passam por este evento
+    wc.on('before-input-event', (e, t) => {
+      const para = this.assumida ? doApp(t) : null;
+      if (this.assumida && !para) return;
+      e.preventDefault();
+      if (para && t.type === 'keyDown' && !t.isAutoRepeat) this.o.atalho(para, t);
+    });
+    wc.on('focus', () => {
+      if (!this.assumida || !this.lugar) return void setImmediate(() => this.fechada || this.o.devolverTeclado());
+      this.comTeclado = true;
+      this.o.entrou();
+    });
     wc.on('render-process-gone', () => this.fechada || this.o.caiu());
   }
 
@@ -160,6 +182,7 @@ export class AbaDoAgente implements Perguntas {
     const acabou = (d: { id: number; method: string; url: string }, fim: string) => {
       const desde = this.pedindo.get(d.id);
       this.pedindo.delete(d.id);
+      if (this.assumida) return; // como o console: o que o dono envia não vai na lista de rede
       const tempo = desde ? `${Date.now() - desde} ms ` : '';
       const linha = `${d.method} ${fim} ${tempo}${d.url.slice(0, MAX_GUARDADAS)}`;
       this.rede = [...this.rede, linha].slice(-MAX_LINHAS);
@@ -171,6 +194,50 @@ export class AbaDoAgente implements Perguntas {
   private avisar(texto: string): void {
     const aviso = texto.slice(0, MAX_GUARDADAS);
     if (!this.avisos.includes(aviso)) this.avisos = [...this.avisos, aviso].slice(-5);
+    if (this.assumida) this.o.mudou(); // o que foi negado ao dono aparece na tela dele
+  }
+
+  // ---------- o dono no controle ----------
+
+  /** Os avisos do agente, guardados enquanto a vez é do dono. */
+  private guardados: string[] = [];
+
+  /**
+   * De quem é a vez. Na ida, anota as senhas que já estão na página; na volta, as que ficaram. O que se negou ao dono é dele, e
+   * não chega ao agente.
+   */
+  passar(aoDono: boolean): void {
+    if (aoDono === this.assumida) return;
+    this.assumida = aoDono;
+    [this.avisos, this.guardados] = aoDono ? [[], this.avisos] : [this.guardados, []];
+    void this.observar(AbortSignal.timeout(PRAZO_MS)).catch(() => {});
+    if (!aoDono) this.largarTeclado();
+  }
+
+  /** Leva o teclado do dono à página assumida. */
+  entrar(): void {
+    if (this.assumida && this.lugar && !this.fechada) this.wc.focus();
+  }
+
+  private largarTeclado(): void {
+    if (!this.comTeclado) return;
+    this.comTeclado = false;
+    this.o.devolverTeclado();
+  }
+
+  /** O que o painel mostra ao dono de uma aba que está com ele. */
+  doDono(): Pick<AbaDeAgente, 'assumida' | 'pergunta' | 'avisos'> {
+    const p = this.pergunta;
+    if (!this.assumida) return { assumida: false };
+    return {
+      assumida: true,
+      pergunta: p && { id: p.id, texto: this.segredos.curto(p.texto, 900), sim: p.sim, nao: p.nao },
+      avisos: this.curtas(this.avisos),
+    };
+  }
+
+  responder(id: number, sim: boolean): void {
+    if (this.assumida && this.pergunta?.id === id) this.pergunta.responder(sim);
   }
 
   /**
@@ -179,6 +246,7 @@ export class AbaDoAgente implements Perguntas {
    */
   colocar(lugar: LugarNavegador | null): void {
     this.lugar = lugar;
+    if (!lugar) this.largarTeclado(); // o teclado não fica numa página que sumiu
     if (!this.fotografando) void this.arrumar(lugar).catch(() => {});
   }
 
@@ -238,10 +306,10 @@ export class AbaDoAgente implements Perguntas {
   }
 
   private cdp(sinal: AbortSignal): Cdp {
-    return <T>(metodo: string, params?: object) => {
+    return comCorte(<T>(metodo: string, params?: object) => {
       if (!this.wc.debugger.isAttached()) this.wc.debugger.attach('1.3');
       return this.ate(this.wc.debugger.sendCommand(metodo, params) as Promise<T>, sinal);
-    };
+    }, sinal);
   }
 
   /** Resolve quando a página pergunta algo; soltar evita que o ouvinte fique. */

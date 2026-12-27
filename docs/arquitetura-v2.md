@@ -1129,6 +1129,9 @@ página mora no app; o servidor sabe quem chama e faz a ponte.
 Nenhuma ferramenta diz de que aba fala, nem roda JavaScript do agente. Não há porta de depuração: o app usa o `debugger` do Electron só
 naquela página. O limite honesto é o da D7: um agente em bypass tem terminal, e o que se controla aqui evita engano, não ataque.
 
+**O dono assume uma aba** ("Assumir" no painel): é só no app. O pedido em andamento e os seguintes daquele agente voltam em `erro`,
+dizendo para esperar, até "Devolver"; o servidor só repassa o texto.
+
 **Desligado** (`navegador_agentes` ou `navegador_ligado`), as ferramentas saem da lista de quem abrir, a linha sai das instruções e do protocolo,
 e quem já as tinha recebe a recusa. O mesmo para agente no Windows Terminal ou em Codex.
 

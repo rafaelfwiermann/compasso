@@ -90,7 +90,8 @@ Configurações na frente), a agulha aponta para o "N precisam de você" da barr
 tem uma agulha pequena ao lado do código. Com "reduzir movimento" no Windows, a agulha muda sem girar.
 
 A barra de cima é uma só: a marca, o botão que recolhe a lateral, as abas (Home e projetos abertos), uma divisa, o **+** ("Nova missão ou
-terminal": o mesmo menu da seta de "Nova missão", aberto logo abaixo dele), os limites das contas, "Conversa |
+terminal": o mesmo menu da seta de "Nova missão", aberto logo abaixo dele, com as IAs em cima e, em "Abrir", Arquivos,
+Terminal de comandos e Navegador), os limites das contas, "Conversa |
 Terminais" e o menu "⋯" da missão à vista, "Mapa", o "N precisam de você", a versão, os avisos e, por último,
 Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px de largura somem o nome da marca, a palavra
 "Mapa" e a versão; os limites encolhem antes (some o tempo, depois ficam só os ícones).
@@ -287,7 +288,7 @@ pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`
 - **Só este computador:** página ou quadro de fora não abre (`foraDaqui`, em `navegador-regras.ts`); letra e script que a página
   local busca fora, sim. Os outros bloqueios do navegador valem iguais. Janela nova e download são negados, e o agente fica sabendo.
 - **Sempre 1280x800**, com foco e tamanho emulados: sem isso, a view que nasce escondida tem 0x0, e o clique é aceito sem fazer
-  nada. À vista, a mesma página aparece reduzida, e o dono só assiste: o mouse e o teclado dele não chegam a ela.
+  nada. À vista, a mesma página aparece reduzida, e o dono só assiste, até assumir: o mouse e o teclado dele não chegam a ela.
 - **Leitura:** a árvore de acessibilidade em texto, com um código (`e12`) no que se usa. O código vale até a página mudar.
 - **Senhas** (`navegador-segredos.ts`): os campos de senha e o que tinham são vistos antes de cada ação. O valor some de toda resposta e
   é coberto na foto, também depois de "mostrar senha" ou repetido na página. Com menos de 4 letras, só o campo é coberto. O que a
@@ -295,6 +296,13 @@ pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`
 - **A foto** é tirada com a página inteira e escondida: na escala reduzida, o que cobre a senha cairia fora do lugar. Quem assiste vê
   um pisca.
 - **Pergunta da página** (`alert`, `confirm`, sair) volta na resposta, e o agente responde com o passo `responder`.
+- **Assumir e Devolver:** assumida, o que aquele agente fazia é cortado e o que ele pedir é recusado (`NO_CONTROLE`), fechar
+  também; o mouse e o teclado do dono passam à página. Esc, F6 e os atalhos do app continuam do app
+  (`navegador-assumido.ts`); F5 e o resto são da página. Console, rede e os avisos desse período não vão para o agente.
+- **Senha digitada pelo dono:** um script num mundo à parte, que a página não vê, anota cada campo de senha em que ele mexe,
+  também depois de "mostrar senha". Valem o que está no campo, o entregue (Enter ou saída do campo) e o apagado; depois saem
+  cobertos como as outras. Não vê campo de senha dentro de quadro de outro endereço nem campo comum que a página mascara por
+  conta própria.
 - **"Parar agentes"** (`Freio`, em `navegador-pedidos.ts`) vale para todos os projetos, até "Liberar agentes" ou o app fechar.
 - **Log:** nem o que o agente digita nem o que a página diz vai para ele. O que ele digita fica na conversa do próprio Claude Code.
 - O app desliga a detecção de janela coberta do Windows (`CalculateNativeWinOcclusion`): sem isso, o clique se perde com outra janela
@@ -621,6 +629,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/navegador-perguntas.ts` | o que o site pergunta (sair, `alert`, `confirm`), respondido no painel                         |
 | `…/navegador-agentes.ts`   | as abas dos agentes de um projeto e o que o painel mostra delas                                |
 | `…/navegador-agente.ts`    | a aba de um agente: a view, o perfil, a foto e os prazos                                       |
+| `…/navegador-assumido.ts`  | o dono na aba de um agente: as senhas que ele digita e as teclas que continuam do app          |
 | `…/navegador-pedidos.ts`   | os pedidos dos agentes: um por vez, cancelar, "Parar agentes" e a resposta, sem Electron       |
 | `…/navegador-ler.ts`       | a página em texto curto, com os códigos, sem Electron                                          |
 | `…/navegador-agir.ts`      | os passos: clicar, digitar, teclar, escolher, rolar, esperar e responder, sem Electron         |
@@ -675,7 +684,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                              |
 | `…/config-shell.ts`        | o cartão "Terminal comum", da página Terminal                                                  |
 | `src/renderer/navegador.*` | o painel do navegador: abas, endereço, largura e onde a página do site fica                    |
-| `…/navegador-agentes.ts`   | a faixa das abas dos agentes no painel, e o "Parar agentes"                                    |
+| `…/navegador-agentes.ts`   | a faixa das abas dos agentes no painel: assumir, devolver e o "Parar agentes"                  |
 | `…/navegador-agentes.ts`   | em `src/comum`: o que essa faixa e o lado principal dizem um ao outro                          |
 | `src/comum/navegador.ts`   | o que o painel e o lado principal dizem um ao outro, com a conferência                         |
 | `…/config-navegador.ts`    | a página "Navegador" das Configurações                                                         |

@@ -33,7 +33,7 @@ const achar = (l: Item[], texto: string) => l.find(i => textos([i])[0] === texto
 const filhos = (i: Entrada) => i.filhos as Item[];
 const pedido = (tipo: string, modelo = '', effort = '') => ({ tipo, modelo, effort });
 
-const FIM = ['Terminal de comandos', 'Mais opções…'];
+const FIM = ['Mais opções…', 'divisa', 'Abrir', 'Terminal de comandos'];
 const INICIO = ['Nova missão', 'divisa', 'Abrir um terminal'];
 
 test('menu com 0, 1 e 3 IAs: só as instaladas', () => {
@@ -105,6 +105,23 @@ test('Codex e Antigravity: a lista de cada um, só com os esforços do modelo; l
     Abr.ultima(JSON.stringify(pedido('antigravity', '', 'none')), TRES, { antigravity }),
     pedido('antigravity'),
   );
+});
+
+test('Arquivos, Terminal de comandos e Navegador ficam juntos, fora das IAs; sem o navegador, o item não há', () => {
+  const com = (lugares: Parameters<typeof Abr.itens>[5]) => {
+    const itens = Abr.itens(
+      TRES,
+      () => {},
+      () => {},
+      () => {},
+      {},
+      lugares,
+    );
+    return textos(itens.slice(textos(itens).lastIndexOf('divisa') + 1));
+  };
+  const [arquivos, navegador] = [{ texto: 'Arquivos' }, { texto: 'Navegador' }];
+  assert.deepEqual(com({ arquivos, navegador }), ['Abrir', 'Arquivos', 'Terminal de comandos', 'Navegador']);
+  assert.deepEqual(com({ arquivos }), ['Abrir', 'Arquivos', 'Terminal de comandos']);
 });
 
 test('cada IA do menu leva a marca dela', () => {

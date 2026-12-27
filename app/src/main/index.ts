@@ -95,7 +95,7 @@ const aVista = (): Pagina => projetos?.aVista()?.pagina ?? casa;
 const focarPagina = () => {
   if (!win?.isFocused()) return;
   const p = projetos?.aVista();
-  if (!p || !navegadores.get(p)?.focar()) aVista().wc.focus();
+  if (!p || !(navegadores.get(p)?.focar() || dosAgentes.get(p)?.focar())) aVista().wc.focus();
 };
 
 // Fechar o app encerra todos os terminais, de todos os projetos: antes, o dono confirma (saida.ts).

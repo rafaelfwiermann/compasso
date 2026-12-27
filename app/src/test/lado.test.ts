@@ -46,6 +46,9 @@ class No {
   querySelectorAll() {
     return [];
   }
+  querySelector() {
+    return null;
+  }
   get textContent(): string {
     return this.filhos.map(f => (f instanceof No ? f.textContent : f)).join('');
   }
@@ -433,4 +436,15 @@ test('painel Missão: frente sem estado (servidor antigo) fica como era', () => 
   j.ver('M1');
   assert.match(j.nos['lado-missao'].textContent, /FrentesF1 Assunto 10\/1a fazer: Passo 1/);
   assert.deepEqual(dobras(j.nos['lado-missao']), []);
+});
+
+test('"Arquivos" do menu: dos terminais, leva à conversa na aba deles, com o teclado lá; de novo, fica nela', () => {
+  const j = pronta({});
+  assert.equal(j.vista(), 'terminais');
+  for (let vez = 0; vez < 2; vez++) {
+    foco = undefined;
+    j.lado.verArquivos();
+    assert.deepEqual([j.nos.conversa.hidden, j.nos['lado-arquivos'].hidden], [false, false]);
+    assert.equal((foco as unknown as { textContent: string }).textContent, 'Arquivos');
+  }
 });

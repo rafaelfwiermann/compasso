@@ -360,6 +360,12 @@ const Lado = (() => {
       alternar: () => ir(vista() === 'conversa' ? 'terminais' : 'conversa'),
       saltar: () => ir('salto'),
       mostrarAgentes: () => abrirAba('agentes'),
+      /** "Arquivos", no menu do "+": a conversa com a aba deles, e o teclado no primeiro ou na aba. */
+      verArquivos() {
+        ir('conversa');
+        abrirAba('arquivos');
+        (corpoArquivos.querySelector<HTMLElement>('.lado-arquivo') ?? abas.arquivos).focus();
+      },
       /** Com a conversa na frente: faz a conta com os terminais na largura toda e a devolve, antes de a tela pintar. */
       medirSemConversa(medir: () => void) {
         dispor(false);
