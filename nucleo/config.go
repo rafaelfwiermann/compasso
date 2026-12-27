@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -62,6 +63,11 @@ type Config struct {
 	NavegadorAbas   bool `json:"navegador_abas"`
 	// orquestrador e ajudantes usam páginas deste computador, cada um na sua aba (navegador.go); precisa do navegador_ligado
 	NavegadorAgentes bool `json:"navegador_agentes"`
+	// aonde eles vão além deste computador (app, navegador-sites.ts). sites: todos, só os da lista (que vale também para os
+	// subdomínios) ou nenhum; rede: os endereços internos, que a lista não abre
+	NavegadorSites      string   `json:"navegador_sites"`
+	NavegadorSitesLista []string `json:"navegador_sites_lista"`
+	NavegadorRede       bool     `json:"navegador_rede"`
 	// abrir um projeto retoma a conversa do orquestrador da missão mais recente (projetos.go); desligada, espera o clique
 	ProjetoRetomar bool `json:"projeto_retomar"`
 	// projetos (chavePasta) em que o Claude usa a chave, o endereço ou o comando que os arquivos de configuração mandam; nos
@@ -158,6 +164,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	LimiteAvisar: true, PausadoVolta: true, FilaLimite5h: true, MemoriaLigada: true, ColarImagem: "arquivo", TerminalComum: "novo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
 	F5Reorganiza: true, ProjetoRetomar: true, PedirSituacao: true, NavegadorLigado: true, NavegadorAbas: true, NavegadorAgentes: true,
+	NavegadorSites: "todos", NavegadorSitesLista: []string{},
 	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
 	ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeModelos: modelosPadrao,
 	CodexLigado: true, CodexPermissao: permissaoPadrao, CodexIdioma: opcoesIdioma[0], CodexCompactar: opcoesCompactaCodex[0],
@@ -175,7 +182,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 func configSegura() Config {
 	c := configPadrao
 	c.BypassOrquestrador, c.LimiteContinuar, c.PerguntaPrazoLigado, c.PausadoVolta, c.PedirSituacao = false, false, false, false, false
-	c.NavegadorAgentes = false
+	c.NavegadorAgentes, c.NavegadorSites = false, "nenhum"
 	c.ClaudePermissao, c.CodexPermissao, c.AntigravityPermissao = permissaoPerguntar, permissaoPerguntar, permissaoPerguntar
 	return c
 }
@@ -230,6 +237,12 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.NavegadorAbas, nome, valor)
 	case "navegador_agentes":
 		return ligaDesliga(&c.NavegadorAgentes, nome, valor)
+	case "navegador_sites":
+		return umDe(&c.NavegadorSites, nome, valor, "todos", "lista", "nenhum")
+	case "navegador_sites_lista":
+		return listaDeSites(&c.NavegadorSitesLista, nome, valor)
+	case "navegador_rede":
+		return ligaDesliga(&c.NavegadorRede, nome, valor)
 	case "projeto_retomar":
 		return ligaDesliga(&c.ProjetoRetomar, nome, valor)
 	case "uso_ligado":
@@ -375,6 +388,21 @@ func ordemDasIas(destino *[]string, nome string, valor json.RawMessage) error {
 		if !slices.Contains(v, ia) {
 			v = append(v, ia)
 		}
+	}
+	*destino = v
+	return nil
+}
+
+const maxSites = 200
+
+// nomeDeSite: já como o navegador o escreve (minúsculas, acento em xn--), sem protocolo, porta nem caminho; IP não é nome.
+var nomeDeSite = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$`)
+
+func listaDeSites(destino *[]string, nome string, valor json.RawMessage) error {
+	var v []string
+	err := json.Unmarshal(valor, &v)
+	if err != nil || v == nil || len(v) > maxSites || slices.ContainsFunc(v, func(s string) bool { return len(s) > 253 || !nomeDeSite.MatchString(s) }) {
+		return fmt.Errorf("%s: esperava uma lista de até %d nomes de site, como exemplo.com.br", nome, maxSites)
 	}
 	*destino = v
 	return nil

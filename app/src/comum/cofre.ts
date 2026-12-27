@@ -3,6 +3,9 @@
 
 export const TIPOS_CREDENCIAL = ['site', 'api', 'outro'] as const;
 export type TipoCredencial = (typeof TIPOS_CREDENCIAL)[number];
+/** Se os agentes entram no site com ela: o dono responde uma vez por missão, nunca responde, ou eles nem sabem dela. */
+export const USO_DOS_AGENTES = ['perguntar', 'liberada', 'nao'] as const;
+export type UsoDosAgentes = (typeof USO_DOS_AGENTES)[number];
 
 /** O que não é segredo. projetos: os ids (ws) em que vale; null: em todos. */
 export interface CamposCredencial {
@@ -12,10 +15,25 @@ export interface CamposCredencial {
   usuario: string;
   observacao: string;
   projetos: string[] | null;
+  /** Só em site. Sem os dois (tela ou arquivo de antes deles): fica o que está gravado e, sem nada, o padrão. */
+  agentes?: UsoDosAgentes;
+  /** Vale também nos subdomínios do endereço. */
+  subdominios?: boolean;
+}
+/** A última vez que um agente preencheu algo com ela. */
+export interface UltimoUso {
+  /** ISO. */
+  quando: string;
+  /** A3 */
+  agente: string;
+  missao: number;
+  projeto: string;
+  site: string;
 }
 export interface CredencialTela extends CamposCredencial {
   id: string;
   temDoisFatores: boolean;
+  ultimoUso?: UltimoUso;
 }
 /** segredo e doisFatores vazios, ao editar: fica o que está gravado. */
 export interface DadosCredencial extends CamposCredencial {
@@ -37,22 +55,44 @@ export type CampoCofre = 'nome' | 'endereco' | 'usuario' | 'segredo' | 'doisFato
 export interface RespostaCofre {
   n: number;
   itens?: CredencialTela[];
+  /** Este lado principal guarda o que os agentes podem; sem isto (versão antiga), a tela não oferece a escolha. */
+  comAgentes?: true;
   /** O cofre não abre: o motivo e o que fazer. Nada se grava até resolver. */
   parado?: string;
   erro?: string;
   campo?: CampoCofre;
 }
 
+/** Um agente quer entrar num site com uma credencial, e espera o dono dizer se pode. Sem valor nenhum dentro. */
+export interface PerguntaCofre {
+  id: number;
+  credencial: string;
+  /** Protocolo, nome e porta de onde o campo está. */
+  site: string;
+  agente: string;
+  /** "M2 Vendas" */
+  missao: string;
+  projeto: string;
+}
+export const RESPOSTAS_COFRE = ['missao', 'sempre', 'nao'] as const;
+export type RespostaPergunta = (typeof RESPOSTAS_COFRE)[number];
+export type PedidoPerguntas = { acao: 'ler' } | { acao: 'responder'; id: number; resposta: RespostaPergunta };
+
 /** Mensagens renderer -> main; o resto do contrato está em ipc.ts. */
 export interface ParaMainCofre {
   cofre: [pedido: PedidoCofre];
+  'cofre-perguntas': [pedido: PedidoPerguntas];
 }
 export interface ParaRendererCofre {
   cofre: [resposta: RespostaCofre];
+  /** Todas as que esperam, de todos os projetos. */
+  'cofre-perguntas': [perguntas: PerguntaCofre[]];
 }
 export interface PonteCofre {
   cofre?(...a: ParaMainCofre['cofre']): void;
   aoCofre?(f: (...a: ParaRendererCofre['cofre']) => void): void;
+  perguntasCofre?(...a: ParaMainCofre['cofre-perguntas']): void;
+  aoPerguntasCofre?(f: (...a: ParaRendererCofre['cofre-perguntas']) => void): void;
 }
 
 const INVALIDO = 'pedido do cofre invalido';
@@ -67,9 +107,11 @@ const texto = (v: unknown): string => {
 };
 
 function campos(v: Record<string, unknown>): CamposCredencial {
-  const { tipo, projetos } = v;
+  const { tipo, projetos, agentes, subdominios } = v;
   if (!TIPOS_CREDENCIAL.includes(tipo as TipoCredencial)) throw new Error(INVALIDO);
   if (projetos !== null && !(Array.isArray(projetos) && projetos.length <= 1000)) throw new Error(INVALIDO);
+  if (agentes !== undefined && !USO_DOS_AGENTES.includes(agentes as UsoDosAgentes)) throw new Error(INVALIDO);
+  if (subdominios !== undefined && typeof subdominios !== 'boolean') throw new Error(INVALIDO);
   return {
     nome: texto(v.nome),
     tipo: tipo as TipoCredencial,
@@ -77,6 +119,8 @@ function campos(v: Record<string, unknown>): CamposCredencial {
     usuario: texto(v.usuario),
     observacao: texto(v.observacao),
     projetos: projetos === null ? null : (projetos as unknown[]).map(texto),
+    ...(agentes !== undefined && { agentes: agentes as UsoDosAgentes }),
+    ...(subdominios !== undefined && { subdominios }),
   };
 }
 
@@ -99,6 +143,17 @@ export function pedidoCofre(v: unknown): PedidoCofre {
   return { tipo: 'gravar', n, id, dados };
 }
 
+function pedidoPerguntas(v: unknown): PedidoPerguntas {
+  const { acao, id, resposta } = objeto(v);
+  if (acao === 'ler') return { acao };
+  if (acao !== 'responder' || !Number.isSafeInteger(id) || !RESPOSTAS_COFRE.includes(resposta as RespostaPergunta))
+    throw new Error(INVALIDO);
+  return { acao, id: id as number, resposta: resposta as RespostaPergunta };
+}
+
 export const validadoresCofre = {
   cofre: (a: unknown[]): ParaMainCofre['cofre'] => [pedidoCofre(a.length === 1 ? a[0] : null)],
+  'cofre-perguntas': (a: unknown[]): ParaMainCofre['cofre-perguntas'] => [
+    pedidoPerguntas(a.length === 1 ? a[0] : null),
+  ],
 };

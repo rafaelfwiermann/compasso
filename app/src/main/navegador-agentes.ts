@@ -1,10 +1,12 @@
-// As abas dos agentes de um projeto: uma por agente, criada no primeiro pedido e apagada quando ele acaba; e o que o painel
+// As abas dos agentes de um projeto: uma por agente (com a página que está à frente nela), criada no primeiro pedido e apagada quando ele acaba; e o que o painel
 // mostra delas. Nenhum pedido diz de que aba fala: vale a de quem o servidor disse que chamou. Daqui o dono assume uma e a
 // devolve: enquanto está com ele, o agente dela é recusado.
 import type { BrowserWindow, Input } from 'electron';
 import type { LugarNavegador } from '../comum/navegador';
 import type { EstadoNavegadorAgentes, PedidoNavegadorAgentes } from '../comum/navegador-agentes';
+import type { CofreDoAgente } from './cofre-uso';
 import { AbaDoAgente } from './navegador-agente';
+import { PerfilDoAgente } from './navegador-agente-perfil';
 import type { ParaOApp } from './navegador-assumido';
 import {
   type AcaoAgente,
@@ -17,6 +19,7 @@ import {
   Recusa,
   type RespostaAgente,
 } from './navegador-pedidos';
+import type { Alcance } from './navegador-sites';
 import type { Pagina } from './pagina';
 
 const MAX_ABAS = 8; // cada uma é um processo, com uns 100 MB
@@ -29,13 +32,39 @@ const FAZENDO: Record<AcaoAgente, string> = {
   fechar: '',
 };
 
+/** O que a aba de um agente (navegador-agente.ts) pede ao conjunto. */
+export interface DonoDaAba {
+  janela: BrowserWindow;
+  /** Esta passa a ser a página da aba do agente. */
+  aFrente(aba: AbaDoAgente): void;
+  atual(): AbaDoAgente | undefined;
+  /** Põe o teclado onde o dono o deixou, fora desta página. */
+  devolverTeclado(): void;
+  /** O dono pôs o teclado nesta página, que ele assumiu. */
+  entrou(): void;
+  /** Na página assumida, ele teclou o que é do app. */
+  atalho(para: ParaOApp, t: Input): void;
+  /** Algo que a tela mostra mudou. */
+  mudou(): void;
+  /** A página caiu ou se fechou, e não há outra: a aba não serve mais. */
+  caiu(motivo?: string): void;
+  /** Abriu-se nela o que o dono já não deixa. */
+  foraDoAlcance(): void;
+  /** As credenciais do dono que este agente pode usar. */
+  cofre?: CofreDoAgente;
+}
+
 interface Opcoes {
   janela: BrowserWindow;
   pagina: Pick<Pagina, 'enviar' | 'receber' | 'wc'>;
   ws: string;
   porta: number;
   freio: Freio;
+  /** Aonde os agentes vão, pela configuração de agora. */
+  alcance(): Alcance;
   devolverTeclado(): void;
+  /** O cofre, como este agente o usa. */
+  cofre?(quem: Quem): CofreDoAgente;
   /** As abas do dono: somem enquanto ele vê a de um agente. */
   dono: { aVista(sim: boolean): void };
 }
@@ -90,6 +119,16 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
     for (const agente of [...this.abas.keys()]) this.fechar(agente);
   }
 
+  /** O dono mudou aonde os agentes vão: a aba que está onde já não pode fecha na hora. */
+  alcanceMudou(): void {
+    for (const [agente, aba] of [...this.abas]) if (aba.proibidaAgora()) this.foraDoAlcance(agente);
+  }
+
+  private foraDoAlcance(agente: number): void {
+    this.pedidos.cortar('O dono mudou aonde os agentes vão, e a sua aba, que estava fora disso, fechou.', agente);
+    this.fechar(agente);
+  }
+
   // ---------- os pedidos dos agentes ----------
 
   private async fazer(quem: Quem, acao: AcaoAgente, args: Args, sinal: AbortSignal): Promise<RespostaAgente> {
@@ -115,25 +154,34 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
       return acao === 'abrir' ? await aba.abrir(String(args.url ?? ''), sinal) : await aba[acao](args, sinal);
     } finally {
       this.fazendo.delete(agente);
-      if (this.abas.get(agente) === aba && !aba.url) this.fechar(agente); // o endereço foi recusado: não fica aba vazia
+      if (this.abas.get(agente) === aba && aba.vazia) this.fechar(agente); // o endereço foi recusado: não fica aba vazia
       this.mudou();
     }
   }
 
   private criar(quem: Quem): void {
-    const { janela, ws, porta, devolverTeclado } = this.o;
-    const aba: AbaDoAgente = new AbaDoAgente(quem, {
-      ...{ janela, ws, porta, devolverTeclado },
+    const { janela, ws, porta, devolverTeclado, alcance } = this.o;
+    const { agente } = quem;
+    const o: DonoDaAba = {
+      ...{ janela, devolverTeclado },
+      aFrente: (aba: AbaDoAgente) => {
+        this.abas.get(agente)?.colocar(null);
+        this.abas.set(agente, aba);
+        this.acomodar();
+        this.mudou();
+      },
+      atual: () => this.abas.get(agente),
+      cofre: this.o.cofre?.(quem),
       mudou: () => this.mudou(),
       entrou: () => this.mandar('entrou'),
-      atalho: (para, t) => this.atalho(para, t),
-      caiu: () => {
-        if (this.abas.get(quem.agente) !== aba) return;
-        this.pedidos.cortar('A página travou ou caiu, e a sua aba foi fechada. Abra de novo.', quem.agente);
-        this.fechar(quem.agente);
+      atalho: (para: ParaOApp, t: Input) => this.atalho(para, t),
+      caiu: (motivo = 'A página travou ou caiu, e a sua aba foi fechada. Abra de novo.') => {
+        this.pedidos.cortar(motivo, agente);
+        this.fechar(agente);
       },
-    });
-    this.abas.set(quem.agente, aba);
+      foraDoAlcance: () => this.foraDoAlcance(agente),
+    };
+    this.abas.set(agente, new AbaDoAgente(quem, o, new PerfilDoAgente(quem, ws, porta, alcance)));
   }
 
   private fechar(agente: number): void {

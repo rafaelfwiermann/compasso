@@ -5,7 +5,8 @@ import type { BrowserWindow, DownloadItem, Session, WebContents } from 'electron
 import * as fs from 'fs';
 import * as path from 'path';
 import type { EstadoNavegador, LugarNavegador, PedidoNavegador } from '../comum/navegador';
-import { ligarPerguntas, type Perguntas } from './navegador-perguntas';
+import { Nomes } from './navegador-nomes';
+import { largarPergunta, ligarPerguntas, type Perguntas } from './navegador-perguntas';
 import {
   abasDoArquivo,
   agente,
@@ -21,6 +22,7 @@ import {
 } from './navegador-regras';
 import { limitarPagina, preferenciasDoSite, proteger } from './navegador-sessao';
 import { ligarTeclado } from './navegador-teclado';
+import { deixarLevar, partiu, type Volta } from './navegador-volta';
 import type { Pagina } from './pagina';
 
 const MAX_ABAS = 20;
@@ -29,8 +31,9 @@ const MAX_LETRAS = 300; // de um título ou aviso: o texto vem do site
 /** Um site muda o título ou o endereço centenas de vezes por segundo, e cada estado e cada gravação param o processo principal. */
 const ESTADO_MS = 50;
 const GUARDAR_MS = 1000;
+const LARGAR_MS = 1000;
 
-interface Aba extends Perguntas {
+interface Aba extends Perguntas, Volta {
   id: number;
   /** O que se guarda e se carrega de novo; '': aba nova, ou página sem endereço da web. O que a barra mostra é `naBarra`. */
   url: string;
@@ -81,6 +84,7 @@ export class Navegador {
   private certificados = new Set<string>();
   private readonly particao: string;
   private readonly sessao: Session;
+  private readonly nomes = new Nomes(async h => (await this.sessao.resolveHost(h)).endpoints.map(e => e.address));
   private readonly soltar: () => void;
 
   constructor(private o: Opcoes) {
@@ -88,6 +92,13 @@ export class Navegador {
     this.sessao = session.fromPartition(this.particao);
     this.soltar = proteger(this.sessao, {
       portas: portasDoCompasso(o.porta),
+      nomes: this.nomes,
+      levar: async (wc, url) => {
+        const aba = this.abas.find(a => a.vista?.webContents?.id === wc);
+        return aba
+          ? deixarLevar(aba, url, { parar: () => aba.vista?.webContents?.stop(), mudou: () => this.mudou() })
+          : null;
+      },
       agente: agente(app.userAgentFallback),
       avisar: (wc, aviso) => {
         const aba = this.abas.find(a => a.vista?.webContents?.id === wc) ?? this.achar(this.ativa);
@@ -163,7 +174,8 @@ export class Navegador {
     if (!vista) return;
     aba.vista = undefined;
     aba.falha = '';
-    aba.indo = aba.pergunta = aba.tentou = undefined;
+    aba.indo = aba.tentou = undefined;
+    largarPergunta(aba);
     aba.podeSair = false;
     if (!this.o.janela.isDestroyed()) this.o.janela.contentView.removeChildView(vista);
     if (vista.webContents && !vista.webContents.isDestroyed()) vista.webContents.close();
@@ -171,6 +183,8 @@ export class Navegador {
 
   private carregar(aba: Aba, url: string): void {
     aba.indo = url;
+    aba.daqui = undefined;
+    void partiu(aba, url, this.nomes);
     aba.vista?.webContents.loadURL(url).catch(() => {}); // a falha chega pelo did-fail-load
   }
 
@@ -211,11 +225,20 @@ export class Navegador {
     wc.on('will-prevent-unload', () => (aba.indo = undefined)); // a página ficou, e a barra volta a dizer qual é
     wc.on('did-start-loading', () => this.mudou());
     wc.on('did-stop-loading', () => {
+      // o pedido que esperava a resposta acabou; o site que insiste em laço para e recomeça, e a pergunta não pode piscar
+      const esperava = aba.leva?.fim;
+      if (esperava)
+        setTimeout(() => {
+          if (aba.leva?.fim !== esperava) return; // já é outro pedido
+          largarPergunta(aba);
+          this.mudou();
+        }, LARGAR_MS);
       aba.indo = undefined; // parou, virou download ou o site não tinha página para dar
       this.mudou();
     });
     const foi = (url: string) => {
       aba.url = daWeb(url) ? enderecoLimpo(url) : '';
+      void partiu(aba, url, this.nomes);
       aba.indo = undefined;
       aba.falha = '';
       this.acomodar();
@@ -294,6 +317,7 @@ export class Navegador {
           const id = this.criar(daWeb(url) ? url : '', { ativar, adotar });
           const nova = this.achar(id)!;
           nova.pai = aba.id;
+          nova.daqui = aba.daqui;
           return (nova.vista ?? this.montar(nova)).webContents;
         },
       };

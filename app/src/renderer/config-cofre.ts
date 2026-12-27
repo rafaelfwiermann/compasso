@@ -11,6 +11,7 @@ const ConfigCofre = (() => {
   type Resposta = import('../comum/cofre').RespostaCofre;
   type Campo = NonNullable<Resposta['campo']>;
   type Tipo = Item['tipo'];
+  type Uso = NonNullable<Item['agentes']>;
 
   const NOVA = 'Nova credencial';
   const categoria: CategoriaConfig = {
@@ -21,7 +22,7 @@ const ConfigCofre = (() => {
     icone: 'cofre',
     frase:
       'Logins, senhas e chaves guardados cifrados neste computador. Depois de gravado, o segredo não aparece mais.',
-    ajustes: [[NOVA, 'credencial senha login chave api dois fatores 2fa totp guardar segredo']],
+    ajustes: [[NOVA, 'credencial senha login chave api dois fatores 2fa totp guardar segredo agentes entrar site']],
   };
   const TIPOS: Record<Tipo, { nome: string; curto: string; segredo: string }> = {
     site: { nome: 'Site (usuário e senha)', curto: 'site', segredo: 'Senha' },
@@ -30,15 +31,43 @@ const ConfigCofre = (() => {
   };
   const PROTECAO =
     'Protege do uso normal, de engano e de cópia do disco; um programa ou agente que tente de propósito, no seu ' +
-    'usuário do Windows, consegue abrir. Os agentes ainda não usam nada daqui.';
+    'usuário do Windows, consegue abrir. Se você deixar, os agentes entram nos sites com o que está aqui, sem ver a senha.';
+  const USO: { valor: Uso; titulo: string; frase: string; naLista: string }[] = [
+    {
+      valor: 'perguntar',
+      titulo: 'Perguntar',
+      frase: 'Na primeira vez em cada missão, você diz se pode.',
+      naLista: 'Agentes: pergunta a você em cada missão.',
+    },
+    {
+      valor: 'liberada',
+      titulo: 'Liberada',
+      frase: 'Qualquer agente entra neste site com ela, sem perguntar.',
+      naLista: 'Agentes: liberada.',
+    },
+    {
+      valor: 'nao',
+      titulo: 'Agentes não usam',
+      frase: 'Eles nem ficam sabendo que ela existe.',
+      naLista: 'Agentes não usam.',
+    },
+  ];
   const SEM_NADA = 'Nada respondeu: feche e abra o compasso.';
   const PRAZO = 30000;
 
+  /** "Último uso: A3, na M2 de Loja, em https://loja.com, 27/12/2026, 10:12." */
+  function ultimoUso({ quando, agente, missao, projeto, site }: NonNullable<Item['ultimoUso']>): string {
+    const hora = new Date(quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    return `Último uso: ${agente}, na M${missao} de ${projeto}, em ${site}, ${hora}.`;
+  }
+
   function criar() {
-    const { h, botao, etiqueta, campo, seletor, cartao } = Pecas;
+    const { h, botao, etiqueta, campo, seletor, cartao, escolha } = Pecas;
     const { simples } = ConfigAutomaticoRegras;
     let itens: Item[] | null = null; // null: ainda não veio
     let projetos: { ws: string; nome: string }[] = [];
+    let comAgentes = false; // o lado principal antigo não guarda a escolha
+    let uso: Uso = 'perguntar'; // a do formulário
     let parado = '';
     let falha = '';
     let feito = '';
@@ -85,6 +114,20 @@ const ConfigCofre = (() => {
       alguns.el,
       caixas,
     );
+    const subdominios = h('input', { type: 'checkbox' });
+    const lugarUso = h('div');
+    const casaAgentes = h(
+      'fieldset',
+      { class: 'cofre-vale' },
+      h('legend', null, 'Os agentes entram com ela?'),
+      lugarUso,
+      h('label', null, subdominios, 'Também nos subdomínios do endereço, como conta.loja.com.br'),
+      h(
+        'p',
+        { class: 'p-ajuda' },
+        'Só no mesmo endereço (protocolo, nome e porta). Ao gravar, volta a perguntar em cada missão.',
+      ),
+    );
     const casas: Record<Campo, { controle: HTMLElement; casa: HTMLElement }> = {
       nome: { controle: nome, casa: campo('Nome', nome) },
       endereco: {
@@ -125,6 +168,7 @@ const ConfigCofre = (() => {
       casaCodigo,
       casaTirar,
       casaVale,
+      casaAgentes,
       casas.observacao.casa,
     );
     const titulo = ficha.querySelector('h2')!;
@@ -217,6 +261,7 @@ const ConfigCofre = (() => {
       );
       casaTirar.hidden = !item?.temDoisFatores;
       caixas.hidden = !alguns.radio.checked;
+      casaAgentes.hidden = casaAgentes.disabled = !comAgentes || tipo.value !== 'site';
     }
 
     function abrirForm(item?: Item) {
@@ -233,6 +278,9 @@ const ConfigCofre = (() => {
       todos.radio.checked = !item?.projetos;
       alguns.radio.checked = !!item?.projetos;
       desenharProjetos(item?.projetos ?? []);
+      uso = item?.agentes ?? 'perguntar';
+      lugarUso.replaceChildren(escolha(USO, uso, v => (uso = v), 'Os agentes entram com ela?'));
+      subdominios.checked = !!item?.subdominios;
       desenharForm();
       desenhar();
       nome.focus();
@@ -268,6 +316,7 @@ const ConfigCofre = (() => {
       usuario: usuario.value,
       observacao: observacao.value,
       projetos: alguns.radio.checked ? marcados() : null,
+      ...(comAgentes && { agentes: uso, subdominios: subdominios.checked }),
     });
     function salvar() {
       if (esperando || !aberto) return;
@@ -290,6 +339,7 @@ const ConfigCofre = (() => {
       if (r.n === 0) {
         clearTimeout(prazoLer);
         if (r.itens) itens = r.itens;
+        comAgentes ||= !!r.comAgentes;
         parado = r.parado ?? '';
         falha = r.erro ?? '';
         return desenhar();
@@ -407,6 +457,8 @@ const ConfigCofre = (() => {
           ),
           detalhe && texto(detalhe),
           texto(i.projetos ? `Vale em: ${i.projetos.map(nomeDoProjeto).join(', ')}.` : 'Vale em todos os projetos.'),
+          i.tipo === 'site' && i.agentes && texto(USO.find(u => u.valor === i.agentes)!.naLista),
+          i.ultimoUso && texto(ultimoUso(i.ultimoUso)),
           i.observacao && texto(i.observacao),
         ),
         h(

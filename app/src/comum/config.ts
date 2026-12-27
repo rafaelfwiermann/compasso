@@ -74,8 +74,14 @@ export interface Config {
   navegador_ligado?: boolean;
   /** Ao reabrir o projeto, as abas do navegador voltam, sem carregar até serem olhadas. Opcional como os de cima. */
   navegador_abas?: boolean;
-  /** Orquestrador e ajudantes usam páginas deste computador, cada um na sua aba; precisa do navegador_ligado. Opcional como os de cima. */
+  /** Orquestrador e ajudantes usam páginas, cada um na sua aba; precisa do navegador_ligado. Opcional como os de cima. */
   navegador_agentes?: boolean;
+  /** Aonde eles vão além deste computador. Opcional como os de cima, e os dois seguintes; sem ele, só este computador. */
+  navegador_sites?: 'todos' | 'lista' | 'nenhum';
+  /** Os nomes que valem com 'lista', e os subdomínios deles: minúsculas, acento em xn--, sem protocolo, porta nem caminho. */
+  navegador_sites_lista?: string[];
+  /** Também os endereços da rede interna, que a lista não abre. */
+  navegador_rede?: boolean;
   /**
    * Projetos em que o Claude usa a chave, o endereço ou o comando dos arquivos de configuração; nos outros, só a assinatura.
    * Vale na próxima abertura. Mande só o projeto que mudou, com o caminho completo; ele volta em minúsculas. Opcional como os de cima.
@@ -175,6 +181,8 @@ const umDe =
     opcoes.includes(v as string);
 const entre = (min: number, max: number) => (v: unknown) =>
   Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+const NOME_DE_SITE = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
+const nomeDeSite = (v: unknown) => typeof v === 'string' && v.length <= 253 && NOME_DE_SITE.test(v);
 const textoDoDono = (v: unknown) => typeof v === 'string' && [...v].length <= 2000;
 // um validador por campo: configuração nova entra aqui
 const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
@@ -207,6 +215,9 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   navegador_ligado: ligaDesliga,
   navegador_abas: ligaDesliga,
   navegador_agentes: ligaDesliga,
+  navegador_sites: umDe('todos', 'lista', 'nenhum'),
+  navegador_sites_lista: v => Array.isArray(v) && v.length <= 200 && v.every(nomeDeSite),
+  navegador_rede: ligaDesliga,
   arquivo_manda: v =>
     typeof v === 'object' &&
     !!v &&
@@ -283,6 +294,7 @@ const erroConfig: { [C in keyof Config]?: string } = {
   antigravity_teto_5h_pct: TETO_5H,
   antigravity_teto_semana_pct: TETO_SEMANA,
   voz_vocabulario: 'o vocabulário da voz tem de ser um texto de até 600 letras',
+  navegador_sites_lista: 'a lista de sites vai até 200 nomes, como exemplo.com.br',
   claude_extras: 'as skills e os MCPs mudam pela página deles',
   claude_modelos: 'a lista de modelos muda pela página do Claude',
   codex_modelos: 'a lista de modelos muda pela página do Codex',

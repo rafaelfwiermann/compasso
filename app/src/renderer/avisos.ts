@@ -147,6 +147,7 @@ const Avisos = {
     let configurado = false;
     let estragado = '';
     let uso: UsoTela | null = null;
+    let doCofre: PerguntaCofre[] = []; // esperam o dono, também as de outro projeto; não são avisos: saem quando ele responde
     let ultimas: MissaoTela[] | undefined;
 
     function linha(v: Aviso) {
@@ -198,15 +199,16 @@ const Avisos = {
       // o acontecimento do limite muda sem a lista mudar: guarda sempre
       window.sessionStorage.setItem(CHAVE, JSON.stringify(registro));
       const lista = registro?.lista ?? [];
-      const json = JSON.stringify([lista, [...nomes]]);
+      const json = JSON.stringify([lista, [...nomes], doCofre]);
       if (json === desenhado) return;
       desenhado = json;
-      const n = lista.filter(v => !v.lido).length;
+      const naoLidos = lista.filter(v => !v.lido).length;
+      const n = naoLidos + doCofre.length;
       sino.replaceChildren(icone('sino'), novo('span', '', 'avisos'), ...(n ? [novo('b', '', String(n))] : []));
       sino.setAttribute('aria-label', n ? `Avisos, ${n} não ${n > 1 ? 'lidos' : 'lido'}` : 'Avisos');
       const topo = novo('header', '');
       topo.append(novo('h2', 'rotulo', 'Avisos'));
-      if (n) {
+      if (naoLidos) {
         const lidos = novo('button', '', 'Marcar tudo como lido');
         lidos.type = 'button';
         lidos.onclick = () => {
@@ -218,7 +220,8 @@ const Avisos = {
       redesenhar(caixa, () =>
         caixa.replaceChildren(
           topo,
-          ...(lista.length
+          ...doCofre.map(p => CofrePerguntas.cartao(p)),
+          ...(lista.length || doCofre.length
             ? lista.map(linha)
             : [novo('p', '', 'Nenhum aviso. Perguntas, falhas e entregas aparecem aqui.')]),
         ),
@@ -276,6 +279,10 @@ const Avisos = {
         );
         registro.lista = arrumarLista(lista);
         window.localStorage.setItem(CHAVE_CONFIG, estragado);
+        desenhar();
+      },
+      cofre(p: PerguntaCofre[]) {
+        doCofre = p;
         desenhar();
       },
       uso(u: UsoTela | null) {

@@ -1165,6 +1165,8 @@ página mora no app; o servidor sabe quem chama e faz a ponte.
 4. Prazo de 30 s no servidor e de 27 s no app, que assim conta até onde foi. Também acabam a espera: o Esc do dono
    (`notifications/cancelled`, ou a conexão que cai no protocolo novo), o agente que acaba e o app que sai.
 
+A aba pode ter mais de uma página (popup de login): vale a que está à frente, e o passo `voltar` a fecha.
+
 Nenhuma ferramenta diz de que aba fala, nem roda JavaScript do agente. Não há porta de depuração: o app usa o `debugger` do Electron só
 naquela página. O limite honesto é o da D7: um agente em bypass tem terminal, e o que se controla aqui evita engano, não ataque.
 
@@ -1174,7 +1176,28 @@ dizendo para esperar, até "Devolver"; o servidor só repassa o texto.
 **Desligado** (`navegador_agentes` ou `navegador_ligado`), as ferramentas saem da lista de quem abrir, a linha sai das instruções e do protocolo,
 e quem já as tinha recebe a recusa. O mesmo para agente no Windows Terminal ou em Codex.
 
-**Para sites de fora:** `enderecoDoAgente` e `foraDaqui` (`navegador-regras.ts`) são onde se decide aonde ele vai.
+**Aonde o agente vai:** `navegador_sites` (`todos`, `lista` ou `nenhum`), `navegador_sites_lista` (nomes já em minúsculas e `xn--`) e
+`navegador_rede`. O servidor guarda e valida; quem aplica é o app, em `recusaDe` (`navegador-sites.ts`), a cada página e quadro, e quando
+a configuração muda. Sem os campos (servidor antigo) ou com `estragado`, só este computador. São três perguntas em lugares separados:
+
+| Pergunta | Onde | Depende da escolha? |
+|---|---|---|
+| este endereço está liberado? | `recusaDe`, por página e quadro | sim |
+| um site de fora está chamando aqui dentro? | `chamaParaDentro` (`navegador-regras.ts`), por pedido, com o redirecionamento anterior | nunca |
+| o IP desta conexão é de dentro? | `navegador-guarda.ts`, na hora de ligar | nunca |
+
+**O login pelo cofre** é o passo `cofre` do `c-browser-act`: `{"faz":"cofre","ref":"e12","texto":"<credencial>","campo":"senha"}`, com
+`usuario`, `senha` ou `codigo`; e o modo `cofre` do `c-browser-read` diz quais servem à página. O servidor só valida e repassa o nome: o
+valor sai do cofre no app e vai direto ao campo. É um passo próprio, e não um jeito do `digitar`, para o app de uma versão anterior
+recusá-lo em vez de digitar vazio. A regra está em `cofre-uso.ts`, e a digitação em `navegador-login.ts`:
+
+- O endereço que vale é o do **documento em que o campo está** (o quadro também), lido dentro dele: `self.origin` igual ao de `location`. Quadro
+  isolado ou escrito na própria página não serve. O certificado não pede outra conferência: o cofre só aceita `https`, ou `http` neste
+  computador, e página de fora com certificado inválido não abre.
+- Conferir e escrever é uma chamada só ao documento, sem espera no meio. Se ele trocou, a chamada falha, e nada saiu.
+- Sem o ok do dono, o agente recebe a recusa na hora e tenta depois; ninguém o acorda com a resposta.
+- O limite é o de sempre (D7): programa que tente de propósito, no mesmo usuário do Windows, abre o cofre; e o site em que a senha entra
+  pode fazer com ela o que quiser, inclusive mostrá-la de um jeito que o compasso não reconheça.
 
 ## 7. Hot-reload do dev e stable × dev
 

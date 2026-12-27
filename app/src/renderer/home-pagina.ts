@@ -51,7 +51,11 @@
     else uso.abrir();
   });
   avisos.estado([]);
-  const mostrarSino = () => (el('sino').hidden = !el('avisos').querySelector('.aviso'));
+  const mostrarSino = () => (el('sino').hidden = !el('avisos').querySelector('.aviso, .cofre-pergunta'));
+  CofrePerguntas.ligar(p => {
+    avisos.cofre(p);
+    mostrarSino();
+  });
   const verTetos = () => {
     if (!barra.aVista()) return;
     avisos.arquivo();

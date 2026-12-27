@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import type { Session, WebContents } from 'electron';
-import { ligarPerguntas, type Perguntas } from '../main/navegador-perguntas';
+import { Nomes } from '../main/navegador-nomes';
+import { largarPergunta, ligarPerguntas, type Perguntas } from '../main/navegador-perguntas';
 import { portasDoCompasso } from '../main/navegador-regras';
 import { proteger } from '../main/navegador-sessao';
 import { ligarTeclado } from '../main/navegador-teclado';
+import { deixarLevar, partiu, type Volta } from '../main/navegador-volta';
 
 class Pagina extends EventEmitter {
   isDestroyed = () => false;
@@ -128,15 +130,14 @@ function comSessao() {
   const t: Record<string, Tratador> = {};
   const nomes: Record<string, string> = {};
   const avisos: string[] = [];
-  const estado = { proxy: 'DIRECT' };
+  const estado = { proxy: 'DIRECT', levar: '' as string | null, levados: [] as string[] };
   const sessao = new EventEmitter() as unknown as Record<string, unknown>;
   const guarda = (nome: string) => (f: Tratador) => (t[nome] = f);
   const nada = () => {};
   Object.assign(sessao, {
     webRequest: Object.fromEntries(
-      ['onBeforeRequest', 'onBeforeSendHeaders', 'onHeadersReceived'].map(n => [n, guarda(n)]),
+      ['onBeforeRequest', 'onBeforeRedirect', 'onBeforeSendHeaders', 'onHeadersReceived'].map(n => [n, guarda(n)]),
     ),
-    resolveHost: async (h: string) => ({ endpoints: [{ address: nomes[h] }] }),
     resolveProxy: async () => estado.proxy,
     setUserAgent: nada,
     setPermissionRequestHandler: nada,
@@ -146,6 +147,11 @@ function comSessao() {
   });
   proteger(sessao as unknown as Session, {
     portas: portasDoCompasso(52000),
+    nomes: new Nomes(async h => (nomes[h] ? [nomes[h]] : [])),
+    levar: async (_wc, url) => {
+      estado.levados.push(url);
+      return estado.levar;
+    },
     agente: '',
     avisar: (_wc, a) => avisos.push(a),
     certificadoAceito: nada,
@@ -154,7 +160,8 @@ function comSessao() {
   /** true: passou. */
   const passa = (tratador: string, d: Record<string, unknown>) =>
     new Promise<boolean>(ok => t[tratador]({ method: 'GET', requestHeaders: {}, ...d }, r => ok(!r.cancel)));
-  return { passa, nomes, avisos, estado };
+  const redireciona = (id: number, url: string) => t.onBeforeRedirect({ id, url }, () => {});
+  return { passa, redireciona, nomes, avisos, estado };
 }
 
 test('o nome que muda para esta máquina com a página aberta deixa de responder a ela', async () => {
@@ -189,4 +196,64 @@ test('a pré-carga pedida pelo site não sai; a página aberta pelo dono, sim', 
   assert.ok(await passa('onBeforeSendHeaders', d));
   for (const v of ['prefetch', 'prefetch;prerender'])
     assert.ok(!(await passa('onBeforeSendHeaders', { ...d, requestHeaders: { 'Sec-Purpose': v } })), v);
+});
+
+test('redirecionamento em cadeia: vale quem mandou por último, e o que passou por dentro continua', async () => {
+  const { passa, redireciona, avisos, estado, nomes } = comSessao();
+  Object.assign(nomes, { 'a.com': '203.0.113.1', 'b.com': '203.0.113.2', 'intra.empresa.com': '10.0.0.5' });
+  const pagina = (id: number, url: string) => passa('onBeforeRequest', { id, url, resourceType: 'mainFrame' });
+  // o dono digitou a.com, que mandou para b.com, que mandou para cá: nenhum pedido traz a origem
+  estado.levar = null;
+  assert.ok(await pagina(1, 'https://a.com/'));
+  redireciona(1, 'https://a.com/');
+  assert.ok(await pagina(1, 'https://b.com/'));
+  redireciona(1, 'https://b.com/');
+  assert.ok(!(await pagina(1, 'http://localhost:4200/volta?code=1')));
+  assert.deepEqual([estado.levados, avisos], [['http://localhost:4200/volta?code=1'], []], 'quem avisa é a aba');
+  // outro pedido, com outro número, não herda nada
+  assert.ok(await pagina(2, 'http://localhost:4200/'));
+  redireciona(2, 'http://localhost:4200/');
+  assert.ok(await pagina(2, 'http://intra.empresa.com/'));
+  // a aba deixa: a volta de um login
+  estado.levar = '';
+  redireciona(3, 'https://a.com/');
+  assert.ok(await pagina(3, 'http://localhost:4200/volta'));
+  // o que a página carrega nunca pergunta
+  redireciona(4, 'https://a.com/');
+  const d = { id: 4, url: 'http://localhost:4200/api', initiatorOrigin: 'http://localhost:4200', resourceType: 'xhr' };
+  assert.ok(!(await passa('onBeforeRequest', d)));
+  assert.match(avisos.at(-1)!, /tentou chamar localhost:4200/);
+});
+
+test('na aba do dono, site de fora só leva para dentro com o sim dele; a volta de um login não pergunta', async () => {
+  const nomes = { dentro: async (h: string) => h === 'localhost' };
+  const aba: Volta & Perguntas = {};
+  let parou = 0;
+  const o = { parar: () => void parou++, mudou: () => {} };
+  const url = 'http://ana:senha@localhost:4200/apagar';
+  const um = deixarLevar(aba, url, o);
+  const { id, texto } = aba.pergunta!;
+  assert.match(texto, /Um site de fora quer abrir http:\/\/localhost:4200\/apagar nesta aba/);
+  // o site insiste em laço: a pergunta que o dono está lendo é a mesma, e vale para o pedido novo
+  const dois = deixarLevar(aba, url, o);
+  assert.deepEqual([await um, aba.pergunta!.id], [null, id]);
+  aba.pergunta!.responder(true);
+  assert.deepEqual([await dois, aba.pergunta, aba.leva, parou], ['', undefined, undefined, 0]);
+  const nao = deixarLevar(aba, url, o);
+  aba.pergunta!.responder(false);
+  assert.deepEqual([await nao, parou], [null, 1], 'a página de antes fica');
+  // outra pergunta toma o lugar, ou a aba sai dali: o pedido não fica preso
+  const preso = deixarLevar(aba, url, o);
+  const outro = deixarLevar(aba, 'http://localhost:1/', o);
+  assert.equal(await preso, null);
+  largarPergunta(aba);
+  assert.deepEqual([await outro, aba.leva], [null, undefined]);
+
+  await partiu(aba, 'https://site.com/', nomes);
+  assert.equal(aba.daqui, undefined);
+  await partiu(aba, 'http://localhost:4200/', nomes);
+  await partiu(aba, 'https://login.com/', nomes);
+  assert.deepEqual([await deixarLevar(aba, 'http://127.0.0.1:3000/volta', o), aba.pergunta], ['', undefined]);
+  void deixarLevar(aba, 'http://192.168.0.1/', o);
+  assert.ok(aba.pergunta, 'partiu daqui, e não do roteador');
 });

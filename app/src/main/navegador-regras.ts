@@ -21,11 +21,15 @@ for (const [rede, bits] of [
   ['192.168.0.0', 16],
   ['198.18.0.0', 15],
   ['224.0.0.0', 3],
-] as const)
+] as const) {
   DE_DENTRO.addSubnet(rede, bits, 'ipv4');
+  DE_DENTRO.addSubnet(`64:ff9b::${rede}`, 96 + bits, 'ipv6'); // o mesmo, pelo tradutor de IPv6 da rede (NAT64)
+}
 for (const [rede, bits] of [
   ['::', 96],
   ['64:ff9b:1::', 48],
+  ['2001::', 32], // Teredo e 6to4: levam um IPv4 dentro, e nenhum site mora neles
+  ['2002::', 16],
   ['fc00::', 7],
   ['fe80::', 10],
   ['fec0::', 10],
@@ -115,11 +119,13 @@ export interface Requisicao {
   metodo: string;
   /** Quem pediu; ausente: o navegador (o dono digitou o endereço); 'null': origem sem nome (data:, quadro isolado). */
   origem?: string;
+  /** O endereço que redirecionou para este: a origem continua a de quem pediu o primeiro. */
+  veioDe?: string;
 }
 
 /**
- * Um site de fora não chama esta máquina nem a rede interna. Abrir um endereço na própria aba (link, volta de um login)
- * pode, porque a barra mostra onde se foi parar; mandar um formulário, não.
+ * Um site de fora não chama esta máquina nem a rede interna: 'barrada'. Se o que ele quer é abrir na própria aba um endereço
+ * daqui ('pagina': link, redirecionamento, volta de um login), quem decide é a aba; mandar um formulário, não pode.
  * dentro: o nome é desta máquina ou da rede interna (dentroPeloNome e, sem saber, a resolução dele).
  * eraDeFora: o nome já respondeu da internet. O dono de um domínio pode apontá-lo para cá depois que a página abriu, e ela
  * passaria a ler o que é daqui como se fosse dela.
@@ -128,15 +134,15 @@ export async function chamaParaDentro(
   r: Requisicao,
   dentro: (host: string) => Promise<boolean>,
   eraDeFora: (host: string) => boolean = () => false,
-): Promise<boolean> {
-  if (r.origem === undefined) return false;
-  if (r.tipo === 'mainFrame' && /^(GET|HEAD)$/i.test(r.metodo)) return false;
-  const destino = ler(r.url);
-  if (!destino?.hostname) return false; // data: e blob: não saem da máquina
-  const quem = ler(r.origem);
-  if (quem && nomeDe(quem.hostname) === nomeDe(destino.hostname) && !eraDeFora(quem.hostname)) return false;
-  if (!(await dentro(destino.hostname))) return false;
-  return !quem?.hostname || eraDeFora(quem.hostname) || !(await dentro(quem.hostname));
+): Promise<'livre' | 'pagina' | 'barrada'> {
+  const quem = [r.origem, r.veioDe].filter(o => o !== undefined).map(o => ler(o)?.hostname ?? '');
+  const destino = ler(r.url)?.hostname;
+  if (!quem.length || !destino) return 'livre'; // data: e blob: não saem da máquina
+  if (quem.every(h => nomeDe(h) === nomeDe(destino) && !eraDeFora(h))) return 'livre';
+  if (!(await dentro(destino))) return 'livre';
+  const deFora = await Promise.all(quem.map(async h => !h || eraDeFora(h) || !(await dentro(h))));
+  if (!deFora.includes(true)) return 'livre';
+  return r.tipo === 'mainFrame' && /^(GET|HEAD)$/i.test(r.metodo) ? 'pagina' : 'barrada';
 }
 
 /**
@@ -175,8 +181,8 @@ export function endereco(texto: string): { url: string } | { recusa: string } {
 export const daMaquina = (host: string, ips: readonly string[]) => esteComputador(host) || ips.includes(nomeDe(host));
 
 /**
- * Aonde um agente vai. Por enquanto, só este computador: os sites de fora entram mudando esta função e a `foraDaqui`. A recusa
- * não repete o que ele escreveu, porque vai para o log do servidor.
+ * O endereço que o agente escreveu; se ele pode ir lá é outra conferência (navegador-sites.ts). A recusa não repete o que ele
+ * escreveu, porque vai para o log do servidor.
  */
 export function enderecoDoAgente(
   texto: string,
@@ -185,21 +191,15 @@ export function enderecoDoAgente(
 ): { url: string } | { recusa: string } {
   const r = endereco(texto);
   if ('recusa' in r)
-    return { recusa: 'Isso não é um endereço que o navegador abra. Use http, como localhost:4200/tela.' };
+    return {
+      recusa:
+        'Isso não é um endereço que o navegador abra. Use http ou https, como localhost:4200/tela ou exemplo.com.br.',
+    };
   const u = new URL(r.url);
-  if (!daMaquina(u.hostname, ips)) return { recusa: SO_DAQUI };
-  if (!/^https?:/i.test(texto.trim())) u.protocol = 'http:'; // o IP desta máquina na rede, como o localhost
+  // o IP desta máquina na rede, como o localhost
+  if (!/^https?:/i.test(texto.trim()) && daMaquina(u.hostname, ips)) u.protocol = 'http:';
   if (proibida(u.href, portas)) return { recusa: 'Essa porta é do próprio compasso, e o navegador não a abre.' };
   return { url: u.href };
-}
-const SO_DAQUI =
-  'O navegador dos agentes ainda não vai a sites de fora: por enquanto, só a este computador (localhost ou o IP dele).';
-
-/** Uma página inteira ou um quadro de fora, na aba de um agente; '' se é daqui. O que a página carrega de fora (letra, script) pode. */
-export function foraDaqui(url: string, tipo: string, ips: readonly string[]): string {
-  const u = ler(url);
-  if (!/^(main|sub)Frame$/.test(tipo) || !u || !/^https?:$/.test(u.protocol) || daMaquina(u.hostname, ips)) return '';
-  return `${u.host} é de fora deste computador, e o navegador dos agentes ainda não vai lá`;
 }
 
 /** O erro de carga do Chromium, em português. */
@@ -208,12 +208,22 @@ export function erroDeCarga(codigo: number): string {
   if (codigo === -105 || codigo === -137) return 'Não achei esse endereço. Confira se o nome está certo.';
   if (codigo === -102) return 'Ninguém respondeu nesse endereço. Se for um sistema seu, confira se ele está ligado.';
   if (codigo === -106) return 'Este computador está sem internet.';
+  if (codigo === -120 || codigo === -121) return 'Não consegui me ligar a esse endereço.';
   if (codigo === -7 || codigo === -118) return 'O site demorou demais para responder.';
   if (codigo <= -200 && codigo >= -219)
     return 'O certificado do site não é válido, e a página não foi aberta para proteger os seus dados.';
   if (codigo === -312) return 'O navegador não abre essa porta, reservada a outro serviço.';
   if (codigo === -310) return 'O site fica mandando de um endereço para outro sem parar.';
   return `A página não abriu (erro ${codigo}).`;
+}
+
+/** O que dizer ao agente da página que abriu. */
+export function abriuAssim(status: number, carregando: boolean): string {
+  const resto = carregando ? ' Uma parte dela ainda está carregando; já dá para usar.' : '';
+  const robo = [401, 403, 429].includes(status)
+    ? ' Se for bloqueio de robô, não insista: chame o dono, que pode assumir a aba.'
+    : '';
+  return `Abri${status >= 400 ? `, e o servidor respondeu com erro ${status}` : ''}.${robo}${resto}`;
 }
 
 const PERMISSOES: Record<string, string> = {

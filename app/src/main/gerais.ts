@@ -5,6 +5,7 @@ import type { ConfigNaTela, TerminalComum } from '../comum/config';
 import type { Config, IaTela } from '../comum/ipc';
 import { type ComandoIa, lerIas } from './avulsos';
 import type { Cofre } from './cofre';
+import { UsoDoCofre } from './cofre-uso';
 import { decisor } from './decisor';
 import { mensagens } from './mensagens';
 import { extras } from './extras';
@@ -48,6 +49,8 @@ export class Gerais {
   /** F5 redesenha a tela: o padrão, até o servidor dizer. */
   f5 = true;
   readonly uso: ReturnType<typeof limites>;
+  /** O que os agentes fazem com o cofre, e o que se pergunta ao dono: em todas as páginas, porque ele pode estar em outro projeto. */
+  readonly usoDoCofre?: UsoDoCofre;
   private paginas = new Map<PaginaLigada, Ligacao>();
   private configNaTela = new Map<PaginaLigada, Promise<void>>();
   private achadas?: IaTela[];
@@ -62,6 +65,12 @@ export class Gerais {
       },
       erro: mensagem => o.vista().enviar('erro', mensagem),
     });
+    if (!o.cofre) return;
+    const uso = (this.usoDoCofre = new UsoDoCofre(o.cofre, {
+      perguntas: p => this.aTodas('cofre-perguntas', p),
+      mudou: r => this.aTodas('cofre', r),
+    }));
+    o.cofre.aoMudar = itens => uso.conferir(itens);
   }
 
   private readonly aTodas: Mandar = (canal, ...a) => {
@@ -150,6 +159,15 @@ export class Gerais {
         r => p.enviar('cofre', r),
         r => aosOutros('cofre', r),
       );
+    });
+    p.receber('cofre-perguntas', pedido => {
+      const uso = this.usoDoCofre;
+      if (pedido.acao === 'ler') return p.enviar('cofre-perguntas', uso?.abertas() ?? []);
+      void uso?.responder(pedido.id, pedido.resposta).then(erro => {
+        if (!erro) return;
+        p.enviar('erro', erro);
+        p.enviar('cofre-perguntas', uso.abertas()); // os botões voltam
+      });
     });
     const dosWorkflows = workflows(servidor, (n, r) => p.enviar('workflows', n, r));
     p.receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));

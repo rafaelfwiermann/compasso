@@ -27,6 +27,8 @@ export interface AbaDeAgente {
   /** Só na assumida: o que a página pergunta e o que foi negado nela. */
   pergunta?: PerguntaNavegador;
   avisos?: string[];
+  /** O que o Chromium diz da conexão: cifrada e com certificado válido, com defeito, comum (http), ou a página nem abriu. */
+  conexao?: 'segura' | 'insegura' | 'comum' | 'falhou';
 }
 
 export interface EstadoNavegadorAgentes {

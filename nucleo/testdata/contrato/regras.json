@@ -84,6 +84,11 @@
       "ate": 100,
       "de": 50
     },
+    "navegador_sites": [
+      "todos",
+      "lista",
+      "nenhum"
+    ],
     "parado_aviso_min": {
       "ate": 30,
       "de": 1
