@@ -325,10 +325,10 @@ func (e *espaco) sinaisDe(a RegAgente) (marca string, pronto bool) {
 		return "", false
 	}
 	arq := filepath.Join(dir, "settings.json")
-	b, err := os.ReadFile(arq)
+	b, err := lerArquivo(arq)
 	if errors.Is(err, os.ErrNotExist) { // o do Codex não tem: a marca dele vai no ambiente
 		arq = filepath.Join(dir, "comando.json")
-		b, err = os.ReadFile(arq)
+		b, err = lerArquivo(arq)
 	}
 	m := reMarca.FindSubmatch(b)
 	if err != nil || m == nil {

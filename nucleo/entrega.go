@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -43,7 +42,7 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 			return "", err
 		}
 	}
-	b, err := os.ReadFile(filepath.Join(c.e.dirTask(c.m, t), "task.md"))
+	b, err := lerArquivo(filepath.Join(c.e.dirTask(c.m, t), "task.md"))
 	if err != nil {
 		return "", err
 	}
@@ -141,7 +140,7 @@ func (n *Nucleo) resultado(c chamador, a argsResultado) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	b, err := os.ReadFile(arqEntrega(c, t, ent.N))
+	b, err := lerArquivo(arqEntrega(c, t, ent.N))
 	if err != nil {
 		return fmt.Sprintf("# Resultado — %s\n## Status: %s\n## Resumo\n%s\n%s(arquivo da entrega ilegível: %v)\n", t.Codigo, ent.Estado, ent.Resumo, secaoProva(ent.Prova), err), nil
 	}

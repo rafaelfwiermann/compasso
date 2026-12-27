@@ -65,7 +65,7 @@ func peloWindows(entra []byte, cifrar bool) ([]byte, error) {
 
 // chaveServico: "" = não há chave gravada.
 func (n *Nucleo) chaveServico(nome string) (string, error) {
-	b, err := os.ReadFile(n.arqChaveServico(nome))
+	b, err := lerArquivo(n.arqChaveServico(nome))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
