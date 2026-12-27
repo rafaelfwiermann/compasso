@@ -126,6 +126,18 @@ func (r *relogioFake) armou(t *testing.T, d time.Duration) {
 	t.Fatal("ninguém armou o prazo de", d)
 }
 
+// armados: os prazos de d que há agora, vencidos ou não, para disparar depois de outros nascerem.
+func (r *relogioFake) armados(d time.Duration) (fs []func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, f := range r.fs {
+		if r.ds[i] == d {
+			fs = append(fs, f)
+		}
+	}
+	return fs
+}
+
 // soltar dispara os prazos sem esperar o trabalho de fundo.
 func (r *relogioFake) soltar(vale func(time.Duration) bool) {
 	r.mu.Lock()

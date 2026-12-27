@@ -222,7 +222,7 @@ func (e *espaco) comMemoria(a RegAgente) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	b, err := lerArquivo(filepath.Join(dir, "settings.json"))
 	if errors.Is(err, os.ErrNotExist) { // o de outra IA, ou quem ainda abre: a memória só entra depois desse arquivo
 		return false, nil
 	}

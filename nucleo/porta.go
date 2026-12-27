@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net"
 	"path/filepath"
@@ -18,12 +19,17 @@ import (
 
 var pTabelaTCP = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")
 
+var prazoConexao = 300 * time.Millisecond // o teste o dá por vencido
+
+// servidorVivo: alguém atende na porta. Só a conexão recusada diz que não: com o computador ocupado ela pode não sair no
+// prazo, e aí quem sabe é a tabela do Windows.
 func servidorVivo(porta int) bool {
-	c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", porta), 300*time.Millisecond)
+	c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", porta), prazoConexao)
 	if err == nil {
 		c.Close()
+		return true
 	}
-	return err == nil
+	return !errors.Is(err, windows.WSAECONNREFUSED) && donoDaPorta(porta) != 0
 }
 
 // servidorNoAr: true se é o compasso quem atende na porta; erro, para o dono ler, se é outro programa.

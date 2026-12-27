@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // dirNucleo: a pasta do núcleo antigo, que a migração e o log ainda leem.
@@ -22,9 +24,23 @@ func agora() string { return time.Now().Format(time.RFC3339) }
 // agoraMs: para as horas de sessão, que se comparam entre si e podem cair no mesmo segundo.
 func agoraMs() string { return time.Now().Format("2006-01-02T15:04:05.000Z07:00") }
 
+// lerArquivo lê o que outro pode estar gravando: no instante da troca (gravarTrocando), o Windows diz a quem lê que o arquivo
+// está em uso, e a leitura espera como a gravação espera.
+func lerArquivo(caminho string) ([]byte, error) { return lerTentando(caminho, insistir) }
+
+func lerTentando(caminho string, tentar func(ler func() error) error) (b []byte, err error) {
+	_ = tentar(func() error {
+		if b, err = os.ReadFile(caminho); errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			return err
+		}
+		return nil // lido, ou um erro que esperar não resolve
+	})
+	return b, err
+}
+
 // lerJSON aceita o BOM: o Bloco de Notas e o PowerShell 5 gravam com ele.
 func lerJSON(caminho string, v any) error {
-	b, err := os.ReadFile(caminho)
+	b, err := lerArquivo(caminho)
 	if err != nil {
 		return err
 	}
@@ -79,7 +95,7 @@ func gravarTrocando(arq, texto string, tentar func(trocar func() error) error) e
 // gravarGuardando grava o arquivo (task.md, F3.md); o anterior, se mudou, fica ao lado como task-1.md, F3-1.md. É uma cópia: numa
 // queda no meio, o arquivo continua no lugar.
 func gravarGuardando(arq, texto string) error {
-	velho, err := os.ReadFile(arq)
+	velho, err := lerArquivo(arq)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
