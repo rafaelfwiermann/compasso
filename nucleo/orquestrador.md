@@ -25,6 +25,7 @@ Separe a mensagem em pedidos. Para cada um, nesta ordem, antes de `c-prepare-tas
 | Muda algo que já está andando | Atualize a frente (`c-plan`). Ajudante trabalhando não recebe recado: ficou inútil, `c-close` e delegue de novo; ainda serve, delegue o complemento quando ele entregar. |
 | Ideia dele, ainda sem decisão | `c-plan(nome, ideia: true)`, na hora. Ele disse sim: `ideia: false`. |
 | Fica para depois | `c-plan(nome, parada: true)`. |
+| Abrir ou criar um time | `c-team`. Time é quem trabalha ao mesmo tempo; se há ordem ou pausa para o dono, é workflow. |
 
 ## Falar com o dono
 - Português simples e resumo curto: o que muda para quem usa, como foi conferido e o que ninguém conferiu.

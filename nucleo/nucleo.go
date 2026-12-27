@@ -37,19 +37,19 @@ type Abridor interface {
 
 // A ordem das travas. Quem segura uma só pega as que estão à direita dela:
 //
-//	travaFila → e.transicao → a guarda da abertura → trava
+//	e.times → travaFila → e.transicao → a guarda da abertura → trava
 //	travaFila, e.transicao, e.nomes ou e.perguntas → e.missaoMD → trava
 //	e.parados.mu → trava
 //	mem.uso (só com Try) → mem.trava → mem.copiando
 //
 // As que fecham qualquer linha, porque com elas na mão não se pega outra além da do log: travaConfig, travaAssinantes, muMCP,
-// muPlugin, travaTabela, travaWorkflow, tetoFila.mu, navegador.mu, a da Vida, a do medidor e a de cada processo. Por isso n.config() e n.publicar() não
+// muPlugin, travaTabela, travaWorkflow, travaTimes, tetoFila.mu, navegador.mu, a da Vida, a do medidor e a de cada processo. Por isso n.config() e n.publicar() não
 // prendem ninguém, seja qual for a trava na mão. Mesmo assim, com a trava não se lê nem grava nada, nem o config.json: ela
 // para o servidor inteiro.
 //
 // A gravarAtomico pode esperar 2 s por um arquivo preso, e segura quem quer a mesma trava: config.json (travaConfig), task.md
 // e escolha.json de quem entra na fila (travaFila), acesso.json de quem abre de novo (e.transicao e guarda), dialogos.json
-// (guarda), limite.json (e.parados.mu), teto-claude.json (travaFila e tetoFila.mu), a tabela e os workflows. O missao.md, regravado a cada mudança, não espera
+// (guarda), limite.json (e.parados.mu), teto-claude.json (travaFila e tetoFila.mu), a tabela, os workflows e os times. O missao.md, regravado a cada mudança, não espera
 // (gravarUmaVez).
 
 // Nucleo: preencha os campos entre NovoNucleo e Iniciar.

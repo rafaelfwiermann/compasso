@@ -91,6 +91,9 @@ func (n *Nucleo) status(c chamador, a argsStatus) (string, error) {
 		if len(abertos) > 0 {
 			b.WriteString("concluídas com ajudante aberto: " + strings.Join(abertos, ", ") + "\n")
 		}
+		if falta := c.e.faltaChamar(m); falta != "" {
+			det.WriteString(falta + "\n")
+		}
 		b.WriteString(det.String())
 	}
 	return b.String(), nil

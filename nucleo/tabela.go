@@ -472,6 +472,9 @@ type Resolvido struct {
 	// só com o decisor (escolha.go): a frase em que o dono pediu, e o que o decisor respondeu
 	Dono    string   `json:"dono,omitempty"`
 	Decisor *decisao `json:"decisor,omitempty"`
+	// só no membro de um time (times_abrir.go), que não passa pela tabela
+	Time   string `json:"time,omitempty"`
+	Membro string `json:"membro,omitempty"`
 }
 
 func (r *Resolvido) somarSkills(de string, skills []string, m Maquina) {

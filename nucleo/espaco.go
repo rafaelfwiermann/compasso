@@ -22,6 +22,7 @@ type espaco struct {
 	// em volta de cada mudança de estado de agente no registro, para ela valer só na abertura a que pertence
 	transicao sync.Mutex
 	nomes     sync.Mutex // ler os nomes de missão e gravar um: um de cada vez
+	times     sync.Mutex // abrir o time da missão e chamar um membro: um de cada vez, para o pedido repetido não abrir em dobro
 	missaoMD  sync.Mutex // ler o banco e gravar o missao.md numa ordem só: o mais velho não passa por cima do mais novo
 	// quem do projeto está na fila de ajudantes, por id, como a última conferência viu; o mapa guardado não muda mais
 	lugares   atomic.Pointer[map[int64]lugarFila]

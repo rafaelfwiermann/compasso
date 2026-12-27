@@ -156,33 +156,60 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	partes, err := n.moldeAberto(c.e.dir, r.CLI)
+	d := delegacao{t: t, et: et, texto: a.Task + anexo, r: r, pasta: pasta, mcps: mcps, recibo: recibo(r, tab), lembrete: lembrete}
+	d.marca, d.semMarca = marcaNoTeto(tab, r, passo, mcps, a.Dono)
+	txt, fim, err := n.abrirEscolhido(c, d)
 	if err != nil {
 		return "", err
 	}
+	return txt + fim, nil
+}
+
+// delegacao: a task com a escolha pronta, venha ela do c-delegate ou de um time (times_abrir.go).
+type delegacao struct {
+	t     RegTask
+	et    RegEtapa // a que a task fica pertencendo; zero = avulsa
+	texto string   // o task.md inteiro
+	r     Resolvido
+	pasta string // vazio: a do projeto
+	mcps  []string
+	// com o que ele abre no Codex se o Claude estiver no teto, ou por que a marca da tabela não vale; os dois vazios: espera
+	marca            *NoTeto
+	semMarca         string
+	recibo, lembrete string // o que a resposta conta da escolha e das pausas abertas
+}
+
+// abrirEscolhido confere se dá para abrir e põe o ajudante na fila ou abre já. Recusado antes de o ajudante nascer, a task fica
+// como estava. fim é o que a resposta diz além de ele estar abrindo ou na fila.
+func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err error) {
+	t, r, pasta := d.t, d.r, d.pasta
+	partes, err := n.moldeAberto(c.e.dir, r.CLI)
+	if err != nil {
+		return "", "", err
+	}
 	switch claude := ehClaude(partes[0]); {
 	case claude && !reModelo.MatchString(r.Modelo):
-		return "", fmt.Errorf("modelo %q não existe. Use haiku, sonnet, opus, fable, best, opusplan ou default (com [1m] no fim, se quiser), ou um id completo claude-...", r.Modelo)
+		return "", "", fmt.Errorf("modelo %q não existe. Use haiku, sonnet, opus, fable, best, opusplan ou default (com [1m] no fim, se quiser), ou um id completo claude-...", r.Modelo)
 	case claude && !slices.Contains(esforcos, r.Effort):
-		return "", fmt.Errorf("effort %q não existe. Use %s", r.Effort, strings.Join(esforcos, ", "))
+		return "", "", fmt.Errorf("effort %q não existe. Use %s", r.Effort, strings.Join(esforcos, ", "))
 	case !reToken.MatchString(r.Modelo) || !reToken.MatchString(r.Effort):
-		return "", fmt.Errorf("modelo %q ou effort %q inválido", r.Modelo, r.Effort)
+		return "", "", fmt.Errorf("modelo %q ou effort %q inválido", r.Modelo, r.Effort)
 	}
 	if ehCodex(partes[0]) {
 		if _, err := n.codexServe(c.e, c.a.Terminal, cmp.Or(pasta, c.e.Caminho), r.Modelo, r.Effort); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
 	if c.a.Terminal == "wt" && n.Abridor == nil {
-		return "", errors.New("este servidor não tem abridor de terminal wt")
+		return "", "", errors.New("este servidor não tem abridor de terminal wt")
 	}
 	if err := c.e.jaNaFila(t); err != nil {
-		return "", err
+		return "", "", err
 	}
 	cfg, semCodex := n.config(), ""
 	teto := ehClaude(partes[0]) && n.tetoAgora(cfg).cheio()
 	if ehClaude(partes[0]) { // a marca vai com ele mesmo com folga: o teto pode chegar enquanto ele espera a memória
-		r.NoTeto, semCodex = marcaNoTeto(tab, r, passo, mcps, a.Dono)
+		r.NoTeto, semCodex = d.marca, d.semMarca
 	}
 	switch {
 	case !teto || !cfg.passaParaCodex():
@@ -196,18 +223,18 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	}
 	novo := RegNovoAgente{Slug: c.e.Slug, Terminal: c.a.Terminal, CLI: r.CLI, Modelo: r.Modelo, Effort: r.Effort}
 	gravar := func(aj RegAgente) error { // só com a delegação aceita: recusada, a task fica onde estava
-		if et.ID != t.EtapaID {
-			if err := c.e.reg.LigarTask(t.ID, et.ID); err != nil {
+		if d.et.ID != t.EtapaID {
+			if err := c.e.reg.LigarTask(t.ID, d.et.ID); err != nil {
 				return err
 			}
 		}
-		if err := gravarGuardando(filepath.Join(c.e.dirTask(c.m, t), "task.md"), a.Task+anexo); err != nil {
+		if err := gravarGuardando(filepath.Join(c.e.dirTask(c.m, t), "task.md"), d.texto); err != nil {
 			return err
 		}
-		return n.guardarEscolha(c, t, aj, r, pasta, mcps)
+		return n.guardarEscolha(c, t, aj, r, pasta, d.mcps)
 	}
-	fim := recibo(r, tab) + n.ignorados(c.e.Caminho, cmp.Or(pasta, c.e.Caminho), partes[0]) + lembrete
-	if ehCodex(partes[0]) && len(r.Skills)+len(mcps) > 0 {
+	fim = d.recibo + n.ignorados(c.e.Caminho, cmp.Or(pasta, c.e.Caminho), partes[0]) + d.lembrete
+	if ehCodex(partes[0]) && len(r.Skills)+len(d.mcps) > 0 {
 		fim += "\nAs skills e os mcps pedidos são do Claude e não vão: o Codex abre com os que o dono tem nele."
 	}
 	if pasta != "" {
@@ -215,22 +242,22 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	}
 	if cfg.FilaLigada || teto { // o teto segura mesmo com a fila do computador desligada
 		txt, err := n.delegarNaFila(c, t, novo, gravar, semCodex)
-		return txt + fim, err
+		return txt, fim, err
 	}
 	aj, v, err := n.abrirAgente(c.e, func() (RegAgente, error) { return c.e.reg.Delegar(t.ID, c.a.ID, novo) })
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	err = gravar(aj)
 	n.atualizarMissao(c.e, c.m.ID)
 	if err != nil {
 		n.falhou(c.e, aj.ID, v, "nao_abriu")
-		return "", err
+		return "", "", err
 	}
 	if err := n.lancar(c.e, c.m, t, aj, v, partes); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return textoAbrindo(aj, t) + fim, nil
+	return textoAbrindo(aj, t), fim, nil
 }
 
 func textoAbrindo(aj RegAgente, t RegTask) string {
