@@ -121,6 +121,8 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 	// nenhum teste depende da máquina: o computador é folgado, e a fila só é conferida quando o teste manda
 	b.n.Medir, b.n.Leitura = folgada, time.Hour
 	b.n.uso.leitor.instalado, b.n.OlhaUso = func(string) bool { return false }, time.Hour // nem abre as IAs dela
+	// e a leitura do limite que um teste liga com o instalado dele fica sem resposta, como a de uma IA que demora
+	b.n.uso.leitor.rodar = func(ctx context.Context, _ string) (dadosUso, error) { <-ctx.Done(); return dadosUso{}, ctx.Err() }
 	b.n.LerMCPs = semOsDestaMaquina
 	b.n.LerExtras = semClaude // o Claude desta máquina nunca é aberto
 	// como num computador sem as IAs; o teste que quer resposta põe a dele
