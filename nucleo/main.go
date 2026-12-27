@@ -9,6 +9,7 @@
 //	nucleo app                 [-porta N] [-app <pasta>]  o app Electron, na Home (a lista de projetos)
 //	                           [-projeto <pasta>] [-missao <nome ou M<n>>] [-do-zero]  direto num projeto
 //	                           (-projeto= : o último projeto usado)
+//	                           [-recarga]  quem mexe no código: não segura os arquivos do app (segurar.go), a tela atualiza ao salvar
 //	                           (pelo atalho que o compasso cria: sempre na Home, veja atalho.go)
 //	                           (por atalho: sem janela de console, saída em app.log e erro numa caixa de mensagem)
 //	nucleo instalar            [-projeto .] [-porta N] [-wt <settings.json> | -sem-wt] [-sem-skill] [-atalho <pasta> | -atalho ""] [-atalho-app] [-iniciar-com-windows]

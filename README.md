@@ -17,6 +17,13 @@ cd ..\app
 npm install; npm run electron:baixar; npm run build
 ```
 
+**Com o app aberto a partir desta pasta, os arquivos que ele usa ficam presos:** `nucleo\bin\nucleo.exe`, `nucleo\bin\memoria`,
+`app\dist` e, em `app\node_modules`, `electron`, `node-pty`, `node-pty-nativo` e `@xterm`. Apagar, renomear, `go build` por
+cima, `npm run build`, `npm install`, `npm ci`, `preparar.ps1`, `memoria.ps1` e `instalador.ps1` falham ali com
+"arquivo em uso" (`Access is denied`, `EPERM` ou `EBUSY`): feche o app antes, ou trabalhe numa cópia. O app segue inteiro.
+O resto da pasta continua solto: o que um comando desses apagou antes de falhar volta com `git checkout`, no que é do git, e
+montando de novo, no resto. Quem mexe no código abre com `nucleo app -recarga`, que não prende nada. O programa instalado não muda.
+
 Para atualizar o dev em uso, feche o app e dê dois cliques em `atualizar.cmd` (ou rode `atualizar.ps1`). Ele baixa a `main`,
 monta e testa a versão nova em `.compasso\atualizando`, troca e abre; se algo falhar, a versão anterior volta e abre.
 Logo depois de fechar, o servidor ainda leva uns 30 s para sair: o atualizador espera até 40 s. Com o app aberto, recusa.
@@ -123,7 +130,7 @@ Lá roda também o detector de corrida do Go (`go test -race`), num job à parte
 ```
 nucleo                  (dois cliques) escolhe a pasta, depois a missão, e abre o orquestrador
 nucleo orquestrador     [-projeto .] [-missao <nome|M<n>>] [-do-zero] [-porta N] [-imprimir]
-nucleo app              [-porta N] [-app <pasta do app>]   abre na Home, a lista de projetos
+nucleo app              [-porta N] [-app <pasta do app>] [-recarga]   abre na Home, a lista de projetos
 nucleo app              -projeto <pasta> [-missao <nome|M<n>>] [-do-zero] [-porta N] [-app <pasta do app>]   direto num projeto
 nucleo subir            [-porta N]   sobe o servidor em segundo plano
 nucleo serve            [-porta N]
@@ -137,6 +144,7 @@ nucleo desarquivar      -missao <nome|M<n>> [-projeto .] [-porta N]
 
 O app é achado sozinho a partir da pasta do `nucleo.exe` (`..\app`, `..\..\app` ou `app`; no repositório, `nucleo\bin\` serve); em outro lugar, use `-app`.
 No programa instalado, ele acha o `Compasso.exe` duas pastas acima. `-projeto=`, vazio, abre o último projeto usado; sem nenhum, a tela "Vamos começar".
+`-recarga` é para quem mexe no código: os arquivos do app ficam soltos (veja Compilar) e a tela atualiza ao salvar.
 `-missao` e `-do-zero` pedem `-projeto` (`-projeto .` é a pasta de agora). A pasta do usuário do Windows não pode ser um projeto.
 Se outro programa estiver na porta do compasso, nada abre, e a mensagem diz qual é.
 `nucleo app` abre o app, com os terminais em grade: o orquestrador no alto à esquerda e os ajudantes ao lado. O "⋯" no cabeçalho dele o fixa na lateral, de cima a baixo. Arrastar um terminal pelo cabeçalho muda o lugar dele. "Abrir em nova janela", no "⋯", leva qualquer terminal para uma janela só dele, em outro monitor por exemplo, sem parar o trabalho; "Trazer de volta", ou fechar a janela, o devolve à grade. Fechar o app encerra tudo; com algum terminal aberto, ele antes diz quantos processos vão encerrar e pergunta.
@@ -202,10 +210,10 @@ Dividir o trabalho em missões é opcional: quem faz tudo numa missão só não 
 - **Quem usa as ferramentas do compasso:** só os agentes que ele abriu, o app e os comandos `nucleo`. Um Claude aberto por fora na mesma pasta, ou num terminal avulso, não vê nenhuma e abre sem erro. Cada agente recebe uma chave sorteada ao abrir, que só serve para ele e acaba quando ele fecha. A do app e dos comandos fica em `~\.compasso\servidor-<porta>.chave` (dev: `~\.compasso\dev\`), que só o seu usuário do Windows abre, e muda toda vez que o servidor sobe. **O limite disso:** protege de acesso por engano e de outros programas comuns, não de um vírus nem de um agente que aja de má-fé. Um programa que rode com o seu usuário pode ler esse arquivo ou a memória de outro programa, e a chave de um agente fica à vista dos comandos que ele roda. Se o agente mostrar o próprio ambiente (um `printenv`, por exemplo), a chave entra na conversa e pode sair no "Copiar com ferramentas"; quando o agente fecha, ela deixa de valer. Não é uma opção.
 - **Depois de atualizar:** os agentes que já estavam abertos continuam até fechar. Se o app avisar "Feche e abra o compasso", é porque ele e o servidor são de versões diferentes. Na primeira abertura de um agente, o compasso acrescenta a chave no `.mcp.json` do projeto; se o arquivo estiver somente leitura (lock do SVN), ele não o destrava: avisa qual é, e você trava o arquivo ou desmarca "Somente leitura".
 - **Arquivar:** "Arquivar", no menu "⋯" da missão (ou `nucleo arquivar -missao M2`), tira da frente uma missão que acabou, sem apagar nada: tasks, frentes, entregas, conversas, prints e o `missao.md` ficam. É recusado, dizendo quem, com ajudante aberto, abrindo, pausado, na fila ou esperando o limite, ou com o orquestrador trabalhando ou com uma pergunta na tela; orquestrador parado é fechado junto. Arquivada, ela não recebe aviso, não abre agente, sai do `c-status` e não é a que volta ao abrir o app; com todas arquivadas, comece uma nova. "Trazer de volta", em "Arquivadas", no fim da lista (ou `nucleo desarquivar -missao M2`), devolve tudo, e o orquestrador reabre com a conversa. O servidor não vê os terminais avulsos da missão: pelo app, a tela pede que você os feche antes; pelo comando, feche-os você. No mesmo menu, "Fixar no topo" deixa primeiro na lista a missão que você mais usa.
-- **Ajudante numa cópia de trabalho:** o orquestrador pode dizer, ao delegar, em que pasta o ajudante trabalha (uma cópia do repositório, feita com `git worktree`, ou uma pasta dentro do projeto), e ele já abre nela. Assim um engano fica na cópia, e não no que você está usando. A pasta aparece em "Detalhes", no "⋯" do terminal, e vale também ao reabrir, recomeçar ou sair da fila; se ela não existe mais, ele não abre, e o aviso diz qual é. O compasso não cria nem apaga cópias. No repositório do próprio compasso, de onde o app roda, os ajudantes têm ainda uma trava contra engano: a pasta de um `cd` não passa para o comando seguinte, e apagar o `node_modules` ou o `dist` do app é recusado. Ela não pega o comando que escreve a pasta do app por extenso no `npm`, nem o que apaga a pasta `app` inteira.
+- **Ajudante numa cópia de trabalho:** o orquestrador pode dizer, ao delegar, em que pasta o ajudante trabalha (uma cópia do repositório, feita com `git worktree`, ou uma pasta dentro do projeto), e ele já abre nela. Assim um engano fica na cópia, e não no que você está usando. A pasta aparece em "Detalhes", no "⋯" do terminal, e vale também ao reabrir, recomeçar ou sair da fila; se ela não existe mais, ele não abre, e o aviso diz qual é. O compasso não cria nem apaga cópias. No repositório do próprio compasso, de onde o app roda, os ajudantes têm ainda uma trava contra engano: a pasta de um `cd` não passa para o comando seguinte, e apagar o `node_modules` ou o `dist` do app é recusado. Ela não pega o comando que escreve a pasta do app por extenso no `npm`, nem o que apaga a pasta `app` inteira: contra esses, com o app aberto, vale a proteção dos arquivos em uso (veja Compilar).
 - **Mesmos arquivos:** ao delegar, o compasso compara o "Onde mexer" da task com o das tasks em andamento das outras missões ativas do projeto. Se o caminho for o mesmo, ou um estiver dentro do outro, o orquestrador é avisado de qual missão, task e arquivos, e delega assim mesmo. Na dúvida ele não avisa: um nome solto sem pasta conhecida pode passar.
 
-Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778] [-Fonte <pasta do go.mod>] [-Uma]`): ele vigia os `.go`, `.md` e `.sql`, recompila e troca o servidor dev sem derrubar as sessões.
+Para desenvolver o núcleo com hot-reload, rode `nucleo\dev.ps1` (`[-Porta 7778] [-Fonte <pasta do go.mod>] [-Uma]`): ele vigia os `.go`, `.md` e `.sql`, recompila e troca o servidor dev sem derrubar as sessões. Com o app aberto, abra-o com `nucleo app -recarga`: sem isso, ele segura o `nucleo.exe` e a troca falha.
 
 ## Pastas
 
