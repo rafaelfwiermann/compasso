@@ -212,3 +212,51 @@ func (n *Nucleo) decidirPropostaTime(chave, versao, atual string, ok bool) error
 	}
 	return os.Remove(arq)
 }
+
+// apagarTime tira o time, com uma cópia no histórico para o Desfazer da tela.
+func (n *Nucleo) apagarTime(chave, versaoLida string) error {
+	travaTimes.Lock()
+	defer travaTimes.Unlock()
+	itens, err := n.lerTimes()
+	if err != nil {
+		return err
+	}
+	it := acharTime(itens, chave)
+	if it == nil || versaoLida == "" || it.Versao != versaoLida {
+		return errTimeMudou
+	}
+	if err := guardarNumerada(n.pastaTimes("historico", chave), ".json", []byte(it.Texto)); err != nil {
+		return err
+	}
+	return os.Remove(it.Arquivo)
+}
+
+// restaurarTime devolve o que foi apagado: a cópia do histórico com a versão que a tela tinha. chave já vem conferida.
+func (n *Nucleo) restaurarTime(chave, versao string) error {
+	travaTimes.Lock()
+	defer travaTimes.Unlock()
+	itens, err := n.lerTimes()
+	switch {
+	case err != nil:
+		return err
+	case acharTime(itens, chave) != nil:
+		return errado("já há outro time com este nome: apague ou renomeie antes de desfazer")
+	case len(itens) >= maxTimes:
+		return errado("já há %d times, que é o limite: apague um que você não usa", maxTimes)
+	}
+	dir := n.pastaTimes("historico", chave)
+	ids, err := copiasNumeradas(dir, ".json")
+	if err != nil {
+		return err
+	}
+	for _, id := range slices.Backward(ids) {
+		b, err := os.ReadFile(filepath.Join(dir, id+".json"))
+		if err != nil {
+			return err
+		}
+		if versaoTexto(b) == versao {
+			return gravarAtomico(n.pastaTimes(chave+".json"), string(b))
+		}
+	}
+	return errado("não achei a cópia dele no histórico")
+}

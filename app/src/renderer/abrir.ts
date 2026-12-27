@@ -321,6 +321,10 @@ const Abrir = (() => {
     ultima,
     ESFORCO,
     CLAUDE: CATALOGO.claude,
+    /** Os modelos e os esforços que o dono pode escolher agora, e o modelo que já vem: para quem monta um time. */
+    modelosDe: (tipo: Tipo) => doTipo(tipo, modelos).modelos.filter(([v]) => v),
+    esforcos: (tipo: Tipo, modelo: string) => esforcosDe(tipo, modelo, modelos).filter(Boolean),
+    padrao: (tipo: Tipo) => modelos[tipo]?.padrao || doTipo(tipo, modelos).modelos.find(([v]) => v)?.[0] || '',
     instaladas: () => instaladas(ias ?? []),
   };
 })();

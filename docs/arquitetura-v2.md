@@ -809,8 +809,8 @@ pergunta inicial, e o resto o servidor põe na frente, por `-c`. Nada é gravado
 ### 5.9 Time pronto (`nucleo\times*.go`)
 
 Um time é quem trabalha junto num pedido; a ordem de um trabalho é o workflow (5.6). Não passa pela tabela nem pelo decisor: quem
-escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regras, sem disco), `times_pasta.go`, `times_abrir.go` e
-`times_ferramenta.go` (`c-team`).
+escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regras, sem disco), `times_pasta.go`, `times_abrir.go`,
+`times_ferramenta.go` (`c-team`) e `times_http.go` (as rotas da tela).
 
 ```json
 {"formato": 1, "nome": "Criar um site", "serve": "Um site pequeno.", "projeto": "",
@@ -831,6 +831,10 @@ escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regr
 - **Proposta:** `c-team(propor)` guarda em `propostas\` e abre uma pergunta de tipo `workflow` com alvo
   `time|<nome>|<versão>|<versão atual>|<quem>`, sem migração. Na árvore ela sai com o tipo `time`; o app que não o conhece deixa a
   resposta para a conversa. O ok entra pelo mesmo `decidir` dos workflows.
+- **Na tela** (Configurações, Times): o dono grava pelo editor, sem proposta, e apaga com uma cópia no histórico, que o
+  Desfazer traz de volta. A recusa diz o membro e o campo. A categoria só aparece se o servidor tem `GET /api/times`.
+- **Gasto para abrir:** 33 mil tokens por membro em Claude que entra já; 63 mil com o ajudante enxuto desligado
+  (`tokensAbertura`, em `times_http.go`). O do Codex não foi medido.
 - **Abrir** (`c-team(time, pedido, sem?)`), na missão de quem chama: confere tudo (CLI ligada, skills, MCPs, o Codex) para todos,
   inclusive quem entra depois; um erro, e nada nasce. Grava `time.json` na pasta da missão, com o pedido e, conforme nascem, a task de
   cada membro. Cria e delega na ordem do time; daí em diante, um que falha não derruba os outros. Editar ou apagar o time não mexe
@@ -960,7 +964,11 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /api/workflows/desfazer?ws=` | app | `{origem, nome, versao, id}`; `versao` vazia se ele foi apagado |
 | `GET /api/workflows/propostas?ws=` | app | `{itens, erro?}`: o item, mais `versao_atual` (a do que ela muda; vazia = é novo) e `missao`, `pergunta` e `quem` (O1, A3), se nasceu neste projeto |
 | `POST /api/workflows/proposta?ws=` | app | `{origem, nome, versao, versao_atual, ok, resposta?}`: aprova ou recusa a que o dono leu e responde a pergunta dela. 409: já decidida, trocada, ou o workflow mudou depois |
-| `POST /api/pergunta/ok` | app | `{ws, missao: "M1", codigo: "P7", ok, resposta?}`: o sim ou o não da pausa e da proposta; acorda o orquestrador. 409: não espera mais resposta. Na árvore, essas perguntas têm `tipo` (`pausa` ou `workflow`, a proposta) |
+| `POST /api/pergunta/ok` | app | `{ws, missao: "M1", codigo: "P7", ok, resposta?}`: o sim ou o não da pausa e da proposta; acorda o orquestrador. 409: não espera mais resposta. Na árvore, essas perguntas têm `tipo` (`pausa`, `workflow` ou `time`, as duas propostas) |
+| `GET /api/times?ws=` | app | `{itens, propostas, exemplo, projeto?, tokens_abertura, skills, mcps, desligadas, erro?}` (`nucleo\times_http.go`): todos os times do dono, de qualquer projeto, como `{chave, versao, time, erro?}`; a proposta traz também `versao_atual`, `missao`, `pergunta` e `quem`. `skills` e `mcps` são o que o editor oferece; `desligadas`, por que a IA não abre membro. Sem `ws`, sem o que é do projeto |
+| `POST /api/times?ws=` | app | `{chave, versao, time}`; `chave` e `versao` são as lidas, vazias ao criar; nome novo troca o arquivo. Responde `{gravado}`, a chave. 400: `{erro, campo, membro}` (`membro` 0: do time); 409: mudou desde a leitura |
+| `POST /api/times/apagar`, `.../desfazer` | app | `{chave, versao}`; apagar guarda no histórico, e desfazer traz a cópia daquela versão |
+| `POST /api/times/proposta?ws=` | app | `{chave, versao, versao_atual, ok, resposta?}`: como a dos workflows |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /api/missao/arquivar` | app, CLI | `{ws, missao: "M2" ou o nome, arquivar: true ou false}` → `{missao, estado}`; recusa com 409 e a frase do porquê. Publica o evento `missao`. A árvore continua trazendo todas as missões, e a arquivada tem `estado: "arquivada"` e o campo opcional `arquivada_em` |
 | `POST /api/ia/claude/abrir` | app | `{projeto, modelo, effort, do_menu}`: como abrir um Claude avulso, com as escolhas do dono (`nucleo\ia_claude.go`). Responde `{modelo, effort, permissao, arquivo_manda, settings}`; `permissao` é o valor do `--permission-mode` e `settings`, o que somar ao `--settings`, com a `statusLine` dos limites se há Git Bash. 409: o Claude está desligado |

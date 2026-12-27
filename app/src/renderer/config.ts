@@ -25,6 +25,7 @@ const Configuracoes = {
     ConfigMensagens.categoria,
     ConfigOrquestrador.categoria,
     ConfigWorkflows.categoria,
+    ConfigTimes.categoria,
     ConfigAjudantes.categoria,
     ConfigTabela.categoria,
     ConfigLimite.categoria,
@@ -74,6 +75,7 @@ const Configuracoes = {
     avisar: (texto: string) => void,
     dosWorkflows: AcoesWorkflows,
     dasIas: AcoesIa,
+    pedirTimes: PedirTimes,
   ) {
     const { h, icone, botaoIcone, cabecalho, cartao, linha, seletor } = Pecas;
     const CHAVE = 'compasso.config'; // 'avista', 'aberta' (atrás dos terminais) ou '': volta depois da recarga
@@ -119,6 +121,7 @@ const Configuracoes = {
     );
     jev.ordem(tabela.ordem);
     const workflows = ConfigWorkflows.criar(dosWorkflows, aoAparecer('workflows'), avisar, naFrente('workflows'));
+    const times = ConfigTimes.criar({ pedir: pedirTimes }, aoAparecer('times'), avisar, naFrente('times'));
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
       orquestrador.pintar(real, aviso);
@@ -211,6 +214,7 @@ const Configuracoes = {
       ajudantes: () => ajudantes.pagina,
       navegador: () => navegador.pagina,
       workflows: () => workflows.pagina,
+      times: () => times.pagina,
       tabela: () => [...jev.pagina, ...tabela.pagina],
       limite: () => limite.pagina,
       memoria: () => memoria.pagina,
@@ -287,7 +291,7 @@ const Configuracoes = {
       h(
         'section',
         { class: 'config-pagina', 'aria-label': c.nome },
-        c.id !== 'ias' && c.id !== 'workflows' && cabecalho(c.nome, c.frase), // os dois têm páginas dentro
+        !['ias', 'workflows', 'times'].includes(c.id) && cabecalho(c.nome, c.frase), // estas têm páginas dentro
         ...paginas[c.id](),
       ),
     );
@@ -342,6 +346,7 @@ const Configuracoes = {
       const fica = para === rota && !nosWorkflows();
       if (!fica && segurar(() => ir(para, ajuste))) return;
       if (para === 'workflows') workflows.inicio();
+      if (para === 'times') times.inicio();
       mostrarPagina(para, ajuste);
     }
     function mostrarPagina(para: string, ajuste = '') {
@@ -395,6 +400,7 @@ const Configuracoes = {
       ditado.ler();
       cofre.ler();
       workflows.ler();
+      times.ler();
       ias.procurar();
       cobranca.ler();
     }
@@ -479,12 +485,17 @@ const Configuracoes = {
         tabela.projeto('');
         extras.projeto('');
         workflows.projeto('');
+        times.projeto('');
       },
-      /** Os passos do workflow de que a pergunta fala, com o que falta decidir. */
+      /** Os passos do workflow ou o time de que a pergunta fala, com o que falta decidir. */
       verPergunta(missao: string, p: PerguntaTela) {
-        ConfigWorkflows.categoria.oculta = false; // só um servidor que os tem faz esta pergunta
+        const [id, categoria, pagina] =
+          p.tipo === 'time'
+            ? (['times', ConfigTimes.categoria, times] as const)
+            : (['workflows', ConfigWorkflows.categoria, workflows] as const);
+        categoria.oculta = false; // só um servidor que os tem faz esta pergunta
         abrir();
-        const ver = () => (mostrarPagina('workflows'), workflows.verPergunta(missao, p));
+        const ver = () => (mostrarPagina(id), pagina.verPergunta(missao, p));
         if (!segurar(ver)) ver();
       },
       /** F6: do menu para o conteúdo e de volta. */

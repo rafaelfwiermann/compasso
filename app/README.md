@@ -653,6 +653,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/voz.ts`          | a voz: a chave (lê, grava, testa, apaga), a fala que vira texto e a página do ditado do Claude |
 | `src/main/permissoes.ts`   | o que a página pode pedir ao Electron: só o app, e de mídia só áudio                           |
 | `src/main/workflows.ts`    | os workflows: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor         |
+| `src/main/times.ts`        | os times: lê, grava, apaga, desfaz e responde às propostas no servidor                         |
 | `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                      |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                       |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                                |
@@ -705,6 +706,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/arquivos.ts`    | o contrato dos arquivos abertos: tipos, limites e conferência                                  |
 | `src/comum/pausa.ts`       | o que a tela pede sobre pausar e continuar, e a resposta                                       |
 | `src/comum/codigo.ts`      | o contrato da aba Código: tipos e conferência do pedido                                        |
+| `src/comum/times.ts`       | os times: tipos, pedidos e a conferência do que chega                                          |
 | `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                      |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor             |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta                 |
@@ -809,6 +811,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/workflow-regras.ts`     | as contas dela: os grupos, o que muda numa proposta e o texto do pedido                        |
 | `…/workflows-pedidos.ts`   | os pedidos ao lado principal, cada um com a resposta dele                                      |
 | `…/workflow-editor*`       | criar, copiar e editar: a página (`.ts`), um passo, as outras partes e as contas dela          |
+| `…/config-times.*`         | a página Times: a lista, a proposta de um agente e apagar                                      |
+| `…/time*`                  | o editor de time, o cartão de um membro, as contas e os pedidos ao lado principal              |
 | `…/usar-workflow.ts`       | o "Usar": a janela e a entrega ao orquestrador, aberto ou fechado                              |
 | `…/pergunta-ok.*`          | "Pode seguir" e "Ainda não": a pausa e a proposta                                              |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                       |

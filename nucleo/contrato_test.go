@@ -57,6 +57,9 @@ func exemplos() map[string]any {
 			Passos: []PassoWorkflow{{Nome: "Somar", Area: "dados", Quem: "ajudante", Junto: true, ParaCada: "loja", Modelo: "opus", Effort: "high",
 				Skills: []string{"dataviz"}, Faz: "soma tudo", Entrega: "a soma", Pronto: []string{"bate com o caixa"}, Pausa: "Posso seguir?"}}},
 		Problemas: Problemas{problemas, problemas}, Encoberto: origemProjeto, Comentarios: true}
+	doTime := itemTimeHTTP{"vendas", "abc123", TimePronto{Formato: 1, Nome: "Vendas", Serve: "o total", Projeto: pastaContrato,
+		Orquestrador: OrqDoTime{"opus", "high"}, Membros: []MembroTime{{Nome: "Somar", Faz: "soma tudo", CLI: usoClaude, Modelo: "sonnet", Effort: "high",
+			Depois: true, Muda: []string{`dados`}, Skills: []string{"dataviz"}, Agente: "revisor", MCPs: []string{"notas"}}}}, "não li"}
 	fonte := fonteCobranca{usoClaude, "projeto", pastaContrato + `\.claude\settings.json`}
 	outra := fonteCobranca{usoCodex, "pessoa", `C:\Users\alguem\.codex\config.toml`}
 	comando := comandoJSON{`C:\claude\claude.exe`, []string{"--resume", "x"}, []string{"COR=azul"}, pastaContrato}
@@ -88,11 +91,16 @@ func exemplos() map[string]any {
 		"cobranca": respostaCobranca{[]campoPago{{fonte, "env.ANTHROPIC_API_KEY", cobraChave, true}}, []naoLido{{outra, "está na rede: não li"}}},
 		"abrir-claude": aberturaClaude{escolha, modosPermissao[permissaoEdicoes], true,
 			opcoesClaude(Config{ClaudeVerbose: true, ClaudeAssinar: true})},
-		"abrir-outra":          aberturaIA{escolha, []string{"-m", "x"}, "abriu sem o idioma"},
-		"modelos":              respostaModelos{modelos, []string{"Opus"}, true, "a lista pode ser velha"},
-		"workflows":            listaWorkflows{[]ItemWorkflow{item}, []WorkflowApagado{{"Compras", origemDono, "20260102", horaContrato(0)}}, true, "não li uma pasta"},
-		"propostas":            listaPropostas{[]propostaHTTP{{ItemProposta{item, "def456"}, "M1", "P12", "A3"}}, "não li outra pasta"},
-		"workflow-copias":      []CopiaWorkflow{{"20260102", horaContrato(0), "nome: Vendas"}},
+		"abrir-outra":     aberturaIA{escolha, []string{"-m", "x"}, "abriu sem o idioma"},
+		"modelos":         respostaModelos{modelos, []string{"Opus"}, true, "a lista pode ser velha"},
+		"workflows":       listaWorkflows{[]ItemWorkflow{item}, []WorkflowApagado{{"Compras", origemDono, "20260102", horaContrato(0)}}, true, "não li uma pasta"},
+		"propostas":       listaPropostas{[]propostaHTTP{{ItemProposta{item, "def456"}, "M1", "P12", "A3"}}, "não li outra pasta"},
+		"workflow-copias": []CopiaWorkflow{{"20260102", horaContrato(0), "nome: Vendas"}},
+		"times": listaTimes{[]itemTimeHTTP{doTime}, []propostaTimeHTTP{{doTime, "def456", "M1", "P12", "O2"}}, doTime.Time, pastaContrato,
+			tokensAbertura, []string{"dataviz"}, []string{"notas"}, map[string]string{usoCodex: "o Codex está desligado"}, "não li uma pasta"},
+		"recusa-time": corpoDe(func(w http.ResponseWriter) {
+			responderTime(w, nil, erroNoCampo{2, "muda", "site também é de Textos"})
+		}),
 		"recusa":               corpoDe(func(w http.ResponseWriter) { responder(w, nil, erroCampo{"effort", "este modelo não tem esforço"}) }),
 		"recusa-workflow":      corpoDe(func(w http.ResponseWriter) { responderWorkflowHTTP(w, nil, erroWorkflow(problemas)) }),
 		"orquestrador":         respostaOrq{wsContrato, "loja", 7, "O2", 3, "loja-M3-O2", "Orquestrador", pastaContrato + `\.compasso`, comando, false},
@@ -341,6 +349,7 @@ func TestContratoRotasRespondemComoOsExemplos(t *testing.T) {
 		{"modelos", "/api/ia/claude/modelos", map[string]any{"padrao": "opus"}},
 		{"workflows", "/api/workflows", nil},
 		{"propostas", "/api/workflows/propostas", nil},
+		{"times", "/api/times?ws=" + e.ID, nil},
 	} {
 		var cod int
 		var corpo string
@@ -642,7 +651,9 @@ func regrasRepetidas(t *testing.T) map[string]any {
 	for _, id := range []string{"opus", "claude-opus-9[1m]", "a.b_c:d/e@f-g", "-x", "com espaço", "á", strings.Repeat("a", 100), strings.Repeat("a", 101)} {
 		ids[id] = reIDModelo.MatchString(id)
 	}
-	return map[string]any{"config": config, "ias": iasConhecidas, "esforcos": esforcosPorIA, "ids_de_modelo": ids,
+	times := map[string]any{"membros_min": minMembros, "membros_max": maxMembros, "letras_do_membro": maxNomeMembro, "letras_da_parte": maxFazTime,
+		"caminhos": maxMuda, "letras_do_nome": maxTitulo, "letras_do_serve": maxTexto, "skills": maxSkill}
+	return map[string]any{"times": times, "config": config, "ias": iasConhecidas, "esforcos": esforcosPorIA, "ids_de_modelo": ids,
 		"queda_ao_abrir_ms": cedoDemais.Milliseconds(), "letras_da_pergunta": maxPergunta, "letras_do_vocabulario": maxVocabulario, "letras_da_resposta": maxTextoPergunta}
 }
 
