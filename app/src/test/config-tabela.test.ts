@@ -17,7 +17,7 @@ const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.
 /** Os scripts de verdade; só a janela e o menu, que são do navegador, viram listas. */
 const montar = runInThisContext(`(function (window, document, ponte, janelas, aoMenu, setTimeout, clearTimeout) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'abrir', 'tabela-regras', 'config-tabela-linha', 'config-tabela'].map(ler).join('\n')}
+  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'abrir', 'tabela-regras', 'config-ajudantes', 'config-tabela-linha', 'config-tabela-teto', 'config-tabela'].map(ler).join('\n')}
   const abrirJanela = (titulo, acoes) => {
     const j = { titulo, acoes, open: true, close: () => (j.open = false) };
     janelas.push(j);
@@ -429,4 +429,99 @@ test('a pergunta que perdeu o sentido se fecha sozinha e segue para onde se ia',
   assert.equal(janelas.at(-1)!.open, false);
   t.prazos.at(-1)!();
   assert.equal(saiu, 1);
+});
+
+// ---------- a marca do teto do Claude
+
+const CODEX = {
+  bypass_orquestrador: true,
+  ajudante_codex: true,
+  ajudante_codex_no_teto: true,
+  codex_modelos: {
+    padrao: '',
+    lida_em: '',
+    versao: '',
+    lista: [
+      { id: 'gpt-velho', nome: 'GPT Velho', efforts: ['low'], fora: true },
+      { id: 'gpt-9', nome: 'GPT 9', efforts: ['low', 'medium', 'high'] },
+      { id: 'gpt-mini', nome: 'GPT Mini', efforts: ['low'] },
+    ],
+  },
+};
+const mexer = (e: El, m: object) => {
+  Object.assign(e, m);
+  (e.onchange as (ev: object) => void)({ target: e });
+};
+const salva = (t: Tela) => {
+  t.apertar(t.botao('Salvar'));
+  return (t.pedidos.at(-1) as Extract<PedidoTabela, { tipo: 'salvar' }>).tabela;
+};
+
+test('marca do teto: só com os ajudantes em Codex ligados, e o que o servidor antigo mandou não muda', () => {
+  const t = comTabela(
+    linha('a', 'A', { no_teto: { modelo: 'gpt-9', effort: 'low' } }),
+    linha('b', 'B', { cli: 'codex' }),
+  );
+  t.apertar(t.k('abre:a'));
+  t.apertar(t.k('abre:b'));
+  for (const c of [null, { bypass_orquestrador: true }, { ...CODEX, ajudante_codex: false }]) {
+    t.p.pintar(c);
+    assert.deepEqual([t.k('no_teto:a'), t.k('no_teto:')], [undefined, undefined]);
+  }
+  t.digitar('titulo:a', 'Outro');
+  assert.deepEqual(salva(t).linhas[0].no_teto, { modelo: 'gpt-9', effort: 'low' }); // escondida, não se perde
+  t.p.pintar(CODEX);
+  assert.ok(t.k('no_teto:a')!.getAttribute('checked') !== null && t.k('no_teto:'));
+  assert.equal(t.k('no_teto:b'), undefined); // já abre no Codex
+  assert.match(t.texto('.tabela-nome'), /Codex no teto/);
+});
+
+test('marca do teto: liga com um modelo que serve, o esforço acompanha o modelo, e desliga', () => {
+  const t = comTabela(linha('a', 'A'), linha('b', 'B', { skills: ['pintar'] }));
+  t.p.pintar(CODEX);
+  t.apertar(t.k('abre:a'));
+  mexer(t.k('no_teto:a')!, { checked: true });
+  assert.equal(t.k('teto-modelo:a')!.value, 'gpt-9'); // o tirado do menu não entra
+  assert.equal(t.k('teto-effort:a')!.value, 'medium');
+  assert.equal(t.situacao(), 'Falta salvar: A (no teto do Claude)');
+  mexer(t.k('teto-modelo:a')!, { value: 'gpt-mini' });
+  assert.deepEqual(salva(t).linhas[0].no_teto, { modelo: 'gpt-mini', effort: 'low' });
+  t.recusar('linha 1 (A): no teto: diga o modelo do Codex');
+  assert.match(t.texto('.tabela-teto'), /Diga o modelo do Codex\./);
+  mexer(t.k('no_teto:a')!, { checked: false });
+  assert.equal(t.situacao(), '');
+  t.apertar(t.k('abre:b'));
+  mexer(t.k('no_teto:b')!, { checked: true });
+  assert.match(t.texto('.tabela-teto'), /Com skills, o ajudante espera mesmo marcado/);
+  assert.doesNotMatch(t.texto('.tabela-teto'), /Não vale agora/);
+  t.p.pintar({ ...CODEX, ajudante_codex_no_teto: false });
+  assert.match(t.texto('.tabela-teto'), /Não vale agora: ligue “Passar para o Codex quando o Claude estiver no teto”/);
+});
+
+test('marca do teto: a do ajudante sem linha, e sem a lista de modelos', () => {
+  const t = comTabela(linha('a', 'A'));
+  t.p.pintar(CODEX);
+  mexer(t.k('no_teto:')!, { checked: true });
+  assert.equal(t.situacao(), 'Falta salvar: Ajudante sem linha (no teto do Claude)');
+  const { padrao } = salva(t);
+  assert.deepEqual([padrao.modelo, padrao.no_teto], ['sonnet', { modelo: 'gpt-9', effort: 'medium' }]);
+  t.recusar('padrão: no teto: "x y" não é um nome válido');
+  assert.equal(t.falhou(), 'Ajudante sem linha, no teto do Claude: "x y" não é um nome válido.');
+
+  local.clear(); // o rascunho da página de cima
+  const vazia = comTabela(linha('a', 'A'));
+  vazia.p.pintar({ ...CODEX, codex_modelos: { ...CODEX.codex_modelos, lista: [] } });
+  assert.equal(vazia.k('no_teto:')!.disabled, true);
+  assert.match(vazia.texto('.tabela-teto'), /atualize em Suas IAs, Codex/);
+});
+
+test('marca do teto: outra janela salvou, e a minha marca do padrão continua', () => {
+  const t = comTabela(linha('a', 'A'));
+  t.p.pintar(CODEX);
+  mexer(t.k('no_teto:')!, { checked: true });
+  t.recusar('a tabela mudou', true);
+  t.ok('ler', vista(5, [linha('a', 'Novo nome')]));
+  t.apertar(t.botao('Recarregar'));
+  assert.deepEqual(t.nomes(), ['Novo nome']);
+  assert.deepEqual(salva(t).padrao.no_teto, { modelo: 'gpt-9', effort: 'medium' });
 });

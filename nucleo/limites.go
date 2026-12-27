@@ -26,6 +26,8 @@ const (
 	usoCodex       = "codex"
 	usoAntigravity = "antigravity"
 
+	naoLida = "Não lida" // nenhuma leitura desde que o servidor subiu
+
 	janela5h     = "5 horas"
 	janelaSemana = "semana"
 
@@ -320,7 +322,7 @@ func (l *LeitorLimites) ver(ia string, comVivas bool) UsoIA {
 	case erro != nil:
 		u.SemLeitura = fraseSemLeitura(programasUso[ia].nome, erro)
 	case quando.IsZero():
-		u.SemLeitura = "Não lida"
+		u.SemLeitura = naoLida
 	case len(u.Janelas) == 0:
 		u.SemLeitura = "O limite renovou. Lendo de novo em breve"
 	}

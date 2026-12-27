@@ -17,7 +17,9 @@ const TabelaRegras = (() => {
     { chave: 'modelo', nome: 'modelo', servidor: 'modelo' },
     { chave: 'effort', nome: 'esforço', servidor: 'effort' },
     { chave: 'skills', nome: 'skills', servidor: 'skills' },
+    { chave: 'no_teto', nome: 'no teto do Claude', servidor: 'no teto' },
   ];
+  const SEM_LINHA = 'Ajudante sem linha';
   const NO_ARQUIVO = 'Isso não aparece aqui: mude no arquivo quem-faz.json.';
 
   const frase = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1).replace(/\.$/, '')}.`;
@@ -25,12 +27,14 @@ const TabelaRegras = (() => {
   const achar = (t: Tabela, id: string) => t.linhas.find(l => l.id === id);
 
   /** Os campos da tela que diferem entre as duas; campo ausente é igual a vazio. */
-  const igual = (a: LinhaTabela, b: LinhaTabela, chave: string) =>
+  const igual = (a: Record<string, unknown>, b: Record<string, unknown>, chave: string) =>
     JSON.stringify(a[chave] ?? '') === JSON.stringify(b[chave] ?? '');
   const camposMudados = (a: LinhaTabela, b: LinhaTabela) => CAMPOS.filter(c => !igual(a, b, c.chave)).map(c => c.nome);
 
   /** A ordem das linhas que estão nas duas. */
   const ordemComum = (t: Tabela, outra: Tabela) => t.linhas.filter(l => achar(outra, l.id)).map(l => l.id);
+  /** Do padrão da tabela, a tela só muda a marca do teto. */
+  const mudouPadrao = (de: Tabela, para: Tabela) => !igual(de.padrao, para.padrao, 'no_teto');
   const trocouOrdem = (base: Tabela, atual: Tabela) =>
     ordemComum(base, atual).join() !== ordemComum(atual, base).join();
 
@@ -44,6 +48,7 @@ const TabelaRegras = (() => {
     });
     for (const l of base.linhas) if (!achar(atual, l.id)) frases.push(`${nomeLinha(l)} (apagada)`);
     if (trocouOrdem(base, atual)) frases.push('ordem das linhas');
+    if (mudouPadrao(base, atual)) frases.push(`${SEM_LINHA} (no teto do Claude)`);
     return frases;
   }
 
@@ -83,7 +88,12 @@ const TabelaRegras = (() => {
       };
       linhas.sort((a, b) => lugar(a) - lugar(b));
     }
-    return { tabela: { ...outra, linhas }, choques };
+    let { padrao } = outra;
+    if (mudouPadrao(base, minha)) {
+      if (mudouPadrao(base, outra) && mudouPadrao(minha, outra)) choques.push(SEM_LINHA);
+      padrao = { ...padrao, no_teto: minha.padrao.no_teto };
+    }
+    return { tabela: { ...outra, padrao, linhas }, choques };
   }
 
   /** Como vai ao servidor: sem sobra de espaço, sem exemplo vazio e sem o id provisório. */
@@ -105,6 +115,8 @@ const TabelaRegras = (() => {
   /** Onde pôr a recusa do servidor. id '': não é de uma linha. campo '': não é de um campo que a tela mostra. */
   function lerErro(erro: string, t: Tabela): { id: string; campo: string; texto: string } {
     const resto = (inicio: string) => (erro.startsWith(inicio) ? erro.slice(inicio.length) : null);
+    const noTeto = resto('padrão: no teto: ');
+    if (noTeto !== null) return { id: '', campo: '', texto: `${SEM_LINHA}, no teto do Claude: ${frase(noTeto)}` };
     if (resto('padrão: ') !== null) return { id: '', campo: '', texto: `${frase(erro)} ${NO_ARQUIVO}` };
     for (const [i, l] of t.linhas.entries()) {
       const titulo = l.titulo.trim();

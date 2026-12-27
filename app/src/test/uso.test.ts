@@ -299,6 +299,26 @@ test('passar do teto avisa uma vez por janela, também depois de reabrir o app',
   assert.deepEqual(s.ver(claude(cinco(95), semana(98))), []);
 });
 
+test('teto das 5 horas do Claude: o aviso diz o que o ajudante novo faz; a semana e o servidor antigo, como antes', () => {
+  const texto = (ia: object, opcoes: object) =>
+    t.juntarTeto({}, [], recebe([ia]), { avisar: true, agora: AGORA, ...opcoes }).lista[0].texto;
+  const fim = (opcoes: object) =>
+    texto(claude(cinco(95)), opcoes)
+      .split('. ')
+      .at(-1);
+  assert.equal(fim({ esperam: true }), 'Os ajudantes novos esperam na fila até ele voltar.');
+  assert.equal(
+    fim({ esperam: true, noCodex: true }),
+    'Os ajudantes novos das linhas marcadas vão para o Codex, e os outros esperam na fila até ele voltar.',
+  );
+  assert.equal(
+    fim({ esperam: false, noCodex: true }),
+    'Os ajudantes novos das linhas marcadas vão para o Codex, e os outros continuam abrindo no Claude.',
+  );
+  for (const x of [{}, { esperam: false }]) assert.match(fim(x)!, /^É só um aviso: os ajudantes continuam abrindo/);
+  assert.match(texto(claude(semana(95)), { esperam: true, noCodex: true }), /É só um aviso/);
+});
+
 test('a janela seguinte avisa de novo; o número de antes dela, não', () => {
   const s = sino();
   s.ver(claude(cinco(95)));

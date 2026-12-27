@@ -98,7 +98,7 @@ Configurações. Onde não há botão, ela arrasta a janela. Abaixo de 1000 px d
 **Limites das contas:** um botão com o ícone de cada IA instalada, duas barrinhas (5 horas em cima, semana embaixo) e quanto
 falta para renovar a janela mais perto do teto. A 10 pontos do teto a IA fica em amarelo; no teto, em vermelho. Número velho
 ou sem leitura fica apagado, com o motivo ao passar o mouse. O menu do **+** e da seta mostra, ao lado de cada IA, a %
-e o tempo da janela mais perto do teto; sem leitura, nada. O teto não impede abrir. O clique abre o quadro: cada janela com o % usado e a marca do
+e o tempo da janela mais perto do teto; sem leitura, nada. O teto não impede abrir terminal. O clique abre o quadro: cada janela com o % usado e a marca do
 teto, o botão de atualizar e "Ajustar tetos", que leva à página da IA ou, com mais de uma, a Suas IAs: cada uma tem os seus tetos. Limite de um modelo só aparece no quadro e não conta na barra nem no aviso, a não
 ser na IA que não tem outro (o Antigravity). Abrir o quadro já pede a leitura nova, com os números de antes à vista
 enquanto ela vem; o servidor não lê a mesma IA duas vezes em menos de 30 s. Sem IA instalada, com a opção desligada ou com servidor antigo, o botão não existe.
@@ -390,8 +390,11 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workfl
   também para o aviso de conta que passou do teto: um por janela até ela renovar, sem repetir ao reabrir o app.
 - **Mostrar os limites na barra de cima** (mesma página): ligado por padrão. Desligado, nenhuma IA é lida e o botão some na
   hora. O Claude aberto pelo compasso também atualiza o número
-  a cada resposta. Ajusta de quanto em quanto tempo ler (5 min) e os tetos das 5 horas e da semana (90%), que só avisam. Com servidor
+  a cada resposta. Ajusta de quanto em quanto tempo ler (5 min) e os tetos das 5 horas e da semana (90%). Com servidor
   antigo, o cartão não aparece.
+- **Ajudante novo espera quando as 5 horas estão no teto** (mesma página): ligado por padrão. Na fila ele diz "esperando o limite do
+  Claude" e a hora da volta. **Passar para o Codex quando o Claude estiver no teto** (página "Ajudantes"): desligado por padrão, e só
+  aparece com "Ajudantes em Codex" ligada, como a marca por linha em "Quem faz cada tarefa". Com servidor antigo, nada disso aparece.
 
 Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Vale também para
 quem o compasso vai acordar na volta. Quem ninguém faz continuar (espera cancelada, opção desligada, sem a hora da volta, ou meia
@@ -618,6 +621,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                          |
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                     |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                                 |
+| `…/config-tabela-teto.ts`  | a marca "No teto do Claude, abrir no Codex", da linha e do ajudante sem linha                  |
 | `…/config-decisor.*`       | a seção do Jev no alto dela: ligar, serviço, chaves e a situação em uma frase                  |
 | `…/config-audio.ts`        | a página "Áudio": os aparelhos, o teste, e `abrirMicrofone()` para quem for gravar             |
 | `…/config-ditado.ts`       | a página "Ditado"; o estilo das duas em `config-voz.css`                                       |

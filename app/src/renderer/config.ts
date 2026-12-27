@@ -185,6 +185,7 @@ const Configuracoes = {
       shell.pintar(real);
       perguntas.pintar(real);
       jev.pintar(real, aviso);
+      tabela.pintar(real);
       extras.pintar(real);
       ditado.pintar(real, aviso);
       ias.pintar(real, aviso);

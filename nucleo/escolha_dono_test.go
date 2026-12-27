@@ -60,7 +60,7 @@ func TestDonoComDecisorDesligado(t *testing.T) {
 	c := novaCenaDecisor(t, linhasTeste(), "typesafe")
 	c.config(map[string]any{"decisor_ligado": false})
 	recibo, a := c.delegar(map[string]any{"linha": "Procurar", "dono": "usa o opus"})
-	if a.Modelo != "haiku" || !strings.Contains(recibo, "Atenção: dono foi ignorado: o Jev está desligado") || len(c.jev.recebidos()) != 0 {
+	if a.Modelo != "haiku" || !strings.Contains(recibo, "Atenção: a frase do dono não foi conferida: o Jev está desligado") || len(c.jev.recebidos()) != 0 {
 		t.Fatalf("%q %+v", recibo, a)
 	}
 }
