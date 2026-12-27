@@ -181,7 +181,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\atualizar.ps1
 
 Não precisa de `git pull`: ele baixa a `main`, guarda uma cópia, instala o que faltar, compila, testa, troca e abre. Se um
 passo falhar, a versão anterior volta e abre. Ele recusa, sem mudar nada, com o app aberto, fora do ramo `main` ou com
-arquivo do projeto alterado. Para desfazer depois, feche o app e rode o mesmo comando com `-Voltar`. O registro fica em
+arquivo do projeto alterado. Se faltar alguma peça do app, ele conserta, mesmo sem versão nova. Para desfazer depois, feche o app e rode o mesmo comando com `-Voltar`. O registro fica em
 `.compasso\atualizar.log`.
 
 ## 6. Problemas prováveis
@@ -192,7 +192,7 @@ arquivo do projeto alterado. Para desfazer depois, feche o app e rode o mesmo co
 | `preparar.ps1` diz que falta um programa que você acabou de instalar | Feche o PowerShell e abra outro. Se só o atalho não achar, saia do Windows e entre de novo |
 | "Não achei o Claude Code" | A mensagem lista onde o app procurou. Instale por um dos comandos do passo 1; se a lista citar `COMPASSO_APP_CLAUDE`, corrija ou apague essa variável |
 | Porta em uso, ou "ja ha um app aberto na porta" | Feche o outro compasso. Se for outro programa (`Get-NetTCPConnection -LocalPort 7778 -State Listen`), troque a porta: crie o atalho de novo, com `-porta 7790` no fim do comando da seção 3 (e `-Porta 7790` no `atualizar.ps1`) |
-| O atalho não abre nada | Leia o fim de `$HOME\.compasso\dev\app.log` |
+| O atalho não abre nada | Dê dois cliques em `atualizar.cmd`: se faltar alguma peça, ele conserta. Se continuar, leia o fim de `$HOME\.compasso\dev\app.log` |
 | `não achei o app` | O `nucleo.exe` saiu de `nucleo\bin` ou falta a pasta `app`. Rode o `preparar.ps1` e use o `nucleo.exe` que ele compila |
 | Antivírus apaga ou bloqueia o `nucleo.exe` | Acontece com programa compilado em casa. Veja o histórico em "Segurança do Windows" e, se você concordar, crie uma exceção para `C:\compasso-dev\nucleo\bin` |
 | Erro com `node-pty` ou `node-gyp` | O `node-pty` já vem compilado para o Node 22 de 64 bits. Confira `node --version` e rode o `preparar.ps1` de novo |
