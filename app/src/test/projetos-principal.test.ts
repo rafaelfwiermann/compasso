@@ -20,6 +20,11 @@ const assentar = async () => {
   for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
 };
 
+/** Espera o que se quer ver, e não um número de voltas: com a máquina ocupada, 20 podem não bastar. */
+const ate = async (ok: () => boolean) => {
+  for (let i = 0; i < 2000 && !ok(); i++) await new Promise(r => setTimeout(r, 5));
+};
+
 type Corpo = { ws?: string; caminho?: string; gravar?: boolean };
 function montar(t: TestContext) {
   t.mock.method(console, 'error', () => {}); // as recusas também vão para o log
@@ -153,16 +158,17 @@ test('com a opção desligada, abre a missão sem retomar', async t => {
 
 test('a resposta atrasada de um projeto não tira o dono do que ele abriu depois', async t => {
   const m = montar(t);
-  let soltar = () => {};
+  let soltar: (() => void) | undefined;
   m.rotas['/api/projeto/abrir'] = async ({ ws }) => {
     if (ws === LOJA) await new Promise<void>(r => (soltar = r));
     return { ws, nome: nomes[ws!], caminho: pasta(ws!), missao: 'M1', retomar: true };
   };
   m.home.tela('projeto-ir', LOJA);
   m.home.tela('projeto-ir', SITE);
-  await assentar();
-  soltar();
-  await assentar();
+  await ate(() => !!soltar && m.vista === 'site');
+  soltar!();
+  await ate(() => m.abas().length === 2);
+  await assentar(); // e nada muda depois
   assert.deepEqual([m.vista, m.abas()], ['site', ['site*', 'loja']]);
 });
 
