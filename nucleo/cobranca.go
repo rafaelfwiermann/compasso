@@ -39,7 +39,8 @@ var certificados = []string{"NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED
 // empresa nada conecta.
 func certificadosDaPessoa(casa string) map[string]string {
 	var s struct{ Env map[string]any }
-	b, _ := lerPequeno(filepath.Join(casa, ".claude", "settings.json"))
+	pasta, _ := arquivosDoClaude(casa, "")
+	b, _ := lerPequeno(filepath.Join(pasta, "settings.json"))
 	if json.Unmarshal(b, &s) != nil {
 		s.Env = nil
 	}

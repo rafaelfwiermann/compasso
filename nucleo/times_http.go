@@ -101,7 +101,7 @@ func (n *Nucleo) listarTimesHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := n.config()
 	v := listaTimes{Itens: []itemTimeHTTP{}, Propostas: []propostaTimeHTTP{}, Exemplo: exemploDeTime(), Projeto: projeto,
-		Tokens: tokensAbertura, Skills: skillsDaMaquina(n.pastaDoClaude(), projeto), Fechadas: map[string]string{}, Comeca: true}
+		Tokens: tokensAbertura, Skills: skillsDaMaquina(n.pastaDaConta(usoClaude, ""), projeto), Fechadas: map[string]string{}, Comeca: true}
 	if !cfg.AjudanteEnxuto {
 		v.Tokens = tokensAberturaCheio
 	}
@@ -216,7 +216,7 @@ func (n *Nucleo) salvarTimeDaTela(projeto, chave, versao string, t TimePronto) (
 	t.Formato = formatoTime
 	arrumarTime(&t)
 	daqui := cmp.Or(t.Projeto, projeto) // as skills e os MCPs são os do projeto em que ele vale
-	pastaClaude := n.pastaDoClaude()
+	pastaClaude := n.pastaDaConta(usoClaude, "")
 	m := Maquina{Skill: func(s string) bool { return temSkill(pastaClaude, daqui, s) }}
 	if err := validarTime(t, m); err != nil {
 		return "", noCampo(t, m, err)

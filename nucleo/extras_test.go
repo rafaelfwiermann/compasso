@@ -57,13 +57,13 @@ type cenaExtras struct {
 
 func novaCenaExtras(t *testing.T) *cenaExtras {
 	t.Helper()
-	c := &cenaExtras{cenaTabela: novaCenaTabela(t, Tabela{}), cfg: t.TempDir()}
-	t.Setenv("CLAUDE_CONFIG_DIR", c.cfg)
+	c := &cenaExtras{cenaTabela: novaCenaTabela(t, Tabela{})}
+	c.cfg = filepath.Join(c.n.Casa, ".claude")
 	plugin := porPlugin(t, c.cfg, "t-ajuda", map[string]any{"description": "Plugin de teste"})
 	porJSON(t, filepath.Join(plugin, ".mcp.json"), mcpsJSON("t-tinta"))
 	porJSON(t, filepath.Join(c.cfg, "plugins", "installed_plugins.json"),
 		map[string]any{"plugins": map[string]any{"t-ajuda@t-loja": []any{map[string]any{"installPath": plugin}}}})
-	porJSON(t, filepath.Join(c.cfg, ".claude.json"), mcpsJSON("t-notas", "t-outro"))
+	porJSON(t, filepath.Join(c.n.Casa, ".claude.json"), mcpsJSON("t-notas", "t-outro"))
 	porSkill(t, c.cfg, "t-ata")
 	escrever(t, filepath.Join(c.cfg, "skills", "t-ata", "SKILL.md"), "---\nname: t-ata\n---\n")
 	mcp := filepath.Join(c.projeto, ".mcp.json")
@@ -418,14 +418,14 @@ func TestExtrasComFalhas(t *testing.T) {
 	achar(t, r, "skill", "t-ata")
 	// com o .claude.json estragado o programa nem é aberto
 	escrever(t, filepath.Join(c.cfg, "settings.json"), `{}`)
-	escrever(t, filepath.Join(c.cfg, ".claude.json"), `{`)
+	escrever(t, filepath.Join(c.n.Casa, ".claude.json"), `{`)
 	antes := c.leu
 	r = c.lista("atualizar=1&ws=" + c.r.WS)
 	if c.leu != antes || !strings.Contains(r.Erros["skills"], ".claude.json") || !strings.Contains(r.Erros["plugins"], ".claude.json") {
 		t.Fatal(c.leu, r.Erros)
 	}
 	achar(t, r, "mcp", "compasso-dev")
-	escrever(t, filepath.Join(c.cfg, ".claude.json"), `{}`)
+	escrever(t, filepath.Join(c.n.Casa, ".claude.json"), `{}`)
 	if cod, corpo := c.bancada.mudar(`{"claude_ligado":false}`); cod != 200 {
 		t.Fatal(cod, corpo)
 	}

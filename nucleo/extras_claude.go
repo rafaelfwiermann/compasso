@@ -58,9 +58,6 @@ func lerExtrasDoClaude(ctx context.Context, pasta string, ajustes map[string]any
 		return doClaude{erroSkills: err, erroPlugins: err}
 	}
 	env := envLeitura(os.Environ())
-	if cfg := os.Getenv("CLAUDE_CONFIG_DIR"); cfg != "" { // o envLeitura tira tudo que é CLAUDE_
-		env = append(env, "CLAUDE_CONFIG_DIR="+cfg)
-	}
 	ctx, cancelar := context.WithTimeout(ctx, prazoExtras)
 	defer cancelar()
 	var espera sync.WaitGroup

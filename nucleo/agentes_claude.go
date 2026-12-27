@@ -42,10 +42,6 @@ type recusaAgente struct{ error }
 
 func (r recusaAgente) Unwrap() error { return r.error }
 
-func (n *Nucleo) pastaDoClaude() string {
-	return cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(n.Casa, ".claude"))
-}
-
 // conferirAgente: o arquivo que o --agent vai usar neste projeto, se ele serve a um membro com estas skills e estes mcps.
 func (n *Nucleo) conferirAgente(projeto, nome string, skills, mcps []string) (a agenteClaude, err error) {
 	if !reAgente.MatchString(nome) {
@@ -128,7 +124,7 @@ func (a agenteClaude) falta(compasso string, mcps []string, skills bool) (por, t
 // até a raiz do git dele.
 func (n *Nucleo) agenteDasPastas(projeto, nome string) (agenteClaude, error) {
 	dela := func(dir string) string { return filepath.Join(dir, ".claude", "agents") }
-	pessoa := filepath.Join(n.pastaDoClaude(), "agents")
+	pessoa := filepath.Join(n.pastaDaConta(usoClaude, ""), "agents")
 	pastas := [][2]string{{dela(projeto), "do projeto"}, {pessoa, "seu"}}
 	for dir := projeto; ; {
 		acima := filepath.Dir(dir)

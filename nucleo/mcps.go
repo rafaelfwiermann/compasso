@@ -40,7 +40,7 @@ const memoriaDoCompasso = "ai-memory"
 
 // mcpsDaPasta: os MCPs de um agente do projeto que trabalha na pasta, em ordem de nome.
 func (n *Nucleo) mcpsDaPasta(projeto, pasta string) ([]mcpAchado, error) {
-	achados, err := n.LerMCPs(n.Casa, os.Getenv("CLAUDE_CONFIG_DIR"), projeto, pasta)
+	achados, err := n.LerMCPs(n.Casa, "", projeto, pasta)
 	escolhas := escolhasDoClaude(n.config(), projeto)
 	for i, a := range achados {
 		liga, fala := escolhas[extraMCP+":"+a.Nome]
@@ -50,7 +50,7 @@ func (n *Nucleo) mcpsDaPasta(projeto, pasta string) ([]mcpAchado, error) {
 	return achados, err
 }
 
-// mcpsDoClaude: pastaConfig é o CLAUDE_CONFIG_DIR ("" se não definida). Um arquivo ilegível é erro: sem ele não se sabe o
+// mcpsDoClaude: pastaConfig é a pasta da conta ("" = a do programa). Um arquivo ilegível é erro: sem ele não se sabe o
 // que negar.
 func mcpsDoClaude(casa, pastaConfig, projeto, pasta string) ([]mcpAchado, error) {
 	pastaClaude, claudeJSON := arquivosDoClaude(casa, pastaConfig)

@@ -97,12 +97,11 @@ func (n *Nucleo) lerFatos(projeto string) fatosExtras {
 		}
 		f.erros[parte] = texto
 	}
-	pastaConfig := os.Getenv("CLAUDE_CONFIG_DIR")
-	pastaClaude, claudeJSON := arquivosDoClaude(n.Casa, pastaConfig)
+	pastaClaude, claudeJSON := arquivosDoClaude(n.Casa, "")
 
 	// sem projeto, o Claude é perguntado numa pasta neutra, e os MCPs são os da pasta da pessoa
 	pasta, dosMCPs := cmp.Or(projeto, os.TempDir()), cmp.Or(projeto, n.Casa)
-	mcps, err := n.LerMCPs(n.Casa, pastaConfig, dosMCPs, dosMCPs)
+	mcps, err := n.LerMCPs(n.Casa, "", dosMCPs, dosMCPs)
 	if err != nil {
 		somarErro(parteMCPs, err.Error())
 	}
