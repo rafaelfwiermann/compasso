@@ -164,7 +164,9 @@ Ao preparar uma versão, `node atualizar-memoria.mjs` mostra se há ai-memory ma
 (`docs\instalador.md`).
 
 O GitHub roda os mesmos comandos em cada pull request e em cada push na `main` (`.github\workflows\testes.yml`, Windows).
-Lá roda também o detector de corrida do Go (`go test -race`), num job à parte: corrida achada reprova o PR.
+Lá roda também o detector de corrida do Go, em quatro trabalhos ao mesmo tempo (`testar.ps1 -Corrida -Fatia n/4`): corrida achada
+reprova o PR. PR que só mexe em `app\`, `docs\` ou num `.md` da raiz pula os trabalhos do servidor; na `main` roda sempre tudo.
+Antes de juntar, o que vale é a conferência **Tudo conferido**: só passa se cada outra passou ou foi pulada por essa regra.
 
 ## Comandos
 

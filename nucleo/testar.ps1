@@ -170,12 +170,12 @@ try {
             if (-not $texto.ContainsKey($atual)) { $texto[$atual] = New-Object System.Text.StringBuilder }
             $null = $texto[$atual].AppendLine(($linha -replace '[\x0e\x0f\x16]', ''))
         }
-        # Panico e prazo estourado saem no stderr: mostra mesmo com teste apontado. E mostra o que o programa disse quando
-        # ele sai com erro sem apontar nenhum.
+        # Panico, prazo estourado e o relatorio do detector saem no stderr: mostra mesmo com teste apontado. E mostra o que
+        # o programa disse quando ele sai com erro sem apontar nenhum.
         if ($r.Processo.ExitCode -eq 0) { continue }
         $erro = @(Get-Content -LiteralPath "$($r.Arquivo).erro" -Encoding UTF8)
-        $de = 0..$erro.Count | Where-Object { $erro[$_] -cmatch '^(panic:|fatal error:)' } | Select-Object -First 1
-        if ($null -ne $de) { $disse = @($erro | Select-Object -Skip $de -First 60) }
+        $de = 0..$erro.Count | Where-Object { $erro[$_] -cmatch '^(panic:|fatal error:|WARNING: DATA RACE)' } | Select-Object -First 1
+        if ($null -ne $de) { $disse = @($erro | Select-Object -Skip $de -First 120) }
         elseif (-not $falhou) { $disse = @(Get-Content -LiteralPath $r.Arquivo -Encoding UTF8 -Tail 20) + @($erro | Select-Object -Last 20) }
         else { continue }
         $quebradas += "`n=== O programa de teste saiu com o codigo $($r.Processo.ExitCode)`n$($disse -join "`n")"
