@@ -36,6 +36,8 @@ type Config struct {
 	LimiteAvisar bool `json:"limite_avisar"`
 	// o orquestrador pausado volta sozinho quando chega um aviso (despausar.go); desligada, o aviso espera por ele
 	PausadoVolta bool `json:"orquestrador_pausado_volta"`
+	// com as 5 horas do Claude no teto, o ajudante novo espera na fila (fila_teto.go), mesmo com a fila do computador desligada
+	FilaLimite5h bool `json:"fila_limite_5h"`
 	// memória entre conversas (memoria.go); vale para os agentes abertos depois. Não mexe no ai-memory da própria pessoa
 	MemoriaLigada bool `json:"memoria_ligada"`
 	// imagem colada no terminal do app; arquivo: guardar e escrever o caminho (prints.go); area: o programa lê a área de transferência
@@ -45,7 +47,7 @@ type Config struct {
 	// quanto já se usou do limite em cada IA (limites_ligar.go); desligada, nenhum programa é aberto para ler
 	UsoLigado   bool `json:"uso_ligado"`
 	UsoACadaMin int  `json:"uso_a_cada_min"` // com agente vivo
-	// a partir daqui o app avisa; não impede abrir ajudante. São os do Claude
+	// a partir daqui o app avisa. São os do Claude, e só o das 5 horas segura ajudante novo (fila_limite_5h)
 	UsoTeto5hPct     int `json:"uso_teto_5h_pct"`
 	UsoTetoSemanaPct int `json:"uso_teto_semana_pct"`
 	// ajudante que pede permissão para um comando (permissao.go); esperar: a pergunta fica na tela até o dono responder
@@ -115,6 +117,12 @@ type Config struct {
 	AjudanteMCPsEnxutos bool `json:"ajudante_mcps_enxutos"`
 	// o orquestrador pode abrir ajudante no Codex (ajudante_codex.go); desligada, o c-delegate recusa. Vale no próximo ajudante
 	AjudanteCodex bool `json:"ajudante_codex"`
+	// com o Claude no teto, o ajudante de linha marcada na tabela abre no Codex (fila_teto.go); precisa da de cima
+	AjudanteCodexNoTeto bool `json:"ajudante_codex_no_teto"`
+	// o ajudante do Claude abre sem o que não usa (comando.go, enxugar); vale na próxima abertura
+	AjudanteEnxuto bool `json:"ajudante_enxuto"`
+	// ajudante parado sem entregar por este tempo: o orquestrador é avisado (parado.go); vale para quem parar depois
+	ParadoAvisoMin int `json:"parado_aviso_min"`
 	// skills, agents, plugins e MCPs desligados nas sessões do compasso, por "" (todos os projetos) ou pela pasta do projeto
 	// (extras_aplicar.go); muda só por POST /api/extras. Vale nos próximos terminais
 	ClaudeExtras map[string]map[string]bool `json:"claude_extras,omitempty"`
@@ -139,7 +147,7 @@ func (c *Config) herdar() {
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
-	LimiteAvisar: true, PausadoVolta: true, MemoriaLigada: true, ColarImagem: "arquivo", TerminalComum: "novo",
+	LimiteAvisar: true, PausadoVolta: true, FilaLimite5h: true, MemoriaLigada: true, ColarImagem: "arquivo", TerminalComum: "novo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
 	F5Reorganiza: true, ProjetoRetomar: true,
 	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
@@ -152,7 +160,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	DecisorServico: "openrouter",
 	// a voz também: manda áudio para fora
 	VozServico: vozDesligada, VozTecla: "F9", VozModo: "segurar", VozVocabulario: vocabularioPadrao,
-	VozModelo: modeloVozPreciso, AjudanteMCPsEnxutos: true}
+	VozModelo: modeloVozPreciso, AjudanteMCPsEnxutos: true, AjudanteEnxuto: true, ParadoAvisoMin: 2}
 
 // configSegura é a reserva de quando o arquivo não diz e ainda não houve leitura boa: o que amplia permissão, gasta ou decide sem
 // o dono fica desligado.
@@ -170,6 +178,7 @@ const (
 	filaAvisoMinS, filaAvisoMaxS                 = 60, 24 * 60 * 60
 	usoACadaMinMin, usoACadaMaxMin               = 5, 60
 	usoTetoMinPct, usoTetoMaxPct                 = 50, 100
+	paradoAvisoMinMin, paradoAvisoMaxMin         = 1, 30
 )
 
 var (
@@ -200,6 +209,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.LimiteAvisar, nome, valor)
 	case "orquestrador_pausado_volta":
 		return ligaDesliga(&c.PausadoVolta, nome, valor)
+	case "fila_limite_5h":
+		return ligaDesliga(&c.FilaLimite5h, nome, valor)
 	case "memoria_ligada":
 		return ligaDesliga(&c.MemoriaLigada, nome, valor)
 	case "f5_reorganiza":
@@ -228,6 +239,12 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.AjudanteMCPsEnxutos, nome, valor)
 	case "ajudante_codex":
 		return ligaDesliga(&c.AjudanteCodex, nome, valor)
+	case "ajudante_codex_no_teto":
+		return ligaDesliga(&c.AjudanteCodexNoTeto, nome, valor)
+	case "ajudante_enxuto":
+		return ligaDesliga(&c.AjudanteEnxuto, nome, valor)
+	case "parado_aviso_min":
+		return inteiro(&c.ParadoAvisoMin, nome, " de minutos", paradoAvisoMinMin, paradoAvisoMaxMin, valor)
 	case "claude_extras":
 		return escolhasExtras(&c.ClaudeExtras, nome, valor)
 	case "claude_ligado":

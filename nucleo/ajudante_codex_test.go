@@ -252,7 +252,7 @@ func TestTaskSoComAGuardaDoGit(t *testing.T) {
 func TestCodexQueAbreENaoComeca(t *testing.T) {
 	c := novaCenaAjCodex(t, "app")
 	venceu := func() string {
-		c.rel.vencer(c.n, func(d time.Duration) bool { return d == c.n.Tolerancia })
+		c.rel.vencer(c.n, func(d time.Duration) bool { return d == c.n.tolerancia() })
 		return c.avisos()
 	}
 	_, aj, cmd, _ := c.abrir()
@@ -270,28 +270,16 @@ func TestCodexQueAbreENaoComeca(t *testing.T) {
 	}
 }
 
-func TestCodexParadoEOQueEleAindaNaoFaz(t *testing.T) {
+func TestCodexNaoReabreNemRecomeca(t *testing.T) {
 	c := novaCenaAjCodex(t, "app")
-	id, aj, cmd, _ := c.abrir()
+	_, aj, cmd, _ := c.abrir()
 	trans := filepath.Join(t.TempDir(), "rollout-1.jsonl")
 	escrever(t, trans, "{}\n")
-	corpo := func(ev string) map[string]any {
-		return map[string]any{"hook_event_name": ev, "session_id": "s-1", "transcript_path": trans, "prompt": cmd.Args[len(cmd.Args)-1], "source": "startup"}
-	}
-	for _, ev := range []string{"SessionStart", "UserPromptSubmit", "Stop"} {
-		c.hook(aj, cmd.Env, corpo(ev))
-	}
-	c.rel.vencer(c.n, func(d time.Duration) bool { return d == c.n.Tolerancia })
-	c.n.fila.Wait()
-	if x := c.avisos(); !strings.Contains(x, "parou sem entregar ("+motivoStop+"). Para ele seguir, "+falarComDono+", ou c-close") || strings.Contains(x, "c-continue") {
-		t.Fatal(x)
-	}
-	recusa(t, c.orqS, "c-continue", map[string]any{"id": id}, "não usa o Claude Code: "+falarComDono+", ou c-close e delegue de novo")
+	c.hook(aj, cmd.Env, map[string]any{"hook_event_name": "SessionStart", "session_id": "s-1", "transcript_path": trans, "source": "startup"})
 	agente := map[string]any{"ws": c.r.WS, "agente": aj.ID}
 	if cod, x := c.post("/api/agente/recomecar", agente); cod != 409 || !strings.Contains(x, "só o claude volta a uma conversa") {
 		t.Fatal(cod, x)
 	}
-	c.espera(c.r.WS, aj.ID, "vivo")
 	c.encerrar(c.r.WS, aj.ID)
 	if cod, x := c.post("/api/ajudante/reabrir", agente); cod != 409 || !strings.Contains(x, "só o claude volta a uma conversa") {
 		t.Fatal(cod, x)

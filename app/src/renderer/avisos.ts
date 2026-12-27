@@ -143,6 +143,7 @@ const Avisos = {
     let nomes = new Map<string, string>(); // das missões; vazio com uma só
     let desenhado = '';
     let avisarLimite = true; // até a configuração chegar
+    let noTeto: { esperam?: boolean; noCodex?: boolean } = {};
     let configurado = false;
     let estragado = '';
     let uso: UsoTela | null = null;
@@ -228,7 +229,10 @@ const Avisos = {
       if (!registro || !configurado || !uso) return;
       // no localStorage: reabrir o app não repete o aviso da mesma janela
       const antes = window.localStorage.getItem(CHAVE_TETOS) ?? '{}';
-      const r = juntarTeto(JSON.parse(antes), registro.lista, uso, { avisar: avisarLimite, agora: Date.now() });
+      const r = juntarTeto(JSON.parse(antes), registro.lista, uso, {
+        ...{ avisar: avisarLimite, agora: Date.now() },
+        ...noTeto,
+      });
       registro.lista = arrumarLista(r.lista);
       if (JSON.stringify(r.tetos) !== antes) window.localStorage.setItem(CHAVE_TETOS, JSON.stringify(r.tetos));
       desenhar();
@@ -255,6 +259,7 @@ const Avisos = {
       /** Desligada a opção, o sino para de receber o limite; a situação continua nos agentes. */
       config(c: import('../comum/ipc').Config | null) {
         avisarLimite = c?.limite_avisar !== false;
+        noTeto = { esperam: c?.fila_limite_5h, noCodex: c?.ajudante_codex && c.ajudante_codex_no_teto };
         configurado = true;
         estragado = c?.estragado ?? '';
         if (c && !estragado) this.arquivo(); // corrigido: o aviso sai de todas as páginas

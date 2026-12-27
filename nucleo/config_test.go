@@ -45,7 +45,7 @@ func TestConfig(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
 	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
 	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
-		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"orquestrador_pausado_volta":true,"memoria_ligada":true,"colar_imagem":"arquivo","terminal_comum":"novo",` +
+		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"orquestrador_pausado_volta":true,"fila_limite_5h":true,"memoria_ligada":true,"colar_imagem":"arquivo","terminal_comum":"novo",` +
 		`"uso_ligado":true,"uso_a_cada_min":5,"uso_teto_5h_pct":90,"uso_teto_semana_pct":90,"ajudante_permissao":"recusar","f5_reorganiza":true,"projeto_retomar":true,` +
 		`"claude_ligado":true,"ias_ordem":["claude","codex","antigravity"],"claude_permissao":"bypass","claude_verbose":false,"claude_idioma":"padrao",` +
 		`"claude_compactar":"automatico","claude_assinar":true,"claude_barra_5h":true,"claude_barra_semana":true,"claude_barra_fable":false,` +
@@ -61,7 +61,7 @@ func TestConfig(t *testing.T) {
 			`,"antigravity_ligado":true,"antigravity_permissao":"padrao","antigravity_verbose":false,"antigravity_barra_5h":true,"antigravity_barra_semana":true,` +
 			`"antigravity_ultimo_padrao":false,"antigravity_modelos":` + vazia +
 			`,"codex_teto_5h_pct":90,"codex_teto_semana_pct":90,"antigravity_teto_5h_pct":90,"antigravity_teto_semana_pct":90,"decisor_ligado":false,"decisor_servico":"openrouter"` +
-			`,"voz_servico":"desligada","voz_tecla":"F9","voz_modo":"segurar","voz_vocabulario":"` + vocabularioPadrao + `","voz_modelo":"whisper-large-v3","ajudante_mcps_enxutos":true,"ajudante_codex":false}`
+			`,"voz_servico":"desligada","voz_tecla":"F9","voz_modo":"segurar","voz_vocabulario":"` + vocabularioPadrao + `","voz_modelo":"whisper-large-v3","ajudante_mcps_enxutos":true,"ajudante_codex":false,"ajudante_codex_no_teto":false,"ajudante_enxuto":true,"parado_aviso_min":2}`
 		if cod != c || corpo != texto {
 			t.Fatalf("%d %q, quero %d %q", cod, corpo, c, texto)
 		}
@@ -99,7 +99,7 @@ func TestConfig(t *testing.T) {
 	var m map[string]any
 	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais ajudante_permissao:recusar antigravity_teto_5h_pct:90 antigravity_teto_semana_pct:90 bypass_orquestrador:true "+
 		"claude_assinar:true claude_barra_5h:true claude_barra_fable:false claude_barra_semana:true claude_compactar:automatico claude_idioma:padrao "+
-		"claude_ligado:true claude_permissao:bypass claude_ultimo_padrao:false claude_verbose:false codex_teto_5h_pct:90 codex_teto_semana_pct:90 colar_imagem:arquivo f5_reorganiza:true fila_aviso_s:900 fila_ligada:true "+
+		"claude_ligado:true claude_permissao:bypass claude_ultimo_padrao:false claude_verbose:false codex_teto_5h_pct:90 codex_teto_semana_pct:90 colar_imagem:arquivo f5_reorganiza:true fila_aviso_s:900 fila_ligada:true fila_limite_5h:true "+
 		"fila_memoria_pct:10 fila_processador_pct:60 ias_ordem:[claude codex antigravity] limite_avisar:true limite_continuar:true memoria_ligada:true orquestrador_pausado_volta:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 projeto_retomar:true tema:map[a:1] terminal_comum:novo "+
 		"uso_a_cada_min:5 uso_ligado:true uso_teto_5h_pct:90 uso_teto_semana_pct:90]" {
 		t.Fatal(err, m)

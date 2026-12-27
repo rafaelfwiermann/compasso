@@ -26,6 +26,7 @@ type espaco struct {
 	// quem do projeto está na fila de ajudantes, por id, como a última conferência viu; o mapa guardado não muda mais
 	lugares   atomic.Pointer[map[int64]lugarFila]
 	parados   guardaLimite // quem parou pelo limite da conta (limite_volta.go)
+	filaCodex filaCodex    // os recados que o compasso pôs na fila do Codex (fila_codex.go)
 	perguntas relogioPerguntas
 	doDono    bool     // com a trava do Nucleo: aberto na tela; senão, sai da memória quando ninguém está de pé (soltar.go)
 	solto     bool     // com a trava do Nucleo: já saiu
@@ -132,6 +133,7 @@ func (n *Nucleo) carregar(pasta string, registrar func(*Registro) (RegWorkspace,
 	w.Slug = n.slugNoCanal(w)
 	e := &espaco{RegWorkspace: w, reg: reg, dir: n.dados(pasta)}
 	n.lerParados(e)
+	n.lerFilaCodex(e)
 	pausas, err := reg.ReabrirPausas()
 	if err == nil {
 		err = n.reconciliar(e)

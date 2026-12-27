@@ -11,6 +11,8 @@ const TabelaLinha = (() => {
     /** A recusa do servidor nesta linha; campo '' se não há. */
     erro: { campo: string; texto: string };
     escrever: (campo: string, valor: unknown) => void;
+    /** A marca do teto (config-tabela-teto.ts); null: não aparece. */
+    teto?: HTMLElement | null;
   }
 
   const nomeModelo = (m: string) => Abrir.CLAUDE.modelos.find(([v]) => v && v === m)?.[1] ?? m;
@@ -32,7 +34,7 @@ const TabelaLinha = (() => {
     ]);
   }
 
-  function formulario(l: LinhaTabela, { antes, padrao, erro, escrever }: Opcoes): HTMLElement {
+  function formulario(l: LinhaTabela, { antes, padrao, erro, escrever, teto }: Opcoes): HTMLElement {
     const { h, campo, seletor } = Pecas;
     const { MAX } = TabelaRegras;
     const dela = (chave: string) => (erro.campo === chave ? erro.texto : '');
@@ -76,6 +78,7 @@ const TabelaLinha = (() => {
         'O nome que o orquestrador usa para escolher a linha.',
       ),
       h('div', { class: 'tabela-par' }, lista('Modelo', 'modelo'), lista('Esforço', 'effort')),
+      teto,
       skills(l.id, l.skills, {
         erro: dela('skills'),
         ajuda: 'Digite o nome e tecle Enter. De plugin, use plugin:nome. Ao salvar, o compasso confere se ela existe.',

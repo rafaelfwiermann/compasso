@@ -22,6 +22,8 @@ type cenaFila struct {
 	r   respostaOrq
 	orq *mcp.ClientSession
 	rel *relogioFake // os prazos do olá, do parado e do vigia dos diálogos
+	// roda em cada servidor da cena, antes do Iniciar; nil = nada
+	aoLigar func(*Nucleo)
 
 	mu    sync.Mutex
 	a     Amostra
@@ -30,7 +32,12 @@ type cenaFila struct {
 
 func novaCenaFila(t *testing.T, terminal string) *cenaFila {
 	t.Helper()
-	c := &cenaFila{a: Amostra{Total: 16 * gb}}
+	return novaCenaFilaCom(t, terminal, nil)
+}
+
+func novaCenaFilaCom(t *testing.T, terminal string, aoLigar func(*Nucleo)) *cenaFila {
+	t.Helper()
+	c := &cenaFila{a: Amostra{Total: 16 * gb}, aoLigar: aoLigar}
 	c.ligar(t, t.TempDir(), t.TempDir())
 	c.config(`{"fila_ligada":true}`)
 	c.r, c.orq = c.bancada.orq(pedidoOrq{Terminal: terminal})
@@ -47,6 +54,9 @@ func (c *cenaFila) ligar(t *testing.T, casa, projeto string) {
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			return c.a, c.falha
+		}
+		if c.aoLigar != nil {
+			c.aoLigar(n)
 		}
 	})
 }
@@ -661,7 +671,7 @@ func TestFilaParadoOuPerguntandoNaoSegura(t *testing.T) {
 		c.conferirFila()
 		c.quer("A2 1 memoria")
 		disparar(c.bancada, hooks, evento, perguntaDe("Qual cor?"))
-		c.rel.vencerAte(c.n, c.n.Tolerancia)
+		c.rel.vencerAte(c.n, c.n.tolerancia())
 		c.conferirFila()
 		c.quer("")
 		c.espera(c.r.WS, a2.ID, "vivo")
@@ -821,7 +831,7 @@ func TestFilaCaiuAntesDoTaskMD(t *testing.T) {
 	_, err := c.n.delegarNaFila(chamador{e: e, a: o, m: regOk(e.reg.Missao(o.MissaoID))(t)}, tk, RegNovoAgente{Slug: e.Slug, Terminal: "wt", CLI: "claude"}, func(RegAgente) error {
 		a = regOk(e.reg.AjudanteDaTask(tk.ID))(t)
 		return errors.New("caiu")
-	})
+	}, "")
 	if err == nil || a.Estado != "abrindo" || a.NaFila() {
 		t.Fatalf("%v, antes do task.md: %+v", err, a)
 	}

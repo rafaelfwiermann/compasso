@@ -1,5 +1,6 @@
 // A página "Ajudantes" das Configurações (config.ts): a fila em que o ajudante novo espera quando o computador está
-// apertado, o que fazer com quem pede permissão para um comando, se ele pode abrir no Codex e com que MCPs. O dono pensa no que sobra livre; o servidor guarda o uso do processador (100 menos o livre) e a espera em
+// apertado, o que fazer com quem pede permissão para um comando, se ele pode abrir no Codex (e ir para lá no teto do Claude) e com
+// que MCPs. O dono pensa no que sobra livre; o servidor guarda o uso do processador (100 menos o livre) e a espera em
 // segundos. Script comum (sem import), depois de pecas.js e antes de config.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
@@ -8,6 +9,19 @@ const ConfigAjudantes = (() => {
   const PERMISSAO = 'Quando um ajudante pede permissão para um comando';
   const MCPS = 'Ajudante abre só com os MCPs que usa';
   const CODEX = 'Ajudantes em Codex';
+  const NO_TETO = 'Passar para o Codex quando o Claude estiver no teto';
+  const ENXUTO = 'Abrir ajudantes sem as skills e a memória do próprio Claude que eles não usam';
+  const PARADO = {
+    titulo: 'Avisar do ajudante parado depois de',
+    palavras: 'sem entregar travado tempo tolerância',
+    unidade: 'minutos',
+    min: 1,
+    max: 30,
+    ajuda:
+      'O orquestrador é avisado de quem parou sem entregar. De 1 a 30. Vale para quem parar depois. Padrão: 2 minutos.',
+    ler: (c: ConfigServidor) => c.parado_aviso_min ?? 2,
+    mudanca: (n: number): Partial<ConfigServidor> => ({ parado_aviso_min: n }),
+  };
   /** Os três ajustes, nas unidades da tela. min e max são os do servidor, já convertidos. */
   const NUMEROS = [
     {
@@ -47,23 +61,25 @@ const ConfigAjudantes = (() => {
     id: 'ajudantes',
     grupo: 'Missões',
     nome: 'Ajudantes',
-    curta: 'fila, permissão e MCPs',
+    curta: 'fila, permissão, parados e MCPs',
     icone: 'ajudantes',
     frase:
       'Quando um ajudante novo espera o computador ter espaço, o que acontece quando ele pede permissão, se ele pode abrir ' +
-      'no Codex e com que MCPs.',
+      'no Codex, o que ele leva ao abrir e quando o parado é avisado.',
     ajustes: [
       [CHAVE, 'lento travando computador apertado esperar'],
       ...NUMEROS.map((n): [string, string] => [n.titulo, n.palavras]),
       [PERMISSAO, 'recusar refazer perigoso apagar parado'],
-      [CODEX, 'openai chatgpt gpt ia'],
+      [CODEX, 'openai chatgpt gpt ia passar teto'],
       [MCPS, 'servidores ferramentas plugin leve enxuto'],
+      [ENXUTO, 'conectores claude.ai leve'],
+      [PARADO.titulo, PARADO.palavras],
     ],
   };
 
   /** O que foi digitado, já como o servidor grava; null: não é um inteiro dentro dos limites. */
   function digitado(titulo: string, texto: string): Partial<ConfigServidor> | null {
-    const campo = NUMEROS.find(n => n.titulo === titulo)!;
+    const campo = [...NUMEROS, PARADO].find(n => n.titulo === titulo)!;
     const n = Number(texto);
     return /^\s*\d+\s*$/.test(texto) && n >= campo.min && n <= campo.max ? campo.mudanca(n) : null;
   }
@@ -81,7 +97,7 @@ const ConfigAjudantes = (() => {
         ? ''
         : ligado
           ? 'Ligada: com o computador apertado, o ajudante novo espera na fila.'
-          : 'Desligada: todo ajudante abre na hora, mesmo com o computador apertado, e quem estiver na fila abre agora.',
+          : 'Desligada: todo ajudante abre na hora, mesmo com o computador apertado, e quem esperava por isso abre agora.',
     };
   }
 
@@ -101,7 +117,8 @@ const ConfigAjudantes = (() => {
     const semProcessador = h('p', { class: 'p-ajuda', role: 'status' });
     let valores = estado(null).valores; // o que o servidor disse: é para onde o campo recusado volta
 
-    const campos = NUMEROS.map((n, i) => {
+    /** anterior: para onde o campo recusado volta. */
+    const campoNumero = (n: (typeof NUMEROS)[number], anterior: () => string) => {
       const entrada = h('input', { type: 'number', min: n.min, max: n.max, step: 1, disabled: true });
       const dela = Pecas.linha(n.titulo, n.ajuda, entrada);
       dela.dataset.ajuste = n.titulo;
@@ -112,10 +129,14 @@ const ConfigAjudantes = (() => {
         const m = digitado(n.titulo, entrada.value);
         erro.textContent = m ? '' : `Use um número inteiro de ${n.min} a ${n.max}. O valor anterior foi mantido.`;
         if (m) gravar(m);
-        else entrada.value = valores[i];
+        else entrada.value = anterior();
       };
       return { entrada, erro, linha: dela };
-    });
+    };
+    const campos = NUMEROS.map((n, i) => campoNumero(n, () => valores[i]));
+    let parado = ''; // o que o servidor disse
+    const doParado = campoNumero(PARADO, () => parado);
+    const cartaoParado = cartao('Ajudante parado', {}, doParado.linha);
     campos[1].linha.firstElementChild!.append(semProcessador);
 
     const opcoes = [
@@ -156,13 +177,24 @@ const ConfigAjudantes = (() => {
       false,
       v => gravar({ ajudante_codex: v }),
       'O orquestrador passa a poder abrir ajudantes no Codex, com a sua assinatura do ChatGPT. Só abre aqui no app, e não ' +
-        'abre com chave de API nem com créditos pagos na conta. Se o limite do Codex acabar no meio de uma task, o ajudante ' +
-        'pode parar sem avisar. Vale no próximo ajudante. Padrão: desligada.',
+        'abre com chave de API nem com créditos pagos na conta. Se o limite do Codex acabar no meio de uma task, o ' +
+        'orquestrador é avisado, e o ajudante continua sozinho quando ele voltar, com “Continuar quando o limite voltar” e ' +
+        '“Mostrar os limites na barra de cima” ligadas em Limite de uso. Vale no próximo ajudante. Padrão: desligada.',
     );
     noCodex.dataset.ajuste = CODEX;
     const emCodex = noCodex.querySelector('input')!;
     const efeitoCodex = h('p', { class: 'p-ajuda', role: 'status' });
-    const codex = cartao('Codex', {}, noCodex, efeitoCodex);
+    const passar = chave(
+      NO_TETO,
+      false,
+      v => gravar({ ajudante_codex_no_teto: v }),
+      'Com as 5 horas do Claude no teto, o ajudante novo abre no Codex, só nas linhas que você marcar em “Quem faz cada ' +
+        'tarefa”. Espera o Claude quem você pediu pelo nome (“usa o opus nessa”) e a task com skill ou MCP do Claude. ' +
+        'Vale em até 5 segundos, também para quem já está na fila. Padrão: desligada.',
+    );
+    const passa = passar.querySelector('input')!;
+    const efeitoPassar = h('p', { class: 'p-ajuda', role: 'status' });
+    const codex = cartao('Codex', {}, noCodex, efeitoCodex, passar, efeitoPassar);
     const dosMcps = chave(
       MCPS,
       false,
@@ -173,7 +205,17 @@ const ConfigAjudantes = (() => {
     dosMcps.dataset.ajuste = MCPS;
     const enxutos = dosMcps.querySelector('input')!;
     const efeitoMcps = h('p', { class: 'p-ajuda', role: 'status' });
-    const mcps = cartao('MCPs do ajudante', {}, dosMcps, efeitoMcps);
+    const semSobras = chave(
+      ENXUTO,
+      false,
+      v => gravar({ ajudante_enxuto: v }),
+      'No Claude: sem a memória dele, sem as skills que ajudante não usa e sem os conectores do claude.ai. A skill pedida ' +
+        'na task continua. Vale nos próximos ajudantes. Padrão: ligada.',
+    );
+    semSobras.dataset.ajuste = ENXUTO;
+    const enxugar = semSobras.querySelector('input')!;
+    const efeitoEnxugar = h('p', { class: 'p-ajuda', role: 'status' });
+    const leva = cartao('O que o ajudante leva', {}, dosMcps, efeitoMcps, semSobras, efeitoEnxugar);
     const recado = h('p', { class: 'config-estado', role: 'status' });
 
     /** aviso: por que a última mudança não valeu. */
@@ -194,10 +236,33 @@ const ConfigAjudantes = (() => {
         : c.codex_ligado === false
           ? 'O Codex está desligado em Suas IAs: enquanto estiver, nenhum ajudante abre nele.'
           : 'Ligada: por enquanto, o ajudante no Codex abre sem a memória do compasso, e a conversa dele não reabre.';
-      mcps.hidden = enxutos.disabled = c?.ajudante_mcps_enxutos === undefined;
+      // só faz algo com os ajudantes em Codex ligados; o servidor antigo não tem
+      passar.hidden =
+        efeitoPassar.hidden =
+        passa.disabled =
+          !c?.ajudante_codex || c.ajudante_codex_no_teto === undefined;
+      passa.checked = !!c?.ajudante_codex_no_teto;
+      efeitoPassar.textContent = !c?.ajudante_codex_no_teto
+        ? 'Desligada: nenhum ajudante troca de IA sozinho.'
+        : c.uso_ligado === false
+          ? 'Não vale agora: “Mostrar os limites na barra de cima” está desligada em Limite de uso, e sem ela o compasso não ' +
+            'sabe quando o Claude chega ao teto.'
+          : 'Ligada: se o Codex também estiver no teto dele, tiver créditos pagos ou não puder abrir, o ajudante espera.';
+      dosMcps.hidden = enxutos.disabled = c?.ajudante_mcps_enxutos === undefined;
+      leva.hidden = dosMcps.hidden && c?.ajudante_enxuto === undefined;
       enxutos.checked = !!c?.ajudante_mcps_enxutos;
       efeitoMcps.textContent =
         c?.ajudante_mcps_enxutos === false ? 'Desligada: todo ajudante abre com todos os seus MCPs, como antes.' : '';
+      semSobras.hidden = enxugar.disabled = c?.ajudante_enxuto === undefined;
+      enxugar.checked = !!c?.ajudante_enxuto;
+      efeitoEnxugar.textContent =
+        c?.ajudante_enxuto === false ? 'Desligada: o ajudante abre como o seu Claude, e gasta mais contexto.' : '';
+      cartaoParado.hidden = doParado.entrada.disabled = c?.parado_aviso_min === undefined;
+      parado = cartaoParado.hidden ? '' : String(PARADO.ler(c!));
+      if (doParado.entrada !== document.activeElement) {
+        doParado.entrada.value = parado;
+        doParado.erro.textContent = '';
+      }
       liga.disabled = !e.disponivel;
       liga.checked = e.ligado;
       campos.forEach(({ entrada, erro }, i) => {
@@ -211,8 +276,8 @@ const ConfigAjudantes = (() => {
       recado.textContent = aviso || (e.disponivel ? '' : indisponivel);
     }
     pintar(null, '');
-    return { pagina: [recado, ...opcoes, permissao, codex, mcps], pintar };
+    return { pagina: [recado, ...opcoes, permissao, cartaoParado, codex, leva], pintar };
   }
 
-  return { categoria, MCPS, digitado, estado, criar };
+  return { categoria, MCPS, NO_TETO, digitado, estado, criar };
 })();

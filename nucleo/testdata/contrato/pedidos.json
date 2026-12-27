@@ -184,6 +184,10 @@
         "id": "texto",
         "modelo": "texto",
         "nao_e": "texto",
+        "no_teto": {
+          "effort": "texto",
+          "modelo": "texto"
+        },
         "skills": [
           "texto"
         ],
@@ -196,6 +200,10 @@
       "conta": "texto",
       "effort": "texto",
       "modelo": "texto",
+      "no_teto": {
+        "effort": "texto",
+        "modelo": "texto"
+      },
       "skills": [
         "texto"
       ]

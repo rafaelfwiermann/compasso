@@ -127,19 +127,28 @@ function juntarLimite(
   return { limite: e, lista: saida };
 }
 
+/** O que o ajudante novo faz com as 5 horas do Claude no teto. */
+function noTetoDoClaude(esperam: boolean, noCodex: boolean): string {
+  const outros = esperam ? 'esperam na fila até ele voltar' : 'continuam abrindo no Claude';
+  return noCodex
+    ? `Os ajudantes novos das linhas marcadas vão para o Codex, e os outros ${outros}.`
+    : `Os ajudantes novos ${outros}.`;
+}
+
 /** As janelas que já passaram do teto, até renovarem: "claude semana" e a volta de cada uma (ISO; '': não se sabe). */
 type TetosAvisados = Record<string, string>;
 
 /**
  * Um aviso quando a conta passa do teto, uma vez por janela até ela renovar; o que se usou depois não repete. Vale a mesma
- * conta da barra. avisar: a opção das Configurações; desligada, a janela conta como avisada do mesmo jeito. Pura.
+ * conta da barra. avisar: a opção das Configurações; desligada, a janela conta como avisada do mesmo jeito. esperam e noCodex:
+ * o que acontece com o ajudante novo no teto das 5 horas do Claude; o servidor antigo não tem nenhum dos dois. Pura.
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem chama é o avisos.js
 function juntarTeto(
   antes: TetosAvisados,
   lista: Aviso[],
   uso: UsoTela,
-  { avisar, agora }: { avisar: boolean; agora: number },
+  { avisar, agora, esperam, noCodex }: { avisar: boolean; agora: number; esperam?: boolean; noCodex?: boolean },
 ): { tetos: TetosAvisados; lista: Aviso[] } {
   const saida = [...lista];
   // a folga: a hora da volta varia alguns segundos de uma leitura para outra
@@ -166,7 +175,9 @@ function juntarTeto(
         titulo: `${MARCAS[r.ia].nome} no teto ${daJanela(j.nome)}`,
         texto:
           `${porcento(j.usado)} usado, com o teto em ${teto}%. ${volta && `O limite ${volta}. `}` +
-          `É só um aviso: ${r.ia === 'claude' ? 'os ajudantes' : 'os terminais'} continuam abrindo.`,
+          (r.ia === 'claude' && j.nome === '5 horas' && (esperam || noCodex)
+            ? noTetoDoClaude(!!esperam, !!noCodex)
+            : `É só um aviso: ${r.ia === 'claude' ? 'os ajudantes' : 'os terminais'} continuam abrindo.`),
         ...{ desde: new Date(agora).toISOString(), lido: false, pendente: false },
       });
     }

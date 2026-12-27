@@ -234,7 +234,7 @@ func (e *espaco) lerFins(id int64, inicio time.Time, c *conferencia, subs bool) 
 	if err != nil || c.faltam == 0 && st.Size() == c.tam {
 		return fins, err
 	}
-	f, err := lerFimDe(s.Transcricao, false)
+	f, err := e.lerFimDoAgente(id, s.Transcricao)
 	if err != nil { // o que se leu até o erro não prova nada
 		return fins, err
 	}

@@ -27,6 +27,11 @@ export interface Config {
   limite_avisar?: boolean;
   /** O orquestrador pausado volta sozinho quando chega um aviso; desligada, o aviso espera. Opcional como os de cima. */
   orquestrador_pausado_volta?: boolean;
+  /**
+   * Com as 5 horas do Claude no teto, o ajudante novo espera na fila até o limite voltar, mesmo com a fila do computador
+   * desligada. Opcional como os de cima.
+   */
+  fila_limite_5h?: boolean;
   /** Com o computador apertado, o ajudante novo espera numa fila. Opcional como os de cima, e os três seguintes. */
   fila_ligada?: boolean;
   /** Quanto da memória deve sobrar livre, em %, de 5 a 50. */
@@ -45,7 +50,7 @@ export interface Config {
   uso_ligado?: boolean;
   /** De quantos em quantos minutos ler, com agente aberto; de 5 a 60. */
   uso_a_cada_min?: number;
-  /** % usado do Claude a partir do qual a tela avisa, de 50 a 100; não impede abrir ajudante. */
+  /** % usado do Claude a partir do qual a tela avisa, de 50 a 100; o das 5 horas também segura ajudante novo (fila_limite_5h). */
   uso_teto_5h_pct?: number;
   uso_teto_semana_pct?: number;
   /** Ajudante que pede permissão para um comando: recusar e mandar refazer, ou esperar o dono. Opcional como os de cima. */
@@ -55,8 +60,14 @@ export interface Config {
    * Vale nos próximos ajudantes. Opcional como os de cima.
    */
   ajudante_mcps_enxutos?: boolean;
+  /** O ajudante do Claude abre sem as skills, a memória e os conectores que não usa. Vale nos próximos. Opcional como os de cima. */
+  ajudante_enxuto?: boolean;
+  /** Minutos parado sem entregar até o orquestrador ser avisado, de 1 a 30. Opcional como os de cima. */
+  parado_aviso_min?: number;
   /** O orquestrador pode abrir ajudante no Codex; desligada, o servidor recusa. Vale no próximo. Opcional como os de cima. */
   ajudante_codex?: boolean;
+  /** Com o Claude no teto, o ajudante de linha marcada (no_teto) abre no Codex; precisa da de cima. Opcional como os de cima. */
+  ajudante_codex_no_teto?: boolean;
   /** F5 redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro. Opcional como os de cima. */
   f5_reorganiza?: boolean;
   /**
@@ -158,6 +169,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   limite_continuar: v => typeof v === 'boolean',
   limite_avisar: v => typeof v === 'boolean',
   orquestrador_pausado_volta: ligaDesliga,
+  fila_limite_5h: ligaDesliga,
   fila_ligada: v => typeof v === 'boolean',
   fila_memoria_pct: entre(5, 50),
   fila_processador_pct: entre(50, 100),
@@ -172,6 +184,9 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   ajudante_permissao: v => v === 'recusar' || v === 'esperar',
   ajudante_mcps_enxutos: v => typeof v === 'boolean',
   ajudante_codex: ligaDesliga,
+  ajudante_enxuto: ligaDesliga,
+  parado_aviso_min: entre(1, 30),
+  ajudante_codex_no_teto: ligaDesliga,
   f5_reorganiza: v => typeof v === 'boolean',
   arquivo_manda: v =>
     typeof v === 'object' &&
@@ -230,6 +245,7 @@ const TETO_5H = 'o teto das 5 horas vai de 50% a 100%, em número inteiro';
 const TETO_SEMANA = 'o teto da semana vai de 50% a 100%, em número inteiro';
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
 const erroConfig: { [C in keyof Config]?: string } = {
+  parado_aviso_min: 'o aviso de ajudante parado vai de 1 a 30 minutos, em número inteiro',
   pergunta_prazo_s: 'o prazo da pergunta vai de 10 segundos a 24 horas, em segundos inteiros',
   fila_memoria_pct: 'a memória que deve sobrar livre vai de 5% a 50%, em número inteiro',
   fila_processador_pct: 'o uso do processador vai de 50% a 100% (de 0% a 50% livre), em número inteiro',

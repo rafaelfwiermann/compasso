@@ -65,6 +65,10 @@ export class El {
   get children() {
     return this.childNodes.filter((n): n is El => n instanceof El);
   }
+  /** Só do <select>. */
+  get options() {
+    return this.querySelectorAll('option');
+  }
   get firstElementChild(): El | null {
     return this.children[0] ?? null;
   }

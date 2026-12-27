@@ -21,7 +21,7 @@ const IA_ANTIGRAVITY: PaginaIa = (() => {
       },
     },
     tetos: {
-      antigravity_teto_5h_pct: C.teto5h(nome, C.TETO_DO_CLAUDE),
+      antigravity_teto_5h_pct: C.teto5h(nome, C.TETO_DO_CLAUDE, ''),
       antigravity_teto_semana_pct: C.tetoSemana(C.TETO_DO_CLAUDE),
     },
     barra: { antigravity_barra_5h: C.BARRA_5H, antigravity_barra_semana: C.BARRA_SEMANA },

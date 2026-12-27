@@ -228,6 +228,11 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) (recus
 	v := n.abertura(e, a.ID)
 	d := h.dialogo(time.Now())
 	recusa = recusavel(a, h) && n.config().AjudantePermissao == "recusar" // lê o arquivo antes da trava, como o de baixo
+	// lida antes da trava, só quando o turno acabou
+	var tolerancia time.Duration
+	if a.Papel == "ajudante" && (h.Evento == "Stop" || h.Evento == "StopFailure") {
+		tolerancia = n.tolerancia()
+	}
 	continua := false
 	if h.Erro == "rate_limit" {
 		var err error
@@ -262,7 +267,7 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) (recus
 	v.pronto = true // nenhum hook sai antes de o dono passar pelos avisos de abertura
 	v.dialogos = v.dialogos.sinal(h, d)
 	if a.Papel == "ajudante" {
-		n.turno(e, a.ID, v, h, aberto)
+		n.turno(e, a.ID, v, h, aberto, tolerancia)
 	}
 	n.sinalLimite(e, a.ID, v, h, continua, n.horaLimite())
 	n.vigiar(e, a.ID, v)

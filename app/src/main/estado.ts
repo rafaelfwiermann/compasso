@@ -37,7 +37,7 @@ export interface Arvore {
       /** Só no orquestrador vivo sem turno em curso. */
       parado_desde?: string;
       /** Só em quem espera para abrir (nucleo/arvore.go). */
-      fila?: { posicao: number; motivo: string; desde: string; demorou?: boolean };
+      fila?: { posicao: number; motivo: string; desde: string; demorou?: boolean; volta?: string };
       /** Só em quem saiu da fila sem abrir (nucleo/arvore.go). */
       nao_abriu?: string;
       /** Só em quem trabalha fora da pasta do projeto (nucleo/pasta_ajudante.go). */
@@ -202,7 +202,12 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
         const porque = s === 'falhou' && t ? motivoDoServidor(x.codigo, task.get(x.task!)?.motivo) : motivoDoPrazo;
         return {
           ...(porque !== motivoDoPrazo && { motivo: porque.motivo }),
-          ...(fila && { fila: { posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou } }),
+          ...(fila && {
+            fila: {
+              ...{ posicao: fila.posicao, motivo: fila.motivo, demorou: !!fila.demorou },
+              ...(fila.volta && { volta: fila.volta }),
+            },
+          }),
           ...(x.nao_abriu && { naoAbriu: x.nao_abriu }),
           ...(x.pasta && { pasta: x.pasta }),
           ...(x.escolha && { escolha: x.escolha }),

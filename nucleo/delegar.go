@@ -28,8 +28,8 @@ type argsDelegar struct {
 	MCPs   []string `json:"mcps,omitempty" jsonschema:"MCPs que o ajudante precisa além dos que todos levam; o c-prepare-task os lista"`
 	Pasta  string   `json:"pasta,omitempty" jsonschema:"caminho completo da cópia de trabalho (git worktree) em que ele abre; vazio: a do projeto"`
 	Etapa  string   `json:"etapa,omitempty" jsonschema:"F3.2: a etapa a que a task pertence; vazio: avulsa ou, se redelegada, a mesma"`
-	// sem o decisor é ignorado com aviso: o orquestrador aberto antes de ele ser desligado ainda manda
-	Dono string `json:"dono,omitempty" jsonschema:"só vale com o decisor ligado"`
+	// sem o decisor não é conferida; serve para o que o dono pediu não trocar de IA no teto do Claude (fila_teto.go)
+	Dono string `json:"dono,omitempty" jsonschema:"a frase do dono, só se foi ele quem pediu a cli, o modelo ou o effort"`
 }
 
 // argsDelegarDecisor: os mesmos campos, na mesma ordem, como o orquestrador os vê com o decisor ligado.
@@ -168,7 +168,7 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 		return "", fmt.Errorf("modelo %q ou effort %q inválido", r.Modelo, r.Effort)
 	}
 	if ehCodex(partes[0]) {
-		if err := n.codexServe(c, cmp.Or(pasta, c.e.Caminho), r.Modelo, r.Effort); err != nil {
+		if _, err := n.codexServe(c.e, c.a.Terminal, cmp.Or(pasta, c.e.Caminho), r.Modelo, r.Effort); err != nil {
 			return "", err
 		}
 	}
@@ -177,6 +177,21 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	}
 	if err := c.e.jaNaFila(t); err != nil {
 		return "", err
+	}
+	cfg, semCodex := n.config(), ""
+	teto := ehClaude(partes[0]) && n.tetoAgora(cfg).cheio()
+	if ehClaude(partes[0]) { // a marca vai com ele mesmo com folga: o teto pode chegar enquanto ele espera a memória
+		r.NoTeto, semCodex = marcaNoTeto(tab, r, passo, mcps, a.Dono)
+	}
+	switch {
+	case !teto || !cfg.passaParaCodex():
+		semCodex = ""
+	case r.NoTeto != nil:
+		if semCodex = n.examinarNoTeto(pedidoExame{c.e, c.a.Terminal, cmp.Or(pasta, c.e.Caminho), r.NoTeto.Modelo, r.NoTeto.Effort}); semCodex != "" {
+			semCodex = " O dono marcou o Codex para essa hora, mas ele não pode agora: " + semCodex + ". O ajudante abre no que liberar primeiro."
+		}
+	case semCodex != "":
+		semCodex = " O dono marcou o Codex para essa hora, mas este não troca: " + semCodex + "."
 	}
 	novo := RegNovoAgente{Slug: c.e.Slug, Terminal: c.a.Terminal, CLI: r.CLI, Modelo: r.Modelo, Effort: r.Effort}
 	gravar := func(aj RegAgente) error { // só com a delegação aceita: recusada, a task fica onde estava
@@ -197,8 +212,8 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if pasta != "" {
 		fim = "\nEle trabalha em " + pasta + "." + fim
 	}
-	if n.config().FilaLigada {
-		txt, err := n.delegarNaFila(c, t, novo, gravar)
+	if cfg.FilaLigada || teto { // o teto segura mesmo com a fila do computador desligada
+		txt, err := n.delegarNaFila(c, t, novo, gravar, semCodex)
 		return txt + fim, err
 	}
 	aj, v, err := n.abrirAgente(c.e, func() (RegAgente, error) { return c.e.reg.Delegar(t.ID, c.a.ID, novo) })

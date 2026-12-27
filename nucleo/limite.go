@@ -222,6 +222,7 @@ type limiteAgente struct {
 	situacao string // "" = não está parado pelo limite
 	sozinho  bool   // o Claude Code o faz continuar; só em quem espera
 	compasso bool   // o compasso o faz continuar na volta: só na cópia que vai ser mostrada (comVolta)
+	codex    bool   // o limite é o da conta do Codex: idem
 	motivo   string // de ter desistido
 	volta    time.Time
 	desde    time.Time
@@ -377,6 +378,10 @@ func (n *Nucleo) olharLimite(e *espaco, id int64, v *aberturaAgente) bool {
 
 // lerParadaLimite: o que a conversa diz e se o agente foi aberto para continuar sozinho (a opção vale desde a abertura).
 func (e *espaco) lerParadaLimite(a RegAgente, agora time.Time) (q leituraLimite, opcao bool, err error) {
+	if codex, err := e.emCodex(a); err == nil && codex { // ele nunca continua sozinho
+		q, err = e.lerLimiteCodex(a)
+		return q, false, err
+	}
 	opcao, err = e.abertoSozinho(a)
 	if err != nil {
 		return q, false, err
@@ -491,8 +496,11 @@ func (n *Nucleo) limiteAgora(e *espaco, a RegAgente) (limiteAgente, bool) {
 
 // descrever: a situação em poucas palavras (c-status) e o texto do aviso, que vem depois do código do ajudante.
 func (l limiteAgente) descrever(agora time.Time) (curto, texto string) {
-	const parou, mandar = parouLimite, "espera você mandar continuar (c-continue)"
-	volta := ""
+	const mandar = "espera você mandar continuar (c-continue)"
+	parou, volta := parouLimite, ""
+	if l.codex {
+		parou += " do Codex"
+	}
 	if !l.volta.IsZero() {
 		verbo := "volta "
 		if l.volta.Before(agora) {

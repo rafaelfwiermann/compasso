@@ -68,3 +68,21 @@ func TestEnxugarSoNoAjudante(t *testing.T) {
 		}
 	}
 }
+
+// Desligada, o ajudante abre como o Claude da pessoa, e a delegação ainda soma as skills e os MCPs às listas, vazias.
+func TestEnxugarDesligado(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	r, _ := b.orq(pedidoOrq{})
+	e := regOk(b.n.espaco(b.projeto))(t)
+	regOk(b.n.mudarConfig(map[string]json.RawMessage{"ajudante_enxuto": json.RawMessage("false")}))(t)
+	s := b.n.settings(e, RegAgente{ID: r.Agente, Papel: "ajudante"}, false)
+	for _, k := range []string{"autoMemoryEnabled", "enableArtifact", "disableClaudeAiConnectors", "disableWorkflows"} {
+		if _, tem := s[k]; tem {
+			t.Errorf("%s continuou no settings", k)
+		}
+	}
+	j, err := json.Marshal([]any{s["permissions"], s["skillOverrides"]})
+	if err != nil || string(j) != `[{"deny":[]},{}]` {
+		t.Error("as listas:", string(j), err)
+	}
+}

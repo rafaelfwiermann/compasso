@@ -67,10 +67,12 @@ const MOTIVOS = new Map([
   ['medindo', 'medindo o computador'],
   ['app', 'esperando o app'],
   ['desligado', 'o Claude está desligado nas Configurações'],
+  ['limite', 'esperando o limite do Claude'],
 ]);
 // só para quem está na fila
 const posicaoFila = (a: AgenteTela) => `${a.fila!.posicao}º na fila`;
-const motivoFila = (a: AgenteTela) => MOTIVOS.get(a.fila!.motivo) ?? 'esperando a vez';
+const motivoFila = (a: AgenteTela) =>
+  [MOTIVOS.get(a.fila!.motivo) ?? 'esperando a vez', textoVolta(a.fila!.volta ?? '')].filter(Boolean).join(', ');
 /** "2º na fila, esperando memória". */
 const lugarFila = (a: AgenteTela) => `${posicaoFila(a)}, ${motivoFila(a)}`;
 
@@ -411,6 +413,8 @@ function proximoQuePrecisa(missoes: MissaoTela[], ativo: string) {
 // orquestrador, que é nosso: a agulha do ícone, só de quem comanda. Os de situação (os últimos) têm formas diferentes
 // entre si, não só cores.
 const TRACOS = {
+  automatico:
+    '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
   painel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
   sino: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
   ampliar: '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>',

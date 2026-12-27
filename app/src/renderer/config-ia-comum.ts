@@ -38,16 +38,17 @@ const ComumDasIas = (() => {
     },
   });
 
-  const teto5h = (curto: string, padrao: string): DescricaoCampo => ({
+  /** mais: o que ele faz além de avisar. */
+  const teto5h = (curto: string, padrao: string, mais: string): DescricaoCampo => ({
     titulo: TETO,
     palavras: 'porcentagem limite aviso',
-    ajuda: `Só avisa: não impede de abrir terminal. Vale só para o ${curto}. Padrão: ${padrao}.`,
+    ajuda: `Avisa, e não impede de abrir terminal. ${mais}Vale só para o ${curto}. Padrão: ${padrao}.`,
     opcoes: PORCENTOS,
   });
-  const tetoSemana = (padrao: string): DescricaoCampo => ({
+  const tetoSemana = (padrao: string, faz = 'Só avisa'): DescricaoCampo => ({
     titulo: 'Teto da semana',
     palavras: 'porcentagem limite aviso',
-    ajuda: `O mesmo, para o limite da semana. Padrão: ${padrao}.`,
+    ajuda: `${faz}, para o limite da semana. Padrão: ${padrao}.`,
     opcoes: PORCENTOS,
   });
 

@@ -272,7 +272,7 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 		s["permissions"] = map[string]any{"deny": []string{"Agent"}}
 		somarExtras(s, escolhasDoClaude(n.config(), e.Caminho), n.nomeMCP(), nil)
 	} else {
-		enxugar(s)
+		enxugar(s, n.config().AjudanteEnxuto)
 		if negados := n.mcpsNegados(e, a); len(negados) > 0 {
 			s["deniedMcpServers"] = negados
 		}
@@ -306,15 +306,19 @@ func foraDoAjudante() []string {
 }
 
 // enxugar: o que o ajudante não usa e pesa na abertura. Vai junto dos hooks: um segundo --settings apagaria o primeiro.
-func enxugar(s map[string]any) {
-	s["autoMemoryEnabled"] = false
-	s["enableArtifact"] = false
-	s["disableClaudeAiConnectors"] = true
-	s["disableWorkflows"] = true
-	s["permissions"] = map[string]any{"deny": []string{"ScheduleWakeup", "ReportFindings", "ListAgents"}}
-	fora := map[string]string{}
-	for _, nome := range foraDoAjudante() {
-		fora[nome] = "off"
+// Desligado, ele abre como o Claude da pessoa; as duas listas ficam, vazias, para quem soma a elas depois.
+func enxugar(s map[string]any, ligado bool) {
+	nega, fora := []string{}, map[string]string{}
+	if ligado {
+		s["autoMemoryEnabled"] = false
+		s["enableArtifact"] = false
+		s["disableClaudeAiConnectors"] = true
+		s["disableWorkflows"] = true
+		nega = []string{"ScheduleWakeup", "ReportFindings", "ListAgents"}
+		for _, nome := range foraDoAjudante() {
+			fora[nome] = "off"
+		}
 	}
+	s["permissions"] = map[string]any{"deny": nega}
 	s["skillOverrides"] = fora
 }

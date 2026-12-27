@@ -79,9 +79,10 @@
           "esperando": false,
           "fila": {
             "posicao": 2,
-            "motivo": "memoria",
+            "motivo": "limite",
             "desde": "2026-01-02T11:00:00Z",
-            "demorou": true
+            "demorou": true,
+            "volta": "2026-01-02T11:00:00Z"
           }
         },
         {

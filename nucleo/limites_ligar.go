@@ -77,18 +77,19 @@ func (n *Nucleo) comecarUso() {
 
 // rodadaUso lê, uma por vez, as IAs que venceram, e avisa o app quando cada leitura começa e termina.
 func (n *Nucleo) rodadaUso() {
-	for {
+	for prova := false; ; {
 		fila := n.filaUso()
 		if antes := n.uso.lendo.Swap(len(fila) > 0); antes || len(fila) > 0 {
 			n.publicar(Evento{Tipo: eventoUso})
 		}
 		if len(fila) == 0 {
+			if prova { // só no fim: com a rodada da volta andando, a leitura que falta não esperaria o intervalo dela
+				n.conferirVolta()
+			}
 			return
 		}
 		n.uso.leitor.Ler(fila[0])
-		if fila[0] == usoClaude {
-			n.conferirVolta()
-		}
+		prova = prova || fila[0] == usoClaude || fila[0] == usoCodex
 	}
 }
 
@@ -120,6 +121,13 @@ func (n *Nucleo) mudouUso(ligado bool) {
 	n.uso.codex.mu.Unlock()
 	n.publicar(Evento{Tipo: eventoUso})
 	n.acordarUso()
+}
+
+// pedirUso: ler esta IA já, se há quem leia.
+func (n *Nucleo) pedirUso(ia string) {
+	if n.semApp() == nil && n.uso.leitor.permitida() && n.uso.leitor.Pedir(ia) {
+		n.acordarUso()
+	}
 }
 
 type respostaUso struct {

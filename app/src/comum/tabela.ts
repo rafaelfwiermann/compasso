@@ -2,6 +2,11 @@
 // conferência do que chega. As regras de cada campo são do servidor, que diz a linha e o campo; aqui só se confere a forma.
 // Campo que esta versão não conhece (conta, agente, outra CLI ou um novo) passa intacto, para não se perder ao salvar.
 
+/** Com o que o ajudante abre no Codex quando as 5 horas do Claude estão no teto. */
+export interface NoTeto {
+  modelo: string;
+  effort: string;
+}
 export interface LinhaTabela {
   /** Do servidor. Na tela, a linha nova tem um provisório, que não é enviado. */
   id: string;
@@ -13,6 +18,8 @@ export interface LinhaTabela {
   modelo?: string;
   effort?: string;
   skills: string[];
+  /** Ausente: no teto, espera. O servidor antigo não tem. */
+  no_teto?: NoTeto;
   [outro: string]: unknown;
 }
 /** O que se lê, se muda e se grava. */
@@ -50,11 +57,15 @@ const inteiro = (v: unknown): v is number => Number.isSafeInteger(v) && (v as nu
 const textos = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string');
 const talvezTexto = (v: unknown) => v === undefined || typeof v === 'string';
 
+const marcaValida = (v: unknown) =>
+  v === undefined || (objeto(v) && typeof v.modelo === 'string' && typeof v.effort === 'string');
+
 function linhaValida(v: unknown): boolean {
   return (
     objeto(v) &&
     [v.titulo, v.descricao, v.nao_e].every(t => typeof t === 'string') &&
     [v.id, v.modelo, v.effort].every(talvezTexto) &&
+    marcaValida(v.no_teto) &&
     textos(v.exemplos) &&
     textos(v.skills)
   );
@@ -69,7 +80,7 @@ export function pedidoTabela(v: unknown): PedidoTabela {
     const t = v.tabela;
     if (v.tipo === 'salvar' && objeto(t) && inteiro(t.versao) && objeto(t.padrao) && Array.isArray(t.linhas)) {
       const { versao, padrao, linhas } = t;
-      if (linhas.every(linhaValida) && JSON.stringify(t).length < MAX)
+      if (linhas.every(linhaValida) && marcaValida(padrao.no_teto) && JSON.stringify(t).length < MAX)
         return { tipo: 'salvar', tabela: { versao, padrao, linhas: linhas as LinhaEnviada[] } };
     }
   }

@@ -401,7 +401,7 @@ Os processos e as conexões:
 ### 5.1 Fila de ajudantes (`nucleo\fila.go` e `nucleo\fila_ajudantes.go`)
 
 Com `fila_ligada` nas Configurações (o padrão é ligada; quem gravou uma escolha fica com ela), o ajudante que não cabe no
-computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila é uma só para todas as missões e projetos do servidor.
+computador espera e abre sozinho. Desligada, o computador não segura ninguém; o limite do Claude (5.1.1) ainda segura. A fila é uma só para todas as missões e projetos do servidor.
 
 - **Regra** (`fila.go`, funções puras): abre se sobrar o mínimo de memória (`fila_memoria_pct`, % do total; padrão 10, de 5
   a 50) depois de reservar 0,8 GB para ele e para cada agente aberto há menos de 3 min, e se a média de 1 min do processador,
@@ -411,7 +411,7 @@ computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila 
   abre.
 - **Conferência** (`fila_ajudantes.go`): a cada 5 s, depois da leitura da medida, e sempre que alguém mexe na fila. Delegar
   é entrar no fim dela e conferir na hora: com espaço, a resposta do `c-delegate` é a mesma de sempre. Só é pulado quem
-  abre no app com o app desconectado, ou com o Claude com ele desligado no compasso.
+  abre no app com o app desconectado, ou com o Claude com ele desligado no compasso ou no teto (5.1.1).
 - **Nunca esperam:** o orquestrador, o reabrir pelo dono, o terminal avulso e o "Abrir mesmo assim".
 - **Travas:** `travaFila` cobre decidir e gravar, e vem antes de `e.transicao` e `n.trava`. Montar o comando e abrir o
   terminal ficam fora dela. Um `c-close` no instante da abertura ou tira da fila, ou fecha quem já abriu.
@@ -423,11 +423,30 @@ computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila 
 - **Log:** evento `fila` (`entrou`, `abriu`, `demorou`, `saiu`) com memória livre, processador, recentes, trabalhando, motivo e
   segundos de espera. É com ele que se ajustam os números da regra.
 
+#### 5.1.1 Claude no teto (`nucleo\fila_teto.go`, `fila_teto_ligar.go` e `tabela_teto.go`)
+
+Com as 5 horas do Claude em `uso_teto_5h_pct` ou mais, na última leitura (com o número vivo), o ajudante novo em Claude:
+
+| Situação | O que acontece |
+|---|---|
+| `fila_limite_5h` ligada (de fábrica) | espera, motivo `limite`, com a hora da volta |
+| marcado, com `ajudante_codex` e `ajudante_codex_no_teto` ligadas, e o Codex pode e tem folga | abre no Codex |
+| marcado, e o Codex não pode ou está num dos tetos dele | espera (ou, com `fila_limite_5h` desligada, abre no Claude) |
+| leitura velha, com erro, desligada, ou passou a hora da volta | abre |
+
+- **A marca** (`no_teto: {modelo, effort}`) é da linha ou, para quem vai sem linha, do padrão; a linha sem marca não herda a do padrão. Vai
+  para o `escolha.json` na delegação. Não vale para o que veio do dono, do passo do workflow ou da troca do orquestrador, nem com skill
+  ou MCP. Fica em `quem-faz-teto.json`, por id de linha: o compasso anterior, ao salvar o `quem-faz.json`, apaga o campo que não conhece.
+- **O ajudante só vira Codex ao sair da fila** (`AbrirDaFilaCom`): enquanto espera, nada precisa ser desfeito se algo mudar.
+- **A pergunta ao Codex** é a da abertura (5.8), fora da `travaFila`. A resposta vale 1 min se serve e 5 se não: cada uma abre o programa dele.
+- **Servidor reiniciado:** a última leitura no teto fica em `teto-claude.json` e vale até a primeira leitura nova, pelo prazo de sempre.
+- **O sino** é o aviso do teto que já havia, um por janela; muda só o que ele diz do ajudante novo.
+
 ### 5.2 Limite de uso da conta (`nucleo\limite.go`)
 
 Quem espera o limite voltar e continua é o próprio Claude Code. O compasso liga a espera, reconhece a parada e barra quem já
 acabou; o texto pela metade do dono fica onde está. Quem o Claude Code não espera é acordado pelo compasso (5.2.1). Medido no
-Claude Code 2.1.357.
+Claude Code 2.1.357. O ajudante em Codex usa as mesmas situações e os mesmos avisos; como se sabe que ele parou está em 5.8.
 
 - **Ligar:** o `settings.json` de cada agente, nos dois papéis, leva `autoContinueAtUsageLimit` com o valor de
   `limite_continuar` (Configurações; o padrão é ligado). Vence a configuração da pessoa, que não é tocada, e vale desde a
@@ -463,7 +482,7 @@ Claude Code 2.1.357.
 #### 5.2.1 A volta do limite (`nucleo\limite_volta.go`)
 
 O Claude Code continua sozinho quem ele ficou esperando. O compasso cuida dos outros: a semana (faltavam mais de 24 horas),
-quem ele desistiu de esperar e quem perdeu a hora com o computador dormindo.
+quem ele desistiu de esperar, quem perdeu a hora com o computador dormindo e todos os do Codex, que nunca volta sozinho.
 
 - **Guardado:** `limite.json`, na pasta do compasso no projeto, tem quem está parado, a hora da volta e se já entrou no aviso.
   Não é o arquivo de cada agente porque a janela fechada também conta. A marca da abertura (`ab`) invalida a parada de quem foi reaberto.
@@ -471,15 +490,17 @@ quem ele desistiu de esperar e quem perdeu a hora com o computador dormindo.
   abaixo de 100%, e a janela do modelo dele também. Sem a hora (a nota não a traz), a janela de 5 horas tem de ter começado
   depois da parada. Janela cheia corrige a hora de quem está parado: é assim que "volta às 23h30" vira a hora da semana. Leitura
   desligada, velha, com erro ou sem uma das duas janelas não prova nada. O teto do dono não entra na conta.
-- **A rodada** começa depois de cada leitura do Claude e faz uma coisa a cada 30 s, refazendo a conta do zero: primeiro os avisos aos
+- **Cada um pela leitura da IA dele:** a do Codex não prova nada para o Claude, nem o contrário. No Codex basta uma das duas janelas,
+  porque há plano com uma só, e quem para no limite faz o compasso ler o uso na hora.
+- **A rodada** começa depois de cada fila de leituras com a do Claude ou a do Codex e faz uma coisa a cada 30 s, refazendo a conta do zero: primeiro os avisos aos
   orquestradores, depois os ajudantes, na ordem em que pararam, pelo `acordar` do `c-continue` (5.3). Se alguém parou depois da
-  leitura, ela já não vale, e a fila para até a próxima. Se o orquestrador também parou, os ajudantes dele esperam até 3 min que ele comece.
+  leitura, ela já não vale, e a fila daquela IA para até a próxima. Se o orquestrador também parou, os ajudantes dele esperam até 3 min que ele comece.
 - **Uma vez por volta:** o ajudante sai do arquivo quando volta a trabalhar; o que entrou no aviso não entra em outro. Se não deu
   para acordá-lo, o orquestrador é avisado e não se tenta de novo.
 - **O aviso** é um só por missão e tira da fila os avisos de parada que o orquestrador ainda não leu. Com o orquestrador parado e sem
   poder continuar (espera cancelada pelo dono, opção desligada), ele fica para quando o dono voltar a falar com ele.
 - **Não são acordados:** quem entregou, foi reaberto, trabalha, tem pergunta aberta, teve a espera cancelada, abriu com
-  `limite_continuar` desligado (ou ele está desligado agora). A janela fechada só entra no aviso.
+  `limite_continuar` desligado (ou ele está desligado agora; no Codex só conta o de agora). A janela fechada só entra no aviso.
 - **O menu do limite:** quando não vai esperar, o Claude Code abre um menu, uma vez por janela, e nenhum hook, opção ou recado na fila
   o evita. Ele segura o recado. Passados 5 s do recado sem o agente começar, o evento `fechar_menu` pede ao app um Esc naquele
   terminal: fecha o menu sem escolher opção. É a única tecla que o servidor pede. Não vai para quem o Claude Code vai
@@ -550,6 +571,7 @@ opção. Medido no Claude Code 2.1.357.
 - **Avisos:** é a única ferramenta do orquestrador que não os leva no fim da resposta. Ela espera até 15 s, e o dono pode
   cancelá-la sem o servidor saber: iriam para uma resposta que ninguém lê.
 - A URL do `aguardar` leva a marca da abertura (`ab`): o processo que sobrou de outra recebe 410 e sai.
+- **No Codex** as recusas são as mesmas e o recado vai pela fila dele (5.8).
 
 ---
 
@@ -729,7 +751,7 @@ O estado mora na frente e é calculado. Vale o primeiro caso:
 - Na árvore da tela, cada frente leva `estado` e, se há, `espera`: o anotado ou, sem ele, "responder P3: …" com a primeira pergunta aberta numa etapa dela. O servidor antigo não manda nenhum dos dois, e a aba Missão fica como era.
 - O `missao.md` separa em andamento, paradas e concluídas pelo mesmo estado; o `c-step` só diz "frente concluída" quando ele é concluído.
 
-### 5.8 Ajudante em Codex (`nucleo\ajudante_codex.go` e `nucleo\hook_codex.go`)
+### 5.8 Ajudante em Codex (`nucleo\ajudante_codex.go`, `hook_codex.go`, `turno_codex.go` e `fila_codex.go`)
 
 Configuração `ajudante_codex`, de fábrica desligada. A CLI `codex` existe mesmo sem estar no `clis.json`; o molde só diz modelo, esforço e
 pergunta inicial, e o resto o servidor põe na frente, por `-c`. Nada é gravado no `~\.codex`. Conferido no Codex 0.180.0.
@@ -750,8 +772,34 @@ pergunta inicial, e o resto o servidor põe na frente, por `-c`. Nada é gravado
 - **Pergunta na abertura:** com um hook sem confiança, a tela do Codex abre "Hooks need review" e espera; em repositório novo, pergunta se confia na
   pasta. A confiança na pasta vai por `-c projects`, só na sessão. Contra as perguntas que não se conhecem: se nenhum hook chega em 2 min
   depois do olá, o orquestrador é avisado (`vigiarInicio`).
-- **Ainda não faz:** o Codex não dispara hook quando o turno acaba no limite ou em erro, e o ajudante parado assim não avisa; `c-continue`,
-  reabrir e recomeçar recusam; sem memória do compasso nem aba Conversa. As skills e os `mcps` do `c-delegate` são do Claude e não vão. A
+- **Parou no limite ou em erro** (`nucleo\turno_codex.go`): o Codex não dispara hook. Enquanto um turno corre, a cada 5 s se lê o que cresceu
+  no arquivo da conversa, e o fim que nenhum hook contou vira o sinal que o Claude Code mandaria (`StopFailure`; `Stop` ou `Interrupt`, 10 s
+  depois). Daí em diante é tudo o do Claude: 5.2, 5.3 e o aviso de parado. Do arquivo só saem o que houve e a hora, nunca um texto.
+
+  | no arquivo (`event_msg`) | vira |
+  |---|---|
+  | `task_started` | trabalhando |
+  | `task_complete` com `error.codex_error_info` = `usage_limit_exceeded` | limite; a volta é a da janela a 100% no `token_count` logo antes, ou a da leitura do uso |
+  | outro `codex_error_info` conhecido (`errosCodex`) | o erro de mesmo nome do Claude |
+  | erro ou interrupção que não se conhece | "parou, e não sei por quê", com o nome no log |
+  | nenhum começo ou fim deste turno | uma linha no log; com o arquivo parado há 10 min, "parou, e não sei por quê" |
+
+  O servidor que sobe lê o mesmo arquivo: quem parou antes, e ainda não tinha aviso, é avisado.
+- **Acordar** (`nucleo\fila_codex.go`): `c-continue` e a volta do limite põem o recado na fila que o Codex tem por conversa. É a do `codex queue`,
+  mas pelo app-server (`thread/queue/*`, que pede `experimentalApi`), porque só ele tira. Medido no 0.180.0:
+
+  | o terminal está | o recado |
+  |---|---|
+  | parado, também depois de limite ou erro, com texto pela metade ou o `/model` aberto | começa em 2 a 9 s, e o texto pela metade fica |
+  | no meio de um turno | espera, e vira o turno seguinte |
+  | interrompido por um Esc | espera até a pessoa escrever de novo |
+  | na conversa nova de um `/new` | acorda a conversa antiga, no mesmo programa, sem aparecer na tela |
+  | fechado | fica em disco, e roda sozinho no próximo `codex resume` |
+
+  Por isso o que não começou em 35 s é tirado, e o id fica em `fila-codex.json`, na pasta do compasso no projeto, até isso: o servidor que sobe tira
+  o que o anterior deixou. Antes de pôr, na mesma conversa, confere a conta como na abertura (login do ChatGPT, sem crédito pago) e se há espaço. O
+  recado chega como mensagem; pelo começo dele (`recadoDoCompasso`) e pelo `client_id` na conversa, não conta como fala do dono.
+- **Ainda não faz:** reabrir e recomeçar recusam; sem memória do compasso nem aba Conversa. As skills e os `mcps` do `c-delegate` são do Claude e não vão. A
   trava de `app\node_modules` e `app\dist` do repositório do compasso também não vale nele.
 - **Versão nova do Codex:** `$env:COMPASSO_CODEX_REAL='1'; go test -count=1 -v -run TestAjudanteNoCodexReal .` roda o ciclo no Codex instalado, contra
   uma OpenAI de mentira.
@@ -830,7 +878,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /mcp` | Claude Code, com a chave do agente | MCP stateless |
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}`. Com `automatico` (o app abrindo por conta própria) e o orquestrador pausado ou voltando: `{ws, missao, pausado: true}`, e nada é aberto |
 | `POST /api/orquestrador/escrevendo` | app (ainda não chama) | `{ws, agente}`: o dono está digitando para o orquestrador, e a contagem das perguntas da missão recomeça (5.5). Para mandar a cada poucos segundos enquanto há texto por enviar. 409 se o agente é ajudante |
-| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou}`; motivo é `memoria`, `processador`, `medindo`, `app` ou `desligado` (o dono desligou o Claude no compasso). Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
+| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou, volta?}`; motivo é `memoria`, `processador`, `medindo`, `app`, `desligado` (o dono desligou o Claude no compasso) ou `limite` (o Claude no teto, 5.1.1; `volta` é quando ele volta, se se sabe). Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
 | `GET /api/projetos` | app | `{itens: [{ws, nome, caminho, usado_em, existe, motivo?, aberto, contas, erro?}]}`, o usado por último primeiro (`nucleo\projetos.go`). Só lê: não abre, não migra e não renova o uso. `motivo` (`sumiu`, `sem_acesso`, `fora_do_ar`) vem com `existe: false`; cada pasta tem 1 s para responder, todas ao mesmo tempo. `contas` é `{vivos, trabalham, parados, precisam}`, ou `null` se não se sabe, e `erro` diz por quê. O projeto que este servidor não carregou (`aberto: false`) é lido no banco dele, só para leitura; formato antigo dá `null` |
 | `GET /api/projeto?caminho=` | app | `{caminho, nome, ws, era?, existe, motivo?, recusa?, instalado, grava}`: o que abrir a pasta faria, sem gravar. `ws` vazio = não está na lista; por atalho de pasta ou pela rede, `caminho` volta como está na lista (`daPasta`, que também vale para a pasta do `/api/orquestrador`, da árvore e do MCP); `era` é a pasta antiga do projeto que mudou para esta; `grava` é `[{arquivo, como}]`, e `como` é `cria`, `acrescenta` ou `move`; `recusa` é a frase para o dono |
 | `POST /api/projeto/abrir` | app | `{ws}` ou `{caminho, gravar}` → `{ws, nome, caminho, missao, retomar}`: registra a pasta e renova o uso, e não abre agente. Pasta nova sem `gravar: true`: 409, e nada é gravado. `missao` é a mais recente (vazia = nenhuma ativa); `retomar`, se o app deve retomar o orquestrador dela (`projeto_retomar`) |
@@ -853,7 +901,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `GET /api/cobranca?projeto=` | app | os arquivos de configuração que fariam uma IA cobrar por uso ou falar com outro endereço (`nucleo\cobranca_arquivo.go`): `{achados: [{ia, de, arquivo, campo, tipo, vale?}], nao_lidos: [{ia, de, arquivo, motivo}]}`. `ia` é `claude`, `codex` ou `antigravity`; `de` é `pessoa`, `projeto` ou `computador`; `tipo` é `chave`, `endereco`, `comando` ou `certificado` (este só do projeto); `vale` marca o que o compasso não consegue desfazer; nenhum valor sai. `projeto` é o caminho completo da pasta; sem ele, só o que não é de projeto. Só lê: não registra o projeto, não roda o `apiKeyHelper` e não muda a abertura de ninguém |
 | `GET /api/extras?ws=&atualizar=` | app | a lista "Skills e MCPs" do Claude (`nucleo\extras.go`): `{itens, erros?, lido_em}`. Cada item: `{tipo, nome, origem, ligado, plugin?, descricao?, preso?, erro?, tokens?, fora_do_ajudante?, desligado_no_claude?, todo_ajudante?, todo_ajudante_preso?}`. `erros` vai por parte (`skills`, `plugins`, `mcps`), e as outras vêm. Sem `ws`, só o que é da pessoa. Guardada por 1 min; `atualizar=1` lê de novo. Leva de 0,5 a 20 s |
 | `POST /api/extras` | app | `{ws?, tipo, nome}` e `ligado` ou, num MCP, `todo_ajudante`; responde como o `GET`. 409: a chave está presa, com o motivo; 400: não está na lista. Grava `claude_extras` no `config.json`, que o `POST /api/config` recusa |
-| `GET /api/tabela?ws=` | app | a tabela "Quem faz cada tarefa" do dono (`nucleo\tabela.go`, `nucleo\tabela_http.go`): `{versao, padrao, linhas, avisos, historico, erro?}`. `avisos` vai por id de linha (`""` é o padrão) e diz o que está quebrado e o que vale no lugar; `historico` diz se há cópia para desfazer; `erro`, que o arquivo está estragado e vale a vazia. `ws`, opcional nas três que conferem, soma as CLIs e as skills do projeto |
+| `GET /api/tabela?ws=` | app | a tabela "Quem faz cada tarefa" do dono (`nucleo\tabela.go`, `nucleo\tabela_http.go`): `{versao, padrao, linhas, avisos, historico, erro?}`. `avisos` vai por id de linha (`""` é o padrão) e diz o que está quebrado e o que vale no lugar; `historico` diz se há cópia para desfazer; `erro`, que o arquivo está estragado e vale a vazia. `no_teto`, numa linha ou no padrão, é a marca do teto (5.1.1). `ws`, opcional nas três que conferem, soma as CLIs e as skills do projeto |
 | `POST /api/tabela?ws=` | app | `{versao, padrao, linhas}`, com a `versao` lida; responde como o `GET`. 400: "linha 2 (Título): campo: motivo", e nada é gravado; 409: mudou desde a leitura, releia; 500: o disco |
 | `GET /api/tabela/historico` | app | `[{id, quando, versao, linhas}]`, da mais nova à mais velha, até 20 |
 | `POST /api/tabela/desfazer?ws=` | app | `{versao, id}`: volta à cópia do histórico, e a atual vai para ele; responde e recusa como o `POST /api/tabela` |

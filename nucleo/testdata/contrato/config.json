@@ -10,6 +10,7 @@
   "limite_continuar": true,
   "limite_avisar": true,
   "orquestrador_pausado_volta": true,
+  "fila_limite_5h": true,
   "memoria_ligada": true,
   "colar_imagem": "area",
   "terminal_comum": "gitbash",
@@ -126,6 +127,9 @@
   "voz_modelo": "whisper-large-v3-turbo",
   "ajudante_mcps_enxutos": true,
   "ajudante_codex": true,
+  "ajudante_codex_no_teto": true,
+  "ajudante_enxuto": true,
+  "parado_aviso_min": 5,
   "claude_extras": {
     "": {
       "skill:resumir-ata": false

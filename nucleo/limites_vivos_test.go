@@ -187,7 +187,7 @@ func TestVivoQuandoALeituraFalha(t *testing.T) {
 	if u := l.Ultima(usoClaude); u.SemLeitura != "" {
 		t.Fatal("há número, e a frase diz que não:", u.SemLeitura)
 	}
-	if _, serve := c.n.leituraDaVolta(); serve || l.Lida(usoClaude).SemLeitura == "" {
+	if _, serve := c.n.leituraDaVolta(usoClaude); serve || l.Lida(usoClaude).SemLeitura == "" {
 		t.Fatal("o número vivo passou por leitura completa")
 	}
 	c.passar(20 * time.Minute)

@@ -75,6 +75,13 @@ test('na fila: situação, frase de cada motivo, motivo que esta tela não conhe
   );
 });
 
+test('na fila pelo limite do Claude: diz a hora da volta, e sem ela (servidor antigo) só o motivo', () => {
+  const volta = new Date(new Date().getFullYear() + 1, 0, 2, 23, 30).toISOString();
+  const com = agente('A1', { fila: { ...naFila(1, 'limite').fila, volta } });
+  assert.equal(t.lugarFila(com), '1º na fila, esperando o limite do Claude, volta em 02/01 às 23h30');
+  assert.equal(t.lugarFila(agente('A1', naFila(1, 'limite'))), '1º na fila, esperando o limite do Claude');
+});
+
 test('na fila não conta como agente aberto, entra na frase e fica na lista da missão', () => {
   const m = missao(agente('A1', { situacao: 'trabalhando' }), agente('A2', naFila(1)), agente('A3', naFila(2)));
   const r = t.resumoMissao(m, () => true);
@@ -197,6 +204,9 @@ test('a janela de quem espera: com o Claude desligado não oferece "Abrir agora"
     return { acoes: acoes.map(a => a.texto), texto: textos.join(' ') };
   };
   assert.deepEqual(mostrar('memoria').acoes, ['Abrir agora', 'Tirar da fila']);
+  const limite = mostrar('limite');
+  assert.deepEqual(limite.acoes, ['Abrir agora', 'Tirar da fila']);
+  assert.match(limite.texto, /quando as 5 horas do Claude voltarem.*abre no Claude e pode parar no meio/);
   const desligado = mostrar('desligado');
   assert.deepEqual(desligado.acoes, ['Tirar da fila']);
   assert.match(desligado.texto, /quando você ligar o Claude de novo: Configurações, Suas IAs, Claude Code/);

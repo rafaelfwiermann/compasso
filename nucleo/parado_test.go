@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -487,5 +488,23 @@ func TestParadoAvisadoNaHoraNaoRepeteAoReiniciar(t *testing.T) {
 	c.emDia()
 	if txt := c.avisos(); txt != "" {
 		t.Fatalf("repetiu: %q", txt)
+	}
+}
+
+// O tempo do aviso é o das Configurações: 2 minutos de fábrica, de 1 a 30, e o hook do fim do turno arma com ele.
+func TestParadoUsaOTempoDasConfiguracoes(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
+	if d := b.n.tolerancia(); d != 2*time.Minute {
+		t.Fatal("de fábrica:", d)
+	}
+	regOk(b.n.mudarConfig(map[string]json.RawMessage{"parado_aviso_min": json.RawMessage("7")}))(t)
+	if d := b.n.tolerancia(); d != 7*time.Minute {
+		t.Fatal("do dono:", d)
+	}
+	var c Config
+	for _, ruim := range []string{"0", "31", "1.5", `"5"`, "null"} {
+		if c.aplicar("parado_aviso_min", json.RawMessage(ruim)) == nil {
+			t.Error("aceitou", ruim)
+		}
 	}
 }
