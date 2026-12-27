@@ -72,9 +72,10 @@ func (n *Nucleo) preparar(c chamador, a argsPreparar) (string, error) {
 	} else if linhas != "" {
 		campos = ", linha"
 	}
-	return fmt.Sprintf("id: %s\n\nEscreva a task no modelo abaixo (troque cada parêntese pelo conteúdo; caminhos completos) e chame "+
+	return noFimDoDono(fmt.Sprintf("id: %s\n\nEscreva a task no modelo abaixo (troque cada parêntese pelo conteúdo; caminhos completos) e chame "+
 		"c-delegate(id, task%s; etapa, se for de uma frente). CLIs: %s. %s\n%s\n%s",
-		t.Codigo, campos, nomesCLI(moldes), aperto, linhas+n.textoMCPsPedidaveis(c.e), strings.ReplaceAll(modeloTask, "{{ID}}", t.Codigo)), nil
+		t.Codigo, campos, nomesCLI(moldes), aperto, linhas+n.textoMCPsPedidaveis(c.e), strings.ReplaceAll(modeloTask, "{{ID}}", t.Codigo)),
+		n.config().TextoModeloTask), nil
 }
 
 func nomesCLI(moldes map[string]string) string {

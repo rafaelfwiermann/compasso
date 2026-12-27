@@ -379,7 +379,7 @@ func (n *Nucleo) delegarNaFila(c chamador, t RegTask, novo RegNovoAgente, gravar
 		}
 		txt := textoAbrindo(aj, t)
 		if aj.CLI != novo.CLI {
-			txt += "\nFoi para o Codex, como o dono marcou na tabela: " + k.teto.frase(n.horaLimite()) + ". Você não precisa fazer nada."
+			txt += fmt.Sprintf(foiParaCodex, k.teto.frase(n.horaLimite()))
 		}
 		return txt, nil
 	}
@@ -510,9 +510,15 @@ func esperaDe(a RegAgente) time.Duration {
 	return time.Since(em)
 }
 
+const (
+	demoraNaFila     = "%s espera há %s para abrir: %s. Ele continua na fila.%s"
+	quemLiberaEspaco = " Já entregaram e seguem abertos: %s. O c-close deles libera espaço."
+	foiParaCodex     = "\nFoi para o Codex, como o dono marcou na tabela: %s. Você não precisa fazer nada."
+)
+
 // avisarDemora avisa o orquestrador uma vez por ajudante.
 func (n *Nucleo) avisarDemora(x naFila, l lugarFila, k pesagem) error {
-	avisou, err := x.e.reg.AvisarDemora(x.a.ID, fmt.Sprintf("%s espera há %s para abrir: %s. Ele continua na fila.%s",
+	avisou, err := x.e.reg.AvisarDemora(x.a.ID, fmt.Sprintf(demoraNaFila,
 		x.a.Codigo(), duracao(esperaDe(x.a)), k.porque(l.motivo, n.horaLimite()), n.quemFechar(x.e, x.a.MissaoID, l.motivo)))
 	if avisou {
 		n.eventoFila("demorou", x, l.motivo, k)
@@ -540,7 +546,7 @@ func (n *Nucleo) quemFechar(e *espaco, missao int64, motivo string) string {
 	if len(codigos) == 0 {
 		return ""
 	}
-	return " Já entregaram e seguem abertos: " + strings.Join(codigos, ", ") + ". O c-close deles libera espaço."
+	return fmt.Sprintf(quemLiberaEspaco, strings.Join(codigos, ", "))
 }
 
 // linhaFila é a do c-status: a medida, os limites e quem fechar. as são os agentes da missão.

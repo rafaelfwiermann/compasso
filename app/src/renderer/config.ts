@@ -22,6 +22,7 @@ const Configuracoes = {
     ConfigCobranca.categoria,
     ConfigExtras.categoria,
     ConfigAutomatico.categoria,
+    ConfigMensagens.categoria,
     {
       id: 'orquestrador',
       grupo: 'Missões',
@@ -31,6 +32,7 @@ const Configuracoes = {
       frase: 'Como o orquestrador de cada missão trabalha.',
       ajustes: [
         ['Trabalhar sem pedir permissão', 'bypass permissions'],
+        ['Pedir a situação ao abrir uma missão', 'primeiro pedido gastar uso abrir parado'],
         ['Retomar o orquestrador ao abrir o projeto', 'home aba continuar voltar sozinho'],
         ['Abrir a missão em', 'conversa terminais vista tela'],
         ['Orquestrador pausado volta sozinho quando chega um aviso', 'pausar continuar memória'],
@@ -136,6 +138,15 @@ const Configuracoes = {
     );
     const retomar = linhaRetomar.querySelector('input')!;
     const cartaoRetomar = cartao('Ao abrir um projeto', {}, linhaRetomar);
+    const linhaPedir = interruptor(
+      'Pedir a situação ao abrir uma missão',
+      'Ligado, o orquestrador abre já contando onde a missão está, e isso gasta uso. Desligado, ele abre parado, mesmo ' +
+        'com objetivo escrito: escreva para começar. Avisos e entregas continuam chegando. Vale na próxima abertura. ' +
+        'Padrão: ligado.',
+      v => gravar({ pedir_situacao: v }),
+    );
+    const pedir = linhaPedir.querySelector('input')!;
+    const cartaoPedir = cartao('Ao abrir uma missão', {}, linhaPedir);
     const linhaVolta = interruptor(
       'Orquestrador pausado volta sozinho quando chega um aviso',
       'Ligado, quando um ajudante entrega ou falha, o orquestrador pausado abre de novo na mesma conversa e recebe o ' +
@@ -159,6 +170,7 @@ const Configuracoes = {
       ha: para => Configuracoes.buscar('').some(a => a.c.id === para.split('/')[0]),
       ir: (para, ajuste) => ir(para, ajuste),
     });
+    const mensagens = ConfigMensagens.criar(gravar);
     const aoAparecer = (id: string) => (some: boolean) =>
       some && atual() === id ? mostrarPagina('') : redesenhar(lista, desenharMenu);
     const naFrente = (id: string) => () => !secao.hidden && atual() === id;
@@ -183,6 +195,8 @@ const Configuracoes = {
       // servidor antigo: a opção não faria nada, então não aparece
       cartaoRetomar.hidden = retomar.disabled = real?.projeto_retomar === undefined;
       retomar.checked = !!real?.projeto_retomar;
+      cartaoPedir.hidden = pedir.disabled = real?.pedir_situacao === undefined;
+      pedir.checked = !!real?.pedir_situacao;
       cartaoPausa.hidden = voltaSozinho.disabled = real?.orquestrador_pausado_volta === undefined;
       voltaSozinho.checked = !!real?.orquestrador_pausado_volta;
       cartaoAbrir.hidden = !real?.abrir_missao_em;
@@ -204,6 +218,7 @@ const Configuracoes = {
       ditado.pintar(real, aviso);
       ias.pintar(real, aviso);
       automatico.pintar(real, aviso);
+      mensagens.pintar(real, aviso);
     }
     let semResposta: ReturnType<typeof setTimeout>;
     function gravar(m: Partial<ConfigServidor>) {
@@ -272,11 +287,13 @@ const Configuracoes = {
       cobranca: () => cobranca.pagina,
       extras: () => extras.pagina,
       automatico: () => automatico.pagina,
+      mensagens: () => mensagens.pagina,
       orquestrador: () => [
         semConfig,
         cartao('Permissões', {}, linhaBypass),
         perguntas.opcao,
         cartaoRetomar,
+        cartaoPedir,
         cartaoAbrir,
         cartaoPausa,
       ],
@@ -426,6 +443,8 @@ const Configuracoes = {
       areas.forEach((a, i) => (a.hidden = Configuracoes.categorias[i].id !== atual()));
       if (atual() !== 'audio') audio.parar(); // o microfone não fica aberto numa página que saiu da frente
       ias.desenhar();
+      // os textos acompanham o que se mudou nas outras páginas
+      if (atual() === 'mensagens') mensagens.ler();
       conteudo.scrollTop = 0;
       // o menu é redesenhado: quem estava nele volta ao item
       const noMenu = menu.contains(document.activeElement) || document.activeElement === document.body;
@@ -433,6 +452,7 @@ const Configuracoes = {
       const titulos = areas.find(a => !a.hidden)!;
       if (ajuste) {
         if (atual() === 'automatico') automatico.revelar(ajuste);
+        if (atual() === 'mensagens') mensagens.revelar(ajuste);
         const alvo = titulos.querySelector<HTMLElement>(`[data-ajuste="${ajuste}"]`);
         const controle = alvo?.matches('button')
           ? alvo
@@ -459,6 +479,7 @@ const Configuracoes = {
     }
     function ler() {
       ponte.lerConfig();
+      mensagens.ler();
       tabela.ler();
       jev.ler();
       extras.ler();
@@ -513,9 +534,10 @@ const Configuracoes = {
       pintarConfig();
     });
     // O erro não diz de qual pedido é: só com mudança no ar o controle volta. Ler de novo sem isso entraria em laço.
-    ponte.aoErro(() => {
+    ponte.aoErro(motivo => {
       if (!pedido) return;
       pedido = false;
+      mensagens.recusa(motivo);
       pintarConfig();
       ponte.lerConfig();
     });

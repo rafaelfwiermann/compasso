@@ -9,6 +9,12 @@ import { mudancas, type Config } from './config';
 import { validadoresDecisor, type ParaMainDecisor, type ParaRendererDecisor, type PonteDecisor } from './decisor';
 import { validadoresExtras, type ParaMainExtras, type ParaRendererExtras, type PonteExtras } from './extras';
 import {
+  validadoresMensagens,
+  type ParaMainMensagens,
+  type ParaRendererMensagens,
+  type PonteMensagens,
+} from './mensagens';
+import {
   MAX_MENSAGEM,
   partesEnvio,
   posicao,
@@ -55,6 +61,7 @@ export interface ParaMain
   extends
     ParaMainProjetos,
     ParaMainDecisor,
+    ParaMainMensagens,
     ParaMainJanela,
     ParaMainVoz,
     ParaMainArquivos,
@@ -143,6 +150,7 @@ export interface ParaRenderer
   extends
     ParaRendererProjetos,
     ParaRendererDecisor,
+    ParaRendererMensagens,
     ParaRendererJanela,
     ParaRendererVoz,
     ParaRendererArquivos,
@@ -188,7 +196,16 @@ export interface ParaRenderer
 
 /** API que o preload expoe ao renderer como `window.ponte`. */
 export interface Ponte
-  extends PonteProjetos, PonteDecisor, PonteJanela, PonteVoz, PonteArquivos, PonteExtras, PonteCodigo, PontePausa {
+  extends
+    PonteProjetos,
+    PonteDecisor,
+    PonteJanela,
+    PonteVoz,
+    PonteArquivos,
+    PonteExtras,
+    PonteCodigo,
+    PonteMensagens,
+    PontePausa {
   abrir(...a: ParaMain['pty-abrir']): void;
   escrever(...a: ParaMain['pty-escrever']): void;
   redimensionar(...a: ParaMain['pty-redimensionar']): void;
@@ -334,6 +351,7 @@ function qtd(a: unknown[], n: number, canal: string): unknown[] {
 const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   ...validadoresProjetos,
   ...validadoresDecisor,
+  ...validadoresMensagens,
   ...validadoresExtras,
   ...validadoresArquivos,
   ...validadoresCodigo,

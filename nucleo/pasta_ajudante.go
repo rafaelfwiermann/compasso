@@ -153,14 +153,16 @@ func (e *espaco) doEscolha(m RegMissao, t RegTask, a RegAgente) doAjudante {
 	return d
 }
 
+const linhaDaPasta = "- A sua pasta é %s, e não a do projeto (%s). Mude, instale, monte e teste só nela, mesmo que ela fique dentro de .compasso\\; " +
+	"caminho relativo da task é a partir dela. Fora dela, só leia.\n"
+
 // linhaPasta é a do c-my-task.
 func (e *espaco) linhaPasta(m RegMissao, t RegTask, a RegAgente) string {
 	p := e.doEscolha(m, t, a).pasta
 	if p == "" {
 		return ""
 	}
-	return fmt.Sprintf("- A sua pasta é %s, e não a do projeto (%s). Mude, instale, monte e teste só nela, mesmo que ela fique dentro de .compasso\\; "+
-		"caminho relativo da task é a partir dela. Fora dela, só leia.\n", p, e.Caminho)
+	return fmt.Sprintf(linhaDaPasta, p, e.Caminho)
 }
 
 // mcpDaPasta: fora da pasta do projeto não há o .mcp.json dele, ou há o de outra época. A entrada do compasso vai à parte, e

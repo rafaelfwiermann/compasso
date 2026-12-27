@@ -68,7 +68,8 @@ func semCodigo(texto string) string {
 func resumoAviso(texto string) string {
 	for _, re := range []*regexp.Regexp{reCompasso, reSumario} {
 		if m := re.FindStringSubmatch(texto); m != nil && strings.TrimSpace(m[1]) != "" {
-			return umaLinha(semCodigo(m[1]), maxResumo)
+			doCompasso, _, _ := strings.Cut(m[1], tituloDoDono) // o resumo é o do aviso, sem o acréscimo do dono
+			return umaLinha(semCodigo(strings.TrimSpace(doCompasso)), maxResumo)
 		}
 	}
 	return umaLinha(reMarcas.ReplaceAllString(texto, " "), maxResumo)

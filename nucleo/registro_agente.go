@@ -261,6 +261,9 @@ func regSemEntrega(tx *sql.Tx, a RegAgente, tipo, motivo string) error {
 	return regAviso(tx, a, 0, tipo, "sem_entrega", motivo)
 }
 
+// textoDoParado: o que vem depois do código de quem parou. ParadaAvisada procura por ele.
+func textoDoParado(codigo, texto string) string { return codigo + " " + texto }
+
 // AvisarParado manda ao orquestrador o aviso do ajudante que parou sem entregar; texto vem depois do código dele.
 // false = a task já não espera por ele (entregue, outro ajudante no lugar, ou ele não está mais vivo).
 func (r *Registro) AvisarParado(id int64, texto string) (avisou bool, err error) {
@@ -270,7 +273,7 @@ func (r *Registro) AvisarParado(id int64, texto string) (avisou bool, err error)
 			return err
 		}
 		avisou = true
-		return regAviso(tx, a, 0, "texto", "parado", a.Codigo()+" "+texto)
+		return regAviso(tx, a, 0, "texto", "parado", textoDoParado(a.Codigo(), texto))
 	})
 	return avisou && err == nil, err
 }
@@ -381,7 +384,7 @@ func (r *Registro) Ola(id int64, pid int, inicioProc int64) (RegAgente, error) {
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return err
 		}
-		return regAviso(tx, a, 0, "abriu_atrasado", "delegada", a.Codigo()+" abriu depois do prazo e segue trabalhando")
+		return regAviso(tx, a, 0, "abriu_atrasado", "delegada", fmt.Sprintf(abriuAtrasado, a.Codigo()))
 	})
 }
 
@@ -431,10 +434,19 @@ func regNaoAbriu(a RegAgente, motivo string) string {
 	return a.Codigo() + " não abriu: " + porque + ". Delegue de novo se ainda precisar"
 }
 
+// Os avisos de quem acaba ou demora sem entregar; o primeiro %s é o código do ajudante.
+const (
+	abriuAtrasado     = "%s abriu depois do prazo e segue trabalhando"
+	fechadoAoAbrir    = "%s não abriu (c-close)"
+	acabouSemEntregar = "%s %s sem c-deliver"
+	fechadoPeloDono   = "%s foi fechado pelo dono antes de entregar: não refaça sem falar com ele"
+)
+
+// comoAcabou: o que diz o aviso de quem acabou sem entregar, pelo motivo do fim.
+var comoAcabou = map[string]string{"saiu": "saiu", "c-close": "foi fechado (c-close)", "app": "parou com o app fechado", "sumiu": "sumiu"}
+
 // regFechadoPeloDono é o aviso (e o motivo da task) de quando o dono fecha pela tela quem não entregou.
-func regFechadoPeloDono(a RegAgente) string {
-	return a.Codigo() + " foi fechado pelo dono antes de entregar: não refaça sem falar com ele"
-}
+func regFechadoPeloDono(a RegAgente) string { return fmt.Sprintf(fechadoPeloDono, a.Codigo()) }
 
 func regFalhar(tx *sql.Tx, a RegAgente, motivo, aviso string) error {
 	if _, err := tx.Exec("UPDATE agente SET estado = 'falhou', motivo_fim = ?, fim_em = ? WHERE id = ?", motivo, agora(), a.ID); err != nil {
@@ -463,14 +475,14 @@ func (r *Registro) pedirFechar(id int64, dono bool) (RegAgente, error) {
 			if _, err := tx.Exec("UPDATE agente SET motivo_fim = 'c-close' WHERE id = ?", id); err != nil {
 				return err
 			}
-			aviso := a.Codigo() + " foi fechado (c-close) sem c-deliver"
+			aviso := fmt.Sprintf(acabouSemEntregar, a.Codigo(), comoAcabou["c-close"])
 			if dono {
 				aviso = regFechadoPeloDono(a)
 			}
 			return regSemEntrega(tx, a, "sem_entrega", aviso)
 		}
 		if a.Estado == estadoAbrindo {
-			aviso := a.Codigo() + " não abriu (c-close)"
+			aviso := fmt.Sprintf(fechadoAoAbrir, a.Codigo())
 			if dono {
 				aviso = regFechadoPeloDono(a)
 			}
@@ -504,11 +516,11 @@ func (r *Registro) Encerrar(id int64, motivo string, codigoSaida *int) (RegAgent
 		if _, err := tx.Exec("UPDATE sessao SET fechada_em = ?, motivo_fim = 'processo saiu' WHERE agente_id = ? AND fechada_em IS NULL", agoraMs(), id); err != nil {
 			return err
 		}
-		como := map[string]string{"saiu": "saiu", "c-close": "foi fechado (c-close)", "app": "parou com o app fechado", "sumiu": "sumiu"}[motivo]
+		como := comoAcabou[motivo]
 		if codigoSaida != nil {
 			como += fmt.Sprintf(" (código %d)", *codigoSaida)
 		}
-		aviso := a.Codigo() + " " + como + " sem c-deliver"
+		aviso := fmt.Sprintf(acabouSemEntregar, a.Codigo(), como)
 		if dono {
 			aviso = regFechadoPeloDono(a)
 		}

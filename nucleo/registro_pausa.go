@@ -57,11 +57,12 @@ func (r *Registro) GuardarFalha(id int64, falha string) error {
 	return err
 }
 
+const naoVoltouDaPausa = "%s não voltou da pausa: %s. Ele segue pausado, com a conversa guardada: tente c-continue de novo ou fale com o dono"
+
 // AvisarNaoVoltou conta ao orquestrador, que tinha mandado continuar, que o ajudante segue pausado.
 func (r *Registro) AvisarNaoVoltou(id int64) error {
 	_, err := r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
-		return regAviso(tx, a, 0, "texto", "pausado", a.Codigo()+" não voltou da pausa: "+a.PausaFalha+
-			". Ele segue pausado, com a conversa guardada: tente c-continue de novo ou fale com o dono")
+		return regAviso(tx, a, 0, "texto", "pausado", fmt.Sprintf(naoVoltouDaPausa, a.Codigo(), a.PausaFalha))
 	})
 	return err
 }

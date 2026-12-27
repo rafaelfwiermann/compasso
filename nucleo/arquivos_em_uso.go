@@ -228,6 +228,11 @@ func coincidencias(meus, outros []string, raiz string) (achados []string) {
 	return achados
 }
 
+const (
+	mesmosArquivos     = "Atenção: a M%v (%s) está mexendo nos mesmos arquivos, na task %s: %s.\n"
+	delegueiAssimMesmo = "Deleguei assim mesmo: combine antes, para um não desfazer o do outro."
+)
+
 // avisoArquivos: o texto que o c-delegate junta à resposta; "" = nada coincide com as outras missões ativas.
 func (e *espaco) avisoArquivos(m RegMissao, task string) (string, error) {
 	meus := ondeMexer(task, e.Caminho)
@@ -258,12 +263,12 @@ func (e *espaco) avisoArquivos(m RegMissao, task string) (string, error) {
 				return "", err
 			}
 			if x := coincidencias(meus, ondeMexer(string(texto), e.Caminho), e.Caminho); len(x) > 0 {
-				fmt.Fprintf(&b, "Atenção: a M%d (%s) está mexendo nos mesmos arquivos, na task %s: %s.\n", outra.Num, outra.Nome, t.Codigo, strings.Join(x, ", "))
+				fmt.Fprintf(&b, mesmosArquivos, outra.Num, outra.Nome, t.Codigo, strings.Join(x, ", "))
 			}
 		}
 	}
 	if b.Len() == 0 {
 		return "", nil
 	}
-	return b.String() + "Deleguei assim mesmo: combine antes, para um não desfazer o do outro.", nil
+	return b.String() + delegueiAssimMesmo, nil
 }

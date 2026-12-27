@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"regexp"
@@ -196,6 +197,13 @@ func (n *Nucleo) armar(e *espaco, id int64, v *aberturaAgente, motivo string, pr
 	p.parar = n.Depois(prazo, func() { n.fundo(func() { n.avisarParado(e, id, v, vez) }) })
 }
 
+// O que o aviso de parado diz, depois do código do ajudante; %s é o motivo.
+const (
+	paradoSegue     = "parou sem entregar (%s). Para ele seguir, chame c-continue."
+	paradoPrecisa   = "parou sem entregar (%s). Resolvido isso, chame c-continue para ele seguir."
+	paradoSemPorque = "parou, e não sei por quê: o compasso não entendeu o que o Codex gravou. Peça ao dono para olhar o terminal dele; para ele seguir, chame c-continue."
+)
+
 // avisarParado: o prazo venceu. Confere de novo o que pode ter mudado e avisa o orquestrador.
 func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
 	n.trava.Lock()
@@ -204,12 +212,12 @@ func (n *Nucleo) avisarParado(e *espaco, id int64, v *aberturaAgente, vez int) {
 	if !vale {
 		return
 	}
-	texto := "parou sem entregar (" + motivo + "). Para ele seguir, chame c-continue."
+	texto := fmt.Sprintf(paradoSegue, motivo)
 	if motivo == motivoEstranho {
-		texto = "parou, e não sei por quê: o compasso não entendeu o que o Codex gravou. Peça ao dono para olhar o terminal dele; para ele seguir, chame c-continue."
+		texto = paradoSemPorque
 	}
 	if prazo == 0 { // não passa sozinho
-		texto = "parou sem entregar (" + motivo + "). Resolvido isso, chame c-continue para ele seguir."
+		texto = fmt.Sprintf(paradoPrecisa, motivo)
 	}
 	if motivo == motivoLimite || motivo == motivoStop {
 		n.olharLimite(e, id, v) // lê a conversa: fora das travas

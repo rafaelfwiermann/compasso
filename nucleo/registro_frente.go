@@ -628,6 +628,11 @@ func (r *Registro) DonoFalou(missaoID int64, em time.Time) error {
 
 const venceu = " venceu" // o começo do aviso, depois do código
 
+// avisoVenceu: código da pergunta, o texto dela e a recomendada.
+const avisoVenceu = "%s" + venceu + " sem resposta do dono (%s). Não é resposta dele: é o prazo que ele deixou ligado no compasso. " +
+	"Siga com a recomendada: %s. Comece a sua próxima mensagem ao dono dizendo o que foi decidido sem ele. " +
+	"Se ele já respondeu na conversa, vale a resposta dele: grave com c-ask."
+
 // regCalarPrazo tira o aviso de que o prazo decidiu, se o orquestrador ainda não o leu: o dono já disse outra coisa.
 func regCalarPrazo(tx *sql.Tx, p RegPergunta) error {
 	_, err := tx.Exec("UPDATE mensagem SET entregue_em = ? WHERE missao_id = ? AND entregue_em IS NULL AND tipo = 'texto' AND instr(texto, ?) = 1",
@@ -685,10 +690,8 @@ func (r *Registro) VencerPergunta(id int64, em time.Time) (p RegPergunta, err er
 		if p, err = regPergunta(tx, id); err != nil {
 			return err
 		}
-		return regMensagem(tx, RegMensagem{MissaoID: p.MissaoID, Tipo: "texto", Texto: fmt.Sprintf(
-			"%s%s sem resposta do dono (%s). Não é resposta dele: é o prazo que ele deixou ligado no compasso. Siga com a recomendada: %s. Comece a sua próxima mensagem ao dono dizendo o que foi decidido sem ele. "+
-				"Se ele já respondeu na conversa, vale a resposta dele: grave com c-ask.",
-			p.Codigo(), venceu, umaLinha(p.Texto, 200), p.Resposta)})
+		return regMensagem(tx, RegMensagem{MissaoID: p.MissaoID, Tipo: "texto",
+			Texto: fmt.Sprintf(avisoVenceu, p.Codigo(), umaLinha(p.Texto, 200), p.Resposta)})
 	})
 	if err != nil {
 		p = RegPergunta{}

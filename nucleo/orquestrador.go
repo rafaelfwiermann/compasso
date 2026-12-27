@@ -140,8 +140,9 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
 		return r, err
 	}
-	pergunta := "" // o que volta da pausa volta calado: o aviso que houver chega a ele pelo hook, como sempre
-	if !volta.pausa {
+	// calado: o que volta da pausa, ou com a opção desligada, mesmo havendo o que tratar. O aviso chega pelo hook
+	pergunta := ""
+	if n.config().PedirSituacao && !volta.pausa {
 		if pergunta, err = e.perguntaInicial(m, a, volta.sessao != ""); err != nil {
 			return r, err
 		}
@@ -149,6 +150,11 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	args, err := n.sessaoClaude(e, ab, volta, pergunta == "")
 	if err != nil {
 		return r, err
+	}
+	if pergunta == "" && volta.sessao == "" { // sem nenhuma fala, o Claude Code não grava a conversa (sessaoParaRetomar)
+		if err := marcarSemFala(ab.Dir, args[1]); err != nil {
+			return r, err
+		}
 	}
 	liga, memoria := n.ligarMemoria(e, ab) // antes do briefing, que só fala da memória se ela estiver ligada
 	briefing, err := n.briefing(e, m, a, antes, volta.sessao, memoria.Modo)
@@ -196,10 +202,18 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 		Dir: ab.Dir, Comando: comandoJSON(cmd)}, nil
 }
 
-// perguntaInicial: numa conversa nova, sempre (a 1ª resposta arma o hook Stop, que recebe os avisos). Na retomada, só se
-// há o que tratar: aviso pendente, entrega não lida ou ajudante vivo. "" = a sessão volta calada, sem gastar.
+// Os primeiros pedidos ao orquestrador. reAbertura (pergunta.go) reconhece o começo, e resumoAbertura, os outros dois.
+const (
+	quemOrquestrador = "Voce e o %s da missao M%v. "
+	pedirObjetivo    = "Chame c-status e comece a atender o Objetivo da missao, que esta nas suas instrucoes. Pergunte ao dono so o que faltar."
+	pedirSituacao    = "Chame c-status e diga ao dono, em poucas linhas, onde a missao esta. Depois espere."
+	pedirNovidades   = "Esta conversa foi reaberta. Chame c-status e diga ao dono, em poucas linhas, o que mudou desde a ultima resposta. Depois espere."
+)
+
+// perguntaInicial: numa conversa nova, sempre. Na retomada, só se há o que tratar: aviso pendente, entrega não lida ou
+// ajudante vivo. "" = a sessão volta calada, sem gastar; quem arma a espera dos avisos é então o SessionStart (comando.go).
 func (e *espaco) perguntaInicial(m RegMissao, a RegAgente, retomada bool) (string, error) {
-	quem := fmt.Sprintf("Voce e o %s da missao M%d. ", a.Codigo(), m.Num)
+	quem := fmt.Sprintf(quemOrquestrador, a.Codigo(), m.Num)
 	if !retomada {
 		// missao com objetivo e nada delegado ainda: o pedido do dono esta por fazer
 		if m.Objetivo != "" {
@@ -208,10 +222,10 @@ func (e *espaco) perguntaInicial(m RegMissao, a RegAgente, retomada bool) (strin
 				return "", err
 			}
 			if len(ts) == 0 {
-				return quem + "Chame c-status e comece a atender o Objetivo da missao, que esta nas suas instrucoes. Pergunte ao dono so o que faltar.", nil
+				return quem + pedirObjetivo, nil
 			}
 		}
-		return quem + "Chame c-status e diga ao dono, em poucas linhas, onde a missao esta. Depois espere.", nil
+		return quem + pedirSituacao, nil
 	}
 	avisos, err := e.reg.Pendentes(a.ID)
 	if err != nil {
@@ -231,7 +245,7 @@ func (e *espaco) perguntaInicial(m RegMissao, a RegAgente, retomada bool) (strin
 	if len(avisos) == 0 && len(nao) == 0 && !vivo {
 		return "", nil
 	}
-	return quem + "Esta conversa foi reaberta. Chame c-status e diga ao dono, em poucas linhas, o que mudou desde a ultima resposta. Depois espere.", nil
+	return quem + pedirNovidades, nil
 }
 
 // ultimaUsada: a missão ativa usada por último, pelo que o registro guarda: a abertura do orquestrador, a última task
@@ -324,6 +338,14 @@ func (n *Nucleo) missaoPara(e *espaco, p pedidoOrq) (RegMissao, error) {
 	return m, os.MkdirAll(e.dirMissao(m), 0o755)
 }
 
+// As frases fixas do briefing, que vêm depois do orquestrador.md.
+const (
+	briefingOnde  = "\n\n# Onde você está\nVocê é %s da missão M%v (%s), projeto %s. MCP: `%s`.\n"
+	briefingAviso = "O servidor sabe quem você é e avisa sozinho quando um ajudante entrega ou morre: você não informa o seu nome, e ninguém manda SendMessage.\n" +
+		"O aviso pode aparecer como \"Stop hook blocking error\": não é erro.\n"
+	briefingReaberta = "Esta conversa foi reaberta: o que está abaixo é a situação de agora e vale mais que o que ela dizia antes.\n"
+)
+
 // briefing: o orquestrador.md mais onde a missão está agora. retomada: a sessão que continua ("" = conversa nova). memoria:
 // o Modo dela para este agente.
 func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente, retomada, memoria string) (string, error) {
@@ -336,11 +358,11 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 		return "", err
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n# Onde você está\nVocê é %s da missão M%d (%s), projeto %s. MCP: `%s`.\n", textoOrq(n.Exe, n.config().FilaLigada, n.decisorRoda(e), memoria, e.Slug), a.Codigo(), m.Num, m.Nome, e.Caminho, n.nomeMCP())
-	b.WriteString("O servidor sabe quem você é e avisa sozinho quando um ajudante entrega ou morre: você não informa o seu nome, e ninguém manda SendMessage.\n" +
-		"O aviso pode aparecer como \"Stop hook blocking error\": não é erro.\n")
+	b.WriteString(textoOrq(n.Exe, n.config().FilaLigada, n.decisorRoda(e), memoria, e.Slug))
+	fmt.Fprintf(&b, briefingOnde, a.Codigo(), m.Num, m.Nome, e.Caminho, n.nomeMCP())
+	b.WriteString(briefingAviso)
 	if retomada != "" {
-		b.WriteString("Esta conversa foi reaberta: o que está abaixo é a situação de agora e vale mais que o que ela dizia antes.\n")
+		b.WriteString(briefingReaberta)
 	}
 	if m.Objetivo != "" {
 		b.WriteString("\n## Objetivo da missão\n" + m.Objetivo + "\n")
@@ -393,5 +415,5 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 			}
 		}
 	}
-	return b.String(), nil
+	return noFimDoDono(b.String(), n.config().TextoInstrucoes), nil
 }
