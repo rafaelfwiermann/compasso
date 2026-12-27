@@ -594,6 +594,7 @@ button:disabled {
 
 /* a tela dele está na frente */
 #ver-mapa[aria-pressed='true'],
+#ver-navegador[aria-pressed='true'],
 #barra:has(#aba-config [aria-current]) #ver-config {
   background: var(--relevo) var(--superficie-alta);
   box-shadow: var(--tecla-alta);
@@ -601,11 +602,13 @@ button:disabled {
 }
 
 #ver-mapa[aria-pressed='true']:hover,
+#ver-navegador[aria-pressed='true']:hover,
 #barra:has(#aba-config [aria-current]) #ver-config:hover {
   background-color: var(--escolhido-sobre);
 }
 
 #ver-mapa[aria-pressed='true']:active,
+#ver-navegador[aria-pressed='true']:active,
 #barra:has(#aba-config [aria-current]) #ver-config:active {
   background-color: var(--escolhido-apertado);
   box-shadow: var(--tecla-funda);

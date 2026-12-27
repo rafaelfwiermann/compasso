@@ -70,6 +70,10 @@ export interface Config {
   ajudante_codex_no_teto?: boolean;
   /** F5 redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro. Opcional como os de cima. */
   f5_reorganiza?: boolean;
+  /** O navegador embutido: o botão da barra e o painel. Desligado, não abre página nenhuma. Opcional como os de cima. */
+  navegador_ligado?: boolean;
+  /** Ao reabrir o projeto, as abas do navegador voltam, sem carregar até serem olhadas. Opcional como os de cima. */
+  navegador_abas?: boolean;
   /**
    * Projetos em que o Claude usa a chave, o endereço ou o comando dos arquivos de configuração; nos outros, só a assinatura.
    * Vale na próxima abertura. Mande só o projeto que mudou, com o caminho completo; ele volta em minúsculas. Opcional como os de cima.
@@ -198,6 +202,8 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   parado_aviso_min: entre(1, 30),
   ajudante_codex_no_teto: ligaDesliga,
   f5_reorganiza: v => typeof v === 'boolean',
+  navegador_ligado: ligaDesliga,
+  navegador_abas: ligaDesliga,
   arquivo_manda: v =>
     typeof v === 'object' &&
     !!v &&

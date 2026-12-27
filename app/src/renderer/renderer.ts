@@ -310,7 +310,9 @@ function verAvulso(id: string, missao = avulsoDe(id)?.missao) {
   if (abas.has(id)) return mostrarTerminal(id);
   avisar(`${avulsoDe(id)?.titulo ?? id} já saiu e não tem mais o que mostrar. O × tira ele da lista.`);
 }
-const botaoNova = Abrir.botaoNova(irAoInicio, pedirAvulso, missaoAVista, document.getElementById('mais')!);
+const botaoNova = Abrir.botaoNova(irAoInicio, pedirAvulso, missaoAVista, document.getElementById('mais')!, () =>
+  navegador.itensMenu(),
+);
 botaoNova.dataset.menuComeco = ''; // o menu da seta alinha com o botão inteiro
 document.getElementById('lateral')!.prepend(botaoNova);
 mostrar(salvo.frente);
@@ -481,7 +483,18 @@ Chegada.ligar({
   },
 });
 
+const navegador = NavegadorTela.criar({
+  ponte,
+  botao: document.getElementById('ver-navegador')!,
+  mostrar: () => {
+    config.ocultar();
+    if (salvo.frente === 'mapa') mostrar(''); // o Mapa usa a largura toda
+  },
+  focarMissao: () => (salvo.frente ? focarFrente() : focarMissao()),
+});
+
 Atalhos.ligar({
+  navegador,
   vista,
   paineis,
   lateral,

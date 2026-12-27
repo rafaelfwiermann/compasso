@@ -25,6 +25,7 @@ type pedidoApp struct {
 	Sumida          string // a pasta do último projeto, se ela não existe mais: a tela de boas-vindas diz qual era
 	App             string // pasta do app: a do código-fonte (app\) ou a do programa instalado
 	DoZero          bool
+	Recarga         bool // de quem mexe no código: sem a trava (segurar.go), e a tela atualiza ao salvar
 }
 
 // exeInstalado: o programa que o instalador põe na pasta, no lugar do electron.exe (productName do electron-builder.json).
@@ -107,6 +108,9 @@ func comandoApp(exe string, porta int, p pedidoApp) (*exec.Cmd, error) {
 	}
 	if p.DoZero {
 		args = append(args, "--do-zero")
+	}
+	if p.Recarga {
+		args = append(args, argRecarga)
 	}
 	c := exec.Command(electron, args...)
 	// ELECTRON_RUN_AS_NODE herdado (terminal de um editor) faria o electron.exe virar node
@@ -199,11 +203,12 @@ func caixaErro(texto string) {
 func lerPedidoApp(fs *flag.FlagSet, projeto *string, args []string) (pedidoApp, error) {
 	missao := fs.String("missao", "", "M<n>, o nome de uma missão ou um nome novo (sem ela, a última usada); pede -projeto")
 	doZero := opcaoDoZero(fs)
+	recarga := fs.Bool("recarga", false, "para quem mexe no código: não protege os arquivos do app, e a tela atualiza ao salvar")
 	dir := fs.String("app", "", "pasta do app Electron ou do programa instalado (vazio: procura perto do nucleo.exe)")
 	if err := fs.Parse(args); err != nil {
 		return pedidoApp{}, err
 	}
-	p := pedidoApp{Projeto: *projeto, Missao: *missao, App: *dir, DoZero: *doZero, Home: true}
+	p := pedidoApp{Projeto: *projeto, Missao: *missao, App: *dir, DoZero: *doZero, Recarga: *recarga, Home: true}
 	fs.Visit(func(f *flag.Flag) { p.Home = p.Home && f.Name != "projeto" })
 	if p.Home {
 		if p.Missao != "" || p.DoZero {
@@ -220,6 +225,8 @@ func abrirApp(exe string, porta int, p pedidoApp) error {
 	if err != nil {
 		return err
 	}
+	// solta assim que o app sai, antes da caixa de erro: um atualizador desfazendo não espera o clique
+	defer segurarApp(exe, c)()
 	return rodarApp(c)
 }
 

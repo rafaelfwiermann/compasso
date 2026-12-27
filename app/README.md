@@ -247,6 +247,38 @@ não dá para saber se sobrou texto (depois de um Esc, um Ctrl+C ou um Enter com
 A pergunta aberta diz quanto falta ("vence em 12 min"), "só você decide" ou "esperando você", na lateral, no painel Missão
 e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você falar com o orquestrador.
 
+## Navegador
+
+O botão da barra, `Ctrl+Shift+B` ou "Navegador" no menu do **+** abrem um painel à direita (`renderer/navegador.ts`). Cada aba
+é uma `WebContentsView` própria, por cima da página do projeto (`main/navegador.ts`): o painel diz onde ela fica, e quando um
+menu, uma janela, as Configurações, o Mapa ou o leitor estão na frente ela some. Fechar o painel ou o projeto encerra os
+processos; os endereços ficam no `navegador.json` do app, e a aba só carrega quando é olhada.
+
+- **Endereço:** sem protocolo vira `https`, ou `http` se for deste computador. O que não parece endereço é recusado: nada vai
+  a buscador.
+- **Endereço à vista:** é o da página que está ali, segundo o Chromium, sem `usuario:senha@`. O que você digitou aparece enquanto
+  carrega; se não abrir, volta o de antes. Aba escrita por outra página diz `about:blank`.
+- **Abas:** `window.open` e link de nova janela viram aba, até 20, ligadas a quem abriu (popup de login), uma por clique ou tecla
+  sua: a que o site tenta abrir sozinho é negada, com recado. Aba que abre não tira o teclado de um terminal. O Google pode
+  recusar o login dentro de um programa: a tela avisa e oferece o navegador do Windows.
+- **Perguntas do site** (`main/navegador-perguntas.ts`): sair com algo por salvar, `alert` e `confirm` aparecem no painel, acima da
+  página, e só a aba delas espera. Se quem quis sair foi a página (um link), depois de "Sair" é preciso clicar de novo.
+- **Imprimir:** é a janela do Windows, num processo à parte, para não parar os terminais (`EnableOopPrintDrivers`, em `index.ts`).
+- **Download:** o Windows pergunta onde guardar; o andamento aparece no painel, e o arquivo nunca abre sozinho. Um por clique: os
+  que o site começa sozinho são negados, com recado.
+- **Perfil:** um por projeto (`persist:nav-<id>`): cookies, logins e dados de um não aparecem no outro.
+- **O que o site não faz** (`main/navegador-regras.ts` e `main/navegador-sessao.ts`): não tem preload, Node nem canal com o app;
+  só `http` e `https` (nada de `file:`, `javascript:` ou protocolo de outro programa); permissões negadas com recado;
+  certificado inválido só é aceito neste computador, com aviso; certificado digital seu (e-CPF) não é entregue; as portas do
+  compasso não respondem a ninguém ali; site de fora não chama este computador nem a rede interna, nem quando o nome dele passa a
+  apontar para cá com a página aberta. Uma VPN ligada no meio do uso faz o mesmo: feche e abra o projeto.
+- **Limites:** link ou redirecionamento de um site de fora pode abrir, na própria aba, uma página deste computador (é a volta
+  de um login), e a barra mostra o endereço; formulário, não. WebRTC e WebTransport não passam por esses
+  bloqueios: tocam a porta, sem conseguir falar HTTP com ela. WebSocket não passa pela conferência depois da conexão. A senha pedida em janela do
+  navegador (autenticação HTTP) não é atendida.
+- **Para os agentes (ainda não):** o motor cria, acha e fecha aba por um id (`criar`, `conteudo`, `fechar`), sem depender da
+  tela. Para agir numa página escondida falta o que diz a armadilha do clique em página escondida.
+
 ## Home e abas dos projetos
 
 - **Home** (`home.html`): os projetos, os "Abertos da última vez" em cima e os outros por uso, com quem precisa de
@@ -292,6 +324,8 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `Ctrl+Shift+F`             | busca no terminal ativo                                                          |
 | `Ctrl+Shift+N`             | abre um terminal avulso com a última escolha                                     |
 | `Ctrl+Shift+T`             | troca entre a conversa e os terminais                                            |
+| `Ctrl+Shift+B`             | abre o navegador e vai ao endereço; com o teclado nele, volta à missão           |
+| `F6` no navegador          | leva o teclado à página do site e traz de volta ao endereço                      |
 | `F6`                       | leva o teclado do terminal à lateral e volta; nas Configurações, menu e conteúdo |
 | setas, na lateral          | andam pelas linhas; para os lados, fecham e abrem a missão                       |
 | `F6` na conversa           | da caixa ao painel ao lado, à lateral e de volta                                 |
@@ -339,7 +373,7 @@ sem missão, para `<projeto>\.compasso\prints` (dev: `.compasso\dev\prints`). O 
 
 A engrenagem no fim da barra de cima abre "Configurações" numa aba depois das dos projetos, em tela cheia abaixo das abas, com um
 menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workflows, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória,
-Áudio, Ditado, Terminal e Aparência; os terminais seguem rodando atrás.
+Áudio, Ditado, Terminal, Navegador e Aparência; os terminais seguem rodando atrás.
 
 - **Áudio** (`config-audio.ts`): microfone e alto-falante, com "Padrão do Windows" primeiro, o nível ao vivo e "Testar", que
   grava até 5 s e toca de volta. O microfone só abre no teste e fecha quando ele termina, ao sair da página e ao fechar as
@@ -484,8 +518,9 @@ chave do `safeStorage` chegar ao `Local State` (uns 10 s): antes disso, um app m
 
 ## Atualizar ao vivo
 
-Com o app aberto a partir do código-fonte (`src` ao lado de `dist`; nunca no `--autoteste`), salvar um arquivo atualiza
-a tela sem reiniciar as sessões dos terminais:
+Com o app aberto a partir do código-fonte por `nucleo app -recarga` (`src` ao lado de `dist`; nunca no `--autoteste`), salvar
+um arquivo atualiza a tela sem reiniciar as sessões dos terminais. Sem `-recarga`, o app segura os arquivos que usa e nada é
+vigiado: montar, instalar ou apagar na pasta dele falha com "arquivo em uso" (`README.md` da raiz, "Compilar").
 
 - CSS de `src/renderer`: a folha é trocada na página, sem recarregar.
 - HTML ou TypeScript de `src/renderer`, `src/preload` ou `src/comum`: compila o projeto e recarrega a página. Com erro de
@@ -558,7 +593,12 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador             |
 | `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página               |
 | `src/main/saida.ts`        | fechar o app: a conta e o texto do aviso, e o do Windows quando a tela não responde            |
-| `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                    |
+| `src/main/recarga.ts`      | recarga da interface (F5 e, com `-recarga`, ao salvar): repõe abas e saída                     |
+| `src/main/navegador.ts`    | o navegador de um projeto: abas, views, estado para o painel e o `navegador.json`              |
+| `…/navegador-regras.ts`    | o que é endereço, o que se bloqueia e os textos, sem Electron                                  |
+| `…/navegador-sessao.ts`    | o perfil: requisições, permissões, certificado e download                                      |
+| `…/navegador-perguntas.ts` | o que o site pergunta (sair, `alert`, `confirm`), respondido no painel                         |
+| `…/navegador-teclado.ts`   | quem tem o teclado, a tela ou a página do site, e as teclas que o levam de volta               |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                                |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                            |
 | `…/estado.ts`              | o que a tela mostra: missões, agentes, frentes, perguntas, limites e o que não abriu           |
@@ -607,6 +647,9 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                          |
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                              |
 | `…/config-shell.ts`        | o cartão "Terminal comum", da página Terminal                                                  |
+| `src/renderer/navegador.*` | o painel do navegador: abas, endereço, largura e onde a página do site fica                    |
+| `src/comum/navegador.ts`   | o que o painel e o lado principal dizem um ao outro, com a conferência                         |
+| `…/config-navegador.ts`    | a página "Navegador" das Configurações                                                         |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                     |
 | `src/renderer/saida.ts`    | mostra o aviso de fechar o app e devolve a resposta                                            |
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                  |
@@ -650,6 +693,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-mensagens.*`     | a página "Mensagens automáticas": os textos, o exemplo e o texto do dono no fim                |
 | `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`            |
 | `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                       |
+| `…/config-orquestrador.ts` | a página "Orquestrador": permissão, prazo das perguntas, como a missão abre e a volta da pausa |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": fila, permissão, aviso de parado e o que o ajudante leva                 |
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                     |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                                 |

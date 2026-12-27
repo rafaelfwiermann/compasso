@@ -57,6 +57,9 @@ type Config struct {
 	AjudantePermissao string `json:"ajudante_permissao"`
 	// F5 no app redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro
 	F5Reorganiza bool `json:"f5_reorganiza"`
+	// o navegador embutido do app (navegador.ts, lá): o painel de sites, e voltar às abas dele ao reabrir o projeto
+	NavegadorLigado bool `json:"navegador_ligado"`
+	NavegadorAbas   bool `json:"navegador_abas"`
 	// abrir um projeto retoma a conversa do orquestrador da missão mais recente (projetos.go); desligada, espera o clique
 	ProjetoRetomar bool `json:"projeto_retomar"`
 	// projetos (chavePasta) em que o Claude usa a chave, o endereço ou o comando que os arquivos de configuração mandam; nos
@@ -152,7 +155,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
 	LimiteAvisar: true, PausadoVolta: true, FilaLimite5h: true, MemoriaLigada: true, ColarImagem: "arquivo", TerminalComum: "novo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
-	F5Reorganiza: true, ProjetoRetomar: true, PedirSituacao: true,
+	F5Reorganiza: true, ProjetoRetomar: true, PedirSituacao: true, NavegadorLigado: true, NavegadorAbas: true,
 	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
 	ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeModelos: modelosPadrao,
 	CodexLigado: true, CodexPermissao: permissaoPadrao, CodexIdioma: opcoesIdioma[0], CodexCompactar: opcoesCompactaCodex[0],
@@ -218,6 +221,10 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.MemoriaLigada, nome, valor)
 	case "f5_reorganiza":
 		return ligaDesliga(&c.F5Reorganiza, nome, valor)
+	case "navegador_ligado":
+		return ligaDesliga(&c.NavegadorLigado, nome, valor)
+	case "navegador_abas":
+		return ligaDesliga(&c.NavegadorAbas, nome, valor)
 	case "projeto_retomar":
 		return ligaDesliga(&c.ProjetoRetomar, nome, valor)
 	case "uso_ligado":
