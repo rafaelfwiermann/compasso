@@ -238,6 +238,11 @@
     "id": "texto",
     "versao": "número"
   },
+  "/api/time/chamar": {
+    "membro": "texto",
+    "missao": "texto",
+    "ws": "texto"
+  },
   "/api/times": {
     "chave": "texto",
     "time": {

@@ -20,7 +20,7 @@ interface JeitoMissao {
   abertos?: Record<string, boolean>;
 }
 type ConfigTela = import('../comum/ipc').Config;
-type PonteLado = Pick<import('../comum/ipc').Ponte, 'lerConfig' | 'aoConfig'>;
+type PonteLado = Pick<import('../comum/ipc').Ponte, 'lerConfig' | 'aoConfig'> & PonteTime;
 
 /** O que só o renderer sabe fazer. */
 interface AcoesLado {
@@ -96,6 +96,13 @@ const Lado = (() => {
     let codigo = '';
     let naFrente = false;
     let desenhado = '';
+    const time = LadoTime.criar(ponte, {
+      escolher: acoes.escolher,
+      mudou: () => {
+        desenhado = ''; // o que mudou é da tela (chamando, recusa), e não do estado
+        pintarLado();
+      },
+    });
 
     const missao = () => estado?.missoes.find(m => m.codigo === codigo);
     const lugar = () => `${estado?.caminho ?? ''}|${codigo}`;
@@ -259,6 +266,7 @@ const Lado = (() => {
       const bloco = (titulo: string, ...dentro: HTMLElement[]) => h('section', null, h('h2', null, titulo), dentro);
       return [
         orq ? blocoOrquestrador(comPergunta(m, orq)) : nada('Esta missão ainda não tem orquestrador.'),
+        ...(m.time ? [time.montar(m, estado?.caminho ?? '')] : []),
         bloco(
           'Frentes',
           ...(FrentesEstado.vale(m.frentes ?? [])

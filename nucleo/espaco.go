@@ -23,7 +23,9 @@ type espaco struct {
 	transicao sync.Mutex
 	nomes     sync.Mutex // ler os nomes de missão e gravar um: um de cada vez
 	times     sync.Mutex // abrir o time da missão e chamar um membro: um de cada vez, para o pedido repetido não abrir em dobro
-	missaoMD  sync.Mutex // ler o banco e gravar o missao.md numa ordem só: o mais velho não passa por cima do mais novo
+	// as missões que estão abrindo membros agora, para a árvore não dar por falho quem ainda não nasceu
+	abrindoTime sync.Map
+	missaoMD    sync.Mutex // ler o banco e gravar o missao.md numa ordem só: o mais velho não passa por cima do mais novo
 	// quem do projeto está na fila de ajudantes, por id, como a última conferência viu; o mapa guardado não muda mais
 	lugares   atomic.Pointer[map[int64]lugarFila]
 	parados   guardaLimite // quem parou pelo limite da conta (limite_volta.go)

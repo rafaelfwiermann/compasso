@@ -287,6 +287,7 @@ var envios = map[string]struct {
 	"Nucleo.acordarNaVolta":    {2, "siga nao-continuou"},
 	"Nucleo.avisarParado":      {1, "parou limite-parou"},
 	"Nucleo.proporWorkflow":    {1, "proposta"},
+	"Nucleo.chamarPeloDono":    {1, "dono-chamou"},
 	"Nucleo.registrarOk":       {1, "resposta-app"},
 	"Nucleo.Handler":           {1, "barrada"},
 	"respostaRecusa":           {1, "recusa"},

@@ -68,6 +68,8 @@ type arvoreAgente struct {
 	Escolha string `json:"escolha,omitempty"`
 	// só em quem está pausado; o estado é "encerrado", que é o que uma tela antiga mostra
 	Pausado *arvorePausado `json:"pausado,omitempty"`
+	CLI     string         `json:"cli,omitempty"`    // a IA que roda nele: claude ou codex
+	Membro  string         `json:"membro,omitempty"` // só no ajudante de um time: o nome do membro
 }
 
 type arvoreTask struct {
@@ -92,6 +94,7 @@ type arvoreMissao struct {
 	Tasks       []arvoreTask     `json:"tasks"`
 	Frentes     []arvoreFrente   `json:"frentes"`
 	Perguntas   []arvorePergunta `json:"perguntas"`
+	Time        *arvoreTime      `json:"time,omitempty"` // só na missão com um time: o atual
 }
 
 type arvore struct {
@@ -162,8 +165,9 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 			d := e.doEscolha(m, porID[a.TaskID], a)
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
 				a.SessaoNome, a.PID, a.PaiID, porID[a.TaskID].Codigo, a.CriadoEm, a.FimEm, a.FecharEm != "",
-				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, d.pasta, d.escolha, pausado})
+				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, d.pasta, d.escolha, pausado, e.iaDe(a.CLI), d.membro})
 		}
+		am.Time = e.timeNaArvore(m, ts, q.Agentes)
 		am.Frentes, am.Perguntas = q.arvore()
 		v.Missoes = append(v.Missoes, am)
 	}

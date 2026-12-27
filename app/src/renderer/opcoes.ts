@@ -77,7 +77,7 @@ const comMaiuscula = (s: string) => s && s[0].toUpperCase() + s.slice(1);
 
 /** As linhas da janela de detalhes; o que não se sabe não aparece. Pura. */
 function detalhesDoTerminal({ agente, avulso }: DonoTerminal, pasta: string, agora = Date.now()): [string, string][] {
-  const ia = agente ? IA_DO_AGENTE : avulso && avulso.tipo !== 'terminal' ? avulso.tipo : null;
+  const ia = agente ? iaDoAgente(agente) : avulso && avulso.tipo !== 'terminal' ? avulso.tipo : null;
   const dono = agente ?? avulso;
   const aberto = agente?.aberto ?? avulso?.desde ?? '';
   const d = new Date(aberto);
@@ -95,7 +95,7 @@ function detalhesDoTerminal({ agente, avulso }: DonoTerminal, pasta: string, ago
           ? MARCAS[iaDoComando(avulso.titulo)].nome
           : 'nenhuma: terminal de comandos (PowerShell)',
     ],
-    ['Modelo', ia ? comMaiuscula(modelo) || 'Padrão' : ''],
+    ['Modelo', ia ? (modelo.startsWith('gpt') ? modelo : comMaiuscula(modelo)) || 'Padrão' : ''],
     ['Esforço', ia ? comMaiuscula(effort ? (Abrir.ESFORCO[effort] ?? effort) : 'padrão') : ''],
     ['Task', agente?.task ? nomeAgente(agente) : ''],
     ['Escolha', agente?.escolha],

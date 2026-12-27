@@ -129,11 +129,14 @@ function situacaoAgente(a: AgenteTela): string {
   return volta ? `${PALAVRA[visual(a)]}, ${volta}` : PALAVRA[visual(a)];
 }
 
-const nomeAgente = (a: AgenteTela) => (a.task ? a.task.replace(/^\d+-/, '').replaceAll('-', ' ') : a.papel);
+const nomeAgente = (a: AgenteTela) => a.membro ?? (a.task ? a.task.replace(/^\d+-/, '').replaceAll('-', ' ') : a.papel);
 
 /** "Opus, esforço alto"; '' se não se sabe nenhum dos dois. */
 const modeloEsforco = ({ modelo, effort }: { modelo?: string; effort?: string }) =>
-  [modelo && modelo[0].toUpperCase() + modelo.slice(1), effort && `esforço ${Abrir.ESFORCO[effort] ?? effort}`]
+  [
+    modelo && (modelo.startsWith('gpt') ? modelo : modelo[0].toUpperCase() + modelo.slice(1)),
+    effort && `esforço ${Abrir.ESFORCO[effort] ?? effort}`,
+  ]
     .filter(Boolean)
     .join(', ');
 
@@ -161,11 +164,11 @@ function dicaAgente(a: AgenteTela, agora = Date.now()): string {
   const comTempo = ha && ha !== 'agora' && v !== 'nao-abriu' && !a.limite;
   const falha = a.pausado?.falha;
   return [
-    `${a.codigo} ${a.task ?? a.papel}${a.anterior ? ' anterior' : ''}`,
+    `${a.codigo} ${a.membro ?? a.task ?? a.papel}${a.anterior ? ' anterior' : ''}`,
     comTempo ? `${palavra} há ${ha}` : palavra,
     v === 'interrompido' && `${INTERROMPIDO} Clique para retomar.`,
     a.pausado && (falha ? `Não voltou da pausa: ${falha}` : 'Pausado para poupar memória, com a conversa guardada.'),
-    [modeloEsforco(a), MARCAS[IA_DO_AGENTE].nome].filter(Boolean).join(', '),
+    [modeloEsforco(a), MARCAS[iaDoAgente(a)].nome].filter(Boolean).join(', '),
     a.precisa && a.pergunta,
   ]
     .filter(Boolean)
@@ -585,8 +588,9 @@ function pintarTempos(): void {
 function redesenhar(raiz: HTMLElement, desenhar: () => void): void {
   const chave = raiz.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.k : undefined;
   desenhar();
-  if (chave !== undefined)
-    [...raiz.querySelectorAll<HTMLElement>('[data-k]')]
-      .find(b => b.dataset.k === chave)
-      ?.focus({ preventScroll: true });
+  if (chave === undefined) return;
+  const botoes = [...raiz.querySelectorAll<HTMLElement>('[data-k]')];
+  const achar = (k: string) => botoes.find(b => b.dataset.k === k);
+  // o botão de uma ação que sumiu ("Chamar") entrega o teclado à linha dele
+  (achar(chave) ?? achar(chave.replace(/:acao$/, '')))?.focus({ preventScroll: true });
 }

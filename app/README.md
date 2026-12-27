@@ -205,6 +205,10 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
   frentes com etapas, perguntas abertas), **Agentes** (os terminais dos ajudantes e avulsos, na mesma grade, sem o
   orquestrador), **Arquivos** e **Código** (abaixo). O botão no canto fecha e abre o painel. Ele começa aberto em Missão, que não mexe no tamanho dos terminais;
   em janela com menos de 1000 px, começa fechado.
+- **Time**: na missão com um time, a aba Missão tem um bloco entre o orquestrador e as frentes, com cada membro pelo nome e
+  pela IA: abrindo, na fila (com o motivo), trabalhando, entregou, não abriu (com o motivo), entra depois ou esperando o limite.
+  **Chamar**, **Tentar de novo** e **Chamar de novo** (fechado sem entregar) ficam na linha; a recusa aparece embaixo dela, com o
+  que fazer. Clicar na linha abre o terminal do membro.
 - **O que o compasso escreve** na conversa (a pergunta de abertura ou reabertura e os avisos das tarefas) aparece como recado do
   compasso, em palavras, sem nome de ferramenta, e não como mensagem sua. O que o compasso recusa porque ainda não é a hora
   (esperar o seu ok, a vez de um passo) aparece na ação como "ainda não feita", e não como falha.
@@ -656,7 +660,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/permissoes.ts`   | o que a página pode pedir ao Electron: só o app, e de mídia só áudio                           |
 | `src/main/workflows.ts`    | os workflows: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor         |
 | `src/main/times.ts`        | os times: lê, grava, apaga, desfaz e responde às propostas no servidor                         |
-| `src/main/time-comecar.ts` | começar uma missão com um time: o pedido ao servidor e a recusa inteira de volta ao Início     |
+| `src/main/time-comecar.ts` | missão que começa com um time, e Chamar um membro: o pedido ao servidor e a recusa de volta    |
 | `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                      |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                       |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                                |
@@ -738,6 +742,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/arquivos.ts` | a lista na lateral, o lugar do leitor, arrastar para ler e "Arquivos citados"                  |
 | `…/lado-arquivos.ts`       | a aba Arquivos ao lado da conversa: os abertos e os citados                                    |
 | `…/lado-codigo.ts`         | a aba Código: a lista do que mudou, as linhas e a escolha da pasta (`lado-abas.css`)           |
+| `…/lado-time.ts`           | o bloco Time da aba Missão, com Chamar e Tentar de novo (`lado-time.css`)                      |
 | `src/renderer/leitor.*`    | o leitor: cabeçalho, texto numerado, `.md`, busca e o que não é texto                          |
 | `src/renderer/caminhos.ts` | acha caminhos no texto do terminal, inclusive quebrados, e faz o link do `Ctrl+clique`         |
 | `src/renderer/chamada.ts`  | a barra "precisa de você"                                                                      |

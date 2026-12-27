@@ -127,7 +127,7 @@ func motivoDeNaoAbrir(err error) string {
 }
 
 // doAjudante é o que a árvore mostra do escolha.json de um ajudante.
-type doAjudante struct{ pasta, escolha string }
+type doAjudante struct{ pasta, escolha, membro string }
 
 // doEscolha: a pasta do agente ("" = a do projeto) e quem escolheu a linha dele; vazios também quando não se sabe. Quem chama
 // já tem a missão e a task dele: procurá-las no banco eram duas consultas por ajudante, e no projeto solto cada uma abre o arquivo.
@@ -143,7 +143,7 @@ func (e *espaco) doEscolha(m RegMissao, t RegTask, a RegAgente) doAjudante {
 	if err != nil {
 		return doAjudante{}
 	}
-	d := doAjudante{g.Pasta, g.naTela()}
+	d := doAjudante{g.Pasta, g.naTela(), g.Membro}
 	if g.NoTeto != nil && a.CLI == usoCodex {
 		d.escolha = strings.TrimPrefix(d.escolha+". ", ". ") + "Foi para o Codex: as 5 horas do Claude estavam no teto"
 	}

@@ -60,7 +60,9 @@
           "esperando": false,
           "aberto_em": "2026-01-02T10:00:00Z",
           "pasta": "C:\\copias\\a",
-          "escolha": "Linha: Telas, 92% (Jev). Segunda: Textos, 5%"
+          "escolha": "Linha: Telas, 92% (Jev). Segunda: Textos, 5%",
+          "cli": "codex",
+          "membro": "Somar"
         },
         {
           "id": 4,
@@ -411,7 +413,36 @@
           "tipo": "pausa",
           "frente": "F1"
         }
-      ]
+      ],
+      "time": {
+        "nome": "Vendas",
+        "membros": [
+          {
+            "nome": "Somar",
+            "cli": "codex",
+            "modelo": "gpt-9",
+            "effort": "low",
+            "agente": 3
+          },
+          {
+            "nome": "Conferir",
+            "cli": "claude",
+            "modelo": "opus",
+            "effort": "high",
+            "depois": true,
+            "chamar": true,
+            "falha": "o Claude está desligado"
+          },
+          {
+            "nome": "Escrever",
+            "cli": "claude",
+            "modelo": "sonnet",
+            "effort": "high",
+            "abrindo": true
+          }
+        ],
+        "erro": "não li o time.json"
+      }
     }
   ]
 }
