@@ -59,6 +59,7 @@ export function semNucleo({ pagina, pasta, claude, versao, mudou, windows }: Opc
   receber('voz', () => enviar('voz', null));
   receber('workflows', n => enviar('workflows', n, null));
   receber('times', n => enviar('times', n, null));
+  receber('missao-criar-time', n => enviar('missao-time', n, null));
   receber('ia-claude', n => enviar('ia-claude', n, null));
   receber('sessao-recomecar', () => enviar('erro', SO_COM_NUCLEO));
   receber('conversa-copiar', id => enviar('conversa-copiada', id, SO_COM_NUCLEO));

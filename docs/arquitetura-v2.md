@@ -810,7 +810,7 @@ pergunta inicial, e o resto o servidor põe na frente, por `-c`. Nada é gravado
 
 Um time é quem trabalha junto num pedido; a ordem de um trabalho é o workflow (5.6). Não passa pela tabela nem pelo decisor: quem
 escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regras, sem disco), `times_pasta.go`, `times_abrir.go`,
-`times_ferramenta.go` (`c-team`) e `times_http.go` (as rotas da tela).
+`times_comecar.go` (a missão que começa com um), `times_ferramenta.go` (`c-team`) e `times_http.go` (as rotas da tela).
 
 ```json
 {"formato": 1, "nome": "Criar um site", "serve": "Um site pequeno.", "projeto": "",
@@ -844,7 +844,18 @@ escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regr
 - **A escolha pronta:** `abrirEscolhido` (`nucleo\delegar.go`) é o que `c-delegate` e o time dividem: CLI, Codex, fila, pasta, avisos e
   abertura. O time não passa marca do teto, então o membro em Claude espera a volta do limite (5.1.1) e nunca troca de IA.
 - **O orquestrador** lê o time da missão nas instruções e no `c-team()`, e o `c-status` lembra de quem falta chamar. O modelo e o
-  esforço dele no time ainda não são usados: só valerão na missão que começar por um time.
+  esforço dele no time valem na missão que começa por um time.
+- **Começar com um time** (`time` no `POST /api/orquestrador`): a tela manda a chave, a versão que leu e o que mudou só desta vez (quem
+  vem, IA, modelo, esforço, já ou depois, e o orquestrador). `conferirComeco` confere tudo **antes** de criar a missão; recusado, nada
+  nasce, e `membro` diz de quem é. O time que mudou ou foi apagado desde a leitura é recusado (409). Depois de nascer, os membros abrem
+  antes de o orquestrador receber as instruções, que já dizem com quem está cada parte; um que não abre não derruba os outros.
+  - **O mesmo pedido duas vezes:** com `time`, nome de missão que já existe é recusado (409), sob a mesma trava que cria.
+  - **O primeiro pedido** é o `pedirTime`; na conversa, "Abri o time X para este pedido". Com `pedir_situacao` desligado, o time abre, o
+    orquestrador fica calado e a entrega o acorda.
+  - **Versões diferentes:** a tela só oferece se o `GET /api/times` trouxe `comeca` (servidor) e o lado principal o repassou. Um antigo de
+    qualquer lado fica sem "Quem faz".
+  - **App morto no instante de abrir:** o servidor dá os que não falaram por `falhou` no prazo de sempre; reaberta, a missão pede a
+    situação, e as instruções dizem quem falta chamar.
 
 ## 6. Ferramentas `c-*` e identidade
 
@@ -919,7 +930,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | rota | quem chama | o quê |
 |---|---|---|
 | `POST /mcp` | Claude Code, com a chave do agente | MCP stateless |
-| `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}`. Com `automatico` (o app abrindo por conta própria) e o orquestrador pausado ou voltando: `{ws, missao, pausado: true}`, e nada é aberto |
+| `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}`. Com `automatico` (o app abrindo por conta própria) e o orquestrador pausado ou voltando: `{ws, missao, pausado: true}`, e nada é aberto. Com `time: {chave, versao, orquestrador, membros}`, a missão nova começa com ele (5.9); a recusa traz `membro` |
 | `POST /api/orquestrador/escrevendo` | app (ainda não chama) | `{ws, agente}`: o dono está digitando para o orquestrador, e a contagem das perguntas da missão recomeça (5.5). Para mandar a cada poucos segundos enquanto há texto por enviar. 409 se o agente é ajudante |
 | `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou, volta?}`; motivo é `memoria`, `processador`, `medindo`, `app`, `desligado` (o dono desligou o Claude no compasso) ou `limite` (o Claude no teto, 5.1.1; `volta` é quando ele volta, se se sabe). Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
 | `GET /api/projetos` | app | `{itens: [{ws, nome, caminho, usado_em, existe, motivo?, aberto, contas, erro?}]}`, o usado por último primeiro (`nucleo\projetos.go`). Só lê: não abre, não migra e não renova o uso. `motivo` (`sumiu`, `sem_acesso`, `fora_do_ar`) vem com `existe: false`; cada pasta tem 1 s para responder, todas ao mesmo tempo. `contas` é `{vivos, trabalham, parados, precisam}`, ou `null` se não se sabe, e `erro` diz por quê. O projeto que este servidor não carregou (`aberto: false`) é lido no banco dele, só para leitura; formato antigo dá `null` |
@@ -965,7 +976,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `GET /api/workflows/propostas?ws=` | app | `{itens, erro?}`: o item, mais `versao_atual` (a do que ela muda; vazia = é novo) e `missao`, `pergunta` e `quem` (O1, A3), se nasceu neste projeto |
 | `POST /api/workflows/proposta?ws=` | app | `{origem, nome, versao, versao_atual, ok, resposta?}`: aprova ou recusa a que o dono leu e responde a pergunta dela. 409: já decidida, trocada, ou o workflow mudou depois |
 | `POST /api/pergunta/ok` | app | `{ws, missao: "M1", codigo: "P7", ok, resposta?}`: o sim ou o não da pausa e da proposta; acorda o orquestrador. 409: não espera mais resposta. Na árvore, essas perguntas têm `tipo` (`pausa`, `workflow` ou `time`, as duas propostas) |
-| `GET /api/times?ws=` | app | `{itens, propostas, exemplo, projeto?, tokens_abertura, skills, mcps, desligadas, erro?}` (`nucleo\times_http.go`): todos os times do dono, de qualquer projeto, como `{chave, versao, time, erro?}`; a proposta traz também `versao_atual`, `missao`, `pergunta` e `quem`. `skills` e `mcps` são o que o editor oferece; `desligadas`, por que a IA não abre membro. Sem `ws`, sem o que é do projeto |
+| `GET /api/times?ws=` | app | `{itens, propostas, exemplo, projeto?, tokens_abertura, skills, mcps, desligadas, comeca, espera?, erro?}` (`nucleo\times_http.go`): todos os times do dono, de qualquer projeto, como `{chave, versao, time, erro?, aqui}` (`aqui`: aparece no projeto do `ws`); a proposta traz também `versao_atual`, `missao`, `pergunta` e `quem`. `skills` e `mcps` são o que o editor oferece; `desligadas`, por que a IA não abre membro. Sem `ws`, sem o que é do projeto |
 | `POST /api/times?ws=` | app | `{chave, versao, time}`; `chave` e `versao` são as lidas, vazias ao criar; nome novo troca o arquivo. Responde `{gravado}`, a chave. 400: `{erro, campo, membro}` (`membro` 0: do time); 409: mudou desde a leitura |
 | `POST /api/times/apagar`, `.../desfazer` | app | `{chave, versao}`; apagar guarda no histórico, e desfazer traz a cópia daquela versão |
 | `POST /api/times/proposta?ws=` | app | `{chave, versao, versao_atual, ok, resposta?}`: como a dos workflows |

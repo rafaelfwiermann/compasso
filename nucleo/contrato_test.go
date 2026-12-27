@@ -59,7 +59,7 @@ func exemplos() map[string]any {
 		Problemas: Problemas{problemas, problemas}, Encoberto: origemProjeto, Comentarios: true}
 	doTime := itemTimeHTTP{"vendas", "abc123", TimePronto{Formato: 1, Nome: "Vendas", Serve: "o total", Projeto: pastaContrato,
 		Orquestrador: OrqDoTime{"opus", "high"}, Membros: []MembroTime{{Nome: "Somar", Faz: "soma tudo", CLI: usoClaude, Modelo: "sonnet", Effort: "high",
-			Depois: true, Muda: []string{`dados`}, Skills: []string{"dataviz"}, Agente: "revisor", MCPs: []string{"notas"}}}}, "não li"}
+			Depois: true, Muda: []string{`dados`}, Skills: []string{"dataviz"}, Agente: "revisor", MCPs: []string{"notas"}}}}, "não li", true}
 	fonte := fonteCobranca{usoClaude, "projeto", pastaContrato + `\.claude\settings.json`}
 	outra := fonteCobranca{usoCodex, "pessoa", `C:\Users\alguem\.codex\config.toml`}
 	comando := comandoJSON{`C:\claude\claude.exe`, []string{"--resume", "x"}, []string{"COR=azul"}, pastaContrato}
@@ -97,9 +97,12 @@ func exemplos() map[string]any {
 		"propostas":       listaPropostas{[]propostaHTTP{{ItemProposta{item, "def456"}, "M1", "P12", "A3"}}, "não li outra pasta"},
 		"workflow-copias": []CopiaWorkflow{{"20260102", horaContrato(0), "nome: Vendas"}},
 		"times": listaTimes{[]itemTimeHTTP{doTime}, []propostaTimeHTTP{{doTime, "def456", "M1", "P12", "O2"}}, doTime.Time, pastaContrato,
-			tokensAbertura, []string{"dataviz"}, []string{"notas"}, map[string]string{usoCodex: "o Codex está desligado"}, "não li uma pasta"},
+			tokensAbertura, []string{"dataviz"}, []string{"notas"}, map[string]string{usoCodex: "o Codex está desligado"}, true, "as 5 horas do Claude estão em 92%", "não li uma pasta"},
 		"recusa-time": corpoDe(func(w http.ResponseWriter) {
 			responderTime(w, nil, erroNoCampo{2, "muda", "site também é de Textos"})
+		}),
+		"recusa-membro": corpoDe(func(w http.ResponseWriter) {
+			responder(w, nil, erroDoMembro{"Somar", errors.New("o Codex está desligado")})
 		}),
 		"recusa":               corpoDe(func(w http.ResponseWriter) { responder(w, nil, erroCampo{"effort", "este modelo não tem esforço"}) }),
 		"recusa-workflow":      corpoDe(func(w http.ResponseWriter) { responderWorkflowHTTP(w, nil, erroWorkflow(problemas)) }),

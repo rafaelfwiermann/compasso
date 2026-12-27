@@ -23,6 +23,8 @@ type pedidoOrq struct {
 	DoZero   bool   `json:"do_zero"` // reabre com a memória limpa, em vez de continuar a conversa
 	// o app abrindo por conta própria: o pausado (ou voltando) fica como está, e nada é aberto
 	Automatico bool `json:"automatico"`
+	// a missão nova começa com este time, e o modelo e o effort são os do orquestrador dele (times_comecar.go)
+	Time *pedidoTime `json:"time"`
 }
 
 type respostaOrq struct {
@@ -78,9 +80,23 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if _, err := n.global.AbrirWorkspace(e.Caminho, e.reg); err != nil { // renova o usado_em
 		return r, err
 	}
+	var comeco *comecoDoTime
+	if p.Time != nil { // antes de criar a missão: recusado, o pedido volta para a tela e nada nasceu
+		if comeco, err = n.conferirComeco(e, p); err != nil {
+			return r, err
+		}
+		p.Modelo, p.Effort = comeco.td.Orquestrador.Modelo, comeco.td.Orquestrador.Effort
+	}
 	m, err := n.missaoPara(e, p)
 	if err != nil {
 		return r, err
+	}
+	if comeco != nil {
+		defer func() {
+			if err != nil {
+				err = fmt.Errorf("a missão %s nasceu, mas o orquestrador não abriu: %w. Clique nela para tentar de novo", m.Codigo(), err)
+			}
+		}()
 	}
 	n.atualizarMissao(e, m.ID)
 	moldes, err := lerCLIs(e.dir)
@@ -140,11 +156,24 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
 		return r, err
 	}
+	var notas []string
+	if comeco != nil { // antes das instruções, que dizem com quem está cada parte
+		e.times.Lock()
+		notas, err = n.abrirMembros(chamador{e, a, m}, comeco.td, comeco.mcps)
+		e.times.Unlock()
+		if err != nil {
+			return r, err
+		}
+		n.atualizarMissao(e, m.ID)
+	}
 	// calado: o que volta da pausa, ou com a opção desligada, mesmo havendo o que tratar. O aviso chega pelo hook
 	pergunta := ""
 	if n.config().PedirSituacao && !volta.pausa {
 		if pergunta, err = e.perguntaInicial(m, a, volta.sessao != ""); err != nil {
 			return r, err
+		}
+		if comeco != nil {
+			pergunta = fmt.Sprintf(quemOrquestrador+pedirTime, a.Codigo(), m.Num, comeco.td.Nome)
 		}
 	}
 	args, err := n.sessaoClaude(e, ab, volta, pergunta == "")
@@ -157,7 +186,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 		}
 	}
 	liga, memoria := n.ligarMemoria(e, ab) // antes do briefing, que só fala da memória se ela estiver ligada
-	briefing, err := n.briefing(e, m, a, antes, volta.sessao, memoria.Modo)
+	briefing, err := n.briefing(e, m, a, antes, volta.sessao, memoria.Modo, notas...)
 	if err != nil {
 		return r, err
 	}
@@ -202,10 +231,11 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 		Dir: ab.Dir, Comando: comandoJSON(cmd)}, nil
 }
 
-// Os primeiros pedidos ao orquestrador. reAbertura (pergunta.go) reconhece o começo, e resumoAbertura, os outros dois.
+// Os primeiros pedidos ao orquestrador. reAbertura (pergunta.go) reconhece o começo, e resumoAbertura, os outros.
 const (
 	quemOrquestrador = "Voce e o %s da missao M%v. "
 	pedirObjetivo    = "Chame c-status e comece a atender o Objetivo da missao, que esta nas suas instrucoes. Pergunte ao dono so o que faltar."
+	pedirTime        = `O time "%s" ja esta abrindo para o Objetivo da missao, que esta nas suas instrucoes. Chame c-status, diga ao dono em poucas linhas quem faz o que, e espere as entregas.`
 	pedirSituacao    = "Chame c-status e diga ao dono, em poucas linhas, onde a missao esta. Depois espere."
 	pedirNovidades   = "Esta conversa foi reaberta. Chame c-status e diga ao dono, em poucas linhas, o que mudou desde a ultima resposta. Depois espere."
 )
@@ -319,6 +349,9 @@ func (n *Nucleo) missaoPara(e *espaco, p pedidoOrq) (RegMissao, error) {
 	for i := len(ms) - 1; i >= 0; i-- {
 		m := ms[i]
 		if missaoAtende(m, nome) {
+			if p.Time != nil { // o mesmo pedido, repetido, não abre o time em dobro
+				return m, recusado("nada foi aberto: já existe a missão %s com esse nome. Para começar outra, troque o nome", m.Codigo())
+			}
 			if m.Estado == estadoArquivada {
 				return m, missaoArquivada(m.Num)
 			}
@@ -347,8 +380,8 @@ const (
 )
 
 // briefing: o orquestrador.md mais onde a missão está agora. retomada: a sessão que continua ("" = conversa nova). memoria:
-// o Modo dela para este agente.
-func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente, retomada, memoria string) (string, error) {
+// o Modo dela para este agente. doTime: o que houve a contar ao abrir os membros.
+func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente, retomada, memoria string, doTime ...string) (string, error) {
 	ts, err := e.reg.Tasks(m.ID)
 	if err != nil {
 		return "", err
@@ -375,6 +408,11 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 		b.WriteString("\n## Frentes\n" + frentes)
 	}
 	b.WriteString(n.timeDaMissaoTexto(e, m))
+	for _, x := range doTime {
+		if x != "" {
+			b.WriteString(x + "\n")
+		}
+	}
 	b.WriteString(n.workflowsNaAbertura(e))
 	b.WriteString(n.timesNaAbertura(e))
 	b.WriteString("\n## Tasks\n")

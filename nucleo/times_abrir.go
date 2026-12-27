@@ -80,7 +80,7 @@ func (n *Nucleo) conferirMembros(c chamador, ms []MembroTime) (mcps map[string][
 	noCodex := map[[2]string]bool{} // cada pergunta abre o programa dele
 	for _, x := range ms {
 		naoAbre := func(err error) error {
-			return fmt.Errorf("nada foi aberto: %s não pode abrir: %w", x.Nome, err)
+			return erroDoMembro{x.Nome, err}
 		}
 		partes, err := n.moldeAberto(c.e.dir, x.CLI)
 		if err != nil {
@@ -145,20 +145,28 @@ func (n *Nucleo) abrirTime(c chamador, a argsTime) (string, error) {
 	}
 	td := &timeDaMissao{TimePronto: it.TimePronto, Pedido: strings.TrimSpace(a.Pedido), Tasks: map[string]string{}}
 	td.Membros = membros
-	b, err := json.MarshalIndent(td, "", "  ")
+	notas, err := n.abrirMembros(c, td, mcps)
 	if err != nil {
 		return "", err
 	}
-	if err := gravarGuardando(c.e.arqTime(c.m), string(b)); err != nil { // o do time anterior fica como time-1.json
-		return "", err
+	return n.respostaDoTime(c, td, fmt.Sprintf("Time %q aberto nesta missão.\n", td.Nome), notas)
+}
+
+// abrirMembros grava o time da missão e abre quem entra já, na ordem dele. Com a c.e.times na mão e tudo já conferido.
+func (n *Nucleo) abrirMembros(c chamador, td *timeDaMissao, mcps map[string][]string) (notas []string, err error) {
+	b, err := json.MarshalIndent(td, "", "  ")
+	if err != nil {
+		return nil, err
 	}
-	var notas []string
-	for _, x := range membros {
+	if err := gravarGuardando(c.e.arqTime(c.m), string(b)); err != nil { // o do time anterior fica como time-1.json
+		return nil, err
+	}
+	for _, x := range td.Membros {
 		if !x.Depois {
 			notas = append(notas, n.abrirMembro(c, td, x, mcps[x.Nome], "")...)
 		}
 	}
-	return n.respostaDoTime(c, td, fmt.Sprintf("Time %q aberto nesta missão.\n", td.Nome), notas)
+	return notas, nil
 }
 
 // timeLivre: a missão tem um time por vez. É também o que impede o mesmo pedido, repetido, de abrir em dobro.

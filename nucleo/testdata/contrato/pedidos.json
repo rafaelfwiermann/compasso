@@ -138,7 +138,24 @@
     "modelo": "texto",
     "objetivo": "texto",
     "projeto": "texto",
-    "terminal": "texto"
+    "terminal": "texto",
+    "time": {
+      "chave": "texto",
+      "membros": [
+        {
+          "cli": "texto",
+          "depois": "sim ou não",
+          "effort": "texto",
+          "modelo": "texto",
+          "nome": "texto"
+        }
+      ],
+      "orquestrador": {
+        "effort": "texto",
+        "modelo": "texto"
+      },
+      "versao": "texto"
+    }
   },
   "/api/orquestrador/escrevendo": {
     "agente": "número",

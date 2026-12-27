@@ -25,6 +25,7 @@ type itemTimeHTTP struct {
 	Versao string     `json:"versao"` // a que a tela leu; vazia: não deu para ler o arquivo
 	Time   TimePronto `json:"time"`
 	Erro   string     `json:"erro,omitempty"`
+	Aqui   bool       `json:"aqui"` // aparece no projeto do ws; sem projeto (a Home), nunca
 }
 
 type propostaTimeHTTP struct {
@@ -42,8 +43,10 @@ type listaTimes struct {
 	Projeto   string             `json:"projeto,omitempty"` // o caminho do projeto do ws
 	Tokens    int                `json:"tokens_abertura"`
 	Skills    []string           `json:"skills"`
-	MCPs      []string           `json:"mcps"`       // os que um membro pode pedir a mais
-	Fechadas  map[string]string  `json:"desligadas"` // por que a IA não abre membro; ausente: abre
+	MCPs      []string           `json:"mcps"`             // os que um membro pode pedir a mais
+	Fechadas  map[string]string  `json:"desligadas"`       // por que a IA não abre membro; ausente: abre
+	Comeca    bool               `json:"comeca"`           // este servidor começa uma missão com um time: sem isto, a tela não oferece
+	Espera    string             `json:"espera,omitempty"` // por que os membros em Claude esperariam agora, com a hora da volta
 	Erro      string             `json:"erro,omitempty"`
 }
 
@@ -91,8 +94,8 @@ func skillsDaMaquina(pastaClaude, projeto string) []string {
 	return slices.Compact(nomes)
 }
 
-func itemDoTime(it ItemTime) itemTimeHTTP {
-	return itemTimeHTTP{it.Chave, it.Versao, it.TimePronto, it.Erro}
+func itemDoTime(it ItemTime, projeto string) itemTimeHTTP {
+	return itemTimeHTTP{it.Chave, it.Versao, it.TimePronto, it.Erro, projeto != "" && it.valeEm(projeto)}
 }
 
 func (n *Nucleo) listarTimesHTTP(w http.ResponseWriter, r *http.Request) {
@@ -101,9 +104,10 @@ func (n *Nucleo) listarTimesHTTP(w http.ResponseWriter, r *http.Request) {
 		responder(w, nil, err)
 		return
 	}
+	cfg := n.config()
 	v := listaTimes{Itens: []itemTimeHTTP{}, Propostas: []propostaTimeHTTP{}, Exemplo: exemploDeTime(), Projeto: projeto,
-		Tokens: tokensAbertura, Skills: skillsDaMaquina(n.pastaDoClaude(), projeto), Fechadas: map[string]string{}}
-	if !n.config().AjudanteEnxuto {
+		Tokens: tokensAbertura, Skills: skillsDaMaquina(n.pastaDoClaude(), projeto), Fechadas: map[string]string{}, Comeca: true}
+	if !cfg.AjudanteEnxuto {
 		v.Tokens = tokensAberturaCheio
 	}
 	for _, cli := range []string{usoClaude, usoCodex} {
@@ -111,14 +115,17 @@ func (n *Nucleo) listarTimesHTTP(w http.ResponseWriter, r *http.Request) {
 			v.Fechadas[cli] = textoRecusa(fechada)
 		}
 	}
+	if t := n.tetoAgora(cfg); t.cheio() && cfg.FilaLimite5h {
+		v.Espera = t.frase(n.horaLimite())
+	}
 	itens, falha := n.lerTimes()
 	for _, it := range itens {
-		v.Itens = append(v.Itens, itemDoTime(it))
+		v.Itens = append(v.Itens, itemDoTime(it, projeto))
 	}
 	props, falhaProps := n.lerTimes("propostas")
 	falha = errors.Join(falha, falhaProps)
 	for _, p := range props {
-		x := propostaTimeHTTP{itemTimeHTTP: itemDoTime(p), VersaoAtual: acharTime(itens, p.Chave).versao()}
+		x := propostaTimeHTTP{itemTimeHTTP: itemDoTime(p, projeto), VersaoAtual: acharTime(itens, p.Chave).versao()}
 		if e != nil {
 			ps, err := e.reg.PerguntasDeWorkflow(alvoTime + p.Chave + "|" + p.Versao + "|")
 			falha = errors.Join(falha, err)

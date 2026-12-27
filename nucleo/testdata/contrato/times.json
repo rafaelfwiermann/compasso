@@ -33,7 +33,8 @@
           }
         ]
       },
-      "erro": "não li"
+      "erro": "não li",
+      "aqui": true
     }
   ],
   "propostas": [
@@ -71,6 +72,7 @@
         ]
       },
       "erro": "não li",
+      "aqui": true,
       "versao_atual": "def456",
       "missao": "M1",
       "pergunta": "P12",
@@ -118,5 +120,7 @@
   "desligadas": {
     "codex": "o Codex está desligado"
   },
+  "comeca": true,
+  "espera": "as 5 horas do Claude estão em 92%",
   "erro": "não li uma pasta"
 }

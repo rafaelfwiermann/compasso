@@ -3,6 +3,11 @@
 // não a uma proposta, que é a mesma das outras. Script comum (sem import), depois deles e de pergunta-ok.js.
 
 type PropostaTime = import('../comum/times').PropostaTime;
+interface AcoesTimes {
+  pedir: PedirTimes;
+  /** Leva ao Início com o time escolhido. ancora: o botão clicado. */
+  usar(i: ItemTime, ancora: HTMLElement): void;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
 const ConfigTimes = (() => {
@@ -27,7 +32,7 @@ const ConfigTimes = (() => {
 
   /** aoAparecer: a categoria passou a existir (false) ou sumiu (true). naFrente: esta página está à vista. */
   function criar(
-    { pedir }: { pedir: PedirTimes },
+    { pedir, usar }: AcoesTimes,
     aoAparecer: (sumiu: boolean) => void,
     avisar: (texto: string) => void,
     naFrente: () => boolean,
@@ -40,6 +45,7 @@ const ConfigTimes = (() => {
     let ocupado = ''; // o pedido em curso
     let erro = '';
     let recado: { texto: string; acao?: HTMLElement } | null = null;
+    let paraEditar = ''; // de editar, até a leitura chegar
     let procurada: { missao: string; p: PerguntaTela } | null = null; // de verPergunta, até a leitura chegar
 
     const editor = TimeEditor.criar({
@@ -118,7 +124,13 @@ const ConfigTimes = (() => {
     }
     /** O que estava aberto pode ter saído, e a pergunta clicada diz qual abrir. */
     function achar() {
-      if (procurada) {
+      if (paraEditar) {
+        const i = lista!.itens.find(x => x.chave === paraEditar);
+        paraEditar = '';
+        if (i) return editor.editar(i);
+        irPara({ tela: 'lista' });
+        erro = 'Esse time não está mais aqui. Veja a lista.';
+      } else if (procurada) {
         const { missao, p } = procurada;
         procurada = null;
         const dela = lista!.propostas.find(x => x.missao === missao && x.pergunta === p.codigo);
@@ -234,6 +246,9 @@ const ConfigTimes = (() => {
       return botaoMais;
     }
 
+    /** Na Home, o projeto se escolhe no clique; num projeto, só os que valem nele. */
+    const daParaUsar = (i: ItemTime) =>
+      lista!.comeca && !!ponte.criarMissaoTime && !i.erro && (i.aqui || !lista!.projeto);
     function linha(i: ItemTime): HTMLElement {
       const t = i.time;
       const nome = t.nome || i.chave;
@@ -268,6 +283,14 @@ const ConfigTimes = (() => {
         h(
           'div',
           { class: 'p-acoes' },
+          daParaUsar(i) &&
+            botao(
+              'Usar',
+              e => usar(i, e.currentTarget as HTMLElement),
+              '',
+              { 'data-k': `usar:${i.chave}`, 'aria-label': `Usar ${nome}` },
+              'usar',
+            ),
           t.membros.length > 0 &&
             botao('Editar', () => editor.editar(i), 'liso', {
               'data-k': `editar:${i.chave}`,
@@ -487,6 +510,10 @@ const ConfigTimes = (() => {
       projeto: abrirProjeto,
       /** O clique no menu das Configurações volta à lista; o que não foi salvo fica guardado. */
       inicio: () => vista.tela !== 'lista' && irPara({ tela: 'lista' }, false),
+      editar(chave: string) {
+        paraEditar = chave;
+        void ler();
+      },
       verPergunta(missao: string, p: PerguntaTela) {
         procurada = { missao, p };
         void ler();

@@ -75,7 +75,7 @@ const Configuracoes = {
     avisar: (texto: string) => void,
     dosWorkflows: AcoesWorkflows,
     dasIas: AcoesIa,
-    pedirTimes: PedirTimes,
+    dosTimes: AcoesTimes,
   ) {
     const { h, icone, botaoIcone, cabecalho, cartao, linha, seletor } = Pecas;
     const CHAVE = 'compasso.config'; // 'avista', 'aberta' (atrás dos terminais) ou '': volta depois da recarga
@@ -121,7 +121,7 @@ const Configuracoes = {
     );
     jev.ordem(tabela.ordem);
     const workflows = ConfigWorkflows.criar(dosWorkflows, aoAparecer('workflows'), avisar, naFrente('workflows'));
-    const times = ConfigTimes.criar({ pedir: pedirTimes }, aoAparecer('times'), avisar, naFrente('times'));
+    const times = ConfigTimes.criar(dosTimes, aoAparecer('times'), avisar, naFrente('times'));
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
       orquestrador.pintar(real, aviso);
@@ -496,6 +496,13 @@ const Configuracoes = {
         categoria.oculta = false; // só um servidor que os tem faz esta pergunta
         abrir();
         const ver = () => (mostrarPagina(id), pagina.verPergunta(missao, p));
+        if (!segurar(ver)) ver();
+      },
+      /** O editor de um time ("Editar o time", no Início). */
+      editarTime(chave: string) {
+        ConfigTimes.categoria.oculta = false;
+        abrir();
+        const ver = () => (mostrarPagina('times'), times.editar(chave));
         if (!segurar(ver)) ver();
       },
       /** F6: do menu para o conteúdo e de volta. */

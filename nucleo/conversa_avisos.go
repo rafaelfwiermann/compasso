@@ -13,11 +13,15 @@ import (
 
 var (
 	reOrq       = regexp.MustCompile(`\[orq:(\d+)\] (\w+) — `)
+	reAbriTime  = regexp.MustCompile(`O time "(.+)" ja esta abrindo`)        // o pedirTime
 	estadoAviso = map[string]string{"parado": "parou", "na_fila": "na fila"} // o que não é estado de task
 )
 
 // resumoAbertura conta ao dono o que o compasso pediu ao abrir o orquestrador (perguntaInicial).
 func resumoAbertura(texto string) string {
+	if m := reAbriTime.FindStringSubmatch(texto); m != nil {
+		return "Abri o time " + m[1] + " para este pedido."
+	}
 	switch {
 	case strings.Contains(texto, "foi reaberta"):
 		return "Conversa reaberta. Pedi ao orquestrador para contar o que mudou."
