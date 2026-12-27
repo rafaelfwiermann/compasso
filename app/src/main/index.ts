@@ -28,6 +28,7 @@ import { Cofre, esperarChave } from './cofre';
 import { Falhas } from './falhas';
 import { Gerais } from './gerais';
 import { aplicarIcone } from './icone';
+import { Navegador } from './navegador';
 import { abrirJanelaTerminal } from './janela-terminal';
 import { coresGuardadas, guardarCores, opcoesDaJanela, pintar } from './moldura';
 import { Pagina, PREFERENCIAS } from './pagina';
@@ -43,6 +44,10 @@ import { semNucleo } from './sem-nucleo';
 import { Servidor } from './servidor';
 import { Terminais } from './terminais';
 
+// o print() de um site abre a janela de impressão do Windows, e o processo principal, com todos os terminais, para até ela
+// fechar: assim quem espera é um processo à parte
+app.commandLine.appendSwitch('enable-features', 'EnableOopPrintDrivers');
+
 const autoteste = process.argv.includes('--autoteste');
 let win: BrowserWindow | null = null;
 let casa: Pagina; // a da própria janela
@@ -50,6 +55,7 @@ let projetos: Projetos | null = null;
 let solto: ReturnType<typeof semNucleo> | null = null;
 let comecando: Terminais | null = null; // o terminal de "Vamos começar"
 const vistas = new Map<Projeto, WebContentsView>();
+const navegadores = new Map<Projeto, Navegador>(); // as páginas dos sites, por cima das dos projetos
 
 const opcao = (nome: string): string | undefined => {
   const i = process.argv.indexOf(nome);
@@ -78,8 +84,12 @@ function trazerJanela(): void {
   win?.focus();
 }
 const aVista = (): Pagina => projetos?.aVista()?.pagina ?? casa;
-/** O teclado vai à página à vista, se a janela é a da frente. */
-const focarPagina = () => void (win?.isFocused() && aVista().wc.focus());
+/** O teclado vai à página à vista, se a janela é a da frente; ou de volta ao site, se era lá que estava. */
+const focarPagina = () => {
+  if (!win?.isFocused()) return;
+  const p = projetos?.aVista();
+  if (!p || !navegadores.get(p)?.focar()) aVista().wc.focus();
+};
 
 // Fechar o app encerra todos os terminais, de todos os projetos: antes, o dono confirma (saida.ts).
 const saida = new Saida({
@@ -201,12 +211,17 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
     aVista: () => !win!.isMinimized() && vista.getVisible(),
   });
   vistas.set(projeto, vista);
+  const arquivo = path.join(app.getPath('userData'), 'navegador.json');
+  const voltarAbas = () => gerais.voltarAbas;
+  const doProjeto = { pagina, ws: p.ws, porta, arquivo, voltarAbas };
+  navegadores.set(projeto, new Navegador({ janela: win!, ...doProjeto, devolverTeclado: focarPagina }));
   return projeto;
 }
 
 function mostrarProjeto(p?: Projeto): void {
   if (p) vistas.get(p)!.setVisible(true); // antes de esconder a outra: a Home não pisca no meio
   for (const [outro, vista] of vistas) if (outro !== p) vista.setVisible(false);
+  for (const [outro, navegador] of navegadores) navegador.aVista(outro === p);
   win!.setTitle(p?.titulo ?? 'compasso');
   focarPagina();
   saida.trocouPagina();
@@ -216,6 +231,8 @@ function mostrarProjeto(p?: Projeto): void {
 function destruirProjeto(p: Projeto): void {
   const vista = vistas.get(p)!;
   vistas.delete(p);
+  navegadores.get(p)?.parar();
+  navegadores.delete(p);
   if (win!.isDestroyed()) return;
   win!.contentView.removeChildView(vista);
   vista.webContents.close();
@@ -448,6 +465,7 @@ app.on('before-quit', e => {
   if (win && !win.isDestroyed() && !saida.pedir()) return;
   pararRecarga();
   solto?.parar();
+  for (const n of navegadores.values()) n.parar(); // guardam as abas
   void Promise.resolve(projetos?.sair())
     .then(() => Promise.all([solto?.ptys.fecharTodos(), comecando?.ptys.fecharTodos()]))
     .finally(() => {

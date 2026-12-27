@@ -255,18 +255,24 @@ const Abrir = (() => {
    * no momento do clique ('' se nenhuma). mais: o + da barra, que abre o mesmo menu. Também liga o Ctrl+Shift+N, que
    * repete a última escolha.
    */
-  function botaoNova(aoNovaMissao: () => void, pedir: Pedir, missao: () => string, mais: HTMLElement): HTMLElement {
+  function botaoNova(
+    aoNovaMissao: () => void,
+    pedir: Pedir,
+    missao: () => string,
+    mais: HTMLElement,
+    outros: () => ItemMenu[] = () => [],
+  ): HTMLElement {
     const menu = (ancora: HTMLElement) => {
       ponte.lerIas?.();
-      Pecas.menu(
-        ancora,
-        itens(
+      Pecas.menu(ancora, [
+        ...itens(
           ias ?? (ponte.lerIas ? undefined : []), // lado principal antigo: a lista nunca chega
           aoNovaMissao,
           e => abrir(pedir, e, missao()),
           () => janela(pedir, missao()),
         ),
-      );
+        ...outros(),
+      ]);
     };
     mais.append(Pecas.icone('mais', 16));
     mais.onclick = () => menu(mais);

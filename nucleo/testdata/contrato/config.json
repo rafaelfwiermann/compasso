@@ -25,6 +25,8 @@
   "uso_teto_semana_pct": 85,
   "ajudante_permissao": "esperar",
   "f5_reorganiza": true,
+  "navegador_ligado": true,
+  "navegador_abas": true,
   "projeto_retomar": true,
   "arquivo_manda": {
     "c:\\projetos\\loja": true

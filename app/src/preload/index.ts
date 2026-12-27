@@ -192,6 +192,10 @@ const ponte: Required<Ponte> = {
   aoAberto: f => {
     ouvir('arquivo-aberto', f);
   },
+  navegador: pedido => enviar('navegador', pedido),
+  aoNavegador: f => {
+    ouvir('navegador-estado', f);
+  },
   codigo: (n, pedido) => enviar('codigo', n, pedido),
   aoCodigo: f => {
     ouvir('codigo-resposta', f);
