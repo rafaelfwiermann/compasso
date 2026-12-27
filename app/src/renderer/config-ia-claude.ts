@@ -20,7 +20,7 @@ const IA_CLAUDE: PaginaIa = (() => {
         C.TETO_PADRAO,
         'O ajudante novo espera ou vai para o Codex, como você escolheu em Limite de uso e em Ajudantes. ',
       ),
-      uso_teto_semana_pct: C.tetoSemana(C.TETO_PADRAO),
+      uso_teto_semana_pct: C.tetoSemana(C.TETO_PADRAO, 'Avisa e, se você deixar, leva as linhas marcadas para o Codex'),
     },
     barra: {
       claude_barra_5h: C.BARRA_5H,

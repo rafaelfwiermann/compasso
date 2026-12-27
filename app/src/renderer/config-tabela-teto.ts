@@ -48,7 +48,8 @@ const TabelaTeto = (() => {
       'No teto do Claude, abrir no Codex',
       !!marca,
       v => (v ? marcar() : mudar(undefined, k('no_teto'))),
-      'Quando as 5 horas do Claude chegam ao teto, este ajudante abre no Codex. Sem a marca, ele espera o limite voltar.',
+      'Quando as 5 horas ou a semana do Claude chegam ao teto, este ajudante abre no Codex, se couber. Sem a marca, ele ' +
+        'espera as 5 horas voltarem; a semana não segura ninguém.',
       { 'data-k': k('no_teto'), disabled: !marca && !modelos.length },
     );
     const notas = [

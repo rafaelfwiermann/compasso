@@ -272,6 +272,11 @@
   gap: var(--esp-6);
 }
 
+/* na fila por um limite: o motivo e a hora da volta inteiros, em até duas linhas */
+.no-limite .embaixo {
+  white-space: normal;
+}
+
 /* o escolhido; na missão fechada, é a linha dela */
 :is(
   .agente[aria-current],

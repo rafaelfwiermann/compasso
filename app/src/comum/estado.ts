@@ -85,9 +85,10 @@ export interface LimiteTela {
 }
 export interface FilaTela {
   posicao: number; // conta todas as missões e projetos do servidor
-  motivo: string; // memoria, processador, medindo, app, desligado ou limite; um novo aparece como "esperando a vez"
+  motivo: string; // memoria, processador, medindo, app, desligado, limite, limite_codex ou codex; um novo aparece como "esperando a vez"
   demorou: boolean; // passou do tempo do aviso
-  volta?: string; // ISO, só no limite: quando as 5 horas do Claude voltam. O servidor antigo não manda
+  volta?: string; // ISO, só em limite e limite_codex: quando ele volta. O servidor antigo não manda
+  porque?: string; // só nos três últimos motivos: a frase inteira, sem ponto no fim. O servidor antigo não manda
 }
 /** A prova da entrega, resumida. */
 export interface ProvaTela {

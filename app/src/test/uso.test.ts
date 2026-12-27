@@ -317,6 +317,17 @@ test('teto das 5 horas do Claude: o aviso diz o que o ajudante novo faz; a seman
   );
   for (const x of [{}, { esperam: false }]) assert.match(fim(x)!, /^É só um aviso: os ajudantes continuam abrindo/);
   assert.match(texto(claude(semana(95)), { esperam: true, noCodex: true }), /É só um aviso/);
+  assert.match(
+    texto(claude(semana(95)), { esperam: true, noCodex: true, codexSegura: true }),
+    /linhas marcadas vão para o Codex, e os outros continuam abrindo no Claude\.$/,
+  );
+  assert.match(texto(claude(semana(95)), { esperam: true, codexSegura: true }), /É só um aviso/);
+  const codex = { ...claude(cinco(95)), ia: 'codex' };
+  assert.match(texto(codex, {}), /É só um aviso: os terminais/);
+  assert.match(
+    texto(codex, { codexSegura: true }),
+    /Os ajudantes novos dele esperam na fila, e os terminais continuam/,
+  );
 });
 
 test('a janela seguinte avisa de novo; o número de antes dela, não', () => {

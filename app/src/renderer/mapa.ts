@@ -428,6 +428,7 @@ const Mapa = {
           ['Tarefa', a.task ?? 'sem task'],
           ['Situação', PALAVRA[v]],
           ...(v === 'fila' ? [['Espera', lugarFila(a)] as [string, string]] : []),
+          ...(v === 'fila' && a.fila!.porque ? [['Por quê', a.fila!.porque] as [string, string]] : []),
           ...(v === 'nao-abriu' ? [['Motivo', motivoSaida(a)] as [string, string]] : []),
           ...(a.limite
             ? [['Limite', textoVolta(a.limite.volta) || 'não se sabe quando volta'] as [string, string]]

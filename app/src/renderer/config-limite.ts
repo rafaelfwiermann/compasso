@@ -104,7 +104,7 @@ const ConfigLimite = (() => {
       ESPERA,
       false,
       v => gravar({ fila_limite_5h: v }),
-      'Quem já trabalha segue, e sobra limite para o orquestrador. O limite da semana só avisa. “Abrir agora”, no ajudante ' +
+      'Quem já trabalha segue, e sobra limite para o orquestrador. O limite da semana não segura ninguém. “Abrir agora”, no ajudante ' +
         'que está na fila, não espera. Vale em até 5 segundos, também para quem já está na fila. Padrão: ligada.',
       { disabled: true },
     );

@@ -465,7 +465,10 @@ test('contrato: os valores chegam ao lugar certo da tela', () => {
       idPainel(WS, 2),
     ],
   );
-  assert.deepEqual(de('A4').fila, { posicao: 2, motivo: 'limite', demorou: true, volta: '2026-01-02T11:00:00Z' });
+  assert.deepEqual(de('A4').fila, {
+    ...{ posicao: 2, motivo: 'limite_codex', demorou: true, volta: '2026-01-02T11:00:00Z' },
+    porque: 'não cabe no Codex agora',
+  });
   assert.deepEqual([de('A5').naoAbriu, de('A5').situacao, de('A6').fechado], ['dono', 'encerrado', true]);
   assert.deepEqual(
     [de('A15').situacao, de('A15').pausado],

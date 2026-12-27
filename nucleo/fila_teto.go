@@ -1,7 +1,8 @@
 package main
 
 // Regra do ajudante novo com as 5 horas do Claude no teto: espera na fila até o limite voltar ou, se o dono marcou a linha da
-// tabela, abre no Codex. Só funções puras: quem lê o uso, pergunta ao Codex e abre é o fila_teto_ligar.go. A semana só avisa.
+// tabela, abre no Codex. Com a semana no teto, só a linha marcada muda de lugar: a volta pode levar dias, e ninguém espera por ela.
+// Só funções puras: quem lê o uso, pergunta ao Codex e abre é o fila_teto_ligar.go; se cabe no Codex, fila_cabe.go.
 
 import (
 	"fmt"
@@ -10,17 +11,18 @@ import (
 	"time"
 )
 
-// NoTeto: com o que o ajudante abre no Codex quando as 5 horas do Claude estão no teto. Sem ele, espera.
+// NoTeto: com o que o ajudante abre no Codex quando o Claude está no teto. Sem ele, espera.
 type NoTeto struct {
 	Modelo string `json:"modelo"`
 	Effort string `json:"effort"`
 }
 
-// tetoClaude: as 5 horas do Claude no teto. O zero: há folga, ou não se sabe.
+// tetoClaude: as 5 horas ou a semana do Claude no teto. O zero: há folga, ou não se sabe.
 type tetoClaude struct {
-	usado float64
-	teto  int
-	volta time.Time // zero = o Claude não disse
+	usado  float64
+	teto   int
+	volta  time.Time // zero = o Claude não disse
+	semana bool      // é a dela, com folga nas 5 horas
 }
 
 func (t tetoClaude) cheio() bool { return t.teto > 0 }
@@ -30,11 +32,16 @@ func (c Config) passaParaCodex() bool { return c.AjudanteCodex && c.AjudanteCode
 
 // tetoDaLeitura: a leitura velha, a que falhou e a desligada não seguram ninguém. A janela que já renovou não vem na leitura.
 func tetoDaLeitura(u UsoIA, c Config) tetoClaude {
-	j, tem := u.daConta(janela5h)
-	if !c.UsoLigado || u.Velha || u.SemLeitura != "" || !tem || j.Usado < float64(c.UsoTeto5hPct) {
+	if !c.UsoLigado || u.Velha || u.SemLeitura != "" {
 		return tetoClaude{}
 	}
-	return tetoClaude{j.Usado, c.UsoTeto5hPct, j.Volta}
+	if j, tem := u.daConta(janela5h); tem && j.Usado >= float64(c.UsoTeto5hPct) {
+		return tetoClaude{usado: j.Usado, teto: c.UsoTeto5hPct, volta: j.Volta}
+	}
+	if j, tem := u.daConta(janelaSemana); tem && j.Usado >= float64(c.UsoTetoSemanaPct) && c.passaParaCodex() {
+		return tetoClaude{j.Usado, c.UsoTetoSemanaPct, j.Volta, true}
+	}
+	return tetoClaude{}
 }
 
 // regraTeto decide por um ajudante em Claude. marcado: o dono marcou a linha dele; examinado: já se sabe se o Codex serve.
@@ -47,24 +54,7 @@ func regraTeto(t tetoClaude, c Config, marcado, examinado, serve bool) (codex, e
 	case marcado && c.passaParaCodex() && serve:
 		return true, false
 	}
-	return false, c.FilaLimite5h
-}
-
-// codexNoTeto: por que o Codex também não tem folga; "" = tem. Nele a semana conta: há planos só com ela.
-func codexNoTeto(janelas []JanelaUso, c Config, agora time.Time) string {
-	for _, j := range janelas {
-		teto, nome := c.CodexTetoSemanaPct, "o limite de "+j.Nome
-		switch j.Nome {
-		case janela5h:
-			teto, nome = c.CodexTeto5hPct, "o limite das 5 horas"
-		case janelaSemana:
-			nome = "o limite da semana"
-		}
-		if j.Grupo == "" && j.Usado >= float64(teto) && (j.Volta.IsZero() || j.Volta.After(agora)) {
-			return fmt.Sprintf("%s dele está em %d%%, e o teto é %d%%%s", nome, int(j.Usado), teto, quandoVolta(j.Volta, agora))
-		}
-	}
-	return ""
+	return false, c.FilaLimite5h && !t.semana
 }
 
 func quandoVolta(volta, agora time.Time) string {
@@ -75,10 +65,19 @@ func quandoVolta(volta, agora time.Time) string {
 }
 
 func (t tetoClaude) frase(agora time.Time) string {
-	if !t.cheio() { // acabou de voltar
-		return "as 5 horas do Claude chegaram ao teto"
+	quais := "as 5 horas do Claude estão"
+	if t.semana {
+		quais = "a semana do Claude está"
 	}
-	return fmt.Sprintf("as 5 horas do Claude estão em %d%%, e o teto é %d%%%s", int(t.usado), t.teto, quandoVolta(t.volta, agora))
+	return fmt.Sprintf("%s em %d%%, e o teto é %d%%%s", quais, int(t.usado), t.teto, quandoVolta(t.volta, agora))
+}
+
+// recibo: o teto no meio da frase de quem abriu, que continua certa depois que ele muda.
+func (t tetoClaude) recibo() string {
+	if t.semana {
+		return fmt.Sprintf("com a semana do Claude em %d%%", int(t.usado))
+	}
+	return fmt.Sprintf("com as 5 horas do Claude em %d%%", int(t.usado))
 }
 
 // marcaNoTeto: a marca que vale para este ajudante, da linha dele ou, sem linha, a do padrão. nil = ele espera; porque diz o
