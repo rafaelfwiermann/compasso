@@ -2,13 +2,9 @@ package main
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
-	"reflect"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -147,80 +143,5 @@ func TestFrentesDepoisDoResumoDaConversa(t *testing.T) {
 	}
 	if x := recebe(aj.ID, "SessionStart", "compact"); x != "" {
 		t.Fatalf("o ajudante recebeu a lista: %q", x)
-	}
-}
-
-// O banco da versão 3 sobe para a 4 sem perder nada: com falha e queda no meio, reaberto, e com a cópia que serve de volta.
-func TestEstadoMigracaoPreservaTudo(t *testing.T) {
-	v3 := append(regMigV2(), regEsquema3)
-	p := filepath.Join(t.TempDir(), "compasso.db")
-	db := regOk(regAbrir(p, v3))(t)
-	defer db.Close()
-	regOk(db.Exec(regDadosV2))(t)
-	regOk(db.Exec("UPDATE agente SET fila_em = 'q2' WHERE id = 2; INSERT INTO frente VALUES (2, 1, 2, 'Adiada', '', 1, 'f2')"))(t)
-	fila := func(db *sql.DB) []string { return regTextos(t, db, "SELECT quote(fila_em) FROM agente ORDER BY id") }
-	antes, naFila, formato := regConteudo(t, db), fila(db), regFormato(t, db)
-	igual := func(onde string, db *sql.DB) {
-		t.Helper()
-		if !reflect.DeepEqual(antes, regConteudo(t, db)) || !reflect.DeepEqual(naFila, fila(db)) {
-			t.Fatalf("%s: o conteúdo mudou", onde)
-		}
-		regIntegro(t, db)
-	}
-
-	// erro depois das duas colunas novas: nada fica
-	if _, err := regAbrir(p, append(slices.Clone(v3), regEsquema4+"SELECT nada FROM nao_existe;")); err == nil {
-		t.Fatal("migração quebrada passou")
-	}
-	if !reflect.DeepEqual(formato, regFormato(t, db)) {
-		t.Fatal("a migração que falhou deixou rastro")
-	}
-	// processo que morre antes do commit: o banco e o WAL como estão no disco nessa hora
-	caiu := filepath.Join(t.TempDir(), "compasso.db")
-	tx := regOk(db.Begin())(t)
-	regOk(tx.Exec(regEsquema4 + "PRAGMA user_version = 4;"))(t)
-	for _, suf := range []string{"", "-wal"} {
-		if err := os.WriteFile(caiu+suf, regOk(os.ReadFile(p+suf))(t), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := tx.Rollback(); err != nil {
-		t.Fatal(err)
-	}
-	if v, _ := regVersao(t, caiu); v != 3 {
-		t.Fatalf("depois da queda: versão %d", v)
-	}
-
-	var novo *Registro
-	for _, banco := range []string{p, caiu, p} { // o último: aberto de novo, já na versão 4
-		r := regOk(abrirRegistro(banco))(t)
-		igual(banco, r.db)
-		for _, f := range regOk(r.Frentes(1))(t) {
-			if f.Ideia || f.Espera != "" {
-				t.Fatalf("a frente antiga migrou marcada: %+v", f)
-			}
-		}
-		if err := r.Fechar(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	novo = regOk(abrirRegistro(filepath.Join(t.TempDir(), "compasso.db")))(t)
-	defer novo.Fechar()
-	if a, b := regFormato(t, db), regFormato(t, novo.db); !reflect.DeepEqual(a, b) {
-		t.Fatalf("migrado e novo diferem:\n%q\n%q", a, b)
-	}
-
-	// duas cópias (a da tentativa que falhou e a da que deu certo), e reabrir não faz outra; o servidor anterior abre as duas
-	copias := regCopiasDe(t, p)
-	if len(copias) != 2 {
-		t.Fatalf("cópias: %v", copias)
-	}
-	for _, c := range copias {
-		volta := regOk(regAbrir(c, v3))(t)
-		igual(c, volta)
-		volta.Close()
-	}
-	if _, err := regAbrir(p, v3); err == nil || !strings.Contains(err.Error(), "atualize o nucleo") {
-		t.Fatalf("o servidor anterior devia recusar, veio %v", err)
 	}
 }

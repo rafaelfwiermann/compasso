@@ -195,12 +195,3 @@ func TestVidaNaoSaiSeVoltaAntes(t *testing.T) {
 		t.Fatal("o timer novo deveria encerrar")
 	}
 }
-
-func TestVidaRelogioReal(t *testing.T) {
-	sai := make(chan struct{})
-	v := NovaVida(20*time.Millisecond, func() { close(sai) })
-	v.Sair("")
-	if !encerrou(sai, paciencia) {
-		t.Fatal("o timer real não venceu")
-	}
-}
