@@ -74,6 +74,8 @@ export interface Config {
   navegador_ligado?: boolean;
   /** Ao reabrir o projeto, as abas do navegador voltam, sem carregar até serem olhadas. Opcional como os de cima. */
   navegador_abas?: boolean;
+  /** Orquestrador e ajudantes usam páginas deste computador, cada um na sua aba; precisa do navegador_ligado. Opcional como os de cima. */
+  navegador_agentes?: boolean;
   /**
    * Projetos em que o Claude usa a chave, o endereço ou o comando dos arquivos de configuração; nos outros, só a assinatura.
    * Vale na próxima abertura. Mande só o projeto que mudou, com o caminho completo; ele volta em minúsculas. Opcional como os de cima.
@@ -204,6 +206,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   f5_reorganiza: v => typeof v === 'boolean',
   navegador_ligado: ligaDesliga,
   navegador_abas: ligaDesliga,
+  navegador_agentes: ligaDesliga,
   arquivo_manda: v =>
     typeof v === 'object' &&
     !!v &&

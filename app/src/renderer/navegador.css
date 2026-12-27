@@ -127,6 +127,46 @@
   border-bottom: 1px solid var(--borda);
 }
 
+/* as abas dos agentes, numa faixa à parte: o dono só assiste */
+.nav-agentes {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-4) var(--esp-8);
+  padding: var(--esp-4) var(--esp-6);
+  border-bottom: 1px solid var(--borda);
+  font-size: var(--letra-12);
+}
+
+.nav-agentes[hidden] {
+  display: none;
+}
+
+.nav-agentes .nav-abas {
+  flex: 1 1 120px;
+}
+
+.nav-agentes .codigo {
+  color: var(--ajudante);
+  font-weight: var(--peso-forte);
+}
+
+.nav-agentes > p {
+  flex: 1 1 100%;
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+/* a barra e os recados são da página do dono, que está atrás */
+#navegador.vendo-agente :is(.nav-linha, .nav-recados) {
+  display: none;
+}
+
+#navegador.vendo-agente .nav-pagina > * {
+  visibility: hidden;
+}
+
 /* carregando: o fio das esperas (pecas.css) corre no pé da barra */
 .nav-linha.carregando::after {
   content: '';

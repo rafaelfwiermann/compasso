@@ -27,6 +27,7 @@
   "f5_reorganiza": true,
   "navegador_ligado": true,
   "navegador_abas": true,
+  "navegador_agentes": true,
   "projeto_retomar": true,
   "arquivo_manda": {
     "c:\\projetos\\loja": true

@@ -1,11 +1,12 @@
 // O que o perfil do navegador deixa passar: requisições, permissões, certificado e download. Vale para tudo o que o perfil
 // faz (abas, quadros, workers), e é posto antes da primeira página. Do Electron, só os tipos.
-import type { DownloadItem, Session, WebContents } from 'electron';
+import type { DownloadItem, Session, WebContents, WebPreferences } from 'electron';
 import {
   chamaParaDentro,
   dentroPeloNome,
   esteComputador,
   ipDeDentro,
+  navegavel,
   negado,
   nomeDe,
   proibida,
@@ -19,8 +20,39 @@ interface Opcoes {
   avisar(wc: number | undefined, aviso: string): void;
   /** Um certificado inválido deste computador foi aceito. */
   certificadoAceito(host: string): void;
+  /** Por que esta página ou quadro não abre, além do que já é proibido a todos; '' se pode. */
+  recusa?(url: string, tipo: string): string;
   /** false: não baixa. */
   baixou(item: DownloadItem, wc: WebContents | undefined): boolean;
+}
+
+/** O que toda página de site tem: nada do app, e carregar não tira o teclado do terminal. */
+export const preferenciasDoSite = (partition: string): WebPreferences => ({
+  partition,
+  sandbox: true,
+  contextIsolation: true,
+  nodeIntegration: false,
+  webviewTag: false,
+  safeDialogs: true,
+  focusOnNavigation: false,
+});
+
+/** O que nenhuma página faz, de nenhum perfil: sair da web, pegar um certificado digital ou um aparelho. */
+export function limitarPagina(wc: WebContents, avisar: (aviso: string) => void): void {
+  wc.on('will-frame-navigate', d => {
+    if (navegavel(d.url, d.isMainFrame)) return;
+    d.preventDefault();
+    avisar(`Bloqueado: o site tentou abrir um endereço "${d.url.split(':')[0]}:".`);
+  });
+  wc.on('select-client-certificate', (e, _url, _lista, responder) => {
+    e.preventDefault(); // sem isto, o Electron entrega o primeiro do Windows (o e-CPF do dono) a quem pedir
+    (responder as () => void)();
+    avisar('O site pediu um certificado digital seu, e o compasso negou. Use "Abrir no navegador do Windows".');
+  });
+  wc.on('select-bluetooth-device', (e, _lista, responder) => {
+    e.preventDefault(); // sem isto, o Electron escolhe o primeiro aparelho
+    responder('');
+  });
 }
 
 /** Devolve como soltar o download; os bloqueios ficam, para o que o perfil ainda estiver fazendo. */
@@ -45,7 +77,7 @@ export function proteger(sessao: Session, o: Opcoes): () => void {
       o.avisar(d.webContentsId, `Bloqueado: ${motivo}.`);
       responder({ cancel: true });
     };
-    const motivo = proibida(d.url, o.portas);
+    const motivo = proibida(d.url, o.portas) || o.recusa?.(d.url, d.resourceType);
     if (motivo) return negar(motivo);
     const r = { url: d.url, tipo: d.resourceType, metodo: d.method, origem: d.initiatorOrigin };
     chamaParaDentro(r, dentro, eraDeFora).then(

@@ -63,7 +63,7 @@ async function montar(t: TestContext) {
   const pedidos: string[] = [];
   let sse: http.ServerResponse | undefined;
   const srv = http.createServer((req, res) => {
-    if (req.url === '/api/eventos') return void (sse = res).writeHead(200).write(': oi\n\n');
+    if (req.url!.startsWith('/api/eventos')) return void (sse = res).writeHead(200).write(': oi\n\n');
     if (req.url === '/api/missao/arquivar') return void res.writeHead(405).end();
     if (req.url!.startsWith('/api/arvore')) {
       const missoes = [{ codigo: 'M1', nome: 'm', agentes: s.agentes, tasks: s.tasks }];

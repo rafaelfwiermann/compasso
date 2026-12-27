@@ -25,7 +25,7 @@ async function montar(t: TestContext, gravada: string | null, { vale = 'nova', t
     vieram.push(`${req.url} ${req.headers['x-compasso-chave']}`);
     if (trocar) fs.writeFileSync(chave, trocar);
     if (req.headers['x-compasso-chave'] !== vale) return void res.writeHead(401).end(JSON.stringify({ erro: RECUSA }));
-    if (req.url === '/api/eventos') return void res.writeHead(200).write(': conectado\n\n');
+    if (req.url!.startsWith('/api/eventos')) return void res.writeHead(200).write(': conectado\n\n');
     res.end('{"ok":true}');
   });
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
@@ -79,7 +79,7 @@ test('a escuta dos eventos também tenta com a chave nova', async t => {
   const m = await montar(t, 'velha', { trocar: 'nova' });
   const { s, itens } = doApp(m.destino);
   await s.conectar();
-  assert.deepEqual(m.vieram.slice(0, 2), ['/api/eventos velha', '/api/eventos nova']);
+  assert.deepEqual(m.vieram.slice(0, 2), ['/api/eventos?navegador= velha', '/api/eventos?navegador= nova']);
   assert.ok(m.vieram.slice(2).every(v => v.endsWith(' nova'))); // o que se pergunta depois de ligar
   assert.deepEqual(itens(), []);
   await s.encerrar(200);

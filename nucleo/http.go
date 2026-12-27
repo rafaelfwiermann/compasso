@@ -31,7 +31,7 @@ func (n *Nucleo) Handler() http.Handler {
 			return comDecisor
 		}
 		return aberto
-	}, &mcp.StreamableHTTPOptions{Stateless: true}))
+	}, &mcp.StreamableHTTPOptions{Stateless: true, PropagateRequestCancellation: true}))
 
 	api := rotas{http.NewServeMux()}
 	api.HandleFunc("POST /interno/ola", n.segurando(func(w http.ResponseWriter, r *http.Request) {
@@ -229,6 +229,7 @@ func (n *Nucleo) Handler() http.Handler {
 	api.HandleFunc("GET /api/workflows/propostas", n.propostasHTTP)
 	api.HandleFunc("POST /api/workflows/proposta", n.decidirPropostaHTTP)
 	api.HandleFunc("POST /api/pergunta/ok", n.okHTTP)
+	api.HandleFunc("POST /api/navegador/resposta", n.respostaNavegadorHTTP)
 	api.HandleFunc("GET /api/uso", n.usoHTTP)
 	api.HandleFunc("GET /api/cobranca", n.cobrancaHTTP)
 	api.HandleFunc("POST /api/uso/ler", n.lerUsoHTTP)
@@ -325,8 +326,10 @@ func (n *Nucleo) agenteDaURL(w http.ResponseWriter, r *http.Request) (*espaco, R
 	return e, a, true
 }
 
-func ler(w http.ResponseWriter, r *http.Request, v any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+func ler(w http.ResponseWriter, r *http.Request, v any) bool { return lerAte(w, r, v, 1<<20) }
+
+func lerAte(w http.ResponseWriter, r *http.Request, v any, maximo int64) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maximo)).Decode(v); err != nil {
 		http.Error(w, "JSON inválido: "+err.Error(), http.StatusBadRequest)
 		return false
 	}

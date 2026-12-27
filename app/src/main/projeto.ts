@@ -9,10 +9,12 @@ import { ligarCodigo } from './codigo';
 import { Conversa } from './conversa';
 import { copiador } from './copia';
 import { Escrevendo } from './escrevendo';
+import { idPainel } from './estado';
 import { Falhas } from './falhas';
 import type { Gerais } from './gerais';
 import { imagens } from './imagens';
 import { Janelas, type OpcoesJanelas } from './janelas';
+import type { NavegadorDoProjeto } from './navegador-pedidos';
 import type { Pagina } from './pagina';
 import { Pausa } from './pausa';
 import { servidorAntigo, type Destino } from './pedido';
@@ -38,6 +40,8 @@ interface Opcoes extends Destino, OpcoesJanelas {
   windows?: Windows;
   /** A janela e a página deste projeto estão à vista; sem isto, sempre. */
   aVista?(): boolean;
+  /** As abas dos agentes no navegador embutido. */
+  navegador?: NavegadorDoProjeto;
 }
 
 /** O que abrir. missao '' com retomar: a última usada. */
@@ -85,7 +89,11 @@ export class Projeto {
         servidor.digitou(id, d);
       },
       mostrou: (id, d) => conversa.mostrou(id, d),
-      recomeca: (id, c) => recomeco.saiu(id, c) || pausa.saiu(id, c),
+      recomeca: (id, c) => {
+        const agente = Number(id.slice(id.lastIndexOf('-') + 1));
+        if (id === idPainel(o.ws, agente)) o.navegador?.acabou(agente); // o avulso também acaba em número
+        return recomeco.saiu(id, c) || pausa.saiu(id, c);
+      },
       saiu: (id, c) => {
         avulsos.saiu(id, c);
         return servidor.saiu(id, c);
@@ -140,8 +148,13 @@ export class Projeto {
         avulsos.estado(e);
       },
       config: c => gerais.configurou(c),
-      assinou: () => void this.contarCodex(),
+      assinou: () => {
+        o.navegador?.religou();
+        void this.contarCodex();
+      },
+      navegador: o.navegador && (e => o.navegador!.evento(e)),
     }));
+    o.navegador?.ligar(r => servidor.pedir('/api/navegador/resposta', r, 10000));
     const conversa: Conversa = (this.conversa = new Conversa({
       ptys,
       servidor,

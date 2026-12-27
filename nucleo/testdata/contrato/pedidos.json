@@ -123,6 +123,13 @@
     "missao": "texto",
     "ws": "texto"
   },
+  "/api/navegador/resposta": {
+    "erro": "texto",
+    "imagem": "texto",
+    "n": "número",
+    "pagina": "texto",
+    "texto": "texto"
+  },
   "/api/orquestrador": {
     "automatico": "sim ou não",
     "do_zero": "sim ou não",

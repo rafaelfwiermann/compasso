@@ -88,7 +88,7 @@ async function montar(
   const olasAcabados: number[] = []; // a conexão fechou: o app já tratou a resposta
   let config: Config = { bypass_orquestrador: true };
   const srv = http.createServer((req, res) => {
-    if (req.url === '/api/eventos') {
+    if (req.url!.startsWith('/api/eventos')) {
       sse = res;
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       return void res.write(': conectado\n\n');

@@ -47,7 +47,7 @@ func TestConfig(t *testing.T) {
 	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
 		`"pedir_situacao":true,"texto_instrucoes":"","texto_entrega":"","texto_modelo_task":"","texto_protocolo":"",` +
 		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"orquestrador_pausado_volta":true,"fila_limite_5h":true,"memoria_ligada":true,"colar_imagem":"arquivo","terminal_comum":"novo",` +
-		`"uso_ligado":true,"uso_a_cada_min":5,"uso_teto_5h_pct":90,"uso_teto_semana_pct":90,"ajudante_permissao":"recusar","f5_reorganiza":true,"navegador_ligado":true,"navegador_abas":true,"projeto_retomar":true,` +
+		`"uso_ligado":true,"uso_a_cada_min":5,"uso_teto_5h_pct":90,"uso_teto_semana_pct":90,"ajudante_permissao":"recusar","f5_reorganiza":true,"navegador_ligado":true,"navegador_abas":true,"navegador_agentes":true,"projeto_retomar":true,` +
 		`"claude_ligado":true,"ias_ordem":["claude","codex","antigravity"],"claude_permissao":"bypass","claude_verbose":false,"claude_idioma":"padrao",` +
 		`"claude_compactar":"automatico","claude_assinar":true,"claude_barra_5h":true,"claude_barra_semana":true,"claude_barra_fable":false,` +
 		`"claude_ultimo_padrao":false}`
@@ -101,7 +101,7 @@ func TestConfig(t *testing.T) {
 	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais ajudante_permissao:recusar antigravity_teto_5h_pct:90 antigravity_teto_semana_pct:90 bypass_orquestrador:true "+
 		"claude_assinar:true claude_barra_5h:true claude_barra_fable:false claude_barra_semana:true claude_compactar:automatico claude_idioma:padrao "+
 		"claude_ligado:true claude_permissao:bypass claude_ultimo_padrao:false claude_verbose:false codex_teto_5h_pct:90 codex_teto_semana_pct:90 colar_imagem:arquivo f5_reorganiza:true fila_aviso_s:900 fila_ligada:true fila_limite_5h:true "+
-		"fila_memoria_pct:10 fila_processador_pct:60 ias_ordem:[claude codex antigravity] limite_avisar:true limite_continuar:true memoria_ligada:true navegador_abas:true navegador_ligado:true orquestrador_pausado_volta:true pedir_situacao:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 projeto_retomar:true tema:map[a:1] terminal_comum:novo texto_entrega: texto_instrucoes: texto_modelo_task: texto_protocolo: "+
+		"fila_memoria_pct:10 fila_processador_pct:60 ias_ordem:[claude codex antigravity] limite_avisar:true limite_continuar:true memoria_ligada:true navegador_abas:true navegador_agentes:true navegador_ligado:true orquestrador_pausado_volta:true pedir_situacao:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 projeto_retomar:true tema:map[a:1] terminal_comum:novo texto_entrega: texto_instrucoes: texto_modelo_task: texto_protocolo: "+
 		"uso_a_cada_min:5 uso_ligado:true uso_teto_5h_pct:90 uso_teto_semana_pct:90]" {
 		t.Fatal(err, m)
 	}
@@ -153,6 +153,7 @@ func TestConfig(t *testing.T) {
 		`{"f5_reorganiza":"sim"}`:                 "f5_reorganiza: esperava true ou false",
 		`{"navegador_ligado":"sim"}`:              "navegador_ligado: esperava true ou false",
 		`{"navegador_abas":1}`:                    "navegador_abas: esperava true ou false",
+		`{"navegador_agentes":null}`:              "navegador_agentes: esperava true ou false",
 		`{"projeto_retomar":null}`:                "projeto_retomar: esperava true ou false",
 		`null`:                                    "esperava um objeto JSON",
 		`[1]`:                                     "JSON inválido",
@@ -390,7 +391,7 @@ func TestConfigEstragadoFicaNoLadoSeguro(t *testing.T) {
 				t.Fatal(cod, corpo, copias)
 			}
 			seguro(false)
-			if m, err := b.n.camposConfig(); err != nil || len(m) != 13 { // os oito no lado seguro, os quatro tetos que cada IA herdou e a mudança: o resto segue o padrão
+			if m, err := b.n.camposConfig(); err != nil || len(m) != 14 { // os nove no lado seguro, os quatro tetos que cada IA herdou e a mudança: o resto segue o padrão
 				t.Fatal(m, err)
 			}
 		})

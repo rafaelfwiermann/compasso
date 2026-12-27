@@ -1108,7 +1108,31 @@ Só o app: o servidor guarda as duas opções (`navegador_ligado` e `navegador_a
 `persist:nav-<id do projeto>`. A tela não desenha em cima dela: diz o retângulo (`navegador`, pedido `lugar`) ou nenhum,
 quando algo do compasso está na frente. Os bloqueios são do perfil (`onBeforeRequest`): as portas do compasso (7777 a 7780,
 a do app e duas acima dela) em qualquer endereço, e site de fora contra este computador e a rede interna, pelo
-`initiatorOrigin` e pela resolução do nome. O controle pelos agentes (ferramentas sobre o mesmo motor) é a parte seguinte.
+`initiatorOrigin` e pela resolução do nome.
+
+### 6.6 O navegador dos agentes (`nucleo\navegador.go`, `app\src\main\navegador-pedidos.ts` e `navegador-agente*.ts`)
+
+Cinco ferramentas (`c-browser-open`, `read`, `act`, `shot`, `close`), para orquestrador e ajudante do Claude Code aberto no app. A
+página mora no app; o servidor sabe quem chama e faz a ponte.
+
+1. O app abre um `/api/eventos` por projeto e diz qual: `?navegador=<ws>` (vazio na Home). É assim que o servidor sabe, sem esperar,
+   se o app está fechado, se é de uma versão antiga (sem o parâmetro) ou se o projeto não está aberto nele. Dois apps no mesmo
+   projeto: atende o mais antigo.
+2. O pedido vai só a essa ligação: `{"tipo":"navegador","ws":…,"agente":9,"pedido":{"n":7,"acao":"agir","codigo":"A4","missao":3,"args":{…}}}`. As
+   ações são `abrir`, `ler`, `agir`, `foto`, `fechar` e `cancelar` (o `n` já mandado).
+3. A resposta volta por `POST /api/navegador/resposta`, com a chave do app: `{"n":7,"texto":…,"pagina":…,"imagem":…,"erro":…}`, até 8 MB. `texto`
+   e `erro` são palavras do compasso; tudo o que veio da página vai em `pagina`, que o servidor entrega entre marcas sorteadas,
+   dizendo que são dados. Número que ninguém espera mais: 409.
+4. Prazo de 30 s no servidor e de 27 s no app, que assim conta até onde foi. Também acabam a espera: o Esc do dono
+   (`notifications/cancelled`, ou a conexão que cai no protocolo novo), o agente que acaba e o app que sai.
+
+Nenhuma ferramenta diz de que aba fala, nem roda JavaScript do agente. Não há porta de depuração: o app usa o `debugger` do Electron só
+naquela página. O limite honesto é o da D7: um agente em bypass tem terminal, e o que se controla aqui evita engano, não ataque.
+
+**Desligado** (`navegador_agentes` ou `navegador_ligado`), as ferramentas saem da lista de quem abrir, a linha sai das instruções e do protocolo,
+e quem já as tinha recebe a recusa. O mesmo para agente no Windows Terminal ou em Codex.
+
+**Para sites de fora:** `enderecoDoAgente` e `foraDaqui` (`navegador-regras.ts`) são onde se decide aonde ele vai.
 
 ## 7. Hot-reload do dev e stable × dev
 

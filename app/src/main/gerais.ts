@@ -30,6 +30,8 @@ interface Opcoes {
   abrirPasta(pasta: string): Promise<string>;
   /** Abre um endereço no navegador; só os fixos deste lado. */
   abrirPagina(endereco: string): void;
+  /** Chegou uma configuração do servidor. */
+  aoConfigurar?(c: Config): void;
   /** Um só para todos os projetos; ausente nos testes. */
   cofre?: Cofre;
 }
@@ -80,6 +82,7 @@ export class Gerais {
   configurou(c: Config | null): void {
     this.f5 = f5Ligado(c, this.f5);
     this.config = c;
+    if (c) this.o.aoConfigurar?.(c);
     this.mandarIas();
     // a página só oferece o que esta máquina tem
     if (c?.terminal_comum)

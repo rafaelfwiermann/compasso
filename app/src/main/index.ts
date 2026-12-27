@@ -29,6 +29,8 @@ import { Falhas } from './falhas';
 import { Gerais } from './gerais';
 import { aplicarIcone } from './icone';
 import { Navegador } from './navegador';
+import { NavegadorAgentes } from './navegador-agentes';
+import { Freio } from './navegador-pedidos';
 import { abrirJanelaTerminal } from './janela-terminal';
 import { coresGuardadas, guardarCores, opcoesDaJanela, pintar } from './moldura';
 import { Pagina, PREFERENCIAS } from './pagina';
@@ -47,6 +49,9 @@ import { Terminais } from './terminais';
 // o print() de um site abre a janela de impressão do Windows, e o processo principal, com todos os terminais, para até ela
 // fechar: assim quem espera é um processo à parte
 app.commandLine.appendSwitch('enable-features', 'EnableOopPrintDrivers');
+// a página de um agente trabalha com a janela coberta por outra: sem isto, o Windows diz ao Chromium para parar de desenhar, e o
+// clique se perde calado
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 const autoteste = process.argv.includes('--autoteste');
 let win: BrowserWindow | null = null;
@@ -56,6 +61,8 @@ let solto: ReturnType<typeof semNucleo> | null = null;
 let comecando: Terminais | null = null; // o terminal de "Vamos começar"
 const vistas = new Map<Projeto, WebContentsView>();
 const navegadores = new Map<Projeto, Navegador>(); // as páginas dos sites, por cima das dos projetos
+const dosAgentes = new Map<Projeto, NavegadorAgentes>(); // e as dos agentes
+const freio = new Freio();
 
 const opcao = (nome: string): string | undefined => {
   const i = process.argv.indexOf(nome);
@@ -181,8 +188,14 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
   cobrir(vista);
   const pagina = daJanela(new Pagina(vista.webContents));
   pagina.ouvirF5(() => gerais.f5);
+  const arquivo = path.join(app.getPath('userData'), 'navegador.json');
+  const voltarAbas = () => gerais.voltarAbas;
+  const doProjeto = { janela: win!, pagina, ws: p.ws, porta, devolverTeclado: focarPagina };
+  const dono = new Navegador({ ...doProjeto, arquivo, voltarAbas });
+  const agentes = new NavegadorAgentes({ ...doProjeto, freio, dono });
   const projeto: Projeto = new Projeto({
     ...p,
+    navegador: agentes,
     pagina,
     gerais,
     porta,
@@ -211,17 +224,15 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
     aVista: () => !win!.isMinimized() && vista.getVisible(),
   });
   vistas.set(projeto, vista);
-  const arquivo = path.join(app.getPath('userData'), 'navegador.json');
-  const voltarAbas = () => gerais.voltarAbas;
-  const doProjeto = { pagina, ws: p.ws, porta, arquivo, voltarAbas };
-  navegadores.set(projeto, new Navegador({ janela: win!, ...doProjeto, devolverTeclado: focarPagina }));
+  navegadores.set(projeto, dono);
+  dosAgentes.set(projeto, agentes);
   return projeto;
 }
 
 function mostrarProjeto(p?: Projeto): void {
   if (p) vistas.get(p)!.setVisible(true); // antes de esconder a outra: a Home não pisca no meio
   for (const [outro, vista] of vistas) if (outro !== p) vista.setVisible(false);
-  for (const [outro, navegador] of navegadores) navegador.aVista(outro === p);
+  for (const [outro, agentes] of dosAgentes) agentes.aVista(outro === p); // e as do dono, por ele
   win!.setTitle(p?.titulo ?? 'compasso');
   focarPagina();
   saida.trocouPagina();
@@ -231,6 +242,8 @@ function mostrarProjeto(p?: Projeto): void {
 function destruirProjeto(p: Projeto): void {
   const vista = vistas.get(p)!;
   vistas.delete(p);
+  dosAgentes.get(p)?.parar();
+  dosAgentes.delete(p);
   navegadores.get(p)?.parar();
   navegadores.delete(p);
   if (win!.isDestroyed()) return;
@@ -356,6 +369,9 @@ function ligarProjetos(): Projetos {
     abrirPasta: pasta => shell.openPath(pasta),
     abrirPagina: endereco => void shell.openExternal(endereco),
     cofre: criarCofre(),
+    aoConfigurar: c => {
+      if (c.navegador_agentes === false || c.navegador_ligado === false) dosAgentes.forEach(a => a.desligar());
+    },
   });
   gerais.ligar(casa, {
     servidor,
@@ -465,7 +481,7 @@ app.on('before-quit', e => {
   if (win && !win.isDestroyed() && !saida.pedir()) return;
   pararRecarga();
   solto?.parar();
-  for (const n of navegadores.values()) n.parar(); // guardam as abas
+  for (const n of [...dosAgentes.values(), ...navegadores.values()]) n.parar(); // os do dono guardam as abas
   void Promise.resolve(projetos?.sair())
     .then(() => Promise.all([solto?.ptys.fecharTodos(), comecando?.ptys.fecharTodos()]))
     .finally(() => {

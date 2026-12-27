@@ -54,6 +54,9 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 	dir := filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo())
 	p := protocoloDoClaude
 	p.extra = linhaSkills(dir) + c.e.linhaMemoria(c.a) + linhaMCPs(dir)
+	if n.recusaNavegador(c.e, c.a) == nil {
+		p.extra += linhaDoNavegador
+	}
 	if codex {
 		p = protocoloDoCodex
 	}

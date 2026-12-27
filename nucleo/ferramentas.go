@@ -123,6 +123,7 @@ func (n *Nucleo) servidorMCP(decisor bool) *mcp.Server {
 	ferramenta(n, s, "c-status", "", "A missão agora: frentes por estado, tasks não concluídas com o ajudante de cada uma, quem espera o dono, quem parou sem entregar, entregas não lidas e avisos.", n.status)
 	ferramenta(n, s, "c-rename", "orquestrador", "Orquestrador: muda o nome legível de uma missão (M1), orquestrador (O2), ajudante (A3) ou task (005).",
 		func(c chamador, a argsRenomear) (string, error) { return n.renomear(c.e, c.m, a) })
+	n.ferramentasDoNavegador(s)
 	return s
 }
 
@@ -148,10 +149,24 @@ func (n *Nucleo) mcpFechado() *mcp.Server {
 	return s
 }
 
-// ferramenta: ponto único da identidade, do log (evento "tool") e dos avisos no fim da resposta ao orquestrador.
+// ferramenta: a que só responde texto e não espera ninguém.
 func ferramenta[A any](n *Nucleo, s *mcp.Server, nome, papel, desc string, f func(chamador, A) (string, error)) {
+	ferramentaCom(n, s, nome, papel, desc, func(_ context.Context, c chamador, a A) (retorno, error) {
+		txt, err := f(c, a)
+		return retorno{texto: txt}, err
+	})
+}
+
+// retorno: o que uma ferramenta devolve ao agente. imagem é um JPEG; vazia, não há.
+type retorno struct {
+	texto  string
+	imagem []byte
+}
+
+// ferramentaCom: ponto único da identidade, do log (evento "tool") e dos avisos no fim da resposta ao orquestrador.
+func ferramentaCom[A any](n *Nucleo, s *mcp.Server, nome, papel, desc string, f func(context.Context, chamador, A) (retorno, error)) {
 	mcp.AddTool(s, &mcp.Tool{Name: nome, Description: desc},
-		func(_ context.Context, req *mcp.CallToolRequest, a A) (*mcp.CallToolResult, any, error) {
+		func(ctx context.Context, req *mcp.CallToolRequest, a A) (*mcp.CallToolResult, any, error) {
 			t0 := time.Now()
 			var h http.Header
 			if req.Extra != nil {
@@ -164,12 +179,12 @@ func ferramenta[A any](n *Nucleo, s *mcp.Server, nome, papel, desc string, f fun
 			if c.a.ID != 0 {
 				n.firmar(n.abertura(c.e, c.a.ID))
 			}
-			txt := ""
+			var r retorno
 			if err == nil {
 				err = c.pode(papel)
 			}
 			if err == nil {
-				txt, err = f(c, a)
+				r, err = f(ctx, c, a)
 			}
 			args, id := argsParaLog(a)
 			ev := map[string]any{"ev": "tool", "tool": nome, "ms": time.Since(t0).Milliseconds(), "ok": err == nil}
@@ -196,9 +211,13 @@ func ferramenta[A any](n *Nucleo, s *mcp.Server, nome, papel, desc string, f fun
 			// saber: a resposta iria ao vazio com eles. Os que houver chegam no fim do turno
 			if nome != "c-continue" && c.pode("orquestrador") == nil {
 				if av, e := n.avisos(c.e, c.a.ID, "resposta"); e == nil && av != "" {
-					txt = strings.TrimRight(txt, "\n") + "\n\nAvisos do compasso:\n" + av
+					r.texto = strings.TrimRight(r.texto, "\n") + "\n\nAvisos do compasso:\n" + av
 				}
 			}
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: txt}}}, nil, nil
+			conteudo := []mcp.Content{&mcp.TextContent{Text: r.texto}}
+			if len(r.imagem) > 0 {
+				conteudo = append(conteudo, &mcp.ImageContent{Data: r.imagem, MIMEType: "image/jpeg"})
+			}
+			return &mcp.CallToolResult{Content: conteudo}, nil, nil
 		})
 }

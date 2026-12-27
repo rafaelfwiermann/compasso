@@ -33,6 +33,7 @@ import { Falhas, saiuNaHora } from '../main/falhas';
 import { paginaIas } from '../main/ias';
 import { memoria } from '../main/memoria';
 import { mensagens } from '../main/mensagens';
+import { Freio, PedidosNavegador, Recusa } from '../main/navegador-pedidos';
 import { pedir as pedirHttp } from '../main/pedido';
 import { Projeto } from '../main/projeto';
 import { Projetos } from '../main/projetos';
@@ -233,6 +234,21 @@ const LEITURAS: Leitura[] = [
   { arquivo: 'mensagens', ler: mensagensRecebidas, exige: ['itens', 'max_texto'] },
   { arquivo: 'voz', ler: chaveRecebida },
   { arquivo: 'cobranca', ler: arquivosCobranca, exige: ['achados', 'nao_lidos'] },
+  {
+    arquivo: 'evento-navegador',
+    ler: async v => {
+      const fez: unknown[] = [];
+      const p = new PedidosNavegador({
+        freio: new Freio(),
+        fazer: async (quem, acao, args) => (fez.push(quem, acao, args), {}),
+      });
+      p.ligar(async r => fez.push(r));
+      fez.push(p.evento(v));
+      await assentar();
+      return fez;
+    },
+    naoUsa: { ws: 'o servidor só o manda à ligação do projeto, e o servidor.ts confere' },
+  },
   { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v) },
   { arquivo: 'abrir-outra', ler: v => abrirIa('codex', v) },
   {
@@ -603,6 +619,17 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   for (const tipo of ['gravar', 'testar', 'apagar'])
     await fala(...validar('voz', [{ tipo, chave: 'gsk_de-mentira-0123456789' }]));
   await transcrever(servidor, () => {})(...validar('voz-fala', [1, { audio: new Uint8Array([1]), ms: 900 }]));
+
+  const nav = new PedidosNavegador({
+    freio: new Freio(),
+    fazer: async (_quem, acao) => {
+      if (acao === 'ler') throw new Recusa('não há página');
+      return { texto: 'a', pagina: 'b', imagem: 'Yw==' };
+    },
+  });
+  nav.ligar(r => pedir('/api/navegador/resposta', r));
+  for (const acao of ['foto', 'ler']) nav.evento({ tipo: 'navegador', agente: 3, pedido: { n: 1, acao } });
+  await assentar();
 
   await arquivador(servidor, () => {})('M3', true);
   await limites(servidor, { uso: () => {}, erro: () => {} }).atualizar();

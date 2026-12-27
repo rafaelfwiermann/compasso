@@ -196,6 +196,10 @@ const ponte: Required<Ponte> = {
   aoNavegador: f => {
     ouvir('navegador-estado', f);
   },
+  navegadorAgentes: pedido => enviar('navegador-agentes', pedido),
+  aoNavegadorAgentes: f => {
+    ouvir('navegador-agentes-estado', f);
+  },
   codigo: (n, pedido) => enviar('codigo', n, pedido),
   aoCodigo: f => {
     ouvir('codigo-resposta', f);

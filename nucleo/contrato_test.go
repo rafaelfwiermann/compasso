@@ -99,6 +99,8 @@ func exemplos() map[string]any {
 		"orquestrador-pausado": respostaPausada{wsContrato, 3, true},
 		"pode-pausar":          podePausarJSON{Agente: 5, Pode: true, Codigo: "trabalhando", Motivo: "A3 está trabalhando", Memoria: 314572800, Processos: 9},
 		"evento-abrir":         eventoJSON{"abrir", wsContrato, 9, "loja-M3-A4", 3, &comando},
+		"evento-navegador": eventoNavegador{"navegador", wsContrato, 9, &pedidoNavegador{7, "agir", "A4", 3,
+			argsNavAgir{[]passoNavegador{{"digitar", "e12", "Maria", 5}}, "texto"}}},
 	}
 }
 
@@ -162,7 +164,7 @@ func exemploConfig(m ModelosIA) Config {
 	return Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 60, AbrirMissaoEm: "conversa",
 		FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 900, LimiteContinuar: true, LimiteAvisar: true, PausadoVolta: true,
 		MemoriaLigada: true, ColarImagem: "area", TerminalComum: "gitbash", UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 80, UsoTetoSemanaPct: 85,
-		AjudantePermissao: "esperar", F5Reorganiza: true, NavegadorLigado: true, NavegadorAbas: true, ProjetoRetomar: true, ArquivoManda: map[string]bool{chavePasta(pastaContrato): true},
+		AjudantePermissao: "esperar", F5Reorganiza: true, NavegadorLigado: true, NavegadorAbas: true, NavegadorAgentes: true, ProjetoRetomar: true, ArquivoManda: map[string]bool{chavePasta(pastaContrato): true},
 		ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudePermissao: permissaoEdicoes, ClaudeVerbose: true, ClaudeIdioma: "pt",
 		ClaudeCompactar: "200k", ClaudeAssinar: true, ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeBarraFable: true,
 		ClaudeUltimoPadrao: true, ClaudeModelos: m,
@@ -515,7 +517,7 @@ func (f fonteGo) corpoLido(quem ast.Node) ast.Expr {
 			}
 			ast.Inspect(no, func(x ast.Node) bool {
 				id, ok := x.(*ast.Ident)
-				if !ok || visto[id.Name] || id.Name == "ler" || id.Name == "Handler" {
+				if !ok || visto[id.Name] || id.Name == "ler" || id.Name == "lerAte" || id.Name == "Handler" {
 					return true
 				}
 				visto[id.Name] = true
@@ -545,7 +547,7 @@ func lidoAqui(no ast.Node) (tipo ast.Expr) {
 	nome := ""
 	ast.Inspect(no, func(x ast.Node) bool {
 		c, ok := x.(*ast.CallExpr)
-		if !ok || len(c.Args) != 3 || fmt.Sprint(c.Fun) != "ler" && fmt.Sprint(c.Fun) != "lerFalado" {
+		if !ok || len(c.Args) < 3 || !slices.Contains([]string{"ler", "lerAte", "lerFalado"}, fmt.Sprint(c.Fun)) {
 			return true
 		}
 		if u, ok := c.Args[2].(*ast.UnaryExpr); ok {

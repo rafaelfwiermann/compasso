@@ -106,6 +106,7 @@ var donoDaRota = map[string]string{
 	"GET /api/workflows/propostas":      "app",
 	"POST /api/workflows/proposta":      "app",
 	"POST /api/pergunta/ok":             "app",
+	"POST /api/navegador/resposta":      "app",
 
 	"POST /api/ia/claude/abrir":                  "app",
 	"POST /api/ia/claude/modelos":                "app",
