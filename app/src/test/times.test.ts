@@ -127,7 +127,7 @@ test('antes de mandar: nome, parte, o mesmo lugar e alguém já; a recusa do ser
   f.membros.forEach(m => (m.depois = true));
   assert.equal(R.conferir(f, []).get('depois:1'), 'Alguém tem de entrar já.');
   assert.deepEqual(R.paraEnviar(f).membros[1].muda, ['./site/', 'docs']);
-  assert.equal(R.campoDaRecusa(f, 'skills e mcps', 2), 'skills:2');
+  assert.equal(R.campoDaRecusa(f, 'skills, agente e mcps', 2), 'skills:2');
   assert.equal(R.campoDaRecusa(f, 'orquestrador.effort', 0), 'orq-effort');
   assert.equal(R.campoDaRecusa(f, 'agente', 1), '', 'campo que a tela não mostra: a recusa vai à barra');
 });

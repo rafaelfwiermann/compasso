@@ -137,6 +137,10 @@ func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []str
 	if err != nil {
 		return Comando{}, err
 	}
+	agente, err := n.agenteDoAjudante(e.Caminho, ab.Dir)
+	if err != nil {
+		return Comando{}, err
+	}
 	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
 		return Comando{}, err
 	}
@@ -165,6 +169,9 @@ func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []str
 		opcoes, err := n.sessaoClaude(e, ab, volta, volta.pausa && !volta.segue)
 		if err != nil {
 			return Comando{}, err
+		}
+		if agente != "" {
+			opcoes = append(opcoes, "--agent", agente)
 		}
 		args = comBloqueio(append(opcoes, args...))
 		if pasta != e.Caminho {

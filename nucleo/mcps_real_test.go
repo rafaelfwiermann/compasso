@@ -43,6 +43,21 @@ func mcpDeMentira(nome string) {
 
 // apiDeMentira: pede o c-my-task, depois o c-deliver, depois encerra o turno.
 func apiDeMentira(w http.ResponseWriter, r *http.Request) {
+	apiQuePede(w, r, func(ferramentas, feitas int, _ []byte) (string, string) {
+		switch {
+		case ferramentas <= 3: // os pedidos de lado, sem as ferramentas do agente
+		case feitas == 0:
+			return "mcp__compasso-dev__c-my-task", "{}"
+		case feitas == 1:
+			return "mcp__compasso-dev__c-deliver", `{"estado":"done","resumo":"entreguei sem os de fora"}`
+		}
+		return "", ""
+	})
+}
+
+// apiQuePede responde como a API: escolher diz a ferramenta que o "modelo" chama ("" = só "ok", que encerra o turno) e os argumentos,
+// sabendo quantas ferramentas vieram, quantas ele já chamou e o pedido inteiro.
+func apiQuePede(w http.ResponseWriter, r *http.Request, escolher func(ferramentas, feitas int, corpo []byte) (nome, args string)) {
 	corpo, _ := io.ReadAll(r.Body)
 	if strings.HasSuffix(r.URL.Path, "/count_tokens") {
 		fmt.Fprint(w, `{"input_tokens":100}`)
@@ -59,14 +74,8 @@ func apiDeMentira(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bloco := map[string]any{"type": "text", "text": "ok"}
-	fim, pede, args := "end_turn", "", "{}"
-	switch feitas := bytes.Count(p.Messages, []byte(`"type":"tool_result"`)); {
-	case len(p.Tools) <= 3: // os pedidos de lado, sem as ferramentas do agente
-	case feitas == 0:
-		pede = "mcp__compasso-dev__c-my-task"
-	case feitas == 1:
-		pede, args = "mcp__compasso-dev__c-deliver", `{"estado":"done","resumo":"entreguei sem os de fora"}`
-	}
+	fim := "end_turn"
+	pede, args := escolher(len(p.Tools), bytes.Count(p.Messages, []byte(`"type":"tool_result"`)), corpo)
 	if pede != "" {
 		fim, bloco = "tool_use", map[string]any{"type": "tool_use", "id": "toolu_" + strconv.FormatInt(time.Now().UnixNano(), 36), "name": pede, "input": map[string]any{}}
 	}
