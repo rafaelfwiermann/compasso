@@ -117,6 +117,9 @@ func motivoDeNaoAbrir(err error) string {
 	if errors.As(err, &semAPasta{}) {
 		return semPasta
 	}
+	if errors.As(err, &recusaAgente{}) {
+		return porRecusa + textoRecusa(err)
+	}
 	if r := (recusaCodex{}); errors.As(err, &r) {
 		return porRecusa + r.motivo
 	}

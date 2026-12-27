@@ -150,8 +150,8 @@ func conferirEscolha(cli string, e Escolha) (string, string) {
 		return "cli", fmt.Sprintf("%q não é um nome simples", e.CLI)
 	case e.Conta != "" && !reID.MatchString(e.Conta):
 		return "conta", fmt.Sprintf("%q não é um nome simples (letras, números, ponto, hífen)", e.Conta)
-	case e.Agente != "" && !reNome.MatchString(e.Agente):
-		return "agente", fmt.Sprintf("%q não é um nome válido", e.Agente)
+	case e.Agente != "" && !reAgente.MatchString(e.Agente):
+		return "agente", fmt.Sprintf("%q não é um nome válido: %s", e.Agente, comoSeEscreveOAgente)
 	case len(e.Skills) > maxSkill:
 		return "skills", fmt.Sprintf("no máximo %d", maxSkill)
 	}

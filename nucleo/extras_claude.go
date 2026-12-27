@@ -28,12 +28,14 @@ type itemClaude struct {
 }
 
 type pluginClaude struct {
-	ID          string   `json:"id"`
-	Scope       string   `json:"scope"`
-	Enabled     bool     `json:"enabled"`
-	ProjectPath string   `json:"projectPath"`
-	InstallPath string   `json:"installPath"`
-	Errors      []string `json:"errors"`
+	ID          string `json:"id"`
+	Scope       string `json:"scope"`
+	Enabled     bool   `json:"enabled"`
+	ProjectPath string `json:"projectPath"`
+	InstallPath string `json:"installPath"`
+	// plugin instalado de uma pasta: o Claude lê dela, e não da cópia
+	ReadFromFolder string   `json:"readFromFolder"`
+	Errors         []string `json:"errors"`
 }
 
 // doClaude: o que o programa respondeu. Uma parte pode falhar sem a outra; com erroSkills ainda pode vir o que deu.
