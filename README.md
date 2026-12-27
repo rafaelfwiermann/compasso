@@ -108,10 +108,34 @@ nosso para manter. Não vai dentro do app.
 
 ## Testes
 
+Durante a construção, só o que a mudança toca (da raiz do repositório):
+
+```powershell
+npm run testar --prefix app    # os testes do app ligados ao que mudou
+.\nucleo\testar.ps1 -Mudou     # os do servidor
+```
+
+Antes de entregar, tudo, um lado depois do outro:
+
 ```powershell
 cd nucleo; gofmt -l .; go vet ./...; .\testar.ps1
 cd ..\app;  npm run build; npm test
 ```
+
+"Mudou" é o que o git vê em relação à `main` do GitHub (`origin/main`, como está aqui, sem buscar na rede): os commits do ramo e o
+que não foi gravado, arquivo novo inclusive. Sem `origin`, vale a `main` local; sem as duas, só o que não foi gravado. O começo do
+resultado diz contra o que comparou, e o fim, o que rodou, o que ficou de fora e como rodar tudo. Quem escolhe os testes dos dois
+lados é o `app\testar.mjs`:
+
+- **App:** os testes que importam o arquivo ou o citam pelo nome (a tela é carregada assim), os que leem a pasta inteira do fonte
+  (`design`, `paginas`) e, para mudança no servidor, os que leem o arquivo ou o contrato dele. Mudou `package.json`,
+  `tsconfig.json`, um patch ou o contrato: roda tudo do app.
+- **Servidor:** o teste de mesmo nome do arquivo (ou, sem ele, os que usam os nomes dele), os que leem todo o fonte e os que
+  esperam um texto que saiu. Mudou `go.mod`, a bancada, o contrato ou o `testar.ps1`, apagou um `.go`, ou nenhum teste é ligado ao
+  arquivo: roda tudo.
+- **O que escapa:** no servidor, um efeito que só outro teste enxerga, por dentro do servidor inteiro, num arquivo que tem teste
+  próprio. No app, o que um teste alcança sem importar nem citar o nome. A bateria da entrega pega.
+- Arquivo de código que nenhum teste usa sai na lista **SEM TESTE**, e o comando termina com 2: nada foi provado sobre ele.
 
 O que o servidor e a tela dizem um ao outro fica em `nucleo\testdata\contrato`, conferido dos dois lados (`contrato_test.go` e
 `app\src\test\contrato.test.ts`). Mudou um campo de propósito: acerte os dois lados e grave de novo com
@@ -126,15 +150,28 @@ Fora desses, o teste do servidor não abre o `claude`, o `codex` nem o `agy` des
 mentira, e a bateria reprova se um deles for chamado (`guarda_ia_test.go`). Teste novo que precise do de verdade pede com
 `iasDaMaquina(t)`, atrás de uma variável `*_REAL`.
 
-`nucleo\testar.ps1` compila o teste do servidor uma vez, roda em partes ao mesmo tempo e mostra só o resumo e as falhas; sai com erro
-se um teste falhar ou não rodar. `-Filtro <nome>` roda só os testes cujo nome casa; `-Partes N` muda a divisão (padrão: 4).
+`nucleo\testar.ps1` compila o teste do servidor uma vez, roda em partes ao mesmo tempo, com prioridade baixa, e mostra só o resumo
+e as falhas; sai com erro se um teste falhar ou não rodar. Sem opção roda tudo, menos os testes do atualizador quando nem
+`atualizar.ps1` nem `atualizar_test.go` mudaram (no GitHub eles rodam sempre).
+
+| Opção            | O que faz                                                                  |
+| ---------------- | -------------------------------------------------------------------------- |
+| `-Mudou`         | só o que a mudança toca (precisa de `node` e `git`; sem eles, roda tudo)   |
+| `-Tudo`          | tudo, atualizador inclusive                                                |
+| `-Filtro <nome>` | só os testes cujo nome casa, atualizador inclusive                         |
+| `-Partes N`      | muda a divisão (padrão: 4)                                                 |
+| `-Fatia n/m`     | a parte `n` de `m`; as `m` somadas rodam cada teste uma vez                |
+| `-Corrida`       | com o detector de corrida (precisa de `gcc`), sem o atualizador            |
+
 
 Ao preparar uma versão, `node atualizar-memoria.mjs` mostra se há ai-memory mais novo que o fixado e o que muda; com
 `--trocar`, troca e roda as provas de `memoria-prova\`, com o ai-memory e o Claude Code reais e uma API de mentira
 (`docs\instalador.md`).
 
 O GitHub roda os mesmos comandos em cada pull request e em cada push na `main` (`.github\workflows\testes.yml`, Windows).
-Lá roda também o detector de corrida do Go (`go test -race`), num job à parte: corrida achada reprova o PR.
+Lá roda também o detector de corrida do Go, em quatro trabalhos ao mesmo tempo (`testar.ps1 -Corrida -Fatia n/4`): corrida achada
+reprova o PR. PR que só mexe em `app\`, `docs\` ou num `.md` da raiz pula os trabalhos do servidor; na `main` roda sempre tudo.
+Antes de juntar, o que vale é a conferência **Tudo conferido**: só passa se cada outra passou ou foi pulada por essa regra.
 
 ## Comandos
 

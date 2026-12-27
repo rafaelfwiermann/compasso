@@ -15,7 +15,7 @@ const TOTP = 'JBSWY3DPEHPK3PXP';
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const montar = runInThisContext(`(function (window, document, ponte, setTimeout, clearTimeout) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-automatico-regras', 'config-cofre'].map(ler).join('\n')}
+  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-automatico-ajudantes', 'config-automatico-regras', 'config-cofre'].map(ler).join('\n')}
   return ConfigCofre; })`);
 
 const item = (mais: Partial<CredencialTela> = {}): CredencialTela => ({

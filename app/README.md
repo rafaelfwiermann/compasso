@@ -799,7 +799,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-cofre.*`         | a página "Cofre": lista, busca, criar, editar sem ver o segredo e apagar                       |
 | `…/extras-regras.ts`       | as contas dela: as abas, os grupos por origem, os nomes e o tamanho                            |
 | `…/config-automatico.*`    | a página "O que é automático": os grupos, a busca, o filtro e as chaves                        |
-| `…/config-automatico-*`    | a lista dela (função nova que age sozinha entra aqui) e as regras puras                        |
+| `…/config-automatico-*`    | a lista dela (função nova entra aqui ou em `-ajudantes`: ajudantes e limite) e as regras puras |
 | `…/config-mensagens.*`     | a página "Mensagens automáticas": os textos, o exemplo e o texto do dono no fim                |
 | `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`            |
 | `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                       |
@@ -843,9 +843,17 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 
 ## Scripts
 
-`npm run build` (lint + Prettier + tsc), `npm test`, `npm run format`, `npm start`, `npm run autoteste`
+`npm run build` (lint + Prettier + tsc), `npm test`, `npm run testar`, `npm run format`, `npm start`, `npm run autoteste`
 (saída em `out/autoteste/`: `autoteste.json` e capturas). Os testes de colar precisam da sessão do Windows
 desbloqueada: com a tela bloqueada o Windows nega o clipboard e eles saem como `n/a`.
+
+`npm run testar` compila e roda, com prioridade baixa, só os testes que a mudança toca (`testar.mjs`; o que entra e o que
+escapa está em "Testes", no README da raiz). Ele também apaga do `dist` o que sobrou de arquivo apagado. Sai com 1 se algo
+falhar e com 2 se há arquivo mudado sem teste nenhum.
+
+O `eslint` e o Prettier guardam cache em `.cache/`, e o `tsc` compila só o que mudou, com o registro em `dist/.tsbuildinfo`
+(fora do instalador). Regra, configuração ou versão da ferramenta que muda invalida o cache; apagar o `dist` recompila tudo.
+Apagou à mão um `.js` de dentro do `dist`: apague o `dist` (o `tsc` sozinho não o refaz).
 
 ## Patch do node-pty (`patches/node-pty+1.1.0.patch`)
 

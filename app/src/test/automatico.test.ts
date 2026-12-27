@@ -10,7 +10,7 @@ import { documento, El } from './dom-falso';
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const { R, A } = runInThisContext(`(function (window, document) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-automatico-regras', 'config-automatico'].map(ler).join('\n')}
+  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-automatico-ajudantes', 'config-automatico-regras', 'config-automatico'].map(ler).join('\n')}
   return { R: ConfigAutomaticoRegras, A: ConfigAutomatico }; })`)({}, documento) as {
   R: typeof ConfigAutomaticoRegras;
   A: typeof ConfigAutomatico;
