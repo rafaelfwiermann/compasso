@@ -3,13 +3,14 @@
 // Só segredos inventados.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
+import disco from 'node:fs'; // o módulo em si: é nele que a troca de uma função chega ao cofre.ts
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { DadosCredencial, PedidoCofre, RespostaCofre } from '../comum/cofre';
 import { validar } from '../comum/ipc';
-import { type Cifra, Cofre, enderecoConferido } from '../main/cofre';
+import { type Cifra, Cofre, enderecoConferido, esperarChave } from '../main/cofre';
 import { codigoDaHora, lerDoisFatores } from '../main/dois-fatores';
 
 const SEGREDO = 'senha-inventada-ZQ8#x1';
@@ -128,6 +129,9 @@ test('criar, editar sem mandar o segredo, trocar e apagar; nada em claro no disc
 
   respostas.push(await m.apagar(item.id));
   assert.deepEqual(respostas.at(-1)!.itens, []);
+  // “Não tem volta”: a cópia ao lado também não o tem mais
+  const copia = JSON.parse(fs.readFileSync(`${m.arquivo}.antes`, 'utf8')) as { cifrado: string };
+  assert.equal(await m.cifra.abrir(Buffer.from(copia.cifrado, 'base64')), '{"itens":[]}');
   assert.equal(await m.cofre.achar('ERP', 'x'), undefined);
   const tudo = JSON.stringify([respostas, m.log]);
   for (const segredo of [SEGREDO, OUTRO, TOTP]) assert.ok(!tudo.includes(segredo));
@@ -210,9 +214,106 @@ test('arquivo cortado, de outro computador ou de versão mais nova não é apaga
   fs.rmSync(m.arquivo);
   assert.match((await m.gravar({ nome: 'três' })).parado!, /sumiu/);
   assert.equal(fs.readFileSync(`${m.arquivo}.antes`, 'utf8'), copia);
-  // a cópia, sem o “.antes”, abre
+  // a cópia, sem o “.antes”, abre, com tudo o que estava gravado
   fs.renameSync(`${m.arquivo}.antes`, m.arquivo);
-  assert.equal((await m.ler()).itens!.length, 1);
+  assert.equal((await m.ler()).itens!.length, 2);
+});
+
+test('queda em cada passo da gravação: abre com o de antes ou com o novo, inteiro', async t => {
+  for (const oque of ['gravar', 'apagar'] as const)
+    for (let passo = 0; passo < 4; passo++) {
+      let conta = -1; // -1: ainda não vale
+      // quem caiu não volta para limpar: daqui em diante nada mais mexe no disco
+      const cair = () => {
+        if (conta >= 0 && conta++ >= passo) throw new Error('caiu');
+      };
+      const m = montar(t, cifraDe(), (...a) => {
+        cair();
+        fs.writeFileSync(...a);
+      });
+      await m.gravar();
+      const [{ id }] = (await m.gravar({ nome: 'dois', segredo: OUTRO })).itens!;
+      const { renameSync, rmSync } = fs;
+      const trocas = [
+        t.mock.method(disco, 'renameSync', (...a: Parameters<typeof renameSync>) => {
+          cair();
+          renameSync(...a);
+        }),
+        t.mock.method(disco, 'rmSync', (...a: Parameters<typeof rmSync>) => {
+          cair();
+          rmSync(...a);
+        }),
+      ];
+      conta = 0;
+      const r = await (oque === 'gravar' ? m.gravar({ nome: 'três' }) : m.apagar(id));
+      for (const x of trocas) x.mock.restore();
+      assert.ok(r.erro, `${oque} ${passo}`);
+      const depois = new Cofre(m.arquivo, m.cifra);
+      assert.equal((await depois.achar('ERP de teste', 'x'))!.segredo, SEGREDO, `${oque} ${passo}`);
+      assert.equal((await depois.achar('dois', 'x'))!.segredo, OUTRO, `${oque} ${passo}`);
+      // o próximo pedido passa por cima do que sobrou
+      conta = -1;
+      assert.ok((await m.gravar({ nome: 'quatro' })).itens);
+      assert.deepEqual(fs.readdirSync(path.dirname(m.arquivo)).sort(), ['cofre.json', 'cofre.json.antes']);
+    }
+});
+
+test('a cifra que não abre o que acabou de cifrar não chega ao arquivo nem à cópia', async t => {
+  const cifra = cifraDe();
+  const m = montar(t, cifra);
+  await m.gravar();
+  const antes = fs.readFileSync(m.arquivo, 'utf8');
+  t.mock.method(cifra, 'cifrar', cifraDe().cifrar);
+  assert.match((await m.gravar({ nome: 'dois' })).erro!, /nada mudou/);
+  for (const f of [m.arquivo, `${m.arquivo}.antes`]) assert.equal(fs.readFileSync(f, 'utf8'), antes);
+});
+
+test('um item malformado num arquivo que abre: diz que está estragado, não vale em todo projeto nem se perde', async t => {
+  const m = montar(t);
+  const bom = {
+    id: 'a',
+    nome: 'a',
+    tipo: 'api',
+    endereco: '',
+    usuario: '',
+    observacao: '',
+    projetos: null,
+    segredo: 's',
+  };
+  const escrever = async (item: unknown) => {
+    const cifrado = await m.cifra.cifrar(JSON.stringify({ itens: [bom, item] }));
+    fs.mkdirSync(path.dirname(m.arquivo), { recursive: true });
+    fs.writeFileSync(m.arquivo, JSON.stringify({ compasso: 'cofre', versao: 1, cifrado: cifrado.toString('base64') }));
+  };
+  const ruins = [null, 'x', {}, { ...bom, nome: 1 }, { ...bom, segredo: undefined }, { ...bom, projetos: undefined }];
+  for (const ruim of [...ruins, { ...bom, projetos: 'ws' }, { ...bom, doisFatores: SEGREDO }]) {
+    await escrever(ruim);
+    const antes = fs.readFileSync(m.arquivo, 'utf8');
+    for (const r of [await m.ler(), await m.gravar({ nome: 'b' }), await m.apagar('a')])
+      assert.match(r.parado ?? '', /estragado/, JSON.stringify(ruim));
+    await assert.rejects(m.cofre.achar('a', 'x'), /estragado/);
+    assert.equal(fs.readFileSync(m.arquivo, 'utf8'), antes);
+  }
+  assert.ok(!JSON.stringify(m.log).includes(SEGREDO));
+  // o que uma versão mais nova acrescentar não é defeito
+  await escrever({ ...bom, id: 'b', nome: 'b', tipo: 'novo', campoNovo: 1 });
+  assert.equal((await m.ler()).itens!.length, 2);
+});
+
+test('a chave da cifra: só segue com ela no disco, e desiste se não chegar', async t => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'cofre chave '));
+  t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+  const arquivo = path.join(pasta, 'Local State');
+  const textos = ['', '{"os_cry', '{}', '{"os_crypt":{"audit_enabled":true}}', '{"os_crypt":{"encrypted_key":"QUFB"}}'];
+  let pausas = 0;
+  await esperarChave(arquivo, async () => fs.writeFileSync(arquivo, textos[pausas++]));
+  assert.equal(pausas, textos.length);
+  await esperarChave(arquivo, () => assert.fail('já está no disco: não espera'));
+  fs.rmSync(arquivo);
+  await assert.rejects(
+    esperarChave(arquivo, async () => {}),
+    /não chegou ao disco/,
+  );
 });
 
 test('o erro de um conteúdo decifrado que não se entende não cita o conteúdo', async t => {
@@ -246,7 +347,8 @@ test('disco cheio: diz o que houve, e o gravado continua', async t => {
   assert.match(r.erro!, /Não deu para gravar o cofre \(ENOSPC\)/);
   assert.ok(!r.itens && !JSON.stringify(r).includes(OUTRO));
   assert.deepEqual(fs.readFileSync(m.arquivo), antes);
-  assert.deepEqual(fs.readdirSync(path.dirname(m.arquivo)), ['cofre.json']);
+  assert.deepEqual(fs.readdirSync(path.dirname(m.arquivo)).sort(), ['cofre.json', 'cofre.json.antes']);
+  assert.deepEqual(fs.readFileSync(`${m.arquivo}.antes`), antes);
 });
 
 test('dois pedidos ao mesmo tempo não se perdem, e as outras páginas recebem a lista', async t => {
@@ -302,6 +404,20 @@ test('o código de dois fatores bate com os vetores da RFC 6238', () => {
       );
       assert.equal(codigoDaHora(d, segundos * 1000), esperados[i], `${algoritmo} ${segundos}`);
     }
+});
+
+test('segredo de tamanho incomum: os bits que sobram no fim não contam', () => {
+  // conferido com outra conta: HMAC-SHA1 sobre os bytes inteiros do base32 (RFC 4648)
+  for (let n = 16; n <= 33; n++) {
+    const segredo = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJ'.slice(0, n);
+    const bits = [...segredo]
+      .map(l => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(l).toString(2).padStart(5, '0'))
+      .join('');
+    const chave = Buffer.from(bits.match(/.{8}/g)!.map(b => parseInt(b, 2)));
+    const h = createHmac('sha1', chave).update(Buffer.from('0000000000000001', 'hex')).digest();
+    const esperado = String((h.readUInt32BE(h[19] & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+    assert.equal(codigoDaHora(lerDoisFatores(segredo), 59000), esperado, `${n} letras`);
+  }
 });
 
 test('o código de dois fatores vem como texto, com espaço e minúscula, ou como otpauth', () => {

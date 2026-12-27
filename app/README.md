@@ -466,6 +466,8 @@ guarda antes uma cópia do arquivo ilegível ao lado dele.
 observacao, projetos (ids `ws`, ou null = todos), segredo, doisFatores?: {segredo, algoritmo, digitos, periodo}}]}`.
 A tela manda `conferir` (sem segredo) e só depois `gravar`: um endereço errado não faz perder a senha colada. No lado
 principal, `achar(nome, ws)` e `codigo(nome, ws)` são o que o uso pelos agentes vai chamar; nada disso volta à página.
+Cada gravação troca o arquivo e a cópia `cofre.json.antes`, com o mesmo conteúdo. Na primeira partida de todas ela espera a
+chave do `safeStorage` chegar ao `Local State` (uns 10 s): antes disso, um app morto à força não abriria mais o cofre.
 
 ## Reorganizar a tela (F5)
 

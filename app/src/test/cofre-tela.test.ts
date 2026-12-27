@@ -177,3 +177,26 @@ test('apagar pergunta na própria página; a busca e o cofre parado aparecem', (
   assert.equal(t.botao('Nova credencial'), undefined);
   assert.ok(t.botao('Ler de novo'));
 });
+
+test('o que saiu do campo escondido não volta por desfazer e refazer: o tipo troca e volta, e o Chromium esquece', () => {
+  const t = abrir();
+  const tipos: string[] = [];
+  for (const [i, campo] of [t.segredo, t.codigo].entries())
+    Object.defineProperty(campo, 'type', { set: (v: string) => tipos.push(`${i} ${v} ${campo.value}|`) });
+  const limpou = (quando: string) =>
+    assert.deepEqual(tipos.splice(0).sort(), ['0 password |', '0 text |', '1 password |', '1 text |'], quando);
+  t.apertar('Nova credencial');
+  tipos.length = 0;
+  t.segredo.value = SEGREDO;
+  t.codigo.value = TOTP;
+  t.enviar();
+  t.receber({ n: t.ultimo().n });
+  assert.equal(t.ultimo().tipo, 'gravar');
+  limpou('ao gravar');
+  t.receber({ n: t.ultimo().n, erro: 'não deu' });
+  t.segredo.value = SEGREDO;
+  t.apertar('Cancelar');
+  limpou('ao cancelar');
+  t.pagina.ler();
+  limpou('ao abrir as Configurações de novo');
+});

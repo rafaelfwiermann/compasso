@@ -24,7 +24,7 @@ import * as path from 'path';
 import { Abas } from './abas';
 import { argsNucleo, chamarNucleo } from './atalho';
 import { exigirClaude } from './claude';
-import { Cofre } from './cofre';
+import { Cofre, esperarChave } from './cofre';
 import { Falhas } from './falhas';
 import { Gerais } from './gerais';
 import { aplicarIcone } from './icone';
@@ -293,13 +293,17 @@ async function escolherPasta(title: string, defaultPath?: string): Promise<strin
 
 /**
  * Na pasta de dados desta porta, onde o safeStorage guarda a chave dele: em outro lugar, o outro canal não abriria.
- * shortcut: a chave só chega ao disco uns 10 s depois da primeira partida de todas; app morto nesse tempo, com algo já
- * gravado, não abre mais o cofre. Se alguém gravar antes disso (importação automática), esperar a chave no "Local State".
+ * shortcut: o shouldReEncrypt do decryptStringAsync é ignorado, porque cada gravação já cifra com a chave atual e, nos testes
+ * com o Electron 45 no Windows, ele veio sempre falso. Se uma versão passar a trocar a chave, regravar ao abrir.
  */
 function criarCofre(): Cofre {
   return new Cofre(path.join(app.getPath('userData'), 'cofre', 'cofre.json'), {
     disponivel: () => safeStorage.isAsyncEncryptionAvailable(),
-    cifrar: texto => safeStorage.encryptStringAsync(texto),
+    cifrar: async texto => {
+      const cifrado = await safeStorage.encryptStringAsync(texto);
+      await esperarChave(path.join(app.getPath('userData'), 'Local State'));
+      return cifrado;
+    },
     abrir: async cifrado => (await safeStorage.decryptStringAsync(cifrado)).result,
   });
 }

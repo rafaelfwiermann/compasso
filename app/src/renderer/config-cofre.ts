@@ -170,6 +170,15 @@ const ConfigCofre = (() => {
       erro.scrollIntoView({ block: 'nearest' }); // em janela baixa, a frase ficaria fora da vista
     }
 
+    /** Só esvaziar não basta: Ctrl+Z e Ctrl+Y trariam o segredo de volta. Trocar o tipo faz o Chromium esquecer o digitado. */
+    function limparSegredos() {
+      for (const c of [segredo, codigo]) {
+        c.value = '';
+        c.type = 'text';
+        c.type = 'password';
+      }
+    }
+
     const nomeDoProjeto = (ws: string) => projetos.find(p => p.ws === ws)?.nome ?? 'um projeto fora da lista';
     const marcados = () =>
       [...caixas.querySelectorAll<HTMLInputElement>('input')].filter(c => c.checked).map(c => c.value);
@@ -219,7 +228,7 @@ const ConfigCofre = (() => {
       endereco.value = item?.endereco ?? '';
       usuario.value = item?.usuario ?? '';
       observacao.value = item?.observacao ?? '';
-      segredo.value = codigo.value = '';
+      limparSegredos();
       tirar.checked = false;
       todos.radio.checked = !item?.projetos;
       alguns.radio.checked = !!item?.projetos;
@@ -230,7 +239,7 @@ const ConfigCofre = (() => {
     }
     function fecharForm() {
       aberto = null;
-      segredo.value = codigo.value = '';
+      limparSegredos();
       limparErro();
     }
     /** O botão da linha, se ela está à vista; senão, o de criar. */
@@ -273,7 +282,7 @@ const ConfigCofre = (() => {
         doisFatores: codigo.value.trim(),
         tirarDoisFatores: tirar.checked,
       };
-      segredo.value = codigo.value = '';
+      limparSegredos();
       pedir({ tipo: 'gravar', n: ++n, id: aberto!.id, dados }, !!(dados.segredo || dados.doisFatores));
     }
 
@@ -443,7 +452,7 @@ const ConfigCofre = (() => {
 
     function ler() {
       // o que ficou digitado num campo escondido não espera a volta do dono
-      segredo.value = codigo.value = '';
+      limparSegredos();
       apagando = feito = falha = '';
       clearTimeout(prazoLer);
       prazoLer = setTimeout(() => receber({ n: 0, erro: SEM_NADA }), PRAZO); // lado principal antigo não responde

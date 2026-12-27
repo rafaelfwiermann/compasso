@@ -101,6 +101,41 @@ const paraTela = (itens: Item[]): CredencialTela[] =>
     }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
+/** Um item inteiro. Sem projetos ele valeria em todos: o que falta é defeito, e não padrão. Campo a mais passa. */
+function ehItem(v: unknown): v is Item {
+  if (typeof v !== 'object' || !v) return false;
+  const i = v as Record<string, unknown>;
+  const textos = ['id', 'nome', 'tipo', 'endereco', 'usuario', 'observacao', 'segredo'];
+  return (
+    textos.every(c => typeof i[c] === 'string') &&
+    (i.projetos === null || Array.isArray(i.projetos)) &&
+    (i.doisFatores === undefined || typeof (i.doisFatores as DoisFatores | null)?.segredo === 'string')
+  );
+}
+
+/**
+ * Espera a chave do safeStorage chegar ao "Local State", o arquivo dela. Na primeira partida de todas o Chromium só a grava
+ * uns 10 s depois, e o que se cifrou antes não abre mais se o app morrer nesse tempo.
+ * shortcut: só vê se há uma chave; se a do disco não serve mais (pasta trazida de outro computador), a nova também leva
+ * uns 10 s, e isto não percebe. Trocar se algo passar a gravar sozinho na partida.
+ */
+export async function esperarChave(
+  arquivo: string,
+  pausa: () => Promise<unknown> = () => new Promise(ok => setTimeout(ok, 100)),
+): Promise<void> {
+  // 20 s: menos que o prazo da tela
+  for (let vez = 0; vez < 200; vez++) {
+    try {
+      const { os_crypt } = JSON.parse(fs.readFileSync(arquivo, 'utf8')) as { os_crypt?: { encrypted_key?: unknown } };
+      if (os_crypt?.encrypted_key) return;
+    } catch {
+      // ainda não existe, ou está sendo trocado
+    }
+    await pausa();
+  }
+  throw new Error('a chave da cifra não chegou ao disco');
+}
+
 export class Cofre {
   private fila: Promise<unknown> = Promise.resolve();
   private readonly antes: string;
@@ -194,7 +229,7 @@ export class Cofre {
     const onde = `Arquivo: ${this.arquivo}`;
     const estragado = () =>
       new Parado(
-        `O arquivo do cofre está estragado, e não foi apagado nem mudado. Para voltar à cópia de antes, feche o ` +
+        `O arquivo do cofre está estragado, e não foi apagado nem mudado. Para usar a cópia, feche o ` +
           `compasso, guarde este arquivo à parte e tire o “.antes” do nome da cópia, ao lado dele. ${onde}`,
       );
     if (!(await this.cifra.disponivel().catch(() => false)))
@@ -207,10 +242,10 @@ export class Cofre {
       lido = fs.readFileSync(this.arquivo, 'utf8');
     } catch (e) {
       if (codigoDe(e) !== 'ENOENT') throw new Parado(`Não deu para ler o cofre (${codigoDe(e)}). ${onde}`);
-      // sem o principal e com a cópia: começar do zero a perderia na segunda gravação
+      // sem o principal e com a cópia: começar do zero a perderia na primeira gravação
       if (fs.existsSync(this.antes))
         throw new Parado(
-          `O arquivo do cofre sumiu, mas a cópia de antes está lá. Para usá-la, tire o “.antes” do nome dela; para ` +
+          `O arquivo do cofre sumiu, mas a cópia está lá. Para usá-la, tire o “.antes” do nome dela; para ` +
             `começar um cofre novo, tire a cópia da pasta. ${onde}`,
         );
       return [];
@@ -239,34 +274,40 @@ export class Cofre {
     }
     try {
       const { itens } = JSON.parse(claro) as { itens?: unknown };
-      if (Array.isArray(itens)) return itens as Item[];
+      if (Array.isArray(itens) && itens.every(ehItem)) return itens;
     } catch {
       // cai no estragado, sem a mensagem do parse
     }
     throw estragado();
   }
 
-  /** Grava num temporário e troca; o arquivo de antes fica em ".antes". */
+  /**
+   * Grava dois temporários e troca: o arquivo e a cópia ".antes", para o caso de um deles estragar. Os dois levam o mesmo:
+   * com a versão anterior na cópia, o que o dono apagou continuaria lá.
+   */
   private async guardar(itens: Item[]): Promise<void> {
     let cifrado: Buffer;
     try {
-      cifrado = await this.cifra.cifrar(JSON.stringify({ itens }));
+      const claro = JSON.stringify({ itens });
+      cifrado = await this.cifra.cifrar(claro);
+      // os dois arquivos vão mudar: o novo tem de abrir antes
+      if ((await this.cifra.abrir(cifrado)) !== claro) throw new Error('cifrou errado');
     } catch {
       throw new Recusa('O Windows não cifrou o cofre, e nada mudou. Feche e abra o compasso.');
     }
     const novo = `${this.arquivo}.novo`;
     const copia = `${this.antes}.novo`;
+    const primeira = !fs.existsSync(this.arquivo);
     try {
       fs.mkdirSync(path.dirname(this.arquivo), { recursive: true });
       const texto = JSON.stringify({ compasso: 'cofre', versao: VERSAO, cifrado: cifrado.toString('base64') });
-      this.escrever(novo, texto, { flush: true });
-      if (fs.existsSync(this.arquivo)) {
-        fs.copyFileSync(this.arquivo, copia);
-        fs.renameSync(copia, this.antes);
-      }
+      for (const f of [copia, novo]) this.escrever(f, texto, { flush: true });
+      // a cópia antes: se cair entre as duas, o que se apagou continua na lista, e o dono vê que não saiu
+      fs.renameSync(copia, this.antes);
       fs.renameSync(novo, this.arquivo);
     } catch (e) {
-      for (const f of [novo, copia])
+      // a cópia sem o principal pararia o cofre, e nada foi gravado
+      for (const f of primeira ? [novo, copia, this.antes] : [novo, copia])
         try {
           fs.rmSync(f, { force: true });
         } catch {
