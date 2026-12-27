@@ -1,3 +1,5 @@
 node_modules/
 dist/
 out/
+# caches do eslint e do prettier; o do tsc fica dentro do dist
+.cache/
