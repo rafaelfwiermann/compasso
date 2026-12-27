@@ -73,6 +73,8 @@ func TestItensDaLinha(t *testing.T) {
 	recusado := func(conteudo any) string {
 		return regUser("", []any{map[string]any{"type": "tool_result", "tool_use_id": "toolu_1", "is_error": true, "content": conteudo}})
 	}
+	// o initialPrompt de um agente entra colado antes da pergunta do compasso, e ela segue sendo nossa, não do dono
+	nossa := fmt.Sprintf(pedidoAoAjudante, "A3", 1, "002-x", "", "compasso", sigaDoComeco)
 	for nome, c := range map[string]struct {
 		linha string
 		quero []itemConversa
@@ -112,6 +114,8 @@ func TestItensDaLinha(t *testing.T) {
 		"sistema":             {reg("user", map[string]any{"isMeta": true, "promptSource": "system", "message": map[string]any{"content": "voltou"}}), []itemConversa{{ID: "s:0", Tipo: "aviso", Nome: "sistema", Resumo: "voltou"}}},
 		"instrução de skill":  {regUser("", "Base directory", "isMeta"), nil},
 		"pergunta do app":     {regUser("human", "Voce e o A1, ajudante. "+chamadaInicial), []itemConversa{{ID: "s:0", Tipo: "aviso", Nome: "compasso", Resumo: "Voce e o A1, ajudante. " + chamadaInicial}}},
+		"pergunta colada":     {regUser("human", "Leia o README.\n\n"+nossa), []itemConversa{{ID: "s:0", Tipo: "aviso", Nome: "compasso", Resumo: resumoAviso("Leia o README.\n\n" + nossa)}}},
+		"dono cita pergunta":  {regUser("human", "o que é "+nossa), []itemConversa{{ID: "s:0", Tipo: "dono", Texto: "o que é " + nossa}}},
 		"resumo de contexto":  {regUser("", "This session continues", "isCompactSummary"), []itemConversa{{ID: "s:0", Tipo: "resumo", Texto: "This session continues"}}},
 		"marca do resumo":     {reg("system", map[string]any{"subtype": "compact_boundary", "content": "x"}), nil},
 		"interrupção":         {regUser("", []any{txt("[Request interrupted by user for tool use]")}), []itemConversa{{ID: "s:0", Tipo: "interrompida"}}},

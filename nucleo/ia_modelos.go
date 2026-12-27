@@ -225,7 +225,7 @@ func (n *Nucleo) lerModelosDoPrograma(ctx context.Context, ia, id string) (leitu
 	case usoAntigravity:
 		return n.lerModelosAntigravity(ctx)
 	}
-	return lerModelosClaude(ctx, n.Casa, id)
+	return lerModelosClaude(ctx, n.pastaDaConta(usoClaude, ""), id)
 }
 
 // lerModelosDe abre o programa uma vez por pedido, e um pedido por vez em cada IA.

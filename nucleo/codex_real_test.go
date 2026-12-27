@@ -191,7 +191,7 @@ func TestAjudanteNoCodexReal(t *testing.T) {
 		t.Errorf("o fim do turno no arquivo da conversa: %+v %v", tu, err)
 	}
 	conversa := regOk(e.reg.UltimaSessao(agente))(t).SessionID
-	if err := conversarCodex(t.Context(), argsUsoCodex, func(f *falaCodex) error {
+	if err := conversarCodex(t.Context(), nil, argsUsoCodex, func(f *falaCodex) error {
 		f.experimental = true
 		if err := f.porNaFila(conversa, clienteFila+"1", "siga"); err != nil {
 			return err

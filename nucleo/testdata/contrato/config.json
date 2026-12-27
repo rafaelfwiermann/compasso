@@ -131,6 +131,17 @@
   "codex_teto_semana_pct": 65,
   "antigravity_teto_5h_pct": 70,
   "antigravity_teto_semana_pct": 75,
+  "contas": {
+    "claude": [
+      {
+        "id": "claude-2",
+        "nome": "Pessoal",
+        "teto_5h_pct": 50,
+        "teto_semana_pct": 55,
+        "tirada": true
+      }
+    ]
+  },
   "decisor_ligado": true,
   "decisor_servico": "typesafe",
   "voz_servico": "groq",

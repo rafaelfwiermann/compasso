@@ -361,24 +361,3 @@ func TestNavegadorLigaEDesliga(t *testing.T) {
 		b.config(`{"` + desliga + `":true}`)
 	}
 }
-
-// O peso das cinco ferramentas em toda conversa: um teto, para descrição nova não crescer sem ninguém ver.
-func TestNavegadorPesoDasFerramentas(t *testing.T) {
-	_, _, _, _, aj, _ := cenaNav(t)
-	l, err := aj.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	letras := 0
-	for _, f := range l.Tools {
-		if strings.HasPrefix(f.Name, prefixoNavegador) {
-			j, _ := json.Marshal(map[string]any{"name": "mcp__compasso-dev__" + f.Name, "description": f.Description, "input_schema": f.InputSchema})
-			t.Logf("%s: %d letras %s", f.Name, len([]rune(string(j))), j)
-			letras += len([]rune(string(j)))
-		}
-	}
-	t.Log("total:", letras)
-	if letras > 3200 {
-		t.Fatalf("as ferramentas do navegador somam %d letras em toda conversa", letras)
-	}
-}

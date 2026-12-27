@@ -54,8 +54,8 @@ func (v limitesVivos) janelas(agora time.Time) (js []JanelaUso, err error) {
 	return js, nil
 }
 
-// vivosHTTP: POST /interno/uso, dos agentes, e POST /api/uso/vivo, dos avulsos. A URL e a chave dizem quem mandou, e o número é
-// da conta dele. shortcut: há uma conta só, a do usoClaude; com mais de uma, trocar aqui pela de quem mandou.
+// vivosHTTP: POST /interno/uso, dos agentes, e POST /api/uso/vivo, dos avulsos. O número é da conta do agente que está na URL.
+// shortcut: o avulso conta como na conta do programa; quando ele puder abrir em outra, a URL dele tem de dizer qual.
 func (n *Nucleo) vivosHTTP(w http.ResponseWriter, r *http.Request) {
 	var v limitesVivos
 	if !ler(w, r, &v) {
@@ -66,12 +66,20 @@ func (n *Nucleo) vivosHTTP(w http.ResponseWriter, r *http.Request) {
 		responder(w, nil, err)
 		return
 	}
-	n.chegaramVivos(usoClaude, js)
+	conta := usoClaude
+	if r.URL.Query().Has("agente") {
+		_, a, ok := n.agenteDaURL(w, r)
+		if !ok {
+			return
+		}
+		conta = contaDo(usoClaude, a)
+	}
+	n.chegaramVivos(conta, js)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (n *Nucleo) chegaramVivos(ia string, js []JanelaUso) {
-	if n.uso.leitor.permitida() && n.uso.leitor.Chegou(ia, js) {
+func (n *Nucleo) chegaramVivos(conta string, js []JanelaUso) {
+	if n.uso.leitor.permitida() && n.uso.leitor.Chegou(conta, js) {
 		n.publicar(Evento{Tipo: eventoUso})
 	}
 }
@@ -91,8 +99,11 @@ func (j JanelaUso) maisNova(atual JanelaUso) bool {
 }
 
 // Chegou guarda os números vivos que são mais novos do que os que se sabe. true = algum era.
-func (l *LeitorLimites) Chegou(ia string, js []JanelaUso) (mudou bool) {
-	e, agora := l.ias[ia], l.agora()
+func (l *LeitorLimites) Chegou(conta string, js []JanelaUso) (mudou bool) {
+	e, agora := l.estado(conta), l.agora()
+	if e == nil {
+		return false
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, j := range js {

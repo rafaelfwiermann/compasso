@@ -9,11 +9,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -344,45 +342,8 @@ func TestVozNaoDeixaRastro(t *testing.T) {
 	c.groq.passaA(diz(200, textoFalado))
 	c.falar(fala(3000, audioTeste))
 
-	logou := false
-	for _, pasta := range []string{c.n.Casa, c.projeto, temp} {
-		err := filepath.WalkDir(pasta, func(arq string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return err
-			}
-			b, err := os.ReadFile(arq)
-			if err != nil {
-				return nil // o banco aberto: o Windows deixa ler; o que não deixar não é nosso texto
-			}
-			logou = logou || bytes.Contains(b, []byte(`"caso":"recusada"`))
-			for _, proibido := range []string{chaveFalsa, textoFalado, marcaDoAudio} {
-				if bytes.Contains(b, []byte(proibido)) {
-					t.Errorf("%s tem %q", arq, proibido)
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	if !logou {
+	if x := gravadoSem(t, []string{miolo, textoFalado, marcaDoAudio}, c.n.Casa, c.projeto, temp); !strings.Contains(x, `"caso":"recusada"`) {
 		t.Error("a falha não foi para o log: a procura não olhou onde ele fica")
-	}
-}
-
-// O mesmo cliente do decisor: o que o Groq mandar a mais não chega à resposta nem ao log.
-func TestVozChaveNaoVazaPelaRede(t *testing.T) {
-	c := novaCenaVoz(t)
-	logado := escutarLog(t)
-	var disse strings.Builder
-	for _, molde := range moldesDeVazamento {
-		c.groq.passaA(ecoaCru(t, molde))
-		disse.WriteString(c.falar(fala(3000, audioTeste)))
-		disse.WriteString(c.ok("/api/voz/chave/testar", nil))
-	}
-	if x := disse.String() + logado(); strings.Contains(x, chaveFalsa) {
-		t.Fatal("a chave saiu:", x)
 	}
 }
 

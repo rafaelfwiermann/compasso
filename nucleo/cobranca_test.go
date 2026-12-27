@@ -48,8 +48,8 @@ func TestSoAssinatura(t *testing.T) {
 	// a leitura de limites leva tudo isso e os certificados da pessoa
 	casa, quer := t.TempDir(), map[string]any{}
 	t.Setenv("NODE_EXTRA_CA_CERTS", `C:\João e cia\ca.pem`)
-	forcarAssinatura(quer, casa)
-	args, err := argsLimitesClaude(casa)
+	forcarAssinatura(quer, filepath.Join(casa, ".claude"))
+	args, err := argsLimitesClaude(filepath.Join(casa, ".claude"))
 	i := slices.Index(args, "--settings")
 	if err != nil || i < 0 {
 		t.Fatal(args, err)
@@ -79,7 +79,7 @@ func TestCertificadosDaPessoa(t *testing.T) {
 			escreverArq(t, filepath.Join(casa, ".claude", "settings.json"), c.arquivo)
 		}
 		quer := map[string]string{"NODE_EXTRA_CA_CERTS": c.ca, "NODE_TLS_REJECT_UNAUTHORIZED": c.verificar}
-		if v := certificadosDaPessoa(casa); !maps.Equal(v, quer) {
+		if v := certificadosDaPessoa(filepath.Join(casa, ".claude")); !maps.Equal(v, quer) {
 			t.Errorf("%+v: %q", c, v)
 		}
 	}
@@ -103,7 +103,7 @@ func TestSettingsForcaAAssinatura(t *testing.T) {
 	}
 	escreverArq(t, filepath.Join(b.n.Casa, ".claude", "settings.json"), `{"env":{"NODE_EXTRA_CA_CERTS":"C:\\p.pem"}}`)
 	forcados := map[string]any{}
-	forcarAssinatura(forcados, b.n.Casa)
+	forcarAssinatura(forcados, filepath.Join(b.n.Casa, ".claude"))
 	if ca := forcados["env"].(map[string]any)["NODE_EXTRA_CA_CERTS"]; ca != `C:\p.pem` {
 		t.Fatal(ca)
 	}

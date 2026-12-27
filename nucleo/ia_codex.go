@@ -53,7 +53,7 @@ const (
 )
 
 func (n *Nucleo) argsCodex(projeto string, e escolhaModelo) (args []string, aviso string, err error) {
-	assinatura, err := n.assinaturaDoCodex(projeto)
+	assinatura, err := n.assinaturaDoCodex(usoCodex, projeto)
 	if err != nil {
 		return nil, "", err
 	}
@@ -106,14 +106,16 @@ func (n *Nucleo) somarInstrucoes(projeto, frase string) (valor, aviso string) {
 	return string(texto), ""
 }
 
-// assinaturaDoCodex: os argumentos que desfazem o provedor e o endereço que a pessoa pôs no arquivo dela. Nada no projeto
+// assinaturaDoCodex: os argumentos que desfazem o provedor e o endereço que a pessoa pôs no arquivo desta conta. Nada no projeto
 // liberado, nem quando não há o que desfazer.
-func (n *Nucleo) assinaturaDoCodex(projeto string) (args []string, err error) {
+func (n *Nucleo) assinaturaDoCodex(conta, projeto string) (args []string, err error) {
 	if n.arquivoManda(projeto) {
 		return nil, nil
 	}
 	var r respostaCobranca
-	r.codex(n.pastasCobranca(projeto))
+	pastas := n.pastasCobranca(projeto)
+	pastas.codex = n.pastaDaConta(separarConta(conta))
+	r.codex(pastas)
 	for _, a := range r.Achados {
 		if a.Campo == entraPorChave { // aberto assim, o Codex sai da conta do ChatGPT e apaga o login
 			return nil, recusado(`Não abri o Codex: %s manda entrar com chave (%s = "api"), e abrir apagaria o seu login do ChatGPT. Tire essa linha ou libere o projeto em Configurações, Cobrança`, a.Arquivo, entraPorChave)
@@ -128,18 +130,19 @@ func (n *Nucleo) assinaturaDoCodex(projeto string) (args []string, err error) {
 	return args, nil
 }
 
-// consultarCodex faz uma pergunta ao "codex app-server" e põe o resultado em v. Não gasta mensagem.
+// consultarCodex faz uma pergunta ao "codex app-server", na conta do programa, e põe o resultado em v. Não gasta mensagem.
 func consultarCodex(ctx context.Context, metodo string, params, v any, mais ...string) error {
-	return conversarCodex(ctx, append(slices.Clone(argsUsoCodex), mais...), func(f *falaCodex) error { return f.resultado(metodo, params, v) })
+	return conversarCodex(ctx, nil, append(slices.Clone(argsUsoCodex), mais...), func(f *falaCodex) error { return f.resultado(metodo, params, v) })
 }
 
-// conversarCodex abre o app-server com estes argumentos e o encerra quando perguntas volta.
-func conversarCodex(ctx context.Context, args []string, perguntas func(*falaCodex) error) error {
+// conversarCodex abre o app-server com estes argumentos e o encerra quando perguntas volta. envDaConta: o que o faz abrir numa conta
+// que não é a do programa.
+func conversarCodex(ctx context.Context, envDaConta, args []string, perguntas func(*falaCodex) error) error {
 	exe := acharCodexUso()
 	if exe == "" {
 		return errSemPrograma
 	}
-	_, err := conversar(ctx, exe, args, envLeitura(os.Environ()), os.TempDir(), func(entrada io.WriteCloser, saida io.Reader) (dadosUso, error) {
+	_, err := conversar(ctx, exe, args, append(envLeitura(os.Environ()), envDaConta...), os.TempDir(), func(entrada io.WriteCloser, saida io.Reader) (dadosUso, error) {
 		return dadosUso{}, perguntas(novaFalaCodex(entrada, saida))
 	})
 	return err
