@@ -247,6 +247,29 @@ não dá para saber se sobrou texto (depois de um Esc, um Ctrl+C ou um Enter com
 A pergunta aberta diz quanto falta ("vence em 12 min"), "só você decide" ou "esperando você", na lateral, no painel Missão
 e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você falar com o orquestrador.
 
+## Navegador
+
+O botão da barra, `Ctrl+Shift+B` ou "Navegador" no menu do **+** abrem um painel à direita (`renderer/navegador.ts`). Cada aba
+é uma `WebContentsView` própria, por cima da página do projeto (`main/navegador.ts`): o painel diz onde ela fica, e quando um
+menu, uma janela, as Configurações, o Mapa ou o leitor estão na frente ela some. Fechar o painel ou o projeto encerra os
+processos; os endereços ficam no `navegador.json` do app, e a aba só carrega quando é olhada.
+
+- **Endereço:** sem protocolo vira `https`, ou `http` se for deste computador. O que não parece endereço é recusado: nada vai
+  a buscador.
+- **Abas:** `window.open` e link de nova janela viram aba, até 20, ligadas a quem abriu (popup de login). O Google pode recusar
+  o login dentro de um programa: a tela avisa e oferece o navegador do Windows.
+- **Download:** o Windows pergunta onde guardar; o andamento aparece no painel, e o arquivo nunca abre sozinho.
+- **Perfil:** um por projeto (`persist:nav-<id>`): cookies, logins e dados de um não aparecem no outro.
+- **O que o site não faz** (`main/navegador-regras.ts` e `main/navegador-sessao.ts`): não tem preload, Node nem canal com o app;
+  só `http` e `https` (nada de `file:`, `javascript:` ou protocolo de outro programa); permissões negadas com recado;
+  certificado inválido só é aceito neste computador, com aviso; as portas do compasso não respondem a ninguém ali; site de
+  fora não chama este computador nem a rede interna.
+- **Limites:** link ou redirecionamento de um site de fora pode abrir, na própria aba, uma página deste computador (é a volta
+  de um login), e a barra mostra o endereço; formulário, não. WebRTC não passa por esses bloqueios. A senha pedida em janela do
+  navegador (autenticação HTTP) não é atendida.
+- **Para os agentes (ainda não):** o motor cria, acha e fecha aba por um id (`criar`, `conteudo`, `fechar`), sem depender da
+  tela. Para agir numa página escondida falta o que diz a armadilha do clique em página escondida.
+
 ## Home e abas dos projetos
 
 - **Home** (`home.html`): os projetos, os "Abertos da última vez" em cima e os outros por uso, com quem precisa de
@@ -292,6 +315,8 @@ A tela recarrega antes do lado principal: campo novo do estado é opcional no ti
 | `Ctrl+Shift+F`             | busca no terminal ativo                                                          |
 | `Ctrl+Shift+N`             | abre um terminal avulso com a última escolha                                     |
 | `Ctrl+Shift+T`             | troca entre a conversa e os terminais                                            |
+| `Ctrl+Shift+B`             | abre o navegador e vai ao endereço; com o teclado nele, volta à missão           |
+| `F6` no navegador          | leva o teclado à página do site e traz de volta ao endereço                      |
 | `F6`                       | leva o teclado do terminal à lateral e volta; nas Configurações, menu e conteúdo |
 | setas, na lateral          | andam pelas linhas; para os lados, fecham e abrem a missão                       |
 | `F6` na conversa           | da caixa ao painel ao lado, à lateral e de volta                                 |
@@ -339,7 +364,7 @@ sem missão, para `<projeto>\.compasso\prints` (dev: `.compasso\dev\prints`). O 
 
 A engrenagem no fim da barra de cima abre "Configurações" numa aba depois das dos projetos, em tela cheia abaixo das abas, com um
 menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workflows, Ajudantes, Quem faz cada tarefa, Limite de uso, Memória,
-Áudio, Ditado, Terminal e Aparência; os terminais seguem rodando atrás.
+Áudio, Ditado, Terminal, Navegador e Aparência; os terminais seguem rodando atrás.
 
 - **Áudio** (`config-audio.ts`): microfone e alto-falante, com "Padrão do Windows" primeiro, o nível ao vivo e "Testar", que
   grava até 5 s e toca de volta. O microfone só abre no teste e fecha quando ele termina, ao sair da página e ao fechar as
@@ -548,6 +573,9 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página               |
 | `src/main/saida.ts`        | fechar o app: a conta e o texto do aviso, e o do Windows quando a tela não responde            |
 | `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                    |
+| `src/main/navegador.ts`    | o navegador de um projeto: abas, views, estado para o painel e o `navegador.json`              |
+| `…/navegador-regras.ts`    | o que é endereço, o que se bloqueia e os textos, sem Electron                                  |
+| `…/navegador-sessao.ts`    | o perfil: requisições, permissões, certificado e download                                      |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                                |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                            |
 | `…/estado.ts`              | o que a tela mostra: missões, agentes, frentes, perguntas, limites e o que não abriu           |
@@ -595,6 +623,9 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                          |
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                              |
 | `…/config-shell.ts`        | o cartão "Terminal comum", da página Terminal                                                  |
+| `src/renderer/navegador.*` | o painel do navegador: abas, endereço, largura e onde a página do site fica                    |
+| `src/comum/navegador.ts`   | o que o painel e o lado principal dizem um ao outro, com a conferência                         |
+| `…/config-navegador.ts`    | a página "Navegador" das Configurações                                                         |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                     |
 | `src/renderer/saida.ts`    | mostra o aviso de fechar o app e devolve a resposta                                            |
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                  |

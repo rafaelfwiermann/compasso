@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="pecas.css" />
     <link rel="stylesheet" href="conversa.css" />
     <link rel="stylesheet" href="lado.css" />
+    <link rel="stylesheet" href="navegador.css" />
     <link rel="stylesheet" href="lado-abas.css" />
     <link rel="stylesheet" href="config.css" />
     <link rel="stylesheet" href="config-automatico.css" />
@@ -85,6 +86,15 @@
       <button id="ver-mapa" class="barra-botao" type="button" title="Mapa" aria-label="Mapa" aria-pressed="false">
         <span class="texto">Mapa</span>
       </button>
+      <button
+        id="ver-navegador"
+        class="barra-botao"
+        type="button"
+        title="Navegador (Ctrl+Shift+B)"
+        aria-label="Navegador"
+        aria-pressed="false"
+        hidden
+      ></button>
       <button id="chamada" type="button" hidden></button>
       <span id="versao" title="Versão do compasso"></span>
       <button id="sino" class="barra-botao" type="button" title="Avisos" popovertarget="avisos"></button>
@@ -112,6 +122,7 @@
         </section>
       </div>
       <section id="mapa" aria-label="Mapa do projeto" hidden></section>
+      <section id="navegador" class="p-tela" aria-label="Navegador" hidden></section>
       <section id="leitor" class="p-tela" hidden></section>
       <section id="config" class="p-tela" aria-label="Configurações" hidden></section>
     </main>
@@ -180,6 +191,7 @@
     <script src="config-memoria.js"></script>
     <script src="config-imagem.js"></script>
     <script src="config-shell.js"></script>
+    <script src="config-navegador.js"></script>
     <script src="tabela-regras.js"></script>
     <script src="config-tabela-linha.js"></script>
     <script src="config-tabela-teto.js"></script>
@@ -235,6 +247,7 @@
     <script src="falhas-ligadas.js"></script>
     <script src="chegada.js"></script>
     <script src="config-ligada.js"></script>
+    <script src="navegador.js"></script>
     <script src="atalhos.js"></script>
     <script src="renderer.js"></script>
   </body>

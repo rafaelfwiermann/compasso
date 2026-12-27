@@ -55,6 +55,7 @@ const Configuracoes = {
       frase: 'A letra dos terminais, o programa do terminal comum, o que acontece ao colar uma imagem e o F5.',
       ajustes: [['Tamanho da letra', 'fonte zoom'], ...ConfigShell.ajustes, ...ConfigImagem.ajustes],
     },
+    ConfigNavegador.categoria,
     {
       id: 'aparencia',
       grupo: 'Aplicativo',
@@ -165,6 +166,7 @@ const Configuracoes = {
     const memoria = ConfigMemoria.criar(gravar, INDISPONIVEL);
     const imagem = ConfigImagem.criar(gravar);
     const shell = ConfigShell.criar(gravar);
+    const navegador = ConfigNavegador.criar(gravar, INDISPONIVEL);
     const perguntas = PrazoPergunta.criar(gravar);
     const automatico = ConfigAutomatico.criar(gravar, INDISPONIVEL, {
       ha: para => Configuracoes.buscar('').some(a => a.c.id === para.split('/')[0]),
@@ -211,6 +213,7 @@ const Configuracoes = {
       memoria.pintar(real, aviso);
       imagem.pintar(real, aviso);
       shell.pintar(real);
+      navegador.pintar(real);
       perguntas.pintar(real);
       jev.pintar(real, aviso);
       tabela.pintar(real);
@@ -298,6 +301,7 @@ const Configuracoes = {
         cartaoPausa,
       ],
       ajudantes: () => ajudantes.pagina,
+      navegador: () => navegador.pagina,
       workflows: () => workflows.pagina,
       tabela: () => [...jev.pagina, ...tabela.pagina],
       limite: () => limite.pagina,

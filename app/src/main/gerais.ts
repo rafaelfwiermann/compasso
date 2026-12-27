@@ -68,6 +68,11 @@ export class Gerais {
     return this.config?.terminal_comum;
   }
 
+  /** O navegador volta às abas ao reabrir o projeto: o padrão, até o servidor dizer. */
+  get voltarAbas(): boolean {
+    return this.config?.navegador_abas !== false;
+  }
+
   /** Chegou uma configuração, pelo pedido de qualquer página. */
   configurou(c: Config | null): void {
     this.f5 = f5Ligado(c, this.f5);
