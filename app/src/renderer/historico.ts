@@ -118,7 +118,7 @@ const Historico = (() => {
             aoEscolher(m.codigo, a.id);
           },
         },
-        Pecas.icone(IA_DO_AGENTE, 14),
+        Pecas.icone(iaDoAgente(a), 14),
         h('span', { class: 'codigo' }, a.codigo),
         h('span', { class: 'nome' }, nomeAgente(a)),
         icone(v, 12, `sit-${v}`),

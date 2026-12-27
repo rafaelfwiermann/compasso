@@ -1,0 +1,58 @@
+/* O bloco "Time" da aba Missão (lado-time.ts). */
+.time-bloco {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.time-bloco > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-4) var(--esp-8);
+}
+
+.time-bloco .time-ir {
+  flex: 1 1 200px;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: 0 var(--esp-8);
+  align-items: center;
+  min-width: 0;
+  padding: var(--esp-4) var(--esp-6);
+  border-radius: var(--p-raio);
+  font-size: var(--letra-13);
+  line-height: 18px;
+}
+
+.time-ir > b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--peso-forte);
+}
+
+.time-ia .icone {
+  display: inline-block;
+  margin-right: var(--esp-4);
+  vertical-align: -2px;
+}
+
+.time-ir > .time-palavra {
+  color: var(--texto-suave);
+}
+
+.time-ir > .time-apoio {
+  grid-column: 2 / -1;
+  overflow-wrap: anywhere;
+  color: var(--texto-suave);
+}
+
+/* sem largura para os dois, o botão desce e o nome não se parte */
+.time-bloco > li > button:not(.time-ir) {
+  margin-left: auto;
+}
+
+.time-bloco > li > .p-erro {
+  flex-basis: 100%;
+  padding: 0 var(--esp-6);
+}

@@ -147,7 +147,7 @@ const Inicio = {
     );
 
     const daIa = (ia: Marca) => h('span', { class: 'marca-nome' }, marcaComNome(ia));
-    const doOrquestrador = h('span', { class: 'marcas' }, daIa(IA_DO_AGENTE));
+    const doOrquestrador = h('span', { class: 'marcas' }, daIa(iaDoAgente()));
     const dosTerminais = h('span', { class: 'marcas' });
     const jeito = (nomeDoJeito: string, frase: string, ias: HTMLElement, onclick: () => void, atual = false) =>
       h(

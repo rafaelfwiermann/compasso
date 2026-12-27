@@ -166,6 +166,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
     'mapa',
     'conversa',
     'lado',
+    'lado-time',
     'uso',
   ];
   const usadas = folhas.flatMap(f => [...ler(`${f}.css`).matchAll(/var\(--([\w-]+)/g)]);

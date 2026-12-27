@@ -50,6 +50,7 @@ var paraODono = []struct {
 	{regexp.MustCompile(`; siga de onde parou|; se ainda precisar, delegue de novo| Delegue de novo se ainda precisar|: não refaça sem falar com ele`), ""},
 	{regexp.MustCompile(`O c-close deles libera espaço`), "Fechar os painéis deles libera espaço"},
 	{regexp.MustCompile(`pelo dono`), "por você"},
+	{regexp.MustCompile(`O dono chamou (.+) pela tela, e o A\d+ (está abrindo|está na fila)\.[^\n]*`), "Você chamou $1, que $2."},
 }
 
 // semCodigo troca o "[orq:001] sem_entrega" e os nomes internos dos avisos por palavras. O agente recebe o texto como está.

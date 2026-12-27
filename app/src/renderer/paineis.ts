@@ -366,7 +366,7 @@ const Paineis = {
         const cara = () => [q.codigo.textContent, q.nome.textContent, q.el.dataset.situacao].join('|');
         const antes = cara();
         const v = visual(a);
-        q.el.setAttribute('aria-label', `${a.codigo} ${a.task ?? a.papel}, ${situacaoAgente(a)}`);
+        q.el.setAttribute('aria-label', `${a.codigo} ${a.membro ?? a.task ?? a.papel}, ${situacaoAgente(a)}`);
         q.pausado = !!a.pausado;
         if (q.pausado && arranjo(q.missao).mortos.includes(a.id)) aplicar(q.missao, 'pausou', a.id);
         q.papel.hidden = !orquestradorAtual(a);
@@ -374,10 +374,11 @@ const Paineis = {
         q.codigo.textContent = a.codigo;
         nomearBotoes(q, a.codigo);
         q.nome.textContent = a.task ? nomeAgente(a) : nomeMissao || a.papel;
-        q.cabeca.title = [a.task ?? a.papel, MARCAS[IA_DO_AGENTE].nome, a.modelo, a.effort].filter(Boolean).join(', ');
+        const quem = a.membro ?? a.task ?? a.papel;
+        q.cabeca.title = [quem, MARCAS[iaDoAgente(a)].nome, a.modelo, a.effort].filter(Boolean).join(', ');
         if (a.limite) q.cabeca.title += `\n${situacaoAgente(a)}`; // apertado, o cabeçalho esconde a hora
         // o nome da IA está no title do cabeçalho, que o leitor de tela lê
-        q.modelo.replaceChildren(...(a.modelo ? [Pecas.icone(IA_DO_AGENTE, 14), a.modelo] : []));
+        q.modelo.replaceChildren(...(a.modelo ? [Pecas.icone(iaDoAgente(a), 14), a.modelo] : []));
         if (a.limite?.volta) porVolta(q.tempo, a.limite.volta);
         else porTempo(q.tempo, a.desde);
         // "trabalhando" não se escreve: é o normal, e o ponto já diz

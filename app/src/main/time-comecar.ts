@@ -2,7 +2,7 @@
 // volta inteira para o Início, que guardou o pedido e o time escolhido; os membros chegam pelo evento "abrir". Sem Electron aqui.
 import { membroDaRecusa, type RespostaComeco, type TimeDesta } from '../comum/times';
 import { SEM_RESPOSTA, semSegredo } from './falhas';
-import { ErroHttp, semResposta } from './pedido';
+import { ErroHttp, semResposta, servidorAntigo } from './pedido';
 import type { Servidor } from './servidor';
 
 /** n identifica o pedido na resposta. */
@@ -20,6 +20,26 @@ export const comecarComTime =
         erro: semResposta(erro) ? SEM_RESPOSTA : semSegredo(erro.message),
         membro: membroDaRecusa(http?.corpo),
         mudou: http?.status === 409,
+      });
+    }
+  };
+
+/** "Chamar" ou "Tentar de novo" num membro: o que ele fez chega pela árvore; a recusa volta com o texto do servidor. */
+export const chamarMembro =
+  (servidor: Pick<Servidor, 'conectar' | 'pedir' | 'ws'>, responder: (n: number, r: { erro: string }) => void) =>
+  async (n: number, missao: string, membro: string) => {
+    try {
+      await servidor.conectar(); // como no começo: sem a assinatura, ele abriria sem terminal
+      await servidor.pedir('/api/time/chamar', { ws: servidor.ws(), missao, membro }, 30000);
+      responder(n, { erro: '' });
+    } catch (e) {
+      const erro = e as Error;
+      responder(n, {
+        erro: servidorAntigo(e)
+          ? 'Este compasso ainda não sabe fazer isso: feche e abra.'
+          : semResposta(erro)
+            ? SEM_RESPOSTA
+            : semSegredo(erro.message),
       });
     }
   };

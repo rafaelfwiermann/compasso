@@ -21,7 +21,7 @@ import { servidorAntigo, type Destino } from './pedido';
 import { Recomeco } from './recomeco';
 import { Servidor } from './servidor';
 import { Terminais } from './terminais';
-import { comecarComTime } from './time-comecar';
+import { chamarMembro, comecarComTime } from './time-comecar';
 
 interface Opcoes extends Destino, OpcoesJanelas {
   ws: string;
@@ -237,6 +237,8 @@ export class Projeto {
     receber('missao-criar', (nome, objetivo) => void servidor.criarMissao(nome, objetivo));
     const comTime = comecarComTime(servidor, (n, r) => enviar('missao-time', n, r));
     receber('missao-criar-time', (...a) => void comTime(...a));
+    const chamar = chamarMembro(servidor, (n, r) => enviar('membro-chamado', n, r));
+    receber('membro-chamar', (...a) => void chamar(...a));
     const arquivar = arquivador(servidor, mensagem => enviar('erro', mensagem));
     receber('missao-arquivar', (missao, sim) => void arquivar(missao, sim));
     receber('agente-reabrir', id => void servidor.reabrir(id));

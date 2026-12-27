@@ -84,8 +84,8 @@ func TestTimePropostaEOkDoDono(t *testing.T) {
 	com.Membros[0].Skills = []string{"pintar"}
 	com.Membros[1].CLI, com.Membros[1].Modelo, com.Membros[1].Effort = "codex", "gpt-9", "low" // desligado: guarda, com aviso
 	txt := propor(com, "Guardado como proposta, P1; ainda não vale.")
-	plTem(t, txt, `Guardar o time novo "Criar um site" (em todos os projetos)?`, `1. Textos (claude sonnet/high): Escrever os textos. [muda site\textos]`,
-		"3. Conferência (claude opus/max, entra depois): Conferir tudo. [só lê]", "Atenção: Os ajudantes em Codex estão desligados", `c-ask(respostas: [{codigo: "P1", ok: true ou false`)
+	plTem(t, txt, `Guardar o time novo "Criar um site" (em todos os projetos)?`, `1. Textos (Sonnet, esforço alto): Escrever os textos. [muda site\textos]`,
+		"3. Conferência (Opus, esforço máximo, entra depois): Conferir tudo. [só lê]", "Atenção: Os ajudantes em Codex estão desligados", `c-ask(respostas: [{codigo: "P1", ok: true ou false`)
 	deve(t, c.s, "c-team", nil, "- proposta, à espera do dono: Criar um site\n")
 	deve(t, c.s, "c-team", map[string]any{"time": "Criar um site"}, "Proposta à espera do dono; ainda não vale:\n{")
 	recusa(t, c.s, "c-team", map[string]any{"time": "Criar um site", "pedido": "x"}, "não há time")

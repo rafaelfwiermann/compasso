@@ -127,6 +127,10 @@ const ponte: Required<Ponte> = {
   aoMissaoTime: f => {
     ouvir('missao-time', f);
   },
+  chamarMembro: (n, missao, membro) => enviar('membro-chamar', n, missao, membro),
+  aoMembroChamado: f => {
+    ouvir('membro-chamado', f);
+  },
   iaClaude: (n, pedido) => enviar('ia-claude', n, pedido),
   aoIaClaude: f => {
     ouvir('ia-claude', f);

@@ -103,6 +103,8 @@ export interface ParaMain
   'missao-criar': [nome: string, objetivo: string];
   /** Missão nova que começa com um time. n identifica o pedido na resposta, que vem em 'missao-time'. */
   'missao-criar-time': [n: number, nome: string, objetivo: string, time: TimeDesta];
+  /** "Chamar" ou "Tentar de novo" num membro do time. n identifica o pedido na resposta, que vem em 'membro-chamado'. */
+  'membro-chamar': [n: number, missao: string, membro: string];
   /** false traz de volta. A recusa vem em 'erro'; o que mudou, no estado. */
   'missao-arquivar': [missao: string, arquivar: boolean];
   /** Reabre o ajudante encerrado; o id é o do painel. */
@@ -219,6 +221,8 @@ export interface ParaRenderer
   workflows: [n: number, resposta: RespostaWorkflows];
   times: [n: number, resposta: RespostaTimes];
   'missao-time': [n: number, resposta: RespostaComeco];
+  /** erro '': feito. */
+  'membro-chamado': [n: number, resposta: { erro: string }];
   'ia-claude': [n: number, resposta: RespostaIaClaude | null]; // null: servidor sem ela
   /** Os limites das contas, a cada mudança. null: servidor sem eles. */
   uso: [uso: UsoTela | null];
@@ -289,6 +293,8 @@ export interface Ponte
   aoTimes?(f: (...a: ParaRenderer['times']) => void): void;
   criarMissaoTime?(...a: ParaMain['missao-criar-time']): void;
   aoMissaoTime?(f: (...a: ParaRenderer['missao-time']) => void): void;
+  chamarMembro?(...a: ParaMain['membro-chamar']): void;
+  aoMembroChamado?(f: (...a: ParaRenderer['membro-chamado']) => void): void;
   iaClaude?(...a: ParaMain['ia-claude']): void;
   aoIaClaude?(f: (...a: ParaRenderer['ia-claude']) => void): void;
   lerCobranca?(): void;
@@ -338,6 +344,12 @@ function nomeMissao(v: unknown): string {
   if (!t || t.length > 200 || /[\x00-\x1f\x7f]/.test(t))
     throw new Error('nome de missao invalido (1 a 200 caracteres, uma linha)');
   return t;
+}
+function nomeMembro(v: unknown): string {
+  // eslint-disable-next-line no-control-regex
+  if (typeof v !== 'string' || !v.trim() || v.length > 80 || /[\x00-\x1f\x7f]/.test(v))
+    throw new Error('nome de membro invalido (1 a 80 caracteres, uma linha)');
+  return v;
 }
 function objetivo(v: unknown): string {
   if (typeof v !== 'string' || v.length > 20000) throw new Error('objetivo invalido (texto de ate 20000 caracteres)');
@@ -428,6 +440,10 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   'missao-criar-time': a => {
     const [n, nome, o, t] = qtd(a, 4, 'missao-criar-time');
     return [inteiro(n, 'n', 1, Number.MAX_SAFE_INTEGER), nomeMissao(nome), objetivo(o), timeDesta(t)];
+  },
+  'membro-chamar': a => {
+    const [n, m, quem] = qtd(a, 3, 'membro-chamar');
+    return [inteiro(n, 'n', 1, Number.MAX_SAFE_INTEGER), missao(m), nomeMembro(quem)];
   },
   'missao-arquivar': a => {
     const [m, v] = qtd(a, 2, 'missao-arquivar');

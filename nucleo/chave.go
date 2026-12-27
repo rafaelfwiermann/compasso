@@ -111,6 +111,7 @@ var donoDaRota = map[string]string{
 	"POST /api/times/apagar":            "app",
 	"POST /api/times/desfazer":          "app",
 	"POST /api/times/proposta":          "app",
+	"POST /api/time/chamar":             "app",
 	"POST /api/navegador/resposta":      "app",
 
 	"POST /api/ia/claude/abrir":                  "app",

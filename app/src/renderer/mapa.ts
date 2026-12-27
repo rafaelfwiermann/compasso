@@ -437,7 +437,7 @@ const Mapa = {
                   string | HTMLElement,
                 ],
               ]),
-          ['IA', h('span', { class: 'marca-nome' }, marcaComNome(IA_DO_AGENTE))],
+          ['IA', h('span', { class: 'marca-nome' }, marcaComNome(iaDoAgente(a)))],
           ['Modelo', modeloEsforco(a) || 'não informado'],
           ...(a.escolha ? [['Escolha', a.escolha] as [string, string]] : []),
           ['Missão', nomeGrupo(g)],
