@@ -29,7 +29,9 @@ func pastasDeTeste(t *testing.T, arquivos map[string]string) pastasCobranca {
 			t.Fatal(err)
 		}
 	}
-	return pastasCobranca{casa: filepath.Join(base, "casa"), appData: filepath.Join(base, "appdata"),
+	casa := filepath.Join(base, "casa")
+	return pastasCobranca{casa: casa, claude: filepath.Join(casa, ".claude"), codex: filepath.Join(casa, ".codex"),
+		antigravity: filepath.Join(casa, ".gemini", "antigravity-cli"), appData: filepath.Join(base, "appdata"),
 		programas: filepath.Join(base, "programas"), projeto: filepath.Join(base, "projeto")}
 }
 
@@ -186,7 +188,7 @@ func TestCobrancaCodexHomeEProjetoNaRede(t *testing.T) {
 		"casa/.codex/.env": "OPENAI_API_KEY=§",
 		"outra/.env":       "OPENAI_BASE_URL=§",
 	})
-	p.codexHome = filepath.Join(filepath.Dir(p.casa), "outra")
+	p.codex = filepath.Join(filepath.Dir(p.casa), "outra")
 	p.projeto = `\\servidor-inventado\pasta`
 	tem := resumo(t, arquivosQueCobram(p))
 	quer := []string{"codex pessoa .env OPENAI_BASE_URL endereco", "claude projeto settings.json !",

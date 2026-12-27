@@ -76,11 +76,11 @@ func TestAgenteNoClaudeReal(t *testing.T) {
 	}))
 	defer api.Close()
 
-	cfg, casa, projeto := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "Loja ação")
-	t.Setenv("CLAUDE_CONFIG_DIR", cfg)
+	casa, projeto := t.TempDir(), filepath.Join(t.TempDir(), "Loja ação")
+	cfg := filepath.Join(casa, ".claude") // sem CLAUDE_CONFIG_DIR, como os terminais
 	gitEm(t, filepath.Dir(projeto), "init", "-q", projeto)
 	porJSON(t, filepath.Join(cfg, "settings.json"), map[string]any{"skipDangerousModePermissionPrompt": true})
-	porJSON(t, filepath.Join(cfg, ".claude.json"), map[string]any{"hasCompletedOnboarding": true, "theme": "dark",
+	porJSON(t, filepath.Join(casa, ".claude.json"), map[string]any{"hasCompletedOnboarding": true, "theme": "dark",
 		"projects": map[string]any{filepath.ToSlash(projeto): map[string]any{"hasTrustDialogAccepted": true}}})
 	agente := func(nome, topo, corpo string) {
 		escrever(t, filepath.Join(cfg, "agents", corpo+".md"), "---\nname: "+nome+"\ndescription: prova\n"+topo+"---\n"+corpo+"\n")
@@ -98,7 +98,7 @@ func TestAgenteNoClaudeReal(t *testing.T) {
 		}
 	}
 	// ENABLE_TOOL_SEARCH: como na API de verdade, o MCP fica atrás do ToolSearch
-	limpo = append(limpo, "USERPROFILE="+casa, "HOME="+casa, "CLAUDE_CONFIG_DIR="+cfg, "ANTHROPIC_BASE_URL="+api.URL, "ANTHROPIC_AUTH_TOKEN=prova",
+	limpo = append(limpo, "USERPROFILE="+casa, "HOME="+casa, "ANTHROPIC_BASE_URL="+api.URL, "ANTHROPIC_AUTH_TOKEN=prova",
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1", "DISABLE_TELEMETRY=1", "ENABLE_TOOL_SEARCH=true")
 
 	b := novaBancada(t, casa, projeto, nil)

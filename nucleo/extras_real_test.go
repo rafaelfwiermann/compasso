@@ -54,8 +54,10 @@ func TestExtrasNoClaudeReal(t *testing.T) {
 	}))
 	defer api.Close()
 
-	cfg, casa, nasceu := t.TempDir(), t.TempDir(), t.TempDir()
-	t.Setenv("CLAUDE_CONFIG_DIR", cfg)
+	casa, nasceu := t.TempDir(), t.TempDir()
+	cfg := filepath.Join(casa, ".claude")
+	t.Setenv("USERPROFILE", casa) // sem CLAUDE_CONFIG_DIR, como os terminais
+	t.Setenv("HOME", casa)
 	projeto, _ := repositorio(t)
 
 	// os .mcp.json deste computador, das pastas acima da temporária: nunca são abertos por este teste
@@ -77,7 +79,7 @@ func TestExtrasNoClaudeReal(t *testing.T) {
 	mcp := func(nome string) map[string]any {
 		return map[string]any{"command": os.Args[0], "args": []string{nome}, "env": map[string]string{envMCPDeMentira: nome, envMCPNasceu: nasceu}}
 	}
-	porJSON(t, filepath.Join(cfg, ".claude.json"), map[string]any{"hasCompletedOnboarding": true, "mcpServers": map[string]any{"t-notas": mcp("t-notas")},
+	porJSON(t, filepath.Join(casa, ".claude.json"), map[string]any{"hasCompletedOnboarding": true, "mcpServers": map[string]any{"t-notas": mcp("t-notas")},
 		"projects": map[string]any{filepath.ToSlash(projeto): map[string]any{"hasTrustDialogAccepted": true}}})
 	skill := func(pasta, nome, frase string) {
 		escrever(t, filepath.Join(pasta, "skills", nome, "SKILL.md"), "---\nname: "+nome+"\ndescription: "+frase+"\n---\nCorpo.\n")
@@ -105,7 +107,7 @@ func TestExtrasNoClaudeReal(t *testing.T) {
 			}
 		}
 		c := exec.CommandContext(ctx, claude, args...)
-		c.Dir, c.Env, c.Stdin, c.WaitDelay = pasta, append(env, "CLAUDE_CONFIG_DIR="+cfg), strings.NewReader(""), 5*time.Second
+		c.Dir, c.Env, c.Stdin, c.WaitDelay = pasta, env, strings.NewReader(""), 5*time.Second
 		if saida, err := c.CombinedOutput(); err != nil {
 			t.Fatalf("claude %q: %v\n%s", args, err, saida)
 		}

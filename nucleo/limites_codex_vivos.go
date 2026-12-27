@@ -107,7 +107,7 @@ func (n *Nucleo) acertarVigia(ligado bool) {
 	case quer && c.parar == nil:
 		ctx, parar := context.WithCancel(n.ctx)
 		c.parar = parar
-		pasta := filepath.Join(n.pastasCobranca("").codex(), "sessions")
+		pasta := filepath.Join(n.pastaDaConta(usoCodex, ""), "sessions")
 		n.fundo(func() { n.vigiarCodex(ctx, pasta) })
 	case !quer && c.parar != nil:
 		c.parar()

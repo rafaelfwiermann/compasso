@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,16 +52,11 @@ type respostaCobranca struct {
 }
 
 // pastasCobranca: de onde ler. projeto vazio = só o que é da pessoa e do computador.
-type pastasCobranca struct{ casa, appData, codexHome, programas, projeto string }
+type pastasCobranca struct{ casa, claude, codex, antigravity, appData, programas, projeto string }
 
 func (n *Nucleo) pastasCobranca(projeto string) pastasCobranca {
-	return pastasCobranca{casa: n.Casa, appData: os.Getenv("APPDATA"), codexHome: os.Getenv("CODEX_HOME"),
-		programas: os.Getenv("ProgramFiles"), projeto: projeto}
-}
-
-// codex: onde o Codex da pessoa guarda a configuração.
-func (p pastasCobranca) codex() string {
-	return cmp.Or(p.codexHome, filepath.Join(p.casa, ".codex"))
+	return pastasCobranca{casa: n.Casa, claude: n.pastaDaConta(usoClaude, ""), codex: n.pastaDaConta(usoCodex, ""),
+		antigravity: n.pastaDaConta(usoAntigravity, ""), appData: os.Getenv("APPDATA"), programas: os.Getenv("ProgramFiles"), projeto: projeto}
 }
 
 const (
@@ -88,7 +82,7 @@ func arquivosQueCobram(p pastasCobranca) respostaCobranca {
 		// shortcut: não lê o registro (Policies\ClaudeCode) nem managed-settings.d; quando uma empresa usar um deles.
 		r.claude("computador", filepath.Join(p.programas, "ClaudeCode", "managed-settings.json"))
 	}
-	r.claude("pessoa", filepath.Join(p.casa, ".claude", "settings.json"))
+	r.claude("pessoa", filepath.Join(p.claude, "settings.json"))
 	r.perfil(filepath.Join(p.appData, "Anthropic"))
 	if p.projeto != "" {
 		r.claudeDoProjeto(p.projeto, p.casa)
@@ -99,7 +93,7 @@ func arquivosQueCobram(p pastasCobranca) respostaCobranca {
 }
 
 func (r *respostaCobranca) codex(p pastasCobranca) {
-	pasta := p.codex()
+	pasta := p.codex
 	r.codexEnv(filepath.Join(pasta, ".env"))
 	r.codexToml("pessoa", filepath.Join(pasta, "config.toml"))
 	// o .codex de um projeto que é a própria pasta da pessoa é o dela, já lido
@@ -432,7 +426,7 @@ func semAspas(nome string) string {
 
 // antigravity: só o que a documentação do agy confirma (antigravity.google/docs, cli-settings e cli/install).
 func (r *respostaCobranca) antigravity(p pastasCobranca) {
-	f := fonteCobranca{"antigravity", "pessoa", filepath.Join(p.casa, ".gemini", "antigravity-cli", "settings.json")}
+	f := fonteCobranca{"antigravity", "pessoa", filepath.Join(p.antigravity, "settings.json")}
 	m, ok := r.lerJSON(f)
 	if !ok {
 		return

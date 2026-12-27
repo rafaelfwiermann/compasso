@@ -59,14 +59,14 @@ type memoriaVersao struct {
 
 // memoria: uma por servidor. Os métodos com maiúscula são para as outras peças.
 type memoria struct {
-	exe, dados        string
-	casa, pastaClaude string // da pessoa: onde procurar o ai-memory dela
-	versao            memoriaVersao
-	depois            func(time.Duration, func()) (parar func())
-	agora             func() time.Time
-	evento            func(map[string]any)
-	ctx               context.Context // acaba quando o servidor começa a sair
-	permitida         func() bool     // a configuração deixa, e o servidor não está saindo
+	exe, dados string
+	casa       string // da pessoa: onde procurar o ai-memory dela
+	versao     memoriaVersao
+	depois     func(time.Duration, func()) (parar func())
+	agora      func() time.Time
+	evento     func(map[string]any)
+	ctx        context.Context // acaba quando o servidor começa a sair
+	permitida  func() bool     // a configuração deixa, e o servidor não está saindo
 
 	vista   atomic.Pointer[vistaMemoria]
 	uso     sync.RWMutex // só com Try. Dividido por quem liga um agente ou copia; trocar a pasta (memoria_dados.go) o quer inteiro
@@ -91,7 +91,7 @@ func (n *Nucleo) novaMemoria() *memoria {
 	m := &memoria{
 		exe:   filepath.Join(filepath.Dir(n.Exe), "memoria", "ai-memory.exe"),
 		dados: filepath.Join(n.dados(n.Casa), "memoria"),
-		casa:  n.Casa, pastaClaude: os.Getenv("CLAUDE_CONFIG_DIR"),
+		casa:  n.Casa,
 		// junto com a do servidor (7779 no stable, 7780 no dev): um segundo compasso, aberto com -porta, não toma a do primeiro
 		porta: n.Porta + 2, depois: n.Depois, agora: time.Now, desarmar: func() {},
 		evento: func(ev map[string]any) { ev["ev"] = "memoria"; n.evento(n.Casa, ev) },
@@ -245,7 +245,7 @@ func (m *memoria) parar(recarga bool) {
 
 // doDono: com o ai-memory da pessoa, ou sem conseguir saber, a memória do compasso não entra neste projeto.
 func (m *memoria) doDono(projeto string) (e situacaoMemoria, fora bool) {
-	usa, motivo, err := memoriaDoDono(m.casa, m.pastaClaude, projeto)
+	usa, motivo, err := memoriaDoDono(m.casa, "", projeto)
 	if err != nil {
 		return situacaoMemoria{"parada", err.Error()}, true
 	}

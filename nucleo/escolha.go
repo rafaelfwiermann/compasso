@@ -57,7 +57,7 @@ func temSkill(pastaClaude, projeto, nome string) bool {
 
 // maquina: e nil = fora de um projeto, onde não há clis.json para conferir a CLI. O agente não é conferido aqui: quem o usa é o time (conferirAgente).
 func (n *Nucleo) maquina(e *espaco) (Maquina, error) {
-	pasta, projeto := n.pastaDoClaude(), ""
+	pasta, projeto := n.pastaDaConta(usoClaude, ""), ""
 	var m Maquina
 	if e != nil {
 		projeto = e.Caminho

@@ -221,7 +221,7 @@ const prazoModelos = 45 * time.Second
 func (n *Nucleo) lerModelosDoPrograma(ctx context.Context, ia, id string) (leituraModelos, error) {
 	switch ia {
 	case usoCodex:
-		return lerModelosCodex(ctx, n.pastasCobranca("").codex())
+		return lerModelosCodex(ctx, n.pastaDaConta(usoCodex, ""))
 	case usoAntigravity:
 		return n.lerModelosAntigravity(ctx)
 	}
