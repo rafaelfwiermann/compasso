@@ -40,6 +40,28 @@ export interface AgenteTela {
   escolha?: string;
   /** Só em quem o dono pausou para poupar memória (a task segue dele). O servidor antigo não manda. */
   pausado?: PausadoTela;
+  /** A IA que roda nele. Ausente (servidor ou lado principal antigo): Claude. */
+  cli?: IaDoAgente;
+  /** Só no ajudante de um time: o nome do membro. */
+  membro?: string;
+}
+export type IaDoAgente = 'claude' | 'codex';
+/** O time de uma missão. A situação de quem já tem agente é a do agente; aqui vai o que só o time sabe. */
+export interface TimeNaMissao {
+  nome: string;
+  erro?: string; // o time.json não se lê
+  membros: MembroNaMissao[];
+}
+export interface MembroNaMissao {
+  nome: string;
+  cli: IaDoAgente;
+  modelo: string;
+  effort: string;
+  depois?: boolean; // entra depois: nasce quando chamado
+  agente?: string; // id do painel de quem está com a parte dele
+  abrindo?: boolean; // sem agente ainda, e o servidor está abrindo
+  chamar?: boolean; // o dono pode chamar agora
+  falha?: string; // por que a última tentativa não abriu
 }
 export interface PausadoTela {
   desde: string; // ISO
@@ -108,6 +130,7 @@ export interface MissaoTela {
   frentes: FrenteTela[]; // vazias com o servidor antigo
   perguntas: PerguntaTela[];
   arquivada?: boolean; // fora da lista até o dono trazer de volta
+  time?: TimeNaMissao; // só na missão com time; o servidor ou o lado principal antigo não mandam
 }
 export interface EstadoTela {
   projeto: string;

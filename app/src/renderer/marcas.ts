@@ -40,8 +40,8 @@ let iconesDeIa = 0;
 const svgMarca = (ia: Marca, lado: number) =>
   desenho(ia, MARCAS[ia].traco.replaceAll('{n}', String(++iconesDeIa)), lado);
 
-// shortcut: todo agente é Claude Code; trocar quando a árvore disser a CLI de cada um (issue #24)
-const IA_DO_AGENTE: Marca = 'claude';
+/** A IA de um agente; sem agente, a do orquestrador. O servidor antigo não diz, e era sempre o Claude. */
+const iaDoAgente = (a?: { cli?: import('../comum/estado').IaDoAgente }): Marca => a?.cli ?? 'claude';
 
 /** A IA de um terminal avulso; null: PowerShell. */
 // shortcut: o painel só recebe o título ("Codex 2"), que começa pelo nome; trocar quando 'aba-abrir' trouxer o tipo

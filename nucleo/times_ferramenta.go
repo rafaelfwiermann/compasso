@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // alvoTime: o alvo da pergunta de tipo workflow (o banco só conhece os três tipos) que é a proposta de um time:
@@ -183,7 +184,7 @@ func perguntaDoTime(t TimePronto, muda bool, agentes map[int]string, avisos []st
 	if t.Serve != "" {
 		b.WriteString(t.Serve + "\n")
 	}
-	fmt.Fprintf(&b, "Orquestrador, se a missão começar pelo time: %s/%s\n", t.Orquestrador.Modelo, t.Orquestrador.Effort)
+	fmt.Fprintf(&b, "Orquestrador, se a missão começar pelo time: %s\n", comQuem(usoClaude, t.Orquestrador.Modelo, t.Orquestrador.Effort))
 	for i, m := range t.Membros {
 		quando, onde := "", "só lê"
 		if m.Depois {
@@ -192,7 +193,7 @@ func perguntaDoTime(t TimePronto, muda bool, agentes map[int]string, avisos []st
 		if len(m.Muda) > 0 {
 			onde = "muda " + umaLinha(strings.Join(m.Muda, ", "), 120)
 		}
-		fmt.Fprintf(&b, "%d. %s (%s %s/%s%s): %s [%s]\n", i+1, m.Nome, m.CLI, m.Modelo, m.Effort, quando, umaLinha(m.Faz, 300), onde)
+		fmt.Fprintf(&b, "%d. %s (%s%s): %s [%s]\n", i+1, m.Nome, comQuem(m.CLI, m.Modelo, m.Effort), quando, umaLinha(m.Faz, 300), onde)
 		if a := agentes[i]; a != "" {
 			b.WriteString("   " + a + "\n")
 		}
@@ -202,6 +203,27 @@ func perguntaDoTime(t TimePronto, muda bool, agentes map[int]string, avisos []st
 		b.WriteString("Atenção: " + x + "\n")
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// comQuem: "Sonnet, esforço alto" ou "Codex gpt-6, esforço médio". O texto é lido pelo dono, que não vê valor interno.
+func comQuem(cli, modelo, effort string) string {
+	if cli == usoClaude {
+		modelo = maiuscula(modelo)
+	} else {
+		modelo = maiuscula(cli) + " " + modelo
+	}
+	if nomes := efforts[effort]; len(nomes) > 0 {
+		effort = nomes[0]
+	}
+	return modelo + ", esforço " + effort
+}
+
+func maiuscula(s string) string {
+	r := []rune(s)
+	if len(r) > 0 {
+		r[0] = unicode.ToUpper(r[0])
+	}
+	return string(r)
 }
 
 // decidirTime aplica o sim ou o não do dono; partes é o alvo da pergunta.

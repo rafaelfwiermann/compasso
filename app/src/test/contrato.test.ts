@@ -42,7 +42,7 @@ import { Recomeco } from '../main/recomeco';
 import { Servidor } from '../main/servidor';
 import { tabela } from '../main/tabela';
 import { limites } from '../main/uso';
-import { comecarComTime } from '../main/time-comecar';
+import { chamarMembro, comecarComTime } from '../main/time-comecar';
 import { times } from '../main/times';
 import { workflows } from '../main/workflows';
 import { paginaFalsa } from './pagina-falsa';
@@ -634,6 +634,7 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   const { orquestrador, membros } = time;
   const desta = validar('missao-criar-time', [1, 'Vendas', 'somar', { chave, versao, orquestrador, membros }]);
   await comecarComTime(servidor, () => {})(...desta);
+  await chamarMembro(servidor, () => {})(...validar('membro-chamar', [1, 'M1', 'Conferência']));
 
   const linha = { id: 'a', titulo: 't', descricao: 'd', nao_e: 'n', exemplos: ['e'], skills: ['s'] };
   const deQuem = { modelo: 'opus', effort: 'high', no_teto: { modelo: 'gpt', effort: 'low' } };

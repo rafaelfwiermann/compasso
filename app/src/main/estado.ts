@@ -1,4 +1,5 @@
 // O estado da tela: traduz a árvore do servidor (GET /api/arvore) no EstadoTela que a janela mostra. Só funções puras.
+import type { MembroNaMissao } from '../comum/estado';
 import type { AgenteTela, EstadoTela, EtapaTela, FrenteTela, PerguntaTela, ProvaTela, Situacao } from '../comum/ipc';
 import { motivoDoPrazo, motivoDoServidor } from './falhas';
 
@@ -46,6 +47,9 @@ export interface Arvore {
       escolha?: string;
       /** Só em quem está pausado (nucleo/pausar.go); o estado dele é 'encerrado'. O servidor antigo não manda. */
       pausado?: { desde: string; falha?: string; avisos?: number };
+      /** A IA dele e, no ajudante de um time, o nome do membro. O servidor antigo não manda. */
+      cli?: string;
+      membro?: string;
       /** Só em quem está parado pelo limite da conta (nucleo/limite.go). */
       limite?: { situacao: string; volta?: string; sozinho: boolean };
     }[];
@@ -58,6 +62,12 @@ export interface Arvore {
       entregue_em?: string;
       prova?: ProvaTela;
     }[];
+    /** Só na missão com time (nucleo/times_tela.go). O servidor antigo não manda. */
+    time?: {
+      nome?: string;
+      erro?: string;
+      membros: (Omit<MembroNaMissao, 'cli' | 'agente'> & { cli: string; agente?: number })[];
+    };
     // o servidor antigo não manda; em Go, lista vazia pode vir null
     frentes?:
       | (Omit<FrenteTela, 'etapas' | 'estado'> & {
@@ -130,6 +140,9 @@ const cortar = (s: string, max: number) => {
   const r = Array.from(s);
   return r.length > max ? `${r.slice(0, max - 1).join('')}…` : s;
 };
+
+// só as duas que abrem ajudante: outra, que esta tela não conhece, fica com a marca do Claude
+const iaDoAgente = (cli: string | undefined) => (cli === 'codex' ? 'codex' : 'claude');
 
 type AgenteArvore = Arvore['missoes'][number]['agentes'][number];
 /** Fechou porque o app, o servidor ou o computador fechou, e ninguém mandou tirar. Sem o motivo, não se sabe: false. */
@@ -256,7 +269,21 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
           anterior: !!x.anterior,
           reaberto: !!x.reaberto,
           ...(x.aberto_em && { aberto: x.aberto_em }),
+          ...(x.cli && { cli: iaDoAgente(x.cli) }),
+          ...(x.membro && { membro: x.membro }),
         })),
+        ...(m.time && {
+          time: {
+            nome: m.time.nome ?? '',
+            ...(m.time.erro && { erro: m.time.erro }),
+            membros: (m.time.membros ?? []).map(({ cli, agente, falha, ...x }) => ({
+              ...x,
+              cli: iaDoAgente(cli),
+              ...(agente && { agente: idPainel(a.ws, agente) }),
+              ...(falha && { falha: cortar(falha, 500) }),
+            })),
+          },
+        }),
         frentes: (m.frentes ?? []).map(f => ({
           codigo: f.codigo,
           nome: cortar(f.nome, 500),

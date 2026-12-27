@@ -332,11 +332,11 @@ const Lateral = {
       const b = linha(
         a.id,
         missao,
-        IA_DO_AGENTE,
+        iaDoAgente(a),
         nomeAgente(a),
         v,
         // a palavra à vista: confundido com "falhou" ou "entregou", o dono fecha quem só parou no meio
-        v === 'interrompido' ? 'interrompido · retomar' : modeloEsforco(a) || MARCAS[IA_DO_AGENTE].nome,
+        v === 'interrompido' ? 'interrompido · retomar' : modeloEsforco(a) || MARCAS[iaDoAgente(a)].nome,
         quem,
       );
       // o aviso de quem espera demais na fila (Configurações, Ajudantes)
@@ -394,7 +394,7 @@ const Lateral = {
     }
 
     function linhaMissao(m: MissaoNaLateral, naVista: boolean) {
-      const ia = Pecas.icone(IA_DO_AGENTE, 16, 'missao-ia');
+      const ia = Pecas.icone(iaDoAgente(), 16, 'missao-ia');
       if (m.selo) ia.append(novo('span', `selo ${m.selo}`, m.selo === 'precisa' ? '?' : '×'));
       const fixa = MissoesLista.fixada(ultima[0].caminho, m.codigo);
       const quantos = mudo('quantos', String(m.abertos));

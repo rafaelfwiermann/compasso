@@ -134,6 +134,7 @@ func exemploArvore() arvore {
 	travou, naFila, saiu, fechado, sozinho := aj(3, "001-a", "vivo"), aj(4, "002-b", "abrindo"), aj(5, "003-c", "falhou"), aj(6, "004-d", "encerrado"), aj(7, "", "vivo")
 	travou.Modelo, travou.Effort, travou.PID, travou.AbertoEm, travou.Pasta = "opus", "high", 1234, antes, `C:\copias\a`
 	travou.Escolha = "Linha: Telas, 92% (Jev). Segunda: Textos, 5%"
+	travou.CLI, travou.Membro = usoCodex, "Somar"
 	naFila.Fila = &arvoreFila{Posicao: 2, Motivo: motivoTeto, Desde: depois, Demorou: true, Volta: depois}
 	saiu.NaoAbriu, saiu.FimEm = "dono", depois
 	fechado.FechamentoPedido, fechado.Motivo, fechado.FimEm = true, "app", depois
@@ -162,6 +163,10 @@ func exemploArvore() arvore {
 			{Codigo: "001-a", Nome: "Somar", Pedido: "some", Estado: "blocked", Motivo: "parou", Resumo: "Qual mês?", EntregueEm: depois, Prova: &arvoreProva{3, 2, true}},
 			{Codigo: "002-b", Estado: "delegada"}, {Codigo: "003-c", Estado: "sem_entrega"}, {Codigo: "004-d", Estado: "done"}, {Codigo: "005-e", Estado: "sem_entrega"},
 			{Codigo: "006-f", Estado: "delegada"}},
+		Time: &arvoreTime{Nome: "Vendas", Erro: "não li o time.json", Membros: []arvoreMembro{
+			{Nome: "Somar", CLI: usoCodex, Modelo: "gpt-9", Effort: "low", Agente: 3},
+			{Nome: "Conferir", CLI: usoClaude, Modelo: "opus", Effort: "high", Depois: true, Chamar: true, Falha: "o Claude está desligado"},
+			{Nome: "Escrever", CLI: usoClaude, Modelo: "sonnet", Effort: "high", Abre: true}}},
 		Frentes: []arvoreFrente{{"F1", "Somar as vendas", true, estEsperando, "testar a soma", etapas}},
 		Perguntas: []arvorePergunta{
 			{Codigo: "P1", Texto: "Qual cor?", VenceEm: depois},

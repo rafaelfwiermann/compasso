@@ -255,6 +255,9 @@ Peça ou tela nova só está pronta com os oito:
   As abas dele são **Missão**, **Agentes**, **Arquivos** (os abertos no leitor e os citados na conversa) e **Código** (o que
   ainda não foi gravado no git: novo, mudado, apagado, renomeado ou conflito, com as linhas que entraram e saíram; só
   leitura). Na tela é "Código" e "mudanças", nunca "diff". Estreito, o painel aperta as abas e, se preciso, quebra em duas linhas.
+  **Time** (só na missão com um) fica na aba Missão, entre o orquestrador e as frentes: uma linha por membro, com a marca da IA, o
+  nome, a situação em palavra e uma frase. O botão (Chamar, Tentar de novo, Chamar de novo) fica na própria linha, e a recusa,
+  embaixo dela; sem janela por cima (pedido do dono). Valor interno de modelo ou esforço não aparece: "Sonnet, esforço alto".
 - **Lateral** (decisão do dono, 23/12/2026: "mais minimalistas e cada missão ser retrátil"): quem precisa do dono, depois as
   missões. Missão e agente têm duas linhas: o nome e, em `--texto-fraco`, uma coisa só (na missão, a situação mais importante;
   no agente, modelo e esforço). Frente, encerrado e número novo não entram nela: vão para Informações ou para o Histórico.

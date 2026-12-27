@@ -18,7 +18,8 @@ import (
 type timeDaMissao struct {
 	TimePronto                   // com as mudanças desta vez
 	Pedido     string            `json:"pedido"`
-	Tasks      map[string]string `json:"tasks"` // nome do membro -> código da task; sem ela, ainda não foi chamado
+	Tasks      map[string]string `json:"tasks"`            // nome do membro -> código da task; sem ela, ainda não foi chamado
+	Falhas     map[string]string `json:"falhas,omitempty"` // por que a última tentativa de abrir um deles não deu; a tela mostra
 }
 
 func (e *espaco) arqTime(m RegMissao) string { return filepath.Join(e.dirMissao(m), "time.json") }
@@ -51,6 +52,9 @@ func (p posto) trabalhando() bool {
 	return p.t.Estado == "delegada" && (p.a.DePe() || p.a.Pausado())
 }
 
+// podeChamar: o que o botão da tela oferece. chamarDoTime confere de novo, inclusive o lugar em que ele mexe.
+func (p posto) podeChamar() bool { return !p.trabalhando() && !p.a.DePe() && p.t.Estado != "done" }
+
 func (e *espaco) postos(m RegMissao, td *timeDaMissao) (ps []posto, as []RegAgente, err error) {
 	ts, err := e.reg.Tasks(m.ID)
 	if err != nil {
@@ -59,6 +63,11 @@ func (e *espaco) postos(m RegMissao, td *timeDaMissao) (ps []posto, as []RegAgen
 	if as, err = e.reg.Agentes(m.ID); err != nil {
 		return nil, nil, err
 	}
+	return postosDe(td, ts, as), as, nil
+}
+
+// postosDe é a conta, sem o banco: a árvore já leu as tasks e os agentes.
+func postosDe(td *timeDaMissao, ts []RegTask, as []RegAgente) (ps []posto) {
 	for _, x := range td.Membros {
 		p := posto{MembroTime: x}
 		if i := slices.IndexFunc(ts, func(t RegTask) bool { return t.Codigo == td.Tasks[x.Nome] }); i >= 0 {
@@ -66,7 +75,7 @@ func (e *espaco) postos(m RegMissao, td *timeDaMissao) (ps []posto, as []RegAgen
 		}
 		ps = append(ps, p)
 	}
-	return ps, as, nil
+	return ps
 }
 
 // conferirMembros: tudo o que impediria um deles de abrir, visto antes de nascer qualquer coisa. Devolve os MCPs de cada um, com o
@@ -169,6 +178,8 @@ func (n *Nucleo) abrirMembros(c chamador, td *timeDaMissao, mcps map[string][]st
 	if err != nil {
 		return nil, err
 	}
+	c.e.abrindoTime.Store(c.m.ID, true) // antes do arquivo: a árvore não pode ver quem ainda não abriu e dar por falho
+	defer c.e.abrindoTime.Delete(c.m.ID)
 	if err := gravarGuardando(c.e.arqTime(c.m), string(b)); err != nil { // o do time anterior fica como time-1.json
 		return nil, err
 	}
@@ -203,59 +214,95 @@ func (e *espaco) timeLivre(m RegMissao) error {
 		td.Nome, strings.Join(quem, ", "))
 }
 
+// recusaDeChamar: a mesma recusa, dita ao orquestrador (com a ferramenta a usar) e ao dono, que lê na tela.
+type recusaDeChamar struct{ orq, dono string }
+
+func (r recusaDeChamar) Error() string { return r.orq }
+
 // chamarMembro é o c-team(chamar): quem entra depois, quem não abriu, ou quem precisa refazer a parte dele.
 func (n *Nucleo) chamarMembro(c chamador, nome, recado string) (string, error) {
+	td, notas, err := n.chamarDoTime(c, nome, recado)
+	if err != nil {
+		return "", err
+	}
+	return n.respostaDoTime(c, td, "", notas)
+}
+
+// chamarDoTime é o caminho único de chamar um membro, do orquestrador e do botão do dono: a trava faz o segundo pedido ver o primeiro.
+func (n *Nucleo) chamarDoTime(c chamador, nome, recado string) (*timeDaMissao, []string, error) {
 	c.e.times.Lock()
 	defer c.e.times.Unlock()
 	td, err := c.e.timeDe(c.m)
 	if err != nil {
-		return "", err
+		return nil, nil, err
 	}
 	if td == nil {
-		return "", errors.New("esta missão não tem time aberto: abra um com c-team(time, pedido)")
+		return nil, nil, recusaDeChamar{"esta missão não tem time aberto: abra um com c-team(time, pedido)", "Esta missão não tem time aberto."}
 	}
 	ps, _, err := c.e.postos(c.m, td)
 	if err != nil {
-		return "", err
+		return nil, nil, err
 	}
 	i := acharMembro(td.Membros, nome)
 	if i < 0 {
-		return "", fmt.Errorf("o time desta missão não tem %q. Tem: %s", curto(nome), nomesDosMembros(td.Membros))
+		return nil, nil, fmt.Errorf("o time desta missão não tem %q. Tem: %s", curto(nome), nomesDosMembros(td.Membros))
 	}
 	eu := ps[i]
 	switch {
 	case eu.trabalhando():
-		return "", fmt.Errorf("%s já foi chamado e está com o %s: não abra outro. A situação: c-team()", eu.Nome, eu.a.Codigo())
+		return nil, nil, recusaDeChamar{fmt.Sprintf("%s já foi chamado e está com o %s: não abra outro. A situação: c-team()", eu.Nome, eu.a.Codigo()),
+			fmt.Sprintf("%s já foi chamado e está com o %s.", eu.Nome, eu.a.Codigo())}
 	case eu.a.DePe():
-		return "", fmt.Errorf("%s já entregou, e o %s segue aberto: feche com c-close(id: %q) antes de chamar de novo", eu.Nome, eu.a.Codigo(), eu.t.Codigo)
+		return nil, nil, recusaDeChamar{fmt.Sprintf("%s já entregou, e o %s segue aberto: feche com c-close(id: %q) antes de chamar de novo", eu.Nome, eu.a.Codigo(), eu.t.Codigo),
+			fmt.Sprintf("%s já entregou, e o %s segue aberto. Feche o terminal dele antes de chamar de novo.", eu.Nome, eu.a.Codigo())}
 	case eu.t.Estado == "done" && recado == "":
-		return "", fmt.Errorf("%s já entregou. Para ele refazer, chame com recado, dizendo o que faltou", eu.Nome)
+		return nil, nil, recusaDeChamar{fmt.Sprintf("%s já entregou. Para ele refazer, chame com recado, dizendo o que faltou", eu.Nome),
+			fmt.Sprintf("%s já entregou. Para ele refazer, peça ao orquestrador, dizendo o que faltou.", eu.Nome)}
 	}
 	for _, p := range ps {
 		if lugar := eu.cruza(p.MembroTime); lugar != "" && p.trabalhando() {
-			return "", fmt.Errorf(aindaNao+"%s mexe em %s, onde %s (%s) ainda trabalha. Chame quando ele entregar", eu.Nome, lugar, p.Nome, p.a.Codigo())
+			return nil, nil, recusaDeChamar{fmt.Sprintf(aindaNao+"%s mexe em %s, onde %s (%s) ainda trabalha. Chame quando ele entregar", eu.Nome, lugar, p.Nome, p.a.Codigo()),
+				fmt.Sprintf("%s mexe em %s, onde %s (%s) ainda trabalha. Chame quando %s entregar.", eu.Nome, lugar, p.Nome, p.a.Codigo(), p.Nome)}
 		}
 	}
 	mcps, notas, err := n.conferirMembros(c, []MembroTime{eu.MembroTime})
 	if err != nil {
-		return "", err
+		return nil, nil, err
 	}
-	notas = append(notas, n.abrirMembro(c, td, eu.MembroTime, mcps[eu.Nome], recado)...)
-	return n.respostaDoTime(c, td, "", notas)
+	c.e.abrindoTime.Store(c.m.ID, true)
+	defer c.e.abrindoTime.Delete(c.m.ID)
+	return td, append(notas, n.abrirMembro(c, td, eu.MembroTime, mcps[eu.Nome], recado)...), nil
 }
 
 // abrirMembro cria a task dele, se ainda não tem, e a delega. O que houver a contar volta em notas, inclusive o erro: a parte dos
 // outros segue.
 func (n *Nucleo) abrirMembro(c chamador, td *timeDaMissao, x MembroTime, mcps []string, recado string) (notas []string) {
 	texto, fim, err := n.delegarMembro(c, td, x, mcps, recado)
+	_, falhava := td.Falhas[x.Nome]
+	delete(td.Falhas, x.Nome)
 	if err != nil {
-		return []string{fmt.Sprintf("%s não abriu: %s. Resolvido isso: c-team(chamar: %q).", x.Nome, strings.TrimRight(textoRecusa(err), "."), x.Nome)}
+		motivo := strings.TrimRight(textoRecusa(err), ".")
+		if td.Falhas == nil {
+			td.Falhas = map[string]string{}
+		}
+		td.Falhas[x.Nome] = motivo
+		notas = []string{fmt.Sprintf("%s não abriu: %s. Resolvido isso: c-team(chamar: %q).", x.Nome, motivo, x.Nome)}
+	}
+	if err != nil || falhava {
+		if falha := gravarJSON(c.e.arqTime(c.m), td); falha != nil {
+			notas = append(notas, "Não consegui anotar no time desta missão: "+falha.Error())
+		}
+		n.atualizarMissao(c.e, c.m.ID)
+		n.publicar(Evento{Tipo: "missao", WS: c.e.ID}) // a tela relê: nada mais avisa que ele não abriu
+	}
+	if err != nil {
+		return notas
 	}
 	aviso, err := c.e.avisoArquivos(c.m, texto)
 	if err != nil { // ele já abriu: o erro aparece, sem desfazer
 		aviso = "Não consegui conferir se outra missão mexe nos mesmos arquivos: " + err.Error()
 	}
-	return []string{strings.TrimSpace(fim), aviso}
+	return append(notas, strings.TrimSpace(fim), aviso)
 }
 
 func (n *Nucleo) delegarMembro(c chamador, td *timeDaMissao, x MembroTime, mcps []string, recado string) (texto, fim string, err error) {
