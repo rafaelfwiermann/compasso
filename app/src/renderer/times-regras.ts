@@ -111,7 +111,7 @@ const TimesRegras = (() => {
       return daqui[campo] ?? '';
     }
     const m = f.membros[membro - 1];
-    const c = campo === 'skills e mcps' ? 'skills' : campo;
+    const c = campo.startsWith('skills') ? 'skills' : campo; // o Codex recusa skills, agente e mcps juntos
     return m && ['nome', 'faz', 'cli', 'modelo', 'effort', 'muda', 'skills', 'mcps'].includes(c) ? `${c}:${m.id}` : '';
   }
 

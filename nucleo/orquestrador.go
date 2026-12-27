@@ -164,6 +164,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 		if err != nil {
 			return r, err
 		}
+		notas = append(comeco.agentes, notas...)
 		n.atualizarMissao(e, m.ID)
 	}
 	// calado: o que volta da pausa, ou com a opção desligada, mesmo havendo o que tratar. O aviso chega pelo hook

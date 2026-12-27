@@ -200,6 +200,11 @@ type comoMontar struct {
 	semSobras        bool            // a opção ajudante_enxuto: o ajudante abre sem as skills de foraDoAjudante
 }
 
+// valeEm: o instalado só para outro projeto não entra neste.
+func (p pluginClaude) valeEm(projeto string) bool {
+	return p.Scope != "project" && p.Scope != "local" || p.ProjectPath == "" || projeto != "" && estaEm(projeto, p.ProjectPath)
+}
+
 // montarExtras junta o que foi lido com o que o dono escolheu.
 func montarExtras(f fatosExtras, como comoMontar) []ItemExtra {
 	var itens []ItemExtra
@@ -213,8 +218,7 @@ func montarExtras(f fatosExtras, como comoMontar) []ItemExtra {
 
 	plugins := map[string]ItemExtra{} // por nome@loja
 	for _, p := range f.do.plugins {
-		// o instalado só para outro projeto não entra neste
-		if (p.Scope == "project" || p.Scope == "local") && p.ProjectPath != "" && (f.projeto == "" || !estaEm(f.projeto, p.ProjectPath)) {
+		if !p.valeEm(f.projeto) {
 			continue
 		}
 		it := ItemExtra{Tipo: extraPlugin, Nome: p.ID, Origem: mcpDaPessoa, Descricao: umaLinha(f.frases[p.ID], 200),

@@ -75,8 +75,9 @@ func (p pedidoTime) desta(t TimePronto) (TimePronto, error) {
 
 // comecoDoTime: o que foi conferido, à espera de a missão nascer.
 type comecoDoTime struct {
-	td   *timeDaMissao
-	mcps map[string][]string
+	td      *timeDaMissao
+	mcps    map[string][]string
+	agentes []string // de onde vem o agente do Claude de quem tem um
 }
 
 // conferirComeco vê tudo o que impediria o time de abrir, sem criar nada.
@@ -101,9 +102,9 @@ func (n *Nucleo) conferirComeco(e *espaco, p pedidoOrq) (*comecoDoTime, error) {
 	if err != nil {
 		return nil, err
 	}
-	mcps, err := n.conferirMembros(chamador{e: e, a: RegAgente{Terminal: p.Terminal}}, t.Membros)
+	mcps, agentes, err := n.conferirMembros(chamador{e: e, a: RegAgente{Terminal: p.Terminal}}, t.Membros)
 	if err != nil {
 		return nil, err
 	}
-	return &comecoDoTime{&timeDaMissao{TimePronto: t, Pedido: strings.TrimSpace(p.Objetivo), Tasks: map[string]string{}}, mcps}, nil
+	return &comecoDoTime{&timeDaMissao{TimePronto: t, Pedido: strings.TrimSpace(p.Objetivo), Tasks: map[string]string{}}, mcps, agentes}, nil
 }

@@ -351,6 +351,9 @@ func (n *Nucleo) voltarAjudante(e *espaco, id int64, seguir bool) (RegAgente, er
 	if _, err := e.pastaParaAbrir(aj); err != nil {
 		return aj, err
 	}
+	if _, err := n.agenteDoAjudante(e.Caminho, filepath.Join(e.dirTask(m, t), aj.Codigo())); err != nil {
+		return aj, err
+	}
 	if err := n.semApp(); err != nil {
 		return aj, err
 	}

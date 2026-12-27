@@ -54,9 +54,9 @@ func temSkill(pastaClaude, projeto, nome string) bool {
 		projeto != "" && acha(filepath.Join(projeto, ".claude"), proprias...)
 }
 
-// maquina: e nil = fora de um projeto, onde não há clis.json para conferir a CLI. O agente não é conferido: ainda não é usado.
+// maquina: e nil = fora de um projeto, onde não há clis.json para conferir a CLI. O agente não é conferido aqui: quem o usa é o time (conferirAgente).
 func (n *Nucleo) maquina(e *espaco) (Maquina, error) {
-	pasta, projeto := cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(n.Casa, ".claude")), ""
+	pasta, projeto := n.pastaDoClaude(), ""
 	var m Maquina
 	if e != nil {
 		projeto = e.Caminho

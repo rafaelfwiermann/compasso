@@ -822,9 +822,20 @@ escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regr
 
 - **Regras:** de 2 a 6 membros, pelo menos um que entra já (`depois: false`); `nome` até 60 letras, o do membro até 40, sem repetir
   (acento, maiúscula e pontuação não contam); `faz` até 600, numa linha; `cli` é `claude` ou `codex`; `modelo` e `effort` obrigatórios;
-  `skills` e `mcps` só no Claude; `agente` já cabe, mas é recusado enquanto não funciona. `muda` são até 10 caminhos dentro do projeto,
+  `skills`, `agente` e `mcps` só no Claude. `muda` são até 10 caminhos dentro do projeto,
   sem curinga; vazio, só lê. Dois que entram já não podem ter o mesmo lugar, nem um dentro do do outro. É instrução, não trava. O campo
   vazio pode faltar no arquivo.
+- **Agente do Claude** (`nucleo\agentes_claude.go`): o membro abre com `--agent <name>`, também ao retomar; o nome vem do
+  `escolha.json`. Medido na 2.1.358 (`agentes_claude_real_test.go`, para rodar ao atualizar o Claude Code): o `--agent` troca as
+  instruções da sessão pelas do arquivo; `tools` e `disallowedTools` valem (`mcp__*` em `tools` não vale); `--model` e `--effort`
+  vencem os do arquivo; `permissionMode` não muda o bypass, e a trava de `git commit` e `push` segue; `hooks` somam aos do compasso;
+  `mcpServers` abrem junto e **tomam o lugar** de um de mesmo nome; `skills` do arquivo não são carregadas; `initialPrompt` entra
+  antes do pedido e outra vez ao retomar. Agente de plugin ignora `hooks`, `mcpServers` e `permissionMode`. Retomar com o arquivo
+  apagado não dá erro: a conversa volta com todas as ferramentas. Por isso `conferirAgente` roda em cada abertura: acha o arquivo na
+  precedência do Claude (projeto, pessoa, pastas acima até a raiz do git; o de plugin, pela lista de Skills e MCPs), recusa o
+  desligado, o que traz MCP com o nome do compasso e o que não deixa usar o MCP do compasso **e o `ToolSearch`** (sem ele, o
+  primeiro pedido ao modelo sai antes de o MCP conectar), além de `Skill` e dos MCPs do membro. Quem espera na fila e deixou de
+  passar não abre, e o aviso diz o motivo.
 - **Disco:** `~\.compasso\times\<nome>.json` (dev: `~\.compasso\dev\times\`), até 50. Nunca no projeto: um repositório baixado traria
   um time que abre programas com permissão total. `projeto` diz se ele aparece em todos ou só em um. Versão, histórico de 20 e
   gravação são como nos workflows. O arquivo colado com nome diferente do time, ou estragado, aparece com o motivo e não vale.

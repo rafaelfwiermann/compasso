@@ -70,11 +70,11 @@ func (e *espaco) postos(m RegMissao, td *timeDaMissao) (ps []posto, as []RegAgen
 }
 
 // conferirMembros: tudo o que impediria um deles de abrir, visto antes de nascer qualquer coisa. Devolve os MCPs de cada um, com o
-// nome certo.
-func (n *Nucleo) conferirMembros(c chamador, ms []MembroTime) (mcps map[string][]string, err error) {
+// nome certo, e de onde vem o agente de quem tem um.
+func (n *Nucleo) conferirMembros(c chamador, ms []MembroTime) (mcps map[string][]string, agentes []string, err error) {
 	maquina, err := n.maquina(c.e)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	mcps = map[string][]string{}
 	noCodex := map[[2]string]bool{} // cada pergunta abre o programa dele
@@ -84,22 +84,33 @@ func (n *Nucleo) conferirMembros(c chamador, ms []MembroTime) (mcps map[string][
 		}
 		partes, err := n.moldeAberto(c.e.dir, x.CLI)
 		if err != nil {
-			return nil, naoAbre(err)
+			return nil, nil, naoAbre(err)
 		}
 		if campo, msg := conferirMaquina(x.escolha(), maquina); campo != "" {
-			return nil, naoAbre(errado("%s: %s", campo, msg))
+			return nil, nil, naoAbre(errado("%s: %s", campo, msg))
 		}
 		if com := [2]string{x.Modelo, x.Effort}; ehCodex(partes[0]) && !noCodex[com] {
 			if _, err := n.codexServe(c.e, c.a.Terminal, c.e.Caminho, x.Modelo, x.Effort); err != nil {
-				return nil, naoAbre(err)
+				return nil, nil, naoAbre(err)
 			}
 			noCodex[com] = true
 		}
 		if mcps[x.Nome], err = n.pedirMCPs(c.e, c.e.Caminho, x.MCPs); err != nil {
-			return nil, naoAbre(err)
+			return nil, nil, naoAbre(err)
 		}
+		if x.Agente == "" {
+			continue
+		}
+		if !ehClaude(partes[0]) {
+			return nil, nil, naoAbre(errado("agente: o clis.json não abre o claude em %q, e o agente é só dele", x.CLI))
+		}
+		a, err := n.conferirAgente(c.e.Caminho, x.Agente, x.Skills, mcps[x.Nome])
+		if err != nil {
+			return nil, nil, naoAbre(err)
+		}
+		agentes = append(agentes, fmt.Sprintf("%s usa o agente %q, %s (%s).", x.Nome, x.Agente, a.origem, a.arquivo))
 	}
-	return mcps, nil
+	return mcps, agentes, nil
 }
 
 // tirarMembros: os membros menos os que não vêm desta vez.
@@ -139,7 +150,7 @@ func (n *Nucleo) abrirTime(c chamador, a argsTime) (string, error) {
 	if err := c.e.timeLivre(c.m); err != nil {
 		return "", err
 	}
-	mcps, err := n.conferirMembros(c, membros)
+	mcps, agentes, err := n.conferirMembros(c, membros)
 	if err != nil {
 		return "", err
 	}
@@ -149,7 +160,7 @@ func (n *Nucleo) abrirTime(c chamador, a argsTime) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return n.respostaDoTime(c, td, fmt.Sprintf("Time %q aberto nesta missão.\n", td.Nome), notas)
+	return n.respostaDoTime(c, td, fmt.Sprintf("Time %q aberto nesta missão.\n", td.Nome), append(agentes, notas...))
 }
 
 // abrirMembros grava o time da missão e abre quem entra já, na ordem dele. Com a c.e.times na mão e tudo já conferido.
@@ -225,11 +236,11 @@ func (n *Nucleo) chamarMembro(c chamador, nome, recado string) (string, error) {
 			return "", fmt.Errorf(aindaNao+"%s mexe em %s, onde %s (%s) ainda trabalha. Chame quando ele entregar", eu.Nome, lugar, p.Nome, p.a.Codigo())
 		}
 	}
-	mcps, err := n.conferirMembros(c, []MembroTime{eu.MembroTime})
+	mcps, notas, err := n.conferirMembros(c, []MembroTime{eu.MembroTime})
 	if err != nil {
 		return "", err
 	}
-	notas := n.abrirMembro(c, td, eu.MembroTime, mcps[eu.Nome], recado)
+	notas = append(notas, n.abrirMembro(c, td, eu.MembroTime, mcps[eu.Nome], recado)...)
 	return n.respostaDoTime(c, td, "", notas)
 }
 

@@ -211,6 +211,13 @@ func (n *Nucleo) prepararPausa(e *espaco, a RegAgente, texto string) (p pausa, e
 		if _, err := e.pastaParaAbrir(a); err != nil {
 			return p, err
 		}
+		dir, err := e.dirAgente(a)
+		if err != nil {
+			return p, err
+		}
+		if _, err := n.agenteDoAjudante(e.Caminho, dir); err != nil {
+			return p, err
+		}
 	}
 	volta, err := e.conversaDoAberto(a)
 	if err != nil {

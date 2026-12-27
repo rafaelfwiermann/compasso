@@ -64,11 +64,6 @@ func exemploDeTime() TimePronto {
 		}}
 }
 
-// pastaDoClaude: onde estão as skills da pessoa.
-func (n *Nucleo) pastaDoClaude() string {
-	return cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(n.Casa, ".claude"))
-}
-
 // skillsDaMaquina: as que a tela oferece, dos lugares que o temSkill confere. projeto "" = sem projeto.
 func skillsDaMaquina(pastaClaude, projeto string) []string {
 	nomes := strings.Fields(skillsDeFabrica)
