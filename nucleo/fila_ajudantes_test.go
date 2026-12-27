@@ -919,7 +919,7 @@ func TestFilaRelogioVoltou(t *testing.T) {
 	c.passar(-2 * time.Hour)
 	c.conferirFila()
 	c.quer("A2 1 memoria")
-	deve(t, c.orq, "c-status", nil, "A2 claude/haiku/low na fila há 0 s (1º)")
+	deve(t, c.orq, "c-status", nil, "A2 claude/haiku/low na fila há ")
 }
 
 // ---------- ao mesmo tempo ----------

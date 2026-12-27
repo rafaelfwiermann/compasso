@@ -228,7 +228,8 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
 - **Tamanhos**: atrás da conversa o orquestrador não muda de tamanho, nem abre em outro. Os ajudantes mudam de largura ao
   entrar na aba Agentes e ao sair dela.
 - **Menu "⋯"**, o mesmo na lateral: Informações, Ver no Mapa, Abrir terminal nesta missão, Renomear, Copiar código,
-  Fixar no topo (ou Soltar), Arquivar e Reorganizar a tela.
+  Fixar no topo (ou Soltar), Arquivar e Reorganizar a tela. Com alguém que entregou pronto,
+  há também **Guardar como time**, que as arquivadas têm num "⋯" próprio.
 
 Com o servidor ou o lado principal antigos, a missão abre em terminais, e a conversa diz para fechar e abrir o compasso.
 

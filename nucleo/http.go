@@ -230,6 +230,7 @@ func (n *Nucleo) Handler() http.Handler {
 	api.HandleFunc("POST /api/workflows/proposta", n.decidirPropostaHTTP)
 	api.HandleFunc("POST /api/pergunta/ok", n.okHTTP)
 	api.HandleFunc("GET /api/times", n.listarTimesHTTP)
+	api.HandleFunc("GET /api/times/de-missao", n.timeDeMissaoHTTP)
 	api.HandleFunc("POST /api/times", n.gravarTimeHTTP)
 	api.HandleFunc("POST /api/times/apagar", n.apagarTimeHTTP)
 	api.HandleFunc("POST /api/times/desfazer", n.desfazerTimeHTTP)

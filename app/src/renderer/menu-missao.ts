@@ -14,6 +14,7 @@ interface AcoesMenu {
   escolher(missao: string, id: string): void;
   mapa(missao: string): void;
   abrirTerminal(missao: string): void;
+  guardarTime(missao: string): void;
   avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
   /** A ordem das missões mudou (fixar). */
   redesenhar(): void;
@@ -193,13 +194,20 @@ const MenuMissao = (() => {
       return itens;
     }
 
+    /** Só com entrega pronta, que o servidor antigo não diz. */
+    const itensTime = (m: MissaoTela): ItemMenu[] =>
+      m.guardavel ? [{ texto: 'Guardar como time', icone: 'times', fazer: () => acoes.guardarTime(m.codigo) }] : [];
+
     return {
+      /** O "⋯" de uma arquivada, que só tem isto. */
+      itensTime,
       itens: (m: MissaoTela): ItemMenu[] => [
         { texto: 'Informações', icone: 'info', fazer: () => informar(m) },
         { texto: 'Ver no Mapa', icone: 'mapa', fazer: () => acoes.mapa(m.codigo) },
         { texto: 'Abrir terminal nesta missão', icone: 'terminal', fazer: () => acoes.abrirTerminal(m.codigo) },
         { texto: 'Renomear', icone: 'editar', fazer: () => renomear(m) },
         { texto: 'Copiar código', icone: 'duplicar', nota: m.codigo, fazer: () => copiar(m.codigo) },
+        ...itensTime(m),
         ...itensLugar(m),
         {
           texto: 'Reorganizar a tela',

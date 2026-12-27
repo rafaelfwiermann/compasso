@@ -55,6 +55,13 @@ export interface ListaTimes {
   falha: string;
 }
 
+/** O que "Guardar como time" monta a partir de uma missão, para o editor. */
+export interface TimeDaMissao {
+  time: TimeTela;
+  notas: string[]; // de onde veio, e quem ficou de fora e por quê
+  avisos: { membro: number; campo: string; msg: string }[]; // membro: a partir de 1
+}
+
 /** O time com que uma missão começa, com o que o dono mudou só desta vez. Os membros são os que vêm. */
 export interface TimeDesta {
   chave: string;
@@ -67,6 +74,7 @@ export type RespostaComeco = { feito: true } | { erro: string; membro: string; m
 
 export type PedidoTimes =
   | { tipo: 'ler' }
+  | { tipo: 'de-missao'; missao: string }
   /** chave e versao: as que a tela leu, vazias ao criar. */
   | { tipo: 'gravar'; chave: string; versao: string; time: TimeTela }
   | { tipo: 'apagar' | 'desfazer'; chave: string; versao: string }
@@ -74,6 +82,7 @@ export type PedidoTimes =
 /** null: o servidor não tem times (antigo). mudou: o que a tela leu já não vale. */
 export type RespostaTimes =
   | { lista: ListaTimes }
+  | { daMissao: TimeDaMissao }
   | { feito: true }
   | { gravado: string } // a chave com que ficou
   | { erro: string; mudou: boolean; campo?: string; membro?: number } // membro: a partir de 1; 0 ou ausente: do time
@@ -144,6 +153,7 @@ function conferir(v: unknown): PedidoTimes | null {
   if (!objeto(v)) return null;
   const { tipo, chave, versao, versaoAtual, ok, resposta } = v;
   if (tipo === 'ler') return { tipo };
+  if (tipo === 'de-missao') return casa(v.missao, /^M\d{1,9}$/) ? { tipo, missao: v.missao } : null;
   if (!casa(chave, CHAVE) || !casa(versao, VERSAO)) return null;
   if (tipo === 'gravar') {
     const time = timeDaTela(v.time);
@@ -222,6 +232,20 @@ export function timesRecebidos(v: unknown): ListaTimes {
     comeca: v.comeca === true,
     espera: limpo(v.espera),
     falha: limpo(v.erro),
+  };
+}
+
+/** A resposta de GET /api/times/de-missao. */
+export function timeDaMissaoRecebido(v: unknown): TimeDaMissao {
+  if (!objeto(v))
+    throw new Error('O servidor respondeu de um jeito que esta versão não entende. Feche e abra o compasso.');
+  return {
+    time: timeRecebido(v.time),
+    notas: Array.isArray(v.notas) ? v.notas.slice(0, MAX_LISTA).flatMap(x => limpo(x) || []) : [],
+    avisos: objetos(v.avisos).flatMap(a => {
+      const lugar = lugarDoErro(a);
+      return lugar ? [{ ...lugar, msg: limpo(a.msg) }] : [];
+    }),
   };
 }
 

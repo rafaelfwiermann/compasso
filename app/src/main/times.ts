@@ -1,5 +1,12 @@
 // Os times, do lado do app: lê, grava, apaga, desfaz e responde às propostas no servidor. Sem Electron aqui.
-import { chaveGravada, lugarDoErro, timesRecebidos, type PedidoTimes, type RespostaTimes } from '../comum/times';
+import {
+  chaveGravada,
+  lugarDoErro,
+  timeDaMissaoRecebido,
+  timesRecebidos,
+  type PedidoTimes,
+  type RespostaTimes,
+} from '../comum/times';
 import { SEM_RESPOSTA, semSegredo } from './falhas';
 import { ErroHttp, semResposta, servidorAntigo } from './pedido';
 import type { Servidor } from './servidor';
@@ -10,6 +17,10 @@ export function times(servidor: Pick<Servidor, 'pedir' | 'ws'>, responder: (n: n
     const ws = servidor.ws();
     const rota = (nome = '') => `/api/times${nome}${ws && `?ws=${encodeURIComponent(ws)}`}`;
     if (p.tipo === 'ler') return { lista: timesRecebidos(await servidor.pedir(rota(), undefined, 10000)) };
+    if (p.tipo === 'de-missao') {
+      const rota = `/api/times/de-missao?ws=${encodeURIComponent(ws)}&missao=${p.missao}`;
+      return { daMissao: timeDaMissaoRecebido(await servidor.pedir(rota, undefined, 15000)) };
+    }
     if (p.tipo === 'gravar') {
       const { chave, versao, time } = p;
       return { gravado: chaveGravada(await servidor.pedir(rota(), { chave, versao, time }, 15000)) };

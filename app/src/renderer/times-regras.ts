@@ -18,6 +18,7 @@ interface RascunhoTime {
   time: TimeForm;
   antes: string; // o conteúdo quando abriu: diferente, há o que salvar
   projeto: string; // a pasta da página em que começou; '': a Home
+  nota?: string[]; // o montado de uma missão: de onde veio e quem ficou de fora
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa são o time-editor.js e o config-times.js
@@ -177,6 +178,7 @@ const TimesRegras = (() => {
       const t = r.time;
       const bom =
         texto(r.chave, r.versao, r.antes, r.projeto, t.nome, t.serve, t.projeto) &&
+        (r.nota === undefined || (Array.isArray(r.nota) && texto(...r.nota))) &&
         texto(t.orquestrador.modelo, t.orquestrador.effort) &&
         t.membros.every(
           m =>

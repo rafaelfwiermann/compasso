@@ -844,6 +844,10 @@ escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regr
   resposta para a conversa. O ok entra pelo mesmo `decidir` dos workflows.
 - **Na tela** (Configurações, Times): o dono grava pelo editor, sem proposta, e apaga com uma cópia no histórico, que o
   Desfazer traz de volta. A recusa diz o membro e o campo. A categoria só aparece se o servidor tem `GET /api/times`.
+- **Guardar como time** (`GET /api/times/de-missao`, `times_de_missao.go`): só lê. Entra quem tem a task `done`; a mesma task, ou
+  o mesmo nome com o mesmo Objetivo, conta uma vez; passando de 6, ficam os das últimas entregas. O membro do `time.json` vem como
+  está lá, e os outros, do `task.md` e do `escolha.json`; IA, modelo e esforço são os do agente. O que a gravação recusaria vai
+  como aviso no campo. O item do "⋯" aparece com `guardavel`, da árvore.
 - **Gasto para abrir:** 33 mil tokens por membro em Claude que entra já; 63 mil com o ajudante enxuto desligado
   (`tokensAbertura`, em `times_http.go`). O do Codex não foi medido.
 - **Abrir** (`c-team(time, pedido, sem?)`), na missão de quem chama: confere tudo (CLI ligada, skills, MCPs, o Codex) para todos,

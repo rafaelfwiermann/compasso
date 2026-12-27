@@ -98,6 +98,7 @@ func exemplos() map[string]any {
 		"workflow-copias": []CopiaWorkflow{{"20260102", horaContrato(0), "nome: Vendas"}},
 		"times": listaTimes{[]itemTimeHTTP{doTime}, []propostaTimeHTTP{{doTime, "def456", "M1", "P12", "O2"}}, doTime.Time, pastaContrato,
 			tokensAbertura, []string{"dataviz"}, []string{"notas"}, map[string]string{usoCodex: "o Codex está desligado"}, true, "as 5 horas do Claude estão em 92%", "não li uma pasta"},
+		"time-de-missao": timeDeMissao{doTime.Time, []string{"Ficou de fora Somar: falhou."}, []avisoDeCampo{{1, "skills", "a skill sumiu não está nesta máquina"}}},
 		"recusa-time": corpoDe(func(w http.ResponseWriter) {
 			responderTime(w, nil, erroNoCampo{2, "muda", "site também é de Textos"})
 		}),
@@ -158,7 +159,7 @@ func exemploArvore() arvore {
 		etapas = append(etapas, arvoreEtapa{fmt.Sprintf("F1.%d", i+1), "Etapa", s, 3})
 	}
 	return arvore{WS: wsContrato, Nome: "loja", Caminho: pastaContrato, Missoes: []arvoreMissao{{
-		Codigo: "M3", Nome: "Vendas", Estado: estadoArquivada, ArquivadaEm: depois, Agentes: append(agentes, pergunta, abrindo, interrompido, trabalhando, pausado),
+		Codigo: "M3", Nome: "Vendas", Estado: estadoArquivada, ArquivadaEm: depois, Guardavel: true, Agentes: append(agentes, pergunta, abrindo, interrompido, trabalhando, pausado),
 		Tasks: []arvoreTask{
 			{Codigo: "001-a", Nome: "Somar", Pedido: "some", Estado: "blocked", Motivo: "parou", Resumo: "Qual mês?", EntregueEm: depois, Prova: &arvoreProva{3, 2, true}},
 			{Codigo: "002-b", Estado: "delegada"}, {Codigo: "003-c", Estado: "sem_entrega"}, {Codigo: "004-d", Estado: "done"}, {Codigo: "005-e", Estado: "sem_entrega"},

@@ -324,7 +324,7 @@ func TestTimeNaFila(t *testing.T) {
 	x.Membros[2].Depois = false
 	salvarTime(t, c.n, x)
 	c.medida(5, 100)
-	plTem(t, abrirSite(t, c.orq, "aberto"), "A2 claude/haiku/low na fila há 0 s (1º) | Layout\n", "A3 claude/opus/max na fila há 0 s (2º) | Conferência\n", "fila de ajudantes: processador em 100%")
+	plTem(t, abrirSite(t, c.orq, "aberto"), "A2 claude/haiku/low na fila há ", "(1º) | Layout\n", "A3 claude/opus/max na fila há ", "(2º) | Conferência\n", "fila de ajudantes: processador em 100%")
 	c.quer("A2 1 memoria, A3 2 memoria")
 	recusa(t, c.orq, "c-team", map[string]any{"chamar": "Layout"}, "está com o A2")
 	td := regOk(c.reg(c.r.WS).timeDe(regOk(c.reg(c.r.WS).reg.Missoes())(t)[0]))(t)

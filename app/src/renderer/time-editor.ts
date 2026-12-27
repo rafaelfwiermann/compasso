@@ -38,6 +38,7 @@ const TimeEditor = (() => {
     let erros = new Map<string, string>(); // por campo
     let geral = ''; // a recusa que não é de um campo
     let fora = false; // o arquivo mudou por fora: o dono decide na própria página
+    let chegou = false; // os erros vieram com o time montado, antes de qualquer Salvar
     let recado: { texto: string; acao: HTMLElement } | null = null; // o que acabou de sair
     const abertos = new Set<number>(); // os membros abertos
     const mais = new Set<number>(); // os com "Mais opções" aberto
@@ -61,6 +62,7 @@ const TimeEditor = (() => {
       erros = new Map();
       geral = '';
       fora = false;
+      chegou = false;
       recado = null;
     }
     function largar() {
@@ -72,21 +74,27 @@ const TimeEditor = (() => {
     }
 
     // ---------- começar
-    function comecar(chave: string, versao: string, time: TimeForm) {
-      if (salvando) return tela.avisar(`"${nomeDe()}" ainda está sendo salvo. Espere e tente de novo.`);
+    /** Devolve se abriu o pedido; antes '' já nasce como rascunho por salvar. */
+    function comecar(chave: string, versao: string, time: TimeForm, antes = R.conteudo(time)): boolean {
+      if (salvando) {
+        tela.avisar(`"${nomeDe()}" ainda está sendo salvo. Espere e tente de novo.`);
+        return false;
+      }
       // um rascunho por vez: o de antes não some sem o dono mandar
       if (sujo() && !(chave && chave === r!.chave)) {
         continuar();
         geral = 'Este ainda não foi salvo. Salve ou descarte antes de abrir outro.';
-        return pintarBarra();
+        pintarBarra();
+        return false;
       }
       if (!sujo()) {
         largar();
-        r = { chave, versao, time, antes: R.conteudo(time), projeto: projeto ?? '' };
+        r = { chave, versao, time, antes, projeto: projeto ?? '' };
         if (!chave) abertos.add(time.membros[0].id);
         guardar();
       }
       continuar();
+      return true;
     }
     function continuar() {
       desenhar();
@@ -99,6 +107,31 @@ const TimeEditor = (() => {
     const exemplo = (t: TimeTela) => comecar('', '', R.doTime(t));
     const duplicar = (t: TimeTela) =>
       comecar('', '', { ...R.doTime(t), nome: TabelaRegras.nomeDaCopia(t.nome, nomes(), R.MAX.letrasDoNome) });
+
+    /** O que o servidor montou de uma missão: o nome não toma o de um salvo, e cada aviso vai no campo dele. */
+    function deMissao({ time, notas, avisos }: import('../comum/times').TimeDaMissao) {
+      const t = R.doTime(time);
+      const usados = nomes();
+      if (usados.some(n => R.chaveNome(n) === R.chaveNome(t.nome)))
+        t.nome = TabelaRegras.nomeDaCopia(t.nome, usados, R.MAX.letrasDoNome);
+      if (!comecar('', '', t, '')) return;
+      limpar();
+      erros = R.conferir(t, usados);
+      const semCampo: string[] = [];
+      for (const a of avisos) {
+        const k = R.campoDaRecusa(t, a.campo, a.membro);
+        if (k) erros.set(k, frase(a.msg));
+        else semCampo.push(`${t.membros[a.membro - 1]?.nome ?? 'Time'}: ${frase(a.msg)}`);
+      }
+      r!.nota = [...notas, ...semCampo];
+      if (t.membros.length < R.MAX.membrosMin)
+        r!.nota.push(`Um time tem pelo menos ${R.MAX.membrosMin}: acrescente mais um antes de salvar.`);
+      guardar();
+      chegou = true;
+      if (erros.size) return apontar();
+      desenhar();
+      focar('nome');
+    }
 
     // ---------- mudar
     /** O que se digita: a página não é redesenhada, para o cursor não sair do lugar. */
@@ -294,6 +327,12 @@ const TimeEditor = (() => {
         ? ' O gasto do Codex ainda não foi medido.'
         : '';
       return [
+        r!.nota &&
+          h(
+            'div',
+            { class: 'p-caixa', role: 'status' },
+            r!.nota.map(x => h('p', { class: 'wf-texto' }, x)),
+          ),
         h(
           'div',
           { class: 'p-caixa wf-ed-form' },
@@ -354,7 +393,7 @@ const TimeEditor = (() => {
       const nada = !!r?.chave && !sujo();
       escreverEm(
         falhou,
-        [geral, n && `Não salvou. ${n === 1 ? 'Falta corrigir 1 campo.' : `Falta corrigir ${n} campos.`}`]
+        [geral, n && `${chegou ? '' : 'Não salvou. '}Falta corrigir ${R.cada(n, 'campo', 'campos')}.`]
           .filter(Boolean)
           .join('\n'),
       );
@@ -381,7 +420,7 @@ const TimeEditor = (() => {
     }
 
     return {
-      ...{ pagina, novo, editar, exemplo, duplicar, continuar, largar, desenhar },
+      ...{ pagina, novo, editar, exemplo, duplicar, deMissao, continuar, largar, desenhar },
       projeto: abrirProjeto,
       /** Há o que editar: a página volta depois da recarga. */
       tem: () => !!r,
