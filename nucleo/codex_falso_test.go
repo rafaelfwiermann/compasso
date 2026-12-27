@@ -47,15 +47,7 @@ func instalarCodexFalso(t *testing.T, f codexFeito) (trocar func(codexFeito)) {
 	t.Helper()
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "codex.exe")
-	if err := os.Link(os.Args[0], exe); err != nil { // noutro disco
-		b, err := os.ReadFile(os.Args[0])
-		if err == nil {
-			err = os.WriteFile(exe, b, 0o755)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	elo(t, exe)
 	semCodex(t)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	arq := filepath.Join(dir, "feito.json")
@@ -72,10 +64,12 @@ func instalarCodexFalso(t *testing.T, f codexFeito) (trocar func(codexFeito)) {
 
 func semCodex(t *testing.T) {
 	t.Helper()
-	t.Setenv("PATH", strings.Join(slices.DeleteFunc(filepath.SplitList(os.Getenv("PATH")), func(p string) bool {
-		achou, _ := filepath.Glob(filepath.Join(p, "codex.*"))
-		return len(achou) > 0
-	}), string(os.PathListSeparator)))
+	t.Setenv("PATH", strings.Join(slices.DeleteFunc(filepath.SplitList(os.Getenv("PATH")), temCodex), string(os.PathListSeparator)))
+}
+
+func temCodex(pasta string) bool {
+	achou, _ := filepath.Glob(filepath.Join(pasta, "codex.*"))
+	return len(achou) > 0
 }
 
 func rodarCodexFalso() {

@@ -4,8 +4,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,10 +26,6 @@ func bancadaMemoria(t *testing.T, ajustar func(*Nucleo)) *bancada {
 	if err := os.MkdirAll(projeto, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	exe, err := os.ReadFile(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
 	var n *Nucleo
 	t.Cleanup(func() { // a bancada para como na recarga, que deixa a memória aberta
 		if a, viva := n.mem.deixadaAberta(); viva {
@@ -46,9 +40,8 @@ func bancadaMemoria(t *testing.T, ajustar func(*Nucleo)) *bancada {
 		n.Exe = filepath.Join(casa, "programa", "nucleo.exe")
 		n.EsperaMemoria = 30 * time.Second // nenhum teste depende de máquina livre
 		n.mem = n.novaMemoria()
-		escrever(t, n.mem.exe, string(exe))
-		soma := sha256.Sum256(exe)
-		n.mem.versao.SHA, n.mem.porta = hex.EncodeToString(soma[:]), portaLivre(t)
+		elo(t, n.mem.exe)
+		n.mem.versao.SHA, n.mem.porta = somaDoTeste(), portaLivre(t)
 		if ajustar != nil {
 			ajustar(n)
 		}

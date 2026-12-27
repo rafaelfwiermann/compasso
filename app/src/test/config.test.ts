@@ -272,6 +272,7 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai√
   assert.deepEqual(achados('print'), [['terminal', 'Ao colar imagem']]);
   assert.deepEqual(achados('limite'), [
     ['ias', 'Teto das 5 horas'],
+    ['ajudantes', 'No Codex, s√≥ abrir a task que cabe'],
     ['limite', ''],
   ]);
   assert.deepEqual(achados('semana'), [

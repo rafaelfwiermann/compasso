@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -97,13 +98,32 @@ func TestAbrirEFecharVinteVezes(t *testing.T) {
 			b.semFila()
 			v := b.pede("abrir", pedidoProjeto{Caminho: b.projeto, Gravar: true}, 200, "")
 			parar, parou := make(chan struct{}), make(chan struct{})
+			// a árvore é pedida sem parar enquanto o projeto abre ou fecha, que é a corrida; no resto, de vez em quando, para o
+			// laço não tomar um processador de quem ele acompanha
+			var virando atomic.Bool
+			virou := make(chan struct{}, 1)
+			virar := func(caminho string, p pedidoProjeto, quer string) {
+				t.Helper()
+				virando.Store(true)
+				defer virando.Store(false)
+				select {
+				case virou <- struct{}{}:
+				default:
+				}
+				b.pede(caminho, p, 200, quer)
+			}
 			go func() {
 				defer close(parou)
 				for {
+					descanso := 20 * time.Millisecond
+					if virando.Load() {
+						descanso = 0
+					}
 					select {
 					case <-parar:
 						return
-					default:
+					case <-virou:
+					case <-time.After(descanso):
 					}
 					r, err := http.Get(b.srv.URL + "/api/arvore?ws=" + v.WS)
 					if err != nil {
@@ -120,7 +140,7 @@ func TestAbrirEFecharVinteVezes(t *testing.T) {
 			evento := b.app()
 			tasks := []string{}
 			for i := range 20 {
-				b.pede("abrir", pedidoProjeto{WS: v.WS}, 200, v.WS)
+				virar("abrir", pedidoProjeto{WS: v.WS}, v.WS)
 				r, _ := b.orqEm(b.projeto, int64(1000+i))
 				b.sessao(r.WS, r.Agente, fmt.Sprintf("s-%d", i), "startup")
 				quer := `"encerrados":1`
@@ -134,7 +154,7 @@ func TestAbrirEFecharVinteVezes(t *testing.T) {
 					b.sessao(r.WS, ev.Agente, fmt.Sprintf("aj-%d", i), "startup")
 					quer = `"encerrados":2`
 				}
-				b.pede("fechar", pedidoProjeto{WS: v.WS}, 200, quer)
+				virar("fechar", pedidoProjeto{WS: v.WS}, quer)
 			}
 			close(parar)
 			<-parou

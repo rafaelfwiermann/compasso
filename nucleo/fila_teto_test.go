@@ -41,6 +41,16 @@ func TestTetoDaLeitura(t *testing.T) {
 			t.Errorf("%s: %+v", nome, got)
 		}
 	}
+	// a semana só conta para quem pode ir para o Codex, e as 5 horas vêm antes
+	semana := func(u *UsoIA, c *Config) {
+		u.Janelas[0].Usado, u.Janelas[1].Usado, c.AjudanteCodex, c.AjudanteCodexNoTeto = 10, 93, true, true
+	}
+	if got := com(semana); !got.semana || got.frase(horaTeto) != "a semana do Claude está em 93%, e o teto é 90%" {
+		t.Errorf("%+v", got)
+	}
+	if got := com(func(u *UsoIA, c *Config) { semana(u, c); u.Janelas[0].Usado = 95 }); !got.cheio() || got.semana {
+		t.Errorf("%+v", got)
+	}
 	if s := com(func(*UsoIA, *Config) {}).frase(horaTeto); s != "as 5 horas do Claude estão em 92%, e o teto é 90%; volta às 14h" {
 		t.Error(s)
 	}
@@ -50,7 +60,7 @@ func TestTetoDaLeitura(t *testing.T) {
 }
 
 func TestRegraTeto(t *testing.T) {
-	cheio := tetoClaude{usado: 92, teto: 90}
+	cheio, semana := tetoClaude{usado: 92, teto: 90}, tetoClaude{usado: 92, teto: 90, semana: true}
 	com := func(espera, troca, codex bool) Config {
 		return Config{FilaLimite5h: espera, AjudanteCodexNoTeto: troca, AjudanteCodex: codex}
 	}
@@ -70,31 +80,14 @@ func TestRegraTeto(t *testing.T) {
 		{"ajudantes em Codex desligados", cheio, com(true, true, false), true, true, true, false, true},
 		{"espera desligada, marcada", cheio, com(false, true, true), true, true, true, true, false},
 		{"espera desligada, o Codex recusa", cheio, com(false, true, true), true, true, false, false, false},
+		{"semana, sem marca", semana, com(true, true, true), false, false, false, false, false},
+		{"semana, marcada", semana, com(true, true, true), true, true, true, true, false},
+		{"semana, sem saber do Codex", semana, com(true, true, true), true, false, false, false, true},
+		{"semana, o Codex recusa", semana, com(true, true, true), true, true, false, false, false},
 		{"tudo desligado", cheio, com(false, false, false), true, true, true, false, false},
 	} {
 		if codex, espera := regraTeto(x.t, x.c, x.marcado, x.examinado, x.serve); codex != x.querCodex || espera != x.querEspera {
 			t.Errorf("%s: codex %t, espera %t", x.nome, codex, espera)
-		}
-	}
-}
-
-func TestCodexNoTeto(t *testing.T) {
-	c := Config{CodexTeto5hPct: 80, CodexTetoSemanaPct: 70}
-	futuro := horaTeto.Add(time.Hour)
-	for _, x := range []struct {
-		j    []JanelaUso
-		quer string
-	}{
-		{nil, ""},
-		{[]JanelaUso{{Nome: janela5h, Usado: 79}, {Nome: janelaSemana, Usado: 69}}, ""},
-		{[]JanelaUso{{Nome: janela5h, Usado: 80, Volta: futuro}}, "o limite das 5 horas dele está em 80%, e o teto é 80%; volta às 13h"},
-		{[]JanelaUso{{Nome: janela5h, Usado: 1}, {Nome: janelaSemana, Usado: 71}}, "o limite da semana dele está em 71%, e o teto é 70%"},
-		{[]JanelaUso{{Nome: "30 dias", Usado: 99}}, "o limite de 30 dias dele está em 99%, e o teto é 70%"},
-		{[]JanelaUso{{Nome: janela5h, Usado: 100, Volta: horaTeto}}, ""}, // já renovou
-		{[]JanelaUso{{Nome: janela5h, Usado: 100, Grupo: "Spark"}}, ""},
-	} {
-		if got := codexNoTeto(x.j, c, horaTeto); got != x.quer {
-			t.Errorf("%+v: %q, quero %q", x.j, got, x.quer)
 		}
 	}
 }
@@ -155,7 +148,7 @@ func novaCenaTeto(t *testing.T) *cenaTeto {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	c := &cenaTeto{hora: horaTeto, codex: instalarCodexFalso(t, codexBom)}
 	c.cenaFila = novaCenaFilaCom(t, "app", func(n *Nucleo) {
-		n.uso.leitor.instalado = func(ia string) bool { return ia == usoClaude }
+		n.uso.leitor.instalado = func(ia string) bool { return ia == usoClaude || ia == usoCodex }
 		n.uso.leitor.agora = func() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.hora }
 	})
 	c.evento = c.app()
@@ -326,11 +319,11 @@ func TestTetoVaiParaOCodex(t *testing.T) {
 	c.quer("")
 
 	id, r := c.delegar("Marcada", nil)
-	c.tem(r, "A2 abrindo para "+id+" (codex/gpt-9/low).", "\nFoi para o Codex, como o dono marcou na tabela: "+noTeto92+". Você não precisa fazer nada.")
+	c.tem(r, "A2 abrindo para "+id+" (codex/gpt-9/low).", "\nFoi para o Codex, como está marcado na tabela, com as 5 horas do Claude em 92%. A task deve gastar até 5% das 5 horas do Codex, e sobravam 84% até o teto. Você não precisa fazer nada.")
 	if x := c.abre("A2"); x != "codex/gpt-9/low" {
 		t.Fatal(x)
 	}
-	if x := c.bancada.agente(c.r.WS, c.agente("A2").ID); x.Escolha != "Linha: Marcada, escolha do orquestrador. Foi para o Codex: as 5 horas do Claude estavam no teto" || x.Modelo != "gpt-9" {
+	if x := c.bancada.agente(c.r.WS, c.agente("A2").ID); x.Escolha != "Linha: Marcada, escolha do orquestrador. Foi para o Codex, como está marcado na tabela, com as 5 horas do Claude em 92%. A task deve gastar até 5% das 5 horas do Codex, e sobravam 84% até o teto" || x.Modelo != "gpt-9" {
 		t.Fatalf("%+v", x)
 	}
 	_, r = c.delegar("Comum", nil)
@@ -376,15 +369,14 @@ func TestTetoCodexQueNaoPode(t *testing.T) {
 		quer  string
 	}{
 		{cheio, `{}`, "o limite das 5 horas dele está em 97%, e o teto é 90%"},
-		{credito, `{}`, "a conta do ChatGPT tem créditos pagos"},
 		{codexBom, `{"codex_ligado":false}`, "O Codex está desligado no compasso"},
+		{credito, `{"codex_ligado":true}`, "a conta do ChatGPT tem créditos pagos"},
 	} {
 		c.codex(x.feito)
 		c.config(x.conf)
 		_, r := c.delegar("Marcada", nil)
-		c.tem(r, fmt.Sprintf("A%d na fila", i+1), "as 5 horas do Claude estão em 92%", "O dono marcou o Codex para essa hora, mas ele não pode agora: "+x.quer, "O ajudante abre no que liberar primeiro.")
+		c.tem(r, fmt.Sprintf("A%d na fila", i+1), "as 5 horas do Claude estão em 92%", "Pela tabela ele pode ir para o Codex, mas não agora: "+x.quer, "Abre no que liberar primeiro.")
 	}
-	c.config(`{"codex_ligado":true}`)
 	c.codex(codexBom)
 	c.conferirFila()
 	c.quer("A1 1 limite, A2 2 limite, A3 3 limite") // a recusa vale uns minutos: cada pergunta abre um programa

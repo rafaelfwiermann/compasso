@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -120,8 +121,14 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 	// nenhum teste depende da máquina: o computador é folgado, e a fila só é conferida quando o teste manda
 	b.n.Medir, b.n.Leitura = folgada, time.Hour
 	b.n.uso.leitor.instalado, b.n.OlhaUso = func(string) bool { return false }, time.Hour // nem abre as IAs dela
+	// e a leitura do limite que um teste liga com o instalado dele fica sem resposta, como a de uma IA que demora
+	b.n.uso.leitor.rodar = func(ctx context.Context, _ string) (dadosUso, error) { <-ctx.Done(); return dadosUso{}, ctx.Err() }
 	b.n.LerMCPs = semOsDestaMaquina
 	b.n.LerExtras = semClaude // o Claude desta máquina nunca é aberto
+	// como num computador sem as IAs; o teste que quer resposta põe a dele
+	b.n.LerModelos = func(context.Context, string, string) (leituraModelos, error) { return leituraModelos{}, errSemPrograma }
+	b.n.InstrucoesCodex = func(context.Context, string) (string, error) { return "", errSemPrograma }
+	vigiarIAs(t) // antes das outras limpezas, para conferir depois delas
 	if ajustar != nil {
 		ajustar(b.n)
 	}
@@ -140,6 +147,33 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 		}
 	})
 	return b
+}
+
+// ligarTeste põe o binário de teste em para com outro nome, por um elo, sem copiar os seus 30 MB. É o mesmo arquivo do
+// original: nunca escreva por ele; quem troca o conteúdo apaga primeiro (os.Remove).
+func ligarTeste(para string) error {
+	eu, err := os.Executable()
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(para), 0o755)
+	}
+	if err != nil {
+		return err
+	}
+	if err = os.Link(eu, para); err == nil || errors.Is(err, os.ErrExist) {
+		return err
+	}
+	b, err := os.ReadFile(eu) // noutro disco: cópia
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(para, b, 0o755)
+}
+
+func elo(t *testing.T, para string) {
+	t.Helper()
+	if err := ligarTeste(para); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // semFila: a fila vem ligada; o teste que trata de outra coisa a desliga, para nenhum ajudante ficar esperando a vez.

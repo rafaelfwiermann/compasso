@@ -196,7 +196,7 @@ func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err e
 		return "", "", fmt.Errorf("modelo %q ou effort %q inválido", r.Modelo, r.Effort)
 	}
 	if ehCodex(partes[0]) {
-		if _, err := n.codexServe(c.e, c.a.Terminal, cmp.Or(pasta, c.e.Caminho), r.Modelo, r.Effort); err != nil {
+		if err := n.examinar(pedidoExame{c.e, c.a.Terminal, cmp.Or(pasta, c.e.Caminho), r.Modelo, r.Effort}); err != nil {
 			return "", "", err
 		}
 	}
@@ -214,10 +214,8 @@ func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err e
 	switch {
 	case !teto || !cfg.passaParaCodex():
 		semCodex = ""
-	case r.NoTeto != nil:
-		if semCodex = n.examinarNoTeto(pedidoExame{c.e, c.a.Terminal, cmp.Or(pasta, c.e.Caminho), r.NoTeto.Modelo, r.NoTeto.Effort}); semCodex != "" {
-			semCodex = " O dono marcou o Codex para essa hora, mas ele não pode agora: " + semCodex + ". O ajudante abre no que liberar primeiro."
-		}
+	case r.NoTeto != nil: // perguntado já, para a fila decidir na hora; a recusa é ela que conta
+		_ = n.examinar(pedidoExame{c.e, c.a.Terminal, cmp.Or(pasta, c.e.Caminho), r.NoTeto.Modelo, r.NoTeto.Effort})
 	case semCodex != "":
 		semCodex = " O dono marcou o Codex para essa hora, mas este não troca: " + semCodex + "."
 	}
@@ -240,7 +238,7 @@ func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err e
 	if pasta != "" {
 		fim = "\nEle trabalha em " + pasta + "." + fim
 	}
-	if cfg.FilaLigada || teto { // o teto segura mesmo com a fila do computador desligada
+	if cfg.FilaLigada || teto || ehCodex(partes[0]) { // os limites seguram mesmo com a fila do computador desligada
 		txt, err := n.delegarNaFila(c, t, novo, gravar, semCodex)
 		return txt, fim, err
 	}

@@ -110,7 +110,7 @@ func (n *Nucleo) listarTimesHTTP(w http.ResponseWriter, r *http.Request) {
 			v.Fechadas[cli] = textoRecusa(fechada)
 		}
 	}
-	if t := n.tetoAgora(cfg); t.cheio() && cfg.FilaLimite5h {
+	if t := n.tetoAgora(cfg); t.cheio() && !t.semana && cfg.FilaLimite5h { // a semana não segura membro
 		v.Espera = t.frase(n.horaLimite())
 	}
 	itens, falha := n.lerTimes()

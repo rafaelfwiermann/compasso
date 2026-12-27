@@ -33,7 +33,8 @@ type lugarFila struct {
 	posicao, total int
 	motivo         string
 	demorou        bool   // passou do prazo do aviso
-	volta          string // RFC3339, só no motivoTeto: quando o limite volta, se se sabe
+	volta          string // RFC3339, só com um limite no teto: quando ele volta, se se sabe
+	frase          string // só no motivoTeto, no motivoLimiteCodex e no motivoCodex: por que, com os números
 }
 
 // pesagem: o que a regra olhou numa conferência.
@@ -42,14 +43,16 @@ type pesagem struct {
 	c                     Config
 	teto                  tetoClaude
 	recentes, trabalhando int
+	codex                 []JanelaUso // os limites da conta dele
+	prometido             float64     // o que os abertos no Codex ainda devem gastar (fila_cabe.go)
 }
 
 // porque: a frase de quem espera, para o orquestrador.
-func (k pesagem) porque(motivo string, agora time.Time) string {
-	if motivo == motivoTeto {
-		return k.teto.frase(agora)
+func (k pesagem) porque(l lugarFila) string {
+	if l.frase != "" {
+		return l.frase
 	}
-	return porqueEspera(motivo, k.m, k.c)
+	return porqueEspera(l.motivo, k.m, k.c)
 }
 
 // lugar de quem está na fila. false: não está, ou nenhuma conferência o viu ainda.
@@ -98,25 +101,30 @@ func (n *Nucleo) acertarFila() (saem []saindo) {
 	fila := ordemDeChegada(filas)
 	var k pesagem
 	var motivos []string
-	var trocas []*NoTeto
+	var destinos []destino
 	if len(fila) > 0 { // sem ninguém esperando, nem se lê a configuração
 		var err error
 		k, err = n.contar(es)
 		erro = errors.Join(erro, err)
-		motivos, trocas = n.impedidos(fila, k)
+		destinos = n.impedidos(fila, k)
+		for _, d := range destinos {
+			motivos = append(motivos, d.motivo)
+		}
 		motivos = motivosFila(k.m, k.c, k.recentes, k.trabalhando, motivos)
 	}
 	var ficam []naFila
-	var porque []string
+	var espera []destino
 	for i, x := range fila {
+		d := destinos[i]
 		if motivos[i] == "" {
-			s, err := n.retirar(x, trocas[i])
+			s, err := n.retirar(x, d)
 			if err == nil {
 				saem = append(saem, s)
 				porTeto := ""
-				if trocas[i] != nil {
+				if d.troca != nil {
 					porTeto = motivoTeto
 				}
+				x.a.CLI, x.a.Effort, k.prometido = s.a.CLI, s.a.Effort, d.prometido
 				n.eventoFila("abriu", x, porTeto, k)
 				continue
 			}
@@ -125,36 +133,47 @@ func (n *Nucleo) acertarFila() (saem []saindo) {
 			}
 			motivos[i] = motivoMedindo // a próxima conferência, deste servidor ou do que vem, tenta de novo
 		}
-		ficam, porque = append(ficam, x), append(porque, motivos[i])
+		if d.motivo != motivos[i] { // é o computador que segura
+			d = destino{motivo: motivos[i]}
+		}
+		ficam, espera = append(ficam, x), append(espera, d)
 	}
-	n.registrarErroFila(errors.Join(erro, n.guardarLugares(es, ficam, porque, k)))
+	n.registrarErroFila(errors.Join(erro, n.guardarLugares(es, ficam, espera, k)))
 	return saem
 }
 
-// impedidos: o que segura cada um da fila, seja qual for a medida, e quem abre no Codex em vez de esperar o Claude.
-func (n *Nucleo) impedidos(fila []naFila, k pesagem) (motivos []string, trocas []*NoTeto) {
-	motivos, trocas = make([]string, len(fila)), make([]*NoTeto, len(fila))
+// impedidos: o que segura cada um da fila, seja qual for a medida, e quem abre no Codex em vez de esperar o Claude. Quem abre no
+// Codex já pesa na conta do seguinte.
+func (n *Nucleo) impedidos(fila []naFila, k pesagem) []destino {
+	ds := make([]destino, len(fila))
 	app := n.semApp() == nil
 	for i, x := range fila {
 		if x.a.Terminal == "app" && !app {
-			motivos[i] = motivoApp
-		}
-		if k.c.ClaudeLigado && !k.teto.cheio() {
-			continue
+			ds[i].motivo = motivoApp
 		}
 		partes, err := moldeDe(x.e.dir, x.a.CLI)
+		if err != nil { // quem abre é que diz
+			continue
+		}
+		claude, vaiGastar := ehClaude(partes[0]), ""
 		switch {
-		case err != nil || !ehClaude(partes[0]): // com erro, quem abre é que diz
-		case !k.c.ClaudeLigado:
-			motivos[i] = motivoDesligado
-		case motivos[i] == "":
-			var espera bool
-			if trocas[i], espera = n.saidaNoTeto(x, k); espera {
-				motivos[i] = motivoTeto
+		case claude && !k.c.ClaudeLigado:
+			ds[i].motivo = motivoDesligado
+		case ds[i].motivo != "":
+		case claude && k.teto.cheio():
+			if ds[i] = n.noTeto(x, k); ds[i].troca != nil {
+				vaiGastar = ds[i].troca.Effort
+			}
+		case ehCodex(partes[0]):
+			if ds[i] = n.doCodex(x, k); ds[i].motivo == "" {
+				vaiGastar = x.a.Effort
 			}
 		}
+		if vaiGastar != "" {
+			k.prometido += gastoCodex(vaiGastar)
+		}
 	}
-	return motivos, trocas
+	return ds
 }
 
 // registrarErroFila, com a travaFila na mão: uma vez, até mudar ou sumir, porque a conferência roda a cada 5 s.
@@ -171,7 +190,7 @@ func (n *Nucleo) registrarErroFila(erro error) {
 
 // guardarLugares, com a travaFila na mão. O app só é chamado a reler a árvore quando muda o que ela mostra. O erro é o do
 // aviso de quem demora; a próxima conferência tenta de novo.
-func (n *Nucleo) guardarLugares(es []*espaco, ficam []naFila, motivos []string, k pesagem) (erro error) {
+func (n *Nucleo) guardarLugares(es []*espaco, ficam []naFila, espera []destino, k pesagem) (erro error) {
 	novos := map[*espaco]map[int64]lugarFila{}
 	for _, e := range es {
 		novos[e] = map[int64]lugarFila{}
@@ -179,9 +198,9 @@ func (n *Nucleo) guardarLugares(es []*espaco, ficam []naFila, motivos []string, 
 	var mudaram []naFila
 	for i, x := range ficam {
 		antes, _ := x.e.lugar(x.a.ID)
-		l := lugarFila{posicao: i + 1, total: len(ficam), motivo: motivos[i]}
-		if l.motivo == motivoTeto && !k.teto.volta.IsZero() {
-			l.volta = k.teto.volta.Format(time.RFC3339)
+		l := lugarFila{posicao: i + 1, total: len(ficam), motivo: espera[i].motivo, frase: espera[i].frase}
+		if v := espera[i].volta; !v.IsZero() {
+			l.volta = v.Format(time.RFC3339)
 		}
 		if esperaDe(x.a) >= time.Duration(k.c.FilaAvisoS)*time.Second {
 			l.demorou = antes.demorou
@@ -208,7 +227,8 @@ func (n *Nucleo) guardarLugares(es []*espaco, ficam []naFila, motivos []string, 
 // parado nem com pergunta aberta: o que já entregou e segue aberto não segura a fila.
 func (n *Nucleo) contar(es []*espaco) (k pesagem, erro error) {
 	k.m, k.c = n.medida(), n.config()
-	k.teto = n.tetoAgora(k.c)
+	k.teto, k.codex = n.tetoAgora(k.c), n.janelasDoCodex()
+	var noCodex []abertoNoCodex
 	for _, e := range es {
 		as, err := e.reg.AgentesVivos()
 		erro = errors.Join(erro, err)
@@ -225,12 +245,18 @@ func (n *Nucleo) contar(es []*espaco) (k pesagem, erro error) {
 			}
 			t, err := e.reg.Task(a.TaskID)
 			erro = errors.Join(erro, err)
+			if t.Estado == "delegada" { // o parado também: ainda vai gastar o que falta
+				if codex, err := e.emCodex(a); err == nil && codex {
+					noCodex = append(noCodex, n.abertoNoCodex(e, a, k.codex))
+				}
+			}
 			parado, _ := n.paradoAgora(e, a)
 			if t.Estado == "delegada" && parado == "" && n.pendente(e, a).desde == "" {
 				k.trabalhando++
 			}
 		}
 	}
+	k.prometido = prometidoNoCodex(noCodex, k.codex, n.horaLimite())
 	return k, erro
 }
 
@@ -259,19 +285,21 @@ func ordemDeChegada(filas [][]naFila) (todos []naFila) {
 var errServidorSaindo = recusado("o servidor está saindo: tente de novo")
 
 // retirar, com a travaFila na mão, passa x da fila para "abrindo". Com o servidor saindo ele fica, e quem abre é o próximo.
-// noTeto: abre no Codex com isto, em vez do Claude; nil = abre com o que tem.
-func (n *Nucleo) retirar(x naFila, noTeto *NoTeto) (saindo, error) {
+func (n *Nucleo) retirar(x naFila, d destino) (saindo, error) {
 	const chave = "fila"
 	if !n.vida.Entrar(chave) {
 		return saindo{}, errServidorSaindo
 	}
 	defer n.vida.Sair(chave)
 	a, v, err := n.abrirAgente(x.e, func() (RegAgente, error) {
-		if noTeto != nil {
-			return x.e.reg.AbrirDaFilaCom(x.a.ID, usoCodex, noTeto.Modelo, noTeto.Effort)
+		if d.troca != nil {
+			return x.e.reg.AbrirDaFilaCom(x.a.ID, usoCodex, d.troca.Modelo, d.troca.Effort)
 		}
 		return x.e.reg.AbrirDaFila(x.a.ID)
 	})
+	if err == nil {
+		n.anotarSaida(x.e, a, d.frase)
+	}
 	if _, visto := x.e.lugar(x.a.ID); visto && err == nil { // a tela o mostrava na fila
 		n.publicar(Evento{Tipo: "na_fila", WS: x.e.ID, Agente: x.a.ID})
 	}
@@ -300,7 +328,7 @@ func (n *Nucleo) abrirNoFundo(saem []saindo) {
 	}
 }
 
-// abrirAgora é o "Abrir mesmo assim" do dono: só aquele, sem medir e fora da ordem.
+// abrirAgora é o "Abrir mesmo assim" do dono: só aquele, sem medir, sem a conta dos limites e fora da ordem.
 func (n *Nucleo) abrirAgora(e *espaco, id int64) (RegAgente, error) {
 	var s saindo
 	saem, err := n.mexerNaFila(func() error {
@@ -322,7 +350,11 @@ func (n *Nucleo) abrirAgora(e *espaco, id int64) (RegAgente, error) {
 			}
 		}
 		k, _ := n.contar(n.projetos()) // só para o log
-		if s, err = n.retirar(naFila{e, a}, nil); err == nil {
+		var d destino
+		if l, _ := e.lugar(id); l.motivo == motivoTeto || l.motivo == motivoLimiteCodex {
+			d.frase = abriuPeloDono
+		}
+		if s, err = n.retirar(naFila{e, a}, d); err == nil {
 			n.eventoFila("abriu", naFila{e, a}, "dono", k)
 		}
 		return err
@@ -337,7 +369,7 @@ func (n *Nucleo) abrirAgora(e *espaco, id int64) (RegAgente, error) {
 // ---------- entrar ----------
 
 // delegarNaFila é o fim do c-delegate com a fila ligada: o ajudante entra no fim da fila e ela é conferida na hora, então
-// com espaço ele abre já. gravar põe a etapa, o task.md e a escolha no lugar; semCodex: por que ele não vai para o Codex no teto.
+// com espaço ele abre já. gravar põe a etapa, o task.md e a escolha no lugar; semCodex: por que a marca da tabela não vale para ele.
 func (n *Nucleo) delegarNaFila(c chamador, t RegTask, novo RegNovoAgente, gravar func(RegAgente) error, semCodex string) (string, error) {
 	var aj RegAgente
 	saem, err := n.mexerNaFila(func() (err error) {
@@ -378,8 +410,13 @@ func (n *Nucleo) delegarNaFila(c chamador, t RegTask, novo RegNovoAgente, gravar
 			return "", err
 		}
 		txt := textoAbrindo(aj, t)
+		if dir, err := c.e.dirAgente(aj); err == nil {
+			if g, _ := lerEscolha(dir); g.Abriu != "" {
+				txt += "\n" + g.Abriu + "."
+			}
+		}
 		if aj.CLI != novo.CLI {
-			txt += fmt.Sprintf(foiParaCodex, k.teto.frase(n.horaLimite()))
+			txt += semFazerNada
 		}
 		return txt, nil
 	}
@@ -388,7 +425,7 @@ func (n *Nucleo) delegarNaFila(c chamador, t RegTask, novo RegNovoAgente, gravar
 		semCodex = ""
 	}
 	return fmt.Sprintf("%s na fila para %s (%s/%s/%s), %dº de %d: %s. Ele abre sozinho: não delegue de novo nem fique consultando.%s%s",
-		aj.Codigo(), t.Codigo, aj.CLI, aj.Modelo, aj.Effort, l.posicao, l.total, k.porque(l.motivo, n.horaLimite()), semCodex, n.quemFechar(c.e, c.m.ID, l.motivo)), nil
+		aj.Codigo(), t.Codigo, aj.CLI, aj.Modelo, aj.Effort, l.posicao, l.total, k.porque(l), semCodex, n.quemFechar(c.e, c.m.ID, l.motivo)), nil
 }
 
 // jaNaFila: a recusa do c-delegate repetido. nil = a task não tem ninguém esperando.
@@ -513,13 +550,19 @@ func esperaDe(a RegAgente) time.Duration {
 const (
 	demoraNaFila     = "%s espera há %s para abrir: %s. Ele continua na fila.%s"
 	quemLiberaEspaco = " Já entregaram e seguem abertos: %s. O c-close deles libera espaço."
-	foiParaCodex     = "\nFoi para o Codex, como o dono marcou na tabela: %s. Você não precisa fazer nada."
+	// os recibos do teto do Claude: o orquestrador os recebe, e o dono os lê no Mapa
+	foiParaCodex    = "Foi para o Codex, como está marcado na tabela, %s"
+	naoFoiParaCodex = ". Pela tabela ele pode ir para o Codex, mas não agora: %s. Abre no que liberar primeiro"
+	ficouNoClaude   = "Abriu no Claude mesmo %s, porque o Codex não podia: %s"
+	naoCabeNoCodex  = "não cabe no Codex agora: %s"
+	abriuPeloDono   = "Aberto por “Abrir agora”, sem esperar o limite: pode parar no meio"
+	semFazerNada    = " Você não precisa fazer nada."
 )
 
 // avisarDemora avisa o orquestrador uma vez por ajudante.
 func (n *Nucleo) avisarDemora(x naFila, l lugarFila, k pesagem) error {
 	avisou, err := x.e.reg.AvisarDemora(x.a.ID, fmt.Sprintf(demoraNaFila,
-		x.a.Codigo(), duracao(esperaDe(x.a)), k.porque(l.motivo, n.horaLimite()), n.quemFechar(x.e, x.a.MissaoID, l.motivo)))
+		x.a.Codigo(), duracao(esperaDe(x.a)), k.porque(l), n.quemFechar(x.e, x.a.MissaoID, l.motivo)))
 	if avisou {
 		n.eventoFila("demorou", x, l.motivo, k)
 		n.avisar(x.e, x.a.MissaoID)
@@ -528,10 +571,10 @@ func (n *Nucleo) avisarDemora(x naFila, l lugarFila, k pesagem) error {
 }
 
 // quemFechar diz quais ajudantes da missão já entregaram e seguem abertos. O reaberto conversa com o dono e fica de fora;
-// à espera do app, ou com o Claude desligado ou no teto, fechar não adianta.
+// quem não espera o computador, mas o app, o Claude ou o Codex, não ganha nada com isso.
 func (n *Nucleo) quemFechar(e *espaco, missao int64, motivo string) string {
 	as, err := e.reg.Agentes(missao)
-	if err != nil || motivo == motivoApp || motivo == motivoDesligado || motivo == motivoTeto {
+	if err != nil || !slices.Contains([]string{"", motivoMemoria, motivoProcessador, motivoMedindo}, motivo) {
 		return ""
 	}
 	var codigos []string
@@ -557,8 +600,8 @@ func (n *Nucleo) linhaFila(e *espaco, as []RegAgente) string {
 	}
 	l, _ := e.lugar(as[i].ID)
 	c := n.config()
-	k := pesagem{m: n.medida(), c: c, teto: n.tetoAgora(c)}
-	return "fila de ajudantes: " + k.porque(l.motivo, n.horaLimite()) + "." + n.quemFechar(e, as[i].MissaoID, l.motivo) + "\n"
+	k := pesagem{m: n.medida(), c: c}
+	return "fila de ajudantes: " + k.porque(l) + "." + n.quemFechar(e, as[i].MissaoID, l.motivo) + "\n"
 }
 
 // eventoFila vai para o log do projeto: é com ele que se ajustam os números da regra. x é o ajudante ainda na fila.
@@ -568,8 +611,16 @@ func (n *Nucleo) eventoFila(acao string, x naFila, motivo string, k pesagem) {
 	if motivo != "" {
 		ev["motivo"] = motivo
 	}
-	if k.teto.cheio() {
+	if k.teto.semana {
+		ev["uso_semana"] = k.teto.usado
+	} else if k.teto.cheio() {
 		ev["uso_5h"] = k.teto.usado
+	}
+	if codex, err := x.e.emCodex(x.a); err == nil && codex {
+		ev["gasto"], ev["prometido"] = gastoCodex(x.a.Effort), k.prometido
+		if h5, tem := (UsoIA{Janelas: k.codex}).daConta(janela5h); tem {
+			ev["codex_5h"] = h5.agora(n.horaLimite())
+		}
 	}
 	if t, err := x.e.reg.Task(x.a.TaskID); err == nil {
 		ev["task"] = t.Codigo

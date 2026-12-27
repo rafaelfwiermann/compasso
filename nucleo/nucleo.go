@@ -48,7 +48,7 @@ type Abridor interface {
 // para o servidor inteiro.
 //
 // A gravarAtomico e a lerArquivo podem esperar 2 s por um arquivo preso, e seguram quem quer a mesma trava: config.json (travaConfig), task.md
-// e escolha.json de quem entra na fila (travaFila), acesso.json de quem abre de novo (e.transicao e guarda), dialogos.json
+// e escolha.json de quem entra na fila ou sai dela para abrir (travaFila), acesso.json de quem abre de novo (e.transicao e guarda), dialogos.json
 // (guarda), limite.json (e.parados.mu), teto-claude.json (travaFila e tetoFila.mu), a tabela, os workflows e os times. O missao.md, regravado a cada mudança, não espera
 // (gravarUmaVez).
 
@@ -102,7 +102,7 @@ type Nucleo struct {
 
 	travaFila sync.Mutex // decidir e gravar quem entra e quem sai da fila de ajudantes
 	erroFila  string     // com a travaFila: o último erro da conferência que foi para o log
-	tetoFila  tetoNaFila // o teto do Claude na fila (fila_teto_ligar.go)
+	tetoFila  tetoNaFila // os limites do Claude e do Codex na fila (fila_teto_ligar.go)
 
 	VerPasta   func(string) string // por que a pasta de um projeto não serve (projetos.go); o teste troca
 	PrazoPasta time.Duration       // quanto a lista de projetos e a subida esperam por uma pasta: a de rede pode estar fora do ar
@@ -153,7 +153,7 @@ func NovoNucleo() *Nucleo {
 		aberturas: map[string]*aberturaAgente{}, copias: map[string]*sync.Mutex{}, esperas: map[string]*espera{}, assinantes: map[chan Evento]struct{}{}}
 	n.LerExtras, n.fatos = lerExtrasDoClaude, map[string]fatosExtras{}
 	n.uso = n.novoUso()
-	n.tetoFila = tetoNaFila{exames: map[pedidoExame]exameCodex{}, andando: map[pedidoExame]bool{}}
+	n.tetoFila = tetoNaFila{exames: map[pedidoExame]exameCodex{}, andando: map[pedidoExame]bool{}, aoAbrir: map[string]JanelaUso{}}
 	n.LerModelos, n.InstrucoesCodex = n.lerModelosDoPrograma, lerInstrucoesCodex
 	n.lendoModelos = map[string]*sync.Mutex{}
 	for _, ia := range iasConhecidas {

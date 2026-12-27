@@ -94,14 +94,8 @@ func TestSemProjetoDoAtalho(t *testing.T) {
 // projeto some da linha. O binário de teste faz o papel do nucleo.exe (TestMain).
 func TestAtalhoAbreNaHome(t *testing.T) {
 	dir := pastaNova(t, "Área de Trabalho")
-	eu, err := os.ReadFile(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
 	exe := filepath.Join(dir, "nucleo.test.exe")
-	if err := os.WriteFile(exe, eu, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	elo(t, exe)
 	args := `app -projeto "C:\João e cia" -porta 7999`
 	abrir := func(nome string) string {
 		t.Helper()
