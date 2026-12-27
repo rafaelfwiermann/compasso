@@ -9,6 +9,7 @@ import * as path from 'path';
 import { runInThisContext } from 'node:vm';
 import { EstadoPrimeira, validar } from '../comum/ipc';
 import { cuidadosPasta, Primeira, versaoMenor } from '../main/primeira';
+import { nodeFalso } from './node-falso';
 
 // o .cmd repassa %* como o do npm; quem responde é o node
 const FALSO = `const { existsSync, readFileSync } = require('fs');
@@ -195,7 +196,7 @@ test('já instalado fora do PATH e variável errada', async t => {
   const c = preparar(t);
   const oficial = path.join(c.casa, '.local', 'bin', 'claude.exe');
   fs.mkdirSync(path.dirname(oficial), { recursive: true });
-  fs.copyFileSync(process.execPath, oficial); // responde a --version
+  nodeFalso(oficial); // responde a --version
   const tela = c.criar();
   void tela.esperar();
   const e = await c.ate(x => !['procurando'].includes(x.claude.situacao));

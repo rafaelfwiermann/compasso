@@ -24,6 +24,10 @@ func TestMain(m *testing.M) {
 		mcpDeMentira(nome)
 		return
 	}
+	if pasta := os.Getenv(envAmbiente); pasta != "" { // contas_test.go
+		anotarAmbiente(pasta)
+		return
+	}
 	if ehCodex(os.Args[0]) { // codex_falso_test.go
 		rodarCodexFalso()
 		return

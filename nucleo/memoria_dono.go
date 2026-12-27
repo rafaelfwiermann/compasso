@@ -41,8 +41,8 @@ type arquivoClaude struct {
 	claudeLido
 }
 
-// memoriaDoDono diz se o Claude Code da pessoa já usa o ai-memory no projeto, e o motivo para a tela. pastaConfig é o
-// CLAUDE_CONFIG_DIR ("" se não definida). Arquivo que não existe não conta; ilegível ou estragado é erro, e com erro
+// memoriaDoDono diz se o Claude Code da pessoa já usa o ai-memory no projeto, e o motivo para a tela. pastaConfig é a
+// pasta da conta ("" = a do programa). Arquivo que não existe não conta; ilegível ou estragado é erro, e com erro
 // o compasso não deve ligar a memória dele.
 func memoriaDoDono(casa, pastaConfig, projeto string) (usa bool, motivo string, err error) {
 	pastaClaude, claudeJSON := arquivosDoClaude(casa, pastaConfig)
@@ -66,14 +66,6 @@ func memoriaDoDono(casa, pastaConfig, projeto string) (usa bool, motivo string, 
 	}
 	usa, motivo = decidirMemoria(arqs, projeto)
 	return usa, motivo, nil
-}
-
-// arquivosDoClaude: a pasta de configuração do Claude Code e o .claude.json dele.
-func arquivosDoClaude(casa, pastaConfig string) (pasta, claudeJSON string) {
-	if pastaConfig != "" {
-		return pastaConfig, filepath.Join(pastaConfig, ".claude.json")
-	}
-	return filepath.Join(casa, ".claude"), filepath.Join(casa, ".claude.json")
 }
 
 // lerDoClaude lê um JSON do Claude Code. O que não existe não é erro; nome é como o arquivo aparece para o dono.

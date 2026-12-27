@@ -1,16 +1,14 @@
 // A aba Código, do lado principal: a leitura da saída do git (pura) e o git de verdade sobre repositórios temporários,
-// inclusive um preparado para rodar programa em quem o lê.
-import { after, test } from 'node:test';
+// o preparado para rodar programa em quem o lê fica em
+// codigo-armado.test.ts.
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
-import type { PedidoCodigo, RespostaCodigo } from '../comum/codigo';
 import { validadoresCodigo } from '../comum/codigo';
-import { ligarCodigo, type OpcoesCodigo } from '../main/codigo';
 import { rodar } from '../main/git';
 import { comoNovo, filtrosDoProjeto, lerNumstat, lerPatch, lerStatus, pareceSegredo } from '../main/git-saida';
+import { env, escrever, git, ligado, repo, resumo, temp } from './codigo-git';
 
 const z = (...p: string[]) => p.map(x => `${x}\0`).join('');
 
@@ -120,67 +118,6 @@ test('o pedido da página: número da pasta, e nunca um caminho', () => {
 });
 
 // ---------- com o git de verdade ----------
-
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso-codigo-'));
-after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
-// sem a configuração do computador de quem roda o teste
-const env: NodeJS.ProcessEnv = { ...process.env, HOME: temp, USERPROFILE: temp, XDG_CONFIG_HOME: temp };
-for (const k of Object.keys(env)) if (/^GIT_/i.test(k)) delete env[k];
-
-const git = (pasta: string, ...args: string[]) =>
-  execFileSync(
-    'git',
-    [
-      '-c',
-      'user.name=t',
-      '-c',
-      'user.email=t@t',
-      '-c',
-      'core.autocrlf=false',
-      '-c',
-      'protocol.file.allow=always',
-      ...args,
-    ],
-    { cwd: pasta, env, stdio: ['ignore', 'pipe', 'ignore'] },
-  ).toString();
-function escrever(pasta: string, nome: string, texto: string | Buffer) {
-  fs.mkdirSync(path.dirname(path.join(pasta, nome)), { recursive: true });
-  fs.writeFileSync(path.join(pasta, nome), texto);
-}
-/** Um repositório com os arquivos já gravados. */
-function repo(nome: string, arquivos: Record<string, string> = {}): string {
-  const p = path.join(temp, nome);
-  fs.mkdirSync(p);
-  git(p, 'init', '-q', '-b', 'main');
-  for (const [a, t] of Object.entries(arquivos)) escrever(p, a, t);
-  if (Object.keys(arquivos).length) {
-    git(p, 'add', '-A');
-    git(p, 'commit', '-qm', 'um');
-  }
-  return p;
-}
-
-function ligado(projeto: string, extra: Partial<OpcoesCodigo> = {}) {
-  let ouvir: (n: number, p: PedidoCodigo) => void = () => {};
-  const esperando = new Map<number, (r: RespostaCodigo) => void>();
-  ligarCodigo({
-    projeto,
-    env,
-    ajudantes: () => [],
-    ...extra,
-    receber: (_c, f) => void (ouvir = f as typeof ouvir),
-    enviar: (_c, ...a) => esperando.get(a[0] as number)!(a[1] as unknown as RespostaCodigo),
-  });
-  let n = 0;
-  const pedir = <T extends RespostaCodigo['tipo'] = 'lista'>(p: Partial<PedidoCodigo> = {}) =>
-    new Promise<Extract<RespostaCodigo, { tipo: T }>>(ok => {
-      esperando.set(++n, ok as (r: RespostaCodigo) => void);
-      ouvir(n, { missao: 'M1', pasta: 0, ...p });
-    });
-  return pedir;
-}
-const resumo = (r: Extract<RespostaCodigo, { tipo: 'lista' }>) =>
-  Object.fromEntries(r.arquivos.map(a => [a.nome, `${a.tipo} +${a.entrou ?? '?'} -${a.saiu ?? '?'}`]));
 
 test('o que mudou, por arquivo, com as linhas, e as mudanças de um', async () => {
   const p = repo('comum', {
@@ -295,68 +232,6 @@ test('no meio de uma junção: o conflito aparece marcado, com o arquivo como es
   const d = await pedir<'mudancas'>({ arquivo: 'a.txt' });
   assert.match(d.nota!, /conflito/);
   assert.ok(d.linhas.includes('+<<<<<<< HEAD'));
-});
-
-test('um repositório armado não roda nada: filtro, diff externo, textconv, monitor, hook nem submódulo', async () => {
-  const marcas = path.join(temp, 'marcas');
-  fs.mkdirSync(marcas);
-  // roda no sh do git: deixa a marca e devolve o que recebeu
-  const marca = (nome: string) => `sh -c 'echo x >> "${marcas.replaceAll('\\', '/')}/${nome}"; cat'`;
-  const filho = repo('filho', { 'dentro.txt': 'f\n' });
-  const p = repo('armado', {
-    '.gitattributes': '*.f filter=mau\n*.g filter=a=b\n*.d diff=mau\n*.i filter=incl\n*.t diff=conv\n',
-  });
-  for (const [a, t] of Object.entries({
-    'um.f': 'um\n',
-    'dois.g': 'dois\n',
-    'tres.d': 'tres\n',
-    'quatro.i': 'q\n',
-    'cinco.t': 'c\n',
-  }))
-    escrever(p, a, t);
-  git(p, 'submodule', 'add', '-q', filho, 'sub');
-  git(p, 'add', '-A');
-  git(p, 'commit', '-qm', 'dois');
-
-  git(p, 'config', 'filter.mau.clean', marca('clean'));
-  git(p, 'config', 'filter.mau.smudge', marca('smudge'));
-  git(p, 'config', 'filter.mau.required', 'true');
-  git(p, 'config', 'filter.a=b.clean', marca('clean-igual'));
-  escrever(p, '.git/mais', `[filter "incl"]\n\tclean = ${JSON.stringify(marca('clean-incluido'))}\n`);
-  git(p, 'config', 'include.path', 'mais');
-  git(p, 'config', 'diff.external', marca('externo'));
-  git(p, 'config', 'diff.mau.command', marca('comando'));
-  git(p, 'config', 'diff.conv.textconv', marca('textconv'));
-  git(p, 'config', 'diff.submodule', 'diff');
-  git(p, 'config', 'core.fsmonitor', marca('monitor'));
-  escrever(p, '.git/hooks/post-index-change', `#!/bin/sh\necho x >> "${marcas.replaceAll('\\', '/')}/hook"\n`);
-  // o submódulo tem a configuração dele, que o git de cima não desliga
-  const sub = path.join(p, 'sub');
-  escrever(p, '.git/modules/sub/info/attributes', '*.txt filter=dosub\n');
-  git(sub, 'config', 'filter.dosub.clean', marca('clean-do-submodulo'));
-
-  const sujar = (conteudo: string) => {
-    for (const a of ['um.f', 'dois.g', 'tres.d', 'quatro.i', 'cinco.t', 'sub/dentro.txt'])
-      escrever(p, a, `${conteudo}\n`);
-  };
-  // o teste só vale se o git comum de fato rodar estas coisas
-  sujar('com o git comum');
-  git(p, 'status');
-  git(p, 'diff');
-  git(p, 'diff', '--no-ext-diff'); // o textconv só roda sem o diff externo na frente
-  git(p, 'add', 'um.f');
-  git(p, 'reset', '-q');
-  const rodou = fs.readdirSync(marcas);
-  for (const m of ['clean', 'clean-igual', 'clean-incluido', 'externo', 'textconv', 'monitor', 'clean-do-submodulo'])
-    assert.ok(rodou.includes(m), `a armadilha "${m}" não disparou no git comum: ${rodou.join(' ')}`);
-  for (const m of rodou) fs.rmSync(path.join(marcas, m));
-
-  sujar('pela aba Codigo');
-  const pedir = ligado(p);
-  const r = await pedir();
-  assert.deepEqual(Object.keys(resumo(r)), ['cinco.t', 'dois.g', 'quatro.i', 'tres.d', 'um.f']);
-  for (const a of r.arquivos) assert.ok((await pedir<'mudancas'>({ arquivo: a.nome })).linhas.length, a.nome);
-  assert.deepEqual(fs.readdirSync(marcas), []);
 });
 
 test('saída grande para no teto, e o que demora para no prazo', async () => {

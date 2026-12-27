@@ -117,8 +117,10 @@ func TestMCPsNoClaudeReal(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(apiDeMentira))
 	defer api.Close()
 
-	cfg, casa, nasceu := t.TempDir(), t.TempDir(), t.TempDir()
-	t.Setenv("CLAUDE_CONFIG_DIR", cfg)
+	casa, nasceu := t.TempDir(), t.TempDir()
+	cfg := filepath.Join(casa, ".claude")
+	t.Setenv("USERPROFILE", casa) // sem CLAUDE_CONFIG_DIR, como os terminais
+	t.Setenv("HOME", casa)
 	projeto, copia := repositorio(t)
 	de := func(nome string) map[string]any {
 		// args diferentes: o Claude descarta o MCP de plugin com o mesmo comando de outro já configurado
@@ -155,7 +157,7 @@ func TestMCPsNoClaudeReal(t *testing.T) {
 	}
 	daPessoa := com("t-da-pessoa")
 	daPessoa["t-memoria"] = map[string]any{"command": memoria, "env": map[string]string{envMCPDeMentira: "t-memoria", envMCPNasceu: nasceu}}
-	porJSON(t, filepath.Join(cfg, ".claude.json"), map[string]any{"hasCompletedOnboarding": true, "mcpServers": daPessoa,
+	porJSON(t, filepath.Join(casa, ".claude.json"), map[string]any{"hasCompletedOnboarding": true, "mcpServers": daPessoa,
 		"projects": map[string]any{filepath.ToSlash(projeto): map[string]any{"hasTrustDialogAccepted": true, "mcpServers": com("t-so-aqui")}}})
 
 	var limpo []string
@@ -165,7 +167,7 @@ func TestMCPsNoClaudeReal(t *testing.T) {
 			limpo = append(limpo, v)
 		}
 	}
-	limpo = append(limpo, "CLAUDE_CONFIG_DIR="+cfg, "ANTHROPIC_BASE_URL="+api.URL, "ANTHROPIC_AUTH_TOKEN=prova",
+	limpo = append(limpo, "ANTHROPIC_BASE_URL="+api.URL, "ANTHROPIC_AUTH_TOKEN=prova",
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1", "DISABLE_TELEMETRY=1")
 	rodar := func(pasta, entrada string, env []string, args ...string) {
 		t.Helper()

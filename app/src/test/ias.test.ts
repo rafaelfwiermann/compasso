@@ -15,6 +15,7 @@ import { antigravity, lerContaAgy } from '../main/ia-antigravity';
 import { codex, lerContaCodex, lerDoctorCodex } from '../main/ia-codex';
 import { arrumarIas, paginaIas } from '../main/ias';
 import { ErroHttp } from '../main/pedido';
+import { nodeFalso } from './node-falso';
 
 const EMAIL = 'pessoa@example.com';
 const pasta = (t: TestContext) => {
@@ -95,10 +96,10 @@ test('conta: só a situação sai do texto; frase desconhecida ou falta de inter
     assert.deepEqual(ler(codigo, texto), { situacao, plano: '' }, `${codigo} ${texto}`);
 });
 
-/** codex.exe e agy.exe de mentira: cópias do node, que seguem o roteiro do NODE_OPTIONS. */
+/** codex.exe e agy.exe de mentira: elos do node, que seguem o roteiro do NODE_OPTIONS. */
 function programas(t: TestContext, roteiro: string): { dir: string; env: NodeJS.ProcessEnv } {
   const dir = pasta(t);
-  for (const exe of ['codex.exe', 'agy.exe']) fs.copyFileSync(process.execPath, path.join(dir, exe));
+  for (const exe of ['codex.exe', 'agy.exe']) nodeFalso(path.join(dir, exe));
   const js = path.join(dir, 'roteiro.cjs');
   fs.writeFileSync(js, roteiro);
   return { dir, env: { ...ambiente(dir), NODE_OPTIONS: `--require "${js.replaceAll('\\', '/')}"` } };

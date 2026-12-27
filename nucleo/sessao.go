@@ -72,7 +72,7 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) (erros error) {
 
 // transcricaoPadrao: onde o Claude Code grava a conversa de uma sessão aberta nesta pasta.
 func (n *Nucleo) transcricaoPadrao(pasta, sessao string) string {
-	return filepath.Join(n.Casa, ".claude", "projects", reNaoAlfa.ReplaceAllString(pasta, "-"), sessao+".jsonl")
+	return filepath.Join(n.pastaDaConta(usoClaude, ""), "projects", reNaoAlfa.ReplaceAllString(pasta, "-"), sessao+".jsonl")
 }
 
 // arqSemFala guarda, na pasta do orquestrador, a sessão aberta sem pergunta inicial: sem ninguém falar, o Claude Code não

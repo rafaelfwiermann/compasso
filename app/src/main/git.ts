@@ -1,6 +1,6 @@
 // Rodar o git para ler, e só para ler, um repositório que pode ter sido preparado contra quem o abre: sem travar o índice,
 // sem hook, monitor, diff externo, textconv nem filtro dele, sem buscar nada na rede, com prazo e teto de tamanho. Quem
-// chama ainda escolhe os comandos certos (codigo.ts). Sem Electron aqui (test/codigo.test.ts).
+// chama ainda escolhe os comandos certos (codigo.ts). Sem Electron aqui (test/codigo-armado.test.ts).
 import { execFile, spawn } from 'child_process';
 import * as path from 'path';
 import { ehArquivo, noPath } from './noPath';

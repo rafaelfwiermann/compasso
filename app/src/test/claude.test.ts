@@ -8,6 +8,7 @@ import * as path from 'path';
 import { acharClaude, faltaClaude, linhaDeComando } from '../main/claude';
 import { lerIas } from '../main/avulsos';
 import { envLimpo, Ptys } from '../main/ptys';
+import { nodeFalso } from './node-falso';
 
 const DO_NPM = 'npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe';
 const OFICIAL = 'u/.local/bin/claude.exe';
@@ -141,7 +142,7 @@ for (const tipo of ['exe', 'cmd'] as const)
     p.criar('falso.js', FALSO);
     const node = p.em('npm/claude.exe');
     fs.mkdirSync(path.dirname(node), { recursive: true });
-    fs.copyFileSync(process.execPath, node);
+    nodeFalso(node);
     let exe = node;
     let antes = [p.em('falso.js'), p.em('.')];
     if (tipo === 'cmd') {
