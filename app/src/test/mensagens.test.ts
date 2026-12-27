@@ -44,7 +44,7 @@ function pagina(semPonte = false) {
   const ponte = semPonte ? {} : { lerMensagens: () => {}, aoMensagens: (f: typeof responder) => void (responder = f) };
   const M = runInThisContext(`(function (window, document, ponte, setTimeout, clearTimeout, queueMicrotask) {
     class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-automatico-regras', 'config-mensagens'].map(ler).join('\n')}
+    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-automatico-ajudantes', 'config-automatico-regras', 'config-mensagens'].map(ler).join('\n')}
     return ConfigMensagens; })`)(
     {},
     documento,

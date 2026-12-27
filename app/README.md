@@ -799,7 +799,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-cofre.*`         | a página "Cofre": lista, busca, criar, editar sem ver o segredo e apagar                       |
 | `…/extras-regras.ts`       | as contas dela: as abas, os grupos por origem, os nomes e o tamanho                            |
 | `…/config-automatico.*`    | a página "O que é automático": os grupos, a busca, o filtro e as chaves                        |
-| `…/config-automatico-*`    | a lista dela (função nova que age sozinha entra aqui) e as regras puras                        |
+| `…/config-automatico-*`    | a lista dela (função nova entra aqui ou em `-ajudantes`: ajudantes e limite) e as regras puras |
 | `…/config-mensagens.*`     | a página "Mensagens automáticas": os textos, o exemplo e o texto do dono no fim                |
 | `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`            |
 | `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                       |
