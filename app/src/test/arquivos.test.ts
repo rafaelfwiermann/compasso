@@ -129,20 +129,20 @@ test('o vigia avisa quando o arquivo muda, some e volta, e para quando sai da li
   vigiar([join(raiz, 'nunca.txt')]);
   assert.equal(await sumiuAntes, false, 'o que não existe é dito na hora');
   vigiar([a]);
-  // a primeira consulta do Node só guarda a data: mexe até ele ver
-  const mexer = async (fazer: (n: number) => void) => {
-    const aviso = proximo();
+  // a primeira consulta do Node só guarda a data: mexe até ele ver. O aviso da mexida anterior pode chegar atrasado, e não conta
+  const mexer = async (quer: boolean, fazer: (n: number) => void) => {
     let n = 0;
     const relogio = setInterval(() => fazer(++n), 50);
     try {
-      return await aviso;
+      while ((await proximo()) !== quer);
     } finally {
       clearInterval(relogio);
+      fazer(++n); // provoca o atrasado
     }
   };
-  assert.equal(await mexer(n => writeFileSync(a, 'x'.repeat(n + 1))), true);
-  assert.equal(await mexer(() => rmSync(a, { force: true })), false);
-  assert.equal(await mexer(n => writeFileSync(a, 'y'.repeat(n + 1))), true);
+  await mexer(true, n => writeFileSync(a, 'x'.repeat(n + 1)));
+  await mexer(false, () => rmSync(a, { force: true }));
+  await mexer(true, n => writeFileSync(a, 'y'.repeat(n + 1)));
 });
 
 test('a página pede e recebe; só o arrastado libera a rede; o link e a pasta vão ao Windows', async t => {

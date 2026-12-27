@@ -183,7 +183,7 @@ func arqChave(dados string, porta int) string {
 
 // lerChave: "" = não há arquivo (servidor antigo). Se não deu para ler, quem diz é a recusa do servidor.
 func lerChave(porta int) string {
-	b, _ := os.ReadFile(arqChave(dirUsuario(), porta))
+	b, _ := lerArquivo(arqChave(dirUsuario(), porta))
 	return string(b)
 }
 
@@ -319,7 +319,7 @@ func (e *espaco) abertoSemChave(a RegAgente) bool {
 	if err != nil {
 		return false
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	b, err := lerArquivo(filepath.Join(dir, "settings.json"))
 	return err == nil && reMarca.Match(b) && !bytes.Contains(b, []byte(HeaderChave))
 }
 

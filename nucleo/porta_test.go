@@ -76,3 +76,26 @@ func TestPortaDeOutroPrograma(t *testing.T) {
 		t.Fatal("porta livre:", vivo, err)
 	}
 }
+
+// Com o computador ocupado a conexão pode não sair no prazo, e isso não quer dizer porta livre.
+func TestPortaComPrazoVencido(t *testing.T) {
+	antes := prazoConexao
+	t.Cleanup(func() { prazoConexao = antes })
+	prazoConexao = -1 // já nasce vencido
+	porta, _ := outroPrograma(t)
+	if vivo, err := servidorNoAr(porta); vivo || err == nil || !strings.Contains(err.Error(), "ocupada por outro programa") {
+		t.Fatal("porta de outro programa:", vivo, err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	minha := ln.Addr().(*net.TCPAddr).Port
+	if vivo, err := servidorNoAr(minha); !vivo || err != nil {
+		t.Fatal("porta do próprio nucleo:", vivo, err)
+	}
+	ln.Close()
+	if vivo, err := servidorNoAr(minha); vivo || err != nil {
+		t.Fatal("porta livre:", vivo, err)
+	}
+}

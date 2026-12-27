@@ -299,7 +299,16 @@ test('o navegador dos agentes: a ligação diz de que projeto é, o pedido só c
   await esperar('o pedido em B', () => m.navegador[B].length === 2);
   assert.deepEqual([m.navegador[A].length, m.navegador[B][1]], [1, pedido]);
   await (m.navegador[B][0] as (r: object) => Promise<unknown>)({ n: 1, texto: 'lido' }).catch(() => {});
-  assert.deepEqual(m.pedidos.at(-1), { rota: '/api/navegador/resposta', corpo: { n: 1, texto: 'lido' } });
+  // outro pedido entra depois da resposta: a releitura da árvore, que vem um pouco depois de um evento
+  const arvores = () => m.pedidos.filter(p => p.rota.startsWith('/api/arvore')).length;
+  const antes = arvores();
+  m.evento({ tipo: 'encerrado', ws: A, agente: 9 });
+  await esperar('a árvore de A', () => arvores() > antes);
+  const respostas = m.pedidos.filter(p => p.rota === '/api/navegador/resposta');
+  assert.deepEqual(
+    respostas.map(p => p.corpo),
+    [{ n: 1, texto: 'lido' }],
+  );
   // um avulso, cujo id também acaba em número, não é agente nenhum
   m.a.pg.tela('avulso-abrir', { tipo: 'terminal', modelo: '', effort: '', missao: '' });
   await esperar('o avulso de A', () => m.a.p.avulsosVivos() === 1);

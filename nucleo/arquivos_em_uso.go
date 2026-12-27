@@ -256,7 +256,7 @@ func (e *espaco) avisoArquivos(m RegMissao, task string) (string, error) {
 			if t.Estado != "delegada" {
 				continue
 			}
-			texto, err := os.ReadFile(filepath.Join(e.dirTask(outra, t), "task.md"))
+			texto, err := lerArquivo(filepath.Join(e.dirTask(outra, t), "task.md"))
 			if errors.Is(err, os.ErrNotExist) {
 				continue
 			} else if err != nil {
