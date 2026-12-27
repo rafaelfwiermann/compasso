@@ -25,7 +25,7 @@ const Tela = runInThisContext(
   `(function () {${readFileSync(join(__dirname, '../renderer/navegador.js'), 'utf8')}\nreturn NavegadorTela; })`,
 )() as typeof NavegadorTela;
 
-test('endereço sem protocolo: https, ou http quando é deste computador', () => {
+test('endereço digitado: sem protocolo vira https (http neste computador); o que não é endereço é recusado', () => {
   for (const [digitado, vira] of [
     ['example.com', 'https://example.com/'],
     ['  www.exemplo.com.br/a b?q=1 2 ', null],
@@ -46,9 +46,7 @@ test('endereço sem protocolo: https, ou http quando é deste computador', () =>
     if (vira === null) assert.ok('recusa' in r, digitado);
     else assert.deepEqual(r, { url: vira }, digitado);
   }
-});
-
-test('o que não parece endereço é recusado, sem ir a buscador; outro protocolo também', () => {
+  // o que não parece endereço não vai a buscador; outro protocolo também não passa
   for (const t of ['', 'como fazer bolo', 'bolo', '2024', '1.5', 'versão 1.0', 'ana@exemplo.com', 'http://a:b@x.com'])
     assert.ok('recusa' in endereco(t), t);
   for (const t of [

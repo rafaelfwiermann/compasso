@@ -167,14 +167,18 @@ test('aba Código: abrir um arquivo pede as mudanças pelo nome; o segredo só c
       ? lista(p)
       : p.arquivo === '.env' && !p.mostrar
         ? { tipo: 'mudancas', linhas: [], segredo: true }
-        : { tipo: 'mudancas', linhas: ['@@ -1,2 +7,3 @@ f()', '-velha', '+nova'] },
+        : // os cabeçalhos: com o nome do trecho, sem ele, e o de junção ('@@@')
+          {
+            tipo: 'mudancas',
+            linhas: ['@@ -1,2 +7,3 @@ f()', '-velha', '+nova', '@@ -0,0 +1 @@', '@@@ -1 -1 +4 @@@ x'],
+          },
   );
   aba.ver(missao(), true);
   await assentar();
   clicar(el, 'f src/a b.ts');
   await assentar();
   assert.equal(pedidos.at(-1)!.arquivo, 'src/a b.ts');
-  assert.match(el.textContent, /Ver o arquivoLinha 7 · f\(\)-velha\+nova/);
+  assert.match(el.textContent, /Ver o arquivoLinha 7 · f\(\)-velha\+novaLinha 1Linha 4 · x/);
   clicar(el, 'ver src/a b.ts');
   assert.deepEqual(abriu, ['C:\\p\\src\\a b.ts']);
   clicar(el, 'f .env');
@@ -209,9 +213,4 @@ test('aba Código: trocar de pasta, a cópia que some, e o lado principal que n�
   mock.timers.tick(60000);
   await assentar();
   assert.match(mudo.el.textContent, /feche e abra o compasso/);
-});
-
-test('o cabeçalho de um trecho vira "Linha N"', () => {
-  assert.equal(Codigo.onde('@@ -0,0 +1 @@'), 'Linha 1');
-  assert.equal(Codigo.onde('@@@ -1 -1 +4 @@@ x'), 'Linha 4 · x');
 });
