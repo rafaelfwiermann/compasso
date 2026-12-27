@@ -71,7 +71,7 @@ func TestTimeNaArvoreEOBotaoDoDono(t *testing.T) {
 		t.Fatal(err)
 	}
 	chamar("Layout", 200, "{}") // o motivo fica no membro
-	if x := missao().Time.Membros[1]; x.Falha == "" || !x.Chamar {
+	if x := missao().Time.Membros[1]; !strings.HasPrefix(x.Falha, "o Windows não deixou ler ou gravar ") || !strings.Contains(x.Falha, "task.md") || strings.Contains(x.Falha, "open ") || !x.Chamar {
 		t.Fatalf("%+v", x)
 	}
 	if err := os.Remove(task); err != nil {

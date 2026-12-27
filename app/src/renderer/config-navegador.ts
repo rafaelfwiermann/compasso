@@ -112,7 +112,8 @@ const ConfigNavegador = (() => {
         'p',
         { class: 'p-ajuda', id: 'nav-lista-ajuda' },
         'Um por linha. Vale também para o que vem antes do nome: exemplo.com.br libera conta.exemplo.com.br. Login por outro ' +
-          'site, como o do Google, precisa dele na lista. Grava quando você sai do campo.',
+          'site, como o do Google, precisa dele na lista. Uma página da lista ainda carrega imagens e códigos de outros sites. ' +
+          'Grava quando você sai do campo.',
       ),
     );
     /** O que não é nome de site fica escrito, com o motivo, e nada é gravado. */

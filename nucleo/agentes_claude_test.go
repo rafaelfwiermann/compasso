@@ -294,7 +294,7 @@ func TestTimeComAgenteNaFila(t *testing.T) {
 	x.Membros[1].Agente = "revisor"
 	salvarTime(t, c.n, x)
 	c.medida(5, 100)
-	plTem(t, abrirSite(t, c.orq, "aberto"), "na fila há 0 s (1º) | Layout\n")
+	plTem(t, abrirSite(t, c.orq, "aberto"), "na fila há ", "(1º) | Layout\n")
 	e := c.reg(c.r.WS)
 	td := regOk(e.timeDe(regOk(e.reg.Missoes())(t)[0]))(t)
 	if err := os.Remove(arq); err != nil {

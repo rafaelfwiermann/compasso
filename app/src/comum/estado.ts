@@ -131,6 +131,7 @@ export interface MissaoTela {
   perguntas: PerguntaTela[];
   arquivada?: boolean; // fora da lista até o dono trazer de volta
   time?: TimeNaMissao; // só na missão com time; o servidor ou o lado principal antigo não mandam
+  guardavel?: boolean; // alguém entregou pronto: dá para guardar como time; idem
 }
 export interface EstadoTela {
   projeto: string;

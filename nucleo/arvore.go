@@ -2,7 +2,10 @@ package main
 
 // A árvore de missões, tasks e agentes que a tela mostra (GET /api/arvore).
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // arvoreFila: o lugar de quem espera para abrir. Sem os números da medida, que mudam a cada 5 s e redesenhariam a tela.
 type arvoreFila struct {
@@ -94,7 +97,8 @@ type arvoreMissao struct {
 	Tasks       []arvoreTask     `json:"tasks"`
 	Frentes     []arvoreFrente   `json:"frentes"`
 	Perguntas   []arvorePergunta `json:"perguntas"`
-	Time        *arvoreTime      `json:"time,omitempty"` // só na missão com um time: o atual
+	Time        *arvoreTime      `json:"time,omitempty"`      // só na missão com um time: o atual
+	Guardavel   bool             `json:"guardavel,omitempty"` // alguém entregou pronto: dá para guardar como time
 }
 
 type arvore struct {
@@ -168,6 +172,7 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, d.pasta, d.escolha, pausado, e.iaDe(a.CLI), d.membro})
 		}
 		am.Time = e.timeNaArvore(m, ts, q.Agentes)
+		am.Guardavel = slices.ContainsFunc(ts, func(t RegTask) bool { return t.Estado == "done" && ajudanteAtual(q.Agentes, t.ID).ID != 0 })
 		am.Frentes, am.Perguntas = q.arvore()
 		v.Missoes = append(v.Missoes, am)
 	}

@@ -107,6 +107,7 @@ var donoDaRota = map[string]string{
 	"POST /api/workflows/proposta":      "app",
 	"POST /api/pergunta/ok":             "app",
 	"GET /api/times":                    "app",
+	"GET /api/times/de-missao":          "app",
 	"POST /api/times":                   "app",
 	"POST /api/times/apagar":            "app",
 	"POST /api/times/desfazer":          "app",

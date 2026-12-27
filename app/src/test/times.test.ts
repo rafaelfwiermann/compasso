@@ -97,7 +97,7 @@ async function abrir(servidor: (p: PedidoTimes) => RespostaTimes) {
   await passar();
   const achar = (k: string) => raiz.todos().find(e => e.getAttribute('data-k') === k);
   return {
-    ...{ s, raiz, pedidos, menus, sumiu, usados, achar, categoria: s.ConfigTimes.categoria },
+    ...{ pagina, s, raiz, pedidos, menus, sumiu, usados, achar, categoria: s.ConfigTimes.categoria },
     foco: () => documento.activeElement?.getAttribute('data-k'),
     async clicar(k: string) {
       const b = achar(k);
@@ -295,4 +295,32 @@ test('Usar: só os que valem no projeto e não têm erro; servidor de antes não
   assert.ok(home.achar('usar:de-la'), 'na Home, o projeto se escolhe no clique');
   const antigo = await abrir(() => lista(itens, { comeca: false }));
   assert.equal(antigo.achar('usar:site'), undefined);
+});
+
+test('guardar como time: o editor vem preenchido, sem gravar, e o rascunho que havia fica', async () => {
+  const veio = {
+    daMissao: {
+      time: site({ membros: [membro('Textos'), membro('Textos', { skills: ['sumiu'] })] }),
+      notas: ['Ficou de fora Layout: falhou.'],
+      avisos: [
+        { membro: 2, campo: 'skills', msg: 'a skill sumiu não está nesta máquina' },
+        { membro: 1, campo: 'agente', msg: 'o agente saiu' },
+      ],
+    },
+  };
+  const t = await abrir(p => (p.tipo === 'de-missao' ? veio : lista([['site', 'a1', site()]])));
+  await t.pagina.guardar('M3');
+  await passar();
+  assert.notEqual(t.achar('nome')?.value, 'Site', 'o salvo de mesmo nome não é tomado');
+  assert.match(t.raiz.textContent, /Ficou de fora Layout: falhou\./);
+  assert.match(t.raiz.textContent, /Já há um membro com este nome\./);
+  assert.match(t.raiz.textContent, /A skill sumiu não está nesta máquina\./);
+  assert.match(t.raiz.textContent, /Textos: O agente saiu\./);
+  assert.match(t.raiz.textContent, /Falta corrigir 2 campos/);
+  assert.ok(!t.pedidos.some(p => p.tipo === 'gravar'));
+  t.digitar('serve', 'Mexi.');
+  await t.pagina.guardar('M4');
+  await passar();
+  assert.equal(t.achar('serve')?.value, 'Mexi.');
+  assert.match(t.raiz.textContent, /Salve ou descarte antes de abrir outro/);
 });

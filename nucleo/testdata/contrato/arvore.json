@@ -442,7 +442,8 @@
           }
         ],
         "erro": "não li o time.json"
-      }
+      },
+      "guardavel": true
     }
   ]
 }

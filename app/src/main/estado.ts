@@ -62,6 +62,8 @@ export interface Arvore {
       entregue_em?: string;
       prova?: ProvaTela;
     }[];
+    /** Alguém entregou pronto (nucleo/arvore.go). O servidor antigo não manda. */
+    guardavel?: boolean;
     /** Só na missão com time (nucleo/times_tela.go). O servidor antigo não manda. */
     time?: {
       nome?: string;
@@ -272,6 +274,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
           ...(x.cli && { cli: iaDoAgente(x.cli) }),
           ...(x.membro && { membro: x.membro }),
         })),
+        ...(m.guardavel && { guardavel: true }),
         ...(m.time && {
           time: {
             nome: m.time.nome ?? '',

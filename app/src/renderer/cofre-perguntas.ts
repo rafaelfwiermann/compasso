@@ -11,6 +11,22 @@ const CofrePerguntas = (() => {
     ['sempre', 'Sempre', 'Qualquer agente a usa neste site, sem perguntar. Para mudar: Configurações, Cofre.'],
     ['nao', 'Não', 'Ninguém desta missão a usa, e não pergunta de novo.'],
   ];
+  const MAX_NOME = 40;
+
+  /**
+   * O nome que outro escreveu (o da missão, quem muda é o orquestrador): entre aspas, curto e sem como fechá-las nem virar a
+   * leitura, para "já aprovado" não passar por texto do compasso. Pura.
+   */
+  function citado(nome: string): string {
+    const limpo = Array.from(nome.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, ' ').replace(/[“”„‟"«»]/g, "'"));
+    return `“${limpo.length > MAX_NOME ? `${limpo.slice(0, MAX_NOME - 1).join('')}…` : limpo.join('')}”`;
+  }
+
+  /** "M2 Vendas": o código é do compasso, e só o nome vai entre aspas. Pura. */
+  function missaoDe(missao: string): string {
+    const [codigo, ...nome] = missao.split(' ');
+    return nome.length ? `${codigo} ${citado(nome.join(' '))}` : codigo;
+  }
 
   function cartao(p: PerguntaCofre): HTMLElement {
     const { h, icone, botao } = Pecas;
@@ -34,7 +50,7 @@ const CofrePerguntas = (() => {
       icone('precisa', 14, 'sit-precisa'),
       h('b', null, `${p.agente} quer entrar com “${p.credencial}”`),
       h('span', { class: 'cofre-site' }, `em ${p.site}`),
-      h('span', { class: 'cofre-onde' }, `${p.missao}, em ${p.projeto}. Ele não vê a senha.`),
+      h('span', { class: 'cofre-onde' }, `${missaoDe(p.missao)}, em ${citado(p.projeto)}. Ele não vê a senha.`),
       h('div', { class: 'decisao', role: 'group' }, botoes),
     );
   }

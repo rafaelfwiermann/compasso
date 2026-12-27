@@ -17,7 +17,7 @@ import { mensagensRecebidas, type Mensagens } from '../comum/mensagens';
 import { validar, type EstadoTela, type MissaoTela } from '../comum/ipc';
 import { pastaConferida, projetoAberto, projetosDoServidor } from '../comum/projetos';
 import { usoTela } from '../comum/uso';
-import { lugarDoErro, membroDaRecusa, timesRecebidos } from '../comum/times';
+import { lugarDoErro, membroDaRecusa, timeDaMissaoRecebido, timesRecebidos } from '../comum/times';
 import { copiasDoWorkflow, listaRecebida, MAX_RESPOSTA, problemas } from '../comum/workflows';
 import { Abas } from '../main/abas';
 import { arquivador } from '../main/arquivar';
@@ -298,6 +298,11 @@ const LEITURAS: Leitura[] = [
       ]),
     ),
     exige: ['itens'],
+  },
+  {
+    arquivo: 'time-de-missao',
+    ler: timeDaMissaoRecebido,
+    naoUsa: { 'time.formato': 'o formato do arquivo é assunto do servidor' },
   },
   {
     arquivo: 'recusa-time',
@@ -629,6 +634,7 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
     { tipo: 'desfazer', chave, versao },
     { tipo: 'proposta', chave, versao, versaoAtual: 'def456', ok: true, resposta: 'pode' },
     { tipo: 'ler' },
+    { tipo: 'de-missao', missao: 'M3' },
   ])
     await dosTimes(...validar('times', [1, p]));
   const { orquestrador, membros } = time;

@@ -1,0 +1,42 @@
+{
+  "time": {
+    "formato": 1,
+    "nome": "Vendas",
+    "serve": "o total",
+    "projeto": "C:\\Projetos\\loja",
+    "orquestrador": {
+      "modelo": "opus",
+      "effort": "high"
+    },
+    "membros": [
+      {
+        "nome": "Somar",
+        "faz": "soma tudo",
+        "cli": "claude",
+        "modelo": "sonnet",
+        "effort": "high",
+        "depois": true,
+        "muda": [
+          "dados"
+        ],
+        "skills": [
+          "dataviz"
+        ],
+        "agente": "revisor",
+        "mcps": [
+          "notas"
+        ]
+      }
+    ]
+  },
+  "notas": [
+    "Ficou de fora Somar: falhou."
+  ],
+  "avisos": [
+    {
+      "membro": 1,
+      "campo": "skills",
+      "msg": "a skill sumiu não está nesta máquina"
+    }
+  ]
+}
