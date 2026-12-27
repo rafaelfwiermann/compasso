@@ -314,7 +314,8 @@ export function escrever(p: Pagina, segredos: Segredos, o: Pedido = {}): { linha
           quebrar();
         }
   quebrar();
-  return { linhas: linhas.map(l => segredos.limpar(l)), refs };
+  // juntas: o que a página reparte em várias linhas também sai coberto, antes de o corte por tamanho dividir a leitura
+  return { linhas: segredos.limpar(linhas.join('\n')).split('\n'), refs };
 }
 
 /** Corta numa linha inteira, dizendo quanto ficou de fora. Pura. */

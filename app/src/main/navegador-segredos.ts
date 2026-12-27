@@ -1,6 +1,8 @@
 // As senhas que uma aba de agente já viu, para não saírem dela: nem depois de "mostrar senha", nem escritas em outro lugar da
 // página, nem na foto. O Chromium só esconde o campo enquanto ele é de senha; aqui se lembra qual foi e o que tinha. O valor
-// fica só na memória, enquanto a aba existe. Sem Electron.
+// fica só na memória, enquanto a aba existe. O que veio do cofre o agente nunca soube, e se procura também disfarçado
+// (navegador-formas.ts). Sem Electron.
+import { type Procurado, procurado, trechos } from './navegador-formas';
 
 /** O que se usa do DOMSnapshot.captureSnapshot do Chromium: tudo são índices de strings. */
 export interface Instantaneo {
@@ -9,7 +11,7 @@ export interface Instantaneo {
     frameId: number;
     scrollOffsetY?: number;
     /** Onde cada nó está, em pontos da página: x, y, largura e altura. */
-    layout?: { nodeIndex: number[]; bounds: number[][] };
+    layout?: { nodeIndex: number[]; bounds: number[][]; text?: number[] };
     nodes: {
       parentIndex: number[];
       backendNodeId: number[];
@@ -31,12 +33,17 @@ const MIN = 4;
 export class Segredos {
   private campos = new Set<number>();
   private valores: Set<string>;
+  /** Os do cofre. */
+  private cofre: Map<string, Procurado>;
+  /** Os campos que o cofre preencheu: o agente não escreve neles nem os lê, letra por letra que seja. */
+  private preenchidos = new Set<number>();
   /** O que o dono digitou em cada campo de senha enquanto estava no controle: o de agora, e se ainda crescia. */
   private digitado: Map<string, { valor: string; subindo: boolean }>;
 
   /** daAba: os da página que abriu esta. As senhas são as mesmas; os campos, cada uma tem os seus. */
   constructor(daAba?: Segredos) {
     this.valores = daAba?.valores ?? new Set();
+    this.cofre = daAba?.cofre ?? new Map();
     this.digitado = daAba?.digitado ?? new Map();
   }
 
@@ -51,7 +58,40 @@ export class Segredos {
             this.campos.add(no);
         if (this.campos.has(no)) this.guardar(valor.get(i) ?? '');
       });
+      // o código repartido, um algarismo por campo: cada campo, sozinho, não diz nada
+      for (const i of this.repartidos([...valor])) this.campos.add(nodes.backendNodeId[i]);
     }
+  }
+
+  /** Antes de o cofre preencher o campo: a partir daqui o valor não sai desta aba. */
+  doCofre(no: number, valor: string): void {
+    this.campos.add(no);
+    this.preenchidos.add(no);
+    if (!this.cofre.has(valor)) this.cofre.set(valor, procurado(valor));
+  }
+
+  /** O cofre já preencheu algo nesta aba. */
+  get usouCofre(): boolean {
+    return this.cofre.size > 0;
+  }
+
+  preenchido(no: number): boolean {
+    return this.preenchidos.has(no);
+  }
+
+  /** Os nós que, emendados com os vizinhos, mostram um valor do cofre. */
+  private repartidos(partes: [no: number, texto: string][]): Set<number> {
+    if (!this.usouCofre) return new Set();
+    const comeco: number[] = [];
+    let tudo = '';
+    for (const [, texto] of partes) {
+      comeco.push(tudo.length);
+      tudo += texto;
+    }
+    const achados = trechos(tudo, this.cofre.values());
+    const mostra = ([, texto]: [number, string], k: number) =>
+      !!texto && achados.some(([a, b]) => comeco[k] < b && comeco[k] + texto.length > a);
+    return new Set(partes.filter(mostra).map(([no]) => no));
   }
 
   guardar(valor: string): void {
@@ -79,9 +119,17 @@ export class Segredos {
   /** Página nova: os números dos nós recomeçam. O que já se sabe que é senha continua valendo. */
   paginaNova(): void {
     this.campos.clear();
+    this.preenchidos.clear();
   }
 
   limpar(texto: string): string {
+    for (const [a, b] of trechos(texto, this.cofre.values()).reverse())
+      texto = texto.slice(0, a) + COBERTA + texto.slice(b);
+    return this.limparDigitadas(texto);
+  }
+
+  /** Só as que alguém digitou aqui, sem as do cofre. */
+  private limparDigitadas(texto: string): string {
     const agora = [...this.digitado.values()].map(d => d.valor).filter(v => v.trim().length >= MIN);
     const formas = [...this.valores, ...agora].flatMap(v => [
       v,
@@ -103,14 +151,22 @@ export class Segredos {
   /** Os nós que a foto cobre: os campos e tudo o que mostra uma senha. */
   aCobrir(s: Instantaneo): number[] {
     const nos = new Set<number>();
-    for (const { nodes } of s.documents) {
+    for (const { nodes, layout } of s.documents) {
       const mostra = (i: number, texto: string | undefined) => {
-        if (texto && this.limpar(texto) !== texto) nos.add(nodes.backendNodeId[i]);
+        if (texto && this.limparDigitadas(texto) !== texto) nos.add(nodes.backendNodeId[i]);
       };
+      const textos = nodes.nodeValue.map((v, i): [number, string] => [i, s.strings[v] ?? '']);
       nodes.backendNodeId.forEach(no => this.campos.has(no) && nos.add(no));
       nodes.nodeValue.forEach((v, i) => mostra(i, s.strings[v]));
       for (const de of [nodes.inputValue, nodes.textValue])
-        de?.index.forEach((i, k) => mostra(i, s.strings[de.value[k]]));
+        de?.index.forEach((i, k) => {
+          mostra(i, s.strings[de.value[k]]);
+          textos.push([i, s.strings[de.value[k]]]);
+        });
+      // o que está desenhado, na ordem da página: letra por letra em pedaços, e o que vem do CSS ou de um atributo
+      const desenhado = layout?.nodeIndex.map((i, k): [number, string] => [i, s.strings[layout.text?.[k] ?? -1] ?? '']);
+      for (const partes of [textos, desenhado ?? []])
+        for (const i of this.repartidos(partes)) nos.add(nodes.backendNodeId[i]);
     }
     return [...nos];
   }

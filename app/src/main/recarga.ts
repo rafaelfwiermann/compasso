@@ -63,6 +63,7 @@ const SITUACAO: readonly string[] = [
   'projetos',
   'abas',
   'primeira',
+  'cofre-perguntas',
 ] satisfies (keyof ParaRenderer)[];
 
 /** Fica entre o main e a pagina: repassa as mensagens e guarda o necessario para repor a tela depois da recarga. */

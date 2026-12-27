@@ -90,16 +90,18 @@ function noDisco(pasta: string, texto: string): string[] {
 test('criar, editar sem mandar o segredo, trocar e apagar; nada em claro no disco, na resposta nem no log', async t => {
   const m = montar(t);
   const respostas: RespostaCofre[] = [await m.ler()];
-  assert.deepEqual(respostas[0], { n: 0, itens: [] });
+  assert.deepEqual(respostas[0], { n: 0, itens: [], comAgentes: true });
 
   respostas.push(await m.gravar({ doisFatores: TOTP, observacao: 'do financeiro' }));
   const [item] = respostas[1].itens!;
   assert.deepEqual(Object.keys(item).sort(), [
+    'agentes',
     'endereco',
     'id',
     'nome',
     'observacao',
     'projetos',
+    'subdominios',
     'temDoisFatores',
     'tipo',
     'usuario',
@@ -109,19 +111,15 @@ test('criar, editar sem mandar o segredo, trocar e apagar; nada em claro no disc
 
   // em branco mantém o segredo e o código
   respostas.push(await m.gravar({ nome: 'ERP', usuario: 'bia', segredo: '' }, item.id));
-  assert.deepEqual(await m.cofre.achar('erp', 'qualquer'), {
-    nome: 'ERP',
-    tipo: 'site',
-    endereco: 'https://erp.exemplo.com/',
-    usuario: 'bia',
-    segredo: SEGREDO,
-    observacao: '',
-  });
-  assert.equal(await m.cofre.codigo('ERP', 'qualquer', 0), codigoDaHora(lerDoisFatores(TOTP), 0));
+  const erp = (await m.cofre.achar('erp', 'qualquer'))!;
+  assert.deepEqual(
+    [erp.nome, erp.endereco, erp.usuario, erp.segredo, erp.doisFatores],
+    ['ERP', 'https://erp.exemplo.com/', 'bia', SEGREDO, lerDoisFatores(TOTP)],
+  );
 
   respostas.push(await m.gravar({ nome: 'ERP', segredo: OUTRO, tirarDoisFatores: true }, item.id));
-  assert.equal((await m.cofre.achar('ERP', 'x'))!.segredo, OUTRO);
-  assert.equal(await m.cofre.codigo('ERP', 'x'), undefined);
+  const trocada = (await m.cofre.achar('ERP', 'x'))!;
+  assert.deepEqual([trocada.segredo, trocada.doisFatores], [OUTRO, undefined]);
 
   for (const segredo of [SEGREDO, OUTRO, TOTP, 'erp.exemplo.com', 'ERP'])
     assert.deepEqual(noDisco(m.pasta, segredo), []);

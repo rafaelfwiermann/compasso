@@ -3,44 +3,29 @@
 // janela minimizada. Quem a comanda é o Chromium DevTools Protocol só desta página, sem porta aberta. O dono pode ver; o mouse
 // e o teclado dele só chegam a ela enquanto ele a assume (navegador-assumido.ts).
 import { WebContentsView } from 'electron';
-import type { BrowserWindow, Input, WebContents } from 'electron';
+import type { WebContents } from 'electron';
 import type { LugarNavegador } from '../comum/navegador';
 import type { AbaDeAgente } from '../comum/navegador-agentes';
+import type { DonoDaAba } from './navegador-agentes';
 import { agir, type Mesa, type Passo } from './navegador-agir';
 import { ipsDaqui, naoLeva, type PerfilDoAgente } from './navegador-agente-perfil';
 import { ate, CARGA_MS, COMANDO_MS, dorme, Esperas } from './navegador-agente-espera';
-import { doApp, espiarSenhas, type ParaOApp, senhaDigitada } from './navegador-assumido';
+import { doApp, espiarSenhas, senhaDigitada } from './navegador-assumido';
 import { fotografar, TELA } from './navegador-foto';
 import { caber, comCorte, escrever, olhar, PADRAO_LETRAS, trazer, type Cdp, type Vista } from './navegador-ler';
 import { ligarPerguntas, type Perguntas } from './navegador-perguntas';
+import { ConsoleDaPagina } from './navegador-console';
+import { porTrava, travar } from './navegador-login';
 import { type Args, PRAZO_MS, type Quem, Recusa, type RespostaAgente } from './navegador-pedidos';
 import { codigoDe, type Manda, noDe, Quadros } from './navegador-quadros';
-import { enderecoDoAgente, enderecoLimpo, erroDeCarga } from './navegador-regras';
+import { abriuAssim, enderecoDoAgente, enderecoLimpo, erroDeCarga } from './navegador-regras';
 import { Segredos } from './navegador-segredos';
 import { limitarPagina, preferenciasDoSite } from './navegador-sessao';
 
-const MAX_LINHAS = 50; // de console
 const MAX_LETRAS = 300; // de uma linha: o texto vem da página
 const MAX_AVISO = 1200; // cabe a volta de um login inteira
 const MAX_GUARDADAS = 3000; // idem, na memória: o corte de verdade é na saída, depois de tirar as senhas
 const MAX_PAGINAS = 4; // a da aba e as que se abriram dela: cada uma é um processo
-
-interface Opcoes {
-  janela: BrowserWindow;
-  /** Esta passa a ser a página da aba do agente. */
-  aFrente(aba: AbaDoAgente): void;
-  atual(): AbaDoAgente | undefined;
-  /** Põe o teclado onde o dono o deixou, fora desta página. */
-  devolverTeclado(): void;
-  /** O dono pôs o teclado nesta página, que ele assumiu. */
-  entrou(): void;
-  /** Na página assumida, ele teclou o que é do app. */
-  atalho(para: ParaOApp, t: Input): void;
-  /** Algo que a tela mostra mudou. */
-  mudou(): void;
-  /** A página caiu ou se fechou, e não há outra: a aba não serve mais. */
-  caiu(): void;
-}
 
 export class AbaDoAgente implements Perguntas {
   /** O dono está com ela: o mouse e o teclado dele chegam à página, e o agente espera. */
@@ -59,8 +44,7 @@ export class AbaDoAgente implements Perguntas {
   private readonly quantas: number; // páginas, com as que abriram esta
   private refs = new Set<number>();
   private avisos: string[] = [];
-  private console: string[] = [];
-  private errosNovos = 0;
+  private console: ConsoleDaPagina;
   private doAgente = false; // o evento de mouse é dele
   private reducao = 0; // 0: ainda sem medida
   private lugar: LugarNavegador | null = null;
@@ -79,7 +63,7 @@ export class AbaDoAgente implements Perguntas {
   /** mae: a página que abriu esta, com o webContents que o Chromium criou para ela. */
   constructor(
     readonly quem: Quem,
-    private o: Opcoes,
+    private o: DonoDaAba,
     private perfil: PerfilDoAgente,
     private mae?: AbaDoAgente,
     adotar?: WebContents,
@@ -90,13 +74,17 @@ export class AbaDoAgente implements Perguntas {
     this.quantas = 1 + (mae?.quantas ?? 0);
     this.esperas = new Esperas(this.wc, this, perfil.pedindo);
     this.segredos = new Segredos(mae?.segredos);
+    this.console = new ConsoleDaPagina(this.segredos);
     this.assumida = !!mae?.assumida;
     this.daqui = mae?.daqui;
     this.wc.setBackgroundThrottling(false);
     this.wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp'); // o WebRTC também passa pelo guarda
-    const manda: Manda = (metodo, params, sessao) => this.wc.debugger.sendCommand(metodo, params, sessao);
+    const { manda } = this;
     const anotar = (...senha: [string, string, boolean]) => this.assumida && this.segredos.digitando(...senha);
-    this.quadros = new Quadros(manda, s => espiarSenhas((m, p) => manda(m, p, s || undefined)));
+    this.quadros = new Quadros(manda, async s => {
+      await espiarSenhas((m, p) => manda(m, p, s || undefined));
+      await porTrava(manda, s, this.travada);
+    });
     this.perfil.paginas.set(this.id, this);
     this.vista.setBackgroundColor('#ffffff');
     this.vista.setVisible(false);
@@ -117,6 +105,18 @@ export class AbaDoAgente implements Perguntas {
       await this.quadros.ligar();
     });
     this.pronta.catch(() => {}); // quem espera por ela é o primeiro pedido
+  }
+
+  private manda: Manda = (metodo, params, sessao) => this.wc.debugger.sendCommand(metodo, params, sessao);
+
+  /** O cofre já preencheu algo aqui, e quem mexe é o agente. */
+  private get travada(): boolean {
+    return this.segredos.usouCofre && !this.assumida;
+  }
+  /** As que abriram esta também: elas mostram o login que o popup fez. */
+  private async travar(): Promise<void> {
+    if (!this.fechada) await travar(this.manda, ['', ...this.quadros.lista().map(q => q.sessao)], this.travada);
+    await this.mae?.travar();
   }
 
   private preferencias = () => ({ ...preferenciasDoSite(this.perfil.particao), backgroundThrottling: false });
@@ -189,9 +189,7 @@ export class AbaDoAgente implements Perguntas {
     wc.on('page-title-updated', () => this.o.mudou());
     wc.on('console-message', e => {
       if (this.assumida) return; // o que a página diz enquanto o dono mexe não é guardado para o agente
-      const nivel = { error: 'erro', warning: 'aviso' }[e.level as string] ?? 'log';
-      if (nivel === 'erro') this.errosNovos++;
-      this.console = [...this.console, `${nivel}: ${e.message.slice(0, MAX_GUARDADAS)}`].slice(-MAX_LINHAS);
+      this.console.chegou(e.level, e.message);
     });
     // sem assumir, o dono só assiste: o teclado dele nem passa por aqui, e o clique não o traz, que voltaria ao terminal
     wc.on('before-mouse-event', (e, m) => {
@@ -221,11 +219,8 @@ export class AbaDoAgente implements Perguntas {
         this.avisar(motivo);
         return { action: 'deny' as const };
       };
-      const recusa = this.perfil.recusaJa(url);
-      if (recusa) return nao(`Bloqueado: ${URL.parse(url)?.host}: ${recusa}.`);
-      if (!this.daqui && this.perfil.deDentro(url)) return nao(naoLeva(url));
-      if (url && !/^(https?:|about:blank)/.test(url))
-        return nao(`Bloqueado: o site tentou abrir um endereço "${url.split(':')[0]}:".`);
+      const recusa = this.perfil.recusaJanela(url, this.dentro);
+      if (recusa) return nao(recusa);
       if (!this.podeAbrir || this.o.atual() !== this)
         return nao(
           `A página quis abrir outra sozinha, e o compasso não deixou: ${url}. Para vê-la, abra esse endereço.`,
@@ -281,6 +276,7 @@ export class AbaDoAgente implements Perguntas {
     this.assumida = aoDono;
     [this.avisos, this.guardados] = aoDono ? [[], this.avisos] : [this.guardados, []];
     if (!this.fechada) void this.observar(AbortSignal.timeout(PRAZO_MS)).catch(() => {});
+    if (!this.fechada && this.segredos.usouCofre) void this.travar().catch(() => {});
     if (!aoDono) this.largarTeclado();
   }
 
@@ -425,11 +421,7 @@ export class AbaDoAgente implements Perguntas {
     if (!this.esperas.usavel)
       return this.montar('O site ainda não respondeu. Espere um pouco e leia, ou abra outro endereço.');
     await this.observar(sinal);
-    const resto = this.wc.isLoadingMainFrame() ? ' Uma parte dela ainda está carregando; já dá para usar.' : '';
-    const robo = [401, 403, 429].includes(status)
-      ? ' Se for bloqueio de robô, não insista: chame o dono, que pode assumir a aba.'
-      : '';
-    return this.montar(`Abri${status >= 400 ? `, e o servidor respondeu com erro ${status}` : ''}.${robo}${resto}`);
+    return this.montar(abriuAssim(status, this.wc.isLoadingMainFrame()));
   }
 
   private async observar(sinal: AbortSignal): Promise<Vista> {
@@ -465,7 +457,9 @@ export class AbaDoAgente implements Perguntas {
     this.aberta();
     const sinal = this.sinal(corte);
     const max = Number(a.max) || PADRAO_LETRAS;
-    if (a.modo === 'console') return this.montar('', caber(this.curtas(this.console), max) || '(o console está vazio)');
+    if (a.modo === 'console') return this.montar('', caber(this.console.ler(), max) || '(o console está vazio)');
+    if (a.modo === 'cofre' && this.o.cofre)
+      return this.montar(await this.o.cofre.servem(this.wc.mainFrame.framesInSubtree.map(f => f.origin)));
     if (a.modo === 'rede')
       return this.montar('', caber(this.curtas(this.perfil.rede), max) || '(nenhum pedido de rede)');
     return this.montar('', await this.texto(String(a.modo ?? 'texto'), this.no(a.ref), max, sinal));
@@ -478,6 +472,8 @@ export class AbaDoAgente implements Perguntas {
     const mesa: Mesa = {
       cdp: this.cdp(sinal),
       segredos: this.segredos,
+      cofre: this.o.cofre,
+      travar: () => ate(this.travar(), sinal),
       no: ref => this.no(ref)!,
       escala: () => this.reducao,
       comMouse: async f => {
@@ -504,21 +500,15 @@ export class AbaDoAgente implements Perguntas {
       trocou: () => this.o.atual() !== this,
       voltar: () => this.voltar(),
     };
-    this.errosNovos = 0;
+    this.console.errosNovos = 0;
     const r = await agir(mesa, Array.isArray(a.passos) ? (a.passos as Passo[]) : [], () => prazo.aborted);
     this.podeAbrir = false;
     corte.throwIfAborted();
     const topo = this.o.atual();
     if (topo && topo !== this)
       return topo.assumirVez(r, topo.mae === this, String(a.ler ?? ''), AbortSignal.any([corte, prazo]));
-    const erros = this.errosNovos
-      ? `Erros novos no console (${this.errosNovos}):\n${this.curtas(this.console)
-          .filter(l => l.startsWith('erro: '))
-          .slice(-Math.min(3, this.errosNovos))
-          .join('\n')}`
-      : '';
     const depois = a.ler && !prazo.aborted ? await this.texto(String(a.ler), undefined, PADRAO_LETRAS, sinal) : '';
-    return this.montar(r.texto, ...r.pagina, erros, depois);
+    return this.montar(r.texto, ...r.pagina, this.console.erros(), depois);
   }
 
   /** O fim de uma ação que mudou de página: a resposta é desta, que ficou na aba. nova: a ação a abriu. */

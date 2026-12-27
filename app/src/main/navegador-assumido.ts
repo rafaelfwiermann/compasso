@@ -15,7 +15,8 @@ export function doApp(t: Pick<Input, 'key' | 'code' | 'control' | 'shift' | 'alt
 }
 
 const PONTE = 'compassoSenha';
-const MUNDO = 'compasso';
+/** O mundo à parte em que rodam os nossos scripts: a página não os vê. */
+export const MUNDO = 'compasso';
 // Roda num mundo à parte, que a página não enxerga, e antes dela. Lembra o que já foi campo de senha: "mostrar senha" troca o
 // tipo, e por isso os de senha são marcados também no clique, antes de a página o atender
 const ESPIA = `(() => {

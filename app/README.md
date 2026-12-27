@@ -310,7 +310,9 @@ pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`
 - **Leitura:** a árvore de acessibilidade em texto, com um código (`e12`) no que se usa. O código vale até a página mudar.
 - **Senhas** (`navegador-segredos.ts`): os campos de senha e o que tinham são vistos antes de cada ação. O valor some de toda resposta e
   é coberto na foto, também depois de "mostrar senha" ou repetido na página. Com menos de 4 letras, só o campo é coberto. O que a
-  página desenha num canvas não é visto.
+  página desenha num canvas não é visto. O que veio do cofre é procurado também disfarçado (`navegador-formas.ts`): espaçado, ao
+  contrário, em base64, hexadecimal, codificado de endereço, HTML ou JSON, e repartido em campos ou pedaços de texto. O resumo (hash) dele
+  e o que a página embaralhar por conta própria passam.
 - **A foto** é tirada com a página inteira e escondida: na escala reduzida, o que cobre a senha cairia fora do lugar. Quem assiste vê
   um pisca.
 - **Pergunta da página** (`alert`, `confirm`, sair) volta na resposta, e o agente responde com o passo `responder`.
@@ -545,11 +547,28 @@ guarda antes uma cópia do arquivo ilegível ao lado dele.
 **Cofre.** A página e o lado principal trocam `cofre` (`comum/cofre.ts`); o servidor não participa. Quem guarda é
 `main/cofre.ts`, um para todos os projetos, com o `safeStorage` assíncrono (`index.ts`). O arquivo é
 `{compasso: 'cofre', versao: 1, cifrado: <base64>}`; decifrado, `{itens: [{id, nome, tipo, endereco, usuario,
-observacao, projetos (ids `ws`, ou null = todos), segredo, doisFatores?: {segredo, algoritmo, digitos, periodo}}]}`.
-A tela manda `conferir` (sem segredo) e só depois `gravar`: um endereço errado não faz perder a senha colada. No lado
-principal, `achar(nome, ws)` e `codigo(nome, ws)` são o que o uso pelos agentes vai chamar; nada disso volta à página.
+observacao, projetos (ids `ws`, ou null = todos), segredo, doisFatores?: {segredo, algoritmo, digitos, periodo},
+agentes?: 'perguntar' | 'liberada' | 'nao', subdominios?, respostas?: [{ws, missao, endereco, pode}], ultimoUso?}]}`. Os quatro
+últimos são de depois: sem eles, vale "perguntar"; um valor desconhecido em `agentes` fecha; e a versão anterior os mantém ao regravar.
+A tela manda `conferir` (sem segredo) e só depois `gravar`: um endereço errado não faz perder a senha colada. O segredo
+só sai por `achar` e `doProjeto`, para o lado principal; nada disso volta à página.
 Cada gravação troca o arquivo e a cópia `cofre.json.antes`, com o mesmo conteúdo. Na primeira partida de todas ela espera a
 chave do `safeStorage` chegar ao `Local State` (uns 10 s): antes disso, um app morto à força não abriria mais o cofre.
+
+**O cofre com os agentes** (`cofre-uso.ts`, `navegador-login.ts`). O passo `cofre` do `c-browser-act` diz a credencial e o campo:
+
+- **Onde serve** (`mesmoSite`): protocolo, nome e porta do documento em que o campo está, também o de um quadro; subdomínio, só se o
+  dono marcou. Credencial que não serve, de outro projeto, que não é de site ou fechada aos agentes: a mesma recusa, que não diz qual é
+  o caso. O modo `cofre` da leitura lista só as que servem à página, sem o usuário.
+- **Quem deixa:** na primeira vez de cada credencial em cada missão, o cartão de `renderer/cofre-perguntas.ts` pergunta, na lateral e no
+  sino de todas as páginas; o agente recebe na hora que está esperando. "Deixar nesta missão" e "Não" ficam no arquivo cifrado, com o
+  endereço; "Sempre" vira a escolha da credencial. Regravar a credencial esquece as respostas. A pergunta aberta mora na memória:
+  fechado o app, some, e volta quando o agente tentar de novo.
+- **Como digita:** conferir o endereço e o campo e escrever nele é uma função só, dentro do documento e num mundo à parte. Nenhuma tecla
+  é mandada: ela iria para a página que estivesse na frente. A senha entra inteira; o usuário e o código, letra por letra, também em
+  caixas de um algarismo. O que não ficou como se escreveu é apagado.
+- **Depois:** o valor sai coberto de tudo (abaixo, em Senhas), e a aba fica travada para o agente: ele não copia nada dela nem mexe no
+  campo preenchido, a não ser com Enter, Tab e Esc. Com a aba assumida, o dono pode.
 
 ## Reorganizar a tela (F5)
 
@@ -621,6 +640,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar    |
 | `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico            |
 | `src/main/cofre.ts`        | o cofre de credenciais: regras, arquivo cifrado, e o que o lado principal usa, sem Electron    |
+| `src/main/cofre-uso.ts`    | quando um agente usa uma credencial: onde serve, a pergunta ao dono e o registro, sem Electron |
 | `src/main/dois-fatores.ts` | o código de dois fatores da hora (RFC 6238), do texto ou do `otpauth://`                       |
 | `src/main/decisor.ts`      | as chaves do Jev: lê, grava, testa e apaga no servidor, um pedido por vez                      |
 | `src/main/extras.ts`       | skills, agents, plugins e MCPs: pede a lista e cada mudança ao servidor, um por vez            |
@@ -662,6 +682,9 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/navegador-quadros.ts`   | os quadros de outro site como parte da página, sem Electron                                    |
 | `…/navegador-agir.ts`      | os passos: clicar, digitar, teclar, escolher, rolar, esperar e responder, sem Electron         |
 | `…/navegador-segredos.ts`  | as senhas que a aba já viu, para não saírem dela, sem Electron                                 |
+| `…/navegador-formas.ts`    | acha um valor do cofre escrito de outro jeito; pura                                            |
+| `…/navegador-login.ts`     | o passo `cofre` dentro da página, e a trava do campo preenchido, sem Electron                  |
+| `…/navegador-console.ts`   | o console de uma página de agente, sem Electron                                                |
 | `…/navegador-teclado.ts`   | quem tem o teclado, a tela ou a página do site, e as teclas que o levam de volta               |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                                |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                            |
@@ -786,6 +809,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-prazo.ts`        | o cartão "Perguntas" da página Orquestrador: o prazo                                           |
 | `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto)   |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                                |
+| `…/cofre-perguntas.*`      | o cartão "A3 quer entrar com…", no sino e na lateral                                           |
 | `…/avisos-cobranca.ts`     | o aviso de arquivo que tenta trocar a assinatura: quando nasce e o que diz                     |
 | `…/avisos-limite.ts`       | os avisos do limite da conta e do teto: quando nascem e o que dizem                            |
 | `…/clique-inteiro.ts`      | segura o estado novo enquanto o mouse está apertado num botão, para o clique não se perder     |

@@ -184,6 +184,24 @@ func TestNavegadorIdaEVolta(t *testing.T) {
 	recusa(t, aj, "c-browser-act", map[string]any{"passos": []any{map[string]any{"faz": "SEGREDO-FAZ"}}}, "passo 1: faz: use clicar")
 	recusa(t, aj, "c-browser-act", map[string]any{"passos": []any{map[string]any{"faz": "digitar", "texto": "SEGREDO-SEM-REF"}}}, "falta o ref")
 	recusa(t, aj, "c-browser-act", map[string]any{"passos": []any{}}, "de 1 a 30")
+	for falta, p := range map[string]map[string]any{
+		"falta o ref": {"faz": "cofre", "texto": "SEGREDO-NOME", "campo": "senha"},
+		"falta o texto, com o nome da credencial": {"faz": "cofre", "ref": "e1", "campo": "senha"},
+		"campo: use usuario, senha, codigo":       {"faz": "cofre", "ref": "e1", "texto": "SEGREDO-NOME", "campo": "SEGREDO-CAMPO"},
+	} {
+		recusa(t, aj, "c-browser-act", map[string]any{"passos": []any{p}}, falta)
+	}
+	// o que chega ao app é só o nome da credencial: o valor nunca passa por aqui
+	v = chamando(bg, aj, "c-browser-act", map[string]any{"passos": []any{map[string]any{"faz": "cofre", "ref": "e2", "texto": "Loja", "campo": "codigo"}}})
+	p = prox()
+	if x := string(p.Pedido.Args); x != `{"passos":[{"faz":"cofre","ref":"e2","texto":"Loja","campo":"codigo"}]}` {
+		t.Fatal(x)
+	}
+	b.respondeNav(p, map[string]any{"texto": "1. preenchi o código em e2"})
+	<-v
+	v = chamando(bg, aj, "c-browser-read", map[string]any{"modo": "cofre"})
+	b.respondeNav(prox(), map[string]any{"texto": "Nenhuma"})
+	<-v
 	recusa(t, aj, "c-browser-read", map[string]any{"modo": "html"}, "modo: use texto, acoes")
 	recusa(t, aj, "c-browser-open", map[string]any{"url": " "}, "esperava um endereço")
 	recusa(t, aj, "c-browser-shot", map[string]any{"escala": 9}, "0.25 a 1")

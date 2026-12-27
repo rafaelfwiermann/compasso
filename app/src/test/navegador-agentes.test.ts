@@ -450,7 +450,12 @@ function mesa(c: Cena = {}) {
   const guardadas: string[] = [];
   const pronta: Mesa = {
     cdp,
-    segredos: { eCampo: no => no === 2, guardar: v => void guardadas.push(v), curto: (t, max) => t.slice(0, max) },
+    segredos: Object.assign(new Segredos(), {
+      eCampo: (no: number) => no === 2,
+      guardar: (v: string) => void guardadas.push(v),
+      curto: (t: string, max: number) => t.slice(0, max),
+    }),
+    travar: async () => {},
     no: ref => Number(ref.slice(1)),
     escala: () => 0.5,
     comMouse: f => f(),

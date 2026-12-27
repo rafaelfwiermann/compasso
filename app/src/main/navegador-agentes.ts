@@ -4,6 +4,7 @@
 import type { BrowserWindow, Input } from 'electron';
 import type { LugarNavegador } from '../comum/navegador';
 import type { EstadoNavegadorAgentes, PedidoNavegadorAgentes } from '../comum/navegador-agentes';
+import type { CofreDoAgente } from './cofre-uso';
 import { AbaDoAgente } from './navegador-agente';
 import { PerfilDoAgente } from './navegador-agente-perfil';
 import type { ParaOApp } from './navegador-assumido';
@@ -31,6 +32,26 @@ const FAZENDO: Record<AcaoAgente, string> = {
   fechar: '',
 };
 
+/** O que a aba de um agente (navegador-agente.ts) pede ao conjunto. */
+export interface DonoDaAba {
+  janela: BrowserWindow;
+  /** Esta passa a ser a página da aba do agente. */
+  aFrente(aba: AbaDoAgente): void;
+  atual(): AbaDoAgente | undefined;
+  /** Põe o teclado onde o dono o deixou, fora desta página. */
+  devolverTeclado(): void;
+  /** O dono pôs o teclado nesta página, que ele assumiu. */
+  entrou(): void;
+  /** Na página assumida, ele teclou o que é do app. */
+  atalho(para: ParaOApp, t: Input): void;
+  /** Algo que a tela mostra mudou. */
+  mudou(): void;
+  /** A página caiu ou se fechou, e não há outra: a aba não serve mais. */
+  caiu(): void;
+  /** As credenciais do dono que este agente pode usar. */
+  cofre?: CofreDoAgente;
+}
+
 interface Opcoes {
   janela: BrowserWindow;
   pagina: Pick<Pagina, 'enviar' | 'receber' | 'wc'>;
@@ -40,6 +61,8 @@ interface Opcoes {
   /** Aonde os agentes vão, pela configuração de agora. */
   alcance(): Alcance;
   devolverTeclado(): void;
+  /** O cofre, como este agente o usa. */
+  cofre?(quem: Quem): CofreDoAgente;
   /** As abas do dono: somem enquanto ele vê a de um agente. */
   dono: { aVista(sim: boolean): void };
 }
@@ -136,7 +159,7 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
   private criar(quem: Quem): void {
     const { janela, ws, porta, devolverTeclado, alcance } = this.o;
     const { agente } = quem;
-    const o = {
+    const o: DonoDaAba = {
       ...{ janela, devolverTeclado },
       aFrente: (aba: AbaDoAgente) => {
         this.abas.get(agente)?.colocar(null);
@@ -145,6 +168,7 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
         this.mudou();
       },
       atual: () => this.abas.get(agente),
+      cofre: this.o.cofre?.(quem),
       mudou: () => this.mudou(),
       entrou: () => this.mandar('entrou'),
       atalho: (para: ParaOApp, t: Input) => this.atalho(para, t),

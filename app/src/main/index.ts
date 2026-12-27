@@ -30,7 +30,7 @@ import { Gerais } from './gerais';
 import { aplicarIcone } from './icone';
 import { Navegador } from './navegador';
 import { NavegadorAgentes } from './navegador-agentes';
-import { Freio } from './navegador-pedidos';
+import { Freio, type Quem } from './navegador-pedidos';
 import { alcanceDe, SO_DAQUI } from './navegador-sites';
 import { abrirJanelaTerminal } from './janela-terminal';
 import { coresGuardadas, guardarCores, opcoesDaJanela, pintar } from './moldura';
@@ -199,7 +199,13 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
   const voltarAbas = () => gerais.voltarAbas;
   const doProjeto = { janela: win!, pagina, ws: p.ws, porta, devolverTeclado: focarPagina };
   const dono = new Navegador({ ...doProjeto, arquivo, voltarAbas });
-  const agentes = new NavegadorAgentes({ ...doProjeto, freio, dono, alcance: () => alcance });
+  const cofre = (quem: Quem) =>
+    gerais.usoDoCofre!.para(() => {
+      const codigo = `M${quem.missao}`;
+      const nome = projeto.estado?.missoes.find(m => m.codigo === codigo)?.nome ?? '';
+      return { ...quem, ws: p.ws, projeto: p.nome, nomeDaMissao: `${codigo} ${nome}`.trim() };
+    });
+  const agentes = new NavegadorAgentes({ ...doProjeto, freio, dono, cofre, alcance: () => alcance });
   const projeto: Projeto = new Projeto({
     ...p,
     navegador: agentes,

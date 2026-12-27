@@ -1,0 +1,44 @@
+/* O cartão "A3 quer entrar com…" (cofre-perguntas.ts), no sino e na lateral. Os botões são os de pergunta-ok.css. */
+.cofre-pergunta {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: var(--esp-2) var(--esp-10);
+  align-items: center;
+  padding: var(--esp-10) var(--esp-16);
+  color: var(--texto);
+  font-size: var(--letra-13);
+  overflow-wrap: anywhere;
+}
+
+.cofre-pergunta > :nth-child(n + 3) {
+  grid-column: 2;
+}
+
+.cofre-pergunta .cofre-onde {
+  color: var(--texto-suave);
+  font-size: var(--letra-12);
+}
+
+.cofre-pergunta .decisao {
+  margin-top: var(--esp-6);
+}
+
+#avisos .cofre-pergunta + * {
+  border-top: 1px solid;
+  border-image: var(--fio) 1;
+}
+
+.cofre-perguntas:not(:empty) {
+  flex: none;
+  max-height: 50%;
+  overflow: hidden auto;
+}
+
+.cofre-perguntas .cofre-pergunta {
+  padding: var(--esp-10) var(--esp-8);
+}
+
+/* recolhida, quem mostra é o sino */
+.recolhida .cofre-perguntas {
+  display: none;
+}

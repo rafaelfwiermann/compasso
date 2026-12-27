@@ -1,6 +1,7 @@
 // O que o agente faz numa página: clicar, digitar, teclar, escolher, rolar, esperar, voltar e responder à pergunta dela. Vale o efeito:
 // antes de clicar se confere o que está no ponto, e depois de digitar, o que ficou no campo. Sem Electron.
 import type { Cdp } from './navegador-ler';
+import { type MesaDoLogin, preencher } from './navegador-login';
 import { Recusa } from './navegador-pedidos';
 import { doQuadro, mesmoQuadro } from './navegador-quadros';
 import type { Segredos } from './navegador-segredos';
@@ -10,12 +11,16 @@ export interface Passo {
   ref?: string;
   texto?: string;
   ms?: number;
+  /** cofre: usuario, senha ou codigo; o nome da credencial vem em texto. */
+  campo?: string;
 }
 
 /** A página à mão, como a aba (navegador-agente.ts) a entrega. */
 export interface Mesa {
   cdp: Cdp;
-  segredos: Pick<Segredos, 'eCampo' | 'guardar' | 'curto'>;
+  segredos: Pick<Segredos, 'eCampo' | 'guardar' | 'curto' | 'limpar' | 'doCofre' | 'preenchido' | 'usouCofre'>;
+  cofre?: MesaDoLogin['cofre'];
+  travar: MesaDoLogin['travar'];
   /** O nó do código; recusa se a última leitura não o mostrou. */
   no(ref: string): number;
   /** Quanto a página está reduzida na tela: o mouse do Chromium conta em pixels da tela. */
@@ -199,6 +204,8 @@ async function porTeclas(m: Mesa, no: number, texto: string): Promise<void> {
 
 /** Devolve o que ficou no campo, se não foi o que se digitou; é da página. */
 async function digitar(m: Mesa, no: number, texto: string): Promise<string> {
+  if (m.segredos.preenchido(no))
+    throw new Recusa('esse campo foi preenchido pelo cofre. Para trocar o que está nele, use o passo cofre de novo');
   await trazerAVista(m, no);
   const como = await noElemento<string>(m, no, PREPARAR);
   if (NAO_DIGITA[como]) throw new Recusa(NAO_DIGITA[como]);
@@ -322,7 +329,12 @@ async function esperar(m: Mesa, texto: string, ms: number): Promise<void> {
   for (let passou = 0; ; passou += 200) {
     for (const q of m.quadros()) {
       const r = m.cdp<{ result: { value?: boolean } }>('Runtime.evaluate', { expression, returnByValue: true }, q);
-      if ((await (q ? doQuadro(r) : r))?.result.value) return;
+      if (!(await (q ? doQuadro(r) : r))?.result.value) continue;
+      if (!m.segredos.usouCofre) return;
+      // esperar por um palpite diria, letra por letra, o segredo que a página mostra: vale o texto já coberto
+      const tudo = { expression: 'document.body.innerText', returnByValue: true };
+      const inteiro = await m.cdp<{ result: { value?: string } }>('Runtime.evaluate', tudo, q);
+      if (m.segredos.limpar(String(inteiro.result.value ?? '')).includes(texto)) return;
     }
     if (passou >= teto) throw new Recusa(`o texto não apareceu em ${Math.round(teto / 1000)} s`);
     await m.dorme(200);
@@ -344,6 +356,8 @@ async function fazer(m: Mesa, p: Passo): Promise<{ texto: string; pagina?: strin
       const pagina = ficou && `O campo ${p.ref} ficou diferente do que foi digitado: ${ficou}`;
       return { texto: `digitei${em}${ficou ? ', mas a página mudou o texto (veja abaixo)' : ''}`, pagina };
     }
+    case 'cofre':
+      return { texto: await preencher(m, no!, texto, p.campo ?? '', p.ref!) };
     case 'tecla':
       if (no !== undefined) await noElemento(m, no, 'function () { this.focus(); }');
       await tecla(m, texto);

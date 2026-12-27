@@ -100,7 +100,7 @@ func exemplos() map[string]any {
 		"pode-pausar":          podePausarJSON{Agente: 5, Pode: true, Codigo: "trabalhando", Motivo: "A3 está trabalhando", Memoria: 314572800, Processos: 9},
 		"evento-abrir":         eventoJSON{"abrir", wsContrato, 9, "loja-M3-A4", 3, &comando},
 		"evento-navegador": eventoNavegador{"navegador", wsContrato, 9, &pedidoNavegador{7, "agir", "A4", 3,
-			argsNavAgir{[]passoNavegador{{"digitar", "e12", "Maria", 5}}, "texto"}}},
+			argsNavAgir{[]passoNavegador{{"digitar", "e12", "Maria", "senha", 5}}, "texto"}}},
 	}
 }
 

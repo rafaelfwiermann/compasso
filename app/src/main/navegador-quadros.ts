@@ -18,7 +18,9 @@ export function noDe(ref: unknown): number {
   return Number(f) * LADO + Number(e);
 }
 
-export const mesmoQuadro = (a: number, b: number) => Math.floor(a / LADO) === Math.floor(b / LADO);
+/** O número do quadro em que o nó está; 0: a página. */
+export const quadroDe = (no: number) => Math.floor(no / LADO);
+export const mesmoQuadro = (a: number, b: number) => quadroDe(a) === quadroDe(b);
 
 export interface Quadro {
   n: number;

@@ -213,6 +213,15 @@ export function erroDeCarga(codigo: number): string {
   return `A página não abriu (erro ${codigo}).`;
 }
 
+/** O que dizer ao agente da página que abriu. */
+export function abriuAssim(status: number, carregando: boolean): string {
+  const resto = carregando ? ' Uma parte dela ainda está carregando; já dá para usar.' : '';
+  const robo = [401, 403, 429].includes(status)
+    ? ' Se for bloqueio de robô, não insista: chame o dono, que pode assumir a aba.'
+    : '';
+  return `Abri${status >= 400 ? `, e o servidor respondeu com erro ${status}` : ''}.${robo}${resto}`;
+}
+
 const PERMISSOES: Record<string, string> = {
   media: 'usar a câmera ou o microfone',
   geolocation: 'saber onde você está',

@@ -145,6 +145,16 @@ export class PerfilDoAgente {
     return recusaDe(hostDe(url), this.deDentro(url), this.alcance(), ipsDaqui());
   }
 
+  /** Por que uma página nova não abre neste endereço; '' se abre. daqui: a que a pediu é deste computador ou da rede. */
+  recusaJanela(url: string, daqui: boolean): string {
+    const recusa = this.recusaJa(url);
+    if (recusa) return `Bloqueado: ${URL.parse(url)?.host}: ${recusa}.`;
+    if (!daqui && this.deDentro(url)) return naoLeva(url);
+    return url && !/^(https?:|about:blank)/.test(url)
+      ? `Bloqueado: o site tentou abrir um endereço "${url.split(':')[0]}:".`
+      : '';
+  }
+
   /** O erro de verdade, por trás do que o guarda negou. */
   erro(codigo: number, url: string): number {
     return codigo === -120 || codigo === -121 ? (this.guarda?.falha(nomeDe(hostDe(url))) ?? codigo) : codigo;

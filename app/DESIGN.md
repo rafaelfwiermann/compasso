@@ -159,6 +159,8 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 - No resto fala baixo: na lateral e no botão da barra só o ícone é `--aviso`; o selo da missão é cinza, com o "?". Não crie outro lugar.
 - A pausa e a proposta de workflow têm um cartão cada na lateral, com a pergunta e os botões, que são neutros. As
   outras perguntas seguem numa linha só, e nenhuma aparece nos dois.
+- O pedido de um agente para usar uma credencial do cofre tem o mesmo cartão neutro, no alto da lateral, e os botões também no sino,
+  que é onde a Home e a lateral recolhida o mostram (`cofre-perguntas.ts`).
 - A pausa diz a frente dela ("pausa do workflow · F3"; no painel da missão e no Mapa, junto da pergunta): o mesmo workflow
   usado duas vezes repete o texto. Vai na linha que já existe, sem aumentar o cartão.
 - A exceção é a faixa acima da caixa da conversa, só para o orquestrador: diz a pergunta inteira e leva ao terminal, em `--aviso-fundo`, mais fraca que o botão da barra.

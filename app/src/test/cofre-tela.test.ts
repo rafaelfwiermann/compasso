@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
-import type { CredencialTela, PedidoCofre, RespostaCofre } from '../comum/cofre';
+import type { CredencialTela, PedidoCofre, PedidoPerguntas, PerguntaCofre, RespostaCofre } from '../comum/cofre';
 import { validar } from '../comum/ipc';
 import { documento, El, focar } from './dom-falso';
 
@@ -199,4 +199,74 @@ test('o que saiu do campo escondido não volta por desfazer e refazer: o tipo tr
   limpou('ao cancelar');
   t.pagina.ler();
   limpou('ao abrir as Configurações de novo');
+});
+
+test('a escolha dos agentes vai junto, só em site, e só com o lado principal que a guarda', () => {
+  const usado = {
+    quando: '2026-01-02T10:00:00Z',
+    agente: 'A3',
+    missao: 2,
+    projeto: 'Vendas',
+    site: 'https://erp.exemplo.com',
+  };
+  const t = abrir([item({ agentes: 'liberada', subdominios: true, ultimoUso: usado })]);
+  assert.match(
+    t.raiz.textContent,
+    /Agentes: liberada\.Último uso: A3, na M2 de Vendas, em https:\/\/erp\.exemplo\.com, /,
+  );
+  const casa = t.form.querySelectorAll('.cofre-vale').at(-1)!;
+  const dados = () => {
+    t.enviar();
+    const p = t.ultimo() as Extract<PedidoCofre, { tipo: 'conferir' }>;
+    t.receber({ n: p.n, erro: 'x' });
+    return [p.dados.agentes, p.dados.subdominios];
+  };
+  // versão antiga: não oferece, e não manda
+  t.apertar('Editar');
+  assert.equal(casa.hidden, true);
+  assert.deepEqual(dados(), [undefined, undefined]);
+  t.apertar('Cancelar');
+
+  t.receber({ n: 0, itens: [item({ agentes: 'liberada', subdominios: true })], comAgentes: true });
+  t.apertar('Editar');
+  assert.equal(casa.hidden, false);
+  assert.deepEqual(dados(), ['liberada', true]);
+  const opcao = casa.querySelectorAll('input').find(e => e.value === 'nao')!;
+  (opcao.onchange as () => void)();
+  assert.deepEqual(dados(), ['nao', true]);
+  const tipo = t.form.querySelector('select')!;
+  tipo.value = 'api';
+  (tipo.onchange as (e: object) => void)({ target: tipo });
+  assert.equal(casa.hidden, true);
+});
+
+test('a pergunta ao dono: nome, site, agente e missão; um clique responde, o segundo não, e o que é da página é texto', () => {
+  const pedidos: PedidoPerguntas[] = [];
+  const Perguntas = runInThisContext(`(function (window, document, ponte) {
+    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
+    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'cofre-perguntas'].map(ler).join('\n')}
+    return CofrePerguntas; })`)({}, documento, {
+    perguntasCofre: (p: PedidoPerguntas) => pedidos.push(validar('cofre-perguntas', [p])[0]),
+  }) as typeof CofrePerguntas;
+  const p: PerguntaCofre = {
+    ...{ id: 4, credencial: '<b>Loja</b>', site: 'https://loja.exemplo', agente: 'A3' },
+    ...{ missao: 'M2 Vendas', projeto: 'Loja ação' },
+  };
+  const el = Perguntas.cartao(p) as unknown as El;
+  assert.match(
+    el.textContent,
+    /A3 quer entrar com “<b>Loja<\/b>”em https:\/\/loja\.exemploM2 Vendas, em Loja ação\. Ele não vê a senha\./,
+  );
+  const botoes = el.querySelectorAll('button');
+  assert.deepEqual(
+    botoes.map(b => b.textContent),
+    ['Deixar nesta missão', 'Sempre', 'Não'],
+  );
+  const clicar = (i: number, detail = 1) => (botoes[i].onclick as (e: object) => void)({ detail });
+  clicar(1, 2); // o 2º clique de um duplo, que começou na pergunta de cima
+  assert.deepEqual(pedidos, []);
+  clicar(0);
+  clicar(2);
+  assert.deepEqual(pedidos, [{ acao: 'responder', id: 4, resposta: 'missao' }]);
+  assert.ok(botoes.every(b => b.getAttribute('aria-disabled') === 'true'));
 });

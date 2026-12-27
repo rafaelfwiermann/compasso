@@ -1147,10 +1147,18 @@ a configuração muda. Sem os campos (servidor antigo) ou com `estragado`, só e
 | um site de fora está chamando aqui dentro? | `chamaParaDentro` (`navegador-regras.ts`), por pedido, com o redirecionamento anterior | nunca |
 | o IP desta conexão é de dentro? | `navegador-guarda.ts`, na hora de ligar | nunca |
 
-**O login pelo cofre** (ainda não existe) entra no passo `digitar` (`navegador-agir.ts`): em vez de `texto`, o agente diria o nome da
-credencial, e o app, no lado principal, chamaria `cofre.achar(nome, ws)` ou `cofre.codigo(nome, ws)`. Antes de digitar: conferir que o
-endereço da credencial é o do **documento em que o campo está** (o quadro também, e não só a página), em `https` com certificado válido ou
-neste computador; passar o valor por `segredos.guardar`, para ele sair coberto; e nunca o pôr na resposta, no erro nem no log.
+**O login pelo cofre** é o passo `cofre` do `c-browser-act`: `{"faz":"cofre","ref":"e12","texto":"<credencial>","campo":"senha"}`, com
+`usuario`, `senha` ou `codigo`; e o modo `cofre` do `c-browser-read` diz quais servem à página. O servidor só valida e repassa o nome: o
+valor sai do cofre no app e vai direto ao campo. É um passo próprio, e não um jeito do `digitar`, para o app de uma versão anterior
+recusá-lo em vez de digitar vazio. A regra está em `cofre-uso.ts`, e a digitação em `navegador-login.ts`:
+
+- O endereço que vale é o do **documento em que o campo está** (o quadro também), lido dentro dele: `self.origin` igual ao de `location`. Quadro
+  isolado ou escrito na própria página não serve. O certificado não pede outra conferência: o cofre só aceita `https`, ou `http` neste
+  computador, e página de fora com certificado inválido não abre.
+- Conferir e escrever é uma chamada só ao documento, sem espera no meio. Se ele trocou, a chamada falha, e nada saiu.
+- Sem o ok do dono, o agente recebe a recusa na hora e tenta depois; ninguém o acorda com a resposta.
+- O limite é o de sempre (D7): programa que tente de propósito, no mesmo usuário do Windows, abre o cofre; e o site em que a senha entra
+  pode fazer com ela o que quiser, inclusive mostrá-la de um jeito que o compasso não reconheça.
 
 ## 7. Hot-reload do dev e stable × dev
 
