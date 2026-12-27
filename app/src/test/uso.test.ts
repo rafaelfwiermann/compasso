@@ -303,19 +303,6 @@ function sino(avisar = true) {
 const SEMANA = 'Claude Code no teto da semana';
 const CINCO = 'Claude Code no teto das 5 horas';
 
-test('passar do teto avisa uma vez por janela, também depois de reabrir o app', () => {
-  const s = sino();
-  assert.deepEqual(s.ver(claude(cinco(10), semana(89.9))), []);
-  assert.deepEqual(s.ver(claude(cinco(10), semana(90))), [SEMANA]);
-  assert.match(s.lista()[0].texto, /^90% usado, com o teto em 90%\. O limite volta em 27\/12 às 19h\. É só um aviso/);
-  assert.deepEqual(s.ver(claude(cinco(10), semana(97))), [SEMANA]);
-  // a hora da volta varia alguns segundos entre leituras
-  assert.deepEqual(s.ver(claude(cinco(10), semana(98, daqui(4 * DIA + 11 * HORA + 12000)))), [SEMANA]);
-  assert.deepEqual(s.ver(claude(cinco(95), semana(98))), [SEMANA, CINCO]);
-  s.reabrir();
-  assert.deepEqual(s.ver(claude(cinco(95), semana(98))), []);
-});
-
 test('teto das 5 horas do Claude: o aviso diz o que o ajudante novo faz; a semana e o servidor antigo, como antes', () => {
   const texto = (ia: object, opcoes: object) =>
     t.juntarTeto({}, [], recebe([ia]), { avisar: true, agora: AGORA, ...opcoes }).lista[0].texto;
@@ -347,41 +334,76 @@ test('teto das 5 horas do Claude: o aviso diz o que o ajudante novo faz; a seman
   );
 });
 
-test('a janela seguinte avisa de novo; o número de antes dela, não', () => {
-  const s = sino();
-  s.ver(claude(cinco(95)));
-  s.reabrir();
+// uma história por linha, lida de cima para baixo: o que o sino mostra depois de cada leitura
+test('o sino do teto avisa uma vez por janela, também depois de reabrir o app', () => {
+  type Sino = ReturnType<typeof sino>;
+  type Passo = [ia: object, fica: string[] | null, agora?: number, mais?: object] | ((s: Sino) => void);
+  const reabrir = (s: Sino) => s.reabrir();
   const passou = AGORA + 3 * HORA + 5 * MIN;
-  assert.deepEqual(s.ver(claude(cinco(95)), passou), []); // ainda a leitura velha
-  assert.deepEqual(s.ver({ ...claude(cinco(95, daqui(8 * HORA))), velha: true }, passou), []);
-  assert.deepEqual(s.ver(claude(cinco(3, daqui(8 * HORA))), passou), []);
-  assert.deepEqual(s.ver(claude(cinco(92, daqui(8 * HORA))), passou + HORA), [CINCO]);
-});
-
-test('renovar antes da hora libera o aviso; subir e baixar o teto, não', () => {
-  const s = sino();
-  s.ver(claude(semana(92)));
-  s.reabrir();
-  s.ver(claude(semana(92)), AGORA, { tetoSemana: 95 });
-  assert.deepEqual(s.ver(claude(semana(92))), []);
-  s.ver(claude(semana(2, daqui(7 * DIA))));
-  assert.deepEqual(s.ver(claude(semana(91, daqui(7 * DIA)))), [SEMANA]);
-});
-
-test('sem a hora da volta, avisa uma vez até o uso baixar', () => {
+  const depois = daqui(8 * HORA);
   const semHora = (usado: number) => claude({ nome: 'semana', usado });
-  const s = sino();
-  s.ver(semHora(95));
-  assert.deepEqual(s.ver(semHora(96)), [SEMANA]);
-  s.reabrir();
-  s.ver(semHora(5));
-  assert.deepEqual(s.ver(semHora(95)), [SEMANA]);
-});
-
-test('com o aviso desligado nada vai ao sino, nem ao religar na mesma janela; o de um modelo só não avisa', () => {
-  assert.deepEqual(sino(false).ver(claude(semana(95))), []);
-  assert.deepEqual(sino().ver(claude(semana(50), { ...semana(99), grupo: 'Fable' })), []);
-  assert.deepEqual(sino().ver(claude(semana(95)), AGORA, { ligado: false }), []);
+  const historias: [nome: string, avisar: boolean, passos: Passo[]][] = [
+    [
+      'passar do teto avisa uma vez',
+      true,
+      [
+        [claude(cinco(10), semana(89.9)), []],
+        [claude(cinco(10), semana(90)), [SEMANA]],
+        s =>
+          assert.match(
+            s.lista()[0].texto,
+            /^90% usado, com o teto em 90%\. O limite volta em 27\/12 às 19h\. É só um aviso/,
+          ),
+        [claude(cinco(10), semana(97)), [SEMANA]],
+        // a hora da volta varia alguns segundos entre leituras
+        [claude(cinco(10), semana(98, daqui(4 * DIA + 11 * HORA + 12000))), [SEMANA]],
+        [claude(cinco(95), semana(98)), [SEMANA, CINCO]],
+        reabrir,
+        [claude(cinco(95), semana(98)), []],
+      ],
+    ],
+    [
+      'a janela seguinte avisa de novo; o número de antes dela, não',
+      true,
+      [
+        [claude(cinco(95)), null],
+        reabrir,
+        [claude(cinco(95)), [], passou], // ainda a leitura velha
+        [{ ...claude(cinco(95, depois)), velha: true }, [], passou],
+        [claude(cinco(3, depois)), [], passou],
+        [claude(cinco(92, depois)), [CINCO], passou + HORA],
+      ],
+    ],
+    [
+      'renovar antes da hora libera o aviso; subir e baixar o teto, não',
+      true,
+      [
+        [claude(semana(92)), null],
+        reabrir,
+        [claude(semana(92)), null, AGORA, { tetoSemana: 95 }],
+        [claude(semana(92)), []],
+        [claude(semana(2, daqui(7 * DIA))), null],
+        [claude(semana(91, daqui(7 * DIA))), [SEMANA]],
+      ],
+    ],
+    [
+      'sem a hora da volta, avisa uma vez até o uso baixar',
+      true,
+      [[semHora(95), null], [semHora(96), [SEMANA]], reabrir, [semHora(5), null], [semHora(95), [SEMANA]]],
+    ],
+    ['com o aviso desligado nada vai ao sino', false, [[claude(semana(95)), []]]],
+    ['o limite de um modelo só não avisa', true, [[claude(semana(50), { ...semana(99), grupo: 'Fable' }), []]]],
+    ['com a leitura desligada, nada', true, [[claude(semana(95)), [], AGORA, { ligado: false }]]],
+  ];
+  for (const [nome, avisar, passos] of historias) {
+    const s = sino(avisar);
+    passos.forEach((passo, i) => {
+      if (typeof passo === 'function') return passo(s);
+      const [ia, fica, agora, mais] = passo;
+      const titulos = s.ver(ia, agora, mais);
+      if (fica) assert.deepEqual(titulos, fica, `${nome}, passo ${i + 1}`);
+    });
+  }
 });
 
 test('abrir o quadro pede uma leitura, e reabrir em seguida não vira recado', () => {

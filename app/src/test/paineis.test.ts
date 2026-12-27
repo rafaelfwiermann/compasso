@@ -34,23 +34,105 @@ const com = (ajudantes: number) =>
 const ate = (n: number) => Array.from({ length: n }, (_, i) => `a${i + 1}`);
 const tela = ({ orq, vista, ativo }: Arranjo) => ({ orq, vista, ativo });
 
-test('o primeiro avulso não vira orquestrador', () => {
-  const a = depois(vazio, ['adicionar', 'v1']);
-  assert.deepEqual(tela(a), { orq: null, vista: ['v1'], ativo: 'v1' });
-  assert.deepEqual(tela(depois(a, ['adicionar', 'o'], ['orquestrador', 'o'])), {
-    orq: 'o',
-    vista: ['v1'],
-    ativo: 'v1',
-  });
-});
-
-test('só o orquestrador', () => {
-  assert.deepEqual(tela(com(0)), { orq: 'o', vista: [], ativo: 'o' });
-});
-
-test('1, 3, 4, 5, 6 e 7 ajudantes: até as vagas à vista, sem roubar o foco', () => {
-  for (const n of [1, 3, 4, 5, 6, 7])
-    assert.deepEqual(tela(com(n)), { orq: 'o', vista: ate(Math.min(n, 6)), ativo: 'o' });
+// uma linha por gesto: de onde parte, o que se faz e o que fica
+test('o que cada sequência de gestos deixa na tela', () => {
+  const avulso = depois(vazio, ['adicionar', 'v1']);
+  const focos = ['a1', 'a3', 'a2', 'a4', 'a5', 'a6', 'o'].map((id): Passo => ['mostrar', id]);
+  const seis = (...ids: string[]) => ({ orq: 'o', vista: ids, ativo: 'o' });
+  type Linha = [nome: string, de: Arranjo, passos: Passo[], fica: Partial<Arranjo>];
+  const linhas: Linha[] = [
+    ['o primeiro avulso não vira orquestrador', avulso, [], { orq: null, vista: ['v1'], ativo: 'v1' }],
+    [
+      'nem quando o orquestrador chega depois',
+      avulso,
+      [
+        ['adicionar', 'o'],
+        ['orquestrador', 'o'],
+      ],
+      { orq: 'o', vista: ['v1'], ativo: 'v1' },
+    ],
+    // até as vagas à vista, sem roubar o foco
+    ...[0, 1, 3, 4, 5, 6, 7].map((n): Linha => [`${n} ajudantes`, com(n), [], seis(...ate(Math.min(n, 6)))]),
+    ...['o', ...ate(5)].map((id): Linha => [
+      `com 5, clicar em ${id} só muda o ativo`,
+      com(5),
+      [['mostrar', id]],
+      { ...seis(...ate(5)), ativo: id },
+    ]),
+    [
+      'o sétimo entra no lugar do focado há mais tempo',
+      com(7),
+      [...focos, ['mostrar', 'a7']],
+      { orq: 'o', vista: ['a7', 'a2', 'a3', 'a4', 'a5', 'a6'], ativo: 'a7' },
+    ],
+    [
+      'nunca focado sai antes dos focados',
+      com(7),
+      [
+        ['mostrar', 'a1'],
+        ['mostrar', 'a7'],
+      ],
+      { vista: ['a1', 'a7', 'a3', 'a4', 'a5', 'a6'] },
+    ],
+    [
+      'o término de um à vista abre lugar ao mais antigo que ainda roda',
+      com(8),
+      [['saiu', 'a2']],
+      seis('a1', 'a7', 'a3', 'a4', 'a5', 'a6'),
+    ],
+    [
+      'quem já saiu não toma lugar',
+      com(8),
+      [
+        ['saiu', 'a7'],
+        ['saiu', 'a2'],
+      ],
+      { vista: ['a1', 'a8', 'a3', 'a4', 'a5', 'a6'] },
+    ],
+    ['sem ninguém esperando, o lugar só some', com(2), [['saiu', 'a1']], { vista: ['a2'] }],
+    [
+      'o encerrado volta por mostrar()',
+      com(1),
+      [
+        ['saiu', 'a1'],
+        ['mostrar', 'a1'],
+      ],
+      { vista: ['a1'] },
+    ],
+    ['o orquestrador nunca sai', com(1), [['saiu', 'o']], { orq: 'o' }],
+    [
+      'o término do ativo passa o foco ao orquestrador',
+      com(7),
+      [
+        ['mostrar', 'a2'],
+        ['saiu', 'a2'],
+      ],
+      seis('a1', 'a7', 'a3', 'a4', 'a5', 'a6'),
+    ],
+    ['proximo() percorre só os à vista, para trás', com(7), [['proximo', -1]], { ativo: 'a6' }],
+    ['e dá a volta para a frente', com(7), Array<Passo>(7).fill(['proximo', 1]), { ativo: 'o' }],
+    [
+      'o papel dito por agente() troca o orquestrador',
+      com(1),
+      [
+        ['ajudante', 'o'],
+        ['orquestrador', 'a1'],
+      ],
+      { orq: 'a1', vista: ['o'], ativo: 'o' },
+    ],
+    [
+      'também sem o anterior ter virado ajudante',
+      com(1),
+      [['orquestrador', 'a1']],
+      { orq: 'a1', vista: ['o'], ativo: 'o' },
+    ],
+  ];
+  for (const [nome, de, passos, fica] of linhas) {
+    const a = depois(de, ...passos);
+    assert.deepEqual(Object.fromEntries(Object.keys(fica).map(k => [k, a[k as keyof Arranjo]])), fica, nome);
+  }
+  const a = com(1);
+  assert.equal(depois(a, ['mostrar', 'x'], ['saiu', 'x']), a, 'id sem painel é ignorado');
 });
 
 test('grade: por linha, e a última fila incompleta divide a largura toda', () => {
@@ -73,7 +155,7 @@ const AREAS = {
   '800x500': { largura: 608, altura: 460, letra: 13 },
 };
 
-test('caber: de 1 a 12 painéis nas telas do plano e na janela mínima (colunas x filas, +fora)', () => {
+test('caber: de 1 a 12 painéis nas telas do plano e na mínima (colunas x filas, +fora), com máximos e letra maior', () => {
   const tabela = (tela: keyof typeof AREAS) =>
     Array.from({ length: 12 }, (_, i) => {
       const g = caber(i + 1, AREAS[tela]);
@@ -83,9 +165,7 @@ test('caber: de 1 a 12 painéis nas telas do plano e na janela mínima (colunas 
   assert.equal(tabela('1280x720'), '1x1 2x1 2x2 2x2 2x3 2x3 2x3+1 2x3+2 2x3+3 2x3+4 2x3+5 2x3+6');
   assert.equal(tabela('2560x1400'), '1x1 2x1 3x1 4x1 4x2 4x2 4x2 4x2 4x3 4x3 4x3 4x3');
   assert.equal(tabela('800x500'), '1x1 1x2 1x2+1 1x2+2 1x2+3 1x2+4 1x2+5 1x2+6 1x2+7 1x2+8 1x2+9 1x2+10');
-});
-
-test('caber: os máximos são parâmetros; letra maior cabe menos; área sem texto ainda mostra um', () => {
+  // os máximos são parâmetros; letra maior cabe menos; área sem texto ainda mostra um
   const grande = AREAS['2560x1400'];
   assert.equal(caber(12, grande, 2).colunas, 2);
   assert.equal(caber(12, grande, 4, 5).aVista, 5);
@@ -232,19 +312,6 @@ test('sem orquestrador: pedir ou ampliar o orquestrador vale para quando a grade
   assert.deepEqual(tela(depois(recarga, ['comOrq', ''])), { orq: 'o', vista: ['a1'], ativo: 'o' });
 });
 
-test('com 5 rodando, clicar em qualquer um só muda o ativo', () => {
-  for (const id of ['o', ...ate(5)])
-    assert.deepEqual(tela(depois(com(5), ['mostrar', id])), { orq: 'o', vista: ate(5), ativo: id });
-});
-
-test('mostrar() do sétimo entra no lugar do focado há mais tempo', () => {
-  const focos = ['a1', 'a3', 'a2', 'a4', 'a5', 'a6', 'o'].map((id): Passo => ['mostrar', id]);
-  const a = depois(com(7), ...focos, ['mostrar', 'a7']);
-  assert.deepEqual(tela(a), { orq: 'o', vista: ['a7', 'a2', 'a3', 'a4', 'a5', 'a6'], ativo: 'a7' });
-  // nunca focado sai antes dos focados
-  assert.deepEqual(depois(com(7), ['mostrar', 'a1'], ['mostrar', 'a7']).vista, ['a1', 'a7', 'a3', 'a4', 'a5', 'a6']);
-});
-
 test('ao trazer outro nunca sai o ativo nem quem precisa do dono; quem já entregou sai primeiro', () => {
   const focos = ['a2', 'a3', 'a4', 'a5', 'a6', 'a1'].map((id): Passo => ['mostrar', id]);
   // a1 é o ativo; a2, o focado há mais tempo, precisa do dono: sai o a3
@@ -281,36 +348,6 @@ test('ampliar e voltar', () => {
   assert.equal(depois(a, ['saiu', 'a3'], ['remover', 'a3']).ampliado, true);
 });
 
-test('término de um à vista abre lugar ao mais antigo que ainda roda', () => {
-  assert.deepEqual(tela(depois(com(8), ['saiu', 'a2'])), {
-    orq: 'o',
-    vista: ['a1', 'a7', 'a3', 'a4', 'a5', 'a6'],
-    ativo: 'o',
-  });
-  assert.deepEqual(depois(com(8), ['saiu', 'a7'], ['saiu', 'a2']).vista, ['a1', 'a8', 'a3', 'a4', 'a5', 'a6']);
-  assert.deepEqual(depois(com(2), ['saiu', 'a1']).vista, ['a2']);
-  // o encerrado volta por mostrar() e o orquestrador nunca sai
-  assert.deepEqual(depois(com(1), ['saiu', 'a1'], ['mostrar', 'a1']).vista, ['a1']);
-  assert.equal(depois(com(1), ['saiu', 'o']).orq, 'o');
-});
-
-test('término do ativo passa o foco ao orquestrador', () => {
-  const a = depois(com(7), ['mostrar', 'a2'], ['saiu', 'a2']);
-  assert.deepEqual(tela(a), { orq: 'o', vista: ['a1', 'a7', 'a3', 'a4', 'a5', 'a6'], ativo: 'o' });
-});
-
-test('proximo() percorre só os à vista, nos dois sentidos', () => {
-  assert.equal(depois(com(7), ['proximo', -1]).ativo, 'a6');
-  assert.equal(depois(com(7), ...Array<Passo>(7).fill(['proximo', 1])).ativo, 'o');
-});
-
-test('papel dito por agente() troca o orquestrador; id sem painel é ignorado', () => {
-  const a = depois(com(1), ['ajudante', 'o'], ['orquestrador', 'a1']);
-  assert.deepEqual(tela(a), { orq: 'a1', vista: ['o'], ativo: 'o' });
-  assert.deepEqual(tela(depois(com(1), ['orquestrador', 'a1'])), { orq: 'a1', vista: ['o'], ativo: 'o' });
-  assert.equal(depois(a, ['mostrar', 'x'], ['saiu', 'x']), a);
-});
-
 test('remover tira de tudo, traz quem esperava e corrige o ativo', () => {
   const a = depois(com(7), ['mostrar', 'a2'], ['remover', 'a2']);
   assert.deepEqual(tela(a), { orq: 'o', vista: ['a1', 'a3', 'a4', 'a5', 'a6', 'a7'], ativo: 'o' });
@@ -331,12 +368,10 @@ test('depois da recarga o arranjo de antes vale: lugares, ativo, ampliado, quem 
   // quem sumiu na recarga não deixa buraco; quem é novo entra no fim
   const outro = repor(depois(com(2), ['adicionar', 'n']), depois(com(3), ['ampliar', 'a3']));
   assert.deepEqual([outro.ids, outro.vista, outro.ampliado], [['o', 'a1', 'a2', 'n'], ['a1', 'a2'], false]);
-});
-
-test('ao lado da conversa, a grade inteira guardada também volta', () => {
-  const antes = depois(com(3), ['ampliar', 'a2'], ['semOrq', '']);
-  const r = depois(repor(com(3), antes), ['comOrq', '']);
-  assert.deepEqual([r.vista, r.ativo, r.ampliado], [['a1', 'a2', 'a3'], 'a2', true]);
+  // recarregado ao lado da conversa, a grade inteira guardada também volta
+  const lado = depois(com(3), ['ampliar', 'a2'], ['semOrq', '']);
+  const grade = depois(repor(com(3), lado), ['comOrq', '']);
+  assert.deepEqual([grade.vista, grade.ativo, grade.ampliado], [['a1', 'a2', 'a3'], 'a2', true]);
 });
 
 // A tela com várias missões, sobre um DOM de mentira: só o que paineis.js toca.
@@ -620,6 +655,8 @@ test('o que o clique na lateral faz em cada situação', () => {
   assert.equal(decidir(agente('ajudante', 'encerrado'), 'vivo'), 'reabrir'); // o servidor já o deu por encerrado
   assert.equal(decidir(agente('ajudante', 'travou'), 'saiu'), 'reabrir');
   assert.equal(decidir(agente('ajudante', 'falhou'), 'saiu'), 'reabrir');
+  assert.equal(decidir(agente('ajudante', 'interrompido'), null), 'reabrir');
+  assert.equal(decidir(agente('ajudante', 'interrompido'), 'saiu'), 'reabrir');
 });
 
 test('o clique na linha da missão retoma o orquestrador fechado, e só ele', () => {

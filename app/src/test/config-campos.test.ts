@@ -58,123 +58,138 @@ test('prazo da pergunta: a resposta de outro ajuste deixa os minutos que se digi
   assert.deepEqual([minutos.value, minutos.getAttribute('aria-invalid')], ['30', null]);
 });
 
-test('ajudantes em Codex: servidor antigo não mostra; desligada de fábrica, grava e diz o que muda', () => {
-  const gravado: Partial<Config>[] = [];
-  const { pagina, pintar } = ConfigAjudantes.criar((m: Partial<Config>) => gravado.push(m), '') as {
-    pagina: El[];
-    pintar(c: Config | null, aviso: string): void;
-  };
-  const cartao = pagina.at(-2)!;
-  const chave = cartao.querySelectorAll('input')[0];
-  pintar(CONFIG, '');
-  assert.deepEqual([cartao.hidden, chave.disabled], [true, true]);
-  pintar({ ...CONFIG, ajudante_codex: false }, '');
-  assert.deepEqual([cartao.hidden, chave.disabled, chave.checked], [false, false, false]);
-  assert.match(
-    cartao.textContent,
-    /o orquestrador é avisado, e o ajudante continua sozinho.*Padrão: desligada.*Desligada: nenhum ajudante abre no Codex/,
-  );
-  chave.checked = true;
-  (chave.onchange as (ev: { target: El }) => void)({ target: chave });
-  assert.deepEqual(gravado, [{ ajudante_codex: true }]);
-  pintar({ ...CONFIG, ajudante_codex: true, codex_ligado: false }, '');
-  assert.match(cartao.textContent, /O Codex está desligado em Suas IAs/);
-  pintar({ ...CONFIG, ajudante_codex: true, codex_ligado: true }, '');
-  assert.match(cartao.textContent, /Ligada: .*sem a memória do compasso/);
-});
+type Pintar = (c: Config | null, aviso: string) => void;
+type Criar = (gravar: (m: Partial<Config>) => number, indisponivel: string, aosTetos: () => void) => unknown;
+/** O que se vê de um ajuste: o que some no servidor antigo (o primeiro é o que vale), a chave e a frase que muda. */
+type Ajuste = { somem: El[]; chave: El; texto(): string };
+type Caso = {
+  nome: string;
+  criar: unknown;
+  achar(pagina: El[]): Ajuste;
+  antigo: Config[];
+  inicial: [config: Config, marcada: boolean, frase: RegExp];
+  grava: Partial<Config>;
+  depois: [config: Config, frase: RegExp][];
+};
+const cartao = (i: number) => (pagina: El[]) => {
+  const c = pagina.at(i)!;
+  return { somem: [c], chave: c.querySelectorAll('input')[0], texto: () => c.textContent };
+};
+const comCodex = { ...CONFIG, ajudante_codex: true, uso_ligado: true };
+const comEspera = { ...CONFIG, fila_limite_5h: true, uso_ligado: true, uso_teto_5h_pct: 80 };
 
-test('MCPs do ajudante: servidor antigo não mostra a chave; com o campo, ela grava e diz o que muda desligada', () => {
-  const gravado: Partial<Config>[] = [];
-  const { pagina, pintar } = ConfigAjudantes.criar((m: Partial<Config>) => gravado.push(m), '') as {
-    pagina: El[];
-    pintar(c: Config | null, aviso: string): void;
-  };
-  const cartao = pagina.at(-1)!;
-  const chave = cartao.querySelectorAll('input')[0];
-  pintar(CONFIG, '');
-  assert.deepEqual([cartao.hidden, chave.disabled], [true, true]);
-  pintar({ ...CONFIG, ajudante_mcps_enxutos: true }, '');
-  assert.deepEqual([cartao.hidden, chave.disabled, chave.checked], [false, false, true]);
-  assert.doesNotMatch(cartao.textContent, /Desligada:/);
-  chave.checked = false;
-  (chave.onchange as (ev: { target: El }) => void)({ target: chave });
-  assert.deepEqual(gravado, [{ ajudante_mcps_enxutos: false }]);
-  pintar({ ...CONFIG, ajudante_mcps_enxutos: false }, '');
-  assert.match(cartao.textContent, /Desligada: todo ajudante abre com todos os seus MCPs/);
-});
+const CASOS: Caso[] = [
+  {
+    nome: 'ajudantes em Codex, desligada de fábrica',
+    criar: ConfigAjudantes.criar,
+    achar: cartao(-2),
+    antigo: [CONFIG],
+    inicial: [
+      { ...CONFIG, ajudante_codex: false },
+      false,
+      /o orquestrador é avisado, e o ajudante continua sozinho.*Padrão: desligada.*Desligada: nenhum ajudante abre no Codex/,
+    ],
+    grava: { ajudante_codex: true },
+    depois: [
+      [{ ...CONFIG, ajudante_codex: true, codex_ligado: false }, /O Codex está desligado em Suas IAs/],
+      [{ ...CONFIG, ajudante_codex: true, codex_ligado: true }, /Ligada: .*sem a memória do compasso/],
+    ],
+  },
+  {
+    nome: 'MCPs do ajudante',
+    criar: ConfigAjudantes.criar,
+    achar: cartao(-1),
+    antigo: [CONFIG],
+    inicial: [{ ...CONFIG, ajudante_mcps_enxutos: true }, true, /^(?![\s\S]*Desligada:)/],
+    grava: { ajudante_mcps_enxutos: false },
+    depois: [[{ ...CONFIG, ajudante_mcps_enxutos: false }, /Desligada: todo ajudante abre com todos os seus MCPs/]],
+  },
+  {
+    nome: 'passar para o Codex no teto, só com os ajudantes em Codex ligados',
+    criar: ConfigAjudantes.criar,
+    achar: pagina => {
+      const chave = pagina.at(-2)!.querySelectorAll('input')[1];
+      const linha = chave.pai!;
+      const efeito = () => linha.pai!.children[linha.pai!.children.indexOf(linha) + 1].textContent;
+      return { somem: [linha], chave, texto: efeito };
+    },
+    antigo: [CONFIG, { ...CONFIG, ajudante_codex: true }, { ...CONFIG, ajudante_codex_no_teto: true }],
+    inicial: [{ ...comCodex, ajudante_codex_no_teto: false }, false, /^Desligada: nenhum ajudante troca de IA/],
+    grava: { ajudante_codex_no_teto: true },
+    depois: [
+      [{ ...comCodex, ajudante_codex_no_teto: true }, /^Ligada: se a task não couber no Codex/],
+      [
+        { ...comCodex, ajudante_codex_no_teto: true, uso_ligado: false },
+        /^Não vale agora: “Mostrar os limites na barra de cima” está desligada/,
+      ],
+    ],
+  },
+  {
+    nome: 'só a task que cabe no Codex, só com os ajudantes em Codex',
+    criar: ConfigAjudantes.criar,
+    achar: pagina => {
+      const chave = pagina.at(-2)!.querySelectorAll('input')[2];
+      const linha = chave.pai!;
+      const efeito = linha.pai!.children.at(-1)!;
+      // ligada não há frase embaixo: vale o que a linha diz
+      return { somem: [linha, efeito], chave, texto: () => efeito.textContent || `sem frase: ${linha.textContent}` };
+    },
+    antigo: [CONFIG, { ...CONFIG, ajudante_codex: true }, { ...CONFIG, codex_so_se_couber: true }],
+    inicial: [
+      { ...comCodex, codex_so_se_couber: true },
+      true,
+      /^sem frase: .*baixo 5%, médio 15%, alto 25%, muito alto 45%.*Padrão: ligada/,
+    ],
+    grava: { codex_so_se_couber: false },
+    depois: [
+      [{ ...comCodex, codex_so_se_couber: false }, /^Desligada: abre no Codex enquanto ele não chegar ao teto/],
+      [
+        { ...comCodex, codex_so_se_couber: true, uso_ligado: false },
+        /^Não vale agora: “Mostrar os limites na barra de cima” está desligada/,
+      ],
+    ],
+  },
+  {
+    nome: 'ajudante novo espera no teto, ligada de fábrica',
+    criar: ConfigLimite.criar,
+    achar: cartao(-2),
+    antigo: [CONFIG],
+    inicial: [comEspera, true, /Padrão: ligada\..*Ligada: com 80% das 5 horas do Claude usados/],
+    grava: { fila_limite_5h: false },
+    depois: [
+      [{ ...comEspera, fila_limite_5h: false }, /Desligada: o ajudante novo abre mesmo com o Claude no teto/],
+      [{ ...comEspera, uso_ligado: false }, /Não vale agora: com os limites desligados/],
+    ],
+  },
+];
 
-test('passar para o Codex no teto: só com os ajudantes em Codex ligados; grava e diz quando não vale', () => {
-  const gravado: Partial<Config>[] = [];
-  const { pagina, pintar } = ConfigAjudantes.criar((m: Partial<Config>) => gravado.push(m), '') as {
-    pagina: El[];
-    pintar(c: Config | null, aviso: string): void;
-  };
-  const chave = pagina.at(-2)!.querySelectorAll('input')[1];
-  const linha = chave.pai!;
-  const efeito = () => linha.pai!.children[linha.pai!.children.indexOf(linha) + 1].textContent;
-  for (const c of [CONFIG, { ...CONFIG, ajudante_codex: true }, { ...CONFIG, ajudante_codex_no_teto: true }]) {
-    pintar(c, '');
-    assert.deepEqual([linha.hidden, chave.disabled], [true, true]);
+test('cada ajuste dos ajudantes: o servidor antigo não mostra; com o campo, mostra, grava e diz o que muda', () => {
+  for (const { nome, criar, achar, antigo, inicial, grava, depois } of CASOS) {
+    const gravado: Partial<Config>[] = [];
+    const { pagina, pintar } = (criar as Criar)(
+      m => gravado.push(m),
+      '',
+      () => {},
+    ) as { pagina: El[]; pintar: Pintar };
+    const { somem, chave, texto } = achar(pagina);
+    for (const config of antigo) {
+      pintar(config, '');
+      assert.deepEqual(
+        [...somem.map(e => e.hidden), chave.disabled],
+        [...somem.map(() => true), true],
+        `${nome}: servidor antigo, ${JSON.stringify(config)}`,
+      );
+    }
+    const [config, marcada, frase] = inicial;
+    pintar(config, '');
+    assert.deepEqual([somem[0].hidden, chave.disabled, chave.checked], [false, false, marcada], `${nome}: com o campo`);
+    assert.match(texto(), frase, nome);
+    chave.checked = !marcada;
+    (chave.onchange as (ev: { target: El }) => void)({ target: chave });
+    assert.deepEqual(gravado, [grava], `${nome}: o que grava`);
+    for (const [config, frase] of depois) {
+      pintar(config, '');
+      assert.match(texto(), frase, `${nome}: ${JSON.stringify(config)}`);
+    }
   }
-  const ligado = { ...CONFIG, ajudante_codex: true, uso_ligado: true };
-  pintar({ ...ligado, ajudante_codex_no_teto: false }, '');
-  assert.deepEqual([linha.hidden, chave.disabled, chave.checked], [false, false, false]);
-  assert.match(efeito(), /^Desligada: nenhum ajudante troca de IA/);
-  chave.checked = true;
-  (chave.onchange as (ev: { target: El }) => void)({ target: chave });
-  assert.deepEqual(gravado, [{ ajudante_codex_no_teto: true }]);
-  pintar({ ...ligado, ajudante_codex_no_teto: true }, '');
-  assert.match(efeito(), /^Ligada: se a task não couber no Codex/);
-  pintar({ ...ligado, ajudante_codex_no_teto: true, uso_ligado: false }, '');
-  assert.match(efeito(), /^Não vale agora: “Mostrar os limites na barra de cima” está desligada/);
-});
-
-test('só a task que cabe no Codex: só com os ajudantes em Codex; servidor antigo não mostra; grava e diz o que muda', () => {
-  const gravado: Partial<Config>[] = [];
-  const { pagina, pintar } = ConfigAjudantes.criar((m: Partial<Config>) => gravado.push(m), '') as {
-    pagina: El[];
-    pintar(c: Config | null, aviso: string): void;
-  };
-  const chave = pagina.at(-2)!.querySelectorAll('input')[2];
-  const linha = chave.pai!;
-  const efeito = () => linha.pai!.children.at(-1)!;
-  for (const c of [CONFIG, { ...CONFIG, ajudante_codex: true }, { ...CONFIG, codex_so_se_couber: true }]) {
-    pintar(c, '');
-    assert.deepEqual([linha.hidden, efeito().hidden, chave.disabled], [true, true, true]);
-  }
-  const ligado = { ...CONFIG, ajudante_codex: true, uso_ligado: true, codex_so_se_couber: true };
-  pintar(ligado, '');
-  assert.deepEqual([linha.hidden, chave.disabled, chave.checked, efeito().textContent], [false, false, true, '']);
-  assert.match(linha.textContent, /baixo 5%, médio 15%, alto 25%, muito alto 45%.*Padrão: ligada/);
-  chave.checked = false;
-  (chave.onchange as (ev: { target: El }) => void)({ target: chave });
-  assert.deepEqual(gravado, [{ codex_so_se_couber: false }]);
-  pintar({ ...ligado, codex_so_se_couber: false }, '');
-  assert.match(efeito().textContent, /^Desligada: abre no Codex enquanto ele não chegar ao teto/);
-  pintar({ ...ligado, uso_ligado: false }, '');
-  assert.match(efeito().textContent, /^Não vale agora: “Mostrar os limites na barra de cima” está desligada/);
-});
-
-test('ajudante novo espera no teto: servidor antigo não mostra; ligada de fábrica, grava e diz o que muda', () => {
-  const gravado: Partial<Config>[] = [];
-  const { pagina, pintar } = ConfigLimite.criar(
-    (m: Partial<Config>) => gravado.push(m),
-    '',
-    () => {},
-  ) as { pagina: El[]; pintar(c: Config | null, aviso: string): void };
-  const cartao = pagina.at(-2)!;
-  const chave = cartao.querySelectorAll('input')[0];
-  pintar(CONFIG, '');
-  assert.deepEqual([cartao.hidden, chave.disabled], [true, true]);
-  const ligada = { ...CONFIG, fila_limite_5h: true, uso_ligado: true, uso_teto_5h_pct: 80 };
-  pintar(ligada, '');
-  assert.deepEqual([cartao.hidden, chave.disabled, chave.checked], [false, false, true]);
-  assert.match(cartao.textContent, /Padrão: ligada\..*Ligada: com 80% das 5 horas do Claude usados/);
-  chave.checked = false;
-  (chave.onchange as (ev: { target: El }) => void)({ target: chave });
-  assert.deepEqual(gravado, [{ fila_limite_5h: false }]);
-  pintar({ ...ligada, fila_limite_5h: false }, '');
-  assert.match(cartao.textContent, /Desligada: o ajudante novo abre mesmo com o Claude no teto/);
-  pintar({ ...ligada, uso_ligado: false }, '');
-  assert.match(cartao.textContent, /Não vale agora: com os limites desligados/);
 });
