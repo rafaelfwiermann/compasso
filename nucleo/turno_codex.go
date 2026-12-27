@@ -225,7 +225,7 @@ func (n *Nucleo) olharTurno(e *espaco, id int64, v *aberturaAgente, o olhadaCode
 	if fim.Erro == erroLimite {
 		n.olharLimite(e, id, v) // a hora da volta já está gravada
 		// e quando não está, é a leitura do uso que a diz
-		n.pedirUso(usoCodex)
+		n.pedirUso(contaDo(usoCodex, a))
 	}
 	return olhadaCodex{}, true
 }

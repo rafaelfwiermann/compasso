@@ -244,7 +244,7 @@ func TestCodexVivoSoLeOsNossos(t *testing.T) {
 	so := func(pids map[int]codexAberto) { c.n.uso.codex.pids = pids }
 	so(map[int]codexAberto{nosso.cmd.Process.Pid: h})
 	vistos := map[string]*arquivoCodex{}
-	ler := func(x *codexAbertoFalso) error { return c.n.lerCodexVivo(arqs[x], vistos) }
+	ler := func(x *codexAbertoFalso) error { return c.n.lerCodexVivo(usoCodex, arqs[x], vistos) }
 	lido := func(x *codexAbertoFalso) bool { a := vistos[arqs[x]]; return a != nil && a.lido > 0 }
 	for _, x := range []*codexAbertoFalso{deFora, liberado} {
 		if err := ler(x); err != nil || lido(x) || c.daIA(1) != "" {
@@ -327,7 +327,7 @@ func TestCodexDeForaPerguntaEspacada(t *testing.T) {
 		t.Helper()
 		c.passar(depois)
 		deFora.manda(linhaCodex(c.hora, 30, volta))
-		if err := c.n.lerCodexVivo(arq, vistos); err != nil {
+		if err := c.n.lerCodexVivo(usoCodex, arq, vistos); err != nil {
 			t.Fatal(err)
 		}
 		return vistos[arq].perguntou.Equal(c.n.uso.leitor.agora())

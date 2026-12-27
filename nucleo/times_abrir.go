@@ -100,7 +100,7 @@ func (n *Nucleo) conferirMembros(c chamador, ms []MembroTime) (mcps map[string][
 			return nil, nil, naoAbre(errado("%s: %s", campo, msg))
 		}
 		if com := [2]string{x.Modelo, x.Effort}; ehCodex(partes[0]) && !noCodex[com] {
-			if _, err := n.codexServe(c.e, c.a.Terminal, c.e.Caminho, x.Modelo, x.Effort); err != nil {
+			if _, err := n.codexServe(c.e, c.a.Terminal, contaDo(usoCodex, c.a), c.e.Caminho, x.Modelo, x.Effort); err != nil {
 				return nil, nil, naoAbre(err)
 			}
 			noCodex[com] = true

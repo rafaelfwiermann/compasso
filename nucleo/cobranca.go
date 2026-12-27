@@ -35,11 +35,10 @@ const soAssinatura = `{"apiKeyHelper":"","customHeadersHelper":"","forceLoginMet
 var certificados = []string{"NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED"}
 
 // certificadosDaPessoa: o que o settings.json dela diz ou, sem ele, o Windows; vazio = o padrão do Claude. Com o arquivo
-// ilegível vale o Windows, como no próprio Claude. Lê também pasta de rede: é a pasta da pessoa, e sem o certificado da
+// ilegível vale o Windows, como no próprio Claude. pasta: a da conta. Lê também pasta de rede: é a pasta da pessoa, e sem o certificado da
 // empresa nada conecta.
-func certificadosDaPessoa(casa string) map[string]string {
+func certificadosDaPessoa(pasta string) map[string]string {
 	var s struct{ Env map[string]any }
-	pasta, _ := arquivosDoClaude(casa, "")
 	b, _ := lerPequeno(filepath.Join(pasta, "settings.json"))
 	if json.Unmarshal(b, &s) != nil {
 		s.Env = nil
@@ -56,13 +55,13 @@ func certificadosDaPessoa(casa string) map[string]string {
 	return valores
 }
 
-// forcarAssinatura soma ao settings.json de um agente o soAssinatura e os certificados da pessoa.
-func forcarAssinatura(s map[string]any, casa string) {
+// forcarAssinatura soma ao settings.json de um agente o soAssinatura e os certificados da pessoa, os da pasta da conta em que ele abre.
+func forcarAssinatura(s map[string]any, pasta string) {
 	if err := json.Unmarshal([]byte(soAssinatura), &s); err != nil {
 		panic(err) // a constante está errada
 	}
 	env := s["env"].(map[string]any)
-	for nome, valor := range certificadosDaPessoa(casa) {
+	for nome, valor := range certificadosDaPessoa(pasta) {
 		env[nome] = valor
 	}
 }

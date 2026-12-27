@@ -116,6 +116,8 @@ type Config struct {
 	CodexTetoSemanaPct       int `json:"codex_teto_semana_pct"`
 	AntigravityTeto5hPct     int `json:"antigravity_teto_5h_pct"`
 	AntigravityTetoSemanaPct int `json:"antigravity_teto_semana_pct"`
+	// as contas a mais de cada IA (contas_limites.go). Não muda pelo POST /api/config
+	Contas map[string][]ContaIA `json:"contas,omitempty"`
 	// ao delegar, um modelo de fora escolhe a linha da tabela "Quem faz cada tarefa" (decisor.go). Só roda com a chave de um
 	// serviço (decisor_chave.go) e com linhas na tabela. servico: o que é perguntado primeiro
 	DecisorLigado  bool   `json:"decisor_ligado"`
@@ -283,6 +285,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return inteiro(&c.ParadoAvisoMin, nome, " de minutos", paradoAvisoMinMin, paradoAvisoMaxMin, valor)
 	case "claude_extras":
 		return escolhasExtras(&c.ClaudeExtras, nome, valor)
+	case "contas":
+		return contasDoArquivo(&c.Contas, nome, valor)
 	case "claude_ligado":
 		return ligaDesliga(&c.ClaudeLigado, nome, valor)
 	case "ias_ordem":
@@ -524,7 +528,9 @@ func (n *Nucleo) montarConfig(campos map[string]json.RawMessage, err error) (Con
 			// o campo desconhecido é de outra versão: fica no arquivo, sem aviso
 			if err := c.aplicar(nome, campos[nome]); err != nil && !errors.Is(err, errCampo) {
 				ruins = append(ruins, err.Error())
-				_ = c.aplicar(nome, daReserva[nome]) // vazio na reserva: fica o padrão dele, que é o seguro
+				if !errors.Is(err, errEmParte) {
+					_ = c.aplicar(nome, daReserva[nome]) // vazio na reserva: fica o padrão dele, que é o seguro
+				}
 			}
 		}
 		problema = strings.Join(ruins, "; ")
@@ -625,6 +631,9 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if nome == "claude_extras" { // a tela que manda o mapa inteiro desfaria o que mudou no meio
 			err = fmt.Errorf("%s: muda por POST /api/extras", nome)
+		}
+		if nome == "contas" { // idem, e a conta que sumisse levaria os projetos e as conversas dela
+			err = fmt.Errorf("%s: não muda por aqui", nome)
 		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)

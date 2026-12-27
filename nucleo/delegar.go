@@ -196,7 +196,7 @@ func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err e
 		return "", "", fmt.Errorf("modelo %q ou effort %q inválido", r.Modelo, r.Effort)
 	}
 	if ehCodex(partes[0]) {
-		if err := n.examinar(pedidoExame{c.e, c.a.Terminal, cmp.Or(pasta, c.e.Caminho), r.Modelo, r.Effort}); err != nil {
+		if err := n.examinar(pedidoExame{c.e, c.a.Terminal, contaDo(usoCodex, c.a), cmp.Or(pasta, c.e.Caminho), r.Modelo, r.Effort}); err != nil {
 			return "", "", err
 		}
 	}
@@ -207,7 +207,8 @@ func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err e
 		return "", "", err
 	}
 	cfg, semCodex := n.config(), ""
-	teto := ehClaude(partes[0]) && n.tetoAgora(cfg).cheio()
+	// o ajudante segue a conta do orquestrador da missão
+	teto := ehClaude(partes[0]) && n.tetoAgora(cfg, contaDo(usoClaude, c.a)).cheio()
 	if ehClaude(partes[0]) { // a marca vai com ele mesmo com folga: o teto pode chegar enquanto ele espera a memória
 		r.NoTeto, semCodex = d.marca, d.semMarca
 	}
@@ -215,7 +216,7 @@ func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err e
 	case !teto || !cfg.passaParaCodex():
 		semCodex = ""
 	case r.NoTeto != nil: // perguntado já, para a fila decidir na hora; a recusa é ela que conta
-		_ = n.examinar(pedidoExame{c.e, c.a.Terminal, cmp.Or(pasta, c.e.Caminho), r.NoTeto.Modelo, r.NoTeto.Effort})
+		_ = n.examinar(pedidoExame{c.e, c.a.Terminal, contaDo(usoCodex, c.a), cmp.Or(pasta, c.e.Caminho), r.NoTeto.Modelo, r.NoTeto.Effort})
 	case semCodex != "":
 		semCodex = " O dono marcou o Codex para essa hora, mas este não troca: " + semCodex + "."
 	}

@@ -67,6 +67,12 @@ func (g *guardaLimite) de(id int64) (paradoLimite, bool) {
 	return p, ok
 }
 
+func (g *guardaLimite) ids() []int64 {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Sorted(maps.Keys(g.m))
+}
+
 func (e *espaco) arqLimite() string { return filepath.Join(e.dir, "limite.json") }
 
 func (n *Nucleo) lerParados(e *espaco) {
@@ -136,13 +142,13 @@ func (n *Nucleo) restaurarLimite(e *espaco, a RegAgente, v *aberturaAgente) {
 
 // ---------- o que a leitura prova ----------
 
-// leituraDaVolta: a última leitura desta IA, se serve de prova. Desligada, velha, que falhou ou sem uma das duas janelas da
+// leituraDaVolta: a última leitura desta conta, se serve de prova. Desligada, velha, que falhou ou sem uma das duas janelas da
 // conta, não. O Codex tem planos de uma janela só.
-func (n *Nucleo) leituraDaVolta(ia string) (UsoIA, bool) {
-	u := n.uso.leitor.Lida(ia)
+func (n *Nucleo) leituraDaVolta(conta string) (UsoIA, bool) {
+	u := n.uso.leitor.Lida(conta)
 	_, tem5h := u.daConta(janela5h)
 	_, temSemana := u.daConta(janelaSemana)
-	return u, (tem5h && temSemana || ia == usoCodex && (tem5h || temSemana)) && !u.Velha && u.SemLeitura == "" && n.config().UsoLigado
+	return u, (tem5h && temSemana || u.IA == usoCodex && (tem5h || temSemana)) && !u.Velha && u.SemLeitura == "" && n.config().UsoLigado
 }
 
 func (u UsoIA) daConta(nome string) (JanelaUso, bool) {
@@ -271,17 +277,14 @@ type naVolta struct {
 	a       RegAgente
 	t       RegTask
 	v       *aberturaAgente
-	ia      string // de quem é o limite
+	conta   string // de quem é o limite
 	destino destinoVolta
 	motivo  string
 }
 
-// paradosNaVolta: quem está guardado no projeto, com o que fazer de cada um pela leitura da IA dele. Esquece quem não conta mais.
+// paradosNaVolta: quem está guardado no projeto, com o que fazer de cada um pela leitura da conta dele. Esquece quem não conta mais.
 func (n *Nucleo) paradosNaVolta(e *espaco, lidas map[string]UsoIA) (ps []naVolta) {
-	e.parados.mu.Lock()
-	ids := slices.Sorted(maps.Keys(e.parados.m))
-	e.parados.mu.Unlock()
-	for _, id := range ids {
+	for _, id := range e.parados.ids() {
 		x, err := n.olharNaVolta(e, id, lidas)
 		switch {
 		case err != nil: // fica guardado: a próxima leitura tenta de novo
@@ -296,14 +299,15 @@ func (n *Nucleo) paradosNaVolta(e *espaco, lidas map[string]UsoIA) (ps []naVolta
 }
 
 func (n *Nucleo) olharNaVolta(e *espaco, id int64, lidas map[string]UsoIA) (x naVolta, err error) {
-	x = naVolta{e: e, v: n.abertura(e, id), ia: usoClaude}
+	x = naVolta{e: e, v: n.abertura(e, id)}
 	if x.a, err = e.reg.Agente(id); err != nil {
 		return x, err
 	}
+	x.conta = contaDo(usoClaude, x.a)
 	if codex, err := e.emCodex(x.a); err == nil && codex {
-		x.ia = usoCodex
+		x.conta = contaDo(usoCodex, x.a)
 	}
-	u := lidas[x.ia]
+	u := lidas[x.conta]
 	f := fatosVolta{modelo: x.a.Modelo, vivo: x.a.Estado == estadoVivo}
 	if s, err := e.reg.UltimaSessao(id); err == nil && s.Modelo != "" { // o id que o Claude Code diz que usa
 		f.modelo = s.Modelo
@@ -390,9 +394,9 @@ func (n *Nucleo) rodadaVolta() {
 // passoVolta faz uma coisa só: um aviso ou um ajudante acordado. false = não há mais o que fazer com estas leituras.
 func (n *Nucleo) passoVolta() bool {
 	lidas := map[string]UsoIA{}
-	for _, ia := range []string{usoClaude, usoCodex} {
-		if u, serve := n.leituraDaVolta(ia); serve {
-			lidas[ia] = u
+	for _, conta := range append([]string{usoClaude, usoCodex}, n.uso.leitor.outras()...) {
+		if u, serve := n.leituraDaVolta(conta); serve {
+			lidas[conta] = u
 		}
 	}
 	if len(lidas) == 0 {
@@ -402,14 +406,14 @@ func (n *Nucleo) passoVolta() bool {
 	for _, e := range n.projetos() {
 		todos = append(todos, n.paradosNaVolta(e, lidas)...)
 	}
-	// alguém parou depois da leitura da IA dele: ela já não prova nada, e a fila dessa IA para até a próxima
+	// alguém parou depois da leitura da conta dele: ela já não prova nada, e a fila dessa conta para até a próxima
 	for _, x := range todos {
-		if !x.Voltou && x.Desde.After(lidas[x.ia].Quando) {
-			delete(lidas, x.ia)
+		if !x.Voltou && x.Desde.After(lidas[x.conta].Quando) {
+			delete(lidas, x.conta)
 		}
 	}
 	for i := range todos {
-		if _, prova := lidas[todos[i].ia]; !prova {
+		if _, prova := lidas[todos[i].conta]; !prova {
 			todos[i].destino, todos[i].motivo = voltaEspera, ""
 		}
 	}
@@ -450,6 +454,11 @@ func (n *Nucleo) passoVolta() bool {
 type missaoVolta struct {
 	e  *espaco
 	id int64
+}
+
+func (x naVolta) doCodex() bool {
+	ia, _ := separarConta(x.conta)
+	return ia == usoCodex
 }
 
 // segue: com o limite de volta, ele continua sem ninguém mandar.
@@ -546,7 +555,7 @@ func textoDaVolta(orqParado bool, ajs []naVolta, agora time.Time) (texto string,
 		tem = tem || x.destino != voltaEspera && x.destino != voltaDepois
 	}
 	texto = "O limite da conta voltou."
-	if !slices.ContainsFunc(ajs, func(x naVolta) bool { return x.ia != usoCodex && x.Contado.IsZero() && x.destino != voltaEspera }) {
+	if !slices.ContainsFunc(ajs, func(x naVolta) bool { return !x.doCodex() && x.Contado.IsZero() && x.destino != voltaEspera }) {
 		texto = "O limite da conta do Codex voltou."
 	}
 	if orqParado {

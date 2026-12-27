@@ -14,6 +14,8 @@ export interface JanelaUso {
 }
 export interface UsoIa {
   ia: IaTela['chave'];
+  /** O id da conta ("claude-2"); sem ele, é a do programa. */
+  conta?: string;
   janelas: JanelaUso[];
   usoPago: boolean; // uso extra pago ligado; false também quando não se sabe
   quando: string; // ISO de quando são os números; '': nunca foi lida
@@ -31,6 +33,8 @@ export interface UsoTela {
   teto5h: number;
   tetoSemana: number;
   ias: UsoIa[];
+  /** Todas as contas da IA que tem mais de uma, com a do programa. O servidor antigo não manda. */
+  contas?: UsoIa[];
 }
 
 const objeto = (v: unknown) => (typeof v === 'object' && v ? (v as Record<string, unknown>) : {});
@@ -45,15 +49,12 @@ export function usoTela(v: unknown): UsoTela {
   if (typeof r.ligado !== 'boolean' || !Array.isArray(r.ias)) throw new Error('resposta de /api/uso que não entendi');
   const teto = (t: unknown, reserva = 90) => (numero(t) && t > 0 && t <= 100 ? t : reserva);
   const [teto5h, tetoSemana] = [teto(r.teto5h), teto(r.tetoSemana)];
-  return {
-    ligado: r.ligado,
-    lendo: r.lendo === true,
-    teto5h,
-    tetoSemana,
-    ias: lista(r.ias)
+  const linhas = (v: unknown): UsoIa[] =>
+    lista(v)
       .filter(i => (IAS as readonly unknown[]).includes(i.ia))
       .map(i => ({
         ia: i.ia as IaTela['chave'],
+        ...(texto(i.conta) && { conta: texto(i.conta) }),
         janelas: lista(i.janelas)
           .filter(j => texto(j.nome) && numero(j.usado))
           .map(j => ({
@@ -69,6 +70,13 @@ export function usoTela(v: unknown): UsoTela {
         ausente: i.ausente === true,
         teto5h: teto(i.teto5h, teto5h), // servidor antigo: um teto para as três
         tetoSemana: teto(i.tetoSemana, tetoSemana),
-      })),
+      }));
+  return {
+    ligado: r.ligado,
+    lendo: r.lendo === true,
+    teto5h,
+    tetoSemana,
+    ias: linhas(r.ias),
+    ...(Array.isArray(r.contas) && { contas: linhas(r.contas) }),
   };
 }

@@ -87,7 +87,9 @@ func exemplos() map[string]any {
 		"voz": chaveVozTela{TemChave: true, Erro: errChaveFechada.Error()},
 		"uso": respostaUso{Ligado: true, Lendo: true, Teto5h: 80, TetoSemana: 85, IAs: []usoNaTela{
 			{UsoIA{IA: usoClaude, Janelas: []JanelaUso{{janela5h, "Opus", 42.5, horaContrato(30)}}, UsoPago: &sim, Quando: horaContrato(0), Velha: true}, 70, 75},
-			{UsoIA{IA: usoCodex, SemLeitura: "não está conectado", Ausente: true}, 60, 65}}},
+			{UsoIA{IA: usoCodex, Conta: "codex-2", SemLeitura: "não está conectado", Ausente: true}, 60, 65}},
+			Contas: []usoNaTela{{UsoIA{IA: usoClaude, Conta: "claude-2", Janelas: []JanelaUso{{janela5h, "Opus", 12.5, horaContrato(40)}}, UsoPago: &sim,
+				Quando: horaContrato(1), Velha: true, SemLeitura: "Sem leitura", Ausente: true}, 50, 55}}},
 		"cobranca": respostaCobranca{[]campoPago{{fonte, "env.ANTHROPIC_API_KEY", cobraChave, true}}, []naoLido{{outra, "está na rede: não li"}}},
 		"abrir-claude": aberturaClaude{escolha, modosPermissao[permissaoEdicoes], true,
 			opcoesClaude(Config{ClaudeVerbose: true, ClaudeAssinar: true})},
@@ -189,6 +191,7 @@ func exemploConfig(m ModelosIA) Config {
 		CodexBarra5h: true, CodexBarraSemana: true, CodexUltimoPadrao: true, CodexModelos: m, CodexTeto5hPct: 60, CodexTetoSemanaPct: 65,
 		AntigravityLigado: true, AntigravityPermissao: permissaoBypass, AntigravityVerbose: true, AntigravityBarra5h: true,
 		AntigravityBarraSemana: true, AntigravityUltimoPadrao: true, AntigravityModelos: m, AntigravityTeto5hPct: 70, AntigravityTetoSemanaPct: 75,
+		Contas:        map[string][]ContaIA{usoClaude: {{ID: "claude-2", Nome: "Pessoal", Teto5hPct: 50, TetoSemanaPct: 55, Tirada: true}}},
 		DecisorLigado: true, DecisorServico: "typesafe", AjudanteMCPsEnxutos: true, AjudanteCodex: true, AjudanteCodexNoTeto: true, CodexSoSeCouber: true, FilaLimite5h: true,
 		AjudanteEnxuto: true, ParadoAvisoMin: 5,
 		VozServico: vozGroq, VozTecla: "F8", VozModo: "alternar", VozVocabulario: "compasso", VozModelo: modeloVozRapido,

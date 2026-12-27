@@ -7,9 +7,9 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,18 +64,32 @@ func (n *Nucleo) lerFilaCodex(e *espaco) {
 		return
 	}
 	e.filaCodex.m = m
-	n.fundo(func() { n.limparFilaCodex(e, maps.Clone(m), 0) })
+	porConta := map[string]map[string]string{}
+	for id, conversa := range m {
+		doBanco, err := e.reg.ContaDaConversa(conversa)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			n.eventoFilaCodex(e, err)
+		}
+		conta := contaDo(usoCodex, RegAgente{Conta: doBanco})
+		if porConta[conta] == nil {
+			porConta[conta] = map[string]string{}
+		}
+		porConta[conta][id] = conversa
+	}
+	for conta, seus := range porConta {
+		n.fundo(func() { n.limparFilaCodex(e, conta, seus, 0) })
+	}
 }
 
 func (n *Nucleo) eventoFilaCodex(e *espaco, err error) {
 	n.evento(e.Caminho, map[string]any{"ev": "limite", "acao": "fila_codex", "erro": err.Error()})
 }
 
-// limparFilaCodex tira estes, que ninguém mais espera. Sem conseguir, tenta de novo como o esperasFim; depois, só quando o servidor subir.
-func (n *Nucleo) limparFilaCodex(e *espaco, sobrou map[string]string, vez int) {
+// limparFilaCodex tira estes, todos da mesma conta, que ninguém mais espera. Sem conseguir, tenta de novo como o esperasFim; depois, só quando o servidor subir.
+func (n *Nucleo) limparFilaCodex(e *espaco, conta string, sobrou map[string]string, vez int) {
 	ctx, parar := context.WithTimeout(n.ctx, prazoExame)
 	defer parar()
-	err := conversarCodex(ctx, argsUsoCodex, func(f *falaCodex) error {
+	err := conversarCodex(ctx, n.envDaConta(separarConta(conta)), argsUsoCodex, func(f *falaCodex) error {
 		f.experimental = true
 		for id, conversa := range sobrou {
 			if _, err := f.tirarDaFila(conversa, id); err != nil {
@@ -93,7 +107,7 @@ func (n *Nucleo) limparFilaCodex(e *espaco, sobrou map[string]string, vez int) {
 	}
 	n.eventoFilaCodex(e, fmt.Errorf("um recado pode ter ficado na fila do Codex: %w", err))
 	if vez < len(esperasFim) {
-		n.Depois(esperasFim[vez], func() { n.fundo(func() { n.limparFilaCodex(e, sobrou, vez+1) }) })
+		n.Depois(esperasFim[vez], func() { n.fundo(func() { n.limparFilaCodex(e, conta, sobrou, vez+1) }) })
 	}
 }
 
@@ -203,7 +217,8 @@ func (n *Nucleo) mandarPelaFila(e *espaco, aj RegAgente, ch *pedidoContinuar) (c
 	if err != nil {
 		return false, false, recusaCodex{"não achei a conversa dele: " + err.Error()}
 	}
-	assinatura, err := n.assinaturaParaAjudante(e, e.Caminho)
+	conta := contaDo(usoCodex, aj)
+	assinatura, err := n.assinaturaParaAjudante(e, conta, e.Caminho)
 	if err != nil {
 		return false, false, err
 	}
@@ -223,7 +238,7 @@ func (n *Nucleo) mandarPelaFila(e *espaco, aj RegAgente, ch *pedidoContinuar) (c
 		return false
 	}
 	id, posto := clienteFila+uuid.NewString(), false
-	err = conversarCodex(ctx, append(argsUsoCodex[:len(argsUsoCodex):len(argsUsoCodex)], assinatura...), func(f *falaCodex) error {
+	err = conversarCodex(ctx, n.envDaConta(separarConta(conta)), append(argsUsoCodex[:len(argsUsoCodex):len(argsUsoCodex)], assinatura...), func(f *falaCodex) error {
 		f.experimental = true
 		if err := n.contaDeixaAcordar(f, aj.Modelo); err != nil {
 			return err
@@ -249,7 +264,7 @@ func (n *Nucleo) mandarPelaFila(e *espaco, aj RegAgente, ch *pedidoContinuar) (c
 		return false, false, recusaDe(err)
 	}
 	if err != nil {
-		n.fundo(func() { n.limparFilaCodex(e, map[string]string{id: s.SessionID}, 0) })
+		n.fundo(func() { n.limparFilaCodex(e, conta, map[string]string{id: s.SessionID}, 0) })
 		return comecou, false, err
 	}
 	if err := e.mudarFilaCodex(func(m map[string]string) { delete(m, id) }); err != nil {
