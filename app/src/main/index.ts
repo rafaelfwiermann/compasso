@@ -242,11 +242,11 @@ function destruirProjeto(p: Projeto): void {
 
 let pararRecarga = () => {};
 const velhas = new Set<Pagina>(); // escondidas quando a tela mudou: recarregam ao aparecer
-// Liga so quando o app roda do codigo-fonte (src ao lado do dist).
+// Liga so no codigo-fonte (src ao lado do dist) e com "nucleo app -recarga": sem ela, o nucleo segura o dist.
 function ligarRecarga(): void {
   const appDir = path.join(__dirname, '..', '..');
   const dirs = ['renderer', 'preload', 'comum'].map(d => path.join(appDir, 'src', d));
-  if (!dirs.every(d => fs.existsSync(d))) return;
+  if (!process.argv.includes('--recarga') || !dirs.every(d => fs.existsSync(d))) return;
   const todas = () => [casa, ...(projetos?.todos().map(p => p.pagina) ?? [])];
   const janelas = () => projetos?.todos().flatMap(p => p.janelas.paginas()) ?? [];
   pararRecarga = vigiar(dirs, arquivos =>

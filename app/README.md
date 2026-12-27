@@ -518,8 +518,9 @@ chave do `safeStorage` chegar ao `Local State` (uns 10 s): antes disso, um app m
 
 ## Atualizar ao vivo
 
-Com o app aberto a partir do código-fonte (`src` ao lado de `dist`; nunca no `--autoteste`), salvar um arquivo atualiza
-a tela sem reiniciar as sessões dos terminais:
+Com o app aberto a partir do código-fonte por `nucleo app -recarga` (`src` ao lado de `dist`; nunca no `--autoteste`), salvar
+um arquivo atualiza a tela sem reiniciar as sessões dos terminais. Sem `-recarga`, o app segura os arquivos que usa e nada é
+vigiado: montar, instalar ou apagar na pasta dele falha com "arquivo em uso" (`README.md` da raiz, "Compilar").
 
 - CSS de `src/renderer`: a folha é trocada na página, sem recarregar.
 - HTML ou TypeScript de `src/renderer`, `src/preload` ou `src/comum`: compila o projeto e recarrega a página. Com erro de
@@ -592,7 +593,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador             |
 | `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página               |
 | `src/main/saida.ts`        | fechar o app: a conta e o texto do aviso, e o do Windows quando a tela não responde            |
-| `src/main/recarga.ts`      | recarga da interface (F5 e, no código-fonte, ao salvar): repõe abas e saída                    |
+| `src/main/recarga.ts`      | recarga da interface (F5 e, com `-recarga`, ao salvar): repõe abas e saída                     |
 | `src/main/navegador.ts`    | o navegador de um projeto: abas, views, estado para o painel e o `navegador.json`              |
 | `…/navegador-regras.ts`    | o que é endereço, o que se bloqueia e os textos, sem Electron                                  |
 | `…/navegador-sessao.ts`    | o perfil: requisições, permissões, certificado e download                                      |

@@ -34,7 +34,13 @@ function Invoke-Ciclo {
     Write-Host "build: $($t.ElapsedMilliseconds) ms"
     # o Windows deixa renomear um exe em execucao, mas nao sobrescrever
     Get-ChildItem $bin -Filter 'nucleo.velho-*.exe' | Remove-Item -ErrorAction SilentlyContinue
-    if (Test-Path $exe) { Move-Item $exe (Join-Path $bin "nucleo.velho-$(Get-Date -Format yyyyMMddHHmmssfff).exe") }
+    if (Test-Path $exe) {
+        try { Move-Item $exe (Join-Path $bin "nucleo.velho-$(Get-Date -Format yyyyMMddHHmmssfff).exe") }
+        catch {
+            Write-Host "ERRO: nao consegui trocar o nucleo.exe (servidor nao trocado): $($_.Exception.Message)`nO app aberto segura esse arquivo: feche o app e abra com nucleo app -recarga." -ForegroundColor Red
+            return $false
+        }
+    }
     Move-Item $novo $exe
     # o servidor so atende quem traz a chave dele; sem o arquivo, e um servidor antigo, que nao pede
     $arq = Join-Path $env:USERPROFILE ".compasso\dev\servidor-$Porta.chave"

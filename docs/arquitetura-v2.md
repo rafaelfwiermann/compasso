@@ -1123,7 +1123,13 @@ a do app e duas acima dela) em qualquer endereço, e site de fora contra este co
 | dados | `<proj>\.compasso\`, `~\.compasso\` | `<proj>\.compasso\dev\`, `~\.compasso\dev\` |
 | mexe em `~\.claude\skills\…` | só apaga a `triagem` antiga | **nunca** (resolve P8: um `go build` à mão não sabe ser stable) |
 
-**Recarga ao salvar** (`C:\compasso-dev\nucleo\dev.ps1`, novo, sem dependência):
+**Arquivos em uso** (`nucleo\segurar.go`, issue #173): no código-fonte, o `nucleo app` abre o `nucleo.exe`, a memória, o
+`app\dist` e as bibliotecas que o app lê (`electron`, `node-pty`, `node-pty-nativo` e `@xterm`) deixando os outros só lerem,
+antes de abrir a janela, 16 por vez. Apagar, renomear ou regravar falha; os handles não são herdados, e o Windows os fecha
+quando o `nucleo app` sai. `package.json` e `recursos` são do git e ficam soltos, para um `git pull` não parar no meio. O que
+não der para segurar vai para o log, e o app abre. `nucleo app -recarga` não segura nada: é o modo da recarga abaixo e da tela.
+
+**Recarga ao salvar** (`C:\compasso-dev\nucleo\dev.ps1`, novo, sem dependência; com o app aberto, pede `-recarga`):
 1. Um `FileSystemWatcher` em `nucleo\*.go`, `*.md` e `*.sql` dispara por evento e junta as mudanças de 300 ms.
 2. Roda `go vet ./... ; go build -o bin\nucleo.novo.exe`. Se der erro, mostra e não troca nada.
 3. Renomeia o exe em uso para `bin\nucleo.velho-<ts>.exe` e o `nucleo.novo.exe` para `bin\nucleo.exe`. No Windows dá para renomear um exe em execução; o servidor seguinte apaga os `velho-*`.
