@@ -4,6 +4,7 @@
 import type { ConfigNaTela, TerminalComum } from '../comum/config';
 import type { Config, IaTela } from '../comum/ipc';
 import { type ComandoIa, lerIas } from './avulsos';
+import type { Cofre } from './cofre';
 import { decisor } from './decisor';
 import { mensagens } from './mensagens';
 import { extras } from './extras';
@@ -29,6 +30,8 @@ interface Opcoes {
   abrirPasta(pasta: string): Promise<string>;
   /** Abre um endereço no navegador; só os fixos deste lado. */
   abrirPagina(endereco: string): void;
+  /** Um só para todos os projetos; ausente nos testes. */
+  cofre?: Cofre;
 }
 type PaginaLigada = Pick<Pagina, 'enviar' | 'receber'>;
 interface Ligacao {
@@ -135,6 +138,16 @@ export class Gerais {
     );
     p.receber('voz', pedido => void daVoz(pedido));
     this.ditado(p);
+    const aosOutros: Mandar = (canal, ...a) => {
+      for (const o of this.paginas.keys()) if (o !== p) o.enviar(canal, ...a);
+    };
+    p.receber('cofre', pedido => {
+      void this.o.cofre?.pedir(
+        pedido,
+        r => p.enviar('cofre', r),
+        r => aosOutros('cofre', r),
+      );
+    });
     const dosWorkflows = workflows(servidor, (n, r) => p.enviar('workflows', n, r));
     p.receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
     const dasIas = paginaIas({

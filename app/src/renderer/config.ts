@@ -46,6 +46,7 @@ const Configuracoes = {
     ConfigMemoria.categoria,
     ConfigAudio.categoria,
     ConfigDitado.categoria,
+    ConfigCofre.categoria,
     {
       id: 'terminal',
       grupo: 'Aplicativo',
@@ -182,6 +183,7 @@ const Configuracoes = {
       tabela: () => ir('tabela'),
     });
     const audio = ConfigAudio.criar();
+    const cofre = ConfigCofre.criar();
     const ditado = ConfigDitado.criar(gravar, aoAparecer('ditado'));
     const tabela = ConfigTabela.criar(
       aoAparecer('tabela'),
@@ -308,6 +310,7 @@ const Configuracoes = {
       memoria: () => memoria.pagina,
       audio: () => audio.pagina,
       ditado: () => ditado.pagina,
+      cofre: () => cofre.pagina,
       terminal: () => [
         imagem.recado,
         cartao(
@@ -489,6 +492,7 @@ const Configuracoes = {
       extras.ler();
       audio.ler();
       ditado.ler();
+      cofre.ler();
       workflows.ler();
       ias.procurar();
       cobranca.ler();

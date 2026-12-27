@@ -485,6 +485,15 @@ dá permissão ou gasta sem você fica desligado: o bypass do orquestrador, cont
 resposta e os projetos liberados. O sino avisa uma vez, com o arquivo e o motivo, e o clique abre as Configurações. Mudar algo nelas
 guarda antes uma cópia do arquivo ilegível ao lado dele.
 
+**Cofre.** A página e o lado principal trocam `cofre` (`comum/cofre.ts`); o servidor não participa. Quem guarda é
+`main/cofre.ts`, um para todos os projetos, com o `safeStorage` assíncrono (`index.ts`). O arquivo é
+`{compasso: 'cofre', versao: 1, cifrado: <base64>}`; decifrado, `{itens: [{id, nome, tipo, endereco, usuario,
+observacao, projetos (ids `ws`, ou null = todos), segredo, doisFatores?: {segredo, algoritmo, digitos, periodo}}]}`.
+A tela manda `conferir` (sem segredo) e só depois `gravar`: um endereço errado não faz perder a senha colada. No lado
+principal, `achar(nome, ws)` e `codigo(nome, ws)` são o que o uso pelos agentes vai chamar; nada disso volta à página.
+Cada gravação troca o arquivo e a cópia `cofre.json.antes`, com o mesmo conteúdo. Na primeira partida de todas ela espera a
+chave do `safeStorage` chegar ao `Local State` (uns 10 s): antes disso, um app morto à força não abriria mais o cofre.
+
 ## Reorganizar a tela (F5)
 
 `F5` (ou o item do menu "⋯") recarrega só a página. Os processos ficam no lado principal, que repõe cada terminal
@@ -553,6 +562,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/cobranca.ts`     | o que tenta trocar a assinatura no projeto aberto: pergunta ao servidor quando a tela pede     |
 | `src/main/uso.ts`          | os limites das contas: busca quando o servidor avisa e pede a leitura do botão de atualizar    |
 | `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico            |
+| `src/main/cofre.ts`        | o cofre de credenciais: regras, arquivo cifrado, e o que o lado principal usa, sem Electron    |
+| `src/main/dois-fatores.ts` | o código de dois fatores da hora (RFC 6238), do texto ou do `otpauth://`                       |
 | `src/main/decisor.ts`      | as chaves do Jev: lê, grava, testa e apaga no servidor, um pedido por vez                      |
 | `src/main/extras.ts`       | skills, agents, plugins e MCPs: pede a lista e cada mudança ao servidor, um por vez            |
 | `src/main/mensagens.ts`    | as mensagens automáticas: pede os textos ao servidor                                           |
@@ -592,6 +603,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                      |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor             |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta                 |
+| `src/comum/cofre.ts`       | o cofre: tipos e conferência do que a tela pede, sem repetir o segredo no erro                 |
 | `src/comum/decisor.ts`     | as chaves do Jev: tipos e conferência, sem repetir a chave no erro                             |
 | `src/comum/extras.ts`      | a lista deles: tipos, o pedido da tela e a conferência do que vem do servidor                  |
 | `src/comum/mensagens.ts`   | as mensagens automáticas: tipos e conferência do que vem do servidor                           |
@@ -662,6 +674,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-ias.ts`          | a página "Suas IAs": as que este computador tem                                                |
 | `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                   |
 | `…/config-extras.*`        | a página "Skills e MCPs": as abas, a busca, as chaves e "Ligar todos"                          |
+| `…/config-cofre.*`         | a página "Cofre": lista, busca, criar, editar sem ver o segredo e apagar                       |
 | `…/extras-regras.ts`       | as contas dela: as abas, os grupos por origem, os nomes e o tamanho                            |
 | `…/config-automatico.*`    | a página "O que é automático": os grupos, a busca, o filtro e as chaves                        |
 | `…/config-automatico-*`    | a lista dela (função nova que age sozinha entra aqui) e as regras puras                        |
