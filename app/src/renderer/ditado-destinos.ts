@@ -87,6 +87,8 @@ const DestinosDitado = (() => {
     microfone.onclick = () => ditado.alternar(daConversa());
     return {
       mudou,
+      /** Há um ditado sendo gravado para este terminal. */
+      gravando: (id: string) => ditado.gravandoEm(terminal(id, o)),
       /** Os itens do menu "⋯" do terminal: nenhum, com o ditado desligado. */
       itens: (id: string) => itens(ditado, terminal(id, o), () => paineis.mostrar(id)),
     };

@@ -287,6 +287,23 @@ const LEITURAS: Leitura[] = [
     exige: ['ws', 'comando'],
   },
   {
+    // o pedido da partida que achou o orquestrador pausado: a missão é mostrada e nada abre
+    arquivo: 'orquestrador-pausado',
+    ler: async (v: { pausado?: boolean }) => {
+      if (!v.pausado) throw new Error('sem ele, a tela procuraria um comando que não veio'); // fora do alcance daqui
+      const vistos: unknown[] = [];
+      const m = montar({ '/api/orquestrador': v, '/api/arvore': contrato('arvore') });
+      const dentro = m.s as unknown as { o: { estado(e: unknown): void } };
+      dentro.o.estado = e => void vistos.push(e);
+      await m.s.abrirMissao('M3');
+      await assentar();
+      m.s.parar();
+      return [m.abas, vistos];
+    },
+    naoUsa: { ws: 'ao mostrar a missão, o projeto vem da árvore' },
+    exige: ['pausado'],
+  },
+  {
     arquivo: 'evento-abrir',
     ler: v => {
       const m = montar();
@@ -405,6 +422,10 @@ test('contrato: os valores chegam ao lugar certo da tela', () => {
   );
   assert.deepEqual(de('A4').fila, { posicao: 2, motivo: 'limite', demorou: true, volta: '2026-01-02T11:00:00Z' });
   assert.deepEqual([de('A5').naoAbriu, de('A5').situacao, de('A6').fechado], ['dono', 'encerrado', true]);
+  assert.deepEqual(
+    [de('A15').situacao, de('A15').pausado],
+    ['encerrado', { desde: '2026-01-02T11:00:00Z', falha: 'não ficou pronto a tempo', avisos: 2 }],
+  );
   assert.deepEqual(de('A7').limite, { situacao: 'esperando', volta: '2026-01-02T11:00:00Z', sozinho: true });
   // cada parada pelo limite tem a frase dela: um nome trocado no servidor cairia na frase genérica
   const frases = ['A8', 'A9', 'A10'].map(c => de(c).pergunta);
@@ -457,6 +478,7 @@ test('contrato: a config, os modelos e a prova têm no app os mesmos campos que 
     ['comum/mensagens.ts', 'MensagemAuto', contrato<Mensagens>('mensagens').itens[0]],
     ['comum/mensagens.ts', 'TextoMensagem', contrato<Mensagens>('mensagens').itens[0].textos[0]],
     ['comum/mensagens.ts', 'PedacoMensagem', contrato<Mensagens>('mensagens').itens[0].textos[0].pedacos[0]],
+    ['comum/estado.ts', 'PodePausar', contrato('pode-pausar')],
     ['comum/extras.ts', 'ItemExtra', contrato<{ itens: object[] }>('extras').itens[0]],
   ];
   for (const [arquivo, nome, doServidor] of pares) {
@@ -495,6 +517,8 @@ const NAO_MANDA: Record<string, string> = {
 const NAO_CHAMA: Record<string, string> = {
   '/api/uso/vivo': 'quem chama é o comando nucleo, na linha de estado do Claude',
   '/interno/recarregar': 'é do dev.ps1',
+  '/api/agente/pausar': 'a tela ainda não tem',
+  '/api/agente/continuar': 'a tela ainda não tem',
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
@@ -521,6 +545,7 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   await s.partir('C:\\Projetos\\loja', 'M3', true, true);
   await abertura({ ...m, s: Object.assign(Object.create(s), { parar() {} }) as Servidor });
   await s.saiu(m.abas[0].id, 1); // caiu ao abrir
+  await s.partir('C:\\Projetos\\loja', 'M3', true); // a partida comum, que não tira ninguém da pausa
   await s.criarMissao('Vendas', 'somar');
   const id = idPainel(WS, 3);
   await s.reabrir(id);

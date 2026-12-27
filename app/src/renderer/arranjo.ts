@@ -25,6 +25,7 @@ function arranjarPaineis(
     | 'orquestrador'
     | 'ajudante'
     | 'saiu'
+    | 'pausou' // o processo saiu porque o dono pausou: o painel não é um morto, e fica no lugar
     | 'remover'
     | 'mostrar'
     | 'proximo'
@@ -92,6 +93,8 @@ function arranjarPaineis(
     const proximo = r.ids.find(espera);
     if (r.vista.includes(id) && proximo !== undefined) trocar(id, proximo);
     r.vista = r.vista.filter(x => x !== id);
+  } else if (acao === 'pausou') {
+    r.mortos = r.mortos.filter(x => x !== id);
   } else if (acao === 'remover') {
     const sem = (l: string[]) => l.filter(x => x !== id);
     r.ids = sem(r.ids);

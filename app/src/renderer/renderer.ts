@@ -53,7 +53,12 @@ const paineis = Paineis.criar(
 const emJanela = EmJanela.criar({ ponte, abas, paineis, estado: () => ultimo, sincronizar: () => sincronizar() });
 const citados = (id: string) => arquivos.citados(id);
 const ditar = (id: string) => ditado.itens(id);
-const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar, citados, ditar });
+const gravando = (id: string) => ditado.gravando(id);
+const pausa = Pausa.criar({ ponte, abas, paineis, estado: () => ultimo, gravando });
+const opcoes = Opcoes.criar({
+  ...{ ponte, abas, paineis, avulsoDe, vivo, avisar, citados, ditar, pausa },
+  estado: () => ultimo,
+});
 const fechar = Fechar.criar({
   ponte,
   abas,
@@ -430,6 +435,7 @@ const receberEstado = semCortarClique((cru: import('../comum/ipc').EstadoTela) =
     else mostrar('inicio', '');
   } else if (!semMissao && !missaoDe(paineis.aVista()) && e.missoes.length)
     arrumar((e.missoes.find(m => m.atual) ?? e.missoes[0]).codigo);
+  pausa.estado(e); // depois de a missão à vista estar escolhida: o lugar de um pausado não a escolhe
   // sem missão nem terminal, os painéis não têm o que mostrar
   if (!salvo.frente && !e.missoes.length && !e.avulsos?.length && !abas.size) {
     mostrar('inicio');

@@ -44,9 +44,11 @@ func (s *espera) acordar() {
 	}
 }
 
-// avisar refaz o missao.md e acorda quem espera aviso da missão. A mensagem já está no registro: sem ninguém esperando, fica pendente.
+// avisar refaz o missao.md e acorda quem espera aviso da missão, ou o orquestrador pausado. A mensagem já está no registro:
+// sem ninguém esperando, fica pendente.
 func (n *Nucleo) avisar(e *espaco, missao int64) {
 	n.atualizarMissao(e, missao)
+	n.chamarPausado(e, missao)
 	n.trava.Lock()
 	defer n.trava.Unlock()
 	for k, s := range n.esperas {
@@ -100,8 +102,12 @@ func (n *Nucleo) aguardar(ctx context.Context, e *espaco, a RegAgente, marca str
 		case n.seguraAviso(e, a.ID): // o aviso fica pendente. Olha de novo: a hora passa sem nenhum hook
 			olhada()
 			olhada = n.Depois(olharLimiteCada, eu.acordar)
+		case !n.vaiAvisar(v): // pausado neste instante: o aviso fica para quando ele voltar
+			sair = true
 		default:
-			aviso, err = n.avisos(e, a.ID, "rewake")
+			if aviso, err = n.avisos(e, a.ID, "rewake"); aviso == "" {
+				n.naoAvisou(v)
+			}
 		}
 		if err != nil || sair || aviso != "" {
 			return aviso, sair, err

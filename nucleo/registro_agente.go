@@ -14,12 +14,13 @@ import (
 
 const regColAgente = "SELECT id, missao_id, papel, num, nome, COALESCE(pai_id,0), COALESCE(task_id,0), sessao_nome, terminal, " +
 	"COALESCE(cli,''), COALESCE(modelo,''), COALESCE(effort,''), estado, COALESCE(pid,0), COALESCE(inicio_proc,0), codigo_saida, " +
-	"COALESCE(motivo_fim,''), COALESCE(fechar_em,''), COALESCE(inbox,''), criado_em, COALESCE(vivo_em,''), COALESCE(fim_em,''), COALESCE(fila_em,'') FROM agente "
+	"COALESCE(motivo_fim,''), COALESCE(fechar_em,''), COALESCE(inbox,''), criado_em, COALESCE(vivo_em,''), COALESCE(fim_em,''), COALESCE(fila_em,''), " +
+	"COALESCE(pausado_em,''), pausa_falha FROM agente "
 
 func regCamposAgente(a *RegAgente) []any {
 	return []any{&a.ID, &a.MissaoID, &a.Papel, &a.Num, &a.Nome, &a.PaiID, &a.TaskID, &a.SessaoNome, &a.Terminal,
 		&a.CLI, &a.Modelo, &a.Effort, &a.Estado, &a.PID, &a.InicioProc, &a.CodigoSaida,
-		&a.MotivoFim, &a.FecharEm, &a.Inbox, &a.CriadoEm, &a.VivoEm, &a.FimEm, &a.FilaEm}
+		&a.MotivoFim, &a.FecharEm, &a.Inbox, &a.CriadoEm, &a.VivoEm, &a.FimEm, &a.FilaEm, &a.PausadoEm, &a.PausaFalha}
 }
 
 func regAgente(q regQ, id int64) (RegAgente, error) {
@@ -106,6 +107,9 @@ func (r *Registro) Delegar(taskID, paiID int64, n RegNovoAgente) (a RegAgente, e
 			return err
 		}
 		if t.Estado == "delegada" {
+			if dono, err := regUma(tx, regCamposAgente, regColAgente+"WHERE task_id = ? AND id < ? ORDER BY id DESC LIMIT 1", taskID, a.ID); err == nil && dono.Pausado() {
+				return fmt.Errorf("%s está com o %s, que o dono pausou: c-continue o traz de volta, e c-close o fecha: %w", t.Codigo, dono.Codigo(), ErrRegTransicao)
+			}
 			return fmt.Errorf("%s já está delegada: %w", t.Codigo, ErrRegTransicao)
 		}
 		return regEstadoTask(tx, taskID, "delegada", "")
@@ -147,7 +151,9 @@ func regReabrir(tx *sql.Tx, id int64, terminal string) (RegAgente, error) {
 	case !errors.Is(err, sql.ErrNoRows):
 		return a, err
 	}
-	if _, err := tx.Exec("UPDATE agente SET estado = 'abrindo', terminal = ?, pid = NULL, inicio_proc = NULL, codigo_saida = NULL, motivo_fim = NULL, fechar_em = NULL, vivo_em = NULL, fim_em = NULL, fila_em = NULL WHERE id = ?",
+	// do pausado ficam a hora da pausa, até ele dar sinal, e a de quando abriu, de onde se lê se o dono falava com ele
+	if _, err := tx.Exec("UPDATE agente SET estado = 'abrindo', terminal = ?, pid = NULL, inicio_proc = NULL, codigo_saida = NULL, motivo_fim = NULL, fechar_em = NULL, "+
+		"vivo_em = CASE WHEN pausado_em IS NULL THEN NULL ELSE vivo_em END, fim_em = NULL, fila_em = NULL, pausa_falha = '' WHERE id = ?",
 		terminal, id); err != nil {
 		return a, err
 	}
@@ -289,7 +295,14 @@ func (r *Registro) DeveEntrega(id int64) (bool, error) {
 }
 
 func regDeveEntrega(q regQ, a RegAgente) (bool, error) {
-	if a.Papel != "ajudante" || a.Estado != estadoVivo {
+	if a.Estado != estadoVivo {
+		return false, nil
+	}
+	return regEsperaEntrega(q, a)
+}
+
+func regEsperaEntrega(q regQ, a RegAgente) (bool, error) {
+	if a.Papel != "ajudante" {
 		return false, nil
 	}
 	var estado string
@@ -389,6 +402,9 @@ func (r *Registro) Falhou(id int64, motivo string) (RegAgente, error) {
 		if a.Estado != estadoAbrindo {
 			return regRecusa(a, estadoFalhou)
 		}
+		if a.PausadoEm != "" && porqueNaoAbriu[motivo] != "" { // não voltou: continua pausado, e a task é dele
+			return regPorPausado(tx, id, nil, porqueNaoAbriu[motivo])
+		}
 		switch motivo {
 		case "prazo", "nao_abriu":
 			return regFalhar(tx, a, motivo, regNaoAbriu(a, motivo))
@@ -402,14 +418,16 @@ func (r *Registro) Falhou(id int64, motivo string) (RegAgente, error) {
 	})
 }
 
+var porqueNaoAbriu = map[string]string{
+	"prazo":     "não ficou pronto a tempo",
+	"nao_abriu": "o terminal dele não chegou a abrir",
+	semComando:  "o compasso não conseguiu ler o que precisava para abrir o terminal dele",
+	semPasta:    "a pasta de trabalho dele não existe mais; crie a pasta de novo no mesmo lugar",
+}
+
 // regNaoAbriu é o aviso (e o motivo da task) de quem não abriu. A primeira frase vai ao sino do app (falhas.ts).
 func regNaoAbriu(a RegAgente, motivo string) string {
-	porque := map[string]string{
-		"prazo":     "não ficou pronto a tempo",
-		"nao_abriu": "o terminal dele não chegou a abrir",
-		semComando:  "o compasso não conseguiu ler o que precisava para abrir o terminal dele",
-		semPasta:    "a pasta de trabalho dele não existe mais; crie a pasta de novo no mesmo lugar",
-	}[motivo]
+	porque := porqueNaoAbriu[motivo]
 	if recusa, ok := strings.CutPrefix(motivo, porRecusa); ok {
 		porque = recusa
 	}
@@ -439,13 +457,29 @@ func regFalhar(tx *sql.Tx, a RegAgente, motivo, aviso string) error {
 
 // PedirFechar marca o c-close. Se voltar "vivo", quem chamou mata o processo e o fim chega por Encerrar;
 // "abrindo" vira "falhou" na hora e um olá atrasado é recusado como duplicado. Em quem já acabou só grava
-// fechar_em, para o app tirar o painel.
+// fechar_em, para o app tirar o painel. O pausado acaba aqui, sem abrir: para a task e para o orquestrador, é o fim de quem
+// estava vivo.
 func (r *Registro) PedirFechar(id int64) (RegAgente, error) { return r.pedirFechar(id, false) }
 
 func (r *Registro) pedirFechar(id int64, dono bool) (RegAgente, error) {
 	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
 		if _, err := tx.Exec("UPDATE agente SET fechar_em = COALESCE(fechar_em, ?) WHERE id = ?", agora(), id); err != nil {
 			return err
+		}
+		if a.PausadoEm != "" { // também quem está voltando: fechado, não torna a ficar pausado
+			if _, err := tx.Exec("UPDATE agente SET pausado_em = NULL, pausa_falha = '' WHERE id = ?", id); err != nil {
+				return err
+			}
+		}
+		if a.Pausado() {
+			if _, err := tx.Exec("UPDATE agente SET motivo_fim = 'c-close' WHERE id = ?", id); err != nil {
+				return err
+			}
+			aviso := fmt.Sprintf(acabouSemEntregar, a.Codigo(), comoAcabou["c-close"])
+			if dono {
+				aviso = regFechadoPeloDono(a)
+			}
+			return regSemEntrega(tx, a, "sem_entrega", aviso)
 		}
 		if a.Estado == estadoAbrindo {
 			aviso := fmt.Sprintf(fechadoAoAbrir, a.Codigo())
@@ -468,6 +502,9 @@ func (r *Registro) Encerrar(id int64, motivo string, codigoSaida *int) (RegAgent
 		}
 		if a.Estado != estadoVivo && !(a.Estado == estadoAbrindo && motivo != "saiu") {
 			return regRecusa(a, estadoEncerrado)
+		}
+		if a.PausadoEm != "" { // acabou antes de o Claude dar sinal: continua pausado, e a task é dele
+			return regPorPausado(tx, id, codigoSaida, regFalhaAoVoltar(motivo, codigoSaida))
 		}
 		dono := motivo == "dono"
 		if dono || motivo == "saiu" && a.FecharEm != "" {

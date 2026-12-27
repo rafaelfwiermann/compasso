@@ -100,11 +100,11 @@ export const teclas = (dados: string): string[] =>
 
 const letras = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' });
 /** Um emoji de várias partes sai com um apagar só. Olha só o fim: um colado pode ter 1 MB. */
-const semUltima = (s: string) =>
+export const semUltima = (s: string) =>
   s.slice(0, s.length - ([...letras.segment(s.slice(-100))].at(-1)?.segment.length ?? 0));
 
 /** O que a tecla põe na caixa; undefined: não é texto. */
-function escrito(t: string): string | undefined {
+export function escrito(t: string): string | undefined {
   // eslint-disable-next-line no-control-regex
   const colado = /^\x1b\[200~([\s\S]*)\x1b\[201~$/.exec(t);
   if (colado) return colado[1].replace(/\r\n?/g, '\n');

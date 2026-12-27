@@ -321,16 +321,20 @@ func (n *Nucleo) acertarPrazos(e *espaco, agora time.Time, doZero int64) error {
 	return err
 }
 
-// orquestradorSegue: o da missão está de pé e não parou pelo limite da conta. ouvindo = o turno de agora responde ao dono.
+// orquestradorSegue: o da missão está de pé e não parou pelo limite da conta, ou está pausado com o app aberto, e o aviso da
+// pergunta que vence o traz de volta. ouvindo = o turno de agora responde ao dono.
 func (n *Nucleo) orquestradorSegue(e *espaco, missao int64) (segue, ouvindo bool, err error) {
 	as, err := e.reg.Agentes(missao)
 	for _, a := range as {
-		if a.Papel != "orquestrador" || a.Estado != estadoVivo {
+		if a.Papel != "orquestrador" || a.Estado != estadoVivo && !a.Pausado() {
 			continue
 		}
 		v := n.abertura(e, a.ID)
 		n.trava.Lock()
 		segue, ouvindo = v.lim.situacao == "", v.ouvindo
+		if a.Pausado() {
+			segue = n.podeChamar(e)
+		}
 		n.trava.Unlock()
 	}
 	return segue, ouvindo, err

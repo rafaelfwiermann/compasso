@@ -87,6 +87,14 @@ const Conversa = (() => {
       Pecas.icone('limite', 12, 'sit-limite'),
       textoNoLimite,
     );
+    // pausado: antes de enviar, o dono sabe que a mensagem o traz de volta
+    const textoPausado = h('span');
+    const pausado = h(
+      'div',
+      { class: 'conversa-trabalho', hidden: true },
+      Pecas.icone('pausado', 12, 'sit-pausado'),
+      textoPausado,
+    );
     const textoPergunta = h('p');
     const responder = botao('Responder no terminal', () => acoes.terminal(vendo));
     const pergunta = h(
@@ -166,7 +174,7 @@ const Conversa = (() => {
         h(
           'div',
           { class: 'conversa-pe-dentro' },
-          h('div', { class: 'conversa-coluna' }, trabalho, noLimite, pergunta, linhaAviso, escrever.nos),
+          h('div', { class: 'conversa-coluna' }, trabalho, noLimite, pausado, pergunta, linhaAviso, escrever.nos),
         ),
       ),
       anuncio,
@@ -186,6 +194,17 @@ const Conversa = (() => {
       if (textoNoLimite.textContent !== situacao) {
         textoNoLimite.textContent = situacao;
         if (situacao) dizer(`O orquestrador está ${situacao.toLowerCase()}`);
+      }
+      const voltando = orq?.situacao === 'abrindo' && caixa.envios.some(e => !e.situacao);
+      pausado.hidden = !orq?.pausado && !voltando;
+      const daPausa = voltando
+        ? 'Abrindo o orquestrador para entregar a mensagem…'
+        : orq?.pausado
+          ? 'O orquestrador está pausado. Ao enviar, ele volta e recebe a mensagem.'
+          : '';
+      if (textoPausado.textContent !== daPausa) {
+        textoPausado.textContent = daPausa;
+        if (daPausa) dizer(daPausa);
       }
       trabalho.hidden = !trabalhando;
       notaFila.hidden = !itens.some(i => i.tipo === 'fila') && !caixa.envios.some(e => e.situacao === 'na-fila');

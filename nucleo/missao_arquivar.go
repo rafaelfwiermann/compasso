@@ -25,11 +25,13 @@ func (n *Nucleo) arquivar(e *espaco, m RegMissao) error {
 	var presos []string
 	var orq RegAgente
 	for _, a := range as {
-		if !a.DePe() {
+		if !a.DePe() && !a.Pausado() {
 			continue
 		}
 		situacao := ""
 		switch {
+		case a.Pausado() && a.Papel == "ajudante":
+			situacao = "pausado"
 		case a.NaFila():
 			situacao = "na fila"
 		case a.Estado == estadoAbrindo:

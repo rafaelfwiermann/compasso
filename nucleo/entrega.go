@@ -47,6 +47,10 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	recado, err := c.e.avisos(c.a.ID, "resposta") // o que o c-continue mandou a quem estava pausado
+	if err != nil {
+		return "", err
+	}
 	dir := filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo())
 	p := protocoloDoClaude
 	p.extra = linhaSkills(dir) + c.e.linhaMemoria(c.a) + linhaMCPs(dir)
@@ -57,7 +61,7 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 	if dono != "" {
 		dono += "\n"
 	}
-	return c.cabecalho() + "\n\n" + textoDoProtocolo(t.Codigo, p, c.e.linhaPasta(c.m, t, c.a)+p.extra) + dono + string(b), nil
+	return c.cabecalho() + "\n\n" + recado + textoDoProtocolo(t.Codigo, p, c.e.linhaPasta(c.m, t, c.a)+p.extra) + dono + string(b), nil
 }
 
 // textoDoProtocolo: o que vai antes da task. linhas: as que dependem deste ajudante (pasta, skills, memória, MCPs).

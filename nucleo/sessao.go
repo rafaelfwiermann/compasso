@@ -16,9 +16,9 @@ import (
 	"time"
 )
 
-// copiar traz as transcrições do agente para sessoes\. A trava é só dele: duas cópias juntas da mesma sessão poderiam
-// deixar a mais velha por cima.
-func (n *Nucleo) copiar(e *espaco, a RegAgente) {
+// copiar traz as transcrições do agente para sessoes\. O erro que devolve já foi para o log. A trava é só dele: duas cópias
+// juntas da mesma sessão poderiam deixar a mais velha por cima.
+func (n *Nucleo) copiar(e *espaco, a RegAgente) (erros error) {
 	k := e.chave(a.ID)
 	n.trava.Lock()
 	mu := n.copias[k]
@@ -37,7 +37,7 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) {
 	}
 	if err != nil {
 		n.eventoAgente(e, a, "copiar", err)
-		return
+		return err
 	}
 	for _, s := range ss {
 		origem := s.Transcricao
@@ -45,6 +45,7 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) {
 			pasta, err := e.pastaDe(a)
 			if err != nil {
 				n.eventoAgente(e, a, "copiar", err)
+				erros = errors.Join(erros, err)
 				continue
 			}
 			origem = n.transcricaoPadrao(pasta, s.SessionID)
@@ -63,8 +64,10 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) {
 		}
 		if err != nil {
 			n.eventoAgente(e, a, "copiar", err)
+			erros = errors.Join(erros, err)
 		}
 	}
+	return erros
 }
 
 // transcricaoPadrao: onde o Claude Code grava a conversa de uma sessão aberta nesta pasta.
@@ -230,6 +233,12 @@ func (n *Nucleo) sessao(e *espaco, a RegAgente, h sessaoHook, inbox string) erro
 			return err
 		}
 		n.sessaoConhecida(n.abertura(e, a.ID), h.SessionID)
+		if a.PausadoEm != "" {
+			if err := e.reg.Voltou(a.ID); err != nil {
+				return err
+			}
+			n.atualizarMissao(e, a.MissaoID)
+		}
 	case "SessionEnd":
 		ss, err := e.reg.Sessoes(a.ID)
 		if err != nil {

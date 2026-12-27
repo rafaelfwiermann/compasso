@@ -45,6 +45,9 @@ func (n *Nucleo) continuar(c chamador, a argsContinuar) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if aj.Pausado() {
+		return n.seguirPausado(c.e, aj, t, recado)
+	}
 	limite, err := n.acordar(c.e, aj, t, textoContinuar(t, recado))
 	if err != nil {
 		return "", err
@@ -144,10 +147,12 @@ func recadoDoCompasso(texto string) bool {
 	return strings.HasPrefix(texto, recadoContinue) || strings.HasPrefix(texto, recadoVolta)
 }
 
+const recadoDoOrquestrador = "Recado do orquestrador: "
+
 func textoContinuar(t RegTask, recado string) string {
 	s := fmt.Sprintf(recadoContinue+"%s de onde parou. Confira o que já está pronto antes de refazer.\n", t.Codigo)
 	if recado != "" {
-		s += "Recado do orquestrador: " + recado + "\n"
+		s += recadoDoOrquestrador + recado + "\n"
 	}
 	return s
 }
@@ -194,6 +199,8 @@ func (e *espaco) recusaRegistro(a RegAgente, t RegTask) error {
 	switch {
 	case a.NaFila():
 		return fmt.Errorf("%s ainda está na fila: ele abre e começa sozinho quando houver espaço", cod)
+	case a.Voltando():
+		return fmt.Errorf("%s está voltando da pausa: tente de novo em um minuto", cod)
 	case a.Estado == estadoAbrindo:
 		return fmt.Errorf("%s ainda está abrindo: ele começa sozinho", cod)
 	case a.Estado != estadoVivo || a.FecharEm != "":
@@ -207,10 +214,19 @@ func (e *espaco) recusaRegistro(a RegAgente, t RegTask) error {
 	}
 	deve, err := e.reg.DeveEntrega(a.ID)
 	if err == nil && !deve {
-		err = fmt.Errorf("%s já entregou a task %s: se falta algo, c-close e delegue de novo", cod, t.Codigo)
+		err = jaEntregou(a, t)
 	}
 	return err
 }
+
+func jaEntregou(a RegAgente, t RegTask) error {
+	return fmt.Errorf("%s já entregou a task %s: se falta algo, c-close e delegue de novo", a.Codigo(), t.Codigo)
+}
+
+const (
+	doDonoInterrompido = "foi interrompido pelo dono com Esc: quem manda continuar é o dono"
+	doDonoConversa     = "está conversando com o dono: quem manda continuar é o dono"
+)
 
 // recusaContinuar: por que não acordar agora o ajudante que ainda deve a entrega; "" = pode. O texto vem depois do código
 // dele. acorda = ele foi aberto com o hook que o acorda. Com a trava na mão.
@@ -239,9 +255,9 @@ func (v *aberturaAgente) recusaContinuar(acorda bool, agora time.Time) string {
 			return "parou pelo limite da conta, que só volta " + horaVolta(v.lim.volta, agora) + ": mande continuar depois disso. Nada foi enviado"
 		}
 	case v.par.interrompeu:
-		return "foi interrompido pelo dono com Esc: quem manda continuar é o dono"
+		return doDonoInterrompido
 	case v.par.conversa || v.par.recusou:
-		return "está conversando com o dono: quem manda continuar é o dono"
+		return doDonoConversa
 	case v.par.subagente():
 		return "tem um subagente ainda trabalhando: ele continua sozinho quando o subagente acabar"
 	}

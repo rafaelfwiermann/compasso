@@ -85,7 +85,7 @@ func (q quadro) linhaFrente(f RegFrente, estado string) string {
 		sit, t := situacaoEtapa(et, q.Perguntas)
 		linha := et.Codigo() + " " + umaLinha(et.Nome, 50) + ": " + sit
 		if a := q.agente(t); a.ID != 0 {
-			linha += " (" + a.Codigo() + ")"
+			linha += " (" + codigoNoPlano(a) + ")"
 		}
 		switch sit {
 		case sitFeita, sitCancelada:

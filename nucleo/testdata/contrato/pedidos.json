@@ -1,4 +1,13 @@
 {
+  "/api/agente/continuar": {
+    "agente": "número",
+    "ws": "texto"
+  },
+  "/api/agente/pausar": {
+    "agente": "número",
+    "texto": "texto",
+    "ws": "texto"
+  },
   "/api/agente/recomecar": {
     "agente": "número",
     "ws": "texto"
@@ -115,6 +124,7 @@
     "ws": "texto"
   },
   "/api/orquestrador": {
+    "automatico": "sim ou não",
     "do_zero": "sim ou não",
     "effort": "texto",
     "missao": "texto",

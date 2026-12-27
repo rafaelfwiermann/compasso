@@ -76,14 +76,14 @@ export async function voltaSozinho(
 }
 
 /**
- * O c-close e o × do painel matam o processo: quem sai assim não caiu. Pergunta ao servidor, porque o app pode ainda não ter
- * visto a árvore com o pedido.
+ * O c-close e o × do painel matam o processo: quem sai assim não caiu. Nem quem voltava da pausa e ficou pausado de novo: o
+ * painel dele diz por quê. Pergunta ao servidor, porque o app pode ainda não ter visto a árvore com o pedido.
  */
 export async function fechamentoPedido(servidor: Pick<Servidor, 'pedir'>, { ws, agente }: Agente): Promise<boolean> {
   try {
     const rota = `/api/arvore?ws=${encodeURIComponent(ws)}`;
     const { missoes } = await servidor.pedir<Arvore>(rota, undefined, 5000);
-    return missoes.some(m => m.agentes.some(x => x.id === agente && !!x.fechamento_pedido));
+    return missoes.some(m => m.agentes.some(x => x.id === agente && !!(x.fechamento_pedido || x.pausado)));
   } catch (e) {
     console.error(`[servidor] fechamento pedido: ${(e as Error).message}`); // sem saber, é falha: o erro aparece
     return false;

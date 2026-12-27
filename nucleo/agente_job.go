@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 var (
@@ -56,6 +58,56 @@ func jobAgente(pid uint32, inicio uint64) (syscall.Handle, error) {
 		return h, fmt.Errorf("DuplicateHandle no processo %d: %w", pid, err)
 	}
 	return h, (&Job{h}).limitar(matarAoFechar) // só depois de a âncora segurar o job
+}
+
+// memoriaDoAgente: a memória física de tudo o que está no job do agente e quantos processos são. É a parte só deles, a que volta
+// ao computador se eles acabarem: a que dividem com outros programas ficaria.
+func (n *Nucleo) memoriaDoAgente(e *espaco, id int64) (bytes uint64, processos int, err error) {
+	n.trava.Lock()
+	p := n.processos[e.chave(id)]
+	n.trava.Unlock()
+	if p == nil {
+		return 0, 0, nil
+	}
+	p.mu.Lock()
+	ids := idsDoJob(p.job)
+	p.mu.Unlock()
+	todos, err := memoriaPorProcesso()
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, pid := range ids {
+		if m, vivo := todos[pid]; vivo {
+			bytes, processos = bytes+m, processos+1
+		}
+	}
+	return bytes, processos, nil
+}
+
+// memoriaPorProcesso: a memória física privada de cada processo do computador, por pid, numa consulta só ao Windows.
+func memoriaPorProcesso() (map[uintptr]uint64, error) {
+	buf := make([]byte, 1<<20)
+	for {
+		var precisa uint32
+		err := windows.NtQuerySystemInformation(windows.SystemProcessInformation, unsafe.Pointer(&buf[0]), uint32(len(buf)), &precisa)
+		if err == windows.STATUS_INFO_LENGTH_MISMATCH {
+			buf = make([]byte, int(precisa)+1<<18) // com folga: entre uma chamada e outra nascem processos
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("NtQuerySystemInformation: %w", err)
+		}
+		break
+	}
+	todos := map[uintptr]uint64{}
+	for pos := uintptr(0); ; {
+		x := (*windows.SYSTEM_PROCESS_INFORMATION)(unsafe.Pointer(&buf[pos]))
+		todos[x.UniqueProcessID] = uint64(x.WorkingSetPrivateSize)
+		if x.NextEntryOffset == 0 {
+			return todos, nil
+		}
+		pos += uintptr(x.NextEntryOffset)
+	}
 }
 
 // paiForaDoAgente: se este processo roda dentro de um agente, o processo que abriu a âncora dele (o app ou o Windows

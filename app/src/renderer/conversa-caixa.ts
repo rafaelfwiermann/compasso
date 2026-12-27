@@ -71,6 +71,7 @@ const CaixaDaConversa = (() => {
       'Pode haver texto ou um menu aberto no terminal. Lá, envie ou apague o texto, ou feche o menu com Esc. Se continuar assim, envie uma mensagem curta por lá.',
     'recusada abrindo': 'O orquestrador ainda está abrindo.',
     'recusada fechado': 'O orquestrador está fechado.',
+    'recusada pausado': 'O orquestrador não voltou da pausa. A mensagem continua aqui; veja o motivo no terminal dele.',
     'recusada servidor': 'O servidor não respondeu. Nada foi enviado.',
     'recusada servidor-antigo': 'Feche e abra o compasso para usar a conversa.',
   };
@@ -78,7 +79,7 @@ const CaixaDaConversa = (() => {
   const frase = (situacao: string, motivo: string) =>
     FRASES[`${situacao} ${motivo}`.trim()] ?? FRASES[situacao] ?? FRASES['sem-confirmacao'];
   const noTerminal = (motivo: string) =>
-    ['pergunta', 'incerto', 'digitado', 'comando-windows', 'imagem', 'abrindo', 'fechado'].includes(motivo);
+    ['pergunta', 'incerto', 'digitado', 'comando-windows', 'imagem', 'abrindo', 'fechado', 'pausado'].includes(motivo);
 
   const contar = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
   const numeroLinhas = (t: string) => contar(t.replace(/\n$/, '').split('\n').length, 'linha', 'linhas');

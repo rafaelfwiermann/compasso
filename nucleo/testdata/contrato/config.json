@@ -14,6 +14,7 @@
   "fila_aviso_s": 900,
   "limite_continuar": true,
   "limite_avisar": true,
+  "orquestrador_pausado_volta": true,
   "fila_limite_5h": true,
   "memoria_ligada": true,
   "colar_imagem": "area",

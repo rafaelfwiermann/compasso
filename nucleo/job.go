@@ -74,18 +74,22 @@ var (
 	pEstaNoJob    = kernel32.NewProc("IsProcessInJob")
 )
 
+// idsDoJob: os pids do que está no job. shortcut: até 1024; crescer a lista se algum job passar disso.
+func idsDoJob(h syscall.Handle) []uintptr {
+	var lista struct { // JOBOBJECT_BASIC_PROCESS_ID_LIST
+		Total, N uint32
+		IDs      [1024]uintptr
+	}
+	const classe = 3 // JobObjectBasicProcessIdList
+	pConsultarJob.Call(uintptr(h), classe, uintptr(unsafe.Pointer(&lista)), unsafe.Sizeof(lista), 0)
+	return lista.IDs[:lista.N]
+}
+
 // MatarOutros mata o que está no job, menos este processo, até não sobrar ninguém que dê para matar.
 func (j *Job) MatarOutros() {
 	for fim := time.Now().Add(5 * time.Second); time.Now().Before(fim); time.Sleep(50 * time.Millisecond) {
-		// JOBOBJECT_BASIC_PROCESS_ID_LIST; shortcut: 1024 por volta, o resto sai na volta seguinte
-		var lista struct {
-			Total, N uint32
-			IDs      [1024]uintptr
-		}
-		const classe = 3 // JobObjectBasicProcessIdList
-		pConsultarJob.Call(uintptr(j.h), classe, uintptr(unsafe.Pointer(&lista)), unsafe.Sizeof(lista), 0)
 		mortos := 0
-		for _, id := range lista.IDs[:lista.N] {
+		for _, id := range idsDoJob(j.h) { // passando do máximo, o resto sai na volta seguinte
 			if int(id) == os.Getpid() {
 				continue
 			}

@@ -288,6 +288,7 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
     ['limite', 'Ajudante novo espera quando as 5 horas estão no teto'],
   ]);
   assert.deepEqual(achados('memória'), [
+    ['orquestrador', 'Orquestrador pausado volta sozinho quando chega um aviso'],
     ['ajudantes', 'Deixar livre na memória'],
     ['memoria', ''],
   ]);
