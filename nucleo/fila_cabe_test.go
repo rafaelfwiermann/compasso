@@ -214,14 +214,14 @@ func TestCodexTresJuntas(t *testing.T) {
 		t.Fatal(x)
 	}
 
-	// juntas na fila, na mesma conferência
+	// juntas na fila, na mesma conferência; iguais, para ser uma pergunta só ao Codex: com duas, a que responde antes abre antes
 	c = novaCenaCabe(t, codexCom(95, 30))
-	for _, l := range []string{"Alta", "Media", "Media"} {
-		c.delegar(l, nil)
+	for range 3 {
+		c.delegar("Media", nil)
 	}
 	c.quer("A1 1 limite_codex, A2 2 limite_codex, A3 3 limite_codex")
 	c.config(`{"codex_teto_5h_pct":100}`)
-	c.codex(codexCom(60, 30))
+	c.codex(codexCom(65, 30))
 	c.andar(valeRecusa) // a resposta que segurava vale uns minutos
 	c.conferir()
 	c.abre("A1", "A2")

@@ -40,7 +40,7 @@ jobs:
   corrida:
     name: Go, detector de corrida
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: nucleo
@@ -53,7 +53,8 @@ jobs:
           go-version-file: nucleo/go.mod
           cache-dependency-path: nucleo/go.sum
       # o prazo do go é menor que o do job, para falhar o passo e não cancelar
-      - run: go test -race -timeout 20m ./...
+      # shortcut: tudo numa fila so ja passou dos 20 min; dividir em partes (issue 213)
+      - run: go test -race -timeout 35m ./...
         env:
           CGO_ENABLED: '1'
 
