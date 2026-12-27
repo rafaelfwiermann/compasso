@@ -96,7 +96,7 @@ export interface PerguntaTela {
   soDono?: boolean; // nunca vence
   resposta?: string; // o que valeu, na decidida pelo prazo
   naoVista?: boolean; // decidida pelo prazo, e o dono ainda não falou com o orquestrador
-  tipo?: 'pausa' | 'workflow'; // responde-se com sim ou ainda não (pergunta-ok.ts); ausente: na conversa
+  tipo?: 'pausa' | 'workflow' | 'time'; // responde-se com sim ou ainda não (pergunta-ok.ts); ausente: na conversa
   frente?: string; // F3, a da pausa; o servidor ou o lado principal antigo não mandam
 }
 export interface MissaoTela {

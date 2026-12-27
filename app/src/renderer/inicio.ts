@@ -1,10 +1,14 @@
-// Início do projeto: o dono escreve o pedido e a missão nasce dele. Script comum (sem import), depois de agentes.js e
-// pecas.js; os estilos estão em inicio.css.
+// Início do projeto: o dono escreve o pedido e a missão nasce dele, com um time se ele escolher um (inicio-time.ts). Script
+// comum (sem import), depois de agentes.js, pecas.js e inicio-time.js; os estilos estão em inicio.css.
 
 /** O que só o renderer sabe fazer. */
 interface AcoesInicio {
   /** Missão nova com o pedido como objetivo. */
   criar(nome: string, objetivo: string): void;
+  /** A mesma, com um time: a resposta diz se nasceu. */
+  criarComTime: ComecarComTime;
+  times: Omit<AcoesInicioTime, 'mudou'>;
+  avisar(mensagem: string): void;
   /** Vai à missão (código: M2) e reabre o orquestrador se ela está fechada. */
   continuar(missao: string): void;
   abrirTerminais(): void;
@@ -104,6 +108,8 @@ const Inicio = {
     const guardar = () => window.sessionStorage.setItem(CHAVE, JSON.stringify(rascunho));
     let estado: EstadoSeparado | undefined;
     let prazo: ReturnType<typeof setTimeout> | undefined; // de pé: esperando a missão nascer
+    let conferindo = false; // o servidor confere o time antes de criar a missão
+    const esperando = () => conferindo || prazo !== undefined;
 
     const { h, botao, cabecalho } = Pecas;
     const contagem = h('span');
@@ -132,11 +138,12 @@ const Inicio = {
     const linhaNome = h('label', { class: 'inicio-nome' }, h('span', {}, 'Nome da missão'), nome);
     const comecar = botao('Começar', null, 'forte', { type: 'submit' });
     const aviso = h('p', { id: 'inicio-aviso', class: 'p-ajuda inicio-aviso', role: 'status' });
+    const time = InicioTime.criar({ ...acoes.times, mudou: () => atualizar() });
     const caixa = h(
       'form',
       { class: 'inicio-caixa', novalidate: true },
       texto,
-      h('div', { class: 'inicio-pe' }, linhaNome, comecar),
+      h('div', { class: 'inicio-pe' }, time.quem, linhaNome, comecar),
     );
 
     const daIa = (ia: Marca) => h('span', { class: 'marca-nome' }, marcaComNome(ia));
@@ -175,7 +182,7 @@ const Inicio = {
     const missoes = h('section', { class: 'inicio-missoes', hidden: true }, h('h2', {}, 'Missões'), lista);
 
     raiz.classList.add('inicio', 'p-tela');
-    raiz.replaceChildren(h('div', { class: 'inicio-coluna' }, topo, caixa, aviso, jeitos, missoes));
+    raiz.replaceChildren(h('div', { class: 'inicio-coluna' }, topo, caixa, aviso, time.bloco, jeitos, missoes));
 
     // o nome sugerido também não repete o de uma arquivada, que o servidor recusaria
     const nomesEmUso = () => [...(estado?.missoes ?? []), ...(estado?.arquivadas ?? [])];
@@ -188,13 +195,14 @@ const Inicio = {
       const codigo = !existe && pareceCodigo(final);
       if (!rascunho.nome && document.activeElement !== nome && nome.value !== final) nome.value = final;
       linhaNome.hidden = !texto.value.trim() && !rascunho.nome;
-      texto.readOnly = nome.readOnly = prazo !== undefined;
-      const rotulo = prazo !== undefined ? 'Começando…' : existe ? `Abrir a ${existe.codigo}` : 'Começar';
+      texto.readOnly = nome.readOnly = time.quem.inert = time.bloco.inert = esperando();
+      const rotulo = esperando() ? 'Começando…' : existe ? `Abrir a ${existe.codigo}` : 'Começar';
       if (comecar.textContent !== rotulo) comecar.textContent = rotulo;
       // esperando, continua aceso e com o foco: quem barra o segundo clique é o onsubmit
-      if (prazo === undefined) comecar.removeAttribute('aria-disabled');
+      if (!esperando()) comecar.removeAttribute('aria-disabled');
       else comecar.setAttribute('aria-disabled', 'true');
-      comecar.disabled = prazo === undefined && (!estado || codigo || (!existe && !(texto.value.trim() && final)));
+      comecar.disabled =
+        !esperando() && (!estado || codigo || (!existe && (!(texto.value.trim() && final) || time.preso())));
       const recado = existe
         ? `Já existe a missão ${existe.codigo} com esse nome. O pedido não vai para ela e continua guardado aqui: para começar outra, troque o nome.`
         : codigo
@@ -205,6 +213,34 @@ const Inicio = {
       if (aviso.textContent !== recado) aviso.textContent = recado; // trocar igual faria o leitor de tela repetir
     }
 
+    /** O prazo é da missão que já se pediu: se ela não aparece, o botão volta. */
+    function esperarNascer() {
+      prazo = setTimeout(() => {
+        soltar();
+        aviso.textContent = 'A missão não apareceu. O pedido continua aqui: tente de novo.';
+      }, 30000);
+    }
+    async function comecarComTime(final: string, pedido: string, t: TimeDesta) {
+      conferindo = true;
+      atualizar();
+      const r = await acoes.criarComTime(final, pedido, t);
+      conferindo = false;
+      if (r && 'feito' in r) {
+        if (rascunho.enviado) esperarNascer(); // o estado com ela ainda não chegou
+        return atualizar();
+      }
+      const recusa = r ?? {
+        erro: 'Nada respondeu. Veja se a missão está na lista antes de tentar de novo',
+        membro: '',
+        mudou: true,
+      };
+      // já nasceu, e o Início pode nem estar à vista
+      if (!rascunho.enviado) acoes.avisar(recusa.erro);
+      else time.recusar(recusa);
+      rascunho.enviado = '';
+      guardar();
+      atualizar();
+    }
     function soltar() {
       clearTimeout(prazo);
       prazo = undefined;
@@ -215,12 +251,14 @@ const Inicio = {
       rascunho.pedido = texto.value;
       rascunho.enviado = '';
       guardar();
+      time.esquecerRecusa();
       atualizar();
     };
     nome.oninput = () => {
       rascunho.nome = nome.value.trim() ? nome.value : '';
       rascunho.enviado = '';
       guardar();
+      time.esquecerRecusa();
       atualizar();
     };
     nome.onblur = atualizar; // apagado: volta a sugestão
@@ -232,17 +270,16 @@ const Inicio = {
     };
     caixa.onsubmit = e => {
       e.preventDefault();
-      if (prazo !== undefined || comecar.disabled || !estado) return;
+      if (esperando() || comecar.disabled || !estado) return;
       const final = nomeFinal();
       const existe = missaoComNome(estado.missoes, final);
       // criar com um nome que já existe abriria a antiga sem o pedido: só vai até ela
       if (existe) return acoes.continuar(existe.codigo);
       rascunho.enviado = final;
       guardar();
-      prazo = setTimeout(() => {
-        soltar();
-        aviso.textContent = 'A missão não apareceu. O pedido continua aqui: tente de novo.';
-      }, 30000);
+      const doTime = time.pedido();
+      if (doTime) return void comecarComTime(final, texto.value.trim(), doTime);
+      esperarNascer();
       atualizar();
       acoes.criar(final, texto.value.trim());
     };
@@ -266,11 +303,13 @@ const Inicio = {
     atualizar();
     return {
       desenhar(e: EstadoSeparado) {
+        if (!estado) void time.ler(); // antes dele, o lado principal não responde
         estado = e;
         if (rascunho.enviado && missaoComNome(e.missoes, rascunho.enviado)) {
           Object.assign(rascunho, { pedido: '', nome: '', enviado: '' });
           texto.value = nome.value = '';
           guardar();
+          time.limpar();
           soltar();
         }
         titulo.textContent = e.projeto;
@@ -280,7 +319,11 @@ const Inicio = {
         redesenhar(lista, () => lista.replaceChildren(...ordemMissoes(e.missoes).map(linhaMissao)));
         atualizar();
       },
-      focar: () => texto.focus(),
+      focar() {
+        texto.focus();
+        if (estado) void time.ler(); // um time pode ter sido salvo ou mudado desde que se olhou
+      },
+      usarTime: (chave: string) => void time.usar(chave),
       /** O servidor recusou um pedido: o botão volta, e o que foi escrito continua ali. */
       soltar,
     };

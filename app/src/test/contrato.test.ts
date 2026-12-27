@@ -17,6 +17,7 @@ import { mensagensRecebidas, type Mensagens } from '../comum/mensagens';
 import { validar, type EstadoTela, type MissaoTela } from '../comum/ipc';
 import { pastaConferida, projetoAberto, projetosDoServidor } from '../comum/projetos';
 import { usoTela } from '../comum/uso';
+import { lugarDoErro, membroDaRecusa, timesRecebidos } from '../comum/times';
 import { copiasDoWorkflow, listaRecebida, MAX_RESPOSTA, problemas } from '../comum/workflows';
 import { Abas } from '../main/abas';
 import { arquivador } from '../main/arquivar';
@@ -41,6 +42,8 @@ import { Recomeco } from '../main/recomeco';
 import { Servidor } from '../main/servidor';
 import { tabela } from '../main/tabela';
 import { limites } from '../main/uso';
+import { comecarComTime } from '../main/time-comecar';
+import { times } from '../main/times';
 import { workflows } from '../main/workflows';
 import { paginaFalsa } from './pagina-falsa';
 
@@ -283,6 +286,27 @@ const LEITURAS: Leitura[] = [
   {
     arquivo: 'recusa-workflow',
     ler: (v: { problemas: unknown }) => problemas(v.problemas),
+    naoUsa: { erro: 'é a frase da recusa, igual em toda rota: o teste dela é o da "recusa"' },
+  },
+  {
+    arquivo: 'times',
+    ler: timesRecebidos,
+    naoUsa: Object.fromEntries(
+      ['itens[].', 'propostas[].', 'exemplo.'].map(p => [
+        `${p}${p === 'exemplo.' ? '' : 'time.'}formato`,
+        'o formato do arquivo é assunto do servidor',
+      ]),
+    ),
+    exige: ['itens'],
+  },
+  {
+    arquivo: 'recusa-time',
+    ler: lugarDoErro,
+    naoUsa: { erro: 'é a frase da recusa, igual em toda rota: o teste dela é o da "recusa"' },
+  },
+  {
+    arquivo: 'recusa-membro',
+    ler: membroDaRecusa,
     naoUsa: { erro: 'é a frase da recusa, igual em toda rota: o teste dela é o da "recusa"' },
   },
   { arquivo: 'recusa', ler: recusada },
@@ -529,6 +553,7 @@ const NAO_MANDA: Record<string, string> = {
   '/api/tabela linhas[].agente': 'passa como veio',
   '/api/workflows workflow.formato': 'o servidor o escreve',
   '/api/voz/transcrever vocabulario': 'vale o das Configurações',
+  '/api/times time.formato': 'o servidor o escreve',
 };
 const NAO_CHAMA: Record<string, string> = {
   '/api/uso/vivo': 'quem chama é o comando nucleo, na linha de estado do Claude',
@@ -595,6 +620,20 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
     { tipo: 'pergunta', missao: 'M3', codigo: 'P1', ok: true, resposta: 'pode' },
   ])
     await wf(...validar('workflows', [1, p]));
+
+  const dosTimes = times(servidor, () => {});
+  const { chave, versao, time } = timesRecebidos(contrato('times')).itens[0];
+  for (const p of [
+    { tipo: 'gravar', chave, versao, time },
+    { tipo: 'apagar', chave, versao },
+    { tipo: 'desfazer', chave, versao },
+    { tipo: 'proposta', chave, versao, versaoAtual: 'def456', ok: true, resposta: 'pode' },
+    { tipo: 'ler' },
+  ])
+    await dosTimes(...validar('times', [1, p]));
+  const { orquestrador, membros } = time;
+  const desta = validar('missao-criar-time', [1, 'Vendas', 'somar', { chave, versao, orquestrador, membros }]);
+  await comecarComTime(servidor, () => {})(...desta);
 
   const linha = { id: 'a', titulo: 't', descricao: 'd', nao_e: 'n', exemplos: ['e'], skills: ['s'] };
   const deQuem = { modelo: 'opus', effort: 'high', no_teto: { modelo: 'gpt', effort: 'low' } };

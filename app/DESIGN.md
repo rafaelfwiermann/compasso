@@ -298,6 +298,9 @@ Peça ou tela nova só está pronta com os oito:
   que muda "no computador inteiro". Nada abre janela: o que roda um comando leva ao terminal, no projeto, e a pergunta antes de
   desligar aparece na própria página, com o teclado em Cancelar e Esc para desistir. Diz "assinatura", nunca "OAuth". Sem saber da conta,
   diz que não deu para conferir, e "Entrar" fica sem destaque. Os limites são as barras do quadro da barra de cima. Modelo tirado da lista fica no lugar, em `--texto-suave`, com "Pôr de volta".
+- **Quem faz, no Início** (`inicio-time.ts`): só existe se há time que valha no projeto. Escolhido um, a placa vem recolhida, com quem
+  vem e o gasto; o que muda só desta vez abre nela, uma linha por membro, sem janela. Com algo que impede de começar, ela já vem
+  aberta, com o motivo no membro. O que se muda ali não grava no time, e a placa diz isso, com "Voltar ao time".
 - **Workflows** (`config-workflows.ts`): a página tem telas dentro, com o caminho no alto ("Workflows › nome"). Uma placa por passo;
   os que andam juntos, lado a lado, com um fio à esquerda; a pausa é uma linha própria entre eles, com `--borda-ativo`, sem
   amarelo, porque ali ninguém chama. O amarelo só entra no que o dono decide naquela tela: o aviso antes de aprovar. A decisão

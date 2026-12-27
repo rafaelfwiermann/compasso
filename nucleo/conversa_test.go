@@ -104,6 +104,8 @@ func TestItensDaLinha(t *testing.T) {
 			[]itemConversa{{ID: "s:0", Tipo: "aviso", Nome: "compasso", Resumo: "A3 entregou"}}},
 		"reabertura": {regUser("human", "Voce e o O1 da missao M1. Esta conversa foi reaberta. Chame c-status."),
 			[]itemConversa{{ID: "s:0", Tipo: "aviso", Nome: "compasso", Resumo: "Conversa reaberta. Pedi ao orquestrador para contar o que mudou."}}},
+		"começo com time": {regUser("human", "Voce e o O1 da missao M1. "+fmt.Sprintf(pedirTime, "Três olhares")),
+			[]itemConversa{{ID: "s:0", Tipo: "aviso", Nome: "compasso", Resumo: "Abri o time Três olhares para este pedido."}}},
 		"aviso sem código": {regUser("task-notification", "<task-notification></task-notification><system-reminder>\nAviso do compasso (não é erro):\n[orq:001] sem_entrega — A1 saiu (código 1) sem c-deliver\n</system-reminder>"),
 			[]itemConversa{{ID: "s:0", Tipo: "aviso", Nome: "compasso", Resumo: "Tarefa 1 acabou sem entregar: A1 saiu (código 1) sem entregar"}}},
 		"outra sessão":        {regUser("peer", "<cross-session-message from=\"x\">oi</cross-session-message>", "isMeta"), []itemConversa{{ID: "s:0", Tipo: "aviso", Nome: "peer", Resumo: "oi"}}},

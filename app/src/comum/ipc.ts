@@ -43,6 +43,14 @@ import { acaoPausa, type ParaMainPausa, type ParaRendererPausa, type PontePausa 
 import { ACOES_PRIMEIRA, type AcaoPrimeira, type EstadoPrimeira } from './primeira';
 import { validadoresProjetos, type ParaMainProjetos, type ParaRendererProjetos, type PonteProjetos } from './projetos';
 import { pedidoTabela, type PedidoTabela, type RespostaTabela } from './tabela';
+import {
+  pedidoTimes,
+  timeDesta,
+  type PedidoTimes,
+  type RespostaComeco,
+  type RespostaTimes,
+  type TimeDesta,
+} from './times';
 import type { UsoTela } from './uso';
 import { validadoresVoz, type ParaMainVoz, type ParaRendererVoz, type PonteVoz } from './voz';
 import { pedidoWorkflows, type PedidoWorkflows, type RespostaWorkflows } from './workflows';
@@ -93,6 +101,8 @@ export interface ParaMain
   'missao-abrir': [missao: string];
   /** Nome novo cria a missão; nome que já existe abre a missão. */
   'missao-criar': [nome: string, objetivo: string];
+  /** Missão nova que começa com um time. n identifica o pedido na resposta, que vem em 'missao-time'. */
+  'missao-criar-time': [n: number, nome: string, objetivo: string, time: TimeDesta];
   /** false traz de volta. A recusa vem em 'erro'; o que mudou, no estado. */
   'missao-arquivar': [missao: string, arquivar: boolean];
   /** Reabre o ajudante encerrado; o id é o do painel. */
@@ -143,6 +153,8 @@ export interface ParaMain
   tabela: [pedido: PedidoTabela];
   /** n identifica o pedido na resposta, que vem em 'workflows'. */
   workflows: [n: number, pedido: PedidoWorkflows];
+  /** n identifica o pedido na resposta, que vem em 'times'. */
+  times: [n: number, pedido: PedidoTimes];
   /** A página de uma IA em "Suas IAs". n identifica o pedido na resposta, que vem em 'ia-claude'. */
   'ia-claude': [n: number, pedido: PedidoIaClaude];
   /** O que tenta trocar a assinatura no projeto aberto; a resposta vem em 'cobranca'. */
@@ -205,6 +217,8 @@ export interface ParaRenderer
   memoria: [estado: { modo: string; motivo: string; aviso?: string } | null];
   tabela: [resposta: RespostaTabela | null]; // null: servidor sem ela
   workflows: [n: number, resposta: RespostaWorkflows];
+  times: [n: number, resposta: RespostaTimes];
+  'missao-time': [n: number, resposta: RespostaComeco];
   'ia-claude': [n: number, resposta: RespostaIaClaude | null]; // null: servidor sem ela
   /** Os limites das contas, a cada mudança. null: servidor sem eles. */
   uso: [uso: UsoTela | null];
@@ -271,6 +285,10 @@ export interface Ponte
   aoTabela?(f: (...a: ParaRenderer['tabela']) => void): void;
   workflows?(...a: ParaMain['workflows']): void;
   aoWorkflows?(f: (...a: ParaRenderer['workflows']) => void): void;
+  times?(...a: ParaMain['times']): void;
+  aoTimes?(f: (...a: ParaRenderer['times']) => void): void;
+  criarMissaoTime?(...a: ParaMain['missao-criar-time']): void;
+  aoMissaoTime?(f: (...a: ParaRenderer['missao-time']) => void): void;
   iaClaude?(...a: ParaMain['ia-claude']): void;
   aoIaClaude?(f: (...a: ParaRenderer['ia-claude']) => void): void;
   lerCobranca?(): void;
@@ -407,6 +425,10 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
     const [n, o] = qtd(a, 2, 'missao-criar');
     return [nomeMissao(n), objetivo(o)];
   },
+  'missao-criar-time': a => {
+    const [n, nome, o, t] = qtd(a, 4, 'missao-criar-time');
+    return [inteiro(n, 'n', 1, Number.MAX_SAFE_INTEGER), nomeMissao(nome), objetivo(o), timeDesta(t)];
+  },
   'missao-arquivar': a => {
     const [m, v] = qtd(a, 2, 'missao-arquivar');
     if (typeof v !== 'boolean') throw new Error(`arquivar invalido: ${String(v)}`);
@@ -516,6 +538,7 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   },
   tabela: a => [pedidoTabela(qtd(a, 1, 'tabela')[0])],
   workflows: a => [inteiro(qtd(a, 2, 'workflows')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoWorkflows(a[1])],
+  times: a => [inteiro(qtd(a, 2, 'times')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoTimes(a[1])],
   'ia-claude': a => [inteiro(qtd(a, 2, 'ia-claude')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoIaClaude(a[1])],
   'cobranca-ler': a => qtd(a, 0, 'cobranca-ler') as [],
   'uso-ler': a => {

@@ -94,6 +94,11 @@ export class El {
     n.pai = p;
     p.childNodes.splice(p.childNodes.indexOf(this), 0, n);
   }
+  after(...ns: El[]) {
+    const p = this.pai!;
+    for (const n of ns) n.pai = p;
+    p.childNodes.splice(p.childNodes.indexOf(this) + 1, 0, ...ns);
+  }
   replaceChildren(...ns: (El | string)[]) {
     for (const c of this.children) c.pai = null;
     this.childNodes = [];

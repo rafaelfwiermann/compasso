@@ -138,7 +138,24 @@
     "modelo": "texto",
     "objetivo": "texto",
     "projeto": "texto",
-    "terminal": "texto"
+    "terminal": "texto",
+    "time": {
+      "chave": "texto",
+      "membros": [
+        {
+          "cli": "texto",
+          "depois": "sim ou não",
+          "effort": "texto",
+          "modelo": "texto",
+          "nome": "texto"
+        }
+      ],
+      "orquestrador": {
+        "effort": "texto",
+        "modelo": "texto"
+      },
+      "versao": "texto"
+    }
   },
   "/api/orquestrador/escrevendo": {
     "agente": "número",
@@ -220,6 +237,55 @@
   "/api/tabela/desfazer": {
     "id": "texto",
     "versao": "número"
+  },
+  "/api/times": {
+    "chave": "texto",
+    "time": {
+      "formato": "número",
+      "membros": [
+        {
+          "agente": "texto",
+          "cli": "texto",
+          "depois": "sim ou não",
+          "effort": "texto",
+          "faz": "texto",
+          "mcps": [
+            "texto"
+          ],
+          "modelo": "texto",
+          "muda": [
+            "texto"
+          ],
+          "nome": "texto",
+          "skills": [
+            "texto"
+          ]
+        }
+      ],
+      "nome": "texto",
+      "orquestrador": {
+        "effort": "texto",
+        "modelo": "texto"
+      },
+      "projeto": "texto",
+      "serve": "texto"
+    },
+    "versao": "texto"
+  },
+  "/api/times/apagar": {
+    "chave": "texto",
+    "versao": "texto"
+  },
+  "/api/times/desfazer": {
+    "chave": "texto",
+    "versao": "texto"
+  },
+  "/api/times/proposta": {
+    "chave": "texto",
+    "ok": "sim ou não",
+    "resposta": "texto",
+    "versao": "texto",
+    "versao_atual": "texto"
   },
   "/api/uso/ler": "nada",
   "/api/uso/vivo": {

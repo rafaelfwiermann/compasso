@@ -216,7 +216,7 @@ export class Servidor {
     this.o.erro(semResposta(e) ? SEM_RESPOSTA : e.message);
   }
 
-  private async abrirOrquestrador(pedido: object): Promise<void> {
+  async abrirOrquestrador(pedido: object): Promise<void> {
     type Aberto = { ws: string; agente: number; missao: number; sessao_nome: string; comando: Comando; pausado?: true };
     const r = await this.pedir<Aberto>('/api/orquestrador', { projeto: this.projeto, ...pedido, terminal: 'app' });
     // o projeto foi fechado no meio, antes de o servidor ter o que encerrar: ninguém abriria este

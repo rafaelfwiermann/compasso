@@ -363,6 +363,8 @@ pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`
 - **Início** ("Nova missão"): a caixa do pedido cria a missão, e o orquestrador começa por ele. Abaixo,
   as missões do projeto. Abre sozinho quando não há missão nem terminal. A aba do projeto, na barra, volta para a
   missão que estava à vista, com os terminais ou a conversa; só abre o Início se não há missão aberta nem terminal.
+  Com um time salvo que valha no projeto, "Quem faz" escolhe com quem a missão começa (`inicio-time.ts`). O servidor confere tudo
+  antes de criar a missão, e a recusa volta para o Início, com o pedido e o time no lugar, também depois de um F5.
 - **Terminais avulsos** (o **+** da barra, a seta ao lado de "Nova missão", ou "Eu abro os terminais" no Início): Claude, Codex, Antigravity
   (só as instaladas) ou o terminal comum (Configurações, Terminal), sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
   estiver vivo. Sobrevivem à recarga da tela, não a fechar o app. No Claude, quem diz como abrir (modelo padrão, permissão,
@@ -655,6 +657,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/voz.ts`          | a voz: a chave (lê, grava, testa, apaga), a fala que vira texto e a página do ditado do Claude |
 | `src/main/permissoes.ts`   | o que a página pode pedir ao Electron: só o app, e de mídia só áudio                           |
 | `src/main/workflows.ts`    | os workflows: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor         |
+| `src/main/times.ts`        | os times: lê, grava, apaga, desfaz e responde às propostas no servidor                         |
+| `src/main/time-comecar.ts` | começar uma missão com um time: o pedido ao servidor e a recusa inteira de volta ao Início     |
 | `src/main/arquivar.ts`     | arquivar e trazer de volta: o pedido ao servidor e se ele sabe fazer isso                      |
 | `src/main/falhas.ts`       | o que não abriu: a lista da caixinha, o andamento da partida e os textos                       |
 | `src/main/icone.ts`        | ícone do compasso na janela e na barra de tarefas (`recursos/`)                                |
@@ -708,6 +712,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/arquivos.ts`    | o contrato dos arquivos abertos: tipos, limites e conferência                                  |
 | `src/comum/pausa.ts`       | o que a tela pede sobre pausar e continuar, e a resposta                                       |
 | `src/comum/codigo.ts`      | o contrato da aba Código: tipos e conferência do pedido                                        |
+| `src/comum/times.ts`       | os times: tipos, pedidos e a conferência do que chega                                          |
 | `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                      |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor             |
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta                 |
@@ -773,6 +778,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/pecas-menu.ts`          | o menu em cascata, entregue como `Pecas.menu`                                                  |
 | `src/renderer/abrir.*`     | botão "Nova missão", o + da barra, o menu dos dois e a janela "Abrir um terminal"              |
 | `src/renderer/inicio.*`    | o Início do projeto                                                                            |
+| `…/inicio-time.*`          | "Quem faz", no Início: o time, quem vem, o gasto e o que muda só desta vez                     |
 | `src/renderer/mapa.*`      | o Mapa                                                                                         |
 | `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega e o que se envia; estilos em `conversa.css`         |
 | `…/conversa-lista.ts`      | a lista de balões, a rolagem e o recado de lista vazia                                         |
@@ -812,6 +818,9 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/workflow-regras.ts`     | as contas dela: os grupos, o que muda numa proposta e o texto do pedido                        |
 | `…/workflows-pedidos.ts`   | os pedidos ao lado principal, cada um com a resposta dele                                      |
 | `…/workflow-editor*`       | criar, copiar e editar: a página (`.ts`), um passo, as outras partes e as contas dela          |
+| `…/config-times.*`         | a página Times: a lista, a proposta de um agente e apagar                                      |
+| `…/time*`                  | o editor de time, o cartão de um membro, as contas e os pedidos ao lado principal              |
+| `…/usar-time.ts`           | o "Usar" de um time na Home: o projeto, e o recado à página dele                               |
 | `…/usar-workflow.ts`       | o "Usar": a janela e a entrega ao orquestrador, aberto ou fechado                              |
 | `…/pergunta-ok.*`          | "Pode seguir" e "Ainda não": a pausa e a proposta                                              |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                       |

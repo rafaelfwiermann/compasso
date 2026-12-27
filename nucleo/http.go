@@ -229,6 +229,11 @@ func (n *Nucleo) Handler() http.Handler {
 	api.HandleFunc("GET /api/workflows/propostas", n.propostasHTTP)
 	api.HandleFunc("POST /api/workflows/proposta", n.decidirPropostaHTTP)
 	api.HandleFunc("POST /api/pergunta/ok", n.okHTTP)
+	api.HandleFunc("GET /api/times", n.listarTimesHTTP)
+	api.HandleFunc("POST /api/times", n.gravarTimeHTTP)
+	api.HandleFunc("POST /api/times/apagar", n.apagarTimeHTTP)
+	api.HandleFunc("POST /api/times/desfazer", n.desfazerTimeHTTP)
+	api.HandleFunc("POST /api/times/proposta", n.decidirPropostaTimeHTTP)
 	api.HandleFunc("POST /api/navegador/resposta", n.respostaNavegadorHTTP)
 	api.HandleFunc("GET /api/uso", n.usoHTTP)
 	api.HandleFunc("GET /api/cobranca", n.cobrancaHTTP)
@@ -367,6 +372,10 @@ func responder(w http.ResponseWriter, v any, err error) {
 		m := map[string]any{"erro": textoRecusa(err)} // o 409 já diz o que a marca diria
 		if campo := campoDoErro(err); campo != "" {
 			m["campo"] = campo
+		}
+		var dele erroDoMembro
+		if errors.As(err, &dele) {
+			m["membro"] = dele.Nome
 		}
 		v = m
 	}

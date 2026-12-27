@@ -3,6 +3,7 @@ package main
 // O c-team, com que o orquestrador lista, abre, chama e propõe times, e o que ele lê sobre o time da missão na abertura e no c-status.
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -125,11 +126,20 @@ func (n *Nucleo) proporTime(c chamador, veio map[string]any) (string, error) {
 		err = validarTime(t, m)
 	}
 	var avisos []string
+	agentes := map[int]string{} // o que o dono lê de cada um
 	for i := range t.Membros {
 		x := &t.Membros[i]
 		if err == nil {
 			if x.MCPs, err = n.pedirMCPs(c.e, c.e.Caminho, x.MCPs); err != nil {
 				err = fmt.Errorf("membro %d (%s): %w", i+1, curto(x.Nome), err)
+			}
+		}
+		if err == nil && x.Agente != "" {
+			a, falha := n.conferirAgente(cmp.Or(t.Projeto, c.e.Caminho), x.Agente, x.Skills, x.MCPs)
+			if falha != nil {
+				err = fmt.Errorf("membro %d (%s): %w", i+1, curto(x.Nome), falha)
+			} else {
+				agentes[i] = a.paraODono()
 			}
 		}
 		if err == nil { // desligada agora, o time pode ser guardado, e o dono fica sabendo
@@ -150,7 +160,7 @@ func (n *Nucleo) proporTime(c chamador, veio map[string]any) (string, error) {
 		return "", err
 	}
 	p, err := c.e.reg.CriarPergunta(RegPergunta{MissaoID: c.m.ID, Tipo: "workflow", SoDono: true,
-		Alvo: alvo + versao + "|" + atual + "|" + c.a.Codigo(), Texto: perguntaDoTime(t, atual != "", avisos)})
+		Alvo: alvo + versao + "|" + atual + "|" + c.a.Codigo(), Texto: perguntaDoTime(t, atual != "", agentes, avisos)})
 	if err != nil {
 		return "", fmt.Errorf("a proposta foi guardada, mas a pergunta ao dono não abriu; mande de novo: %w", err)
 	}
@@ -160,7 +170,7 @@ func (n *Nucleo) proporTime(c chamador, veio map[string]any) (string, error) {
 }
 
 // perguntaDoTime: o que o dono precisa ver para decidir. A parte longa vai cortada: a árvore, lida a toda hora, leva este texto.
-func perguntaDoTime(t TimePronto, muda bool, avisos []string) string {
+func perguntaDoTime(t TimePronto, muda bool, agentes map[int]string, avisos []string) string {
 	verbo, onde := "Guardar o time novo", "em todos os projetos"
 	if muda {
 		verbo = "Mudar o time"
@@ -183,6 +193,9 @@ func perguntaDoTime(t TimePronto, muda bool, avisos []string) string {
 			onde = "muda " + umaLinha(strings.Join(m.Muda, ", "), 120)
 		}
 		fmt.Fprintf(&b, "%d. %s (%s %s/%s%s): %s [%s]\n", i+1, m.Nome, m.CLI, m.Modelo, m.Effort, quando, umaLinha(m.Faz, 300), onde)
+		if a := agentes[i]; a != "" {
+			b.WriteString("   " + a + "\n")
+		}
 	}
 	b.WriteString("\"Só lê\" e \"muda\" são instrução ao ajudante, não trava.\n")
 	for _, x := range avisos {
@@ -196,10 +209,14 @@ func (n *Nucleo) decidirTime(partes []string, ok bool) (efeito string, err error
 	if err := n.decidirPropostaTime(partes[1], partes[2], partes[3], ok); err != nil {
 		return "", err
 	}
+	return efeitoDoTime(ok), nil
+}
+
+func efeitoDoTime(ok bool) string {
 	if ok {
-		return "O time já vale: quando o dono pedir, abra com c-team(time, pedido)", nil
+		return "O time já vale: quando o dono pedir, abra com c-team(time, pedido)"
 	}
-	return efeitoDaProposta(false), nil
+	return efeitoDaProposta(false)
 }
 
 // ---------- o que o orquestrador lê ----------

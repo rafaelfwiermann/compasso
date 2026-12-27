@@ -26,6 +26,8 @@ const botaoMapa = document.getElementById('ver-mapa')!;
 let inicioSozinho = false; // o Início abriu por falta do que mostrar: o primeiro terminal toma o lugar dele
 const pedirFechar = (id: string) => fechar.pedir(id); // o × do painel e o da lateral
 const pedirWorkflows = PedidosWorkflows.criar(ponte);
+const pedirTimes = PedidosTimes.criar(ponte);
+const pedirComeco = PedidosTimes.comecar(ponte);
 // o diagnóstico pode levar um minuto
 const pedirIaClaude: PedirIaClaude = PedidosNumerados.criar(ponte.iaClaude, ponte.aoIaClaude, 75000);
 PerguntaOk.ligar({ pedir: pedirWorkflows, avisar, verPassos: (missao, p) => config.verPergunta(missao, p) });
@@ -149,6 +151,7 @@ const config = ConfiguracoesLigadas.ligar({
   lerAvisos,
   avisar,
   pedirWorkflows,
+  dosTimes: { pedir: pedirTimes, usar: i => usarTime(i.chave) },
   usarWorkflow: w => usarWorkflow.abrir(w),
   pedirIaClaude,
   esperarAvulso: esperar => (avulsoPedido = esperar),
@@ -238,6 +241,7 @@ const ditado = DestinosDitado.projeto({
 const imagens = Imagens.criar(ponte, abas, avisar);
 const pedidos = criarPedidos(); // em lateral.js
 let querVer = ''; // nome da missão criada, para ir a ela quando aparecer
+let querOrq = ''; // código dela: os membros de um time chegam antes do orquestrador, e é com ele que o dono fala
 
 // Sem aba viva o pedido continua: a árvore já diz "reaberto" de quem foi reaberto antes, e soltá-lo tiraria o foco da aba
 // que ainda vai chegar.
@@ -261,6 +265,14 @@ const inicio = Inicio.criar(telaInicio, {
     querVer = nome;
     pedidos.pedir(nome, () => ponte.criarMissao(nome, objetivo));
   },
+  async criarComTime(nome, objetivo, time) {
+    querVer = nome;
+    const r = await pedirComeco(nome, objetivo, time);
+    if ((!r || 'erro' in r) && querVer === nome) querVer = '';
+    return r;
+  },
+  times: { pedir: pedirTimes, sabe: !!ponte.criarMissaoTime, editar: chave => config.editarTime(chave) },
+  avisar: mensagem => avisar(mensagem, 10000, 'erro'),
   continuar: codigo => retomarMissao(codigo),
   abrirTerminais: () => Abrir.janela(pedirAvulso, missaoAVista()),
   mapa: () => mostrar('mapa'),
@@ -288,6 +300,12 @@ function focarFrente() {
   if (salvo.frente === 'inicio') inicio.focar();
   else telaMapa.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
 }
+/** O "Usar" da página Times, desta página ou da Home. */
+function usarTime(chave: string) {
+  irAoInicio();
+  inicio.usarTime(chave);
+}
+const timeDaHome = UsarTime.noProjeto(usarTime);
 function irAoInicio() {
   config.ocultar();
   mostrar('inicio');
@@ -357,7 +375,7 @@ function ver(codigo: string) {
 
 /** Mostra a missão e retoma o orquestrador dela, se está fechado: a linha dela na lateral e o "Continuar" do Início. */
 function retomarMissao(codigo: string) {
-  querVer = '';
+  querVer = querOrq = '';
   config.ocultar();
   ver(codigo);
   if (missaoFechada(missaoDe(codigo))) pedidos.pedir(codigo, () => ponte.abrirMissao(codigo));
@@ -365,7 +383,7 @@ function retomarMissao(codigo: string) {
 
 // Clique num agente da lateral, no "precisa de você" da barra, num aviso ou no Mapa: a missão, sozinha, só é mostrada.
 function escolher(codigo: string, id: string | null) {
-  querVer = '';
+  querVer = querOrq = '';
   config.ocultar();
   if (id !== null && ehAvulso(id)) return verAvulso(id);
   const agente = id === null ? null : missaoDe(codigo)?.agentes.find(a => a.id === id);
@@ -387,6 +405,15 @@ function escolher(codigo: string, id: string | null) {
   }
   if (acao === 'abrirMissao') pedidos.pedir(codigo, () => ponte.abrirMissao(codigo));
   else if (acao === 'reabrir') pedidos.pedir(id!, () => ponte.reabrir(id!));
+}
+
+/** O terminal do orquestrador da missão que acabou de nascer, assim que ele chega. */
+function irAoOrquestrador() {
+  const orq = missaoDe(querOrq)?.agentes.find(orquestradorAtual);
+  if (!orq || !abas.has(orq.id)) return;
+  const aqui = paineis.aVista() === querOrq && !salvo.frente && !config.avista();
+  querOrq = '';
+  if (aqui) mostrarTerminal(orq.id);
 }
 
 function soltarPedidos() {
@@ -449,6 +476,7 @@ const receberEstado = semCortarClique((cru: import('../comum/ipc').EstadoTela) =
     pedidos.soltar(querVer);
     querVer = '';
     mostrar('', criada.codigo);
+    querOrq = criada.codigo;
   } else if (arquivouAVista) {
     // a próxima aberta; sem nenhuma, o Início
     const proxima = destinoDaAba(e.missoes, e.avulsos ?? [], '', id => abas.has(id));
@@ -466,7 +494,9 @@ const receberEstado = semCortarClique((cru: import('../comum/ipc').EstadoTela) =
   if (primeiro) paineis.repor(e.caminho); // depois de uma recarga, todos os painéis chegam antes do primeiro estado
   fila.atualizar();
   usarWorkflow.tentar();
+  irAoOrquestrador();
   falhas.desenhar();
+  if (primeiro) timeDaHome(e.caminho ?? '');
   if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada
 });
 ponte.aoEstado(receberEstado);
@@ -495,6 +525,7 @@ Chegada.ligar({
   /** O que só o terminal que chegou pode resolver: o Início aberto sozinho e o avulso que o dono pediu. */
   depois: ID => {
     if (inicioSozinho) mostrar('');
+    irAoOrquestrador();
     if (avulsoPedido && ehAvulso(ID)) {
       avulsoPedido = false;
       verAvulso(ID, avulsoDe(ID)?.missao);

@@ -263,8 +263,9 @@ func itensFila(base itemConversa, bs []blocoConversa, operacao string) []itemCon
 // itensFala: o que entrou como mensagem. digitada = o registro diz que veio da caixa; sem isso, as marcas de comando valem.
 func itensFala(base itemConversa, bs []blocoConversa, origem string, meta, digitada bool) []itemConversa {
 	texto, imagens := falaDe(bs)
-	nossa := strings.HasPrefix(texto, "Voce e o ") && strings.Contains(texto, chamadaInicial) // a pergunta inicial do ajudante
-	abertura := reAbertura.MatchString(strings.TrimSpace(texto))                              // a pergunta inicial do orquestrador
+	// a pergunta inicial do ajudante; o initialPrompt de um agente entra antes dela, e por isso vale o começo de qualquer linha
+	nossa := strings.Contains("\n"+texto, "\nVoce e o ") && strings.Contains(texto, chamadaInicial)
+	abertura := reAbertura.MatchString(strings.TrimSpace(texto)) // a pergunta inicial do orquestrador
 	if nossa || abertura || origem != "" && origem != "human" {
 		base.Tipo, base.Nome, base.Resumo = "aviso", origem, resumoAviso(texto)
 		if nossa || reCompasso.MatchString(texto) {

@@ -74,7 +74,8 @@ func arrumarTime(t *TimePronto) {
 	}
 }
 
-// validarTime: o erro diz o membro e o campo. Espera o time já arrumado; de m, só a skill é conferida.
+// validarTime: o erro diz o membro e o campo. Espera o time já arrumado; de m, só a skill é conferida (o agente, que depende do
+// projeto, ao propor e ao abrir).
 func validarTime(t TimePronto, m Maquina) error {
 	chave := chaveNome(t.Nome)
 	switch {
@@ -134,10 +135,8 @@ func validarMembro(x MembroTime, m Maquina) (campo, msg string) {
 		return "faz", "não pode ficar vazio"
 	case x.CLI != usoClaude && x.CLI != usoCodex:
 		return "cli", "use claude ou codex: as outras não trabalham como ajudante"
-	case x.CLI == usoCodex && len(x.Skills)+len(x.MCPs) > 0:
-		return "skills e mcps", "são só do claude; com codex, deixe vazios"
-	case x.Agente != "":
-		return "agente", "o agente do Claude ainda não funciona no time: deixe vazio"
+	case x.CLI == usoCodex && (len(x.Skills)+len(x.MCPs) > 0 || x.Agente != ""):
+		return "skills, agente e mcps", "são só do claude; com codex, deixe vazios"
 	case len(x.Muda) > maxMuda:
 		return "muda", "no máximo 10 caminhos"
 	case len(x.MCPs) > maxSkill:
@@ -219,7 +218,8 @@ const formatoDoTime = `{"nome": "Criar um site", "serve": "Um site pequeno, da p
   {"nome": "Conferência", "faz": "Conferir as páginas prontas.", "cli": "codex", "modelo": "gpt-5", "effort": "high", "depois": true}]}
 - projeto: vazio, aparece em todos; senão, o caminho completo do único em que aparece.
 - orquestrador: com o que abre o da missão que começar por este time; é sempre o Claude.
-- membros: 2 a 6. cli: claude ou codex; skills e mcps, só no claude.
+- membros: 2 a 6. cli: claude ou codex; skills, agente e mcps, só no claude.
+- agente: opcional, o name de um agente do Claude (do dono, do projeto ou plugin:nome). Ele troca as instruções do membro.
 - faz: só a parte dele, em até 600 letras e uma linha; o pedido do dono vai junto na task.
 - depois: true não abre com os outros; você o chama quando eles entregam. Pelo menos um entra já.
 - muda: até 10 arquivos ou pastas que ele pode mudar, a partir da pasta do projeto; vazio, só lê. Dois que entram já não repetem lugar.

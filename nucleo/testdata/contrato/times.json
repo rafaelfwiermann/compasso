@@ -1,0 +1,126 @@
+{
+  "itens": [
+    {
+      "chave": "vendas",
+      "versao": "abc123",
+      "time": {
+        "formato": 1,
+        "nome": "Vendas",
+        "serve": "o total",
+        "projeto": "C:\\Projetos\\loja",
+        "orquestrador": {
+          "modelo": "opus",
+          "effort": "high"
+        },
+        "membros": [
+          {
+            "nome": "Somar",
+            "faz": "soma tudo",
+            "cli": "claude",
+            "modelo": "sonnet",
+            "effort": "high",
+            "depois": true,
+            "muda": [
+              "dados"
+            ],
+            "skills": [
+              "dataviz"
+            ],
+            "agente": "revisor",
+            "mcps": [
+              "notas"
+            ]
+          }
+        ]
+      },
+      "erro": "não li",
+      "aqui": true
+    }
+  ],
+  "propostas": [
+    {
+      "chave": "vendas",
+      "versao": "abc123",
+      "time": {
+        "formato": 1,
+        "nome": "Vendas",
+        "serve": "o total",
+        "projeto": "C:\\Projetos\\loja",
+        "orquestrador": {
+          "modelo": "opus",
+          "effort": "high"
+        },
+        "membros": [
+          {
+            "nome": "Somar",
+            "faz": "soma tudo",
+            "cli": "claude",
+            "modelo": "sonnet",
+            "effort": "high",
+            "depois": true,
+            "muda": [
+              "dados"
+            ],
+            "skills": [
+              "dataviz"
+            ],
+            "agente": "revisor",
+            "mcps": [
+              "notas"
+            ]
+          }
+        ]
+      },
+      "erro": "não li",
+      "aqui": true,
+      "versao_atual": "def456",
+      "missao": "M1",
+      "pergunta": "P12",
+      "quem": "O2"
+    }
+  ],
+  "exemplo": {
+    "formato": 1,
+    "nome": "Vendas",
+    "serve": "o total",
+    "projeto": "C:\\Projetos\\loja",
+    "orquestrador": {
+      "modelo": "opus",
+      "effort": "high"
+    },
+    "membros": [
+      {
+        "nome": "Somar",
+        "faz": "soma tudo",
+        "cli": "claude",
+        "modelo": "sonnet",
+        "effort": "high",
+        "depois": true,
+        "muda": [
+          "dados"
+        ],
+        "skills": [
+          "dataviz"
+        ],
+        "agente": "revisor",
+        "mcps": [
+          "notas"
+        ]
+      }
+    ]
+  },
+  "projeto": "C:\\Projetos\\loja",
+  "tokens_abertura": 33000,
+  "skills": [
+    "dataviz"
+  ],
+  "mcps": [
+    "notas"
+  ],
+  "desligadas": {
+    "codex": "o Codex está desligado"
+  },
+  "comeca": true,
+  "espera": "as 5 horas do Claude estão em 92%",
+  "erro": "não li uma pasta"
+}

@@ -47,6 +47,15 @@ test('aceita mensagens bem formadas', () => {
   assert.deepEqual(validar('janela-cores', ['#000000', '#A3a3a3']), ['#000000', '#A3a3a3']);
 });
 
+const TIME = {
+  ...{ chave: 'site', versao: 'ab12', orquestrador: { modelo: 'opus', effort: 'high' } },
+  membros: [{ nome: 'Textos', cli: 'claude', modelo: 'sonnet', effort: 'high', depois: false }],
+};
+test('a missão com um time passa só com o que o servidor lê', () => {
+  const sujo = { ...TIME, outro: 1, membros: [{ ...TIME.membros[0], faz: 'x' }] };
+  assert.deepEqual(validar('missao-criar-time', [3, ' Padaria ', 'um site', sujo]), [3, 'Padaria', 'um site', TIME]);
+});
+
 test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
   const casos: [Parameters<typeof validar>[0], unknown[], RegExp][] = [
     ['pty-abrir', ['../x', 80, 24], /id de sessao invalido/],
@@ -64,6 +73,17 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['missao-criar', ['a\nb', ''], /nome de missao invalido/],
     ['missao-criar', ['x'.repeat(201), ''], /nome de missao invalido/],
     ['missao-criar', ['ok', 7], /objetivo invalido/],
+    ['missao-criar-time', [1, 'ok', ''], /esperava 4 argumentos/],
+    ['missao-criar-time', [0, 'ok', '', TIME], /n invalido/],
+    ['missao-criar-time', [1, 'a\nb', '', TIME], /nome de missao invalido/],
+    ['missao-criar-time', [1, 'ok', 7, TIME], /objetivo invalido/],
+    ...[null, { ...TIME, chave: '..\\x' }, { ...TIME, versao: '' }, { ...TIME, membros: [{ nome: 'a' }] }].map(
+      (t): [Parameters<typeof validar>[0], unknown[], RegExp] => [
+        'missao-criar-time',
+        [1, 'ok', 'x', t],
+        /time da missao invalido/,
+      ],
+    ),
     ['missao-arquivar', ['minha missao', true], /missao invalida/],
     ['missao-arquivar', ['M1', 'sim'], /arquivar invalido/],
     ['missao-arquivar', ['M1'], /esperava 2 argumentos/],

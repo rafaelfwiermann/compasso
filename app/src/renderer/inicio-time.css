@@ -1,0 +1,155 @@
+/* "Quem faz" no Início (inicio-time.ts): a escolha no pé da caixa e a placa com quem vem. .time-membros é da página Times
+   (config-times.css) e .tabela-par, da tabela (config-tabela.css). */
+.time-quem {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  min-width: 0;
+  color: var(--texto-suave);
+  font-size: var(--letra-13);
+}
+
+.time-quem > span {
+  flex: none;
+}
+
+.time-quem > select {
+  min-width: 0;
+  max-width: 260px;
+}
+
+:is(.time-quem, .time-inicio)[hidden] {
+  display: none;
+}
+
+/* só com a escolha à vista o pé quebra em duas linhas: sem time, ele é o de sempre */
+.inicio-pe:has(> .time-quem:not([hidden])) {
+  flex-wrap: wrap;
+}
+
+.time-quem:not([hidden]) ~ .inicio-nome {
+  flex: 1 1 220px;
+}
+
+.time-quem:not([hidden]) ~ .p-botao {
+  margin-left: auto;
+}
+
+.time-inicio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-8);
+}
+
+.time-placa {
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--placa);
+  box-shadow: var(--brilho);
+}
+
+.time-topo,
+.time-pe,
+.time-falha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-4) var(--esp-16);
+}
+
+.time-topo,
+.time-pe {
+  padding: var(--esp-10) var(--esp-16);
+}
+
+.time-topo > :first-child,
+.time-pe > :first-child {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.time-topo > .time-membros {
+  margin-top: 0;
+}
+
+.time-pe,
+.time-lista > li {
+  border-top: 1px solid;
+  border-image: var(--vinco) 1;
+  background: var(--vinco-luz);
+}
+
+.time-pe p {
+  margin: 0;
+}
+
+.time-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.time-lista > li {
+  padding: var(--esp-8) var(--esp-16);
+}
+
+.time-linha {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-12);
+}
+
+.time-linha > :is(input, .agulha) {
+  grid-area: 1 / 1;
+}
+
+.time-linha > .agulha {
+  justify-self: center;
+}
+
+.time-linha > :is(label, .time-nome) {
+  grid-area: 1 / 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-8);
+  min-width: 0;
+  font-weight: var(--peso-forte);
+}
+
+.time-linha > .time-faz {
+  grid-area: 2 / 2;
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: var(--letra-13);
+}
+
+.time-com {
+  grid-area: 1 / 3 / span 2;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-6);
+  color: var(--texto-suave);
+  font-size: var(--letra-13);
+  white-space: nowrap;
+}
+
+.time-linha > .p-botao {
+  grid-area: 1 / 4 / span 2;
+}
+
+.time-fora :is(label, .time-faz, .time-com) {
+  color: var(--texto-fraco);
+}
+
+/* alinhados com o nome */
+.time-linha > :is(.tabela-par, .p-erro) {
+  grid-column: 2 / -1;
+  margin: var(--esp-6) 0;
+}
+
+.time-lista .tabela-par {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
