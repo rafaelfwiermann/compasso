@@ -277,6 +277,25 @@ test('os comandos vão à sessão do quadro, e as medidas voltam como as da pág
   await assert.rejects(cdp('DOM.getContentQuads', { backendNodeId: no }), /saiu da página/);
 });
 
+test('o quadro novo só começa a rodar depois do que se liga nele; o worker, na hora', async () => {
+  const idas: string[] = [];
+  const manda = (async (metodo: string, _p?: object, sessao?: string) =>
+    void idas.push(`${sessao} ${metodo}`)) as Manda;
+  let acabar = () => {};
+  const q = new Quadros(manda, () => new Promise<void>(ok => (acabar = ok)));
+  const chega = (sessionId: string, type: string) =>
+    q.mensagem('Target.attachedToTarget', { sessionId, targetInfo: { type, targetId: sessionId, url: '' } });
+  chega('S1', 'iframe');
+  chega('W1', 'worker');
+  const andar = () => new Promise(ok => setImmediate(ok));
+  await andar();
+  assert.deepEqual(idas, ['S1 DOM.enable', 'W1 Runtime.runIfWaitingForDebugger', 'S1 Target.setAutoAttach']);
+  acabar();
+  await andar();
+  assert.equal(idas.at(-1), 'S1 Runtime.runIfWaitingForDebugger');
+  assert.equal(q.lista().length, 1, 'o worker não é quadro');
+});
+
 // ---------- a página enorme ----------
 
 test('da página enorme, só o que está na tela e perto dela, na ordem', () => {

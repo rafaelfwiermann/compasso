@@ -19,6 +19,7 @@ import { porTrava, travar } from './navegador-login';
 import { type Args, PRAZO_MS, type Quem, Recusa, type RespostaAgente } from './navegador-pedidos';
 import { codigoDe, type Manda, noDe, Quadros } from './navegador-quadros';
 import { abriuAssim, enderecoDoAgente, enderecoLimpo, erroDeCarga } from './navegador-regras';
+import { Ritmo, vigiar } from './navegador-ritmo';
 import { Segredos } from './navegador-segredos';
 import { limitarPagina, preferenciasDoSite } from './navegador-sessao';
 
@@ -45,6 +46,7 @@ export class AbaDoAgente implements Perguntas {
   private refs = new Set<number>();
   private avisos: string[] = [];
   private console: ConsoleDaPagina;
+  private ritmo = new Ritmo();
   private doAgente = false; // o evento de mouse é dele
   private reducao = 0; // 0: ainda sem medida
   private lugar: LugarNavegador | null = null;
@@ -83,7 +85,7 @@ export class AbaDoAgente implements Perguntas {
     const anotar = (...senha: [string, string, boolean]) => this.assumida && this.segredos.digitando(...senha);
     this.quadros = new Quadros(manda, async s => {
       await espiarSenhas((m, p) => manda(m, p, s || undefined));
-      await porTrava(manda, s, this.travada);
+      await porTrava(manda, s, !this.assumida);
     });
     this.perfil.paginas.set(this.id, this);
     this.vista.setBackgroundColor('#ffffff');
@@ -109,14 +111,11 @@ export class AbaDoAgente implements Perguntas {
 
   private manda: Manda = (metodo, params, sessao) => this.wc.debugger.sendCommand(metodo, params, sessao);
 
-  /** O cofre já preencheu algo aqui, e quem mexe é o agente. */
-  private get travada(): boolean {
-    return this.segredos.usouCofre && !this.assumida;
-  }
-  /** As que abriram esta também: elas mostram o login que o popup fez. */
-  private async travar(): Promise<void> {
-    if (!this.fechada) await travar(this.manda, ['', ...this.quadros.lista().map(q => q.sessao)], this.travada);
-    await this.mae?.travar();
+  contar(peso?: number): void {
+    if (this.fechada || !this.ritmo.chegou(peso)) return;
+    this.o.caiu(
+      'A página não parava de escrever no console, pedir ou recarregar, o que prenderia o compasso, e a sua aba foi fechada. Não abra de novo: diga ao dono.',
+    );
   }
 
   private preferencias = () => ({ ...preferenciasDoSite(this.perfil.particao), backgroundThrottling: false });
@@ -162,6 +161,7 @@ export class AbaDoAgente implements Perguntas {
       },
     );
     limitarPagina(wc, aviso => this.avisar(aviso));
+    vigiar(wc, peso => this.contar(peso));
     // o perfil já barra; aqui, antes de sair, para um link não trocar a página do agente por uma de erro
     wc.on('will-frame-navigate', d => {
       const motivo = this.perfil.recusaJa(d.url);
@@ -181,6 +181,11 @@ export class AbaDoAgente implements Perguntas {
       this.refs.clear();
       this.segredos.paginaNova();
       this.o.mudou();
+    });
+    // o pedido foi conferido na ida, e o dono pode ter mudado a escolha com a página a caminho
+    wc.on('did-frame-navigate', (_e, url, _c, _t, principal) => {
+      const conferir = this.perfil.recusa(url, principal ? 'mainFrame' : 'subFrame');
+      conferir.then(motivo => motivo && !this.fechada && this.o.foraDoAlcance()).catch(() => {});
     });
     wc.on('did-fail-load', (_e, codigo, _d, _u, principal) => {
       this.falhou ||= principal && codigo !== -3;
@@ -276,7 +281,8 @@ export class AbaDoAgente implements Perguntas {
     this.assumida = aoDono;
     [this.avisos, this.guardados] = aoDono ? [[], this.avisos] : [this.guardados, []];
     if (!this.fechada) void this.observar(AbortSignal.timeout(PRAZO_MS)).catch(() => {});
-    if (!this.fechada && this.segredos.usouCofre) void this.travar().catch(() => {});
+    const sessoes = ['', ...this.quadros.lista().map(q => q.sessao)];
+    if (!this.fechada) void travar(this.manda, sessoes, !aoDono).catch(() => {});
     if (!aoDono) this.largarTeclado();
   }
 
@@ -473,7 +479,6 @@ export class AbaDoAgente implements Perguntas {
       cdp: this.cdp(sinal),
       segredos: this.segredos,
       cofre: this.o.cofre,
-      travar: () => ate(this.travar(), sinal),
       no: ref => this.no(ref)!,
       escala: () => this.reducao,
       comMouse: async f => {

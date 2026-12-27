@@ -17,6 +17,8 @@ export function doApp(t: Pick<Input, 'key' | 'code' | 'control' | 'shift' | 'alt
 const PONTE = 'compassoSenha';
 /** O mundo à parte em que rodam os nossos scripts: a página não os vê. */
 export const MUNDO = 'compasso';
+/** No script que ouve a página: o document.open() dela apaga quem ouve, e o que já ouve não se repete. */
+export const DE_NOVO = 'new MutationObserver(ouvir).observe(document, { childList: true });';
 // Roda num mundo à parte, que a página não enxerga, e antes dela. Lembra o que já foi campo de senha: "mostrar senha" troca o
 // tipo, e por isso os de senha são marcados também no clique, antes de a página o atender
 const ESPIA = `(() => {
@@ -31,7 +33,11 @@ const ESPIA = `(() => {
     // change e Enter: a senha foi entregue, e fica mesmo que o campo continue a ser digitado
     ${PONTE}(JSON.stringify([nomes.get(c), String(c.value), e.type === 'change' || e.key === 'Enter']));
   };
-  for (const tipo of ['input', 'change', 'focusin', 'pointerdown', 'keydown']) addEventListener(tipo, ver, true);
+  const ouvir = () => {
+    for (const tipo of ['input', 'change', 'focusin', 'pointerdown', 'keydown']) addEventListener(tipo, ver, true);
+  };
+  ouvir();
+  ${DE_NOVO}
 })()`;
 
 /** O que a ponte mandou, de qualquer quadro. */

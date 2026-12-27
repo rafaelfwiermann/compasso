@@ -19,6 +19,7 @@ import {
   WebContentsView,
 } from 'electron';
 import * as fs from 'fs';
+import { isIP } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { Abas } from './abas';
@@ -31,6 +32,7 @@ import { aplicarIcone } from './icone';
 import { Navegador } from './navegador';
 import { NavegadorAgentes } from './navegador-agentes';
 import { Freio, type Quem } from './navegador-pedidos';
+import { esteComputador, nomeDe } from './navegador-regras';
 import { alcanceDe, SO_DAQUI } from './navegador-sites';
 import { abrirJanelaTerminal } from './janela-terminal';
 import { coresGuardadas, guardarCores, opcoesDaJanela, pintar } from './moldura';
@@ -340,7 +342,7 @@ async function escolherPasta(title: string, defaultPath?: string): Promise<strin
  * com o Electron 45 no Windows, ele veio sempre falso. Se uma versão passar a trocar a chave, regravar ao abrir.
  */
 function criarCofre(): Cofre {
-  return new Cofre(path.join(app.getPath('userData'), 'cofre', 'cofre.json'), {
+  const cofre = new Cofre(path.join(app.getPath('userData'), 'cofre', 'cofre.json'), {
     disponivel: () => safeStorage.isAsyncEncryptionAvailable(),
     cifrar: async texto => {
       const cifrado = await safeStorage.encryptStringAsync(texto);
@@ -349,6 +351,15 @@ function criarCofre(): Cofre {
     },
     abrir: async cifrado => (await safeStorage.decryptStringAsync(cifrado)).result,
   });
+  // o Chromium traz a lista dos endereços de muitos donos (com.br, github.io), e neles o cookie não vale para os subdomínios
+  cofre.deMuitos = async host => {
+    if (esteComputador(host) || isIP(nomeDe(host))) return false;
+    const { cookies } = session.fromPartition('muitos-donos'); // só na memória
+    const url = `https://${host}/`;
+    await cookies.set({ url, domain: host, name: 'a', value: 'a' });
+    return (await cookies.get({ url })).some(c => c.hostOnly);
+  };
+  return cofre;
 }
 
 /** O lado da Home no servidor: ela escuta os eventos e pede as rotas, mas não é projeto e não abre agente. */

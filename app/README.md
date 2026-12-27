@@ -303,7 +303,12 @@ pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`
   é gente (captcha) aparece, mas não é lido nem clicado: o agente chama o dono. O site sabe que é o compasso (a identificação não é
   disfarçada) e pode recusar.
 - **Página pesada:** a que nunca acaba de carregar é usada 4 s depois de já dar para usar. Com mais de 20 mil nós
-  (`navegador-perto.ts`), lê-se só o que está na tela e perto dela; com mais de 100 mil elementos, a leitura é recusada, com o motivo.
+  (`navegador-perto.ts`), lê-se só o que está na tela e perto dela; com mais de 300 mil nós (uns 100 mil elementos), contados pelo
+  Chromium e não pela página, ou mais de 10 milhões de letras, a leitura é recusada, com o motivo.
+- **Página que não para** (`navegador-ritmo.ts`): console, pedidos, título ou quadros em laço passam pelo processo principal e parariam
+  todos os terminais. Acima do teto, a aba fecha, e o agente é avisado para não abrir de novo.
+- **Área de transferência:** é do dono. Com o agente na vez, copiar, recortar e colar são barrados em toda página, antes de ela ver:
+  um site leria o que o dono copiou, ou poria ali um comando para ele colar num terminal. Com a aba assumida, funcionam.
 - **Digitar** é tecla por tecla até 200 letras, para a máscara que só reage a elas; texto maior ou de várias linhas entra de uma vez.
 - **Sempre 1280x800**, com foco e tamanho emulados: sem isso, a view que nasce escondida tem 0x0, e o clique é aceito sem fazer
   nada. À vista, a mesma página aparece reduzida, e o dono só assiste, até assumir: o mouse e o teclado dele não chegam a ela.
@@ -558,7 +563,7 @@ chave do `safeStorage` chegar ao `Local State` (uns 10 s): antes disso, um app m
 **O cofre com os agentes** (`cofre-uso.ts`, `navegador-login.ts`). O passo `cofre` do `c-browser-act` diz a credencial e o campo:
 
 - **Onde serve** (`mesmoSite`): protocolo, nome e porta do documento em que o campo está, também o de um quadro; subdomínio, só se o
-  dono marcou. Credencial que não serve, de outro projeto, que não é de site ou fechada aos agentes: a mesma recusa, que não diz qual é
+  dono marcou, e nunca num endereço de muitos donos (`com.br`, `github.io`), que o cofre não grava com essa marca. Credencial que não serve, de outro projeto, que não é de site ou fechada aos agentes: a mesma recusa, que não diz qual é
   o caso. O modo `cofre` da leitura lista só as que servem à página, sem o usuário.
 - **Quem deixa:** na primeira vez de cada credencial em cada missão, o cartão de `renderer/cofre-perguntas.ts` pergunta, na lateral e no
   sino de todas as páginas; o agente recebe na hora que está esperando. "Deixar nesta missão" e "Não" ficam no arquivo cifrado, com o
@@ -567,8 +572,8 @@ chave do `safeStorage` chegar ao `Local State` (uns 10 s): antes disso, um app m
 - **Como digita:** conferir o endereço e o campo e escrever nele é uma função só, dentro do documento e num mundo à parte. Nenhuma tecla
   é mandada: ela iria para a página que estivesse na frente. A senha entra inteira; o usuário e o código, letra por letra, também em
   caixas de um algarismo. O que não ficou como se escreveu é apagado.
-- **Depois:** o valor sai coberto de tudo (abaixo, em Senhas), e a aba fica travada para o agente: ele não copia nada dela nem mexe no
-  campo preenchido, a não ser com Enter, Tab e Esc. Com a aba assumida, o dono pode.
+- **Depois:** o valor sai coberto de tudo (acima, em Senhas), e o agente não mexe no campo preenchido, a não ser com Enter, Tab e Esc.
+  Com a aba assumida, o dono pode.
 
 ## Reorganizar a tela (F5)
 
@@ -683,8 +688,9 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/navegador-agir.ts`      | os passos: clicar, digitar, teclar, escolher, rolar, esperar e responder, sem Electron         |
 | `…/navegador-segredos.ts`  | as senhas que a aba já viu, para não saírem dela, sem Electron                                 |
 | `…/navegador-formas.ts`    | acha um valor do cofre escrito de outro jeito; pura                                            |
-| `…/navegador-login.ts`     | o passo `cofre` dentro da página, e a trava do campo preenchido, sem Electron                  |
+| `…/navegador-login.ts`     | o passo `cofre` dentro da página, a trava do campo e a do copiar e colar, sem Electron         |
 | `…/navegador-console.ts`   | o console de uma página de agente, sem Electron                                                |
+| `…/navegador-ritmo.ts`     | a página de agente que não para, e prenderia o app                                             |
 | `…/navegador-teclado.ts`   | quem tem o teclado, a tela ou a página do site, e as teclas que o levam de volta               |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                                |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                            |

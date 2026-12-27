@@ -1,18 +1,17 @@
 // O login pelo cofre dentro da página: o passo "cofre" do agente. Conferir o endereço e o campo e escrever nele é uma função só,
 // que roda dentro do documento do campo: a página não tem como trocar no meio, e a tecla não vai para outro lugar. Ela roda
-// num mundo à parte, em que o que a página mudou no JavaScript não vale. Depois, a trava: do campo que o cofre preencheu, o
-// agente não copia nem apaga letra por letra para descobrir o resto. Sem Electron.
+// num mundo à parte, em que o que a página mudou no JavaScript não vale. E a trava: do campo que o cofre preencheu, o agente
+// não copia nem apaga letra por letra para descobrir o resto; e a área de transferência, que é do dono, ele não usa. Sem
+// Electron.
 import { CAMPOS_DO_LOGIN, type CampoDoLogin, type CofreDoAgente } from './cofre-uso';
 import type { Mesa } from './navegador-agir';
-import { MUNDO } from './navegador-assumido';
+import { DE_NOVO, MUNDO } from './navegador-assumido';
 import { Recusa } from './navegador-pedidos';
 import { type Manda, quadroDe } from './navegador-quadros';
 
 export interface MesaDoLogin extends Pick<Mesa, 'cdp' | 'pergunta' | 'ouPergunta'> {
   segredos: { doCofre(no: number, valor: string): void };
   cofre?: CofreDoAgente;
-  /** Liga a trava nesta página e nas que vierem. */
-  travar(): Promise<unknown>;
 }
 
 const TROCOU = 'a página trocou na hora de preencher, e nada ficou nela. Leia de novo';
@@ -55,7 +54,8 @@ const ESCREVER = `function (esperada, campo, valor, qual) {${COMUM}
     }
     return porque;
   };
-  const meu = c => { for (; c; c = c.getRootNode().host) globalThis.compassoMeus?.add(c); };
+  // sem a trava de pé (o quadro acabou de chegar) dá erro aqui, e nada se escreve
+  const meu = c => { for (; c; c = c.getRootNode().host) globalThis.compassoMeus.add(c); };
   if (!serve(alvo)) return 'campo';
   if (campo !== 'usuario') meu(alvo);
   alvo.focus();
@@ -159,7 +159,6 @@ export async function preencher(m: MesaDoLogin, no: number, nome: string, qual: 
     m.segredos.doCofre(no, texto);
     // o código entra um algarismo por vez, e a página pode repetir o começo dele
     if (campo === 'codigo') for (let i = 4; i < texto.length; i++) m.segredos.doCofre(no, texto.slice(0, i));
-    await m.travar();
   }
   let mudou = '';
   for (const [i, parte] of partes.entries()) {
@@ -187,8 +186,9 @@ export async function preencher(m: MesaDoLogin, no: number, nome: string, qual: 
 
 // ---------- a trava ----------
 
-// fica em toda página desde o começo, antes dos scripts dela, e só age com compassoTrava. O dono, com a aba assumida, copia e
-// corrige à vontade: ali ela é solta
+// fica em toda página desde o começo, antes dos scripts dela, e só age com compassoTrava. O dono, com a aba assumida, copia,
+// cola e corrige à vontade: ali ela é solta. Com o agente, o site de um clique ou de um Ctrl+V dele leria o que o dono copiou,
+// ou poria ali um comando para o dono colar num terminal
 const TRAVA = `(() => {
   const meus = (globalThis.compassoMeus = new WeakSet());
   const parar = e => {
@@ -196,10 +196,15 @@ const TRAVA = `(() => {
     e.preventDefault();
     e.stopImmediatePropagation();
   };
-  addEventListener('keydown', e => {
+  const tecla = e => {
     if (e.isTrusted && meus.has(e.composedPath()[0]) && !/^(Enter|Tab|Escape)$/.test(e.key)) parar(e);
-  }, true);
-  for (const tipo of ['copy', 'cut']) addEventListener(tipo, parar, true);
+  };
+  const ouvir = () => {
+    addEventListener('keydown', tecla, true);
+    for (const tipo of ['copy', 'cut', 'paste']) addEventListener(tipo, parar, true);
+  };
+  ouvir();
+  ${DE_NOVO}
 })()`;
 
 const porNaPagina = (manda: Manda, sessao: string, source: string) =>
@@ -212,7 +217,7 @@ const porNaPagina = (manda: Manda, sessao: string, source: string) =>
 /** Em cada sessão nova do depurador, depois do Page.enable. */
 export async function porTrava(manda: Manda, sessao: string, travada: boolean): Promise<void> {
   await porNaPagina(manda, sessao, TRAVA);
-  if (travada) await travar(manda, [sessao], true);
+  await travar(manda, [sessao], travada);
 }
 
 /** Liga ou solta nas páginas abertas e nas próximas: vale a última. */

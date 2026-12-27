@@ -433,3 +433,24 @@ test('o código de dois fatores vem como texto, com espaço e minúscula, ou com
   ])
     assert.throws(() => lerDoisFatores(ruim), /Não entendi o código/, ruim);
 });
+
+test('subdomínio de endereço que é de muitos donos (com.br) não se grava; sem os subdomínios, sim', async t => {
+  const m = montar(t);
+  const perguntou: string[] = [];
+  m.cofre.deMuitos = async host => {
+    perguntou.push(host);
+    return host === 'com.br';
+  };
+  const d = { endereco: 'https://com.br/entrar', subdominios: true };
+  for (const tipo of ['gravar', 'conferir'] as const) {
+    const r = await m.pedir({ tipo, n: 1, id: '', dados: dados(d) });
+    assert.equal(r.campo, 'endereco');
+    assert.match(r.erro!, /^Os subdomínios de com\.br são sites de outros donos/);
+  }
+  assert.ok(!fs.existsSync(m.arquivo), 'nada foi gravado');
+  assert.equal((await m.gravar({ nome: 'Meu', endereco: 'https://loja.com.br', subdominios: true })).erro, undefined);
+  assert.deepEqual(perguntou, ['com.br', 'com.br', 'loja.com.br']);
+  assert.equal((await m.gravar({ ...d, subdominios: false })).erro, undefined);
+  assert.equal((await m.gravar({ ...d, nome: 'Chave', tipo: 'api' })).erro, undefined, 'chave não entra em site');
+  assert.equal(perguntou.length, 3);
+});

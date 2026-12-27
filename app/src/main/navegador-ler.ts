@@ -41,7 +41,9 @@ const MAX_LETRAS = 40_000; // o Claude Code corta a resposta de ferramenta em 25
 const MAX_VALOR = 200;
 const MAX_CLICAVEL = 80; // acima disto, quem ouve o clique é uma caixa em volta de muita coisa
 const MAX_OPCOES = 12;
-const MAX_ELEMENTOS = 100_000; // o instantâneo já passa de 20 MB, e quem o recebe é o processo principal
+const MAX_NOS = 300_000; // com os textos: uns 100 mil elementos. O instantâneo passa de 20 MB, e quem o recebe é o processo principal
+/** O que a página tem escrito, à vista ou não: procurar nisto uma senha já para o processo principal por segundos. */
+export const MAX_ESCRITO = 10_000_000;
 const MAX_QUADROS = 30; // de outro site; anúncio abre dezenas
 
 /** O que ganha código, e como se chama. */
@@ -89,19 +91,32 @@ export interface Vista {
   quadros: { q: Quadro; dono: number; robo: boolean; foto?: Instantaneo }[];
 }
 
+const MUITO_GRANDE =
+  'a página é grande demais para o navegador do compasso. Procure uma versão menor dela: um filtro, uma busca ou menos itens por página';
+function conferirEscrito(textos: Iterable<string>): void {
+  let letras = 0;
+  for (const t of textos) letras += t.length;
+  if (letras > MAX_ESCRITO) throw new Recusa(MUITO_GRANDE);
+}
+
 export async function olhar(cdp: Cdp, quadros: Pick<Quadros, 'lista' | 'dono'>, sinal?: AbortSignal): Promise<Vista> {
-  const foto = (n: number) => cdp<Instantaneo>('DOMSnapshot.captureSnapshot', { computedStyles: [] }, n);
-  const expression = `document.getElementsByTagName('*').length`;
-  const { result } = await cdp<{ result: { value: number } }>('Runtime.evaluate', { expression, returnByValue: true });
-  if (result.value > MAX_ELEMENTOS)
-    throw new Recusa(
-      `a página tem ${result.value} elementos, e o navegador do compasso só lida com até ${MAX_ELEMENTOS}. Procure uma versão menor dela: um filtro, uma busca ou menos itens por página`,
-    );
+  const foto = async (n: number) => {
+    const s = await cdp<Instantaneo>('DOMSnapshot.captureSnapshot', { computedStyles: [] }, n);
+    conferirEscrito(s.strings);
+    return s;
+  };
+  // quem conta é o Chromium: a página não tem como mentir, nem esconder os nós na sombra ou num quadro
+  const demais = async (n: number) => (await cdp<{ nodes: number }>('Memory.getDOMCounters', {}, n)).nodes > MAX_NOS;
+  if (await demais(0)) {
+    await cdp('HeapProfiler.collectGarbage'); // os da página de antes ainda contam
+    if (await demais(0)) throw new Recusa(MUITO_GRANDE);
+  }
   const principal = await foto(0);
   const outros = quadros.lista().map(async (q, i) => {
     const robo = verificaRobo(q.url);
     const dono = await doQuadro(quadros.dono(q), sinal);
-    return { q, dono, robo, foto: robo || !dono || i >= MAX_QUADROS ? undefined : await doQuadro(foto(q.n), sinal) };
+    const pode = !robo && dono && i < MAX_QUADROS && (await doQuadro(demais(q.n), sinal)) === false;
+    return { q, dono, robo, foto: pode ? await doQuadro(foto(q.n), sinal) : undefined };
   });
   return { principal, quadros: (await Promise.all(outros)).flatMap(x => (x.dono ? { ...x, dono: x.dono } : [])) };
 }
@@ -120,6 +135,7 @@ export interface Pagina {
 
 async function arvore(cdp: Cdp, quadro: number, frameId?: string): Promise<Arvore> {
   const { nodes } = await cdp<{ nodes: NoAx[] }>('Accessibility.getFullAXTree', frameId ? { frameId } : {}, quadro);
+  conferirEscrito(nodes.map(n => String(n.name?.value ?? ''))); // o nome de um botão pode repetir a página inteira
   return { nos: new Map(nodes.map(n => [n.nodeId, n])), raiz: nodes[0] };
 }
 
@@ -195,14 +211,15 @@ export function escrever(p: Pagina, segredos: Segredos, o: Pedido = {}): { linha
   const prop = (n: NoAx, nome: string) => n.properties?.find(x => x.name === nome)?.value?.value;
   const alguem = (a: Arvore, n: NoAx, f: (x: NoAx) => boolean): boolean =>
     filhos(a, n).some(x => f(x) || alguem(a, x, f));
-  const textoDe = (a: Arvore, n: NoAx): string =>
-    papel(n) === 'StaticText'
-      ? juntar(n.name?.value)
-      : juntar(
-          filhos(a, n)
-            .map(x => textoDe(a, x))
-            .join(' '),
-        );
+  /** O texto do ramo, até passar do que cabe num clicável: um dentro do outro, o de baixo seria lido uma vez para cada um. */
+  const textoDe = (a: Arvore, n: NoAx): string => {
+    let t = '';
+    alguem(a, { nodeId: '', childIds: [n.nodeId] }, x => {
+      if (papel(x) === 'StaticText') t = juntar(`${t} ${String(x.name?.value ?? '').slice(0, 1000)}`);
+      return t.length > MAX_CLICAVEL;
+    });
+    return t;
+  };
 
   function deUso(a: Arvore, n: NoAx, tipo: string): void {
     const no = n.backendDOMNodeId!;

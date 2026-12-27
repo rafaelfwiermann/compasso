@@ -47,7 +47,9 @@ export interface DonoDaAba {
   /** Algo que a tela mostra mudou. */
   mudou(): void;
   /** A página caiu ou se fechou, e não há outra: a aba não serve mais. */
-  caiu(): void;
+  caiu(motivo?: string): void;
+  /** Abriu-se nela o que o dono já não deixa. */
+  foraDoAlcance(): void;
   /** As credenciais do dono que este agente pode usar. */
   cofre?: CofreDoAgente;
 }
@@ -119,11 +121,12 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
 
   /** O dono mudou aonde os agentes vão: a aba que está onde já não pode fecha na hora. */
   alcanceMudou(): void {
-    for (const [agente, aba] of [...this.abas])
-      if (aba.proibidaAgora()) {
-        this.pedidos.cortar('O dono mudou aonde os agentes vão, e a sua aba, que estava fora disso, fechou.', agente);
-        this.fechar(agente);
-      }
+    for (const [agente, aba] of [...this.abas]) if (aba.proibidaAgora()) this.foraDoAlcance(agente);
+  }
+
+  private foraDoAlcance(agente: number): void {
+    this.pedidos.cortar('O dono mudou aonde os agentes vão, e a sua aba, que estava fora disso, fechou.', agente);
+    this.fechar(agente);
   }
 
   // ---------- os pedidos dos agentes ----------
@@ -172,10 +175,11 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
       mudou: () => this.mudou(),
       entrou: () => this.mandar('entrou'),
       atalho: (para: ParaOApp, t: Input) => this.atalho(para, t),
-      caiu: () => {
-        this.pedidos.cortar('A página travou ou caiu, e a sua aba foi fechada. Abra de novo.', agente);
+      caiu: (motivo = 'A página travou ou caiu, e a sua aba foi fechada. Abra de novo.') => {
+        this.pedidos.cortar(motivo, agente);
         this.fechar(agente);
       },
+      foraDoAlcance: () => this.foraDoAlcance(agente),
     };
     this.abas.set(agente, new AbaDoAgente(quem, o, new PerfilDoAgente(quem, ws, porta, alcance)));
   }

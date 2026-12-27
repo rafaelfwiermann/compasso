@@ -52,16 +52,24 @@ export class Quadros {
     if (metodo === 'Target.attachedToTarget' && p.targetInfo?.type === 'iframe') {
       const { targetId: frameId, url } = p.targetInfo;
       this.porSessao.set(p.sessionId!, { n: ++this.ultimo, sessao: p.sessionId!, pai: sessao, frameId, url });
-      this.ligar(p.sessionId!).catch(() => {}); // saiu da página no meio
-    } else if (metodo === 'Target.detachedFromTarget') this.porSessao.delete(p.sessionId!);
+      const pronto = this.ligar(p.sessionId!).catch(() => {}); // saiu da página no meio
+      void pronto.then(() => this.soltar(p.sessionId!));
+    } else if (metodo === 'Target.attachedToTarget')
+      this.soltar(p.sessionId!); // um worker
+    else if (metodo === 'Target.detachedFromTarget') this.porSessao.delete(p.sessionId!);
     else if (metodo === 'Target.targetInfoChanged')
       for (const q of this.porSessao.values()) if (q.frameId === p.targetInfo!.targetId) q.url = p.targetInfo!.url;
+  }
+
+  /** O que chega espera parado até o que se liga nele estar de pé: senão os scripts do quadro rodariam antes dos nossos. */
+  private soltar(sessao: string): void {
+    this.manda('Runtime.runIfWaitingForDebugger', {}, sessao).catch(() => {});
   }
 
   /** Os quadros de dentro da sessão passam a avisar que chegaram. */
   async ligar(sessao?: string): Promise<void> {
     await this.manda('DOM.enable', {}, sessao);
-    const o = { autoAttach: true, waitForDebuggerOnStart: false, flatten: true };
+    const o = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
     await this.manda('Target.setAutoAttach', o, sessao);
     await this.entrou(sessao ?? '');
   }

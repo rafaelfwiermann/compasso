@@ -9,9 +9,10 @@ import type { EstadoNavegadorAgentes, PedidoNavegadorAgentes } from '../comum/na
 import { validar } from '../comum/ipc';
 import { agir, lerTecla, type Mesa, type Passo } from '../main/navegador-agir';
 import { doApp } from '../main/navegador-assumido';
-import { caber, type Cdp, comCorte, escrever, type Pagina } from '../main/navegador-ler';
+import { caber, type Cdp, comCorte, escrever, MAX_ESCRITO, olhar, type Pagina } from '../main/navegador-ler';
 import { Freio, NO_CONTROLE, PedidosNavegador, Recusa, type RespostaAgente } from '../main/navegador-pedidos';
 import { enderecoDoAgente, portasDoCompasso } from '../main/navegador-regras';
+import { Ritmo } from '../main/navegador-ritmo';
 import { type Instantaneo, Segredos } from '../main/navegador-segredos';
 import { documento, El } from './dom-falso';
 
@@ -417,6 +418,72 @@ test('a leitura comprida é cortada numa linha inteira, e diz quanto faltou', ()
   assert.equal(caber([]), '');
 });
 
+// ---------- a página que quer prender o app ----------
+
+test('um clicável dentro do outro, com muito texto no fundo: o texto não é lido de novo para cada um', t => {
+  const FUNDOS = 100;
+  const nos = new Map<string, object>([['r', { nodeId: 'r', role: { value: 'RootWebArea' }, childIds: ['d0'] }]]);
+  for (let i = 0; i < FUNDOS; i++) {
+    const d = { nodeId: `d${i}`, role: { value: 'none' }, backendDOMNodeId: i + 1, childIds: [`d${i + 1}`] };
+    nos.set(d.nodeId, d);
+  }
+  const texto = 'palavra '.repeat(2000);
+  nos.set(`d${FUNDOS}`, { nodeId: `d${FUNDOS}`, role: { value: 'StaticText' }, name: { value: texto } });
+  const clicaveis = new Set(Array.from({ length: FUNDOS }, (_, i) => i + 1));
+  const p = { principal: { nos, raiz: nos.get('r') }, quadros: new Map(), clicaveis } as unknown as Pagina;
+  let letras = 0;
+  const { replace } = String.prototype;
+  const conta = t.mock.method(String.prototype, 'replace', function (this: string, ...a: Parameters<typeof replace>) {
+    letras += this.length;
+    return replace.apply(this, a);
+  });
+  const { linhas } = escrever(p, new Segredos());
+  conta.mock.restore();
+  assert.deepEqual(linhas, [texto.trim()]);
+  assert.ok(letras < 20 * texto.length, `passou ${letras} letras por ${texto.length}`);
+});
+
+test('a página grande demais é recusada pela conta do Chromium, e não pela dela, antes de vir inteira', async () => {
+  const comandos: string[] = [];
+  const cena = (nos: number[], escrito = 'oi', noQuadro = 5) => {
+    comandos.length = 0;
+    return (async (metodo: string, _p?: object, quadro = 0) => {
+      comandos.push(metodo);
+      if (metodo === 'Memory.getDOMCounters') return { nodes: quadro ? noQuadro : (nos.shift() ?? 5) };
+      if (metodo === 'Runtime.evaluate') return { result: { value: 3 } }; // o que a página diz de si
+      return { strings: [escrito], documents: [] };
+    }) as Cdp;
+  };
+  const semQuadros = { lista: () => [], dono: async () => 1 };
+  const quadros = { lista: () => [{ n: 1, sessao: 's', frameId: 'F', url: 'https://x.com/' }], dono: async () => 9 };
+  await assert.rejects(olhar(cena([400_000, 400_000]), semQuadros), /grande demais/);
+  assert.ok(!comandos.includes('DOMSnapshot.captureSnapshot'), 'nem se pede');
+  assert.ok((await olhar(cena([400_000, 9]), semQuadros)).principal, 'os nós da página de antes não contam');
+  await assert.rejects(olhar(cena([], 'a'.repeat(MAX_ESCRITO + 1)), semQuadros), /grande demais/);
+  assert.ok((await olhar(cena([]), quadros)).quadros[0].foto);
+  assert.equal((await olhar(cena([], 'oi', 400_000), quadros)).quadros[0].foto, undefined);
+  const comprido = cena([]);
+  const soNoQuadro = (async (m: string, p?: object, n = 0) =>
+    n && m.startsWith('DOMSnapshot')
+      ? { strings: ['a'.repeat(MAX_ESCRITO + 1)], documents: [] }
+      : comprido(m, p, n)) as Cdp;
+  assert.equal(
+    (await olhar(soNoQuadro, quadros)).quadros[0].foto,
+    undefined,
+    'o quadro não derruba a leitura da página',
+  );
+});
+
+test('a página que não para passa do teto; a que abre um sistema grande, ou fala sempre um pouco, não', () => {
+  const laco = new Ritmo();
+  let i = 0;
+  while (!laco.chegou(1, i / 20)) assert.ok(++i < 25_000, '20 mil linhas por segundo');
+  const abre = new Ritmo();
+  for (let k = 0; k < 3000; k++) assert.ok(!abre.chegou(5, 1000 + k), '3 mil arquivos em 3 s');
+  const fala = new Ritmo();
+  for (let k = 0; k < 60_000; k++) assert.ok(!fala.chegou(1, k * 2), '500 linhas por segundo, por 2 minutos');
+});
+
 // ---------- as ações ----------
 
 interface Cena {
@@ -455,7 +522,6 @@ function mesa(c: Cena = {}) {
       guardar: (v: string) => void guardadas.push(v),
       curto: (t: string, max: number) => t.slice(0, max),
     }),
-    travar: async () => {},
     no: ref => Number(ref.slice(1)),
     escala: () => 0.5,
     comMouse: f => f(),
@@ -507,6 +573,19 @@ test('clicar: confere o ponto, na escala da tela, e guarda as senhas antes', asy
   assert.equal((await agir(rotulo.pronta, [{ faz: 'clicar', ref: 'e1' }], nunca)).parou, false);
   const sumiu = await agir(mesa({ some: true }).pronta, [{ faz: 'clicar', ref: 'e1' }], nunca);
   assert.match(sumiu.texto, /não está mais na página/);
+});
+
+test('esperar, com o cofre usado: a página nunca recebe o palpite, e acertar um pedaço da senha não muda nada', async () => {
+  const visto = async (texto: string) => {
+    const m = mesa({ devolve: { evaluate: 'sua senha é S3nh@-invent&ZQ8, guarde' } });
+    m.pronta.segredos.doCofre(1, 'S3nh@-invent&ZQ8');
+    const r = await agir(m.pronta, [{ faz: 'esperar', texto, ms: 400 }], nunca);
+    return { r: r.texto, comandos: JSON.stringify(m.comandos) };
+  };
+  const [certo, errado] = [await visto('S3nh@'), await visto('XYZWK')];
+  assert.deepEqual(certo, errado);
+  assert.match(certo.r, /não apareceu/);
+  assert.equal((await visto('guarde')).r, '1. esperei');
 });
 
 test('digitar: diz se a página mudou o texto, guarda a senha e nunca a repete', async () => {

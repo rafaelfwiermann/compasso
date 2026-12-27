@@ -174,6 +174,9 @@ export class Cofre {
   /** O que está gravado mudou. */
   aoMudar: (itens: Credencial[]) => void = () => {};
 
+  /** O endereço é de muitos donos, como com.br: os subdomínios dele são os sites dos outros. Quem sabe é o Chromium (index.ts). */
+  deMuitos: (host: string) => Promise<boolean> = async () => false;
+
   /** Um pedido da tela. responder: a quem pediu; aosOutros: às outras páginas, quando algo mudou. */
   async pedir(
     p: PedidoCofre,
@@ -185,10 +188,8 @@ export class Cofre {
       await this.naVez(async () => {
         const itens = await this.abrir();
         if (p.tipo === 'ler') return responder({ n, itens: paraTela(itens), comAgentes: true });
-        if (p.tipo === 'conferir') {
-          arrumar(itens, p.id, p.dados);
-          return responder({ n });
-        }
+        if (p.tipo !== 'apagar') await this.conferirSubdominios(arrumar(itens, p.id, p.dados));
+        if (p.tipo === 'conferir') return responder({ n });
         const novos = p.tipo === 'gravar' ? this.com(itens, p.id, p.dados) : itens.filter(i => i.id !== p.id);
         await this.guardar(novos);
         responder({ n, itens: paraTela(novos) });
@@ -225,6 +226,16 @@ export class Cofre {
       this.aoMudar(novos);
       return { n: 0, itens: paraTela(novos) };
     });
+  }
+
+  private async conferirSubdominios({ tipo, endereco, subdominios }: CamposCredencial): Promise<void> {
+    if (tipo !== 'site' || !subdominios) return;
+    const host = new URL(endereco).hostname;
+    if (await this.deMuitos(host))
+      throw new Recusa(
+        `Os subdomínios de ${host} são sites de outros donos, e a senha entraria neles. Escreva o endereço do seu site, ou desmarque “Também nos subdomínios”.`,
+        'endereco',
+      );
   }
 
   private naVez<T>(f: () => Promise<T>): Promise<T> {

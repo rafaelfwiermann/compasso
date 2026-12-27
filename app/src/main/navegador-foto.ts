@@ -7,6 +7,8 @@ import { Recusa } from './navegador-pedidos';
 /** O tamanho da página para o agente, esteja o dono vendo ou não: à vista, ela só é reduzida. */
 export const TELA = { width: 1280, height: 800 };
 
+const MAX_COBRIR = 2000; // cada um é medido oito vezes, e a página decide quantos são
+
 interface Opcoes {
   cdp: Cdp;
   capturar(): Promise<NativeImage>;
@@ -38,7 +40,12 @@ async function tirar({ cdp, capturar, aCobrir, dorme, no }: Opcoes): Promise<Nat
     )
       .flat()
       .map(caixaDe);
-  const medir = async () => caixas(await aCobrir());
+  const medir = async () => {
+    const nos = await aCobrir();
+    if (nos.length > MAX_COBRIR)
+      throw new Recusa('Não fotografei: há partes demais a cobrir nesta página. Leia em vez de fotografar.');
+    return caixas(nos);
+  };
   // a página pode se mexer entre medir e fotografar: vale a foto em que o que se cobre ficou no lugar
   for (let vez = 0; vez < 4; vez++) {
     // dois quadros: o que se mede e o que se fotografa já são da medida de agora

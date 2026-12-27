@@ -20,7 +20,6 @@ export interface Mesa {
   cdp: Cdp;
   segredos: Pick<Segredos, 'eCampo' | 'guardar' | 'curto' | 'limpar' | 'doCofre' | 'preenchido' | 'usouCofre'>;
   cofre?: MesaDoLogin['cofre'];
-  travar: MesaDoLogin['travar'];
   /** O nó do código; recusa se a última leitura não o mostrou. */
   no(ref: string): number;
   /** Quanto a página está reduzida na tela: o mouse do Chromium conta em pixels da tela. */
@@ -59,6 +58,7 @@ class ComPagina extends Error {
 const MUDOU = 'esse código não está mais na página. Leia de novo';
 const MAX_ESPERA = 20_000;
 const ESPERA_TEXTO = 10_000;
+const MAX_ESPERADO = 1_000_000; // letras da página, a cada olhada
 
 async function objeto(m: Mesa, no: number): Promise<string> {
   try {
@@ -325,16 +325,16 @@ async function rolar(m: Mesa, no: number | undefined, para: string): Promise<str
 async function esperar(m: Mesa, texto: string, ms: number): Promise<void> {
   if (!texto) return m.dorme(Math.min(ms, MAX_ESPERA));
   const teto = Math.min(ms || ESPERA_TEXTO, MAX_ESPERA);
-  const expression = `!!document.body && document.body.innerText.includes(${JSON.stringify(texto)})`;
+  // esperar por um palpite diria, letra por letra ou pelo tempo que leva, o segredo do cofre que a página mostra: vale o
+  // texto já coberto, e sempre ele
+  const coberto = m.segredos.usouCofre;
+  const procura = coberto ? `slice(0, ${MAX_ESPERADO})` : `includes(${JSON.stringify(texto)})`;
+  const expression = `!!document.body && document.body.innerText.${procura}`;
   for (let passou = 0; ; passou += 200) {
     for (const q of m.quadros()) {
-      const r = m.cdp<{ result: { value?: boolean } }>('Runtime.evaluate', { expression, returnByValue: true }, q);
-      if (!(await (q ? doQuadro(r) : r))?.result.value) continue;
-      if (!m.segredos.usouCofre) return;
-      // esperar por um palpite diria, letra por letra, o segredo que a página mostra: vale o texto já coberto
-      const tudo = { expression: 'document.body.innerText', returnByValue: true };
-      const inteiro = await m.cdp<{ result: { value?: string } }>('Runtime.evaluate', tudo, q);
-      if (m.segredos.limpar(String(inteiro.result.value ?? '')).includes(texto)) return;
+      const r = m.cdp<{ result: { value?: unknown } }>('Runtime.evaluate', { expression, returnByValue: true }, q);
+      const achou = (await (q ? doQuadro(r) : r))?.result.value;
+      if (coberto ? m.segredos.limpar(String(achou || '')).includes(texto) : achou) return;
     }
     if (passou >= teto) throw new Recusa(`o texto não apareceu em ${Math.round(teto / 1000)} s`);
     await m.dorme(200);

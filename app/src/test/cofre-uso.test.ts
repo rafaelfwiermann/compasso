@@ -6,13 +6,15 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { createContext, runInContext } from 'node:vm';
 import type { DadosCredencial, PerguntaCofre, RespostaCofre } from '../comum/cofre';
 import { validar } from '../comum/ipc';
 import { Cofre } from '../main/cofre';
 import { mesmoSite, type QuemUsa, UsoDoCofre } from '../main/cofre-uso';
 import { codigoDaHora, lerDoisFatores } from '../main/dois-fatores';
 import type { Cdp } from '../main/navegador-ler';
-import { type MesaDoLogin, preencher } from '../main/navegador-login';
+import { espiarSenhas } from '../main/navegador-assumido';
+import { type MesaDoLogin, porTrava, preencher, travar } from '../main/navegador-login';
 import { Recusa } from '../main/navegador-pedidos';
 import { type Instantaneo, Segredos } from '../main/navegador-segredos';
 
@@ -391,7 +393,6 @@ function login(c: Cena = {}) {
     pergunta: () => undefined,
     ouPergunta: async f => void (await f),
     segredos: { doCofre: (no, v) => void feito.push(`esconde ${no} ${v}`) },
-    travar: async () => void feito.push('travou'),
     cofre: {
       servem: async () => '',
       valor: async (nome, campo, origem) => {
@@ -408,7 +409,7 @@ function login(c: Cena = {}) {
 test('o passo cofre: esconde antes de escrever, manda o endereço junto e só então registra', async () => {
   const s = login();
   assert.equal(await preencher(s.m, 7, 'Loja', 'senha', 'e7'), 'preenchi a senha em e7');
-  assert.deepEqual(s.feito, [`Loja senha ${LOJA}`, `esconde 7 ${SENHA}`, 'travou', 'escreveu', `usou a1 ${LOJA}`]);
+  assert.deepEqual(s.feito, [`Loja senha ${LOJA}`, `esconde 7 ${SENHA}`, 'escreveu', `usou a1 ${LOJA}`]);
   assert.deepEqual(s.args, [[LOJA, 'senha', SENHA, 0]]);
   const u = login({ escreve: ['mudou'] });
   assert.match(await preencher(u.m, 7, 'Loja', 'usuario', 'e7'), /^preenchi o usuário em e7, mas a página mudou/);
@@ -448,4 +449,59 @@ test('o que não pode ser digitado não é: nada é escrito, ou o que ficou é a
   await caso({ olhada: seis, escreve: ['ok', 'ok', 'campo'] }, 'codigo', /só entra num campo/, [
     ...['Loja', 'escreveu', 'escreveu', 'escreveu', 'apagou'],
   ]);
+});
+
+// ---------- a trava ----------
+
+/** O que se põe em toda página, rodado numa de mentira. */
+async function naPagina() {
+  type Ouve = (e: object) => void;
+  let ouvem: [string, Ouve][] = [];
+  const mudou: (() => void)[] = [];
+  const pagina = createContext({
+    addEventListener: (tipo: string, f: Ouve) => void ouvem.push([tipo, f]),
+    MutationObserver: function (f: () => void) {
+      return { observe: () => void mudou.push(f) };
+    },
+    document: { querySelectorAll: () => [] },
+  });
+  const manda = (async (_m: string, p?: { source?: string }) => p?.source && runInContext(p.source, pagina)) as never;
+  await espiarSenhas(manda);
+  await porTrava(manda, '', true);
+  const barra = (tipo: string, e: object = {}) => {
+    let barrou = false;
+    const nada = () => {};
+    const evento = { type: tipo, preventDefault: () => (barrou = true), stopImmediatePropagation: nada };
+    for (const [t, f] of ouvem) if (t === tipo) f({ ...evento, composedPath: () => [{}], ...e });
+    return barrou;
+  };
+  /** document.open() apaga quem ouve a página, e troca o que há nela. */
+  const reescrever = () => {
+    ouvem = [];
+    for (const f of mudou) f();
+  };
+  const tipos = () => [...new Set(ouvem.map(([t]) => t))].sort();
+  return { barra, reescrever, tipos, travar: (sim: boolean) => travar(manda, [''], sim), pagina };
+}
+
+test('com o agente, nem copiar, nem recortar, nem colar chegam ao site, com ou sem cofre; com o dono, sim', async () => {
+  const p = await naPagina();
+  for (const tipo of ['copy', 'cut', 'paste']) assert.ok(p.barra(tipo), tipo);
+  await p.travar(false);
+  for (const tipo of ['copy', 'cut', 'paste']) assert.ok(!p.barra(tipo), `${tipo}, com a aba assumida`);
+  await p.travar(true);
+  assert.ok(p.barra('copy'));
+  // o campo que o cofre preencheu só aceita as teclas que não mexem nele
+  const campo = {};
+  runInContext('compassoMeus', p.pagina).add(campo);
+  const tecla = (key: string, em: object) => p.barra('keydown', { key, isTrusted: true, composedPath: () => [em] });
+  assert.deepEqual([tecla('Backspace', campo), tecla('Enter', campo), tecla('Backspace', {})], [true, false, false]);
+});
+
+test('a página que se reescreve (document.open) não solta a trava nem o aviso de senha', async () => {
+  const p = await naPagina();
+  const antes = p.tipos();
+  p.reescrever();
+  assert.deepEqual(p.tipos(), antes);
+  assert.ok(p.barra('copy') && antes.includes('input'));
 });

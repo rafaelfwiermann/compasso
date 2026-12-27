@@ -8,6 +8,7 @@ import { abrirGuarda, type Guarda } from './navegador-guarda';
 import { Nomes } from './navegador-nomes';
 import type { Quem } from './navegador-pedidos';
 import { enderecoLimpo, ipDeDentro, nomeDe, particaoDe, portasDoCompasso } from './navegador-regras';
+import { PESO_DO_PEDIDO } from './navegador-ritmo';
 import { proteger } from './navegador-sessao';
 import { type Alcance, recusaDe } from './navegador-sites';
 
@@ -20,10 +21,22 @@ interface PaginaDoPerfil {
   dentro: boolean;
   assumida: boolean;
   avisar(aviso: string): void;
+  /** Mais um pedido dela. */
+  contar(peso: number): void;
 }
 
-export const ipsDaqui = () =>
-  Object.values(networkInterfaces()).flatMap(l => (l ?? []).map(i => i.address.split('%')[0].toLowerCase()));
+let daqui = { ate: 0, ips: [] as string[] };
+/** Perguntar ao Windows leva uns 8 ms, e é a página que decide quantos quadros abre: a resposta vale por 5 s. */
+export function ipsDaqui(): string[] {
+  const agora = Date.now();
+  if (agora > daqui.ate) {
+    const ips = Object.values(networkInterfaces()).flatMap(l =>
+      (l ?? []).map(i => i.address.split('%')[0].toLowerCase()),
+    );
+    daqui = { ate: agora + 5000, ips };
+  }
+  return daqui.ips;
+}
 
 const hostDe = (url: string) => URL.parse(url)?.hostname ?? '';
 const ERROS: Record<number, string> = {
@@ -120,7 +133,12 @@ export class PerfilDoAgente {
   }
 
   private avisar(wc: number | undefined, aviso: string): void {
-    (this.paginas.get(wc ?? 0) ?? [...this.paginas.values()].at(-1))?.avisar(aviso);
+    this.pagina(wc)?.avisar(aviso);
+  }
+
+  /** O que um worker faz não diz de que página é: vale a da frente. */
+  private pagina(wc: number | undefined): PaginaDoPerfil | undefined {
+    return this.paginas.get(wc ?? 0) ?? [...this.paginas.values()].at(-1);
   }
 
   deDentro(url: string): boolean {
@@ -166,6 +184,7 @@ export class PerfilDoAgente {
     const acabou = (d: { id: number; method: string; url: string; webContentsId?: number }, fim: string) => {
       const desde = this.pedindo.get(d.id);
       this.pedindo.delete(d.id);
+      this.pagina(d.webContentsId)?.contar(PESO_DO_PEDIDO);
       if (this.paginas.get(d.webContentsId ?? 0)?.assumida) return; // o que o dono envia não vai na lista de rede
       const tempo = desde ? `${Date.now() - desde} ms ` : '';
       const linha = `${d.method} ${fim} ${tempo}${d.url.slice(0, MAX_GUARDADAS)}`;

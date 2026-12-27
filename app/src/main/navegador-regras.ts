@@ -21,11 +21,15 @@ for (const [rede, bits] of [
   ['192.168.0.0', 16],
   ['198.18.0.0', 15],
   ['224.0.0.0', 3],
-] as const)
+] as const) {
   DE_DENTRO.addSubnet(rede, bits, 'ipv4');
+  DE_DENTRO.addSubnet(`64:ff9b::${rede}`, 96 + bits, 'ipv6'); // o mesmo, pelo tradutor de IPv6 da rede (NAT64)
+}
 for (const [rede, bits] of [
   ['::', 96],
   ['64:ff9b:1::', 48],
+  ['2001::', 32], // Teredo e 6to4: levam um IPv4 dentro, e nenhum site mora neles
+  ['2002::', 16],
   ['fc00::', 7],
   ['fe80::', 10],
   ['fec0::', 10],

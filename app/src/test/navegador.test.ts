@@ -118,6 +118,10 @@ test('o que é deste computador ou da rede interna, pelo nome', () => {
     'sistema.lan',
   ])
     assert.equal(dentroPeloNome(h), true, h);
+  // o IPv4 levado dentro de um IPv6: mapeado, NAT64, Teredo e 6to4
+  for (const h of ['::ffff:10.0.0.1', '64:ff9b::a00:1', '64:ff9b::7f00:1', '2001:0:a00:1::', '2002:7f00:1::'])
+    assert.equal(dentroPeloNome(h), true, h);
+  assert.equal(dentroPeloNome('64:ff9b::808:808'), false, 'o site de fora, pelo tradutor da rede');
   for (const h of ['8.8.8.8', '172.32.0.1', '192.169.0.1', '[2001:4860:4860::8888]'])
     assert.equal(dentroPeloNome(h), false, h);
   assert.equal(dentroPeloNome('example.com'), null); // só resolvendo
