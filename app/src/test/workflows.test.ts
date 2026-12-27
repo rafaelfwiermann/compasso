@@ -214,10 +214,10 @@ const daArvore = (...perguntas: { codigo: string; tipo?: string; workflow?: stri
   ).missoes[0];
 
 test('a pausa ganha o cartão dela, sem contar duas vezes; servidor antigo e tipo desconhecido ficam como antes', () => {
-  const m = daArvore({ codigo: 'P1', tipo: 'pausa' }, { codigo: 'P2' }, { codigo: 'P3', tipo: 'novidade' });
+  const m = daArvore({ codigo: 'P1', tipo: 'pausa' }, { codigo: 'P2' }, { codigo: 'P3', tipo: 'time' });
   assert.deepEqual(
     m.perguntas.map(p => p.tipo),
-    ['pausa', undefined, undefined],
+    ['pausa', undefined, undefined], // a proposta de time ainda não tem botões: responde-se na conversa
   );
   assert.equal('workflow' in daArvore({ codigo: 'P4', tipo: 'workflow', workflow: 'Regas' }).perguntas[0], false); // o servidor antigo manda
   const v = t.montarLateral([m], 'M1', () => true);

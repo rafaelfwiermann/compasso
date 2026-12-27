@@ -115,6 +115,7 @@ func (n *Nucleo) servidorMCP(decisor bool) *mcp.Server {
 	ferramenta(n, s, "c-deliver", "ajudante", "Ajudante: entrega a task, com a prova se mudou arquivo; o compasso avisa o orquestrador.", n.entregar)
 	ferramenta(n, s, "c-plan", "orquestrador", "Orquestrador: cria ou muda uma frente (um assunto do dono), com as etapas e o texto do plano.", n.planejar)
 	ferramenta(n, s, "c-workflow", "", "Workflows do dono (a ordem de um trabalho que se repete): lista, lê um (nome) ou propõe criar ou mudar (texto). Proposta só vale com o ok do dono.", n.workflow)
+	ferramenta(n, s, "c-team", "orquestrador", "Orquestrador: times do dono (quem trabalha junto num pedido): lista, abre, chama um membro ou propõe.", n.timeFerramenta)
 	ferramenta(n, s, "c-step", "orquestrador", "Orquestrador: dá uma etapa como feita, cancela ou reabre.", n.passo)
 	ferramenta(n, s, "c-ask", "orquestrador", "Orquestrador: registra perguntas ao dono e as respostas dele. Sem resposta no prazo, o compasso avisa e vale a recomendada.", n.perguntar)
 	ferramenta(n, s, "c-result", "orquestrador", "Orquestrador: lê a entrega da task e a prova; a longa vem cortada.", n.resultado)

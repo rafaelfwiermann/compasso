@@ -1,0 +1,330 @@
+package main
+
+// Abrir um time numa missão: o time.json dela (a cópia do time, que não muda se ele for editado ou apagado), a task de cada membro
+// e a delegação, com o que o time diz, sem a tabela nem o decisor. Quem entra depois só nasce quando o orquestrador o chama: o
+// banco não tem ajudante sem task.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// timeDaMissao é o time.json da pasta da missão.
+type timeDaMissao struct {
+	TimePronto                   // com as mudanças desta vez
+	Pedido     string            `json:"pedido"`
+	Tasks      map[string]string `json:"tasks"` // nome do membro -> código da task; sem ela, ainda não foi chamado
+}
+
+func (e *espaco) arqTime(m RegMissao) string { return filepath.Join(e.dirMissao(m), "time.json") }
+
+// timeDe: o time da missão; nil = não tem.
+func (e *espaco) timeDe(m RegMissao) (*timeDaMissao, error) {
+	var t timeDaMissao
+	err := lerJSON(e.arqTime(m), &t)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("não consegui ler o time desta missão (%s): %w", e.arqTime(m), err)
+	}
+	if t.Tasks == nil {
+		t.Tasks = map[string]string{}
+	}
+	return &t, nil
+}
+
+// posto: um membro e com quem está a parte dele. t.ID 0 = ainda não foi chamado.
+type posto struct {
+	MembroTime
+	t RegTask
+	a RegAgente
+}
+
+// trabalhando: abrindo, na fila, com a task por entregar ou pausado no meio dela.
+func (p posto) trabalhando() bool {
+	return p.t.Estado == "delegada" && (p.a.DePe() || p.a.Pausado())
+}
+
+func (e *espaco) postos(m RegMissao, td *timeDaMissao) (ps []posto, as []RegAgente, err error) {
+	ts, err := e.reg.Tasks(m.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if as, err = e.reg.Agentes(m.ID); err != nil {
+		return nil, nil, err
+	}
+	for _, x := range td.Membros {
+		p := posto{MembroTime: x}
+		if i := slices.IndexFunc(ts, func(t RegTask) bool { return t.Codigo == td.Tasks[x.Nome] }); i >= 0 {
+			p.t, p.a = ts[i], ajudanteAtual(as, ts[i].ID)
+		}
+		ps = append(ps, p)
+	}
+	return ps, as, nil
+}
+
+// conferirMembros: tudo o que impediria um deles de abrir, visto antes de nascer qualquer coisa. Devolve os MCPs de cada um, com o
+// nome certo.
+func (n *Nucleo) conferirMembros(c chamador, ms []MembroTime) (mcps map[string][]string, err error) {
+	maquina, err := n.maquina(c.e)
+	if err != nil {
+		return nil, err
+	}
+	mcps = map[string][]string{}
+	noCodex := map[[2]string]bool{} // cada pergunta abre o programa dele
+	for _, x := range ms {
+		naoAbre := func(err error) error {
+			return fmt.Errorf("nada foi aberto: %s não pode abrir: %w", x.Nome, err)
+		}
+		partes, err := n.moldeAberto(c.e.dir, x.CLI)
+		if err != nil {
+			return nil, naoAbre(err)
+		}
+		if campo, msg := conferirMaquina(x.escolha(), maquina); campo != "" {
+			return nil, naoAbre(errado("%s: %s", campo, msg))
+		}
+		if com := [2]string{x.Modelo, x.Effort}; ehCodex(partes[0]) && !noCodex[com] {
+			if _, err := n.codexServe(c.e, c.a.Terminal, c.e.Caminho, x.Modelo, x.Effort); err != nil {
+				return nil, naoAbre(err)
+			}
+			noCodex[com] = true
+		}
+		if mcps[x.Nome], err = n.pedirMCPs(c.e, c.e.Caminho, x.MCPs); err != nil {
+			return nil, naoAbre(err)
+		}
+	}
+	return mcps, nil
+}
+
+// tirarMembros: os membros menos os que não vêm desta vez.
+func tirarMembros(ms []MembroTime, sem []string) ([]MembroTime, error) {
+	ficam := slices.Clone(ms)
+	for _, nome := range sem {
+		if acharMembro(ms, nome) < 0 {
+			return nil, fmt.Errorf("sem: o time não tem %q. Tem: %s", curto(nome), nomesDosMembros(ms))
+		}
+		ficam = slices.DeleteFunc(ficam, func(m MembroTime) bool { return chaveNome(m.Nome) == chaveNome(nome) })
+	}
+	if !slices.ContainsFunc(ficam, func(m MembroTime) bool { return !m.Depois }) {
+		return nil, errors.New("sem: não sobrou ninguém que entre já")
+	}
+	return ficam, nil
+}
+
+// abrirTime é o c-team(time, pedido). O que impede de abrir é visto antes; depois disso, um membro que não abre não derruba os outros.
+func (n *Nucleo) abrirTime(c chamador, a argsTime) (string, error) {
+	itens, err := n.timesDe(c.e.Caminho)
+	if err != nil {
+		return "", err
+	}
+	it := acharTime(itens, chaveNome(a.Time))
+	switch {
+	case it == nil:
+		return "", fmt.Errorf("não há time %q neste projeto. Veja os que há com c-team()", curto(a.Time))
+	case it.Erro != "":
+		return "", fmt.Errorf("o time %q não pode ser usado: %s", curto(a.Time), it.Erro)
+	}
+	membros, err := tirarMembros(it.Membros, a.Sem)
+	if err != nil {
+		return "", err
+	}
+	c.e.times.Lock()
+	defer c.e.times.Unlock()
+	if err := c.e.timeLivre(c.m); err != nil {
+		return "", err
+	}
+	mcps, err := n.conferirMembros(c, membros)
+	if err != nil {
+		return "", err
+	}
+	td := &timeDaMissao{TimePronto: it.TimePronto, Pedido: strings.TrimSpace(a.Pedido), Tasks: map[string]string{}}
+	td.Membros = membros
+	b, err := json.MarshalIndent(td, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	if err := gravarGuardando(c.e.arqTime(c.m), string(b)); err != nil { // o do time anterior fica como time-1.json
+		return "", err
+	}
+	var notas []string
+	for _, x := range membros {
+		if !x.Depois {
+			notas = append(notas, n.abrirMembro(c, td, x, mcps[x.Nome], "")...)
+		}
+	}
+	return n.respostaDoTime(c, td, fmt.Sprintf("Time %q aberto nesta missão.\n", td.Nome), notas)
+}
+
+// timeLivre: a missão tem um time por vez. É também o que impede o mesmo pedido, repetido, de abrir em dobro.
+func (e *espaco) timeLivre(m RegMissao) error {
+	td, err := e.timeDe(m)
+	if td == nil || err != nil {
+		return err
+	}
+	ps, _, err := e.postos(m, td)
+	if err != nil {
+		return err
+	}
+	var quem []string
+	for _, p := range ps {
+		if p.trabalhando() {
+			quem = append(quem, p.Nome+" ("+p.a.Codigo()+")")
+		}
+	}
+	if len(quem) == 0 {
+		return nil
+	}
+	return fmt.Errorf(aindaNao+"o time %q já está aberto nesta missão, com %s por entregar. Nada foi aberto de novo. Outro time só quando todos entregarem; a situação: c-team()",
+		td.Nome, strings.Join(quem, ", "))
+}
+
+// chamarMembro é o c-team(chamar): quem entra depois, quem não abriu, ou quem precisa refazer a parte dele.
+func (n *Nucleo) chamarMembro(c chamador, nome, recado string) (string, error) {
+	c.e.times.Lock()
+	defer c.e.times.Unlock()
+	td, err := c.e.timeDe(c.m)
+	if err != nil {
+		return "", err
+	}
+	if td == nil {
+		return "", errors.New("esta missão não tem time aberto: abra um com c-team(time, pedido)")
+	}
+	ps, _, err := c.e.postos(c.m, td)
+	if err != nil {
+		return "", err
+	}
+	i := acharMembro(td.Membros, nome)
+	if i < 0 {
+		return "", fmt.Errorf("o time desta missão não tem %q. Tem: %s", curto(nome), nomesDosMembros(td.Membros))
+	}
+	eu := ps[i]
+	switch {
+	case eu.trabalhando():
+		return "", fmt.Errorf("%s já foi chamado e está com o %s: não abra outro. A situação: c-team()", eu.Nome, eu.a.Codigo())
+	case eu.a.DePe():
+		return "", fmt.Errorf("%s já entregou, e o %s segue aberto: feche com c-close(id: %q) antes de chamar de novo", eu.Nome, eu.a.Codigo(), eu.t.Codigo)
+	case eu.t.Estado == "done" && recado == "":
+		return "", fmt.Errorf("%s já entregou. Para ele refazer, chame com recado, dizendo o que faltou", eu.Nome)
+	}
+	for _, p := range ps {
+		if lugar := eu.cruza(p.MembroTime); lugar != "" && p.trabalhando() {
+			return "", fmt.Errorf(aindaNao+"%s mexe em %s, onde %s (%s) ainda trabalha. Chame quando ele entregar", eu.Nome, lugar, p.Nome, p.a.Codigo())
+		}
+	}
+	mcps, err := n.conferirMembros(c, []MembroTime{eu.MembroTime})
+	if err != nil {
+		return "", err
+	}
+	notas := n.abrirMembro(c, td, eu.MembroTime, mcps[eu.Nome], recado)
+	return n.respostaDoTime(c, td, "", notas)
+}
+
+// abrirMembro cria a task dele, se ainda não tem, e a delega. O que houver a contar volta em notas, inclusive o erro: a parte dos
+// outros segue.
+func (n *Nucleo) abrirMembro(c chamador, td *timeDaMissao, x MembroTime, mcps []string, recado string) (notas []string) {
+	texto, fim, err := n.delegarMembro(c, td, x, mcps, recado)
+	if err != nil {
+		return []string{fmt.Sprintf("%s não abriu: %s. Resolvido isso: c-team(chamar: %q).", x.Nome, strings.TrimRight(textoRecusa(err), "."), x.Nome)}
+	}
+	aviso, err := c.e.avisoArquivos(c.m, texto)
+	if err != nil { // ele já abriu: o erro aparece, sem desfazer
+		aviso = "Não consegui conferir se outra missão mexe nos mesmos arquivos: " + err.Error()
+	}
+	return []string{strings.TrimSpace(fim), aviso}
+}
+
+func (n *Nucleo) delegarMembro(c chamador, td *timeDaMissao, x MembroTime, mcps []string, recado string) (texto, fim string, err error) {
+	var t RegTask
+	if codigo := td.Tasks[x.Nome]; codigo != "" {
+		t, err = c.task(codigo)
+	} else if t, err = c.e.reg.CriarTask(c.m.ID, c.a.ID, x.Nome); err == nil { // só o nome: é ele que a tela mostra
+		td.Tasks[x.Nome] = t.Codigo
+		err = gravarJSON(c.e.arqTime(c.m), td)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	et, err := c.e.etapaDaTask(c.m, t, "")
+	if err != nil {
+		return "", "", err
+	}
+	entregas, err := c.e.entregasDoTime(c.m, td)
+	if err != nil {
+		return "", "", err
+	}
+	texto = textoDoMembro(*td, x, t.Codigo, c.e.Caminho, entregas, recado)
+	r := Resolvido{Escolha: x.escolha(), De: map[string]string{"cli": "time", "modelo": "time", "effort": "time"}, Avisos: []string{}, Time: td.Nome, Membro: x.Nome}
+	// sem a marca do teto: quem escolheu a IA dele foi o dono, e com o Claude no teto ele espera
+	_, fim, err = n.abrirEscolhido(c, delegacao{t: t, et: et, texto: texto, r: r, mcps: mcps})
+	return texto, fim, err
+}
+
+// entregasDoTime: a última de cada um, com o caminho, para quem entra depois.
+func (e *espaco) entregasDoTime(m RegMissao, td *timeDaMissao) (linhas []string, err error) {
+	ps, _, err := e.postos(m, td)
+	for _, p := range ps {
+		if p.t.ID == 0 || err != nil {
+			continue
+		}
+		var es []RegEntrega
+		if es, err = e.reg.Entregas(p.t.ID); len(es) > 0 {
+			linhas = append(linhas, fmt.Sprintf("%s (%s): `%s`", p.Nome, estadoTask[es[len(es)-1].Estado],
+				filepath.Join(e.dirTask(m, p.t), fmt.Sprintf("entrega-%d.md", es[len(es)-1].N))))
+		}
+	}
+	return linhas, err
+}
+
+// ---------- o que o compasso escreve ----------
+
+// Os textos fixos da task de um membro (mensagens_lista.go).
+const (
+	membroSoLe  = "nada, só leitura: não crie nem mude arquivo do projeto."
+	membroPrazo = "- cada afirmação da entrega traz a prova: o arquivo e a linha, o comando ou a página que você olhou\n" +
+		"- o que não deu para conferir está dito em nao_conferi, com o motivo\n"
+)
+
+// citado põe o texto de alguém como citação: um título dentro dele não vira seção da task.
+func citado(s string) string {
+	return "> " + strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(s), "\r", ""), "\n", "\n> ") + "\n"
+}
+
+// textoDoMembro é o task.md dele. Não lê nem grava nada.
+func textoDoMembro(td timeDaMissao, x MembroTime, codigo, projeto string, entregas []string, recado string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Task %s — %s, do time %s\n\n## Objetivo\n%s\n\n## Contexto\nO pedido do dono, inteiro. A sua parte dele é só o Objetivo acima:\n%s", codigo, x.Nome, td.Nome, x.Faz, citado(td.Pedido))
+	b.WriteString("\nQuem mais é do time. Não faça a parte deles:\n")
+	for _, o := range td.Membros {
+		if o.Nome == x.Nome {
+			continue
+		}
+		quando := ""
+		if o.Depois {
+			quando = " (entra depois)"
+		}
+		fmt.Fprintf(&b, "- %s%s: %s\n", o.Nome, quando, o.Faz)
+	}
+	if len(entregas) > 0 {
+		b.WriteString("\nEntregas anteriores, leia antes de começar:\n- " + strings.Join(entregas, "\n- ") + "\n")
+	}
+	if recado != "" {
+		b.WriteString("\nRecado do orquestrador:\n" + citado(recado))
+	}
+	b.WriteString("\n## Onde mexer\n")
+	if len(x.Muda) == 0 {
+		b.WriteString(membroSoLe + "\n")
+	} else {
+		for _, p := range x.Muda {
+			fmt.Fprintf(&b, "- `%s`\n", filepath.Join(projeto, p))
+		}
+		b.WriteString("\nNão mude nada fora daí: o resto é de outro membro, ou não é desta task.\n")
+	}
+	b.WriteString("\n## Critérios de pronto\n" + membroPrazo)
+	return b.String()
+}

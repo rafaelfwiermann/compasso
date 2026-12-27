@@ -445,7 +445,7 @@ type RegPergunta struct {
 	ID, MissaoID      int64
 	Num               int
 	EtapaID           int64
-	Tipo, Alvo, Texto string // Tipo: "pergunta", "pausa" ou "workflow"
+	Tipo, Alvo, Texto string // Tipo: "pergunta", "pausa" ou "workflow", que é também o da proposta de um time (alvoTime)
 	Opcoes            RegOpcoes
 	Recomendada       string
 	SoDono            bool

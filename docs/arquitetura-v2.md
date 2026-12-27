@@ -246,6 +246,7 @@ próximo `aguardar` ou na próxima `c-*`. Nome legível: `compasso-dev · M1 Lim
   missoes\
     M1\
       missao.md              gerado do banco a cada mudança: frentes, decisões, avulsas; só o que está abaixo da marca do fim é mantido
+      time.json              o time aberto na missão (5.9); o anterior vira time-<n>.json
       frentes\F3.md          texto do plano da frente (c-plan); a versão anterior vira F3-<n>.md
       O1\
         prompt.md            prompt de sistema anexado (orquestrador.md + briefing da missão), como foi entregue
@@ -263,7 +264,7 @@ próximo `aguardar` ou na próxima `c-*`. Nome legível: `compasso-dev · M1 Lim
             run.ps1          comando do ajudante (wt) ou comando.json (app)
             settings.json    hooks
             acesso.json      o resumo da chave deste agente (6.1); a chave não fica em disco
-            escolha.json     linha da tabela, skills, MCPs pedidos, pasta, quem escolheu e o motivo da troca; só se houve algum deles (6.2)
+            escolha.json     linha da tabela, skills, MCPs pedidos, pasta, quem escolheu e o motivo da troca; só se houve algum deles (6.2). Num time (5.9), sempre, com `time` e `membro`
             compasso-mcp.json  a entrada do MCP do compasso, só no ajudante que abre fora da pasta do projeto (6.3)
             sessoes\<session_id>.jsonl, <session_id>\
           A5\ …              re-delegação da mesma task
@@ -292,6 +293,7 @@ isso a v2 aninha as tasks em `missoes\M<n>\tasks\` e não usa o `tasks\` da raiz
   servidor-<porta>.chave    a chave do servidor (6.3); só o usuário do Windows abre, e muda a cada partida
   decisor-<serviço>.chave   a chave do serviço do decisor (6.2.1), cifrada pelo Windows (DPAPI); idem
   voz-groq.chave            a chave do Groq, da voz (6.2.2); cifrada como a do decisor
+  times\                    os times prontos (5.9), com propostas\ e historico\
   vivos\                    o último limite que cada Claude aberto mandou (5.2.2); sai depois de uma semana parado
   nucleo\nucleo.exe         stable (já existe; continua aqui)
   dev\                      novo: compasso.db, eventos e serve.log do canal dev
@@ -804,6 +806,42 @@ pergunta inicial, e o resto o servidor põe na frente, por `-c`. Nada é gravado
 - **Versão nova do Codex:** `$env:COMPASSO_CODEX_REAL='1'; go test -count=1 -v -run TestAjudanteNoCodexReal .` roda o ciclo no Codex instalado, contra
   uma OpenAI de mentira.
 
+### 5.9 Time pronto (`nucleo\times*.go`)
+
+Um time é quem trabalha junto num pedido; a ordem de um trabalho é o workflow (5.6). Não passa pela tabela nem pelo decisor: quem
+escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regras, sem disco), `times_pasta.go`, `times_abrir.go` e
+`times_ferramenta.go` (`c-team`).
+
+```json
+{"formato": 1, "nome": "Criar um site", "serve": "Um site pequeno.", "projeto": "",
+ "orquestrador": {"modelo": "opus", "effort": "high"},
+ "membros": [
+  {"nome": "Textos", "faz": "Escrever os textos.", "cli": "claude", "modelo": "sonnet", "effort": "high",
+   "depois": false, "muda": ["site\\textos"], "skills": [], "agente": "", "mcps": []}]}
+```
+
+- **Regras:** de 2 a 6 membros, pelo menos um que entra já (`depois: false`); `nome` até 60 letras, o do membro até 40, sem repetir
+  (acento, maiúscula e pontuação não contam); `faz` até 600, numa linha; `cli` é `claude` ou `codex`; `modelo` e `effort` obrigatórios;
+  `skills` e `mcps` só no Claude; `agente` já cabe, mas é recusado enquanto não funciona. `muda` são até 10 caminhos dentro do projeto,
+  sem curinga; vazio, só lê. Dois que entram já não podem ter o mesmo lugar, nem um dentro do do outro. É instrução, não trava. O campo
+  vazio pode faltar no arquivo.
+- **Disco:** `~\.compasso\times\<nome>.json` (dev: `~\.compasso\dev\times\`), até 50. Nunca no projeto: um repositório baixado traria
+  um time que abre programas com permissão total. `projeto` diz se ele aparece em todos ou só em um. Versão, histórico de 20 e
+  gravação são como nos workflows. O arquivo colado com nome diferente do time, ou estragado, aparece com o motivo e não vale.
+- **Proposta:** `c-team(propor)` guarda em `propostas\` e abre uma pergunta de tipo `workflow` com alvo
+  `time|<nome>|<versão>|<versão atual>|<quem>`, sem migração. Na árvore ela sai com o tipo `time`; o app que não o conhece deixa a
+  resposta para a conversa. O ok entra pelo mesmo `decidir` dos workflows.
+- **Abrir** (`c-team(time, pedido, sem?)`), na missão de quem chama: confere tudo (CLI ligada, skills, MCPs, o Codex) para todos,
+  inclusive quem entra depois; um erro, e nada nasce. Grava `time.json` na pasta da missão, com o pedido e, conforme nascem, a task de
+  cada membro. Cria e delega na ordem do time; daí em diante, um que falha não derruba os outros. Editar ou apagar o time não mexe
+  nesse arquivo. Com alguém do time por entregar, abrir outra vez é recusado: é o que impede o pedido repetido de abrir em dobro.
+- **Chamar** (`c-team(chamar, recado?)`): quem entra depois, quem não abriu (na mesma task) ou, com recado, quem já entregou e vai
+  refazer. Recusado se ele está de pé, ou se outro ainda trabalha num lugar em que ele mexe. A task leva o caminho das entregas que há.
+- **A escolha pronta:** `abrirEscolhido` (`nucleo\delegar.go`) é o que `c-delegate` e o time dividem: CLI, Codex, fila, pasta, avisos e
+  abertura. O time não passa marca do teto, então o membro em Claude espera a volta do limite (5.1.1) e nunca troca de IA.
+- **O orquestrador** lê o time da missão nas instruções e no `c-team()`, e o `c-status` lembra de quem falta chamar. O modelo e o
+  esforço dele no time ainda não são usados: só valerão na missão que começar por um time.
+
 ## 6. Ferramentas `c-*` e identidade
 
 ### 6.1 Como cada agente sabe quem é e a que missão pertence
@@ -829,6 +867,7 @@ pergunta inicial, e o resto o servidor põe na frente, por `-c`. Nada é gravado
 | `c-delegate` | orquestrador | `id, task`, `linha?` ou `cli, modelo, effort` (**sai** `orquestrador`), `skills?`, `mcps?` (nomes dos MCPs que ele precisa além dos que todo ajudante leva; desconhecido é recusado com a lista; 6.3), `porque?` (obrigatório para trocar o que a linha usa), `pasta?` (caminho completo de onde ele abre: cópia de trabalho do mesmo repositório ou pasta dentro do projeto; vazio, a do projeto), `etapa?` (F3.2; vazio mantém a que a task tem; etapa fechada é recusada) | "A3 abrindo para 005 (opus/high). O aviso chega sozinho." Sem espaço (5.1): "A3 na fila para 005 (…), 2º de 2: <medida e limites>. Ele abre sozinho…"; repetido, é recusado com o lugar na fila. Na linha seguinte, o recibo: linha, skills, troca com o motivo e avisos; sem tabela nem skills, nada | passo 2; `A<n>\escolha.json` e o evento `escolha` |
 | `c-my-task` | ajudante | `id?` (opcional; se vier, tem de bater com o header) | cabeçalho + protocolo (com as skills a carregar, do `escolha.json`, e os MCPs que ficaram de fora, do `settings.json`) + task.md; na volta de uma pausa, também o recado do `c-continue` | — |
 | `c-workflow` | orquestrador e ajudante | nada, `nome` ou `texto` (o YAML inteiro) | a lista; o texto e de onde ele veio; ou os erros, ou "Guardado como proposta, P12" com o que mostrar ao dono. A do ajudante avisa o orquestrador (5.6) | `propostas\<nome>.yaml`, `pergunta` |
+| `c-team` | orquestrador | nada; `time`; `time, pedido, sem?`; `chamar, recado?`; ou `propor` (o time inteiro; `{}` devolve o formato) | os times que valem aqui e a situação do time da missão; um time inteiro; quem abriu, quem está na fila e por quê, quem falta chamar; ou "Guardado como proposta, P12" (5.9) | `times\propostas\<nome>.json`, `pergunta`; `time.json`, e o mesmo que `c-prepare-task` e `c-delegate` |
 | `c-plan` | orquestrador | `frente?` (vazio cria), `nome?, plano?, etapas?: [{nome, pronto?}], parada?, ideia?, espera?` (5.7); ou `workflow, respostas?` (5.6) | a frente como ficou; com workflow, também cada passo e o que já pode andar | `frente`, `etapa`, `frentes\F3.md` |
 | `c-ask` | orquestrador | `perguntas?: [{pergunta, opcoes?, recomendada?, so_dono?, etapa?}]`, `respostas?: [{codigo, resposta ou segurar}]`; em pausa e workflow, `{codigo, ok, resposta?}` (5.6) | uma linha por resposta, com o que ajustar se a decisão mudou, e uma por pergunta: "P7: vence em 30 min, às 15h04." ou por que não vence (5.5) | `pergunta` |
 | `c-step` | orquestrador | `etapa, estado` (feita, cancelada ou aberta), `nota?`; feita com task sem entrega ou prova que falhou pede `nota`; passo de workflow tem regras próprias (5.6) | a etapa e quantas da frente estão feitas; num workflow, a pausa que abriu ou o que já pode andar | `etapa.estado`, `nota` |

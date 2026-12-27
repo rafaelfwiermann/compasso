@@ -63,7 +63,7 @@ func (n *Nucleo) mensagensDoOrquestrador(c Config) []mensagemAuto {
 	}
 	instrucoes := textoOrq(parteQueMuda("caminho do compasso", n.Exe), c.FilaLigada, c.DecisorLigado, c.navegadorDosAgentes(), memoria, mqProjeto) +
 		fmt.Sprintf(briefingOnde, mqCodigoO, mqMissao, parteQueMuda("nome da missão", "Loja nova"), parteQueMuda("pasta do projeto", `C:\Projetos\loja`), n.nomeMCP()) +
-		briefingAviso + "\n" + parteQueMuda("objetivo, frentes, tasks e entregas por ler da missão", "## Tasks\nNenhuma ainda.")
+		briefingAviso + "\n" + parteQueMuda("objetivo, frentes, time, tasks e entregas por ler da missão, e os workflows e times que há", "## Tasks\nNenhuma ainda.")
 	pedido := fmt.Sprintf(quemOrquestrador, mqCodigoO, mqMissao)
 
 	l := []mensagemAuto{
@@ -139,7 +139,7 @@ func (n *Nucleo) mensagensDoOrquestrador(c Config) []mensagemAuto {
 			Fixa:   "Garante que o prazo não passe por resposta sua, e que ele conte a você.",
 			Textos: um(marcaAviso + fmt.Sprintf(avisoVenceu, mqPergunta, parteQueMuda("texto da pergunta", "Qual cor usar no botão?"), parteQueMuda("opção recomendada", "azul")))},
 		mensagemAuto{ID: "resposta-app", Nome: "Você respondeu pelo app", Uso: usoAcorda,
-			Quando: "Quando você aprova ou segura uma pausa ou uma proposta de workflow na tela.",
+			Quando: "Quando você aprova ou segura uma pausa ou uma proposta de workflow ou de time na tela.",
 			Fixa:   "Leva a sua decisão. O que você escreveu vai junto.",
 			Textos: um(marcaAviso + fmt.Sprintf(respondeuPeloApp, mqPergunta, parteQueMuda("pode seguir ou ainda não, e o que você escreveu", `pode seguir ("só troque o título")`),
 				parteQueMuda("o que muda", "Pode andar agora: F3.3")))},
@@ -226,6 +226,19 @@ func mensagensDoLimite(c Config) []mensagemAuto {
 	}
 }
 
+// taskDeMembro: o textoDoMembro com as partes que mudam marcadas.
+func taskDeMembro(depois bool) string {
+	td := timeDaMissao{TimePronto: TimePronto{Nome: parteQueMuda("time", "Criar um site"), Membros: []MembroTime{
+		{Nome: parteQueMuda("membro", "Textos"), Faz: parteQueMuda("a parte dele", "Escrever os textos de cada página, curtos."), Muda: []string{parteQueMuda("onde ele mexe", `site\textos`)}},
+		{Nome: parteQueMuda("membro", "Conferência"), Faz: parteQueMuda("a parte dele", "Conferir as páginas prontas."), Depois: true}}},
+		Pedido: parteQueMuda("o seu pedido", "Um site para a padaria.")}
+	projeto := parteQueMuda("pasta do projeto", `C:\Projetos\loja`)
+	if !depois {
+		return textoDoMembro(td, td.Membros[0], mqIDTask, projeto, nil, "")
+	}
+	return textoDoMembro(td, td.Membros[1], mqIDTask, projeto, []string{parteQueMuda("entregas dos outros", `Textos (feita): entrega-1.md`)}, parteQueMuda("recado", "Olhe também no celular."))
+}
+
 func mensagensDoAjudante(mcp string, c Config) []mensagemAuto {
 	pedido := func(antes, siga string) string {
 		return fmt.Sprintf(pedidoAoAjudante, mqAjudante, mqMissao, mqIDTask, antes, mcp, siga)
@@ -259,6 +272,10 @@ func mensagensDoAjudante(mcp string, c Config) []mensagemAuto {
 			Fixa:   "O texto é o do seu workflow. Mude lá.",
 			Textos: um(strings.TrimSpace(fmt.Sprintf(strings.Replace(tituloDoPasso, "%q", `"%s"`, 1), parteQueMuda("etapa", "F3.2"), parteQueMuda("nome da etapa", "Revisar"),
 				parteQueMuda("workflow", "Teste rápido"), "")) + "\n\n" + parteQueMuda("campos do passo", "**Faz:** revisa o que foi entregue."))},
+		{ID: "time", Nome: "Task de um membro do time", Uso: usoJunto,
+			Quando: "É a task inteira dele. Quando você manda abrir um time, ou quando o orquestrador chama quem entra depois.",
+			Fixa:   "A parte de cada um é a do seu time, e o pedido é o seu.",
+			Textos: casos("Muda arquivo e abre com os outros", taskDeMembro(false), "Só lê e entra depois", taskDeMembro(true))},
 		{ID: "continue", Nome: "Pedido para continuar", Uso: usoAcorda,
 			Quando: "Quando o orquestrador manda seguir um ajudante parado.",
 			Fixa:   "O recado já é escrito pelo orquestrador a cada vez.",
