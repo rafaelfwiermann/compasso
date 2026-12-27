@@ -29,6 +29,13 @@ Se o PC desligar no meio, rode de novo: com a versão nova já aberta e inteira 
 versão nova mudou o formato do banco, voltar traz também o banco de antes: ele pergunta primeiro, dizendo quantas missões e
 tasks deixam de aparecer, e guarda o banco de agora em `.compasso\banco-guardado-*`. Sem a sua resposta, não desfaz.
 
+Se o app não abre porque sumiu alguma peça (bibliotecas, `app\dist` ou `nucleo.exe`), o mesmo `atualizar.cmd` conserta: diz o
+que falta, monta de novo e abre, também sem versão nova. Sem internet, usa o que o npm e o Go já guardaram no computador, e
+diz se não bastou. Uma instalação incompleta não vira cópia: o `-Voltar` segue levando à última boa. Para saber se está tudo
+lá, ele compara nome e tamanho dos arquivos com a lista `.compasso-arquivos`, gravada na montagem dentro de `app\dist` e de
+`app\node_modules`. Não vê arquivo trocado por outro do mesmo tamanho e, do `nucleo.exe`, só vê se existe e não está vazio.
+Quem roda `npm ci` à mão nessa pasta apaga a lista: na vez seguinte, ele instala as bibliotecas de novo.
+
 ## Instalador
 
 ```powershell

@@ -3,8 +3,11 @@
 #   powershell -ExecutionPolicy Bypass -File C:\compasso-dev\atualizar.ps1            baixa, monta, confere, troca e abre
 #   powershell -ExecutionPolicy Bypass -File C:\compasso-dev\atualizar.ps1 -Voltar    repoe a versao de antes da ultima
 #                                                    atualizacao, codigo inclusive; o banco so volta se mudou de formato
-# -Projeto, -Usuario e -Porta servem para rodar de outra pasta ou testar numa copia. -Vigiar, -Etapa e -Registro sao de
-# uso interno.
+# -Projeto, -Usuario e -Porta servem para rodar de outra pasta ou testar numa copia. -Vigiar, -Etapa, -Registro e
+# -SoConsertar sao de uso interno.
+#
+# Faltando peca no que esta instalado (Get-Faltas), o mesmo caminho monta de novo, tambem sem versao nova e sem internet. O
+# que estava incompleto nao vira copia do -Voltar. Se havia versao nova e ela nao entrou, conserta a de hoje (-SoConsertar).
 #
 # A versao nova e montada e conferida em .compasso\atualizando, sem tocar na atual. So no fim entra no lugar, por
 # renomeacao (rapida, e desfazer nao pede espaco em disco): o que sai vai para a copia, de onde o -Voltar traz de volta.
@@ -37,7 +40,8 @@ param(
     [switch]$Voltar,
     [int]$Vigiar,
     [string]$Etapa,
-    [string]$Registro
+    [string]$Registro,
+    [switch]$SoConsertar
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -61,6 +65,7 @@ $log = if ($Registro) { $Registro } else { "$dados\atualizar.log" }
 $banco = "$dados\dev\compasso.db"
 # o que se troca: nome na copia -> lugar no projeto
 $pecas = [ordered]@{ 'nucleo.exe' = $exe; 'dist' = "$app\dist"; 'node_modules' = "$app\node_modules" }
+$lista = '.compasso-arquivos'   # dentro do dist e do node_modules: o que havia neles quando ficaram prontos
 $relogio = [Diagnostics.Stopwatch]::StartNew()
 
 # ---------- tela e registro ----------
@@ -145,6 +150,44 @@ function Copy-Pasta([string]$De, [string]$Para) {
 
 function Remove-Pasta([string]$Pasta) {
     if (Test-Path -LiteralPath $Pasta) { Remove-Item -LiteralPath $Pasta -Recurse -Force }
+}
+
+# "tamanho caminho" de cada arquivo. Os soltos na raiz do node_modules sao marcas nossas e do npm, e mudam sem ele quebrar.
+function Get-Arquivos([string]$Pasta) {
+    $raiz = New-Object IO.DirectoryInfo $Pasta
+    $soltos = $raiz.Name -ne 'node_modules'
+    foreach ($f in $raiz.GetFiles('*', 'AllDirectories')) {
+        $nome = $f.FullName.Substring($raiz.FullName.Length + 1)
+        if ($nome -ne $lista -and ($soltos -or $nome.Contains('\'))) { "$($f.Length) $nome" }
+    }
+}
+
+function Save-Lista([string]$Pasta) { [IO.File]::WriteAllLines("$Pasta\$lista", [string[]]@(Get-Arquivos $Pasta)) }
+
+# O que falta para o app abrir, em frases; nada = inteiro. Compara nome e tamanho com a lista gravada na montagem.
+# shortcut: nao ve conteudo trocado com o mesmo tamanho, nem nucleo.exe estragado sem ficar vazio; se acontecer, guardar o hash.
+# $ExigeLista: foi o atualizador que instalou, entao lista ausente e estrago. Sem ela, vale so o que o nucleo.exe app exige.
+function Get-Faltas($Lugar = $pecas, [switch]$ExigeLista) {
+    $exeDaqui = Get-Item -LiteralPath $Lugar['nucleo.exe'] -Force -ErrorAction SilentlyContinue
+    if (-not $exeDaqui -or -not $exeDaqui.Length) { 'o servidor (nucleo.exe)' }
+    $partes = @('dist', 'o app compilado (app\dist)', 'main\index.js'), @('node_modules', 'as bibliotecas (app\node_modules)', 'electron\dist\electron.exe')
+    foreach ($parte in $partes) {
+        $pasta = $Lugar[$parte[0]]
+        if (-not (Test-Path -LiteralPath $pasta)) { $parte[1]; continue }
+        $faltam = @()
+        if (Test-Path -LiteralPath "$pasta\$lista") {
+            $ha = New-Object 'Collections.Generic.HashSet[string]' (, [string[]]@(Get-Arquivos $pasta))
+            $faltam = @([IO.File]::ReadAllLines("$pasta\$lista") | Where-Object { -not $ha.Contains($_) } | ForEach-Object { $_ -replace '^\d+ ' })
+        }
+        elseif ($ExigeLista) { "$($parte[1]), sem a lista que diz se esta tudo la"; continue }
+        if (-not $faltam -and -not (Test-Path -LiteralPath "$pasta\$($parte[2])")) { $faltam = @($parte[2]) }
+        if ($faltam) { "$($parte[1]), $($faltam.Count) arquivo(s), como $($faltam[0])" }
+    }
+}
+
+# A marca das dependencias de um node_modules, ou nada.
+function Read-Dependencias([string]$Pasta) {
+    if (Test-Path -LiteralPath "$Pasta\.compasso-dependencias") { [IO.File]::ReadAllLines("$Pasta\.compasso-dependencias")[0] }
 }
 
 function Save-Marca($Conteudo) {
@@ -247,10 +290,15 @@ function Close-Compasso {
 }
 
 function Open-EEspera([string]$Qual = 'a versao de antes') {
-    if (-not (Test-Path -LiteralPath $exe)) { return }
+    foreach ($f in $exe, "$app\dist\main\index.js", $electron) {
+        if (Test-Path -LiteralPath $f) { continue }
+        Write-Tela "O compasso nao abre assim: falta $f. Rode o atualizar.cmd de novo, que ele tenta consertar." Red
+        return
+    }
     Write-Tela "Abrindo $Qual..."
     try { if (-not (Get-Abertos)) { Open-Compasso } } catch { Write-Tela "Nao abriu: $($_.Exception.Message)" Red; return }
     if (Test-Abriu) { Write-Tela 'Aberto.' Green }
+    elseif ($faltam = @(Get-Faltas -ExigeLista:([bool]$exige))) { Write-Tela "O compasso nao abriu, e faltam pecas: $($faltam -join '; '). Feche o que tiver aberto dele e rode o atualizar.cmd de novo, que ele tenta consertar." Red }
     else { Write-Tela "O compasso esta inteiro no lugar, mas demorou a abrir. Tente pelo atalho; o registro esta em $log." Yellow }
 }
 
@@ -389,6 +437,7 @@ function Restore-Versao([string]$De) {
         }
     }
     foreach ($nome in $pecas.Keys) {
+        if ($v.faltava -contains $nome -and (Test-Path -LiteralPath $pecas[$nome])) { Move-Peca $pecas[$nome] "$obra\lixo\$nome-$(Get-Random)" }   # a de agora e da versao nova
         if (-not (Test-Path -LiteralPath "$origem\$nome")) { continue }   # nao saiu do lugar, ou ja voltou
         if (Test-Path -LiteralPath $pecas[$nome]) { Move-Peca $pecas[$nome] "$obra\lixo\$nome-$(Get-Random)" }
         Move-Peca "$origem\$nome" $pecas[$nome]
@@ -556,22 +605,22 @@ app.whenReady().then(async () => {
     }
 }
 
-# Muda quando o node_modules precisa ser instalado de novo.
+# Muda quando o node_modules precisa ser instalado de novo. O "lista-" troca, uma vez, os de antes de existir a $lista.
 function Get-MarcaDependencias([string]$Pasta) {
     $arquivos = @("$Pasta\package.json", "$Pasta\package-lock.json") + @(Get-ChildItem "$Pasta\patches" -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object FullName)
-    ($arquivos | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash }) -join '-'
+    'lista-' + (($arquivos | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash }) -join '-')
 }
 
 function Install-Dependencias {
     $dependencias = Get-MarcaDependencias $nova
-    $marcaNova = "$nova\node_modules\.compasso-dependencias"
-    if ((Test-Path -LiteralPath $marcaNova) -and (Get-Content -LiteralPath $marcaNova -TotalCount 1) -eq $dependencias) {
+    if ((Read-Dependencias "$nova\node_modules") -eq $dependencias) {
         Write-Log '  nada mudou nas dependencias: usando as de hoje'
         return
     }
-    Invoke-Programa $nova { npm.cmd ci --no-audit --no-fund } | Out-Null
+    Invoke-Programa $nova { npm.cmd ci --prefer-offline --no-audit --no-fund } | Out-Null
     Invoke-Programa $nova { npm.cmd run electron:baixar } | Out-Null
-    Set-Content -LiteralPath $marcaNova $dependencias   # so com tudo instalado
+    Save-Lista "$nova\node_modules"
+    Set-Content -LiteralPath "$nova\node_modules\.compasso-dependencias" $dependencias   # so com tudo instalado
 }
 
 # ---------- etapas da versao nova ----------
@@ -583,6 +632,7 @@ function Invoke-EtapaDaqui([string]$Nome) {
         'montar' {
             Invoke-Programa "$obra\nucleo" { go build -buildvcs=false -o $exeNovo . } | Out-Null
             Invoke-Programa $nova { npm.cmd run compilar } | Out-Null
+            Save-Lista "$nova\dist"
         }
         'conferir' {
             Test-Servidor $exeNovo "$obra\teste-servidor"
@@ -638,16 +688,35 @@ function Invoke-Etapa([string]$Nome) {
     finally { [void][Compasso.Job]::CloseHandle($job) }
 }
 
+# A ultima copia feita: e a que o -Voltar usa.
+function Get-UltimaCopia { Get-ChildItem -LiteralPath $dados -Directory -Filter 'copia-*' | Sort-Object Name | Select-Object -Last 1 }
+
+# A copia de uma instalacao incompleta vai embora. Se a copia boa anterior contava com as bibliotecas que sairam agora, e elas
+# estao inteiras, ficam com ela.
+function Move-Bibliotecas([string]$Copia) {
+    $boa = Get-UltimaCopia
+    $delas = Read-Dependencias "$Copia\node_modules"
+    if (-not $boa -or -not $delas -or (Test-Path -LiteralPath "$($boa.FullName)\node_modules") -or -not (Test-Path -LiteralPath "$($boa.FullName)\versao.json")) { return }
+    $v = Get-Content -LiteralPath "$($boa.FullName)\versao.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+    $lugar = @{ 'nucleo.exe' = "$($boa.FullName)\nucleo.exe"; 'dist' = "$($boa.FullName)\dist"; 'node_modules' = "$Copia\node_modules" }
+    if ($v.dependencias -eq $delas -and -not (Get-Faltas $lugar -ExigeLista)) { Move-Peca "$Copia\node_modules" "$($boa.FullName)\node_modules" }
+}
+
 # A atualizacao deu certo: a copia ganha o nome que o -Voltar procura, e nao ha mais o que desfazer.
 function Complete-Atualizacao([string]$Copia) {
-    $commit = (Get-Content -LiteralPath "$Copia\versao.json" -Raw -Encoding UTF8 | ConvertFrom-Json).commitNovo
-    Move-Peca $Copia ($Copia -replace 'parcial-copia-(\d+-\d+)$', 'copia-$1')
-    Set-Content -LiteralPath $instalada $commit
+    $v = Get-Content -LiteralPath "$Copia\versao.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($v.incompleta) { Move-Bibliotecas $Copia }
+    else { Move-Peca $Copia ($Copia -replace 'parcial-copia-(\d+-\d+)$', 'copia-$1') }
+    Set-Content -LiteralPath $instalada $v.commitNovo
     Remove-Item -LiteralPath $marca -Force
     # Arrumacao: falhar aqui nao desfaz nada. Copia sem versao.json e do script antigo: so o dono apaga.
     $velhas = Get-ChildItem -LiteralPath $dados -Directory -Filter 'copia-*' | Where-Object { Test-Path -LiteralPath "$($_.FullName)\versao.json" } |
         Sort-Object Name -Descending | Select-Object -Skip 3 | ForEach-Object FullName
-    foreach ($d in @($obra) + @($velhas)) {
+    # a de agora, se era de instalacao incompleta, e a que uma queda nesta faxina deixou para tras
+    $incompletas = Get-ChildItem -LiteralPath $dados -Directory -Filter 'parcial-copia-*' | Where-Object {
+        (Get-Content -LiteralPath "$($_.FullName)\versao.json" -Raw -ErrorAction SilentlyContinue) -match '"incompleta":\s*true'
+    } | ForEach-Object FullName
+    foreach ($d in @($obra) + @($velhas) + @($incompletas)) {
         if ($d) { try { Remove-Pasta $d; Write-Log "apagado: $d" } catch { Write-Log "sobrou ${d}: $($_.Exception.Message)" } }
     }
 }
@@ -745,7 +814,7 @@ if (Test-Path -LiteralPath $marca) {
 # ---------- -Voltar ----------
 
 if ($Voltar) {
-    $ultima = Get-ChildItem -LiteralPath $dados -Directory -Filter 'copia-*' | Sort-Object Name | Select-Object -Last 1
+    $ultima = Get-UltimaCopia
     if (-not $ultima) { Stop-Troca "Nao ha copia em $dados. Nada mudou." }
     $copia = $ultima.FullName
     if (Test-Path -LiteralPath "$copia\voltou.txt") {
@@ -761,6 +830,14 @@ if ($Voltar) {
             # commit que so existe aqui nao pode sumir do main
             $soAqui = @(Invoke-Programa $Projeto { git log --oneline origin/main..HEAD })
             if ($soAqui) { throw "o main tem trabalho que nao esta no GitHub:`n$($soAqui -join "`n")" }
+            # sem node_modules na copia, a versao dela usa o que esta em uso
+            $v = Get-Content -LiteralPath "$copia\versao.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+            $dela = Test-Path -LiteralPath "$copia\node_modules"
+            $faltam = @(Get-Faltas @{ 'nucleo.exe' = "$copia\nucleo.exe"; 'dist' = "$copia\dist"; 'node_modules' = $(if ($dela) { "$copia\node_modules" } else { $pecas['node_modules'] }) })
+            if ($faltam) { throw "a versao de $quando ficaria incompleta. Falta: $($faltam -join '; '). Rode o atualizar.cmd sem o -Voltar: ele conserta a versao de hoje" }
+            if (-not $dela -and $v.dependencias -and $v.dependencias -ne (Read-Dependencias $pecas['node_modules'])) {
+                throw "a versao de $quando usava bibliotecas que nao estao mais neste computador. Siga na de hoje"
+            }
         }
         if (-not (Confirm-VoltaBanco $copia -Pedido)) {
             Remove-Pasta $obra
@@ -784,6 +861,9 @@ if ($Voltar) {
 
 $copia = "$dados\parcial-copia-$(Get-Date -Format yyyyMMdd-HHmmss)"   # so vira "copia-" quando a atualizacao da certo
 $marcaDados = @{ acao = 'atualizar'; copia = $copia; trocando = $false; abrindo = $false }
+$antes = $depois = $null   # no -SoConsertar, sem isto valeriam os de quem chamou
+$faltas = @()
+$exige = $semGitHub = $false
 try {
     Save-Marca $marcaDados
     Start-Vigia
@@ -808,9 +888,19 @@ try {
     }
 
     $antes = Invoke-Programa $Projeto { git rev-parse HEAD }
+    # script de outra pasta (-Projeto) pode ser mais novo que o de quem instalou, que nao fazia a lista
+    $exige = $PSScriptRoot -eq $Projeto -and (Test-Path -LiteralPath $instalada) -and (Get-Content -LiteralPath $instalada -TotalCount 1) -eq $antes
+    $faltas = @(Get-Faltas -ExigeLista:$exige)
+    if ($faltas) { Write-Tela "Esta instalacao esta incompleta. Falta: $($faltas -join '; '). Vou montar de novo e por no lugar." Yellow }
     Invoke-Passo 'Baixando a versao nova' {
+        if ($SoConsertar) { $script:depois = $antes; return }
         try { Invoke-Programa $Projeto { git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main } | Out-Null }
-        catch { throw "nao consegui baixar do GitHub. Confira a internet e rode de novo.`n$($_.Exception.Message)" }
+        catch {
+            if (-not $faltas) { throw "nao consegui baixar do GitHub. Confira a internet e rode de novo.`n$($_.Exception.Message)" }
+            $script:semGitHub = $true
+            $script:depois = $antes
+            return
+        }
         $script:depois = Invoke-Programa $Projeto { git rev-parse origin/main }
         $soAqui = @(Invoke-Programa $Projeto { git log --oneline origin/main..HEAD })
         if ($soAqui) { throw "o main daqui tem trabalho que nao esta no GitHub:`n$(($soAqui | Select-Object -First 10) -join "`n")" }
@@ -819,7 +909,9 @@ try {
         if ($noCaminho) { throw "a versao nova traz arquivos que ja existem aqui fora do git. Mude-os de lugar:`n$(($noCaminho | Select-Object -First 10) -join "`n")" }
     }
 
-    if ($antes -eq $depois -and (Test-Path -LiteralPath $instalada) -and (Get-Content -LiteralPath $instalada -TotalCount 1) -eq $depois) {
+    if ($semGitHub) { Write-Tela 'Nao consegui falar com o GitHub: conserto a versao de hoje com o que ha neste computador.' Yellow }
+
+    if (-not $faltas -and $antes -eq $depois -and (Test-Path -LiteralPath $instalada) -and (Get-Content -LiteralPath $instalada -TotalCount 1) -eq $depois) {
         Undo-Pendente
         Write-Tela 'Voce ja esta na versao mais nova. Nada mudou.' Green
         Open-EEspera 'o compasso'
@@ -833,7 +925,11 @@ try {
         if (Test-Path -LiteralPath "$dados\dev\missoes") { Copy-Pasta "$dados\dev\missoes" "$copia\missoes" }
         if (Test-Path -LiteralPath $Usuario) { Copy-Pasta $Usuario "$copia\usuario" }
         # o exe, o dist e o node_modules de hoje entram na copia na hora da troca
-        [IO.File]::WriteAllText("$copia\versao.json", (@{ commit = $antes; commitNovo = $depois } | ConvertTo-Json))
+        $versao = @{
+            commit = $antes; commitNovo = $depois; incompleta = [bool]$faltas; dependencias = Read-Dependencias $pecas['node_modules']
+            faltava = @($pecas.Keys | Where-Object { -not (Test-Path -LiteralPath $pecas[$_]) })
+        }
+        [IO.File]::WriteAllText("$copia\versao.json", ($versao | ConvertTo-Json))
     }
 
     Invoke-Passo 'Instalando as dependencias' {
@@ -842,11 +938,10 @@ try {
         Invoke-Programa $Projeto { git archive --format=zip -o "$obra\codigo.zip" $depois } | Out-Null
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory("$obra\codigo.zip", $obra)
-        $marcaAtual = "$app\node_modules\.compasso-dependencias"
-        $atual = if ((Test-Path -LiteralPath $electron) -and (Test-Path -LiteralPath $marcaAtual)) { Get-Content -LiteralPath $marcaAtual -TotalCount 1 }
+        $atual = if (-not ($faltas -match 'node_modules')) { Read-Dependencias "$app\node_modules" }
         if ($atual) { Copy-Pasta "$app\node_modules" "$nova\node_modules" }   # a versao nova diz se ainda servem
         Invoke-Etapa 'dependencias'
-        $script:instalar = -not $atual -or $atual -ne (Get-Content -LiteralPath "$nova\node_modules\.compasso-dependencias" -TotalCount 1 -ErrorAction SilentlyContinue)
+        $script:instalar = -not $atual -or $atual -ne (Read-Dependencias "$nova\node_modules")
     }
 
     Invoke-Passo 'Montando a versao nova' { Invoke-Etapa 'montar' }
@@ -877,19 +972,36 @@ try {
 }
 catch {
     $erro = $_.Exception.Message
-    Write-Tela "`nNao atualizei: $erro" Red
+    $mesma = $faltas -and $antes -eq $depois
+    Write-Tela "`n$(if ($mesma) { 'Nao consertei' } else { 'Nao atualizei' }): $erro" Red
+    if ($semGitHub) { Write-Tela 'Sem internet, so da para usar o que ja foi baixado antes neste computador. Confira a internet e rode de novo.' Yellow }
     if ($marcaDados.trocando) { Write-Tela 'Voltando ao que era antes...' Yellow }
     try {
         Undo-Pendente
     }
     catch { Stop-Troca "Nao consegui voltar tudo: $($_.Exception.Message)`nNada foi perdido. Feche o compasso e rode de novo, que eu termino de voltar. Registro: $log" }
     Write-Tela $(if ($marcaDados.trocando) { 'Voltou: codigo, programa e dados sao os de antes.' } else { 'Nada mudou: o compasso continua na versao de antes.' }) Yellow
+    if ($faltas) {
+        if (-not $mesma) {
+            Write-Tela 'A versao nova nao entrou. Vou consertar a de hoje.' Yellow
+            $trava.Close()
+            & $PSCommandPath -Projeto $Projeto -Usuario $Usuario -Porta $Porta -SoConsertar
+            exit $LASTEXITCODE
+        }
+        Write-Tela "A instalacao continua incompleta. Falta: $($faltas -join '; '). Resolva o erro acima e rode o atualizar.cmd de novo; seus dados estao guardados." Yellow
+    }
     Open-EEspera
     Write-Tela "Registro para enviar ao orquestrador: $log"
     exit 1
 }
 
+if ($faltas -and $antes -eq $depois) {
+    Write-Tela "`nPronto: o compasso foi consertado, na mesma versao, e esta aberto. Tempo total: $(Format-Tempo $relogio.Elapsed)." Green
+    if ($semGitHub) { Write-Tela 'Quando a internet voltar, rode de novo para ver se ha versao nova.' }
+    exit 0
+}
 Write-Tela "`nPronto: o compasso esta atualizado e aberto. Tempo total: $(Format-Tempo $relogio.Elapsed)." Green
+if ($faltas) { Write-Tela 'A versao de antes estava incompleta e nao virou copia: o -Voltar leva a copia boa anterior a ela, se houver.' }
 $fora = if ($PSScriptRoot -ne $Projeto) { " -Projeto `"$Projeto`"" }
 Write-Tela "Se algo estiver errado, feche o app e rode: powershell -ExecutionPolicy Bypass -File `"$PSCommandPath`"$fora -Voltar"
 exit 0
