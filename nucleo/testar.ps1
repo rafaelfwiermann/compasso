@@ -1,10 +1,22 @@
 # A bateria do servidor: compila o teste uma vez, roda em partes ao mesmo tempo e mostra so o resumo e as falhas.
-#   .\testar.ps1 [-Partes 4] [-Filtro <expressao sobre o nome do teste>]
+#   .\testar.ps1 [-Mudou] [-Tudo] [-Filtro <expressao sobre o nome do teste>] [-Partes 4] [-Fatia n/m] [-Corrida]
+#   sem opcao  tudo, menos os testes do atualizador quando nem atualizar.ps1 nem atualizar_test.go mudaram
+#   -Mudou     so os testes que a mudanca toca (quem escolhe e o app\testar.mjs; pede node e git)
+#   -Tudo      tudo, atualizador inclusive
+#   -Filtro    o que casa com a expressao, atualizador inclusive
+#   -Fatia     a parte n de m: as m somadas rodam cada teste uma vez
+#   -Corrida   com o detector de corrida (pede gcc), sem o atualizador, que e PowerShell
+# "Mudou" e o que o git ve em relacao a origin/main: commits do ramo e o que nao foi gravado. No GitHub o atualizador roda
+# sempre. Roda com prioridade baixa. Sai com 2 se o que rodou passou, mas ha arquivo mudado sem teste nenhum.
 # Sai com 1 se o teste nao compilar, se algum falhar ou se algum nao rodar. Vale no PowerShell 5.1 e no 7.
 # Sem acentos de proposito: o PowerShell 5 le arquivo sem BOM como ANSI.
 param(
     [ValidateRange(1, 64)][int]$Partes = 4,
-    [ValidatePattern('^[^"]*$')][string]$Filtro = '.'
+    [ValidatePattern('^[^"]*$')][string]$Filtro = '.',
+    [switch]$Mudou,
+    [switch]$Tudo,
+    [ValidatePattern('^[1-9]\d{0,3}/[1-9]\d{0,3}$')][string]$Fatia,
+    [switch]$Corrida
 )
 $ErrorActionPreference = 'Stop'
 $relogio = [Diagnostics.Stopwatch]::StartNew()
@@ -32,6 +44,9 @@ $vazio = Join-Path $pasta 'entrada'
 $abertos = New-Object System.Collections.ArrayList
 $antes = @{ TEMP = $env:TEMP; TMP = $env:TMP; Saida = [Console]::OutputEncoding }
 $codigo = 1
+$antes.Cgo = $env:CGO_ENABLED
+$antes.Prioridade = (Get-Process -Id $PID).PriorityClass
+$rodarTudo = 'Para rodar tudo: .\testar.ps1 -Tudo'
 
 # Start-Teste abre o programa de teste, da pasta do go.mod, com a saida em arquivo.
 function Start-Teste([string]$argumentos) {
@@ -45,15 +60,53 @@ function Start-Teste([string]$argumentos) {
 }
 
 try {
+    if ($Tudo -and $Mudou) { throw 'use -Tudo ou -Mudou, um so' }
+    if ($Fatia) {
+        $n, $m = [int[]]($Fatia -split '/')
+        if ($n -gt $m) { throw "a fatia $Fatia nao existe: vai de 1/$m a $m/$m" }
+    }
+    # os programas abertos daqui herdam, e o computador continua usavel
+    (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8
+
+    # o atualizador (os testes mais lentos) fica de fora quando nada dele mudou
+    $comAtualizador = $Tudo -or $PSBoundParameters.ContainsKey('Filtro') -or ($env:GITHUB_ACTIONS -and -not $Corrida)
+    $escolha = $null
+    if ($Mudou -or -not ($comAtualizador -or $Corrida)) {
+        $ErrorActionPreference = 'Continue' # o stderr do node nao pode virar excecao
+        try { $escolha = & node (Join-Path $PSScriptRoot '..\app\testar.mjs') --go | ConvertFrom-Json } catch { Write-Host $_ }
+        $ErrorActionPreference = 'Stop'
+        if (-not $escolha) {
+            Write-Host 'AVISO: nao consegui ver o que mudou (precisa de node e git): roda tudo, atualizador inclusive.'
+            $Mudou = $false
+            $comAtualizador = $true
+        } else {
+            Write-Host "Comparado com $($escolha.contra). $($escolha.mudou) arquivo(s) do servidor mudado(s)."
+            if ($escolha.atualizador -and -not $Corrida) { $comAtualizador = $true }
+        }
+    }
+    $soOMudado = $Mudou -and -not $escolha.tudo
+    $semTeste = @(if ($soOMudado) { $escolha.semTeste })
+    function Write-SemTeste {
+        if ($semTeste.Count) { Write-Host "`nSEM TESTE: nenhum teste usa estes, e nada foi provado sobre eles:`n  $($semTeste -join "`n  ")" }
+    }
+    if ($soOMudado -and -not @($escolha.testes).Count) {
+        Write-Host "Nenhum teste do servidor para rodar. $rodarTudo"
+        Write-SemTeste
+        $codigo = if ($semTeste.Count) { 2 } else { 0 }
+        exit $codigo # o finally roda do mesmo jeito
+    }
+
     New-Item -ItemType Directory -Force (Join-Path $pasta 't') | Out-Null
     New-Item -ItemType File $vazio | Out-Null
-    [Console]::OutputEncoding = [Text.Encoding]::UTF8
+    $compilar = @('test', '-c', '-o', $exe)
+    if ($Corrida) { $compilar += '-race'; $env:CGO_ENABLED = '1' }
 
     Push-Location -LiteralPath $PSScriptRoot
     $ErrorActionPreference = 'Continue' # o stderr do go nao pode virar excecao
     try {
         $pacotes = @(& go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./... | Where-Object { $_ })
-        $compilou = @(& go test -c -o $exe . 2>&1 | ForEach-Object { "$_" })
+        $compilou = @(& go @compilar . 2>&1 | ForEach-Object { "$_" })
         $falhaGo = $LASTEXITCODE
     } finally { Pop-Location; $ErrorActionPreference = 'Stop' }
     if ($falhaGo -ne 0) { throw "o teste nao compilou:`n$($compilou -join "`n")" }
@@ -67,20 +120,31 @@ try {
     $testes = @(Get-Content -LiteralPath $lista.Arquivo -Encoding UTF8 | Where-Object { $_ -cmatch '^(Test|Fuzz|Example)' })
     if ($lista.Processo.ExitCode -ne 0) { throw "filtro recusado: $(Get-Content -LiteralPath $lista.Arquivo, "$($lista.Arquivo).erro" -Raw)" }
     if (-not $testes.Count) { throw "nenhum teste casa com o filtro $Filtro" }
+    $todos = $testes.Count
+    if ($soOMudado) { $testes = @($testes | Where-Object { @($escolha.testes) -ccontains $_ }) }
+    $doAtualizador = @()
+    if (-not $comAtualizador) {
+        $nomesDele = @(Select-String -LiteralPath (Join-Path $PSScriptRoot 'atualizar_test.go') -Pattern '^func (Test\w+)' |
+                ForEach-Object { $_.Matches[0].Groups[1].Value })
+        $doAtualizador = @($testes | Where-Object { $nomesDele -ccontains $_ })
+        $testes = @($testes | Where-Object { $nomesDele -cnotcontains $_ })
+    }
+    if ($Fatia) { $testes = @(for ($i = $n - 1; $i -lt $testes.Count; $i += $m) { $testes[$i] }) }
 
     # Mais pedacos que partes: quem acaba um pega o proximo, e as partes terminam juntas sem precisar saber quanto cada
     # teste leva. Os nomes vao alternados, o que espalha os arquivos demorados.
-    $n = [Math]::Min($testes.Count, $Partes * 4)
+    $pedacos = [Math]::Min($testes.Count, $Partes * 4)
     $fila = New-Object System.Collections.Queue
-    for ($i = 0; $i -lt $n; $i++) {
-        $fila.Enqueue(@(for ($j = $i; $j -lt $testes.Count; $j += $n) { $testes[$j] }))
+    for ($i = 0; $i -lt $pedacos; $i++) {
+        $fila.Enqueue(@(for ($j = $i; $j -lt $testes.Count; $j += $pedacos) { $testes[$j] }))
     }
+    $prazo = if ($Corrida) { '20m' } else { '10m' }
     $rodadas = @()
     $vivos = @()
     while ($fila.Count -or $vivos.Count) {
         while ($fila.Count -and $vivos.Count -lt $Partes) {
             $nomes = $fila.Dequeue()
-            $r = Start-Teste "`"-test.run=^($($nomes -join '|'))`$`" -test.v=test2json -test.paniconexit0 -test.timeout=10m"
+            $r = Start-Teste "`"-test.run=^($($nomes -join '|'))`$`" -test.v=test2json -test.paniconexit0 -test.timeout=$prazo"
             $rodadas += $r
             $vivos += $r
         }
@@ -127,13 +191,25 @@ try {
     $passaram = $testes.Count - $falhas.Count - $sumidos.Count - $pulados.Count
     Write-Host ("`nBateria: {0} testes: {1} passaram, {2} falharam, {3} pulados, {4} sem resultado. {5:n0} s em {6} partes." -f
         $testes.Count, $passaram, $falhas.Count, $pulados.Count, $sumidos.Count, $relogio.Elapsed.TotalSeconds, $Partes)
-    if (-not ($falhas.Count -or $sumidos.Count -or $quebradas.Count)) { $codigo = 0 }
+    if ($soOMudado) { Write-Host "Rodaram os testes de: $($escolha.arquivos -join ', ')." }
+    elseif ($Mudou) { Write-Host "Rodou tudo, porque mudou $($escolha.tudo)." }
+    if ($Fatia) { Write-Host "Fatia $Fatia." }
+    if ($doAtualizador.Count) {
+        $porque = if ($Corrida) { 'o detector nao ve PowerShell' } else { 'nem atualizar.ps1 nem atualizar_test.go mudaram' }
+        Write-Host "Ficaram de fora os $($doAtualizador.Count) testes do atualizador ($porque). Para rodar: .\testar.ps1 -Filtro TestAtualizador"
+    }
+    if ($testes.Count -lt $todos) { Write-Host "De fora, ao todo: $($todos - $testes.Count) de $todos testes. $rodarTudo" }
+    Write-SemTeste
+    if (-not ($falhas.Count -or $sumidos.Count -or $quebradas.Count)) { $codigo = if ($semTeste.Count) { 2 } else { 0 } }
 } catch {
     Write-Host "ERRO: $($_.Exception.Message)"
 } finally {
     $ErrorActionPreference = 'Continue'
     $env:TEMP, $env:TMP = $antes.TEMP, $antes.TMP
     [Console]::OutputEncoding = $antes.Saida
+    $env:CGO_ENABLED = $antes.Cgo
+    # .\testar.ps1 roda dentro do PowerShell de quem chamou: a prioridade dele volta ao que era
+    (Get-Process -Id $PID).PriorityClass = $antes.Prioridade
     # so o que e desta rodada: o que abri (com os filhos) e o que sobrou rodando de dentro da pasta dela
     foreach ($r in $abertos) {
         if (-not $r.Processo.HasExited) { taskkill /T /F /PID $r.Processo.Id 2>&1 | Out-Null }

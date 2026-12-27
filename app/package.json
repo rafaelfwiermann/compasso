@@ -6,10 +6,11 @@
   "main": "dist/main/index.js",
   "scripts": {
     "postinstall": "patch-package",
-    "lint": "eslint . && prettier --check .",
+    "lint": "eslint . --cache --cache-location .cache/eslint/ --cache-strategy content && prettier --check . --cache --cache-location .cache/prettier",
     "format": "prettier --write .",
     "compilar": "tsc -p . && node -e \"const fs=require('fs');for(const f of fs.readdirSync('src/renderer'))if(/\\.(html|css)$/.test(f))fs.copyFileSync('src/renderer/'+f,'dist/renderer/'+f)\"",
     "build": "npm run lint && npm run compilar",
+    "testar": "node testar.mjs",
     "electron:baixar": "install-electron",
     "test": "node --test --test-timeout=60000 dist/test/*.test.js",
     "start": "electron .",
