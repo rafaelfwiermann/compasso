@@ -309,6 +309,9 @@ func TestNavegadorLigaEDesliga(t *testing.T) {
 	if !configPadrao.NavegadorAgentes || configSegura().NavegadorAgentes {
 		t.Fatal("o padrão é ligado, e sem config que se leia fica desligado")
 	}
+	if p, s := configPadrao, configSegura(); p.NavegadorSites != "todos" || p.NavegadorRede || s.NavegadorSites != "nenhum" || s.NavegadorRede {
+		t.Fatal("de fábrica, qualquer site e a rede fechada; sem config que se leia, só este computador")
+	}
 	protocolo := func() string { return deve(t, aj, "c-my-task", nil, "Protocolo do ajudante") }
 	instrucoes := func() (s string) {
 		var r respostaMensagens

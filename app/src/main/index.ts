@@ -31,6 +31,7 @@ import { aplicarIcone } from './icone';
 import { Navegador } from './navegador';
 import { NavegadorAgentes } from './navegador-agentes';
 import { Freio } from './navegador-pedidos';
+import { alcanceDe, SO_DAQUI } from './navegador-sites';
 import { abrirJanelaTerminal } from './janela-terminal';
 import { coresGuardadas, guardarCores, opcoesDaJanela, pintar } from './moldura';
 import { Pagina, PREFERENCIAS } from './pagina';
@@ -52,6 +53,11 @@ app.commandLine.appendSwitch('enable-features', 'EnableOopPrintDrivers');
 // a página de um agente trabalha com a janela coberta por outra: sem isto, o Windows diz ao Chromium para parar de desenhar, e o
 // clique se perde calado
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+// o Electron escreve no log o endereço inteiro de cada página de site que não abre, e ele pode trazer o código de um login
+const avisoDoNode = process.emitWarning.bind(process) as (...a: unknown[]) => void;
+process.emitWarning = (...a: unknown[]) => {
+  if (!String(a[0]).startsWith('Failed to load URL')) avisoDoNode(...a);
+};
 
 const autoteste = process.argv.includes('--autoteste');
 let win: BrowserWindow | null = null;
@@ -62,6 +68,7 @@ let comecando: Terminais | null = null; // o terminal de "Vamos começar"
 const vistas = new Map<Projeto, WebContentsView>();
 const navegadores = new Map<Projeto, Navegador>(); // as páginas dos sites, por cima das dos projetos
 const dosAgentes = new Map<Projeto, NavegadorAgentes>(); // e as dos agentes
+let alcance = SO_DAQUI; // aonde eles vão, até o servidor dizer
 const freio = new Freio();
 
 const opcao = (nome: string): string | undefined => {
@@ -192,7 +199,7 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
   const voltarAbas = () => gerais.voltarAbas;
   const doProjeto = { janela: win!, pagina, ws: p.ws, porta, devolverTeclado: focarPagina };
   const dono = new Navegador({ ...doProjeto, arquivo, voltarAbas });
-  const agentes = new NavegadorAgentes({ ...doProjeto, freio, dono });
+  const agentes = new NavegadorAgentes({ ...doProjeto, freio, dono, alcance: () => alcance });
   const projeto: Projeto = new Projeto({
     ...p,
     navegador: agentes,
@@ -371,6 +378,8 @@ function ligarProjetos(): Projetos {
     cofre: criarCofre(),
     aoConfigurar: c => {
       if (c.navegador_agentes === false || c.navegador_ligado === false) dosAgentes.forEach(a => a.desligar());
+      alcance = alcanceDe(c);
+      dosAgentes.forEach(a => a.alcanceMudou());
     },
   });
   gerais.ligar(casa, {

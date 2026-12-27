@@ -458,14 +458,40 @@ const ConfigAutomaticoRegras = (() => {
     {
       grupo: 'app',
       nome: 'Agentes usam o navegador',
-      frase:
-        'Orquestrador e ajudantes conferem páginas deste computador, cada um numa aba só dele, sem os seus logins.',
-      quando: 'Quando um agente precisa ver ou testar uma tela.',
+      frase: 'Orquestrador e ajudantes abrem e usam páginas, cada um numa aba só dele, sem os seus logins.',
+      quando: 'Quando um agente precisa ver, testar ou operar uma tela.',
       campo: 'navegador_agentes',
       precisa: 'navegador_ligado',
       desligada: 'As abas deles fecham, e quem abrir depois não recebe as ferramentas.',
       uso: 'Sim: a descrição das ferramentas vai em toda conversa, e cada leitura de página conta.',
       pagina: ['navegador', 'Agentes usam o navegador'],
+    },
+    {
+      grupo: 'app',
+      nome: 'Agentes vão a sites da internet',
+      frase: c =>
+        ({
+          todos: 'Hoje: qualquer site.',
+          lista: `Hoje: só os da sua lista (${c.navegador_sites_lista?.length ?? 0}).`,
+          nenhum: 'Hoje: nenhum.',
+        })[c.navegador_sites ?? 'nenhum'],
+      quando: 'Quando um agente abre um endereço de fora. Vale na hora.',
+      campo: 'navegador_sites',
+      precisa: 'navegador_agentes',
+      leva: 'na página',
+      desligada: 'Só abrem páginas deste computador.',
+      pagina: ['navegador', 'Aonde os agentes vão'],
+    },
+    {
+      grupo: 'app',
+      nome: 'Agentes na rede interna',
+      frase: 'Abrem também roteador, impressora e sistemas da sua rede.',
+      quando: 'Quando um agente abre um endereço interno. Vale na hora.',
+      campo: 'navegador_rede',
+      precisa: 'navegador_agentes',
+      desligada: 'Esses endereços são recusados. Um site da internet nunca leva o agente a eles, nem com ela ligada.',
+      vemDesligada: true,
+      pagina: ['navegador', 'Agentes na rede interna'],
     },
     {
       grupo: 'app',

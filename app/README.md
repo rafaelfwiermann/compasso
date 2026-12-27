@@ -273,8 +273,10 @@ processos; os endereços ficam no `navegador.json` do app, e a aba só carrega q
   certificado inválido só é aceito neste computador, com aviso; certificado digital seu (e-CPF) não é entregue; as portas do
   compasso não respondem a ninguém ali; site de fora não chama este computador nem a rede interna, nem quando o nome dele passa a
   apontar para cá com a página aberta. Uma VPN ligada no meio do uso faz o mesmo: feche e abra o projeto.
-- **Limites:** link ou redirecionamento de um site de fora pode abrir, na própria aba, uma página deste computador (é a volta
-  de um login), e a barra mostra o endereço; formulário, não. WebRTC e WebTransport não passam por esses
+- **De fora para dentro, com pergunta** (`main/navegador-volta.ts`): link ou redirecionamento de um site de fora para um endereço
+  deste computador ou da rede espera o "Abrir" no painel, com a página de antes no lugar e sem o pedido sair. A volta de um login
+  não pergunta: a aba (ou a que a abriu) partiu daquele endereço, e você não foi a outro site pela barra depois. Formulário não passa.
+- **Limites:** o "voltar" do navegador a uma página daqui não pergunta, porque foi você que a abriu antes. WebRTC e WebTransport não passam por esses
   bloqueios: tocam a porta, sem conseguir falar HTTP com ela. WebSocket não passa pela conferência depois da conexão. A senha pedida em janela do
   navegador (autenticação HTTP) não é atendida.
 
@@ -285,8 +287,24 @@ pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`
 
 - **Uma aba por agente**, em perfil só na memória (`nav-…-agente-<n>`), apagado quando ela fecha: no `c-browser-close`, quando o
   processo do agente sai, ao desligar a opção ou ao fechar o projeto. No máximo 8 por projeto.
-- **Só este computador:** página ou quadro de fora não abre (`foraDaqui`, em `navegador-regras.ts`); letra e script que a página
-  local busca fora, sim. Os outros bloqueios do navegador valem iguais. Janela nova e download são negados, e o agente fica sabendo.
+- **Aonde vai** (`navegador-sites.ts`): este computador, sempre; sites, conforme `navegador_sites` (`todos`, `lista` ou `nenhum`); rede
+  interna, e nome que aponta para ela ou para cá, só com `navegador_rede`. Vale para página e quadro; o que a página carrega (letra,
+  script, imagem) não entra na lista. A lista é por nome de site, com os subdomínios. Servidor antigo ou `config.json` com erro: só
+  este computador. A recusa diz ao agente o que o dono pode mudar e onde. Mudou a escolha, a aba que está fora dela fecha.
+- **De fora para dentro, nunca** (`navegador-agente-perfil.ts`), com a rede liberada ou não: link, redirecionamento, formulário, quadro,
+  janela, WebSocket e "voltar" de um site para este computador ou a rede são barrados. O agente recebe o endereço inteiro e, se é aonde
+  quer ir (a volta de um login), abre ele mesmo.
+- **O guarda** (`navegador-guarda.ts`): toda conexão do perfil passa por um SOCKS5 só dele, em `127.0.0.1` e porta sorteada. O nome é
+  resolvido uma vez, o IP é conferido e é nele que se liga: não sobra instante para a troca de DNS, nem no WebSocket. O WebRTC também
+  passa por ali. Com proxy no Windows o guarda não entra (ele acha os sites sozinho): fica a conferência antes do pedido.
+- **Página nova** (`window.open`, link em nova aba): passa a ser a da aba, ligada à de antes, uma por ação e até quatro. O passo `voltar` a
+  fecha; se ela mesma se fecha (popup de login), a de antes volta. Sem página nova, `voltar` anda no histórico. Download é negado.
+- **Quadro de outro site** (`navegador-quadros.ts`): lido e usado como parte da página, com códigos como `f1e12`. O que pergunta se quem usa
+  é gente (captcha) aparece, mas não é lido nem clicado: o agente chama o dono. O site sabe que é o compasso (a identificação não é
+  disfarçada) e pode recusar.
+- **Página pesada:** a que nunca acaba de carregar é usada 4 s depois de já dar para usar. Com mais de 20 mil nós
+  (`navegador-perto.ts`), lê-se só o que está na tela e perto dela; com mais de 100 mil elementos, a leitura é recusada, com o motivo.
+- **Digitar** é tecla por tecla até 200 letras, para a máscara que só reage a elas; texto maior ou de várias linhas entra de uma vez.
 - **Sempre 1280x800**, com foco e tamanho emulados: sem isso, a view que nasce escondida tem 0x0, e o clique é aceito sem fazer
   nada. À vista, a mesma página aparece reduzida, e o dono só assiste, até assumir: o mouse e o teclado dele não chegam a ela.
 - **Leitura:** a árvore de acessibilidade em texto, com um código (`e12`) no que se usa. O código vale até a página mudar.
@@ -301,10 +319,11 @@ pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`
   (`navegador-assumido.ts`); F5 e o resto são da página. Console, rede e os avisos desse período não vão para o agente.
 - **Senha digitada pelo dono:** um script num mundo à parte, que a página não vê, anota cada campo de senha em que ele mexe,
   também depois de "mostrar senha". Valem o que está no campo, o entregue (Enter ou saída do campo) e o apagado; depois saem
-  cobertos como as outras. Não vê campo de senha dentro de quadro de outro endereço nem campo comum que a página mascara por
-  conta própria.
+  cobertos como as outras. Não vê campo comum que a página mascara por conta própria.
 - **"Parar agentes"** (`Freio`, em `navegador-pedidos.ts`) vale para todos os projetos, até "Liberar agentes" ou o app fechar.
-- **Log:** nem o que o agente digita nem o que a página diz vai para ele. O que ele digita fica na conversa do próprio Claude Code.
+- **Endereço e conexão:** a faixa mostra o endereço da página que está ali. O cadeado só aparece em `https` já aberto e com certificado
+  válido.
+- **Log:** nem o que o agente digita nem o que a página diz vai para ele, nem o endereço de página que não abriu. O que ele digita fica na conversa do próprio Claude Code.
 - O app desliga a detecção de janela coberta do Windows (`CalculateNativeWinOcclusion`): sem isso, o clique se perde com outra janela
   por cima. O custo é o app continuar desenhando mesmo coberto.
 
@@ -626,12 +645,21 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/navegador.ts`    | o navegador de um projeto: abas, views, estado para o painel e o `navegador.json`              |
 | `…/navegador-regras.ts`    | o que é endereço, o que se bloqueia e os textos, sem Electron                                  |
 | `…/navegador-sessao.ts`    | o perfil: requisições, permissões, certificado e download                                      |
+| `…/navegador-nomes.ts`     | o que cada nome já mostrou ser: da internet ou de dentro, sem Electron                         |
+| `…/navegador-volta.ts`     | site de fora que leva a aba do dono para dentro: a pergunta e a volta de login                 |
 | `…/navegador-perguntas.ts` | o que o site pergunta (sair, `alert`, `confirm`), respondido no painel                         |
 | `…/navegador-agentes.ts`   | as abas dos agentes de um projeto e o que o painel mostra delas                                |
 | `…/navegador-agente.ts`    | a aba de um agente: a view, o perfil, a foto e os prazos                                       |
+| `…/…-agente-perfil.ts`     | o perfil de um agente: o que cada pedido pode, as páginas dele e a rede                        |
+| `…/…-agente-espera.ts`     | as esperas da página de um agente, todas com prazo                                             |
+| `…/navegador-sites.ts`     | aonde um agente vai, e o que se diz a ele, sem Electron                                        |
+| `…/navegador-guarda.ts`    | o SOCKS5 por onde o agente se liga: confere o IP na hora, sem Electron                         |
+| `…/navegador-foto.ts`      | a foto da página, com as senhas cobertas                                                       |
 | `…/navegador-assumido.ts`  | o dono na aba de um agente: as senhas que ele digita e as teclas que continuam do app          |
 | `…/navegador-pedidos.ts`   | os pedidos dos agentes: um por vez, cancelar, "Parar agentes" e a resposta, sem Electron       |
 | `…/navegador-ler.ts`       | a página em texto curto, com os códigos, sem Electron                                          |
+| `…/navegador-perto.ts`     | da página enorme, o que está na tela e perto dela, sem Electron                                |
+| `…/navegador-quadros.ts`   | os quadros de outro site como parte da página, sem Electron                                    |
 | `…/navegador-agir.ts`      | os passos: clicar, digitar, teclar, escolher, rolar, esperar e responder, sem Electron         |
 | `…/navegador-segredos.ts`  | as senhas que a aba já viu, para não saírem dela, sem Electron                                 |
 | `…/navegador-teclado.ts`   | quem tem o teclado, a tela ou a página do site, e as teclas que o levam de volta               |

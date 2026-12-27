@@ -1,6 +1,6 @@
 // O dono no controle da aba de um agente: o que ele digita como senha é anotado na hora (o agente não viu a tela, e não pode
 // ver depois), e Esc, F6 e os atalhos do app não chegam à página. Do Electron, só os tipos.
-import type { Input, WebContents } from 'electron';
+import type { Input } from 'electron';
 
 /** painel: o teclado volta ao "Devolver". missao: à missão. repetir: a tela recebe a mesma tecla. */
 export type ParaOApp = 'painel' | 'missao' | 'repetir';
@@ -33,18 +33,19 @@ const ESPIA = `(() => {
   for (const tipo of ['input', 'change', 'focusin', 'pointerdown', 'keydown']) addEventListener(tipo, ver, true);
 })()`;
 
-/** Liga o aviso do que entra num campo de senha, em toda página que a aba abrir. O depurador já está ligado. */
-export async function espiarSenhas(
-  wc: WebContents,
+/** O que a ponte mandou, de qualquer quadro. */
+export function senhaDigitada(
+  p: { name?: string; payload?: string },
   anotar: (campo: string, valor: string, entregue: boolean) => void,
-): Promise<void> {
-  wc.debugger.on('message', (_e, metodo, p: { name?: string; payload?: string }) => {
-    if (metodo !== 'Runtime.bindingCalled' || p.name !== PONTE) return;
-    anotar(...(JSON.parse(p.payload!) as [string, string, boolean]));
-  });
-  await wc.debugger.sendCommand('Runtime.enable');
-  await wc.debugger.sendCommand('Runtime.addBinding', { name: PONTE, executionContextName: MUNDO });
-  await wc.debugger.sendCommand('Page.enable');
+): void {
+  if (p.name === PONTE) anotar(...(JSON.parse(p.payload!) as [string, string, boolean]));
+}
+
+/** Liga o aviso do que entra num campo de senha, em toda página que a sessão do depurador abrir. */
+export async function espiarSenhas(manda: (metodo: string, params?: object) => Promise<unknown>): Promise<void> {
+  await manda('Runtime.enable');
+  await manda('Runtime.addBinding', { name: PONTE, executionContextName: MUNDO });
+  await manda('Page.enable');
   const script = { source: ESPIA, worldName: MUNDO, runImmediately: true };
-  await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', script);
+  await manda('Page.addScriptToEvaluateOnNewDocument', script);
 }

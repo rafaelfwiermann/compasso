@@ -164,7 +164,7 @@ func exemploConfig(m ModelosIA) Config {
 	return Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 60, AbrirMissaoEm: "conversa",
 		FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 900, LimiteContinuar: true, LimiteAvisar: true, PausadoVolta: true,
 		MemoriaLigada: true, ColarImagem: "area", TerminalComum: "gitbash", UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 80, UsoTetoSemanaPct: 85,
-		AjudantePermissao: "esperar", F5Reorganiza: true, NavegadorLigado: true, NavegadorAbas: true, NavegadorAgentes: true, ProjetoRetomar: true, ArquivoManda: map[string]bool{chavePasta(pastaContrato): true},
+		AjudantePermissao: "esperar", F5Reorganiza: true, NavegadorLigado: true, NavegadorAbas: true, NavegadorAgentes: true, NavegadorSites: "lista", NavegadorSitesLista: []string{"exemplo.com.br"}, NavegadorRede: true, ProjetoRetomar: true, ArquivoManda: map[string]bool{chavePasta(pastaContrato): true},
 		ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudePermissao: permissaoEdicoes, ClaudeVerbose: true, ClaudeIdioma: "pt",
 		ClaudeCompactar: "200k", ClaudeAssinar: true, ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeBarraFable: true,
 		ClaudeUltimoPadrao: true, ClaudeModelos: m,

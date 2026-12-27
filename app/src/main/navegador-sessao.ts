@@ -1,19 +1,13 @@
 // O que o perfil do navegador deixa passar: requisições, permissões, certificado e download. Vale para tudo o que o perfil
 // faz (abas, quadros, workers), e é posto antes da primeira página. Do Electron, só os tipos.
 import type { DownloadItem, Session, WebContents, WebPreferences } from 'electron';
-import {
-  chamaParaDentro,
-  dentroPeloNome,
-  esteComputador,
-  ipDeDentro,
-  navegavel,
-  negado,
-  nomeDe,
-  proibida,
-} from './navegador-regras';
+import type { Nomes } from './navegador-nomes';
+import { chamaParaDentro, esteComputador, ipDeDentro, navegavel, negado, proibida } from './navegador-regras';
 
 interface Opcoes {
   portas: ReadonlySet<number>;
+  /** O que se sabe dos nomes neste perfil. */
+  nomes: Nomes;
   /** Como o navegador se apresenta aos sites. */
   agente: string;
   /** Algo foi negado na aba do webContents (undefined: não se sabe de qual veio). */
@@ -21,7 +15,9 @@ interface Opcoes {
   /** Um certificado inválido deste computador foi aceito. */
   certificadoAceito(host: string): void;
   /** Por que esta página ou quadro não abre, além do que já é proibido a todos; '' se pode. */
-  recusa?(url: string, tipo: string): string;
+  recusa?(url: string, tipo: string): Promise<string>;
+  /** Um site de fora leva a aba a um endereço de dentro. '': pode; senão, o motivo; null: não, e o dono já sabe por quê. */
+  levar(wc: number | undefined, url: string): Promise<string | null>;
   /** false: não baixa. */
   baixou(item: DownloadItem, wc: WebContents | undefined): boolean;
 }
@@ -58,33 +54,29 @@ export function limitarPagina(wc: WebContents, avisar: (aviso: string) => void):
 /** Devolve como soltar o download; os bloqueios ficam, para o que o perfil ainda estiver fazendo. */
 export function proteger(sessao: Session, o: Opcoes): () => void {
   sessao.setUserAgent(o.agente);
-  const deFora = new Set<string>(); // nomes que já responderam da internet
-  const eraDeFora = (host: string) => deFora.has(nomeDe(host));
-  async function dentro(host: string): Promise<boolean> {
-    const pelo = dentroPeloNome(host);
-    if (pelo !== null) return pelo;
-    try {
-      const { endpoints } = await sessao.resolveHost(host);
-      const sim = endpoints.some(e => ipDeDentro(e.address));
-      if (!sim) deFora.add(nomeDe(host));
-      return sim;
-    } catch {
-      return false; // sem resolver, a requisição também não sai
-    }
-  }
+  const { nomes } = o;
+  const eraDeFora = (host: string) => nomes.eraDeFora(host);
+  // o pedido redirecionado volta com o mesmo número e a origem do primeiro: quem mandou para cá só se sabe por aqui
+  const veio = new Map<number, string>();
+  sessao.webRequest.onBeforeRedirect(d => void veio.set(d.id, d.url));
   sessao.webRequest.onBeforeRequest((d, responder) => {
-    const negar = (motivo: string) => {
-      o.avisar(d.webContentsId, `Bloqueado: ${motivo}.`);
+    const veioDe = veio.get(d.id);
+    veio.delete(d.id);
+    const negar = (motivo: string | null) => {
+      if (motivo) o.avisar(d.webContentsId, `Bloqueado: ${motivo}.`);
       responder({ cancel: true });
     };
-    const motivo = proibida(d.url, o.portas) || o.recusa?.(d.url, d.resourceType);
-    if (motivo) return negar(motivo);
-    const r = { url: d.url, tipo: d.resourceType, metodo: d.method, origem: d.initiatorOrigin };
-    chamaParaDentro(r, dentro, eraDeFora).then(
-      sim =>
-        sim
-          ? negar(`um site de fora tentou chamar ${new URL(d.url).host}, que é deste computador ou da sua rede`)
-          : responder({}),
+    const conferir = async (): Promise<string | null> => {
+      const motivo = proibida(d.url, o.portas) || (await o.recusa?.(d.url, d.resourceType));
+      if (motivo) return motivo;
+      const r = { url: d.url, tipo: d.resourceType, metodo: d.method, origem: d.initiatorOrigin, veioDe };
+      const ida = await chamaParaDentro(r, h => nomes.dentro(h), eraDeFora);
+      if (ida === 'livre') return '';
+      if (ida === 'pagina') return o.levar(d.webContentsId, d.url);
+      return `um site de fora tentou chamar ${new URL(d.url).host}, que é deste computador ou da sua rede`;
+    };
+    conferir().then(
+      motivo => (motivo === '' ? responder({}) : negar(motivo)),
       (e: Error) => negar(`não consegui conferir o endereço (${e.message})`),
     );
   });
@@ -99,7 +91,7 @@ export function proteger(sessao: Session, o: Opcoes): () => void {
     const { ip } = d as { ip?: string }; // vem do Electron, mas falta no tipo
     const host = new URL(d.url).hostname;
     if (!ip || !ipDeDentro(ip) || !eraDeFora(host)) {
-      if (ip && !ipDeDentro(ip)) deFora.add(nomeDe(host));
+      if (ip && !ipDeDentro(ip)) nomes.viu(host, [ip]);
       return responder({});
     }
     const negar = () => {

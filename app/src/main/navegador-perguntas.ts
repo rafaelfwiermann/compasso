@@ -7,7 +7,7 @@ import type { PerguntaNavegador } from '../comum/navegador';
 /** O que se guarda na aba. */
 export interface Perguntas {
   /** A que espera resposta. */
-  pergunta?: PerguntaNavegador & { responder(sim: boolean): void };
+  pergunta?: PerguntaNavegador & { responder(sim: boolean): void; largada?(): void };
   /** O que o dono pediu e pode esbarrar na pergunta de sair; sem isto, quem quis sair foi a página (um link). */
   tentou?: () => void;
   /** O dono já disse "Sair" desta página. */
@@ -23,18 +23,36 @@ interface Dialogo {
 const MAX_TEXTO = 1000;
 let ultima = 0;
 
-export function ligarPerguntas(aba: Perguntas, wc: WebContents, avisar: (aviso: string) => void, mudou: () => void) {
-  const perguntar = (p: Omit<PerguntaNavegador, 'id'>, resposta: (sim: boolean) => void) => {
-    const id = ++ultima;
-    const responder = (sim: boolean) => {
-      if (aba.pergunta?.id !== id) return;
-      aba.pergunta = undefined;
-      if (!wc.isDestroyed()) resposta(sim);
-      mudou();
-    };
-    aba.pergunta = { id, ...p, responder };
+/** A pergunta some sem resposta: outra tomou o lugar, ou a página dela saiu. */
+export function largarPergunta(aba: Perguntas): void {
+  const p = aba.pergunta;
+  aba.pergunta = undefined;
+  p?.largada?.();
+}
+
+/** largada: sumiu sem resposta. */
+export function perguntarNaAba(
+  aba: Perguntas,
+  p: Omit<PerguntaNavegador, 'id'>,
+  resposta: (sim: boolean) => void,
+  mudou: () => void,
+  largada?: () => void,
+): void {
+  const id = ++ultima;
+  const responder = (sim: boolean) => {
+    if (aba.pergunta?.id !== id) return;
+    aba.pergunta = undefined;
+    resposta(sim);
     mudou();
   };
+  largarPergunta(aba);
+  aba.pergunta = { id, ...p, responder, largada };
+  mudou();
+}
+
+export function ligarPerguntas(aba: Perguntas, wc: WebContents, avisar: (aviso: string) => void, mudou: () => void) {
+  const perguntar = (p: Omit<PerguntaNavegador, 'id'>, resposta: (sim: boolean) => void) =>
+    perguntarNaAba(aba, p, sim => wc.isDestroyed() || resposta(sim), mudou);
 
   wc.on('will-prevent-unload', e => {
     if (aba.podeSair) return e.preventDefault(); // no Electron, é o que deixa sair
@@ -57,7 +75,7 @@ export function ligarPerguntas(aba: Perguntas, wc: WebContents, avisar: (aviso: 
   });
   wc.on('did-navigate', () => {
     aba.podeSair = false;
-    aba.pergunta = undefined;
+    largarPergunta(aba);
   });
 
   // shortcut: evento interno do Electron, o único jeito de responder a alert e confirm sem a janela dele nem depurador

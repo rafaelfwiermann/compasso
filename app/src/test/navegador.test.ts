@@ -123,24 +123,35 @@ test('o que é deste computador ou da rede interna, pelo nome', () => {
   assert.equal(dentroPeloNome('example.com'), null); // só resolvendo
 });
 
-test('site de fora não chama esta máquina nem a rede interna', async () => {
+test('site de fora não chama esta máquina nem a rede interna; abrir na aba, quem decide é a aba', async () => {
   const dentro = async (h: string) => dentroPeloNome(h) ?? h === 'aponta-para-dentro.com';
-  const r = (url: string, origem?: string, tipo = 'xhr', metodo = 'GET') =>
-    chamaParaDentro({ url, origem, tipo, metodo }, dentro);
+  const r = (url: string, origem?: string, tipo = 'xhr', metodo = 'GET', veioDe?: string) =>
+    chamaParaDentro({ url, origem, tipo, metodo, veioDe }, dentro);
   const FORA = 'https://site.com';
-  assert.ok(await r('http://localhost:4200/api', FORA));
-  assert.ok(await r('http://192.168.0.1/', FORA, 'image'));
-  assert.ok(await r('ws://127.0.0.1:9222/', FORA, 'webSocket'));
-  assert.ok(await r('http://aponta-para-dentro.com/', FORA, 'subFrame'));
-  assert.ok(await r('http://localhost/', 'null'), 'origem sem nome (quadro isolado)');
-  assert.ok(await r('http://localhost:4200/apagar', FORA, 'mainFrame', 'POST'), 'formulário');
-  // o que pode: o dono digitou, abrir na aba (volta de login), sistema interno chamando interno, e fora chamando fora
-  assert.ok(!(await r('http://localhost:4200/', undefined, 'mainFrame')));
-  assert.ok(!(await r('http://localhost:4200/volta', FORA, 'mainFrame')));
-  assert.ok(!(await r('http://localhost:3000/api', 'http://localhost:4200')));
-  assert.ok(!(await r('http://192.168.0.2/api', 'http://sistema.lan')));
-  assert.ok(!(await r('https://api.site.com/', FORA)));
-  assert.ok(!(await r('data:text/plain,a', FORA)));
+  for (const barrada of [
+    r('http://localhost:4200/api', FORA),
+    r('http://192.168.0.1/', FORA, 'image'),
+    r('ws://127.0.0.1:9222/', FORA, 'webSocket'),
+    r('http://aponta-para-dentro.com/', FORA, 'subFrame'),
+    r('http://localhost/', 'null'), // origem sem nome (quadro isolado)
+    r('http://localhost:4200/apagar', FORA, 'mainFrame', 'POST'), // formulário
+    r('http://localhost:4200/api', 'http://localhost:4200', 'xhr', 'GET', `${FORA}/vai`), // a página daqui, por um de fora
+  ])
+    assert.equal(await barrada, 'barrada');
+  // link, volta de login, e o endereço que o dono digitou e redirecionou
+  assert.equal(await r('http://localhost:4200/volta', FORA, 'mainFrame'), 'pagina');
+  assert.equal(await r('http://localhost:4200/volta', undefined, 'mainFrame', 'GET', `${FORA}/vai`), 'pagina');
+  // o que pode: o dono digitou, sistema interno chamando interno, e fora chamando fora
+  for (const livre of [
+    r('http://localhost:4200/', undefined, 'mainFrame'),
+    r('http://localhost:3000/api', 'http://localhost:4200'),
+    r('http://192.168.0.2/api', 'http://sistema.lan'),
+    r('http://localhost:4200/b', undefined, 'mainFrame', 'GET', 'http://localhost:4200/a'),
+    r('https://api.site.com/', FORA),
+    r('https://b.com/', FORA, 'xhr', 'GET', 'https://a.com/'),
+    r('data:text/plain,a', FORA),
+  ])
+    assert.equal(await livre, 'livre');
 });
 
 test('o endereço à vista: sem o nome que se passa por site, e sem milhões de letras', () => {

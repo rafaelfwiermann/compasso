@@ -28,6 +28,11 @@
   "navegador_ligado": true,
   "navegador_abas": true,
   "navegador_agentes": true,
+  "navegador_sites": "lista",
+  "navegador_sites_lista": [
+    "exemplo.com.br"
+  ],
+  "navegador_rede": true,
   "projeto_retomar": true,
   "arquivo_manda": {
     "c:\\projetos\\loja": true

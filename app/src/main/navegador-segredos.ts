@@ -7,6 +7,9 @@ export interface Instantaneo {
   strings: string[];
   documents: {
     frameId: number;
+    scrollOffsetY?: number;
+    /** Onde cada nó está, em pontos da página: x, y, largura e altura. */
+    layout?: { nodeIndex: number[]; bounds: number[][] };
     nodes: {
       parentIndex: number[];
       backendNodeId: number[];
@@ -27,9 +30,15 @@ const MIN = 4;
 
 export class Segredos {
   private campos = new Set<number>();
-  private valores = new Set<string>();
+  private valores: Set<string>;
   /** O que o dono digitou em cada campo de senha enquanto estava no controle: o de agora, e se ainda crescia. */
-  private digitado = new Map<string, { valor: string; subindo: boolean }>();
+  private digitado: Map<string, { valor: string; subindo: boolean }>;
+
+  /** daAba: os da página que abriu esta. As senhas são as mesmas; os campos, cada uma tem os seus. */
+  constructor(daAba?: Segredos) {
+    this.valores = daAba?.valores ?? new Set();
+    this.digitado = daAba?.digitado ?? new Map();
+  }
 
   /** Chamado antes de cada ação e de cada leitura: a senha é conhecida antes de alguém clicar em "mostrar". */
   observar(s: Instantaneo): void {

@@ -1126,6 +1126,8 @@ página mora no app; o servidor sabe quem chama e faz a ponte.
 4. Prazo de 30 s no servidor e de 27 s no app, que assim conta até onde foi. Também acabam a espera: o Esc do dono
    (`notifications/cancelled`, ou a conexão que cai no protocolo novo), o agente que acaba e o app que sai.
 
+A aba pode ter mais de uma página (popup de login): vale a que está à frente, e o passo `voltar` a fecha.
+
 Nenhuma ferramenta diz de que aba fala, nem roda JavaScript do agente. Não há porta de depuração: o app usa o `debugger` do Electron só
 naquela página. O limite honesto é o da D7: um agente em bypass tem terminal, e o que se controla aqui evita engano, não ataque.
 
@@ -1135,7 +1137,20 @@ dizendo para esperar, até "Devolver"; o servidor só repassa o texto.
 **Desligado** (`navegador_agentes` ou `navegador_ligado`), as ferramentas saem da lista de quem abrir, a linha sai das instruções e do protocolo,
 e quem já as tinha recebe a recusa. O mesmo para agente no Windows Terminal ou em Codex.
 
-**Para sites de fora:** `enderecoDoAgente` e `foraDaqui` (`navegador-regras.ts`) são onde se decide aonde ele vai.
+**Aonde o agente vai:** `navegador_sites` (`todos`, `lista` ou `nenhum`), `navegador_sites_lista` (nomes já em minúsculas e `xn--`) e
+`navegador_rede`. O servidor guarda e valida; quem aplica é o app, em `recusaDe` (`navegador-sites.ts`), a cada página e quadro, e quando
+a configuração muda. Sem os campos (servidor antigo) ou com `estragado`, só este computador. São três perguntas em lugares separados:
+
+| Pergunta | Onde | Depende da escolha? |
+|---|---|---|
+| este endereço está liberado? | `recusaDe`, por página e quadro | sim |
+| um site de fora está chamando aqui dentro? | `chamaParaDentro` (`navegador-regras.ts`), por pedido, com o redirecionamento anterior | nunca |
+| o IP desta conexão é de dentro? | `navegador-guarda.ts`, na hora de ligar | nunca |
+
+**O login pelo cofre** (ainda não existe) entra no passo `digitar` (`navegador-agir.ts`): em vez de `texto`, o agente diria o nome da
+credencial, e o app, no lado principal, chamaria `cofre.achar(nome, ws)` ou `cofre.codigo(nome, ws)`. Antes de digitar: conferir que o
+endereço da credencial é o do **documento em que o campo está** (o quadro também, e não só a página), em `https` com certificado válido ou
+neste computador; passar o valor por `segredos.guardar`, para ele sair coberto; e nunca o pôr na resposta, no erro nem no log.
 
 ## 7. Hot-reload do dev e stable × dev
 
