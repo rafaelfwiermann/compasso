@@ -53,11 +53,22 @@ Pedido do dono: toda função que age sozinha ou muda o jeito de trabalhar pode 
 - Portas, pastas e bancos sempre temporários. Nunca as portas 7777 e 7778, nem `~\.compasso`.
 - Mexeu na tela: olhe a captura, use só com teclado, confira as três paletas.
 
-Antes de entregar, tudo tem de passar:
+- Antes de criar teste, procure o que já cobre: caso novo entra na tabela que existe.
+- Tirar um teste pede a prova: quebre o código de propósito e mostre quem mais acusa.
+
+**Durante a construção**, rode só o que a mudança toca (da raiz):
 ```powershell
-cd nucleo; gofmt -l .; go vet ./...; .\testar.ps1
-cd ..\app; npm run build; npm test
+npm run testar --prefix app
+.\nucleo\testar.ps1 -Mudou
 ```
+Mudou `nucleo\`, rode os dois: o app lê o contrato e as frases do servidor. Sai com 2 e diz "SEM TESTE": nada foi provado sobre aqueles arquivos.
+
+**Antes de entregar**, tudo tem de passar, uma vez, um lado depois do outro (juntos, teste com prazo já estourou):
+```powershell
+cd nucleo; gofmt -l .; go vet ./...; .\testar.ps1    # se mexeu em nucleo\
+cd ..\app; npm run build; npm test                    # sempre
+```
+Falhou: conserte, rode o que falhou e só então tudo de novo. Os testes do atualizador, os mais lentos, só entram quando `atualizar.ps1` ou `atualizar_test.go` mudaram (no GitHub, sempre).
 
 ## Entrega
 - Um assunto por PR, com o que muda para quem usa, como foi conferido e o que não foi.
