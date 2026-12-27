@@ -77,27 +77,32 @@ var errosFixos = map[string]string{
 	"policy":                 "pedido recusado pelas regras de uso da IA",
 }
 
-// erroTurno: o motivo e quanto esperar antes de avisar (0 = na hora).
-func (n *Nucleo) erroTurno(tipo string) (string, time.Duration) {
+// tolerancia: quanto o ajudante fica parado antes do aviso. Lê o config.json: chame sem a trava na mão.
+func (n *Nucleo) tolerancia() time.Duration {
+	return cmp.Or(n.Tolerancia, time.Duration(n.config().ParadoAvisoMin)*time.Minute)
+}
+
+// erroTurno: o motivo e quanto esperar antes de avisar (0 = na hora; o que passa sozinho espera a tolerância).
+func erroTurno(tipo string, tolerancia time.Duration) (string, time.Duration) {
 	switch tipo {
 	case "server_error":
-		return "erro no servidor da API", n.Tolerancia
+		return "erro no servidor da API", tolerancia
 	case "rate_limit": // não é na hora: a volta do limite está na conversa, que atrasa em relação ao hook
-		return motivoLimite, n.Tolerancia
+		return motivoLimite, tolerancia
 	case "max_output_tokens":
-		return "resposta passou do tamanho máximo", n.Tolerancia
+		return "resposta passou do tamanho máximo", tolerancia
 	case erroEstranho:
-		return motivoEstranho, n.Tolerancia
+		return motivoEstranho, tolerancia
 	case "unknown", "":
-		return "erro da API", n.Tolerancia
+		return "erro da API", tolerancia
 	}
 	return cmp.Or(errosFixos[tipo], "erro da API: "+tipo), 0
 }
 
 // turno acompanha o ajudante por um hook, com a trava na mão: arma o aviso quando o turno acaba sem nada que o vá
 // retomar, e desarma quando ele volta a trabalhar, abre um diálogo ou o dono entra. aberto = o hook chegou com um diálogo
-// do principal aberto.
-func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, aberto bool) {
+// do principal aberto. tolerancia vem de quem chama, lida antes da trava; só o Stop e o StopFailure a usam.
+func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, aberto bool, tolerancia time.Duration) {
 	p := &v.par
 	if h.Evento == "Notification" { // só conta do limite (limite.go): não é trabalho nem conversa
 		return
@@ -121,10 +126,10 @@ func (n *Nucleo) turno(e *espaco, id int64, v *aberturaAgente, h sinalHook, aber
 			p.agendados[c.Prompt] = true
 		}
 		if !recusou && len(p.fundo)+len(p.agendados) == 0 {
-			motivo, prazo = motivoStop, n.Tolerancia
+			motivo, prazo = motivoStop, tolerancia
 		}
 	case "StopFailure":
-		motivo, prazo = n.erroTurno(h.Erro)
+		motivo, prazo = erroTurno(h.Erro, tolerancia)
 		// o StopFailure não traz o segundo plano: vale o que se viu. Erro que passa sozinho espera a tarefa acordar o agente
 		if prazo > 0 && motivo != motivoLimite && len(p.fundo) > 0 {
 			motivo = ""
@@ -249,7 +254,7 @@ func (n *Nucleo) recuperarParada(e *espaco, a RegAgente, v *aberturaAgente, paro
 	if err == nil {
 		avisado, err = e.reg.ParadaAvisada(a, parou.Add(-folgaAvisada))
 	}
-	motivo, prazo := motivoStop, n.Tolerancia
+	motivo, prazo := motivoStop, time.Duration(0)
 	if err == nil {
 		motivo, prazo, err = n.motivoDaParada(e, a)
 	}

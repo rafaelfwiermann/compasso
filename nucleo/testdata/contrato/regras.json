@@ -84,6 +84,10 @@
       "ate": 100,
       "de": 50
     },
+    "parado_aviso_min": {
+      "ate": 30,
+      "de": 1
+    },
     "pergunta_prazo_s": {
       "ate": 86400,
       "de": 10

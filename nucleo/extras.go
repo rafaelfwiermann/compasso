@@ -197,6 +197,7 @@ type comoMontar struct {
 	nomeMCP          string
 	escolhas         map[string]bool // as que valem no projeto (escolhasDoClaude)
 	enxutos, memoria bool            // as opções ajudante_mcps_enxutos e memoria_ligada
+	semSobras        bool            // a opção ajudante_enxuto: o ajudante abre sem as skills de foraDoAjudante
 }
 
 // montarExtras junta o que foi lido com o que o dono escolheu.
@@ -278,7 +279,7 @@ func montarExtras(f fatosExtras, como comoMontar) []ItemExtra {
 			it.doProjeto = it.Origem == mcpDoProjeto
 			it.Ligado = ligado(tipo, x.Nome, true)
 			if tipo == extraSkill {
-				it.ForaDoAjudante = slices.Contains(foraDoAjudante(), x.Nome)
+				it.ForaDoAjudante = como.semSobras && slices.Contains(foraDoAjudante(), x.Nome)
 				if it.Origem == mcpDePlugin { // o skillOverrides não alcança skill de plugin
 					it.Ligado, it.Preso = true, "No Claude, ela só sai junto com o plugin "+nomeSemLoja(it.Plugin)+"."
 				}
@@ -366,7 +367,7 @@ func (n *Nucleo) extras(projeto string, deNovo bool, validade time.Duration) res
 		n.fatos[chavePasta(projeto)] = f
 	}
 	c := n.config()
-	itens := montarExtras(f, comoMontar{n.nomeMCP(), escolhasDoClaude(c, projeto), c.AjudanteMCPsEnxutos, c.MemoriaLigada})
+	itens := montarExtras(f, comoMontar{n.nomeMCP(), escolhasDoClaude(c, projeto), c.AjudanteMCPsEnxutos, c.MemoriaLigada, c.AjudanteEnxuto})
 	return respostaExtras{Itens: itens, Erros: f.erros, LidoEm: f.lido.UTC().Format(time.RFC3339)}
 }
 

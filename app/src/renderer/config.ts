@@ -21,6 +21,7 @@ const Configuracoes = {
     ConfigIas.categoria,
     ConfigCobranca.categoria,
     ConfigExtras.categoria,
+    ConfigAutomatico.categoria,
     {
       id: 'orquestrador',
       grupo: 'Missões',
@@ -64,16 +65,14 @@ const Configuracoes = {
 
   /** Sem acento nem maiúscula. Categoria que combina pelo nome vem sem ajuste; pelo conteúdo, com o ajuste achado. */
   buscar(texto: string) {
-    const simples = (s: string) =>
-      s
-        .normalize('NFD')
-        .replace(/\p{Diacritic}/gu, '')
-        .toLowerCase();
+    const { simples } = ConfigAutomaticoRegras;
     const b = simples(texto.trim());
     return Configuracoes.categorias.flatMap(c => {
       if (c.oculta) return [];
       if (simples(`${c.nome} ${c.curta}`).includes(b)) return [{ c, ajuste: '', para: c.id }];
-      const a = c.ajustes.find(([t, mais]) => simples(`${t} ${mais}`).includes(b));
+      // o título inteiro vence: "Avisar no sino" também começa outro mais comprido
+      const a =
+        c.ajustes.find(([t]) => simples(t) === b) ?? c.ajustes.find(([t, mais]) => simples(`${t} ${mais}`).includes(b));
       return a ? [{ c, ajuste: a[0], para: a[2] ?? c.id }] : [];
     });
   },
@@ -147,6 +146,10 @@ const Configuracoes = {
     const imagem = ConfigImagem.criar(gravar);
     const shell = ConfigShell.criar(gravar);
     const perguntas = PrazoPergunta.criar(gravar);
+    const automatico = ConfigAutomatico.criar(gravar, INDISPONIVEL, {
+      ha: para => Configuracoes.buscar('').some(a => a.c.id === para.split('/')[0]),
+      ir: (para, ajuste) => ir(para, ajuste),
+    });
     const aoAparecer = (id: string) => (some: boolean) =>
       some && atual() === id ? mostrarPagina('') : redesenhar(lista, desenharMenu);
     const naFrente = (id: string) => () => !secao.hidden && atual() === id;
@@ -189,6 +192,7 @@ const Configuracoes = {
       extras.pintar(real);
       ditado.pintar(real, aviso);
       ias.pintar(real, aviso);
+      automatico.pintar(real, aviso);
     }
     let semResposta: ReturnType<typeof setTimeout>;
     function gravar(m: Partial<ConfigServidor>) {
@@ -256,6 +260,7 @@ const Configuracoes = {
       ias: () => ias.pagina,
       cobranca: () => cobranca.pagina,
       extras: () => extras.pagina,
+      automatico: () => automatico.pagina,
       orquestrador: () => [
         semConfig,
         cartao('Permissões', {}, linhaBypass),
@@ -415,14 +420,16 @@ const Configuracoes = {
       desenharMenu();
       const titulos = areas.find(a => !a.hidden)!;
       if (ajuste) {
+        if (atual() === 'automatico') automatico.revelar(ajuste);
         const alvo = titulos.querySelector<HTMLElement>(`[data-ajuste="${ajuste}"]`);
         const controle = alvo?.matches('button')
           ? alvo
           : (alvo?.querySelector<HTMLElement>('input:checked') ??
             alvo?.querySelector<HTMLElement>('input, select, textarea, button'));
         alvo?.scrollIntoView({ block: 'nearest' });
-        if (controle && !(controle as HTMLInputElement).disabled) controle.focus();
-        else item().focus();
+        controle?.focus();
+        // desligado ou escondido (IA não instalada) não recebe o foco, e ele não pode se perder
+        if (!controle || document.activeElement !== controle) item().focus();
       } else if (teveFoco) titulos.querySelector('h1')?.focus();
       else if (noMenu && !secao.hidden) item().focus();
     }

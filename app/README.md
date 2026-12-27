@@ -616,9 +616,11 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-cobranca.ts`     | a página "Cobrança": o que os arquivos tentam trocar e os projetos liberados                   |
 | `…/config-extras.*`        | a página "Skills e MCPs": as abas, a busca, as chaves e "Ligar todos"                          |
 | `…/extras-regras.ts`       | as contas dela: as abas, os grupos por origem, os nomes e o tamanho                            |
+| `…/config-automatico.*`    | a página "O que é automático": os grupos, a busca, o filtro e as chaves                        |
+| `…/config-automatico-*`    | a lista dela (função nova que age sozinha entra aqui) e as regras puras                        |
 | `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`            |
 | `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                       |
-| `…/config-ajudantes.ts`    | a página "Ajudantes": a fila, os ajustes dela e o pedido de permissão                          |
+| `…/config-ajudantes.ts`    | a página "Ajudantes": fila, permissão, aviso de parado e o que o ajudante leva                 |
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                     |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                                 |
 | `…/config-tabela-teto.ts`  | a marca "No teto do Claude, abrir no Codex", da linha e do ajudante sem linha                  |

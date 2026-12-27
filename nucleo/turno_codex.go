@@ -319,15 +319,16 @@ func (e *espaco) lerFimDoAgente(id int64, caminho string) (f fimConversa, err er
 
 // motivoDaParada: por que o turno do ajudante, já parado quando o servidor subiu, acabou, e quanto esperar para avisar.
 func (n *Nucleo) motivoDaParada(e *espaco, a RegAgente) (string, time.Duration, error) {
+	tolerancia := n.tolerancia()
 	codex, err := e.emCodex(a)
 	if err != nil || !codex {
-		return motivoStop, n.Tolerancia, err
+		return motivoStop, tolerancia, err
 	}
 	t, err := e.turnoCodexDe(a)
 	if err != nil || t.erro == "" {
-		return motivoStop, n.Tolerancia, err
+		return motivoStop, tolerancia, err
 	}
-	motivo, prazo := n.erroTurno(t.erro)
+	motivo, prazo := erroTurno(t.erro, tolerancia)
 	return motivo, prazo, nil
 }
 
