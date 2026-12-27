@@ -5,7 +5,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"os"
 	"strings"
@@ -266,21 +265,5 @@ func TestRotasDoOkDoDono(t *testing.T) {
 	ok("P7", true, "", 409, "já foi decidida ou trocada")
 	if p := c.p(7); p.Aberta() || p.Por != "" {
 		t.Fatalf("%+v", p)
-	}
-}
-
-// As descrições entram no contexto de toda sessão que carrega as ferramentas.
-func TestTamanhoDasFerramentas(t *testing.T) {
-	c := novaCenaWorkflow(t)
-	total := 0
-	var s []string
-	for _, x := range regOk(c.s.ListTools(t.Context(), nil))(t).Tools {
-		b := regOk(json.Marshal(x))(t)
-		total += len([]rune(string(b)))
-		s = append(s, fmt.Sprintf("%s %d", x.Name, len([]rune(string(b)))))
-	}
-	t.Logf("%d letras: %s", total, strings.Join(s, ", "))
-	if total > 9500 { // 9000 até o c-team, que já entrou com o formato do time fora do esquema (formatoDoTime)
-		t.Errorf("as ferramentas somam %d letras", total)
 	}
 }

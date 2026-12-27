@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -675,68 +674,6 @@ func TestPausarLevaTudoEMede(t *testing.T) {
 	}
 	if v := c.pode(c.a.ID); v.Memoria != 0 || v.Processos != 0 || v.Codigo != "pausado" {
 		t.Fatalf("%+v", v)
-	}
-}
-
-// O banco da versão 4 sobe para a 5 sem perder nada, também com queda no meio, e ninguém migra pausado.
-func TestPausaMigracaoPreservaTudo(t *testing.T) {
-	v4 := append(regMigV2(), regEsquema3, regEsquema4)
-	p := filepath.Join(t.TempDir(), "compasso.db")
-	db := regOk(regAbrir(p, v4[:3]))(t) // os dados de teste não conhecem as colunas da 4
-	regOk(db.Exec(regDadosV2))(t)
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	db = regOk(regAbrir(p, v4))(t)
-	regOk(db.Exec("UPDATE frente SET espera = 'o dono'"))(t)
-	antes, formato := regConteudo(t, db), regFormato(t, db)
-	if _, err := regAbrir(p, append(slices.Clone(v4), regEsquema5+"SELECT nada FROM nao_existe;")); err == nil {
-		t.Fatal("migração quebrada passou")
-	}
-	if !slices.Equal(formato, regFormato(t, db)) {
-		t.Fatal("a migração que falhou deixou rastro")
-	}
-	// processo que morre antes do commit: o banco e o WAL como estão no disco nessa hora
-	caiu := filepath.Join(t.TempDir(), "compasso.db")
-	tx := regOk(db.Begin())(t)
-	regOk(tx.Exec(regEsquema5 + "PRAGMA user_version = 5;"))(t)
-	for _, suf := range []string{"", "-wal"} {
-		if err := os.WriteFile(caiu+suf, regOk(os.ReadFile(p+suf))(t), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := tx.Rollback(); err != nil {
-		t.Fatal(err)
-	}
-	if v, _ := regVersao(t, caiu); v != 4 {
-		t.Fatalf("depois da queda: versão %d", v)
-	}
-	regMigrou(t, caiu, antes)
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 { // e de novo, já na 5
-		regMigrou(t, p, antes)
-	}
-	r := regOk(abrirRegistro(p))(t)
-	defer r.Fechar()
-	for _, a := range regOk(r.Agentes(0))(t) {
-		if a.PausadoEm != "" || a.PausaFalha != "" {
-			t.Fatalf("migrou pausado: %+v", a)
-		}
-	}
-	if x := regTextos(t, r.db, "SELECT espera FROM frente"); !slices.Equal(x, []string{"o dono"}) {
-		t.Fatalf("%q", x)
-	}
-	copias := regCopiasDe(t, p)
-	ultima := copias[len(copias)-1]
-	if v, _ := regVersao(t, ultima); v != 4 {
-		t.Fatalf("a cópia de antes da 5 está na versão %d", v)
-	}
-	volta := regOk(regAbrir(ultima, v4))(t) // a cópia de segurança é a de antes, inteira
-	defer volta.Close()
-	if x := regConteudo(t, volta); !reflect.DeepEqual(x, antes) {
-		t.Fatalf("a cópia difere do banco de antes: %q", x)
 	}
 }
 

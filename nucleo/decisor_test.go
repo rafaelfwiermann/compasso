@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/fs"
-	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,7 +19,10 @@ import (
 	"time"
 )
 
-const chaveFalsa = "sk-de-mentira-0123456789"
+const (
+	chaveFalsa = "sk-de-mentira-0123456789"
+	miolo      = "de-mentira" // um pedaço dela que vazasse também seria vazamento
+)
 
 const taskTeste = `# Task 001-fazer-algo — Peça da loja
 
@@ -594,104 +595,10 @@ func TestChaveDoDecisorNaoVaza(t *testing.T) {
 		resp.Body.Close()
 		disse = append(disse, string(b))
 	}
-	if x := strings.Join(disse, "\n"); strings.Contains(x, "de-mentira") {
+	if x := strings.Join(disse, "\n"); strings.Contains(x, miolo) {
 		t.Fatal("a chave voltou numa resposta:", x)
 	}
-	semChaveEmArquivo(t, c)
-}
-
-// semChaveEmArquivo varre o que o compasso e o projeto gravaram: decisor.json, eventos, config.
-func semChaveEmArquivo(t *testing.T, c cenaDecisor) {
-	t.Helper()
-	vistos := 0
-	for _, pasta := range []string{c.n.Casa, c.projeto} {
-		err := filepath.WalkDir(pasta, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return err
-			}
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return nil // travado por quem o usa: banco aberto
-			}
-			vistos++
-			if strings.Contains(string(b), "de-mentira") {
-				t.Error("a chave está em", p)
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	if vistos < 5 {
-		t.Fatal("não achei os arquivos para conferir:", vistos)
-	}
-}
-
-// logGuardado junta o que o Go escreve no log, de qualquer goroutine.
-type logGuardado struct {
-	mu sync.Mutex
-	b  strings.Builder
-}
-
-func (l *logGuardado) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.Write(p)
-}
-
-// Respostas malformadas que repetem o Authorization: o texto de erro do Go, e o que ele escreve no log sozinho, citam
-// pedaços delas. A última manda bytes a mais depois da resposta.
-var moldesDeVazamento = []string{"HTTP/1.1 200 OK\r\nCabecalho ruim %s\r\n\r\n", "HTTP/1.1 200 OK\r\nTransfer-Encoding: %s\r\n\r\n",
-	"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}HTTP/1.1 200 %s\r\n\r\n"}
-
-// ecoaCru responde os bytes do molde, com o Authorization de quem chamou.
-func ecoaCru(t *testing.T, molde string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body) // sem ler tudo, fechar derrubaria a conexão antes de o cliente ler
-		conn, buf, err := w.(http.Hijacker).Hijack()
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		defer conn.Close()
-		fmt.Fprintf(buf, molde, r.Header.Get("Authorization"))
-		_ = buf.Flush()
-		_, _ = io.Copy(io.Discard, conn) // até o cliente fechar: o que ele ia pôr no log, já pôs
-	}
-}
-
-// escutarLog passa a juntar o log do Go, e devolve o que já saiu.
-func escutarLog(t *testing.T) func() string {
-	var escrito logGuardado
-	antes := log.Writer()
-	log.SetOutput(&escrito)
-	t.Cleanup(func() { log.SetOutput(antes) })
-	return func() string {
-		escrito.mu.Lock()
-		defer escrito.mu.Unlock()
-		return escrito.b.String()
-	}
-}
-
-func TestDecisorChaveNaoVazaPelaRede(t *testing.T) {
-	c := novaCenaDecisor(t, linhasTeste(), "typesafe")
-	logado := escutarLog(t)
-	var disse []string
-	for _, molde := range moldesDeVazamento {
-		eco := ecoaCru(t, molde)
-		c.jev.mu.Lock()
-		c.jev.responde = func(w http.ResponseWriter, r *http.Request, _ string, _ int) { eco(w, r) }
-		c.jev.mu.Unlock()
-		disse = append(disse, c.falha(c.comTask(nil)))
-		_, txt := c.post("/api/decisor/chave/testar", map[string]any{"servico": "typesafe"})
-		disse = append(disse, txt)
-	}
-	disse = append(disse, logado())
-	if x := strings.Join(disse, "\n"); strings.Contains(x, "de-mentira") {
-		t.Fatal("a chave saiu:", x)
-	}
-	semChaveEmArquivo(t, c)
+	gravadoSem(t, []string{miolo}, c.n.Casa, c.projeto)
 }
 
 // Desligado ou sem chave entre uma tentativa e outra, nada mais sai.

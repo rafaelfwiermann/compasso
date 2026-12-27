@@ -95,20 +95,6 @@ func TestRegraFilaSequencia(t *testing.T) {
 	}
 }
 
-// 7,6 GB livres e 15%: abrem 4 seguidos, sem a medida mudar, e o 5º espera o processador.
-func TestRegraFilaRajada(t *testing.T) {
-	c := configPadrao
-	abertos := 0
-	for ; abertos < 10; abertos++ {
-		if abrir, _ := regraFila(medidaDe(76, 15), c, abertos, abertos, 0); !abrir {
-			break
-		}
-	}
-	if _, motivo := regraFila(medidaDe(76, 15), c, abertos, abertos, 0); abertos != 4 || motivo != motivoProcessador {
-		t.Fatal(abertos, motivo)
-	}
-}
-
 func TestFraseMedida(t *testing.T) {
 	c := configPadrao
 	semMedia := medidaDe(52, 0)

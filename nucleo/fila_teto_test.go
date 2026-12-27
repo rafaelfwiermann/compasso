@@ -363,12 +363,14 @@ func TestTetoCodexQueNaoPode(t *testing.T) {
 	cheio.Limite = strings.Replace(limiteSemPago, `"usedPercent":1`, `"usedPercent":97`, 1)
 	credito := codexBom
 	credito.Limite = strings.Replace(limiteSemPago, "false", "true", 1)
+	semana := codexCom(5, 91)
 	for i, x := range []struct {
 		feito codexFeito
 		conf  string
 		quer  string
 	}{
 		{cheio, `{}`, "o limite das 5 horas dele está em 97%, e o teto é 90%"},
+		{semana, `{}`, "o limite da semana dele está em 91%, e o teto é 90%; volta em 04/01 às 12h"},
 		{codexBom, `{"codex_ligado":false}`, "O Codex está desligado no compasso"},
 		{credito, `{"codex_ligado":true}`, "a conta do ChatGPT tem créditos pagos"},
 	} {
@@ -379,11 +381,11 @@ func TestTetoCodexQueNaoPode(t *testing.T) {
 	}
 	c.codex(codexBom)
 	c.conferirFila()
-	c.quer("A1 1 limite, A2 2 limite, A3 3 limite") // a recusa vale uns minutos: cada pergunta abre um programa
+	c.quer("A1 1 limite, A2 2 limite, A3 3 limite, A4 4 limite") // a recusa vale uns minutos: cada pergunta abre um programa
 	c.andar(valeRecusa)
 	c.usou(93, 4*time.Hour-valeRecusa)
 	c.n.conferirFila()
-	if x := c.abre("A1", "A2", "A3"); x != "codex/gpt-9/low" {
+	if x := c.abre("A1", "A2", "A3", "A4"); x != "codex/gpt-9/low" {
 		t.Fatal(x)
 	}
 }

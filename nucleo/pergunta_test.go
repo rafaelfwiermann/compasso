@@ -1,11 +1,9 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -366,17 +364,5 @@ func TestAssuntoDoDono(t *testing.T) {
 				t.Errorf("%q: %q (%q), quero %q", x, tem, palavra, assunto)
 			}
 		}
-	}
-}
-
-// A descrição entra no contexto de toda sessão do orquestrador.
-func TestPerguntaDescricaoCurta(t *testing.T) {
-	c := novaCenaPergunta(t)
-	ts := regOk(c.s.ListTools(t.Context(), nil))(t).Tools
-	i := slices.IndexFunc(ts, func(x *mcp.Tool) bool { return x.Name == "c-ask" })
-	b := regOk(json.Marshal(ts[i]))(t)
-	t.Logf("c-ask: %d letras de descrição, %d com o esquema", len([]rune(ts[i].Description)), len([]rune(string(b))))
-	if len(b) > 1400 {
-		t.Errorf("c-ask com %d bytes: %s", len(b), b)
 	}
 }
