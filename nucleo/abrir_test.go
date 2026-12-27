@@ -407,19 +407,17 @@ func TestOrquestradorPontaAPonta(t *testing.T) {
 	home, projeto, _ := perfilFalso(t)
 	bin := t.TempDir()
 	claude := filepath.Join(bin, "claude.exe")
-	eu, err := os.ReadFile(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(claude, eu, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	elo(t, claude)
 	recebido := filepath.Join(bin, "recebido.json")
 	t.Setenv("FALSO_CLI", recebido)
 	escreverArq(t, filepath.Join(projeto, ".compasso", "dev", "clis.json"), `{"claude":"'`+strings.ReplaceAll(claude, `\`, `\\`)+`'"}`)
 
 	var janelas [][]string
+	var n *Nucleo
 	abrirJanela = func(a []string) error {
+		// com a máquina ocupada o PowerShell leva mais que os 5 s do ocioso para dar o olá, e o servidor sairia no meio
+		n.vida.Entrar("teste")
+		defer n.vida.Sair("teste")
 		janelas = append(janelas, a)
 		i := slices.Index(a, "powershell.exe")
 		out, err := exec.Command(a[i], a[i+1:]...).CombinedOutput()
@@ -438,7 +436,7 @@ func TestOrquestradorPontaAPonta(t *testing.T) {
 	}
 	porta := ln.Addr().(*net.TCPAddr).Port
 	exe := `C:\pasta do nucleo\nucleo.exe`
-	n := novoServidor(porta, exe)
+	n = novoServidor(porta, exe)
 	n.Ociosa, n.Prazo = 5*time.Second, 2*time.Second
 	if n.Canal != "dev" || n.AoAbrir != nil || n.Abridor == nil {
 		t.Fatal("o dev não migra o .nucleo e tem abridor")

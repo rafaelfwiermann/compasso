@@ -1,6 +1,6 @@
 // A página "Ajudantes" das Configurações (config.ts): a fila em que o ajudante novo espera quando o computador está
-// apertado, o que fazer com quem pede permissão para um comando, se ele pode abrir no Codex (e ir para lá no teto do Claude) e com
-// que MCPs. O dono pensa no que sobra livre; o servidor guarda o uso do processador (100 menos o livre) e a espera em
+// apertado, o que fazer com quem pede permissão para um comando, se ele pode abrir no Codex (ir para lá no teto do Claude, e só se a
+// task couber) e com que MCPs. O dono pensa no que sobra livre; o servidor guarda o uso do processador (100 menos o livre) e a espera em
 // segundos. Script comum (sem import), depois de pecas.js e antes de config.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
@@ -10,6 +10,7 @@ const ConfigAjudantes = (() => {
   const MCPS = 'Ajudante abre só com os MCPs que usa';
   const CODEX = 'Ajudantes em Codex';
   const NO_TETO = 'Passar para o Codex quando o Claude estiver no teto';
+  const CABE = 'No Codex, só abrir a task que cabe';
   const ENXUTO = 'Abrir ajudantes sem as skills e a memória do próprio Claude que eles não usam';
   const PARADO = {
     titulo: 'Avisar do ajudante parado depois de',
@@ -71,6 +72,7 @@ const ConfigAjudantes = (() => {
       ...NUMEROS.map((n): [string, string] => [n.titulo, n.palavras]),
       [PERMISSAO, 'recusar refazer perigoso apagar parado'],
       [CODEX, 'openai chatgpt gpt ia passar teto'],
+      [CABE, 'limite gasto esforço esperar fila teto'],
       [MCPS, 'servidores ferramentas plugin leve enxuto'],
       [ENXUTO, 'conectores claude.ai leve'],
       [PARADO.titulo, PARADO.palavras],
@@ -188,13 +190,24 @@ const ConfigAjudantes = (() => {
       NO_TETO,
       false,
       v => gravar({ ajudante_codex_no_teto: v }),
-      'Com as 5 horas do Claude no teto, o ajudante novo abre no Codex, só nas linhas que você marcar em “Quem faz cada ' +
+      'Com as 5 horas ou a semana do Claude no teto, o ajudante novo abre no Codex, só nas linhas que você marcar em “Quem faz cada ' +
         'tarefa”. Espera o Claude quem você pediu pelo nome (“usa o opus nessa”) e a task com skill ou MCP do Claude. ' +
         'Vale em até 5 segundos, também para quem já está na fila. Padrão: desligada.',
     );
     const passa = passar.querySelector('input')!;
     const efeitoPassar = h('p', { class: 'p-ajuda', role: 'status' });
-    const codex = cartao('Codex', {}, noCodex, efeitoCodex, passar, efeitoPassar);
+    const soCabe = chave(
+      CABE,
+      false,
+      v => gravar({ codex_so_se_couber: v }),
+      'Antes de abrir, conta quanto a task deve gastar das 5 horas: esforço baixo 5%, médio 15%, alto 25%, muito alto 45%. ' +
+        'Se passar do teto do Codex, com o que os abertos ainda devem gastar, ela espera na fila. Vale em até 5 segundos, ' +
+        'também para quem já espera. Padrão: ligada.',
+    );
+    soCabe.dataset.ajuste = CABE;
+    const cabe = soCabe.querySelector('input')!;
+    const efeitoCabe = h('p', { class: 'p-ajuda', role: 'status' });
+    const codex = cartao('Codex', {}, noCodex, efeitoCodex, passar, efeitoPassar, soCabe, efeitoCabe);
     const dosMcps = chave(
       MCPS,
       false,
@@ -247,7 +260,16 @@ const ConfigAjudantes = (() => {
         : c.uso_ligado === false
           ? 'Não vale agora: “Mostrar os limites na barra de cima” está desligada em Limite de uso, e sem ela o compasso não ' +
             'sabe quando o Claude chega ao teto.'
-          : 'Ligada: se o Codex também estiver no teto dele, tiver créditos pagos ou não puder abrir, o ajudante espera.';
+          : 'Ligada: se a task não couber no Codex, ou ele não puder abrir, o ajudante espera; no teto da semana, abre no Claude.';
+      soCabe.hidden = efeitoCabe.hidden = cabe.disabled = !c?.ajudante_codex || c.codex_so_se_couber === undefined;
+      cabe.checked = !!c?.codex_so_se_couber;
+      efeitoCabe.textContent =
+        c?.uso_ligado === false
+          ? 'Não vale agora: “Mostrar os limites na barra de cima” está desligada em Limite de uso, e sem ela nenhum ' +
+            'ajudante espera pelo limite do Codex.'
+          : c?.codex_so_se_couber
+            ? ''
+            : 'Desligada: abre no Codex enquanto ele não chegar ao teto, e a task pode parar no meio.';
       dosMcps.hidden = enxutos.disabled = c?.ajudante_mcps_enxutos === undefined;
       leva.hidden = dosMcps.hidden && c?.ajudante_enxuto === undefined;
       enxutos.checked = !!c?.ajudante_mcps_enxutos;
@@ -279,5 +301,5 @@ const ConfigAjudantes = (() => {
     return { pagina: [recado, ...opcoes, permissao, cartaoParado, codex, leva], pintar };
   }
 
-  return { categoria, MCPS, NO_TETO, digitado, estado, criar };
+  return { categoria, MCPS, NO_TETO, CABE, digitado, estado, criar };
 })();

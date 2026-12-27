@@ -90,6 +90,7 @@ func TestAjudanteNoCodexReal(t *testing.T) {
 	if os.Getenv("COMPASSO_CODEX_REAL") != "1" {
 		t.Skip("só com COMPASSO_CODEX_REAL=1")
 	}
+	iasDaMaquina(t)
 	real := acharCodexUso()
 	if real == "" {
 		t.Fatal("não achei o Codex")

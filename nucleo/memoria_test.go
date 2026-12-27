@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -102,6 +103,16 @@ func init() {
 	os.Exit(0)
 }
 
+// somaDoTeste: o sha256 do binário de teste, que faz o papel do ai-memory oficial; lido uma vez.
+var somaDoTeste = sync.OnceValue(func() string {
+	b, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		panic(err)
+	}
+	soma := sha256.Sum256(b)
+	return hex.EncodeToString(soma[:])
+})
+
 type cenaMemoria struct {
 	t       *testing.T
 	n       *Nucleo
@@ -122,14 +133,9 @@ func novaCenaMemoria(t *testing.T) *cenaMemoria {
 	c := &cenaMemoria{t: t, n: NovoNucleo(), rel: &relogioFake{}, eventos: make(chan map[string]any, 100), projeto: filepath.Join(raiz, "proj")}
 	c.hora.Store(time.Now().UnixNano())
 	c.n.Casa, c.n.Exe, c.n.Depois = filepath.Join(raiz, "casa"), filepath.Join(raiz, "programa", "nucleo.exe"), c.rel.depois
-	b, err := os.ReadFile(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
 	c.m = c.servidor()
-	escrever(t, c.m.exe, string(b))
-	soma := sha256.Sum256(b)
-	c.m.versao.SHA = hex.EncodeToString(soma[:])
+	elo(t, c.m.exe)
+	c.m.versao.SHA = somaDoTeste()
 	c.m.porta = portaLivre(t)
 	return c
 }
@@ -433,6 +439,9 @@ func TestMemoriaPIDDeOutroPrograma(t *testing.T) {
 
 func TestMemoriaSemExeOuTrocado(t *testing.T) {
 	c := novaCenaMemoria(t)
+	if err := os.Remove(c.m.exe); err != nil { // é um elo do binário de teste: escrever por cima iria no original
+		t.Fatal(err)
+	}
 	escrever(t, c.m.exe, "outro programa")
 	if e := c.m.Ligar(c.projeto); e.Modo != "parada" || !strings.Contains(e.Motivo, "sha256 diferente") {
 		t.Fatal(e)

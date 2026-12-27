@@ -16,13 +16,14 @@ import (
 	"unicode"
 )
 
-// escolhaGuardada é o escolha.json. Só existe se a delegação disse uma linha, skills, MCPs ou pasta, se há a marca do teto ou se ele é
-// de um time; cli, modelo e effort valem os do registro.
+// escolhaGuardada é o escolha.json. Só existe se a delegação disse uma linha, skills, MCPs ou pasta, se há a marca do teto, se ele é de um time ou se
+// saiu da fila com um recibo; cli, modelo e effort valem os do registro.
 type escolhaGuardada struct {
 	Resolvido
 	Quem  string   `json:"quem"`            // quem escolheu a linha: orquestrador, decisor ou dono; no membro de um time, time
 	Pasta string   `json:"pasta,omitempty"` // onde ele trabalha, se não é a pasta do projeto (pasta_ajudante.go)
 	MCPs  []string `json:"mcps,omitempty"`  // os pedidos em mcps, só os nomes (mcps.go)
+	Abriu string   `json:"abriu,omitempty"` // por que abriu na IA em que abriu, escrito ao sair da fila (fila_teto_ligar.go)
 }
 
 func arqEscolha(dirAjudante string) string { return filepath.Join(dirAjudante, "escolha.json") }
@@ -624,7 +625,7 @@ func (n *Nucleo) guardarEscolha(c chamador, t RegTask, aj RegAgente, r Resolvido
 	if r.Linha == "" && len(r.Skills) == 0 && r.Dono == "" && pasta == "" && len(mcps) == 0 && r.NoTeto == nil && r.Time == "" {
 		return nil
 	}
-	g := escolhaGuardada{r, cmp.Or(r.De["linha"], c.a.Papel), pasta, mcps}
+	g := escolhaGuardada{Resolvido: r, Quem: cmp.Or(r.De["linha"], c.a.Papel), Pasta: pasta, MCPs: mcps}
 	if r.Time != "" {
 		g.Quem = "time"
 	}

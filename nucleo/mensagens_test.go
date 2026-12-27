@@ -38,7 +38,11 @@ func TestMensagensComoEram(t *testing.T) {
 			"Chame c-close e delegue de novo em outra cli. Se repetir, conte ao dono: pode ser uma versão nova do Codex."},
 		"demora":        {demoraNaFila, "%s espera há %s para abrir: %s. Ele continua na fila.%s"},
 		"libera":        {quemLiberaEspaco, " Já entregaram e seguem abertos: %s. O c-close deles libera espaço."},
-		"teto":          {foiParaCodex, "\nFoi para o Codex, como o dono marcou na tabela: %s. Você não precisa fazer nada."},
+		"teto":          {foiParaCodex + semFazerNada, "Foi para o Codex, como está marcado na tabela, %s Você não precisa fazer nada."},
+		"teto, os dois": {naoFoiParaCodex, ". Pela tabela ele pode ir para o Codex, mas não agora: %s. Abre no que liberar primeiro"},
+		"teto, claude":  {ficouNoClaude, "Abriu no Claude mesmo %s, porque o Codex não podia: %s"},
+		"cabe":          {reciboDaConta, "A task deve gastar até %d%% das 5 horas do Codex, e sobravam %d%% até o teto"},
+		"não cabe":      {naoCabeNoCodex, "não cabe no Codex agora: %s"},
 		"não continuou": {naoContinuouNaVolta, "não continuou depois que o limite voltou: %s"},
 		"barrada":       {continuacaoBarrada, "compasso: a task deste ajudante já acabou, por isso ele não continuou sozinho. Para seguir, escreva aqui."},
 		"venceu": {avisoVenceu, "%s venceu sem resposta do dono (%s). Não é resposta dele: é o prazo que ele deixou ligado no compasso. " +

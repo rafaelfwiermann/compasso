@@ -504,6 +504,9 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workfl
 - **Ajudante novo espera quando as 5 horas estão no teto** (mesma página): ligado por padrão. Na fila ele diz "esperando o limite do
   Claude" e a hora da volta. **Passar para o Codex quando o Claude estiver no teto** (página "Ajudantes"): desligado por padrão, e só
   aparece com "Ajudantes em Codex" ligada, como a marca por linha em "Quem faz cada tarefa". Com servidor antigo, nada disso aparece.
+- **No Codex, só abrir a task que cabe** (página "Ajudantes", só com "Ajudantes em Codex" ligada): ligado por padrão. Quem espera um
+  limite, do Codex ou do Claude, troca o modelo na lateral pelo motivo e pela hora da volta; a frase inteira está no Mapa e na
+  janela de quem espera. Com servidor antigo, a opção não aparece e a lateral mostra o modelo.
 
 Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Vale também para
 quem o compasso vai acordar na volta. Quem ninguém faz continuar (espera cancelada, opção desligada, sem a hora da volta, ou meia

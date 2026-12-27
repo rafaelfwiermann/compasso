@@ -48,7 +48,7 @@ func TestMain(m *testing.M) {
 			_ = os.Unsetenv(v)
 		}
 	}
-	os.Exit(m.Run())
+	os.Exit(comGuarda(m.Run)) // guarda_ia_test.go
 }
 
 func encerrou(sai chan struct{}, d time.Duration) bool {

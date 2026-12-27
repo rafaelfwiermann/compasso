@@ -14,14 +14,8 @@ import (
 // outroPrograma: o binário de teste copiado com outro nome aceita conexões numa porta e nunca responde.
 func outroPrograma(t *testing.T) (porta, pid int) {
 	t.Helper()
-	eu, err := os.ReadFile(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
 	exe := filepath.Join(t.TempDir(), "outro programa.exe")
-	if err := os.WriteFile(exe, eu, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	elo(t, exe)
 	c := exec.Command(exe, "-test.run=^TestPortaDeOutroPrograma$")
 	c.Env = append(os.Environ(), "NUCLEO_TESTE_ESCUTA=1")
 	entrada, err := c.StdinPipe()

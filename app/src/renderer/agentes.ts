@@ -68,6 +68,8 @@ const MOTIVOS = new Map([
   ['app', 'esperando o app'],
   ['desligado', 'o Claude está desligado nas Configurações'],
   ['limite', 'esperando o limite do Claude'],
+  ['limite_codex', 'esperando o limite do Codex'],
+  ['codex', 'esperando o Codex'],
 ]);
 // só para quem está na fila
 const posicaoFila = (a: AgenteTela) => `${a.fila!.posicao}º na fila`;

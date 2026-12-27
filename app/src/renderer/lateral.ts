@@ -31,6 +31,16 @@ function decidirClique(
 const missaoFechada = (m: (Pick<MissaoTela, 'aberta'> & { agentes?: AgenteTela[] }) | undefined) =>
   !!m && !m.aberta && !m.agentes?.some(a => orquestradorAtual(a) && a.pausado);
 
+/** Na fila por um limite. O servidor antigo não manda a frase. */
+const noLimite = (a: AgenteTela) => visual(a) === 'fila' && !!a.fila!.porque;
+/** A linha de baixo. Parado no meio, a palavra: confundido com "falhou" ou "entregou", o dono fecha. No limite, o motivo e a hora. */
+const apoioAgente = (a: AgenteTela) =>
+  visual(a) === 'interrompido'
+    ? 'interrompido · retomar'
+    : noLimite(a)
+      ? motivoFila(a)
+      : modeloEsforco(a) || MARCAS[iaDoAgente(a)].nome;
+
 /**
  * Pedidos de abertura sem resposta: repetir o clique não manda outro. A chave é o id do ajudante, o código da missão
  * (orquestrador) ou o nome da missão nova.
@@ -330,18 +340,10 @@ const Lateral = {
       else if (a.limite?.volta) porVolta(quando, a.limite.volta);
       else porTempo(quando, a.desde);
       const quem = [novo('span', 'codigo', a.codigo), quando];
-      const b = linha(
-        a.id,
-        missao,
-        iaDoAgente(a),
-        nomeAgente(a),
-        v,
-        // a palavra à vista: confundido com "falhou" ou "entregou", o dono fecha quem só parou no meio
-        v === 'interrompido' ? 'interrompido · retomar' : modeloEsforco(a) || MARCAS[iaDoAgente(a)].nome,
-        quem,
-      );
+      const b = linha(a.id, missao, iaDoAgente(a), nomeAgente(a), v, apoioAgente(a), quem);
+      b.classList.toggle('no-limite', noLimite(a));
       // o aviso de quem espera demais na fila (Configurações, Ajudantes)
-      if (v === 'fila' && a.fila!.demorou) {
+      if (v === 'fila' && a.fila!.demorou && !noLimite(a)) {
         const apoio = b.querySelector('.apoio')!;
         const ha = novo('span', '');
         ha.dataset.ha = '1';

@@ -68,6 +68,8 @@ export interface Config {
   ajudante_codex?: boolean;
   /** Com o Claude no teto, o ajudante de linha marcada (no_teto) abre no Codex; precisa da de cima. Opcional como os de cima. */
   ajudante_codex_no_teto?: boolean;
+  /** No Codex, só abre a task cujo gasto esperado cabe até o teto dele; desligada, só o teto segura. Opcional como os de cima. */
+  codex_so_se_couber?: boolean;
   /** F5 redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro. Opcional como os de cima. */
   f5_reorganiza?: boolean;
   /** O navegador embutido: o botão da barra e o painel. Desligado, não abre página nenhuma. Opcional como os de cima. */
@@ -211,6 +213,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   ajudante_enxuto: ligaDesliga,
   parado_aviso_min: entre(1, 30),
   ajudante_codex_no_teto: ligaDesliga,
+  codex_so_se_couber: ligaDesliga,
   f5_reorganiza: v => typeof v === 'boolean',
   navegador_ligado: ligaDesliga,
   navegador_abas: ligaDesliga,

@@ -38,6 +38,7 @@ func TestAgenteNoClaudeReal(t *testing.T) {
 	if os.Getenv("COMPASSO_CLAUDE_REAL") != "1" {
 		t.Skip("só com COMPASSO_CLAUDE_REAL=1")
 	}
+	iasDaMaquina(t)
 	claude, err := exec.LookPath("claude.exe")
 	if err != nil {
 		claude = filepath.Join(os.Getenv("APPDATA"), "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe")

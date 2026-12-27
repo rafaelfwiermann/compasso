@@ -31,6 +31,7 @@ var (
 	mqMissao   = parteQueMuda("missão", "1")
 	mqProjeto  = parteQueMuda("projeto", "meu-projeto")
 	mqPergunta = parteQueMuda("pergunta", "P7")
+	mqConta    = parteQueMuda("conta do Codex", fmt.Sprintf(reciboDaConta, 25, 52))
 )
 
 func um(marcado string) []textoMensagem { return []textoMensagem{{Pedacos: pedacos(marcado)}} }
@@ -129,9 +130,16 @@ func (n *Nucleo) mensagensDoOrquestrador(c Config) []mensagemAuto {
 				"O app fechou", avisoDaTask("sem_entrega", fmt.Sprintf(saiuApp, mqAjudante)),
 				"O compasso parou", avisoDaTask("sem_entrega", fmt.Sprintf(saiuParou, mqAjudante)))},
 		{ID: "teto-codex", Nome: "Ajudante foi para o Codex no teto", Uso: usoJunto, Desligada: !c.AjudanteCodex || !c.AjudanteCodexNoTeto,
-			Quando: "Na resposta do pedido de delegar, quando o Claude está no teto e a linha da tabela manda ir para o Codex.",
+			Quando: "Na resposta do pedido de delegar, quando o Claude está no teto e a linha da tabela deixa ir para o Codex.",
 			Fixa:   "Conta uma troca que o compasso fez.",
-			Textos: um(strings.TrimSpace(fmt.Sprintf(foiParaCodex, parteQueMuda("limite do Claude", "as 5 horas do Claude estão em 92%, e o teto é 90%"))))},
+			Textos: casos("Foi", fmt.Sprintf(foiParaCodex, parteQueMuda("limite do Claude", tetoClaude{usado: 92, teto: 90}.recibo()))+". "+mqConta+"."+semFazerNada,
+				"Ficou no Claude", fmt.Sprintf(ficouNoClaude, parteQueMuda("limite do Claude", tetoClaude{usado: 92, teto: 90, semana: true}.recibo()),
+					parteQueMuda("motivo do Codex", "o limite das 5 horas dele está em 97%, e o teto é 90%"))+".")},
+		{ID: "cabe-codex", Nome: "Ajudante em Codex abriu ou espera", Uso: usoJunto, Desligada: !c.AjudanteCodex || !c.CodexSoSeCouber,
+			Quando: "Na resposta do pedido de delegar. O gasto esperado sai do esforço da task.",
+			Fixa:   "Diz a conta que o compasso fez antes de abrir no Codex.",
+			Textos: casos("Abriu", mqConta+".", "Espera na fila", fmt.Sprintf(naoCabeNoCodex,
+				parteQueMuda("conta do Codex", "a task deve gastar até 25% das 5 horas dele, e sobram 18% até o teto; volta às 22h10")))},
 	}
 	l = append(l, mensagensDoLimite(c)...)
 	l = append(l,

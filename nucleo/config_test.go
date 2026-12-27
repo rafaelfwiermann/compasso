@@ -62,7 +62,7 @@ func TestConfig(t *testing.T) {
 			`,"antigravity_ligado":true,"antigravity_permissao":"padrao","antigravity_verbose":false,"antigravity_barra_5h":true,"antigravity_barra_semana":true,` +
 			`"antigravity_ultimo_padrao":false,"antigravity_modelos":` + vazia +
 			`,"codex_teto_5h_pct":90,"codex_teto_semana_pct":90,"antigravity_teto_5h_pct":90,"antigravity_teto_semana_pct":90,"decisor_ligado":false,"decisor_servico":"openrouter"` +
-			`,"voz_servico":"desligada","voz_tecla":"F9","voz_modo":"segurar","voz_vocabulario":"` + vocabularioPadrao + `","voz_modelo":"whisper-large-v3","ajudante_mcps_enxutos":true,"ajudante_codex":false,"ajudante_codex_no_teto":false,"ajudante_enxuto":true,"parado_aviso_min":2}`
+			`,"voz_servico":"desligada","voz_tecla":"F9","voz_modo":"segurar","voz_vocabulario":"` + vocabularioPadrao + `","voz_modelo":"whisper-large-v3","ajudante_mcps_enxutos":true,"ajudante_codex":false,"ajudante_codex_no_teto":false,"codex_so_se_couber":true,"ajudante_enxuto":true,"parado_aviso_min":2}`
 		if cod != c || corpo != texto {
 			t.Fatalf("%d %q, quero %d %q", cod, corpo, c, texto)
 		}

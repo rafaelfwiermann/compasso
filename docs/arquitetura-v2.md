@@ -264,7 +264,7 @@ próximo `aguardar` ou na próxima `c-*`. Nome legível: `compasso-dev · M1 Lim
             run.ps1          comando do ajudante (wt) ou comando.json (app)
             settings.json    hooks
             acesso.json      o resumo da chave deste agente (6.1); a chave não fica em disco
-            escolha.json     linha da tabela, skills, MCPs pedidos, pasta, quem escolheu e o motivo da troca; só se houve algum deles (6.2). Num time (5.9), sempre, com `time` e `membro`
+            escolha.json     linha da tabela, skills, MCPs pedidos, pasta, quem escolheu, o motivo da troca e por que abriu ali (`abriu`, 5.1.2); só se houve algum deles (6.2). Num time (5.9), sempre, com `time` e `membro`
             compasso-mcp.json  a entrada do MCP do compasso, só no ajudante que abre fora da pasta do projeto (6.3)
             sessoes\<session_id>.jsonl, <session_id>\
           A5\ …              re-delegação da mesma task
@@ -413,7 +413,8 @@ computador espera e abre sozinho. Desligada, o computador não segura ninguém; 
   abre.
 - **Conferência** (`fila_ajudantes.go`): a cada 5 s, depois da leitura da medida, e sempre que alguém mexe na fila. Delegar
   é entrar no fim dela e conferir na hora: com espaço, a resposta do `c-delegate` é a mesma de sempre. Só é pulado quem
-  abre no app com o app desconectado, ou com o Claude com ele desligado no compasso ou no teto (5.1.1).
+  abre no app com o app desconectado, com o Claude com ele desligado no compasso ou no teto
+  (5.1.1), ou com o Codex sem lugar para a task (5.1.2).
 - **Nunca esperam:** o orquestrador, o reabrir pelo dono, o terminal avulso e o "Abrir mesmo assim".
 - **Travas:** `travaFila` cobre decidir e gravar, e vem antes de `e.transicao` e `n.trava`. Montar o comando e abrir o
   terminal ficam fora dela. Um `c-close` no instante da abertura ou tira da fila, ou fecha quem já abriu.
@@ -432,17 +433,41 @@ Com as 5 horas do Claude em `uso_teto_5h_pct` ou mais, na última leitura (com o
 | Situação | O que acontece |
 |---|---|
 | `fila_limite_5h` ligada (de fábrica) | espera, motivo `limite`, com a hora da volta |
-| marcado, com `ajudante_codex` e `ajudante_codex_no_teto` ligadas, e o Codex pode e tem folga | abre no Codex |
-| marcado, e o Codex não pode ou está num dos tetos dele | espera (ou, com `fila_limite_5h` desligada, abre no Claude) |
+| marcado, com `ajudante_codex` e `ajudante_codex_no_teto` ligadas, e o Codex pode e a task cabe nele (5.1.2) | abre no Codex |
+| marcado, e o Codex não pode ou a task não cabe | espera (ou, com `fila_limite_5h` desligada, abre no Claude) |
 | leitura velha, com erro, desligada, ou passou a hora da volta | abre |
+
+Com a semana em `uso_teto_semana_pct` ou mais e folga nas 5 horas, e só com a troca ligada: o marcado vai para o Codex se couber, e
+os outros abrem no Claude, porque a volta pode levar dias. Com as duas no teto, vale a tabela acima.
 
 - **A marca** (`no_teto: {modelo, effort}`) é da linha ou, para quem vai sem linha, do padrão; a linha sem marca não herda a do padrão. Vai
   para o `escolha.json` na delegação. Não vale para o que veio do dono, do passo do workflow ou da troca do orquestrador, nem com skill
   ou MCP. Fica em `quem-faz-teto.json`, por id de linha: o compasso anterior, ao salvar o `quem-faz.json`, apaga o campo que não conhece.
 - **O ajudante só vira Codex ao sair da fila** (`AbrirDaFilaCom`): enquanto espera, nada precisa ser desfeito se algo mudar.
-- **A pergunta ao Codex** é a da abertura (5.8), fora da `travaFila`. A resposta vale 1 min se serve e 5 se não: cada uma abre o programa dele.
 - **Servidor reiniciado:** a última leitura no teto fica em `teto-claude.json` e vale até a primeira leitura nova, pelo prazo de sempre.
 - **O sino** é o aviso do teto que já havia, um por janela; muda só o que ele diz do ajudante novo.
+
+#### 5.1.2 No Codex, só a task que cabe (`nucleo\fila_cabe.go`, só funções puras, e `fila_teto_ligar.go`)
+
+Todo ajudante que vai abrir no Codex (a linha é dele, a marca do teto ou o membro de um time) passa pela fila, mesmo com a do
+computador desligada, e só abre se:
+
+- 5 horas: `usado + prometido + gasto <= codex_teto_5h_pct`; semana: `usado + 0,16 * (prometido + gasto) <= codex_teto_semana_pct`.
+  Limite de outra duração segura só no teto dele. Janela cuja hora da volta passou conta como zero.
+- `gasto` sai do esforço, em pontos das 5 horas: `minimal` e `low` 5, `medium` 15, `high` 25, os outros 45. São medidas dos ajudantes da M1.
+- `prometido` é a soma do gasto dos ajudantes abertos no Codex com a task por entregar, menos o que as 5 horas subiram desde que o mais
+  antigo deles abriu. O "usado ao abrir" fica em memória: o servidor reiniciado conta o gasto inteiro e desconta dali em diante.
+- Quem abre já pesa na conta do seguinte, na mesma conferência. Quem não cabe é pulado: uma task mais leve pode passar à frente.
+
+`codex_so_se_couber` desligada: só os tetos seguram. `uso_ligado` desligado: nenhum limite segura. "Abrir agora" não faz a conta.
+
+- **A pergunta ao Codex** (pode abrir? quanto usou?) é a da abertura (5.8), fora da `travaFila`. A resposta vale 1 min para abrir e 5
+  enquanto ele não pode ou a task não cabe: cada uma abre o programa dele. A conta é refeita a cada conferência, com o número vivo por
+  cima do da resposta. Com o computador apertado, não se pergunta. Ligar e desligar o Codex vale na hora.
+- **Motivos da fila:** `limite_codex` (não cabe; `volta` é a do limite que segura, a última se são dois) e `codex` (desligado, sem login,
+  com crédito pago ou sem resposta). `porque` traz a frase inteira, também no motivo `limite`.
+- **O recibo:** ao sair da fila, por que ele abriu ali vai para `abriu` no `escolha.json` e aparece em "Escolha", no Mapa. No log, o
+  evento `fila` ganha `gasto`, `prometido` e `codex_5h`.
 
 ### 5.2 Limite de uso da conta (`nucleo\limite.go`)
 
@@ -857,7 +882,7 @@ escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regr
 - **Chamar** (`c-team(chamar, recado?)`): quem entra depois, quem não abriu (na mesma task) ou, com recado, quem já entregou e vai
   refazer. Recusado se ele está de pé, ou se outro ainda trabalha num lugar em que ele mexe. A task leva o caminho das entregas que há.
 - **A escolha pronta:** `abrirEscolhido` (`nucleo\delegar.go`) é o que `c-delegate` e o time dividem: CLI, Codex, fila, pasta, avisos e
-  abertura. O time não passa marca do teto, então o membro em Claude espera a volta do limite (5.1.1) e nunca troca de IA.
+  abertura. O time não passa marca do teto, então o membro em Claude espera a volta do limite (5.1.1) e nunca troca de IA; o em Codex só abre se couber (5.1.2).
 - **Ver o time** (`times_tela.go`): a árvore manda, na missão, `time: {nome, membros, erro}`; cada membro com `cli` (claude ou codex),
   modelo, esforço, `depois`, o `agente` que está com a parte dele, `abrindo`, `chamar` (o dono pode agora) e `falha` (o motivo da
   última tentativa, guardado em `time.json`, em `falhas`). Cada agente traz `cli` e, se é de um time, `membro`. Todos opcionais:
@@ -953,7 +978,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}`. Com `automatico` (o app abrindo por conta própria) e o orquestrador pausado ou voltando: `{ws, missao, pausado: true}`, e nada é aberto. Com `time: {chave, versao, orquestrador, membros}`, a missão nova começa com ele (5.9); a recusa traz `membro` |
 | `POST /api/orquestrador/escrevendo` | app (ainda não chama) | `{ws, agente}`: o dono está digitando para o orquestrador, e a contagem das perguntas da missão recomeça (5.5). Para mandar a cada poucos segundos enquanto há texto por enviar. 409 se o agente é ajudante |
 | `POST /api/time/chamar` | app | `{ws, missao, membro}`: o dono chama um membro do time (5.9). Vale como o `c-team(chamar)`, em nome do orquestrador da missão, que é avisado. 409 com a frase do que fazer; quem tenta e não abre fica na árvore com a `falha` |
-| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou, volta?}`; motivo é `memoria`, `processador`, `medindo`, `app`, `desligado` (o dono desligou o Claude no compasso) ou `limite` (o Claude no teto, 5.1.1; `volta` é quando ele volta, se se sabe). Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
+| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou, volta?, porque?}`; motivo é `memoria`, `processador`, `medindo`, `app`, `desligado` (o dono desligou o Claude no compasso), `limite` (o Claude no teto, 5.1.1), `limite_codex` ou `codex` (5.1.2); `volta` é quando o limite volta, se se sabe. Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
 | `GET /api/projetos` | app | `{itens: [{ws, nome, caminho, usado_em, existe, motivo?, aberto, contas, erro?}]}`, o usado por último primeiro (`nucleo\projetos.go`). Só lê: não abre, não migra e não renova o uso. `motivo` (`sumiu`, `sem_acesso`, `fora_do_ar`) vem com `existe: false`; cada pasta tem 1 s para responder, todas ao mesmo tempo. `contas` é `{vivos, trabalham, parados, precisam}`, ou `null` se não se sabe, e `erro` diz por quê. O projeto que este servidor não carregou (`aberto: false`) é lido no banco dele, só para leitura; formato antigo dá `null` |
 | `GET /api/projeto?caminho=` | app | `{caminho, nome, ws, era?, existe, motivo?, recusa?, instalado, grava}`: o que abrir a pasta faria, sem gravar. `ws` vazio = não está na lista; por atalho de pasta ou pela rede, `caminho` volta como está na lista (`daPasta`, que também vale para a pasta do `/api/orquestrador`, da árvore e do MCP); `era` é a pasta antiga do projeto que mudou para esta; `grava` é `[{arquivo, como}]`, e `como` é `cria`, `acrescenta` ou `move`; `recusa` é a frase para o dono |
 | `POST /api/projeto/abrir` | app | `{ws}` ou `{caminho, gravar}` → `{ws, nome, caminho, missao, retomar}`: registra a pasta e renova o uso, e não abre agente. Pasta nova sem `gravar: true`: 409, e nada é gravado. `missao` é a mais recente (vazia = nenhuma ativa); `retomar`, se o app deve retomar o orquestrador dela (`projeto_retomar`) |

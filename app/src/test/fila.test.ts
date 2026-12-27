@@ -7,11 +7,11 @@ import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
 
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'lateral', 'fechar'].map(ler).join('\n');
+const fonte = ['agentes', 'marcas', 'lateral', 'fechar'].map(ler).join('\n');
 const carregar = (document: object) =>
   runInThisContext(
     `(function (window, document) {${fonte}
-     return { visual, situacaoAgente, motivoSaida, lugarFila, resumoMissao, montarLateral, fechaSemPerguntar, decidirClique, Fechar }; })`,
+     return { visual, situacaoAgente, motivoSaida, lugarFila, resumoMissao, montarLateral, fechaSemPerguntar, decidirClique, apoioAgente, Fechar }; })`,
   )({}, document) as {
     visual: typeof visual;
     situacaoAgente: typeof situacaoAgente;
@@ -21,6 +21,7 @@ const carregar = (document: object) =>
     montarLateral: typeof montarLateral;
     fechaSemPerguntar: typeof fechaSemPerguntar;
     decidirClique: typeof decidirClique;
+    apoioAgente: typeof apoioAgente;
     Fechar: typeof Fechar;
   };
 const t = carregar({});
@@ -60,7 +61,7 @@ test('na fila: situação, frase de cada motivo, motivo que esta tela não conhe
   assert.equal(t.visual(agente('A1', naFila(1))), 'fila');
   assert.equal(t.visual(agente('A1', { ...naFila(1), situacao: 'trabalhando' })), 'trabalhando');
   assert.deepEqual(
-    ['memoria', 'processador', 'medindo', 'app', 'desligado', 'disco', 'constructor'].map(m =>
+    ['memoria', 'processador', 'medindo', 'app', 'desligado', 'limite_codex', 'codex', 'disco', 'constructor'].map(m =>
       t.lugarFila(agente('A1', naFila(2, m))),
     ),
     [
@@ -69,6 +70,8 @@ test('na fila: situação, frase de cada motivo, motivo que esta tela não conhe
       '2º na fila, medindo o computador',
       '2º na fila, esperando o app',
       '2º na fila, o Claude está desligado nas Configurações',
+      '2º na fila, esperando o limite do Codex',
+      '2º na fila, esperando o Codex',
       '2º na fila, esperando a vez',
       '2º na fila, esperando a vez',
     ],
@@ -80,6 +83,18 @@ test('na fila pelo limite do Claude: diz a hora da volta, e sem ela (servidor an
   const com = agente('A1', { fila: { ...naFila(1, 'limite').fila, volta } });
   assert.equal(t.lugarFila(com), '1º na fila, esperando o limite do Claude, volta em 02/01 às 23h30');
   assert.equal(t.lugarFila(agente('A1', naFila(1, 'limite'))), '1º na fila, esperando o limite do Claude');
+});
+
+test('na lateral, quem espera um limite mostra o motivo e a hora; nos outros, e com o servidor antigo, o modelo', () => {
+  const volta = new Date(new Date().getFullYear() + 1, 0, 2, 22, 10).toISOString();
+  const espera = (motivo: string, porque?: string) =>
+    t.apoioAgente(agente('A1', { fila: { ...naFila(1, motivo).fila, volta, porque } }));
+  assert.equal(espera('limite_codex', 'não cabe'), 'esperando o limite do Codex, volta em 02/01 às 22h10');
+  assert.equal(espera('limite', 'as 5 horas'), 'esperando o limite do Claude, volta em 02/01 às 22h10');
+  assert.equal(espera('limite'), 'Sonnet');
+  assert.equal(t.apoioAgente(agente('A1', naFila(1))), 'Sonnet');
+  assert.equal(t.apoioAgente(agente('A1', { situacao: 'trabalhando' })), 'Sonnet');
+  assert.equal(t.apoioAgente(agente('A1', { situacao: 'interrompido' })), 'interrompido · retomar');
 });
 
 test('na fila não conta como agente aberto, entra na frase e fica na lista da missão', () => {
@@ -196,8 +211,9 @@ test('a janela de quem espera: com o Claude desligado não oferece "Abrir agora"
       return { addEventListener: () => {}, open: true };
     },
   }) as typeof Fila;
-  const mostrar = (motivo: string) => {
-    const missoes = [missao(agente('A1', { ...naFila(1, motivo), task: null }))];
+  const mostrar = (motivo: string, porque?: string) => {
+    const fila = { ...naFila(1, motivo).fila, porque };
+    const missoes = [missao(agente('A1', { fila, task: null }))];
     const estado = () => ({ missoes }) as unknown as import('../comum/ipc').EstadoTela;
     FilaDela.criar({ ponte: {}, estado, tirar: () => {}, avisar: () => {} }).mostrar('a1');
     const { acoes, textos } = abertas.at(-1)!;
@@ -207,6 +223,14 @@ test('a janela de quem espera: com o Claude desligado não oferece "Abrir agora"
   const limite = mostrar('limite');
   assert.deepEqual(limite.acoes, ['Abrir agora', 'Tirar da fila']);
   assert.match(limite.texto, /quando as 5 horas do Claude voltarem.*abre no Claude e pode parar no meio/);
+  const codex = mostrar('limite_codex', 'não cabe no Codex agora: sobram 18% até o teto');
+  assert.deepEqual(codex.acoes, ['Abrir agora', 'Tirar da fila']);
+  assert.match(
+    codex.texto,
+    /Motivo: não cabe no Codex agora: sobram 18% até o teto\. Ele .* quando couber no limite do Codex/,
+  );
+  assert.match(mostrar('codex').texto, /abre sozinho quando o Codex puder/);
+  assert.doesNotMatch(limite.texto, /Motivo:/); // servidor antigo
   const desligado = mostrar('desligado');
   assert.deepEqual(desligado.acoes, ['Tirar da fila']);
   assert.match(desligado.texto, /quando você ligar o Claude de novo: Configurações, Suas IAs, Claude Code/);
