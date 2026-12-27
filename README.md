@@ -122,6 +122,10 @@ confere, com o Claude de verdade e uma API de mentira, que os MCPs negados ao aj
 Ao atualizar o Codex, o mesmo com `$env:COMPASSO_CODEX_REAL='1'` e `-run TestAjudanteNoCodexReal`: o ajudante em Codex recebe a task, tem o
 commit negado e entrega, contra uma OpenAI de mentira, e o compasso ainda entende o arquivo da conversa e a fila de recados dele.
 
+Fora desses, o teste do servidor não abre o `claude`, o `codex` nem o `agy` deste computador: na frente do PATH ficam três de
+mentira, e a bateria reprova se um deles for chamado (`guarda_ia_test.go`). Teste novo que precise do de verdade pede com
+`iasDaMaquina(t)`, atrás de uma variável `*_REAL`.
+
 `nucleo\testar.ps1` compila o teste do servidor uma vez, roda em partes ao mesmo tempo e mostra só o resumo e as falhas; sai com erro
 se um teste falhar ou não rodar. `-Filtro <nome>` roda só os testes cujo nome casa; `-Partes N` muda a divisão (padrão: 4).
 

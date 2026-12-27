@@ -30,6 +30,7 @@ func TestExtrasNoClaudeReal(t *testing.T) {
 	if os.Getenv("COMPASSO_CLAUDE_REAL") != "1" {
 		t.Skip("só com COMPASSO_CLAUDE_REAL=1")
 	}
+	iasDaMaquina(t)
 	claude := acharClaudeUso()
 	if claude == "" {
 		t.Fatal("não achei o claude.exe")

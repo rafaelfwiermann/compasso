@@ -407,13 +407,7 @@ func TestOrquestradorPontaAPonta(t *testing.T) {
 	home, projeto, _ := perfilFalso(t)
 	bin := t.TempDir()
 	claude := filepath.Join(bin, "claude.exe")
-	eu, err := os.ReadFile(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(claude, eu, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	elo(t, claude)
 	recebido := filepath.Join(bin, "recebido.json")
 	t.Setenv("FALSO_CLI", recebido)
 	escreverArq(t, filepath.Join(projeto, ".compasso", "dev", "clis.json"), `{"claude":"'`+strings.ReplaceAll(claude, `\`, `\\`)+`'"}`)

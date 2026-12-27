@@ -400,6 +400,7 @@ func TestUsoReal(t *testing.T) {
 	if os.Getenv("NUCLEO_TESTE_USO_REAL") == "" {
 		t.Skip("só a pedido: usa os programas e a conta deste computador")
 	}
+	iasDaMaquina(t)
 	l := NovoLeitorLimites()
 	defer l.Parar()
 	for _, ia := range []string{usoClaude, usoCodex, usoAntigravity} {
