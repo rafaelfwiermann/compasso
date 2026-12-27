@@ -1,10 +1,7 @@
 // "Interrompido": quem parou sem entregar porque o app ou o computador fechou, e os casos que o separam dos outros (erro
-// próprio, fechado de propósito, já entregou, servidor antigo).
+// próprio, fechado de propósito, já entregou, servidor antigo). O que a tela faz com ele: agentes.test.ts e paineis.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { Arvore, estadoTela } from '../main/estado';
 
 type Ag = Arvore['missoes'][number]['agentes'][number];
@@ -50,30 +47,4 @@ test('interrompido é só quem parou sem entregar porque o app ou o computador f
   assert.equal(velho.situacao, 'encerrado', 'outro assumiu a task');
   const [orq] = converter([{ id: 1, codigo: 'O1', papel: 'orquestrador', estado: 'encerrado', motivo: 'app' }]);
   assert.equal(orq.situacao, 'encerrado', 'o orquestrador não entrega');
-});
-
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'lateral', 'fechar'].map(ler).join('\n');
-const t = runInThisContext(
-  `(function (window) {${fonte}
-return { visual, dicaAgente, resumoMissao, estaEncerrado, fechaSemPerguntar, decidirClique }; })`,
-)({}) as {
-  visual: typeof visual;
-  dicaAgente: typeof dicaAgente;
-  resumoMissao: typeof resumoMissao;
-  estaEncerrado: typeof estaEncerrado;
-  fechaSemPerguntar: typeof fechaSemPerguntar;
-  decidirClique: typeof decidirClique;
-};
-
-test('interrompido tem palavra e dica próprias, fica na lateral, reabre no clique e pergunta antes de fechar', () => {
-  const [a] = converter([ajudante({ motivo: 'app' })]);
-  assert.equal(t.visual(a), 'interrompido');
-  assert.match(t.dicaAgente(a), /Parou no meio quando o compasso fechou\. Ainda não entregou\./);
-  assert.equal(t.estaEncerrado(a, false), false);
-  assert.equal(t.decidirClique(a, null), 'reabrir');
-  assert.equal(t.decidirClique(a, 'saiu'), 'reabrir');
-  assert.equal(t.fechaSemPerguntar(a, false), false);
-  const r = t.resumoMissao({ codigo: 'M1', nome: 'm', agentes: [a] } as MissaoTela, () => false);
-  assert.deepEqual([r.situacao, r.selo, r.frase], ['clique para continuar', '', '1 agente aberto, 1 interrompido']);
 });
