@@ -8,6 +8,7 @@ interface TelaDosAtalhos {
   emJanela: ReturnType<typeof EmJanela.criar>;
   opcoes: ReturnType<typeof Opcoes.criar>;
   config: ReturnType<typeof Configuracoes.criar>;
+  navegador: ReturnType<typeof NavegadorTela.criar>;
   telaInicio: HTMLElement;
   telaMapa: HTMLElement;
   frente(): string;
@@ -21,7 +22,7 @@ interface TelaDosAtalhos {
 const Atalhos = {
   // Ctrl+Shift+Enter amplia o painel ativo e volta; Ctrl+Shift+F busca nele; Ctrl+Shift+T troca entre a conversa e os terminais;
   // F6 leva o teclado do terminal (ou do Início e do Mapa) à lateral e de volta (nas Configurações, do menu ao conteúdo; na
-  // conversa, da caixa ao painel e à lateral). O Claude Code não usa nenhum. Na captura, para o xterm não os mandar ao processo.
+  // conversa, da caixa ao painel e à lateral). Ctrl+Shift+B é do navegador (navegador.ts). O Claude Code não usa nenhum. Na captura, para o xterm não os mandar ao processo.
   ligar(o: TelaDosAtalhos) {
     // a placa do pausado (pausa.ts) conta como o terminal: sem isto, o F6 não sairia dela
     const noAtivo = () =>
@@ -29,6 +30,12 @@ const Atalhos = {
     document.addEventListener(
       'keydown',
       e => {
+        // o navegador primeiro: o Ctrl+Shift+B dele, e o F6 com o teclado no painel
+        if (!document.querySelector('dialog[open]') && o.navegador.tecla(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         const ampliar = e.ctrlKey && e.shiftKey && !e.altKey && e.key === 'Enter';
         const trocar = e.key === 'F6' && !e.ctrlKey && !e.altKey && !e.shiftKey;
         const alternar = e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyT';

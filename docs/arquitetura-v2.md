@@ -1101,6 +1101,15 @@ sobrado texto ou menu aberto. Na dúvida, a conversa recusa. Medido no Claude Co
 
 ---
 
+### 6.5 O navegador do dono (`app\src\main\navegador*.ts`)
+
+Só o app: o servidor guarda as duas opções (`navegador_ligado` e `navegador_abas`) e não sabe das páginas. Uma
+`WebContentsView` por aba, filha da janela e por cima da página do projeto, sem preload, com sandbox, no perfil
+`persist:nav-<id do projeto>`. A tela não desenha em cima dela: diz o retângulo (`navegador`, pedido `lugar`) ou nenhum,
+quando algo do compasso está na frente. Os bloqueios são do perfil (`onBeforeRequest`): as portas do compasso (7777 a 7780,
+a do app e duas acima dela) em qualquer endereço, e site de fora contra este computador e a rede interna, pelo
+`initiatorOrigin` e pela resolução do nome. O controle pelos agentes (ferramentas sobre o mesmo motor) é a parte seguinte.
+
 ## 7. Hot-reload do dev e stable × dev
 
 **Separação** (decisão 8):
