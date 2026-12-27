@@ -8,6 +8,7 @@ package main
 // nos nossos: o resumo de cada um quem dá é o app-server. Nada é gravado no ~\.codex.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -138,6 +139,10 @@ func recusaDe(err error) error {
 // examinarCodex pergunta ao Codex desta conta, sem gastar mensagem, se este ajudante pode abrir, e devolve o -c que confia nos hooks dele
 // e quanto já se usou da conta.
 func (n *Nucleo) examinarCodex(e *espaco, conta, pasta, modelo, effort string) (confianca string, uso dadosUso, err error) {
+	id := idDaConta(usoCodex, conta)
+	if err := n.contaComPasta(usoCodex, id, ""); err != nil {
+		return "", uso, err
+	}
 	assinatura, err := n.assinaturaParaAjudante(e, conta, pasta)
 	if err != nil {
 		return "", uso, err
@@ -159,7 +164,10 @@ func (n *Nucleo) examinarCodex(e *espaco, conta, pasta, modelo, effort string) (
 		return f.resultado("hooks/list", map[string]any{"cwds": []string{pasta}}, &hooks)
 	})
 	if err != nil {
-		return "", uso, recusaDe(err)
+		if err = recusaDe(err); err == contaNaoServe("") && id != "" {
+			err = n.config().contaSemLogin(usoCodex, id)
+		}
+		return "", uso, err
 	}
 	if err := modelos.serve(modelo, effort); err != nil {
 		return "", uso, err
@@ -266,7 +274,7 @@ func (n *Nucleo) sessaoCodex(e *espaco, ab Abertura, pasta string) (exe string, 
 		return "", nil, nil, recusaCodex{textoRecusa(err)}
 	}
 	aj := ab.Agente
-	conta := contaDo(usoCodex, aj)
+	conta := cmp.Or(aj.Conta, usoCodex) // a estragada, o exame recusa
 	confianca, _, err := n.examinarCodex(e, conta, pasta, aj.Modelo, aj.Effort)
 	if err != nil {
 		return "", nil, nil, err
@@ -275,7 +283,7 @@ func (n *Nucleo) sessaoCodex(e *espaco, ab Abertura, pasta string) (exe string, 
 	if err != nil {
 		return "", nil, nil, err
 	}
-	doDono, aviso := n.opcoesCodex(pasta, permissaoBypass)
+	doDono, aviso := n.opcoesCodex(conta, pasta, permissaoBypass)
 	if aviso != "" {
 		n.eventoAgente(e, aj, "codex", errors.New(aviso))
 	}

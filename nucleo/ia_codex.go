@@ -52,8 +52,8 @@ const (
 	entraPorChave = "forced_login_method"
 )
 
-func (n *Nucleo) argsCodex(projeto string, e escolhaModelo) (args []string, aviso string, err error) {
-	assinatura, err := n.assinaturaDoCodex(usoCodex, projeto)
+func (n *Nucleo) argsCodex(conta, projeto string, e escolhaModelo) (args []string, aviso string, err error) {
+	assinatura, err := n.assinaturaDoCodex(conta, projeto)
 	if err != nil {
 		return nil, "", err
 	}
@@ -61,12 +61,12 @@ func (n *Nucleo) argsCodex(projeto string, e escolhaModelo) (args []string, avis
 	if e.Effort != "" {
 		args = append(args, "-c", "model_reasoning_effort="+e.Effort)
 	}
-	mais, aviso := n.opcoesCodex(projeto, n.config().CodexPermissao)
+	mais, aviso := n.opcoesCodex(conta, projeto, n.config().CodexPermissao)
 	return slices.Concat(args, mais, assinatura), aviso, nil
 }
 
 // opcoesCodex: o que o dono escolheu na página dele, para o avulso e para o ajudante, que tem sempre a permissão total.
-func (n *Nucleo) opcoesCodex(projeto, permissao string) (args []string, aviso string) {
+func (n *Nucleo) opcoesCodex(conta, projeto, permissao string) (args []string, aviso string) {
 	c := n.config()
 	opcao := func(chave, valor string) { args = append(args, "-c", chave+"="+valor) }
 	args = append(args, permissaoCodex[permissao]...)
@@ -83,7 +83,7 @@ func (n *Nucleo) opcoesCodex(projeto, permissao string) (args []string, aviso st
 		opcao("service_tier", `"default"`)
 	}
 	if frase := idiomasCodex[c.CodexIdioma]; frase != "" {
-		instrucoes, porque := n.somarInstrucoes(projeto, frase)
+		instrucoes, porque := n.somarInstrucoes(conta, projeto, frase)
 		if aviso = porque; aviso == "" {
 			opcao("developer_instructions", instrucoes)
 		}
@@ -91,11 +91,11 @@ func (n *Nucleo) opcoesCodex(projeto, permissao string) (args []string, aviso st
 	return args, aviso
 }
 
-// somarInstrucoes: a opção toma o lugar da instrução que a pessoa já tem, então vão as duas. aviso: por que não deu.
-func (n *Nucleo) somarInstrucoes(projeto, frase string) (valor, aviso string) {
+// somarInstrucoes: a opção toma o lugar da instrução que a pessoa já tem nesta conta, então vão as duas. aviso: por que não deu.
+func (n *Nucleo) somarInstrucoes(conta, projeto, frase string) (valor, aviso string) {
 	ctx, parar := context.WithTimeout(n.ctx, prazoCodex)
 	defer parar()
-	dela, err := n.InstrucoesCodex(ctx, projeto)
+	dela, err := n.InstrucoesCodex(ctx, n.envDaConta(separarConta(conta)), projeto)
 	if err != nil {
 		return "", "O Codex abriu sem o idioma escolhido: não consegui ler as instruções que você já tem nele, e não quis passar por cima."
 	}
@@ -230,13 +230,15 @@ func guardadoCodex(pasta string, agora time.Time) (versao, busca string) {
 // ---------- as instruções e o plano ----------
 
 // lerInstrucoesCodex: as que valem para a pessoa neste projeto; "" = nenhuma.
-func lerInstrucoesCodex(ctx context.Context, projeto string) (string, error) {
+func lerInstrucoesCodex(ctx context.Context, envDaConta []string, projeto string) (string, error) {
 	var r struct {
 		Config struct {
 			Instrucoes string `json:"developer_instructions"`
 		} `json:"config"`
 	}
-	err := consultarCodex(ctx, "config/read", map[string]string{"cwd": projeto}, &r)
+	err := conversarCodex(ctx, envDaConta, argsUsoCodex, func(f *falaCodex) error {
+		return f.resultado("config/read", map[string]string{"cwd": projeto}, &r)
+	})
 	return r.Config.Instrucoes, err
 }
 

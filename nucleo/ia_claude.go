@@ -80,17 +80,27 @@ type aberturaClaude struct {
 	Permissao    string         `json:"permissao"` // o valor do --permission-mode
 	ArquivoManda bool           `json:"arquivo_manda"`
 	Settings     map[string]any `json:"settings"`
+	Env          []string       `json:"env,omitempty"` // o que faz ele abrir na conta do projeto; vazio na do programa
 }
 
 // abrirClaude diz ao app como abrir um Claude avulso.
 func (n *Nucleo) abrirClaude(p pedidoAbrir) (r aberturaClaude, err error) {
+	conta, env, err := n.contaDoAvulso(usoClaude, p)
+	if err != nil {
+		return r, err
+	}
 	if r.escolhaModelo, err = n.escolherModelo(usoClaude, p); err != nil {
 		return r, err
 	}
+	r.Env = env
 	c := n.config()
 	r.Permissao, r.ArquivoManda, r.Settings = modosPermissao[c.ClaudePermissao], n.arquivoManda(p.Projeto), opcoesClaude(c)
 	somarExtras(r.Settings, escolhasDoClaude(c, p.Projeto), n.nomeMCP(), nil)
-	n.porStatusLine(r.Settings, p.Projeto, "/api/uso/vivo")
+	rota := "/api/uso/vivo"
+	if conta != usoClaude {
+		rota += "?conta=" + conta
+	}
+	n.porStatusLine(r.Settings, p.Projeto, rota)
 	return r, nil
 }
 

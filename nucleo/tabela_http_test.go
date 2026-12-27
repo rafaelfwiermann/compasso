@@ -69,7 +69,7 @@ func TestRotasDaTabela(t *testing.T) {
 	if cod, corpo = c.post("/api/tabela?ws="+c.r.WS, nova); cod != 200 {
 		t.Fatal(cod, corpo)
 	}
-	if v = lida("/api/tabela"); len(v.Avisos["procurar"]) != 2 || !strings.HasPrefix(v.Avisos["procurar"][0], "a skill do-projeto") || !strings.HasPrefix(v.Avisos["procurar"][1], "conta (segunda) foi ignorado") {
+	if v = lida("/api/tabela"); len(v.Avisos["procurar"]) != 2 || !strings.HasPrefix(v.Avisos["procurar"][0], "a skill do-projeto") || !strings.HasPrefix(v.Avisos["procurar"][1], "conta (segunda) foi ignorada: a conta é a do projeto") {
 		t.Fatalf("%q", v.Avisos)
 	}
 

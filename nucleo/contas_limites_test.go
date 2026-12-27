@@ -29,7 +29,7 @@ func porContas(t *testing.T, n *Nucleo, contas string) {
 	regOk(n.mudarConfig(map[string]json.RawMessage{"contas": json.RawMessage(contas)}))(t)
 }
 
-// naConta: como a abertura vai gravar; por enquanto, só o teste escreve a coluna.
+// naConta põe o agente noutra conta sem passar pela abertura.
 func (b *bancada) naConta(ws string, id int64, conta string) {
 	b.t.Helper()
 	regOk(b.reg(ws).reg.db.Exec("UPDATE agente SET conta = ? WHERE id = ?", conta, id))(b.t)
@@ -244,6 +244,7 @@ func (c *cenaTeto) conta(codigo, conta string) {
 func TestTetoSeguraSoAConta(t *testing.T) {
 	c := novaCenaTeto(t)
 	porContas(t, c.n, `{"claude":[{"id":"claude-2","nome":"Pessoal","teto_5h_pct":50}]}`)
+	c.entrarNoClaude("claude-2")
 	c.usou(92, 2*time.Hour)
 	c.delegar("Comum", nil)
 	c.delegar("Comum", nil)

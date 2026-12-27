@@ -25,7 +25,9 @@ type cenaIA struct {
 func novaCenaIA(t *testing.T, ia string) cenaIA {
 	t.Setenv("CODEX_HOME", "")
 	return cenaIA{novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) {
-		n.InstrucoesCodex = func(context.Context, string) (string, error) { return "", errors.New("ninguém pediu o idioma") }
+		n.InstrucoesCodex = func(context.Context, []string, string) (string, error) {
+			return "", errors.New("ninguém pediu o idioma")
+		}
 	}), ia}
 }
 
@@ -143,7 +145,7 @@ func TestIdiomaDoCodexNaoApagaAInstrucaoDaPessoa(t *testing.T) {
 	c.config(`{"codex_idioma":"pt"}`)
 	var dela string
 	var erro error
-	c.n.InstrucoesCodex = func(_ context.Context, projeto string) (string, error) {
+	c.n.InstrucoesCodex = func(_ context.Context, _ []string, projeto string) (string, error) {
 		if projeto != c.projeto {
 			t.Error("leu as de outra pasta:", projeto)
 		}

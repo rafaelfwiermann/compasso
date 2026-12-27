@@ -184,6 +184,7 @@ const lerLista = (respostas: Json) =>
     ok => void workflows({ pedir: montar(respostas).pedir, ws: () => WS }, (_n, r) => ok(r))(1, { tipo: 'ler' }),
   );
 
+const DAS_CONTAS = 'a tela das contas ainda não existe: é a parte seguinte da issue #23';
 const SO_COMANDOS = 'a tela mostra o código; isto é do missao.md e dos comandos do nucleo';
 const naLista = { formato: 'o formato do arquivo é assunto do servidor' };
 const prefixar = (p: string, o: Record<string, string>) =>
@@ -252,8 +253,8 @@ const LEITURAS: Leitura[] = [
     },
     naoUsa: { ws: 'o servidor só o manda à ligação do projeto, e o servidor.ts confere' },
   },
-  { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v) },
-  { arquivo: 'abrir-outra', ler: v => abrirIa('codex', v) },
+  { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v), naoUsa: { env: DAS_CONTAS } },
+  { arquivo: 'abrir-outra', ler: v => abrirIa('codex', v), naoUsa: { env: DAS_CONTAS } },
   {
     arquivo: 'modelos',
     ler: async v => {
@@ -565,6 +566,7 @@ const NAO_MANDA: Record<string, string> = {
   '/api/workflows workflow.formato': 'o servidor o escreve',
   '/api/voz/transcrever vocabulario': 'vale o das Configurações',
   '/api/times time.formato': 'o servidor o escreve',
+  '/api/ia/antigravity/abrir contas': DAS_CONTAS, // as três leem o mesmo corpo
 };
 const NAO_CHAMA: Record<string, string> = {
   '/api/uso/vivo': 'quem chama é o comando nucleo, na linha de estado do Claude',
@@ -574,6 +576,14 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
+  '/api/contas/adicionar': DAS_CONTAS,
+  '/api/contas/renomear': DAS_CONTAS,
+  '/api/contas/tirar': DAS_CONTAS,
+  '/api/contas/voltar': DAS_CONTAS,
+  '/api/contas/tetos': DAS_CONTAS,
+  '/api/contas/padrao': DAS_CONTAS,
+  '/api/contas/projeto': DAS_CONTAS,
+  '/api/contas/ligar': DAS_CONTAS,
 };
 
 /** Faz o app mandar tudo o que ele manda, pelas funções de verdade. */
@@ -875,9 +885,13 @@ test('regras: o app aceita em cada configuração o mesmo que o servidor', () =>
       );
     }
   }
-  const soLeitura = ['claude_modelos', 'codex_modelos', 'antigravity_modelos', 'claude_extras', 'contas', 'estragado'];
+  const soLeitura = ['claude_modelos', 'codex_modelos', 'antigravity_modelos', 'claude_extras', 'estragado'];
   for (const [nome, valor] of Object.entries(contrato('config')))
-    assert.equal(aceita(nome, valor), !soLeitura.includes(nome), `${nome}: o valor do servidor não passa no app`);
+    assert.equal(
+      aceita(nome, valor),
+      !soLeitura.includes(nome) && !/^contas?_|^contas$|^varias_contas$/.test(nome),
+      `${nome}: o valor do servidor não passa no app`,
+    );
   assert.ok(aceita('ias_ordem', ias), 'ias_ordem: o app não conhece todas as IAs do servidor');
   const { letras_do_vocabulario: letras } = contrato<{ letras_do_vocabulario: number }>('regras');
   assert.deepEqual(

@@ -81,12 +81,13 @@ type Nucleo struct {
 	travaConfig   sync.Mutex // ler e gravar o config.json: um de cada vez
 	configAvisado string     // o último problema do config.json que foi para o log
 	configBoa     *Config    // a última que deu para ler; nil = nenhuma desde que o servidor subiu
+	logins        sync.Map   // id da conta -> quando o programa disse que ela está com login (contas_escolha.go)
 
 	// LerModelos pergunta os modelos ao programa da IA ou, no Claude, confere um id (o teste troca)
 	LerModelos   func(ctx context.Context, ia, id string) (leituraModelos, error)
 	lendoModelos map[string]*sync.Mutex // por IA: um programa por vez
 	// InstrucoesCodex lê as instruções que a pessoa já tem no Codex (o teste troca)
-	InstrucoesCodex func(ctx context.Context, projeto string) (string, error)
+	InstrucoesCodex func(ctx context.Context, envDaConta []string, projeto string) (string, error)
 
 	// Medir: a leitura de memória e processador (o teste troca). O laço guarda as leituras no medidor.
 	Medir   func() (Amostra, error)

@@ -57,6 +57,7 @@ type pedidoAbrir struct {
 	Modelo  string `json:"modelo"` // "" = o padrão do dono
 	Effort  string `json:"effort"` // "" = o do modelo
 	DoMenu  bool   `json:"do_menu"`
+	Contas  bool   `json:"contas"` // a tela sabe pôr no terminal o env da resposta (contaDoAvulso)
 }
 
 type escolhaModelo struct {
@@ -111,6 +112,7 @@ func (n *Nucleo) escolherModelo(ia string, p pedidoAbrir) (r escolhaModelo, err 
 type aberturaIA struct {
 	escolhaModelo
 	Args  []string `json:"args"`
+	Env   []string `json:"env,omitempty"`   // o que faz ele abrir na conta do projeto; vazio na do programa
 	Aviso string   `json:"aviso,omitempty"` // uma escolha do dono que não deu para aplicar; a abertura segue
 }
 
@@ -120,14 +122,20 @@ func (n *Nucleo) abrirIAHTTP(ia string) http.HandlerFunc {
 		if !ler(w, r, &p) {
 			return
 		}
-		v := aberturaIA{}
+		v, conta := aberturaIA{}, ""
 		var err error
-		if v.escolhaModelo, err = n.escolherModelo(ia, p); err == nil {
-			args := n.argsCodex
+		if ia == usoCodex {
+			conta, v.Env, err = n.contaDoAvulso(ia, p)
+		}
+		if err == nil {
+			v.escolhaModelo, err = n.escolherModelo(ia, p)
+		}
+		if err == nil {
 			if ia == usoAntigravity {
-				args = n.argsAntigravity
+				v.Args, v.Aviso, err = n.argsAntigravity(p.Projeto, v.escolhaModelo)
+			} else {
+				v.Args, v.Aviso, err = n.argsCodex(conta, p.Projeto, v.escolhaModelo)
 			}
-			v.Args, v.Aviso, err = args(p.Projeto, v.escolhaModelo)
 			v.Args = append([]string{}, v.Args...) // [] e não null: sem args, o app entende que o servidor é antigo
 		}
 		responder(w, v, err)

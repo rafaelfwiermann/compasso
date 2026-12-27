@@ -5,6 +5,7 @@ package main
 // (limites.go), que continua sendo a reserva e a única que traz o limite por modelo e o uso pago.
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
 	"os"
@@ -54,8 +55,8 @@ func (v limitesVivos) janelas(agora time.Time) (js []JanelaUso, err error) {
 	return js, nil
 }
 
-// vivosHTTP: POST /interno/uso, dos agentes, e POST /api/uso/vivo, dos avulsos. O número é da conta do agente que está na URL.
-// shortcut: o avulso conta como na conta do programa; quando ele puder abrir em outra, a URL dele tem de dizer qual.
+// vivosHTTP: POST /interno/uso, dos agentes, e POST /api/uso/vivo, dos avulsos. O número é da conta do agente que está na URL ou, no
+// avulso, da que ela diz; sem dizer, é a do programa.
 func (n *Nucleo) vivosHTTP(w http.ResponseWriter, r *http.Request) {
 	var v limitesVivos
 	if !ler(w, r, &v) {
@@ -66,7 +67,11 @@ func (n *Nucleo) vivosHTTP(w http.ResponseWriter, r *http.Request) {
 		responder(w, nil, err)
 		return
 	}
-	conta := usoClaude
+	conta := cmp.Or(r.URL.Query().Get("conta"), usoClaude)
+	if ia, _ := separarConta(conta); ia != usoClaude {
+		responder(w, nil, erroCampo{"conta", "não conheço esta conta"})
+		return
+	}
 	if r.URL.Query().Has("agente") {
 		_, a, ok := n.agenteDaURL(w, r)
 		if !ok {

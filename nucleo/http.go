@@ -198,6 +198,14 @@ func (n *Nucleo) Handler() http.Handler {
 	api.HandleFunc("GET /api/conversa/texto", n.textoConversaHTTP)
 	api.HandleFunc("GET /api/config", n.lerConfigHTTP)
 	api.HandleFunc("POST /api/config", n.mudarConfigHTTP)
+	api.HandleFunc("POST /api/contas/adicionar", n.adicionarContaHTTP)
+	api.HandleFunc("POST /api/contas/renomear", n.renomearContaHTTP)
+	api.HandleFunc("POST /api/contas/tirar", n.tirarContaHTTP)
+	api.HandleFunc("POST /api/contas/voltar", n.voltarContaHTTP)
+	api.HandleFunc("POST /api/contas/tetos", n.tetosDaContaHTTP)
+	api.HandleFunc("POST /api/contas/padrao", n.contaPadraoHTTP)
+	api.HandleFunc("POST /api/contas/projeto", n.contaDoProjetoHTTP)
+	api.HandleFunc("POST /api/contas/ligar", n.ligarVariasContasHTTP)
 	api.HandleFunc("GET /api/mensagens", n.mensagensHTTP)
 	api.HandleFunc("GET /api/memoria", n.memoriaHTTP)
 	api.HandleFunc("POST /api/memoria/tentar", n.memoriaHTTP)
@@ -349,9 +357,13 @@ func recusado(formato string, args ...any) error {
 }
 
 // textoRecusa é o erro para quem lê, agente ou tela. ": transição inválida" é a marca do recusado para o código (errors.Is)
-// e para o log, que guardam o erro inteiro.
+// e para o log, que guardam o erro inteiro; o da conta traz o id no lugar do nome que o dono deu.
 func textoRecusa(err error) string {
-	return strings.ReplaceAll(err.Error(), ": "+ErrRegTransicao.Error(), "")
+	s := err.Error()
+	if da := (recusaConta{}); errors.As(err, &da) {
+		s = strings.ReplaceAll(s, da.log, da.texto)
+	}
+	return strings.ReplaceAll(s, ": "+ErrRegTransicao.Error(), "")
 }
 
 // responder: 401 sem a chave certa, 404 não achei, 410 duplicado (o processo será morto), 409 transição recusada, 400 o resto.

@@ -155,6 +155,9 @@ func (f *falaCodex) tirarDaFila(conversa, id string) (estava bool, err error) {
 
 // acordarCodex é o acordar de quem roda no Codex: põe o recado na fila, espera ele começar e tira o que não foi lido.
 func (n *Nucleo) acordarCodex(e *espaco, aj RegAgente, t RegTask, v *aberturaAgente, texto string) (limite limiteAgente, err error) {
+	if err := n.contaComPasta(usoCodex, aj.Conta, aj.Codigo()); err != nil {
+		return limite, err
+	}
 	cod, ch := aj.Codigo(), &pedidoContinuar{texto: texto, pegou: true, comecou: make(chan struct{})}
 	if _, err := n.mudar(e, aj.ID, v, func() (RegAgente, error) {
 		limite, err = n.chamar(e, aj.ID, t, v, ch)

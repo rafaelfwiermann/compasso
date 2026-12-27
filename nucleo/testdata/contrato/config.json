@@ -142,6 +142,20 @@
       }
     ]
   },
+  "contas_do_programa": {
+    "claude": "Empresa"
+  },
+  "conta_padrao": {
+    "claude": "claude-2"
+  },
+  "conta_do_projeto": {
+    "c:\\projetos\\loja": {
+      "codex": "codex"
+    }
+  },
+  "varias_contas": {
+    "codex": true
+  },
   "decisor_ligado": true,
   "decisor_servico": "typesafe",
   "voz_servico": "groq",

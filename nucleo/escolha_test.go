@@ -181,7 +181,7 @@ func TestDelegarLinhaQuebrada(t *testing.T) {
 	c := novaCenaTabela(t, tab)
 	recibo, a := c.delegar(map[string]any{"linha": "Construir"})
 	if recibo != "Linha: Construir. Skills: pintar. Atenção: a skill sumiu (linha) não está nesta máquina; o ajudante abre sem ela; "+
-		"conta (segunda) foi ignorado: o compasso ainda não sabe usar esse campo; agente (revisor) foi ignorado: o compasso ainda não sabe usar esse campo." {
+		"conta (segunda) foi ignorada: a conta é a do projeto; agente (revisor) foi ignorado: o compasso ainda não sabe usar esse campo." {
 		t.Fatal(recibo)
 	}
 	if txt := c.minhaTask(a); strings.Contains(txt, "sumiu") {

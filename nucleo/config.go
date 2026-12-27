@@ -118,6 +118,12 @@ type Config struct {
 	AntigravityTetoSemanaPct int `json:"antigravity_teto_semana_pct"`
 	// as contas a mais de cada IA (contas_limites.go). Não muda pelo POST /api/config
 	Contas map[string][]ContaIA `json:"contas,omitempty"`
+	// o resto do cadastro (contas_cadastro.go), por IA e só pelas rotas dele: o nome da conta do programa; em qual abre o projeto sem
+	// escolha; a de cada projeto (chavePasta); e a função ligada, que é o padrão. Conta é "claude", a do programa, ou "claude-2"
+	ContasDoPrograma map[string]string            `json:"contas_do_programa,omitempty"`
+	ContaPadrao      map[string]string            `json:"conta_padrao,omitempty"`
+	ContaDoProjeto   map[string]map[string]string `json:"conta_do_projeto,omitempty"`
+	VariasContas     map[string]bool              `json:"varias_contas,omitempty"`
 	// ao delegar, um modelo de fora escolhe a linha da tabela "Quem faz cada tarefa" (decisor.go). Só roda com a chave de um
 	// serviço (decisor_chave.go) e com linhas na tabela. servico: o que é perguntado primeiro
 	DecisorLigado  bool   `json:"decisor_ligado"`
@@ -287,6 +293,14 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return escolhasExtras(&c.ClaudeExtras, nome, valor)
 	case "contas":
 		return contasDoArquivo(&c.Contas, nome, valor)
+	case "contas_do_programa":
+		return nomesDoPrograma(&c.ContasDoPrograma, nome, valor)
+	case "conta_padrao":
+		return contasPorIA(&c.ContaPadrao, nome, valor)
+	case "conta_do_projeto":
+		return contasPorPasta(&c.ContaDoProjeto, nome, valor)
+	case "varias_contas":
+		return ligadasPorIA(&c.VariasContas, nome, valor)
 	case "claude_ligado":
 		return ligaDesliga(&c.ClaudeLigado, nome, valor)
 	case "ias_ordem":
@@ -632,8 +646,8 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 		if nome == "claude_extras" { // a tela que manda o mapa inteiro desfaria o que mudou no meio
 			err = fmt.Errorf("%s: muda por POST /api/extras", nome)
 		}
-		if nome == "contas" { // idem, e a conta que sumisse levaria os projetos e as conversas dela
-			err = fmt.Errorf("%s: não muda por aqui", nome)
+		if slices.Contains(camposDasContas, nome) {
+			err = fmt.Errorf("%s: muda pelas rotas /api/contas", nome)
 		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)

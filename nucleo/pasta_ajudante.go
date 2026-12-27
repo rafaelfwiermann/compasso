@@ -117,6 +117,9 @@ func motivoDeNaoAbrir(err error) string {
 	if errors.As(err, &semAPasta{}) {
 		return semPasta
 	}
+	if ehRecusaConta(err) { // o ponto quem põe é o aviso
+		return porRecusa + strings.TrimSuffix(textoRecusa(err), ".")
+	}
 	if errors.As(err, &recusaAgente{}) {
 		return porRecusa + textoRecusa(err)
 	}

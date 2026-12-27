@@ -219,7 +219,7 @@ func (n *Nucleo) prepararPausa(e *espaco, a RegAgente, texto string) (p pausa, e
 			return p, err
 		}
 	}
-	volta, err := e.conversaDoAberto(a)
+	volta, err := n.conversaDoAberto(e, a)
 	if err != nil {
 		return p, err
 	}

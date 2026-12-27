@@ -40,7 +40,8 @@ func separarConta(conta string) (ia, id string) {
 	return "", ""
 }
 
-// contaDo: a conta deste agente nesta IA. O id de outra IA, ou estragado (o banco vem na pasta do projeto), vale como a do programa.
+// contaDo: a conta deste agente nesta IA, para os limites. O id de outra IA, ou estragado (o banco vem na pasta do projeto), vale como a
+// do programa; para abrir, ele recusa (podeUsar).
 func contaDo(ia string, a RegAgente) string {
 	if da, _ := separarConta(a.Conta); da == ia {
 		return a.Conta
@@ -51,17 +52,20 @@ func contaDo(ia string, a RegAgente) string {
 // errEmParte: o campo tem erro, e o que se aproveitou dele já está no Config: não se troca pela reserva.
 var errEmParte = errors.New("o resto vale")
 
+// errContaFora: uma conta do arquivo não se entendeu, e gravar a lista a perderia. Para quem só lê, é o errEmParte.
+var errContaFora = fmt.Errorf("%w", errEmParte)
+
 // contasDoArquivo: uma conta estragada fica de fora e as outras valem. O erro não repete o que está escrito, que pode ser um e-mail.
 func contasDoArquivo(destino *map[string][]ContaIA, nome string, valor json.RawMessage) error {
 	var v map[string]json.RawMessage
 	if err := json.Unmarshal(valor, &v); err != nil || v == nil {
 		return fmt.Errorf("%s: esperava um objeto com a lista de contas de cada IA", nome)
 	}
-	boas, ruins := map[string][]ContaIA{}, []string(nil)
+	boas, ruins, marca := map[string][]ContaIA{}, []string(nil), errEmParte
 	for _, ia := range slices.Sorted(maps.Keys(v)) {
 		var lista []json.RawMessage
 		if ia != usoClaude && ia != usoCodex || json.Unmarshal(v[ia], &lista) != nil {
-			ruins = append(ruins, "esperava só claude e codex, cada um com uma lista")
+			ruins, marca = append(ruins, "esperava só claude e codex, cada um com uma lista"), errContaFora
 			continue
 		}
 		for i, crua := range lista {
@@ -71,10 +75,12 @@ func contasDoArquivo(destino *map[string][]ContaIA, nome string, valor json.RawM
 			}
 			if err := json.Unmarshal(crua, &c); err != nil {
 				ruim("não dá para entender, e ficou de fora")
+				marca = errContaFora
 				continue
 			}
 			if da, id := separarConta(c.ID); da != ia || id == "" || slices.ContainsFunc(boas[ia], func(x ContaIA) bool { return x.ID == id }) {
 				ruim("ficou de fora: esperava um id como %s-2, sem repetir", ia)
+				marca = errContaFora
 				continue
 			}
 			if nomeDeFora(strings.TrimSpace(c.Nome)) == "" {
@@ -92,7 +98,7 @@ func contasDoArquivo(destino *map[string][]ContaIA, nome string, valor json.RawM
 	}
 	*destino = boas
 	if ruins != nil {
-		return fmt.Errorf("%s: %s (%w)", nome, strings.Join(ruins, "; "), errEmParte)
+		return fmt.Errorf("%s: %s (%w)", nome, strings.Join(ruins, "; "), marca)
 	}
 	return nil
 }
@@ -122,9 +128,16 @@ func (c Config) naConta(conta string) Config {
 	return c
 }
 
-// contasEmUso: as dos agentes de pé, na fila, ou parados pelo limite mesmo com a janela já fechada.
+// contasEmUso: as dos agentes de pé, na fila, ou parados pelo limite mesmo com a janela já fechada; a do projeto aberto, em que o
+// próximo abre; e a do Codex das missões com o orquestrador de pé.
 func (n *Nucleo) contasEmUso() (contas []string) {
+	c := n.config()
 	for _, e := range n.projetos() {
+		for _, ia := range []string{usoClaude, usoCodex} {
+			if conta, err := c.escolherConta(ia, e.Caminho); err == nil {
+				contas = append(contas, conta)
+			}
+		}
 		as, _ := e.reg.AgentesVivos() // o erro do banco, a conferência da fila já põe no log
 		for _, id := range e.parados.ids() {
 			if a, err := e.reg.Agente(id); err == nil {
@@ -133,6 +146,11 @@ func (n *Nucleo) contasEmUso() (contas []string) {
 		}
 		for _, a := range as {
 			contas = append(contas, contaDo(usoClaude, a), contaDo(usoCodex, a))
+			if a.Papel == "orquestrador" {
+				if da, err := n.contasDoOrq(e, a); err == nil {
+					contas = append(contas, da.conta(usoCodex))
+				}
+			}
 		}
 	}
 	return contas

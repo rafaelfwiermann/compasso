@@ -186,5 +186,11 @@ func (n *Nucleo) leitorDaURL(w http.ResponseWriter, r *http.Request) (*leitorCon
 		responder(w, nil, err)
 		return nil, false
 	}
-	return &leitorConversa{ss: []RegSessao{{SessionID: sessao, Transcricao: n.transcricaoPadrao(e.Caminho, sessao)}}}, true
+	arq := n.transcricaoPadrao(usoClaude, e.Caminho, sessao)
+	for _, conta := range n.config().outrasContas(usoClaude) { // a do avulso não está no registro: vale a pasta em que ela existe
+		if dela := n.transcricaoPadrao(conta, e.Caminho, sessao); !migExiste(arq) && migExiste(dela) {
+			arq = dela
+		}
+	}
+	return &leitorConversa{ss: []RegSessao{{SessionID: sessao, Transcricao: arq}}}, true
 }

@@ -21,7 +21,7 @@ import (
 // Escolha: com o que o ajudante nasce. Campo vazio herda de quem manda menos.
 type Escolha struct {
 	CLI    string   `json:"cli,omitempty"`
-	Conta  string   `json:"conta,omitempty"`
+	Conta  string   `json:"conta,omitempty"` // a tabela não escolhe conta: fica só para o aviso (resolver)
 	Modelo string   `json:"modelo,omitempty"`
 	Effort string   `json:"effort,omitempty"`
 	Skills []string `json:"skills"`
@@ -316,7 +316,7 @@ func (n *Nucleo) porCimaDoProjeto(t Tabela, projeto string) (Tabela, error) {
 		l := &t.Linhas[k]
 		// outra CLI: o modelo e o resto que eram da antiga não servem
 		if nova.CLI != "" && nova.CLI != cmp.Or(l.CLI, t.Padrao.CLI) {
-			l.Conta, l.Modelo, l.Effort, l.Agente = "", "", "", ""
+			l.Modelo, l.Effort, l.Agente = "", "", ""
 		}
 		if err := json.Unmarshal(cru, l); err != nil {
 			return t, err
@@ -465,7 +465,7 @@ type Resolvido struct {
 	Escolha
 	Linha  string `json:"linha"` // id usado; "" = padrão
 	Titulo string `json:"titulo"`
-	// campo (cli, conta, modelo, effort, agente, skill:<nome>) -> dono, passo, troca, linha ou padrão; linha -> dono ou decisor
+	// campo (cli, modelo, effort, agente, skill:<nome>) -> dono, passo, troca, linha ou padrão; linha -> dono ou decisor
 	De     map[string]string `json:"de"`
 	Porque string            `json:"porque,omitempty"`
 	Avisos []string          `json:"avisos"`
@@ -489,21 +489,17 @@ func (r *Resolvido) somarSkills(de string, skills []string, m Maquina) {
 }
 
 // semUso tira o que a tabela já guarda e o compasso ainda não sabe aplicar, e diz que ficou de fora.
-// shortcut: conta e agente não abrem ninguém; upgrade: tirar daqui o campo que passar a ir no comando do ajudante.
+// shortcut: agente não abre ninguém; upgrade: tirar isto quando ele passar a ir no comando do ajudante.
 func (r *Resolvido) semUso() {
-	for _, c := range []struct {
-		nome  string
-		valor *string
-	}{{"conta", &r.Conta}, {"agente", &r.Agente}} {
-		if *c.valor != "" {
-			r.Avisos = append(r.Avisos, fmt.Sprintf("%s (%s) foi ignorado: o compasso ainda não sabe usar esse campo", c.nome, *c.valor))
-			*c.valor = ""
-			delete(r.De, c.nome)
-		}
+	if r.Agente != "" {
+		r.Avisos = append(r.Avisos, fmt.Sprintf("agente (%s) foi ignorado: o compasso ainda não sabe usar esse campo", r.Agente))
+		r.Agente = ""
+		delete(r.De, "agente")
 	}
 }
 
-// resolver decide com o que o ajudante nasce. Modelo, effort, conta e agente são de uma CLI: quem é de outra não os dá.
+// resolver decide com o que o ajudante nasce. Modelo, effort e agente são de uma CLI: quem é de outra não os dá. A conta não se escolhe
+// aqui, porque seria um jeito de fugir do limite: é a do projeto.
 func resolver(t Tabela, p PedidoTabela, m Maquina) (Resolvido, error) {
 	r := Resolvido{De: map[string]string{}, Avisos: []string{}}
 	r.Skills = []string{}
@@ -517,7 +513,7 @@ func resolver(t Tabela, p PedidoTabela, m Maquina) (Resolvido, error) {
 		}
 	}
 
-	if tr := &p.Troca; tr.CLI+tr.Conta+tr.Modelo+tr.Effort+tr.Agente != "" {
+	if tr := &p.Troca; tr.CLI+tr.Modelo+tr.Effort+tr.Agente != "" {
 		base, err := resolver(t, PedidoTabela{Linha: r.Linha}, m) // sem Troca: não volta a entrar aqui
 		if err != nil {
 			return r, err
@@ -527,7 +523,7 @@ func resolver(t Tabela, p PedidoTabela, m Maquina) (Resolvido, error) {
 			nome string
 			novo *string
 			tem  string
-		}{{"cli", &tr.CLI, base.CLI}, {"conta", &tr.Conta, base.Conta}, {"modelo", &tr.Modelo, base.Modelo}, {"effort", &tr.Effort, base.Effort}, {"agente", &tr.Agente, base.Agente}} {
+		}{{"cli", &tr.CLI, base.CLI}, {"modelo", &tr.Modelo, base.Modelo}, {"effort", &tr.Effort, base.Effort}, {"agente", &tr.Agente, base.Agente}} {
 			switch {
 			case *c.novo == c.tem && (c.nome == "cli" || tr.CLI == ""): // com outra CLI, o que a linha diz não vale: foi escolhido
 				*c.novo = "" // repetir a linha não é troca
@@ -591,13 +587,16 @@ func resolver(t Tabela, p PedidoTabela, m Maquina) (Resolvido, error) {
 		for _, campo := range []struct {
 			nome, valor string
 			destino     *string
-		}{{"conta", c.e.Conta, &r.Conta}, {"modelo", c.e.Modelo, &r.Modelo}, {"effort", c.e.Effort, &r.Effort}, {"agente", c.e.Agente, &r.Agente}} {
+		}{{"modelo", c.e.Modelo, &r.Modelo}, {"effort", c.e.Effort, &r.Effort}, {"agente", c.e.Agente, &r.Agente}} {
 			if *campo.destino == "" && campo.valor != "" {
 				*campo.destino, r.De[campo.nome] = campo.valor, c.de
 			}
 		}
 	}
 
+	if i := slices.IndexFunc(camadas, func(c camada) bool { return c.e.Conta != "" }); i >= 0 {
+		r.Avisos = append(r.Avisos, fmt.Sprintf("conta (%s) foi ignorada: a conta é a do projeto", camadas[i].e.Conta))
+	}
 	for _, s := range semCLI {
 		r.Avisos = append(r.Avisos, fmt.Sprintf("%s; vai com %s %s/%s", s, r.CLI, r.Modelo, r.Effort))
 	}
