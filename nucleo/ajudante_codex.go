@@ -299,7 +299,7 @@ func (n *Nucleo) vigiarInicio(e *espaco, a RegAgente, v *aberturaAgente) {
 		return
 	}
 	n.vigiarTurno(e, a.ID, v, olhadaCodex{})
-	n.Depois(n.Tolerancia, func() {
+	n.Depois(n.tolerancia(), func() {
 		n.fundo(func() {
 			n.trava.Lock()
 			comecou := v.pronto

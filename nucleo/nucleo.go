@@ -65,7 +65,7 @@ type Nucleo struct {
 	Prazo       time.Duration // sem olá por este tempo, o agente falhou
 	EsperaAviso time.Duration // quanto o /interno/aguardar segura um pedido
 	Ociosa      time.Duration // sem agente vivo por este tempo, o servidor sai
-	Tolerancia  time.Duration // ajudante parado sem entregar por este tempo: o orquestrador é avisado
+	Tolerancia  time.Duration // 0: o das Configurações (parado_aviso_min); o teste troca
 	Leitura     time.Duration // de quanto em quanto tempo mede o computador e confere a fila de ajudantes
 	// quanto a abertura de um agente espera a memória abrir (a primeira de todas levou até 4 s); depois disso ele abre sem ela
 	EsperaMemoria time.Duration
@@ -139,7 +139,7 @@ func NovoNucleo() *Nucleo {
 	exe, _ := os.Executable()
 	ctx, cancelar := context.WithCancel(context.Background())
 	n := &Nucleo{Canal: "dev", Casa: casa, Porta: 7778, Exe: exe, Modo: "wt",
-		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Tolerancia: 2 * time.Minute, Leitura: leituraCada,
+		Prazo: time.Minute, EsperaAviso: 10 * time.Minute, Ociosa: 30 * time.Second, Leitura: leituraCada,
 		EsperaMemoria: 8 * time.Second, OlhaUso: 5 * time.Second,
 		VerPasta: motivoDaPasta, PrazoPasta: time.Second, PrazoDono: 5 * time.Second, presas: map[string]chan struct{}{},
 		ctx: ctx, cancelar: cancelar, Medir: lerWindows, LerMCPs: mcpsDoClaude, decisor: decisorPadrao(), voz: vozPadrao(),

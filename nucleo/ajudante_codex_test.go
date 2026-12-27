@@ -252,7 +252,7 @@ func TestTaskSoComAGuardaDoGit(t *testing.T) {
 func TestCodexQueAbreENaoComeca(t *testing.T) {
 	c := novaCenaAjCodex(t, "app")
 	venceu := func() string {
-		c.rel.vencer(c.n, func(d time.Duration) bool { return d == c.n.Tolerancia })
+		c.rel.vencer(c.n, func(d time.Duration) bool { return d == c.n.tolerancia() })
 		return c.avisos()
 	}
 	_, aj, cmd, _ := c.abrir()

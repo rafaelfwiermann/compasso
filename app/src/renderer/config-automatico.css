@@ -1,0 +1,134 @@
+/* A página "O que é automático" (config-automatico.ts). Valores só pelas variáveis de tema.css. */
+.auto-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-8);
+}
+
+.auto-filtros[hidden] {
+  display: none;
+}
+
+.auto-filtros .config-busca {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.auto-secao {
+  margin-top: var(--esp-20);
+}
+
+.auto-grupo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  padding: var(--esp-4) var(--esp-8) var(--esp-4) var(--esp-4);
+  border-radius: var(--p-raio);
+  font-size: var(--letra-14);
+  font-weight: var(--peso-forte);
+}
+
+:is(.auto-grupo, .auto-abre) > .icone {
+  flex: none;
+  color: var(--texto-fraco);
+  transition: transform var(--tempo-entrada);
+}
+
+:is(.auto-grupo, .auto-abre)[aria-expanded='true'] > .icone {
+  transform: rotate(90deg);
+}
+
+.auto-itens {
+  margin: var(--esp-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auto-itens[hidden] {
+  display: none;
+}
+
+.p-caixa.auto-itens > li {
+  margin: 0;
+}
+
+.auto-itens > li + li {
+  border-top: 1px solid;
+  border-image: var(--vinco) 1;
+}
+
+.auto-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-12);
+  padding-right: var(--esp-16);
+}
+
+.auto-abre {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--esp-10);
+  min-width: 0;
+  padding: var(--esp-10) var(--esp-12) var(--esp-10) var(--esp-16);
+  border-radius: var(--p-raio-cartao);
+  text-align: left;
+}
+
+.auto-abre > .icone {
+  margin-top: var(--esp-4);
+}
+
+.auto-abre > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.auto-nome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-8);
+}
+
+.auto-nome b {
+  font-weight: var(--peso-forte);
+}
+
+.auto-abre .p-ajuda {
+  display: block;
+}
+
+.auto-itens .desligada b {
+  color: var(--texto-suave);
+  font-weight: var(--peso-medio);
+}
+
+.auto-detalhe {
+  padding: 0 var(--esp-16) var(--esp-12) var(--esp-24);
+  font-size: var(--letra-13);
+}
+
+.auto-detalhe dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--esp-4) var(--esp-16);
+  margin: 0 0 var(--esp-10);
+  padding-left: var(--esp-16);
+}
+
+.auto-detalhe dt {
+  color: var(--texto-suave);
+}
+
+.auto-detalhe dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1000px) {
+  .auto-detalhe dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

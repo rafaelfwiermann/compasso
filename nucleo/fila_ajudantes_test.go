@@ -671,7 +671,7 @@ func TestFilaParadoOuPerguntandoNaoSegura(t *testing.T) {
 		c.conferirFila()
 		c.quer("A2 1 memoria")
 		disparar(c.bancada, hooks, evento, perguntaDe("Qual cor?"))
-		c.rel.vencerAte(c.n, c.n.Tolerancia)
+		c.rel.vencerAte(c.n, c.n.tolerancia())
 		c.conferirFila()
 		c.quer("")
 		c.espera(c.r.WS, a2.ID, "vivo")
