@@ -83,6 +83,7 @@ const lateral = Lateral.criar(
   pedirFechar,
   m => menuMissao.itens(m),
   trazerMissao,
+  m => menuMissao.itensTime(m),
 );
 function trazerMissao(codigo: string) {
   MissoesLista.trazer(ponte, codigo, avisar);
@@ -173,6 +174,7 @@ const menuMissao = MenuMissao.criar(ponte, {
     telaMapa.querySelector<HTMLElement>(`[data-k="m:${codigo}"]`)?.focus();
   },
   abrirTerminal: missao => Abrir.janela(pedirAvulso, missao),
+  guardarTime: missao => config.guardarTime(missao),
   avisar,
   redesenhar: () => sincronizar(),
 });

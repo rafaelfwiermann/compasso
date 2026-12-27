@@ -505,6 +505,13 @@ const Configuracoes = {
         const ver = () => (mostrarPagina('times'), times.editar(chave));
         if (!segurar(ver)) ver();
       },
+      /** "Guardar como time", no "⋯" de uma missão: o editor preenchido. */
+      guardarTime(missao: string) {
+        ConfigTimes.categoria.oculta = false; // só um servidor que os tem oferece o item
+        abrir();
+        const ver = () => (mostrarPagina('times'), times.guardar(missao));
+        if (!segurar(ver)) ver();
+      },
       /** F6: do menu para o conteúdo e de volta. */
       alternarFoco() {
         if (menu.contains(document.activeElement)) focar();

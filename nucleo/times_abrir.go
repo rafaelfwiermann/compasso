@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -281,7 +282,7 @@ func (n *Nucleo) abrirMembro(c chamador, td *timeDaMissao, x MembroTime, mcps []
 	_, falhava := td.Falhas[x.Nome]
 	delete(td.Falhas, x.Nome)
 	if err != nil {
-		motivo := strings.TrimRight(textoRecusa(err), ".")
+		motivo := n.porqueNaoAbriu(c, x.Nome, err)
 		if td.Falhas == nil {
 			td.Falhas = map[string]string{}
 		}
@@ -290,7 +291,7 @@ func (n *Nucleo) abrirMembro(c chamador, td *timeDaMissao, x MembroTime, mcps []
 	}
 	if err != nil || falhava {
 		if falha := gravarJSON(c.e.arqTime(c.m), td); falha != nil {
-			notas = append(notas, "Não consegui anotar no time desta missão: "+falha.Error())
+			notas = append(notas, "Não consegui anotar no time desta missão: "+n.porqueNaoAbriu(c, x.Nome, falha)+".")
 		}
 		n.atualizarMissao(c.e, c.m.ID)
 		n.publicar(Evento{Tipo: "missao", WS: c.e.ID}) // a tela relê: nada mais avisa que ele não abriu
@@ -303,6 +304,23 @@ func (n *Nucleo) abrirMembro(c chamador, td *timeDaMissao, x MembroTime, mcps []
 		aviso = "Não consegui conferir se outra missão mexe nos mesmos arquivos: " + err.Error()
 	}
 	return append(notas, strings.TrimSpace(fim), aviso)
+}
+
+// porqueNaoAbriu: a recusa como ela é; a do disco, que o sistema escreve em inglês, em palavras de gente, e o detalhe só no log.
+func (n *Nucleo) porqueNaoAbriu(c chamador, membro string, err error) string {
+	var caminho *fs.PathError
+	var troca *os.LinkError
+	arquivo := ""
+	switch {
+	case errors.As(err, &caminho):
+		arquivo = caminho.Path
+	case errors.As(err, &troca):
+		arquivo = troca.New
+	default:
+		return strings.TrimRight(textoRecusa(err), ".")
+	}
+	n.evento(c.e.Caminho, map[string]any{"ev": "time", "acao": "erro_de_disco", "membro": membro, "erro": err.Error()})
+	return fmt.Sprintf("o Windows não deixou ler ou gravar %s. Veja se há espaço no disco e se outro programa (antivírus, sincronização) não está segurando a pasta do projeto, e tente de novo", arquivo)
 }
 
 func (n *Nucleo) delegarMembro(c chamador, td *timeDaMissao, x MembroTime, mcps []string, recado string) (texto, fim string, err error) {

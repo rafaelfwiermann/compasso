@@ -188,6 +188,7 @@ const Lateral = {
     aoFechar: (id: string) => void,
     itensMenu: (m: MissaoTela) => ItemMenu[],
     aoTrazer: (codigo: string) => void,
+    itensArquivada?: (m: MissaoTela) => ItemMenu[],
   ) {
     const CHAVE = 'compasso.lateral.recolhida';
     const CHAVE_FECHADAS = 'compasso.lateral.fechadas';
@@ -481,7 +482,7 @@ const Lateral = {
       const v = montarLateral(missoes, vista, vivo, estado.avulsos, aberta);
       const arquivadas = estado.arquivadas ?? [];
       verArquivadas &&= arquivadas.length > 0; // sem nenhuma, a seção some e volta recolhida
-      const nomes = arquivadas.map(m => [m.codigo, m.nome]);
+      const nomes = arquivadas.map(m => [m.codigo, m.nome, m.guardavel]);
       const json = JSON.stringify([v, vista, recolhida, [...MissoesLista.fixadas()], nomes, verArquivadas]);
       if (json === desenhado) return;
       desenhado = json;
@@ -509,7 +510,8 @@ const Lateral = {
           verArquivadas = !verArquivadas;
           desenhar(...ultima);
         };
-        if (arquivadas.length) rolo.append(MissoesLista.secao(arquivadas, verArquivadas, alternar, aoTrazer));
+        if (arquivadas.length)
+          rolo.append(MissoesLista.secao(arquivadas, verArquivadas, alternar, aoTrazer, itensArquivada));
         marcar();
       });
       rolo.scrollTop = rolagem;

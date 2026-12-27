@@ -510,6 +510,16 @@ const ConfigTimes = (() => {
       projeto: abrirProjeto,
       /** O clique no menu das Configurações volta à lista; o que não foi salvo fica guardado. */
       inicio: () => vista.tela !== 'lista' && irPara({ tela: 'lista' }, false),
+      /** O time de uma missão no editor. Nada é gravado aqui. */
+      async guardar(missao: string) {
+        const r = await pedir({ tipo: 'de-missao', missao });
+        const veio = r && 'daMissao' in r ? r.daMissao : null;
+        // a lista antes: é dela que saem os nomes já usados, as skills e o projeto
+        if ((await ler()) && veio && lista) return editor.deMissao(veio);
+        irPara({ tela: 'lista' });
+        erro = r && 'erro' in r ? r.erro : 'Nada respondeu: feche e abra o compasso.';
+        desenhar();
+      },
       editar(chave: string) {
         paraEditar = chave;
         void ler();

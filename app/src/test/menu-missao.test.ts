@@ -47,6 +47,7 @@ function montar(antigo = false, area: object = {}) {
       mapa: anotar('mapa'),
       abrirTerminal: anotar('terminal'),
       redesenhar: anotar('redesenhar'),
+      guardarTime: anotar('time'),
       avisar: (m, _ms, tom) => void passos.push(`${tom}: ${m.slice(0, 16)}`),
     },
   );
@@ -122,4 +123,14 @@ test('copiar o código só diz "copiado" relendo a área: o Windows pode recusar
   const writeText = async (t: string) => void (fica = t);
   assert.deepEqual(await recado({ writeText, readText: async () => fica }), ['undefined: M2 copiado']);
   assert.deepEqual(await recado({ writeText: async () => {}, readText: async () => '' }), ['erro: Não consegui cop']);
+});
+
+test('guardar como time: só com entrega pronta, que o servidor antigo não diz; arquivada também', () => {
+  const m = montar();
+  const tem = (x: MissaoTela) => m.itens(x).some(i => i.texto === 'Guardar como time');
+  assert.equal(tem(missao('M2')), false);
+  const pronta = { ...missao('M3'), guardavel: true, arquivada: true } as MissaoTela;
+  assert.equal(tem(pronta), true);
+  (m.itens(pronta).find(i => i.texto === 'Guardar como time')!.fazer as () => void)();
+  assert.deepEqual(m.passos, ['time M3']);
 });

@@ -66,7 +66,13 @@ const MissoesLista = (() => {
   }
 
   /** A seção "Arquivadas" do fim da lateral: recolhida, só diz quantas são. */
-  function secao(missoes: MissaoTela[], aberta: boolean, alternar: () => void, voltar: (codigo: string) => void) {
+  function secao(
+    missoes: MissaoTela[],
+    aberta: boolean,
+    alternar: () => void,
+    voltar: (codigo: string) => void,
+    itens: (m: MissaoTela) => ItemMenu[] = () => [],
+  ) {
     const { h, botao, icone } = Pecas;
     const titulo = h(
       'button',
@@ -81,11 +87,30 @@ const MissoesLista = (() => {
       h('span', null, 'Arquivadas '),
       h('span', { class: 'quantos' }, String(missoes.length)),
     );
+    function mais(m: MissaoTela) {
+      const doMenu = itens(m);
+      if (!doMenu.length) return false;
+      const b: HTMLButtonElement = h(
+        'button',
+        {
+          type: 'button',
+          class: 'p-botao-icone',
+          'data-k': `mais:${m.codigo}`,
+          title: 'Mais ações',
+          'aria-label': `Mais ações de ${m.nome}`,
+          'aria-haspopup': 'menu',
+          onclick: () => Pecas.menu(b, doMenu),
+        },
+        h('span', { 'aria-hidden': 'true' }, '⋯'),
+      );
+      return b;
+    }
     const linha = (m: MissaoTela) =>
       h(
         'li',
         null,
         h('span', { class: 'nome', title: `${m.codigo} ${m.nome}` }, m.nome),
+        mais(m),
         // a mesma chave da linha da missão: trazida de volta, o teclado vai para ela
         botao('Trazer de volta', e => e.detail < 2 && voltar(m.codigo), 'liso', {
           'data-k': `m${m.codigo}`,
