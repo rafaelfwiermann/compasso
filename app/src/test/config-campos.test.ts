@@ -111,7 +111,7 @@ test('passar para o Codex no teto: só com os ajudantes em Codex ligados; grava 
   };
   const chave = pagina.at(-2)!.querySelectorAll('input')[1];
   const linha = chave.pai!;
-  const efeito = () => linha.pai!.children.at(-1)!.textContent;
+  const efeito = () => linha.pai!.children[linha.pai!.children.indexOf(linha) + 1].textContent;
   for (const c of [CONFIG, { ...CONFIG, ajudante_codex: true }, { ...CONFIG, ajudante_codex_no_teto: true }]) {
     pintar(c, '');
     assert.deepEqual([linha.hidden, chave.disabled], [true, true]);
@@ -124,9 +124,35 @@ test('passar para o Codex no teto: só com os ajudantes em Codex ligados; grava 
   (chave.onchange as (ev: { target: El }) => void)({ target: chave });
   assert.deepEqual(gravado, [{ ajudante_codex_no_teto: true }]);
   pintar({ ...ligado, ajudante_codex_no_teto: true }, '');
-  assert.match(efeito(), /^Ligada: se o Codex também estiver no teto dele/);
+  assert.match(efeito(), /^Ligada: se a task não couber no Codex/);
   pintar({ ...ligado, ajudante_codex_no_teto: true, uso_ligado: false }, '');
   assert.match(efeito(), /^Não vale agora: “Mostrar os limites na barra de cima” está desligada/);
+});
+
+test('só a task que cabe no Codex: só com os ajudantes em Codex; servidor antigo não mostra; grava e diz o que muda', () => {
+  const gravado: Partial<Config>[] = [];
+  const { pagina, pintar } = ConfigAjudantes.criar((m: Partial<Config>) => gravado.push(m), '') as {
+    pagina: El[];
+    pintar(c: Config | null, aviso: string): void;
+  };
+  const chave = pagina.at(-2)!.querySelectorAll('input')[2];
+  const linha = chave.pai!;
+  const efeito = () => linha.pai!.children.at(-1)!;
+  for (const c of [CONFIG, { ...CONFIG, ajudante_codex: true }, { ...CONFIG, codex_so_se_couber: true }]) {
+    pintar(c, '');
+    assert.deepEqual([linha.hidden, efeito().hidden, chave.disabled], [true, true, true]);
+  }
+  const ligado = { ...CONFIG, ajudante_codex: true, uso_ligado: true, codex_so_se_couber: true };
+  pintar(ligado, '');
+  assert.deepEqual([linha.hidden, chave.disabled, chave.checked, efeito().textContent], [false, false, true, '']);
+  assert.match(linha.textContent, /baixo 5%, médio 15%, alto 25%, muito alto 45%.*Padrão: ligada/);
+  chave.checked = false;
+  (chave.onchange as (ev: { target: El }) => void)({ target: chave });
+  assert.deepEqual(gravado, [{ codex_so_se_couber: false }]);
+  pintar({ ...ligado, codex_so_se_couber: false }, '');
+  assert.match(efeito().textContent, /^Desligada: abre no Codex enquanto ele não chegar ao teto/);
+  pintar({ ...ligado, uso_ligado: false }, '');
+  assert.match(efeito().textContent, /^Não vale agora: “Mostrar os limites na barra de cima” está desligada/);
 });
 
 test('ajudante novo espera no teto: servidor antigo não mostra; ligada de fábrica, grava e diz o que muda', () => {

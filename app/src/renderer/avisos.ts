@@ -143,7 +143,7 @@ const Avisos = {
     let nomes = new Map<string, string>(); // das missões; vazio com uma só
     let desenhado = '';
     let avisarLimite = true; // até a configuração chegar
-    let noTeto: { esperam?: boolean; noCodex?: boolean } = {};
+    let noTeto: { esperam?: boolean; noCodex?: boolean; codexSegura?: boolean } = {};
     let configurado = false;
     let estragado = '';
     let uso: UsoTela | null = null;
@@ -262,7 +262,10 @@ const Avisos = {
       /** Desligada a opção, o sino para de receber o limite; a situação continua nos agentes. */
       config(c: import('../comum/ipc').Config | null) {
         avisarLimite = c?.limite_avisar !== false;
-        noTeto = { esperam: c?.fila_limite_5h, noCodex: c?.ajudante_codex && c.ajudante_codex_no_teto };
+        noTeto = {
+          ...{ esperam: c?.fila_limite_5h, noCodex: c?.ajudante_codex && c.ajudante_codex_no_teto },
+          codexSegura: c?.ajudante_codex && c.codex_so_se_couber !== undefined,
+        };
         configurado = true;
         estragado = c?.estragado ?? '';
         if (c && !estragado) this.arquivo(); // corrigido: o aviso sai de todas as páginas

@@ -141,6 +141,7 @@
   "ajudante_mcps_enxutos": true,
   "ajudante_codex": true,
   "ajudante_codex_no_teto": true,
+  "codex_so_se_couber": true,
   "ajudante_enxuto": true,
   "parado_aviso_min": 5,
   "claude_extras": {

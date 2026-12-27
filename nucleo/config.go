@@ -133,6 +133,8 @@ type Config struct {
 	AjudanteCodex bool `json:"ajudante_codex"`
 	// com o Claude no teto, o ajudante de linha marcada na tabela abre no Codex (fila_teto.go); precisa da de cima
 	AjudanteCodexNoTeto bool `json:"ajudante_codex_no_teto"`
+	// o ajudante só abre no Codex se o gasto esperado da task couber até o teto dele (fila_cabe.go); desligada, só o teto segura
+	CodexSoSeCouber bool `json:"codex_so_se_couber"`
 	// o ajudante do Claude abre sem o que não usa (comando.go, enxugar); vale na próxima abertura
 	AjudanteEnxuto bool `json:"ajudante_enxuto"`
 	// ajudante parado sem entregar por este tempo: o orquestrador é avisado (parado.go); vale para quem parar depois
@@ -175,7 +177,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	DecisorServico: "openrouter",
 	// a voz também: manda áudio para fora
 	VozServico: vozDesligada, VozTecla: "F9", VozModo: "segurar", VozVocabulario: vocabularioPadrao,
-	VozModelo: modeloVozPreciso, AjudanteMCPsEnxutos: true, AjudanteEnxuto: true, ParadoAvisoMin: 2}
+	VozModelo: modeloVozPreciso, AjudanteMCPsEnxutos: true, AjudanteEnxuto: true, ParadoAvisoMin: 2, CodexSoSeCouber: true}
 
 // configSegura é a reserva de quando o arquivo não diz e ainda não houve leitura boa: o que amplia permissão, gasta ou decide sem
 // o dono fica desligado.
@@ -273,6 +275,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.AjudanteCodex, nome, valor)
 	case "ajudante_codex_no_teto":
 		return ligaDesliga(&c.AjudanteCodexNoTeto, nome, valor)
+	case "codex_so_se_couber":
+		return ligaDesliga(&c.CodexSoSeCouber, nome, valor)
 	case "ajudante_enxuto":
 		return ligaDesliga(&c.AjudanteEnxuto, nome, valor)
 	case "parado_aviso_min":

@@ -81,10 +81,11 @@
           "esperando": false,
           "fila": {
             "posicao": 2,
-            "motivo": "limite",
+            "motivo": "limite_codex",
             "desde": "2026-01-02T11:00:00Z",
             "demorou": true,
-            "volta": "2026-01-02T11:00:00Z"
+            "volta": "2026-01-02T11:00:00Z",
+            "porque": "não cabe no Codex agora"
           }
         },
         {

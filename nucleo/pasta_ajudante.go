@@ -144,8 +144,11 @@ func (e *espaco) doEscolha(m RegMissao, t RegTask, a RegAgente) doAjudante {
 		return doAjudante{}
 	}
 	d := doAjudante{g.Pasta, g.naTela(), g.Membro}
-	if g.NoTeto != nil && a.CLI == usoCodex {
-		d.escolha = strings.TrimPrefix(d.escolha+". ", ". ") + "Foi para o Codex: as 5 horas do Claude estavam no teto"
+	if g.Abriu == "" && g.NoTeto != nil && a.CLI == usoCodex { // aberto por um compasso de antes do recibo
+		g.Abriu = "Foi para o Codex: as 5 horas do Claude estavam no teto"
+	}
+	if g.Abriu != "" {
+		d.escolha = strings.TrimPrefix(d.escolha+". ", ". ") + g.Abriu
 	}
 	if d.pasta == e.Caminho {
 		d.pasta = ""

@@ -22,14 +22,36 @@ const Fila = {
 
     const desligado = (a: AgenteTela) => a.fila?.motivo === 'desligado';
 
+    /** O que o abre sozinho e o que o "Abrir agora" faz, pelo motivo. */
+    const EXPLICA = new Map([
+      [
+        'desligado',
+        'Ele ainda não começou e abre sozinho quando você ligar o Claude de novo: Configurações, Suas IAs, Claude Code.',
+      ],
+      [
+        'limite',
+        'Ele ainda não começou e abre sozinho quando as 5 horas do Claude voltarem. "Abrir agora" não espera: ele ' +
+          'abre no Claude e pode parar no meio se o limite acabar.',
+      ],
+      [
+        'limite_codex',
+        'Ele ainda não começou e abre sozinho quando couber no limite do Codex. "Abrir agora" não espera: ele pode ' +
+          'parar no meio se o limite acabar.',
+      ],
+      [
+        'codex',
+        'Ele ainda não começou e abre sozinho quando o Codex puder. "Abrir agora" não espera, mas ele não abre se o ' +
+          'Codex recusar.',
+      ],
+    ]);
+
     function escrever({ frase, explica }: { frase: HTMLElement; explica: HTMLElement }, a: AgenteTela) {
-      explica.textContent = desligado(a)
-        ? 'Ele ainda não começou e abre sozinho quando você ligar o Claude de novo: Configurações, Suas IAs, Claude Code.'
-        : a.fila?.motivo === 'limite'
-          ? 'Ele ainda não começou e abre sozinho quando as 5 horas do Claude voltarem. "Abrir agora" não espera: ele ' +
-            'abre no Claude e pode parar no meio se o limite acabar.'
-          : 'Ele ainda não começou e abre sozinho quando chegar a vez. "Abrir agora" não espera, mesmo com o ' +
-            'computador apertado.';
+      const porque = a.fila?.porque;
+      explica.textContent =
+        (porque ? `Motivo: ${porque}. ` : '') +
+        (EXPLICA.get(a.fila?.motivo ?? '') ??
+          'Ele ainda não começou e abre sozinho quando chegar a vez. "Abrir agora" não espera, mesmo com o ' +
+            'computador apertado.');
       const ha = Pecas.h('span', { 'data-ha': '1' });
       porTempo(ha, a.desde);
       frase.replaceChildren(`${lugarFila(a)} · `, ha);
