@@ -62,6 +62,7 @@ type RegAgente struct {
 	PaiID, TaskID           int64
 	SessaoNome, Terminal    string
 	CLI, Modelo, Effort     string
+	Conta                   string // o id; "" = a do programa. Quem precisa dela usa contaDo (contas_limites.go)
 	Estado                  string
 	PID                     int
 	InicioProc              int64

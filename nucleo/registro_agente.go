@@ -15,12 +15,12 @@ import (
 const regColAgente = "SELECT id, missao_id, papel, num, nome, COALESCE(pai_id,0), COALESCE(task_id,0), sessao_nome, terminal, " +
 	"COALESCE(cli,''), COALESCE(modelo,''), COALESCE(effort,''), estado, COALESCE(pid,0), COALESCE(inicio_proc,0), codigo_saida, " +
 	"COALESCE(motivo_fim,''), COALESCE(fechar_em,''), COALESCE(inbox,''), criado_em, COALESCE(vivo_em,''), COALESCE(fim_em,''), COALESCE(fila_em,''), " +
-	"COALESCE(pausado_em,''), pausa_falha FROM agente "
+	"COALESCE(pausado_em,''), pausa_falha, conta FROM agente "
 
 func regCamposAgente(a *RegAgente) []any {
 	return []any{&a.ID, &a.MissaoID, &a.Papel, &a.Num, &a.Nome, &a.PaiID, &a.TaskID, &a.SessaoNome, &a.Terminal,
 		&a.CLI, &a.Modelo, &a.Effort, &a.Estado, &a.PID, &a.InicioProc, &a.CodigoSaida,
-		&a.MotivoFim, &a.FecharEm, &a.Inbox, &a.CriadoEm, &a.VivoEm, &a.FimEm, &a.FilaEm, &a.PausadoEm, &a.PausaFalha}
+		&a.MotivoFim, &a.FecharEm, &a.Inbox, &a.CriadoEm, &a.VivoEm, &a.FimEm, &a.FilaEm, &a.PausadoEm, &a.PausaFalha, &a.Conta}
 }
 
 func regAgente(q regQ, id int64) (RegAgente, error) {
@@ -577,6 +577,12 @@ func (r *Registro) Sessoes(agenteID int64) ([]RegSessao, error) {
 // sql.ErrNoRows se nenhuma começou.
 func (r *Registro) UltimaSessao(agenteID int64) (RegSessao, error) {
 	return regUma(r.db, regCamposSessao, regColSessao+"WHERE agente_id = ? AND transcricao <> '' ORDER BY julianday(aberta_em) DESC, id DESC LIMIT 1", agenteID)
+}
+
+// ContaDaConversa: a conta do agente que abriu esta conversa por último; sql.ErrNoRows se ninguém abriu.
+func (r *Registro) ContaDaConversa(sessionID string) (string, error) {
+	return regUma(r.db, func(c *string) []any { return []any{c} },
+		"SELECT a.conta FROM sessao s JOIN agente a ON a.id = s.agente_id WHERE s.session_id = ? ORDER BY s.id DESC LIMIT 1", sessionID)
 }
 
 // SessoesSemCopia são as que a reconciliação precisa copiar: sem cópia, ou com uma de antes do fim (a da entrega), que o servidor

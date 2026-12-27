@@ -22,10 +22,32 @@
     },
     {
       "ia": "codex",
+      "conta": "codex-2",
       "semLeitura": "não está conectado",
       "ausente": true,
       "teto5h": 60,
       "tetoSemana": 65
+    }
+  ],
+  "contas": [
+    {
+      "ia": "claude",
+      "conta": "claude-2",
+      "janelas": [
+        {
+          "nome": "5 horas",
+          "grupo": "Opus",
+          "usado": 12.5,
+          "volta": "2026-01-02T10:40:00Z"
+        }
+      ],
+      "usoPago": true,
+      "quando": "2026-01-02T10:01:00Z",
+      "velha": true,
+      "semLeitura": "Sem leitura",
+      "ausente": true,
+      "teto5h": 50,
+      "tetoSemana": 55
     }
   ]
 }

@@ -33,13 +33,13 @@ var avisosDoClaude = map[string]string{
 var reBusca = regexp.MustCompile(`\[Bootstrap\] (Fetch ok|Fetch failed|Skipped|Response failed)`)
 
 // lerModelosClaude abre o Claude Code. Com id, só confere se aquele modelo existe para a conta da pessoa.
-func lerModelosClaude(ctx context.Context, casa, id string) (l leituraModelos, err error) {
+func lerModelosClaude(ctx context.Context, pasta, id string) (l leituraModelos, err error) {
 	exe := acharClaudeUso()
 	if exe == "" {
 		return l, errSemPrograma
 	}
 	s := map[string]any{}
-	forcarAssinatura(s, casa) // a lista é a da assinatura, com que os terminais abrem
+	forcarAssinatura(s, pasta) // a lista é a da assinatura, com que os terminais abrem
 	b, err := json.Marshal(s)
 	if err != nil {
 		return l, err

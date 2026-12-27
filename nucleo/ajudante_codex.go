@@ -61,11 +61,11 @@ func naoAbreCodex(formato string, args ...any) error {
 
 // codexServe: a recusa do c-delegate, antes de criar o ajudante, ou quanto já se usou da conta. A abertura confere tudo de novo,
 // porque entre as duas pode haver a fila.
-func (n *Nucleo) codexServe(e *espaco, terminal, pasta, modelo, effort string) ([]JanelaUso, error) {
+func (n *Nucleo) codexServe(e *espaco, terminal, conta, pasta, modelo, effort string) ([]JanelaUso, error) {
 	if terminal != "app" {
 		return nil, naoAbreCodex("por enquanto ele só abre no terminal do app, e esta missão está no Windows Terminal")
 	}
-	_, uso, err := n.examinarCodex(e, pasta, modelo, effort)
+	_, uso, err := n.examinarCodex(e, conta, pasta, modelo, effort)
 	return uso.janelas, err
 }
 
@@ -79,12 +79,12 @@ type hookDoCodexLido struct {
 }
 
 // assinaturaParaAjudante: o assinaturaDoCodex, com a recusa do projeto em que o dono deixou os arquivos mandarem.
-func (n *Nucleo) assinaturaParaAjudante(e *espaco, pasta string) ([]string, error) {
+func (n *Nucleo) assinaturaParaAjudante(e *espaco, conta, pasta string) ([]string, error) {
 	if n.arquivoManda(e.Caminho) {
 		return nil, naoAbreCodex("neste projeto o dono liberou a chave ou o endereço dos arquivos de configuração (Configurações, Cobrança), " +
 			"e o ajudante em Codex só usa a assinatura do ChatGPT")
 	}
-	assinatura, err := n.assinaturaDoCodex(pasta)
+	assinatura, err := n.assinaturaDoCodex(conta, pasta)
 	if err != nil {
 		return nil, recusaCodex{textoRecusa(err)}
 	}
@@ -135,10 +135,10 @@ func recusaDe(err error) error {
 	return naoAbreCodex("%v", err)
 }
 
-// examinarCodex pergunta ao Codex, sem gastar mensagem, se este ajudante pode abrir, e devolve o -c que confia nos hooks dele
+// examinarCodex pergunta ao Codex desta conta, sem gastar mensagem, se este ajudante pode abrir, e devolve o -c que confia nos hooks dele
 // e quanto já se usou da conta.
-func (n *Nucleo) examinarCodex(e *espaco, pasta, modelo, effort string) (confianca string, uso dadosUso, err error) {
-	assinatura, err := n.assinaturaParaAjudante(e, pasta)
+func (n *Nucleo) examinarCodex(e *espaco, conta, pasta, modelo, effort string) (confianca string, uso dadosUso, err error) {
+	assinatura, err := n.assinaturaParaAjudante(e, conta, pasta)
 	if err != nil {
 		return "", uso, err
 	}
@@ -149,7 +149,7 @@ func (n *Nucleo) examinarCodex(e *espaco, pasta, modelo, effort string) (confian
 	ctx, parar := context.WithTimeout(n.ctx, prazoExame)
 	defer parar()
 	args := slices.Concat([]string{"app-server", "--disable", "plugins", "--disable", "apps"}, assinatura, n.argsHooksCodex())
-	err = conversarCodex(ctx, args, func(f *falaCodex) (err error) {
+	err = conversarCodex(ctx, n.envDaConta(separarConta(conta)), args, func(f *falaCodex) (err error) {
 		if uso, err = f.contaDaAssinatura(); err != nil {
 			return err
 		}
@@ -266,11 +266,12 @@ func (n *Nucleo) sessaoCodex(e *espaco, ab Abertura, pasta string) (exe string, 
 		return "", nil, nil, recusaCodex{textoRecusa(err)}
 	}
 	aj := ab.Agente
-	confianca, _, err := n.examinarCodex(e, pasta, aj.Modelo, aj.Effort)
+	conta := contaDo(usoCodex, aj)
+	confianca, _, err := n.examinarCodex(e, conta, pasta, aj.Modelo, aj.Effort)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	assinatura, err := n.assinaturaDoCodex(pasta)
+	assinatura, err := n.assinaturaDoCodex(conta, pasta)
 	if err != nil {
 		return "", nil, nil, err
 	}

@@ -11,6 +11,17 @@ export interface ConfigNaTela extends Config {
   terminal_instalados?: TerminalComum[];
 }
 
+/** Uma conta além da do programa. */
+export interface ContaIa {
+  /** "claude-2": não muda nem se repete. */
+  id: string;
+  nome: string;
+  /** De 50 a 100; sem eles, valem os da IA. */
+  teto_5h_pct?: number;
+  teto_semana_pct?: number;
+  tirada?: boolean;
+}
+
 /** Configurações do dono, guardadas pelo servidor (config.json na pasta do usuário do canal). */
 export interface Config {
   /** Abrir o orquestrador em bypass permissions; vale na próxima abertura. */
@@ -94,6 +105,8 @@ export interface Config {
    * com "tipo:nome". Só para ler: muda por POST /api/extras. Opcional como os de cima.
    */
   claude_extras?: Record<string, Record<string, boolean>>;
+  /** As contas além da do programa, por IA. Só para ler: não muda por POST /api/config. Opcional como os de cima. */
+  contas?: Record<string, ContaIa[]>;
   /** Desligado, nada novo abre com o Claude; os abertos continuam. Opcional como os de cima, e todos os seguintes. */
   claude_ligado?: boolean;
   /** A ordem das IAs no menu de abrir e na barra dos limites. */
@@ -227,6 +240,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
     !Array.isArray(v) &&
     Object.entries(v).every(([pasta, liga]) => /^([a-z]:[\\/]|\\\\)/i.test(pasta) && typeof liga === 'boolean'),
   claude_extras: () => false,
+  contas: () => false,
   claude_ligado: ligaDesliga,
   ias_ordem: v =>
     Array.isArray(v) &&
@@ -299,6 +313,7 @@ const erroConfig: { [C in keyof Config]?: string } = {
   voz_vocabulario: 'o vocabulário da voz tem de ser um texto de até 600 letras',
   navegador_sites_lista: 'a lista de sites vai até 200 nomes, como exemplo.com.br',
   claude_extras: 'as skills e os MCPs mudam pela página deles',
+  contas: 'as contas não mudam por aqui',
   claude_modelos: 'a lista de modelos muda pela página do Claude',
   codex_modelos: 'a lista de modelos muda pela página do Codex',
   antigravity_modelos: 'a lista de modelos muda pela página do Antigravity',

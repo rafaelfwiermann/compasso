@@ -27,6 +27,11 @@ type usoLigado struct {
 
 func (n *Nucleo) novoUso() usoLigado {
 	l := NovoLeitorLimites()
+	l.rodar, l.emUso = n.lerDaConta, n.contasEmUso
+	l.outras = func() []string {
+		c := n.config()
+		return append(c.outrasContas(usoClaude), c.outrasContas(usoCodex)...)
+	}
 	l.permitida = func() bool { return n.ctx.Err() == nil && n.config().UsoLigado }
 	l.intervalo = func() time.Duration {
 		cada := time.Duration(n.config().UsoACadaMin) * time.Minute
@@ -75,7 +80,7 @@ func (n *Nucleo) comecarUso() {
 	}()
 }
 
-// rodadaUso lê, uma por vez, as IAs que venceram, e avisa o app quando cada leitura começa e termina.
+// rodadaUso lê, uma por vez, as contas que venceram, e avisa o app quando cada leitura começa e termina.
 func (n *Nucleo) rodadaUso() {
 	for prova := false; ; {
 		fila := n.filaUso()
@@ -89,7 +94,7 @@ func (n *Nucleo) rodadaUso() {
 			return
 		}
 		n.uso.leitor.Ler(fila[0])
-		prova = prova || fila[0] == usoClaude || fila[0] == usoCodex
+		prova = prova || fila[0] != usoAntigravity
 	}
 }
 
@@ -123,9 +128,9 @@ func (n *Nucleo) mudouUso(ligado bool) {
 	n.acordarUso()
 }
 
-// pedirUso: ler esta IA já, se há quem leia.
-func (n *Nucleo) pedirUso(ia string) {
-	if n.semApp() == nil && n.uso.leitor.permitida() && n.uso.leitor.Pedir(ia) {
+// pedirUso: ler esta conta já, se há quem leia.
+func (n *Nucleo) pedirUso(conta string) {
+	if n.semApp() == nil && n.uso.leitor.permitida() && n.uso.leitor.Pedir(conta) {
 		n.acordarUso()
 	}
 }
@@ -137,6 +142,8 @@ type respostaUso struct {
 	Teto5h     int         `json:"teto5h"`
 	TetoSemana int         `json:"tetoSemana"`
 	IAs        []usoNaTela `json:"ias"`
+	// para a página da IA: todas as contas da que tem mais de uma, com a do programa na frente
+	Contas []usoNaTela `json:"contas,omitempty"`
 }
 
 type usoNaTela struct {
@@ -149,18 +156,35 @@ type usoNaTela struct {
 func (n *Nucleo) usoHTTP(w http.ResponseWriter, _ *http.Request) {
 	c := n.config()
 	r := respostaUso{Ligado: c.UsoLigado, Lendo: c.UsoLigado && n.uso.lendo.Load(), Teto5h: c.UsoTeto5hPct, TetoSemana: c.UsoTetoSemanaPct}
+	linha := func(ia, conta string) usoNaTela {
+		x := c.naConta(conta).ia(ia)
+		return usoNaTela{n.uso.leitor.Ultima(conta), x.teto5h, x.tetoSemana}
+	}
 	for _, ia := range c.IasOrdem {
-		r.IAs = append(r.IAs, usoNaTela{n.uso.leitor.Ultima(ia), c.ia(ia).teto5h, c.ia(ia).tetoSemana})
+		r.IAs = append(r.IAs, linha(ia, ia))
+		if outras := c.outrasContas(ia); len(outras) > 0 {
+			for _, conta := range append([]string{ia}, outras...) {
+				r.Contas = append(r.Contas, linha(ia, conta))
+			}
+		}
 	}
 	responder(w, r, nil)
 }
 
-// lerUsoHTTP: POST /api/uso/ler, o botão de atualizar. Responde na hora, com lendo ligado se algo vai ser lido.
+// lerUsoHTTP: POST /api/uso/ler, o botão de atualizar. Com ?conta=claude-2, só aquela, mesmo sem agente nela. Responde na hora,
+// com lendo ligado se algo vai ser lido.
 func (n *Nucleo) lerUsoHTTP(w http.ResponseWriter, r *http.Request) {
+	contas := n.uso.leitor.deSempre()
+	if so := r.URL.Query().Get("conta"); so != "" {
+		if contas = []string{so}; n.uso.leitor.estado(so) == nil {
+			responder(w, nil, erroCampo{"conta", "não conheço esta conta"})
+			return
+		}
+	}
 	if n.semApp() == nil && n.uso.leitor.permitida() {
 		pediu := false
-		for _, ia := range iasConhecidas {
-			pediu = n.uso.leitor.Pedir(ia) || pediu
+		for _, conta := range contas {
+			pediu = n.uso.leitor.Pedir(conta) || pediu
 		}
 		if pediu {
 			n.uso.lendo.Store(true)

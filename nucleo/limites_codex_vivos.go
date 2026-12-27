@@ -1,6 +1,7 @@
 package main
 
-// O número vivo do Codex: ele grava quanto já se usou no arquivo da conversa, em CODEX_HOME\sessions, junto com cada resposta.
+// O número vivo do Codex: ele grava quanto já se usou no arquivo da conversa, em CODEX_HOME\sessions, junto com cada resposta. Cada
+// conta tem a pasta dela, e é a pasta que diz de quem é o número.
 // Aqui: quais Codex o app abriu, a vigia da pasta enquanto houver um e a leitura do que cresceu. O arquivo tem a conversa
 // inteira: dele só saem os números, e nenhum texto vai para log, erro ou banco. Formato interno dele, conferido no 0.180.0: o
 // que não se entende é ignorado, e vale a leitura completa (limites.go).
@@ -35,10 +36,12 @@ const (
 )
 
 type codexAbertos struct {
-	mu    sync.Mutex
-	pids  map[int]codexAberto
-	parar context.CancelFunc // a vigia; nil = parada
-	vez   int                // quantos já chegaram
+	mu       sync.Mutex
+	pids     map[int]codexAberto
+	ctx      context.Context    // o das vigias
+	parar    context.CancelFunc // as vigias; nil = paradas
+	vigiadas map[string]bool    // as contas com vigia
+	vez      int                // quantos já chegaram
 }
 
 type codexAberto struct {
@@ -100,16 +103,25 @@ func (n *Nucleo) fechouCodex(pid int) {
 	n.acertarVigia(c.parar != nil)
 }
 
-// acertarVigia, com o mu do codex na mão: só há vigia com um Codex aberto e a leitura dos limites ligada.
+// acertarVigia, com o mu do codex na mão: uma vigia por conta, só com um Codex aberto e a leitura dos limites ligada. A conta nova
+// ganha a dela no próximo Codex que abrir; a tirada segue vigiada até o último fechar, e o leitor ignora o número dela.
 func (n *Nucleo) acertarVigia(ligado bool) {
 	c := &n.uso.codex
 	switch quer := ligado && len(c.pids) > 0; {
-	case quer && c.parar == nil:
-		ctx, parar := context.WithCancel(n.ctx)
-		c.parar = parar
-		pasta := filepath.Join(n.pastaDaConta(usoCodex, ""), "sessions")
-		n.fundo(func() { n.vigiarCodex(ctx, pasta) })
-	case !quer && c.parar != nil:
+	case quer:
+		if c.parar == nil {
+			c.ctx, c.parar = context.WithCancel(n.ctx)
+			c.vigiadas = map[string]bool{}
+		}
+		for _, conta := range append([]string{usoCodex}, n.config().outrasContas(usoCodex)...) {
+			if c.vigiadas[conta] {
+				continue
+			}
+			c.vigiadas[conta] = true
+			ctx, pasta := c.ctx, filepath.Join(n.pastaDaConta(separarConta(conta)), "sessions")
+			n.fundo(func() { n.vigiarCodex(ctx, conta, pasta) })
+		}
+	case c.parar != nil:
 		c.parar()
 		c.parar = nil
 	}
@@ -130,7 +142,7 @@ func (n *Nucleo) donoCodex(pids []int) (desde time.Time, nosso bool, vez int) {
 
 // vigiarCodex: o aviso do Windows diz em que arquivo se mexeu, e a olhada confere o tamanho dos que já apareceram. As duas coisas porque o
 // aviso de um arquivo que continua aberto só vem quando quem escreve força o disco, ou quando alguém, como o antivírus, o abre.
-func (n *Nucleo) vigiarCodex(ctx context.Context, pasta string) {
+func (n *Nucleo) vigiarCodex(ctx context.Context, conta, pasta string) {
 	avisos, acabou := make(chan []string), make(chan struct{})
 	go func() { defer close(acabou); avisarCodex(ctx, pasta, avisos) }()
 	defer func() { <-acabou }()
@@ -151,7 +163,7 @@ func (n *Nucleo) vigiarCodex(ctx context.Context, pasta string) {
 			arqs = slices.Collect(maps.Keys(vistos))
 		}
 		for _, arq := range arqs {
-			if err := n.lerCodexVivo(arq, vistos); err != nil && !estranho {
+			if err := n.lerCodexVivo(conta, arq, vistos); err != nil && !estranho {
 				estranho = true
 				log.Printf("limite do Codex pelo arquivo da conversa: %v; vale a leitura de tempos em tempos", err)
 			}
@@ -213,7 +225,7 @@ type arquivoCodex struct {
 }
 
 // lerCodexVivo lê o que cresceu no arquivo, se quem o tem aberto é um Codex nosso. O erro nunca traz texto do arquivo.
-func (n *Nucleo) lerCodexVivo(arq string, vistos map[string]*arquivoCodex) error {
+func (n *Nucleo) lerCodexVivo(conta, arq string, vistos map[string]*arquivoCodex) error {
 	if !n.uso.leitor.permitida() {
 		return nil
 	}
@@ -275,7 +287,7 @@ func (n *Nucleo) lerCodexVivo(arq string, vistos map[string]*arquivoCodex) error
 	if err != nil {
 		return err
 	}
-	n.chegaramVivos(usoCodex, js)
+	n.chegaramVivos(conta, js)
 	return nil
 }
 

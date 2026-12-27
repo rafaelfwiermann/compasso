@@ -18,10 +18,10 @@ var argsUsoClaude = []string{
 	"--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--tools", "", "--model", "haiku",
 }
 
-// argsLimitesClaude: com o que força a assinatura, porque o limite é o dela, seja qual for a escolha de cada projeto.
-func argsLimitesClaude(casa string) ([]string, error) {
+// argsLimitesClaude: com o que força a assinatura, porque o limite é o dela, seja qual for a escolha de cada projeto. pasta: a da conta.
+func argsLimitesClaude(pasta string) ([]string, error) {
 	s := map[string]any{}
-	forcarAssinatura(s, casa)
+	forcarAssinatura(s, pasta)
 	b, err := json.Marshal(s)
 	return append(slices.Clone(argsUsoClaude), "--settings", string(b)), err
 }

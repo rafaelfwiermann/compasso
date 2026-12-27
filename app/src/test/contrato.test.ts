@@ -491,6 +491,8 @@ test('contrato: os valores chegam ao lugar certo da tela', () => {
   assert.deepEqual(claude.janelas, [{ nome: '5 horas', grupo: 'Opus', usado: 42.5, volta: '2026-01-02T10:30:00Z' }]);
   assert.deepEqual([claude.usoPago, claude.velha, claude.teto5h, claude.tetoSemana], [true, true, 70, 75]);
   assert.deepEqual([codex.ausente, codex.semLeitura], [true, 'não está conectado']);
+  const [outra] = usoTela(contrato('uso')).contas!;
+  assert.deepEqual([outra.ia, outra.conta, outra.janelas[0].usado, outra.teto5h], ['claude', 'claude-2', 12.5, 50]);
 
   const [loja, site] = projetosDoServidor(contrato('projetos'));
   assert.deepEqual([loja.pasta, loja.contas], ['', { vivos: 4, trabalham: 2, precisam: 1, parados: 1 }]);
@@ -517,6 +519,7 @@ test('contrato: a config, os modelos e a prova têm no app os mesmos campos que 
   const modelos = config.claude_modelos as { lista: object[] };
   const pares: [string, string, object][] = [
     ['comum/config.ts', 'Config', config],
+    ['comum/config.ts', 'ContaIa', (config.contas as { claude: object[] }).claude[0]],
     ['comum/ia-claude.ts', 'ModelosClaude', modelos],
     ['comum/ia-claude.ts', 'ModeloClaude', modelos.lista[0]],
     ['comum/estado.ts', 'ProvaTela', missao.tasks[0].prova!],
@@ -872,7 +875,7 @@ test('regras: o app aceita em cada configuração o mesmo que o servidor', () =>
       );
     }
   }
-  const soLeitura = ['claude_modelos', 'codex_modelos', 'antigravity_modelos', 'claude_extras', 'estragado'];
+  const soLeitura = ['claude_modelos', 'codex_modelos', 'antigravity_modelos', 'claude_extras', 'contas', 'estragado'];
   for (const [nome, valor] of Object.entries(contrato('config')))
     assert.equal(aceita(nome, valor), !soLeitura.includes(nome), `${nome}: o valor do servidor não passa no app`);
   assert.ok(aceita('ias_ordem', ias), 'ias_ordem: o app não conhece todas as IAs do servidor');

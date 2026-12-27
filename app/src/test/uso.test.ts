@@ -135,6 +135,23 @@ test('cada IA tem os tetos dela na barra, no quadro e no aviso; sem eles, valem 
   );
 });
 
+test('o servidor antigo não manda contas, e nada delas aparece na resposta', () => {
+  const antigo = recebe([claude(semana(75))]);
+  assert.deepEqual(['contas' in antigo, 'conta' in antigo.ias[0]], [false, false]);
+  // com elas, a linha da IA é a mesma, e a conta de uma IA que não se conhece fica de fora
+  const contas = [claude(semana(75)), { ...claude(semana(10)), conta: 'claude-2' }, { ia: 'outra', conta: 'outra-2' }];
+  const novo = recebe([claude(semana(75))], { contas });
+  assert.deepEqual(novo.ias, antigo.ias);
+  assert.deepEqual(
+    novo.contas!.map(c => [c.conta, c.janelas[0].usado, c.tetoSemana]),
+    [
+      [undefined, 75, 90],
+      ['claude-2', 10, 90],
+    ],
+  );
+  assert.equal(recebe([], { contas: 'x' }).contas, undefined);
+});
+
 test('livre, perto (10 pontos) e no teto, pelo teto de cada janela', () => {
   const casos: [number, string][] = [
     [0, 'livre'],

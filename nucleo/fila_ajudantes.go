@@ -41,10 +41,35 @@ type lugarFila struct {
 type pesagem struct {
 	m                     Medida
 	c                     Config
-	teto                  tetoClaude
 	recentes, trabalhando int
-	codex                 []JanelaUso // os limites da conta dele
-	prometido             float64     // o que os abertos no Codex ainda devem gastar (fila_cabe.go)
+	contas                map[string]pesoConta
+	// os das contas de um ajudante, postos pelo para
+	teto      tetoClaude
+	codex     []JanelaUso
+	prometido float64
+}
+
+// pesoConta: os limites de uma conta: o teto, na do Claude; o resto, na do Codex.
+type pesoConta struct {
+	teto      tetoClaude
+	codex     []JanelaUso
+	prometido float64 // o que os abertos nela ainda devem gastar (fila_cabe.go)
+}
+
+// para: a pesagem com os limites e os tetos das contas deste ajudante.
+func (k pesagem) para(a RegAgente) pesagem {
+	claude, codex := contaDo(usoClaude, a), contaDo(usoCodex, a)
+	k.c = k.c.naConta(claude).naConta(codex)
+	k.teto, k.codex, k.prometido = k.contas[claude].teto, k.contas[codex].codex, k.contas[codex].prometido
+	return k
+}
+
+// prometer troca o que se deve gastar na conta do Codex deste ajudante.
+func (k pesagem) prometer(a RegAgente, prometido float64) {
+	conta := contaDo(usoCodex, a)
+	p := k.contas[conta]
+	p.prometido = prometido
+	k.contas[conta] = p
 }
 
 // porque: a frase de quem espera, para o orquestrador.
@@ -124,7 +149,8 @@ func (n *Nucleo) acertarFila() (saem []saindo) {
 				if d.troca != nil {
 					porTeto = motivoTeto
 				}
-				x.a.CLI, x.a.Effort, k.prometido = s.a.CLI, s.a.Effort, d.prometido
+				x.a.CLI, x.a.Effort = s.a.CLI, s.a.Effort
+				k.prometer(x.a, d.prometido)
 				n.eventoFila("abriu", x, porTeto, k)
 				continue
 			}
@@ -146,6 +172,7 @@ func (n *Nucleo) acertarFila() (saem []saindo) {
 // Codex já pesa na conta do seguinte.
 func (n *Nucleo) impedidos(fila []naFila, k pesagem) []destino {
 	ds := make([]destino, len(fila))
+	k.contas = maps.Clone(k.contas) // a conta daqui supõe que todos abram
 	app := n.semApp() == nil
 	for i, x := range fila {
 		if x.a.Terminal == "app" && !app {
@@ -155,7 +182,7 @@ func (n *Nucleo) impedidos(fila []naFila, k pesagem) []destino {
 		if err != nil { // quem abre é que diz
 			continue
 		}
-		claude, vaiGastar := ehClaude(partes[0]), ""
+		claude, vaiGastar, k := ehClaude(partes[0]), "", k.para(x.a)
 		switch {
 		case claude && !k.c.ClaudeLigado:
 			ds[i].motivo = motivoDesligado
@@ -170,7 +197,7 @@ func (n *Nucleo) impedidos(fila []naFila, k pesagem) []destino {
 			}
 		}
 		if vaiGastar != "" {
-			k.prometido += gastoCodex(vaiGastar)
+			k.prometer(x.a, k.prometido+gastoCodex(vaiGastar))
 		}
 	}
 	return ds
@@ -226,13 +253,24 @@ func (n *Nucleo) guardarLugares(es []*espaco, ficam []naFila, espera []destino, 
 // contar mede os que já estão abertos, em todos os projetos. Trabalhando é o ajudante com a task por entregar que não está
 // parado nem com pergunta aberta: o que já entregou e segue aberto não segura a fila.
 func (n *Nucleo) contar(es []*espaco) (k pesagem, erro error) {
-	k.m, k.c = n.medida(), n.config()
-	k.teto, k.codex = n.tetoAgora(k.c), n.janelasDoCodex()
-	var noCodex []abertoNoCodex
+	k.m, k.c, k.contas = n.medida(), n.config(), map[string]pesoConta{}
+	olhar := func(a RegAgente) (codex string) {
+		claude, codex := contaDo(usoClaude, a), contaDo(usoCodex, a)
+		if _, ja := k.contas[claude]; !ja {
+			k.contas[claude] = pesoConta{teto: n.tetoAgora(k.c, claude)}
+		}
+		if _, ja := k.contas[codex]; !ja {
+			k.contas[codex] = pesoConta{codex: n.janelasDoCodex(codex)}
+		}
+		return codex
+	}
+	olhar(RegAgente{}) // as dos programas, com ou sem agente
+	noCodex := map[string][]abertoNoCodex{}
 	for _, e := range es {
 		as, err := e.reg.AgentesVivos()
 		erro = errors.Join(erro, err)
 		for _, a := range as {
+			contaCodex := olhar(a)
 			if a.NaFila() {
 				continue
 			}
@@ -247,7 +285,7 @@ func (n *Nucleo) contar(es []*espaco) (k pesagem, erro error) {
 			erro = errors.Join(erro, err)
 			if t.Estado == "delegada" { // o parado também: ainda vai gastar o que falta
 				if codex, err := e.emCodex(a); err == nil && codex {
-					noCodex = append(noCodex, n.abertoNoCodex(e, a, k.codex))
+					noCodex[contaCodex] = append(noCodex[contaCodex], n.abertoNoCodex(e, a, k.contas[contaCodex].codex))
 				}
 			}
 			parado, _ := n.paradoAgora(e, a)
@@ -256,7 +294,11 @@ func (n *Nucleo) contar(es []*espaco) (k pesagem, erro error) {
 			}
 		}
 	}
-	k.prometido = prometidoNoCodex(noCodex, k.codex, n.horaLimite())
+	for conta, abertos := range noCodex {
+		p := k.contas[conta]
+		p.prometido = prometidoNoCodex(abertos, p.codex, n.horaLimite())
+		k.contas[conta] = p
+	}
 	return k, erro
 }
 
@@ -606,10 +648,14 @@ func (n *Nucleo) linhaFila(e *espaco, as []RegAgente) string {
 
 // eventoFila vai para o log do projeto: é com ele que se ajustam os números da regra. x é o ajudante ainda na fila.
 func (n *Nucleo) eventoFila(acao string, x naFila, motivo string, k pesagem) {
+	k = k.para(x.a)
 	ev := map[string]any{"ev": "fila", "acao": acao, "agente": x.a.SessaoNome, "espera_s": int(esperaDe(x.a).Seconds()),
 		"recentes": k.recentes, "trabalhando": k.trabalhando}
 	if motivo != "" {
 		ev["motivo"] = motivo
+	}
+	if _, id := separarConta(x.a.Conta); id != "" {
+		ev["conta"] = id
 	}
 	if k.teto.semana {
 		ev["uso_semana"] = k.teto.usado

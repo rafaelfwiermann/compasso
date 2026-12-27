@@ -23,21 +23,21 @@ const (
 	guardarTetoCada = time.Minute
 )
 
-// tetoNaFila: o que a fila lembra do teto entre uma conferência e outra. O mu não segura outra trava.
+// tetoNaFila: o que a fila lembra do teto entre uma conferência e outra, por conta. O mu não segura outra trava.
 type tetoNaFila struct {
 	mu       sync.Mutex
-	guardada leituraGuardada
-	leu      bool // já procurou a do servidor anterior
+	guardada map[string]leituraGuardada
+	leu      map[string]bool // já procurou a do servidor anterior
 	exames   map[pedidoExame]exameCodex
 	andando  map[pedidoExame]bool
-	codex    []JanelaUso          // os limites da conta, na última resposta do Codex
-	aoAbrir  map[string]JanelaUso // por ajudante no Codex: as 5 horas dele quando abriu
+	codex    map[string][]JanelaUso // os limites, na última resposta do Codex
+	aoAbrir  map[string]JanelaUso   // por ajudante no Codex: as 5 horas dele quando abriu
 }
 
 // pedidoExame: tudo de que a resposta do Codex depende.
 type pedidoExame struct {
-	e                               *espaco
-	terminal, pasta, modelo, effort string
+	e                                      *espaco
+	terminal, conta, pasta, modelo, effort string
 }
 
 type exameCodex struct {
@@ -45,29 +45,36 @@ type exameCodex struct {
 	porque string // por que não abre nele; "" = serve. O limite não entra: a conta dele muda a cada resposta
 }
 
-func (n *Nucleo) arqTetoClaude() string { return filepath.Join(n.dados(n.Casa), "teto-claude.json") }
+// arqTetoClaude: teto-claude.json, o da conta do programa, ou teto-claude-2.json.
+func (n *Nucleo) arqTetoClaude(conta string) string {
+	return filepath.Join(n.dados(n.Casa), "teto-"+conta+".json")
+}
 
-// tetoAgora: o Claude no teto, se alguma das duas opções faz algo com isso.
-func (n *Nucleo) tetoAgora(c Config) tetoClaude {
+// tetoAgora: esta conta do Claude no teto, se alguma das duas opções faz algo com isso.
+func (n *Nucleo) tetoAgora(c Config, conta string) tetoClaude {
+	c = c.naConta(conta)
 	if !c.UsoLigado || !c.FilaLimite5h && !c.passaParaCodex() {
 		return tetoClaude{}
 	}
-	u, agora, velho, f := n.uso.leitor.Ultima(usoClaude), n.horaLimite(), n.uso.leitor.intervalo()+usoFolga, &n.tetoFila
+	u, agora, velho, f := n.uso.leitor.Ultima(conta), n.horaLimite(), n.uso.leitor.intervalo()+usoFolga, &n.tetoFila
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if u.SemLeitura == naoLida {
-		if !f.leu {
-			f.leu = true
-			if err := lerJSON(n.arqTetoClaude(), &f.guardada); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if !f.leu[conta] {
+			f.leu[conta] = true
+			var g leituraGuardada
+			err := lerJSON(n.arqTetoClaude(conta), &g)
+			f.guardada[conta] = g
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				n.evento(n.Casa, map[string]any{"ev": "fila", "acao": "teto", "erro": err.Error()})
 			}
 		}
-		return tetoDaLeitura(f.guardada.leitura(agora, velho), c)
+		return tetoDaLeitura(f.guardada[conta].leitura(agora, velho), c)
 	}
 	t := tetoDaLeitura(u, c)
-	if g := f.guardada; t.cheio() && !t.semana && (!g.Volta.Equal(t.volta) || u.Quando.Sub(g.Quando) >= guardarTetoCada) {
-		f.guardada = leituraGuardada{t.usado, t.volta, u.Quando}
-		if err := gravarJSON(n.arqTetoClaude(), f.guardada); err != nil {
+	if g := f.guardada[conta]; t.cheio() && !t.semana && (!g.Volta.Equal(t.volta) || u.Quando.Sub(g.Quando) >= guardarTetoCada) {
+		f.guardada[conta] = leituraGuardada{t.usado, t.volta, u.Quando}
+		if err := gravarJSON(n.arqTetoClaude(conta), f.guardada[conta]); err != nil {
 			n.evento(n.Casa, map[string]any{"ev": "fila", "acao": "teto", "erro": err.Error()})
 		}
 	}
@@ -84,7 +91,7 @@ type destino struct {
 	prometido float64
 }
 
-// noTeto: para onde vai quem é do Claude, com ele no teto.
+// noTeto: para onde vai quem é do Claude, com a conta dele no teto. k é a pesagem para ele (para).
 func (n *Nucleo) noTeto(x naFila, k pesagem) destino {
 	var g escolhaGuardada
 	if k.c.passaParaCodex() {
@@ -94,7 +101,7 @@ func (n *Nucleo) noTeto(x naFila, k pesagem) destino {
 	}
 	marcado, v := g.NoTeto != nil, vagaCodex{}
 	if marcado {
-		v = n.vagaNoCodex(pedidoExame{x.e, x.a.Terminal, cmp.Or(g.Pasta, x.e.Caminho), g.NoTeto.Modelo, g.NoTeto.Effort}, usoCodex, k)
+		v = n.vagaNoCodex(pedidoExame{x.e, x.a.Terminal, contaDo(usoCodex, x.a), cmp.Or(g.Pasta, x.e.Caminho), g.NoTeto.Modelo, g.NoTeto.Effort}, usoCodex, k)
 	}
 	switch codex, espera := regraTeto(k.teto, k.c, marcado, v.sabe, v.porque == ""); {
 	case codex:
@@ -118,7 +125,7 @@ func (n *Nucleo) doCodex(x naFila, k pesagem) destino {
 		g, _ := lerEscolha(dir) // idem
 		pasta = cmp.Or(g.Pasta, pasta)
 	}
-	v := n.vagaNoCodex(pedidoExame{x.e, x.a.Terminal, pasta, x.a.Modelo, x.a.Effort}, x.a.CLI, k)
+	v := n.vagaNoCodex(pedidoExame{x.e, x.a.Terminal, contaDo(usoCodex, x.a), pasta, x.a.Modelo, x.a.Effort}, x.a.CLI, k)
 	switch {
 	case v.sabe && v.porque == "":
 		return destino{frase: v.recibo, prometido: k.prometido}
@@ -175,11 +182,11 @@ func (n *Nucleo) vagaNoCodex(p pedidoExame, cli string, k pesagem) (v vagaCodex)
 }
 
 // janelasDoCodex: os limites da conta, os da última resposta dele com o número vivo por cima.
-func (n *Nucleo) janelasDoCodex() []JanelaUso {
-	vivas := n.uso.leitor.Ultima(usoCodex).Janelas
+func (n *Nucleo) janelasDoCodex(conta string) []JanelaUso {
+	vivas := n.uso.leitor.Ultima(conta).Janelas
 	n.tetoFila.mu.Lock()
 	defer n.tetoFila.mu.Unlock()
-	return maisNovas(n.tetoFila.codex, vivas)
+	return maisNovas(n.tetoFila.codex[conta], vivas)
 }
 
 // abertoNoCodex: o que a conta sabe de um ajudante aberto nele. De quem abriu com outro servidor não se sabe em quanto estavam as
@@ -199,7 +206,7 @@ func (n *Nucleo) abertoNoCodex(e *espaco, a RegAgente, js []JanelaUso) abertoNoC
 // números mudam, e em quanto estavam as 5 horas do Codex. Não impede de abrir: o erro vai para o log.
 func (n *Nucleo) anotarSaida(e *espaco, a RegAgente, porque string) {
 	if codex, err := e.emCodex(a); err == nil && codex {
-		n.abertoNoCodex(e, a, n.janelasDoCodex())
+		n.abertoNoCodex(e, a, n.janelasDoCodex(contaDo(usoCodex, a)))
 	}
 	if porque == "" {
 		return
@@ -247,7 +254,7 @@ func (n *Nucleo) examinarNoFundo(p pedidoExame) {
 // examinar pergunta ao Codex, sem gastar mensagem, se este ajudante pode abrir nele, e guarda a resposta e os limites da conta.
 // Leva um segundo. O erro é a recusa.
 func (n *Nucleo) examinar(p pedidoExame) error {
-	janelas, err := n.codexServe(p.e, p.terminal, p.pasta, p.modelo, p.effort)
+	janelas, err := n.codexServe(p.e, p.terminal, p.conta, p.pasta, p.modelo, p.effort)
 	r := exameCodex{em: n.horaLimite()}
 	if recusa := (recusaCodex{}); errors.As(err, &recusa) {
 		r.porque = recusa.motivo
@@ -259,7 +266,7 @@ func (n *Nucleo) examinar(p pedidoExame) error {
 	defer f.mu.Unlock()
 	f.exames[p] = r
 	if err == nil {
-		f.codex = janelas
+		f.codex[p.conta] = janelas
 	}
 	return err
 }

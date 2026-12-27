@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,6 +51,7 @@ type JanelaUso struct {
 // UsoIA: a última leitura de uma IA.
 type UsoIA struct {
 	IA         string      `json:"ia"`
+	Conta      string      `json:"conta,omitempty"` // o id; "" = a do programa
 	Janelas    []JanelaUso `json:"janelas,omitempty"`
 	UsoPago    *bool       `json:"usoPago,omitempty"` // uso extra pago ligado; nil = não se sabe
 	Quando     time.Time   `json:"quando,omitzero"`   // de quando são os números
@@ -70,6 +72,7 @@ var (
 	errSemLogin    = errors.New("não está conectado: entre na conta pelo próprio programa")
 	errSemConsulta = errors.New("não conseguiu consultar o limite (sem internet?)")
 	errFormato     = errors.New("não informou o limite: confira o login e a internet; se estiverem certos, o programa mudou")
+	errSemPasta    = errors.New("não achou a pasta desta conta")
 	errGastou      = errors.New("gastou tokens na leitura: o compasso não lê mais esta IA até ser reiniciado")
 )
 
@@ -85,17 +88,21 @@ func nomeDeFora(s string) string {
 
 // ---------- o que se sabe e quando ler ----------
 
-// LeitorLimites guarda a última leitura de cada IA e sabe quais venceram. Não lê sozinho: quem chama Ler é limites_ligar.go.
+// LeitorLimites guarda a última leitura de cada conta (contas_limites.go: "claude" é a do programa, "claude-2" uma das outras) e
+// sabe quais venceram. Não lê sozinho: quem chama Ler é limites_ligar.go.
 type LeitorLimites struct {
 	agora     func() time.Time
-	rodar     func(ctx context.Context, ia string) (dadosUso, error)
+	rodar     func(ctx context.Context, conta string) (dadosUso, error)
 	instalado func(ia string) bool
 	permitida func() bool          // conferida com a leitura já ao alcance do Interromper: desligar nunca chega tarde
 	intervalo func() time.Duration // o em vigor entre leituras
 	espacar   func() bool          // com número vivo chegando, a leitura completa pode esperar mais
+	outras    func() []string      // as contas que há além das dos programas
+	emUso     func() []string      // as contas dos agentes: das outras, só estas se leem sem ninguém pedir
 	ctx       context.Context
 	parar     context.CancelFunc
-	ias       map[string]*estadoUso // fixo depois de criado
+	mu        sync.Mutex            // o mapa abaixo; com ela na mão não se pega outra
+	ias       map[string]*estadoUso // por conta; a do programa nasce com o leitor
 	tique     time.Time             // o último visto por Tique, que é o único a mexer nele
 }
 
@@ -141,34 +148,69 @@ func NovoLeitorLimites() *LeitorLimites {
 	l := &LeitorLimites{agora: time.Now, rodar: rodarLeitura, ctx: ctx, parar: parar, ias: map[string]*estadoUso{},
 		instalado: func(ia string) bool { return programasUso[ia].achar() != "" },
 		permitida: func() bool { return true }, intervalo: func() time.Duration { return usoSemAgente },
-		espacar: func() bool { return true }}
+		espacar: func() bool { return true },
+		outras:  func() []string { return nil }, emUso: func() []string { return nil }}
 	for ia := range programasUso {
 		l.ias[ia] = &estadoUso{}
 	}
 	return l
 }
 
-// vencidas: as IAs instaladas que está na hora de ler, na ordem; soPedidas deixa só as que o dono pediu.
-func (l *LeitorLimites) vencidas(soPedidas bool) (ias []string) {
-	intervalo, espacar, agora := l.intervalo(), l.espacar(), l.agora()
-	for _, ia := range iasConhecidas { // a ordem de ler; a de mostrar é do dono (ias_ordem)
-		e := l.ias[ia]
-		e.mu.Lock()
-		ler := !errors.Is(e.erro, errGastou) && (e.pedida || !soPedidas) && !agora.Before(e.vence(intervalo, espacar))
-		e.mu.Unlock()
-		if ler && l.instalado(ia) {
-			ias = append(ias, ia)
-		}
+// estado de uma conta; nil = não há essa conta, ou ela foi tirada.
+func (l *LeitorLimites) estado(conta string) *estadoUso {
+	doPrograma := slices.Contains(iasConhecidas, conta)
+	if !doPrograma && !slices.Contains(l.outras(), conta) {
+		return nil
 	}
-	return ias
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ias[conta] == nil && !doPrograma {
+		l.ias[conta] = &estadoUso{}
+	}
+	return l.ias[conta]
 }
 
-// Pedir marca a IA para ser lida já, furando o recuo. false = lida há menos do que o piso, ou não se lê mais.
-func (l *LeitorLimites) Pedir(ia string) bool {
-	if !l.instalado(ia) {
+func (l *LeitorLimites) estados() []*estadoUso {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Collect(maps.Values(l.ias))
+}
+
+// deSempre: as que se leem sem ninguém pedir, na ordem de ler (a de mostrar é do dono, ias_ordem).
+func (l *LeitorLimites) deSempre() []string {
+	outras := l.outras()
+	if len(outras) > 0 {
+		emUso := l.emUso()
+		outras = slices.DeleteFunc(outras, func(conta string) bool { return !slices.Contains(emUso, conta) })
+	}
+	return slices.Concat(iasConhecidas, outras)
+}
+
+// vencidas: as contas que está na hora de ler, na ordem, das IAs instaladas; soPedidas deixa só as que o dono pediu.
+func (l *LeitorLimites) vencidas(soPedidas bool) (contas []string) {
+	intervalo, espacar, agora, sempre := l.intervalo(), l.espacar(), l.agora(), l.deSempre()
+	for _, conta := range slices.Concat(iasConhecidas, l.outras()) {
+		e := l.estado(conta)
+		if e == nil { // tirada agora
+			continue
+		}
+		e.mu.Lock()
+		ler := !errors.Is(e.erro, errGastou) && (e.pedida || !soPedidas && slices.Contains(sempre, conta)) && !agora.Before(e.vence(intervalo, espacar))
+		e.mu.Unlock()
+		if ia, _ := separarConta(conta); ler && l.instalado(ia) {
+			contas = append(contas, conta)
+		}
+	}
+	return contas
+}
+
+// Pedir marca a conta para ser lida já, furando o recuo. false = lida há menos do que o piso, ou não se lê mais.
+func (l *LeitorLimites) Pedir(conta string) bool {
+	ia, _ := separarConta(conta)
+	e := l.estado(conta)
+	if e == nil || !l.instalado(ia) {
 		return false
 	}
-	e := l.ias[ia]
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if errors.Is(e.erro, errGastou) || l.agora().Before(e.tentou.Add(usoPiso)) {
@@ -187,7 +229,7 @@ func (l *LeitorLimites) Tique() {
 	if antes.IsZero() || agora.Sub(antes) <= usoPulo {
 		return
 	}
-	for _, e := range l.ias {
+	for _, e := range l.estados() {
 		e.mu.Lock()
 		if !e.proxima.IsZero() {
 			e.proxima, e.falhas = agora.Add(usoPiso), 0
@@ -198,7 +240,7 @@ func (l *LeitorLimites) Tique() {
 
 // Interromper encerra a leitura em andamento, sem contar como falha, e esquece as pedidas. Não espera.
 func (l *LeitorLimites) Interromper() {
-	for _, e := range l.ias {
+	for _, e := range l.estados() {
 		e.mu.Lock()
 		e.pedida = false
 		if e.cancelar != nil {
@@ -208,12 +250,13 @@ func (l *LeitorLimites) Interromper() {
 	}
 }
 
-// Ler roda o programa da IA (leva segundos) e devolve o que se sabe. Com uma leitura dela em andamento, ou dentro do
+// Ler roda o programa da IA na conta (leva segundos) e devolve o que se sabe. Com uma leitura dela em andamento, ou dentro do
 // recuo de uma falha (a não ser que o dono tenha pedido), devolve na hora o que já se sabe, sem rodar.
-func (l *LeitorLimites) Ler(ia string) UsoIA {
-	e := l.ias[ia]
+func (l *LeitorLimites) Ler(conta string) UsoIA {
+	ia, _ := separarConta(conta)
+	e := l.estado(conta)
 	if e == nil || !e.fila.TryLock() {
-		return l.Ultima(ia)
+		return l.Ultima(conta)
 	}
 	defer e.fila.Unlock()
 	ctx, cancelar := context.WithTimeout(l.ctx, programasUso[ia].prazo)
@@ -223,18 +266,18 @@ func (l *LeitorLimites) Ler(ia string) UsoIA {
 	pular := errors.Is(e.erro, errGastou) || l.agora().Before(e.proxima) && !e.pedida || l.ctx.Err() != nil
 	e.mu.Unlock()
 	if pular || !l.permitida() {
-		return l.Ultima(ia)
+		return l.Ultima(conta)
 	}
 
 	comecou := l.agora()
-	d, err := l.rodar(ctx, ia)
+	d, err := l.rodar(ctx, conta)
 	e.mu.Lock()
 	e.tentou, e.pedida = l.agora(), false
 	if errors.Is(err, context.Canceled) { // parando ou desligada no meio: não é falha da IA
 		e.mu.Unlock()
-		return l.Ultima(ia)
+		return l.Ultima(conta)
 	}
-	anotarNoLog(ia, e.erro, err)
+	anotarNoLog(conta, e.erro, err)
 	e.erro = err
 	if err == nil {
 		e.dados, e.quando, e.falhas, e.proxima = d, l.agora(), 0, time.Time{}
@@ -244,24 +287,29 @@ func (l *LeitorLimites) Ler(ia string) UsoIA {
 		e.falhas++
 	}
 	e.mu.Unlock()
-	return l.Ultima(ia)
+	return l.Ultima(conta)
 }
 
 // anotarNoLog: uma linha quando a leitura começa a falhar, quando o motivo muda e quando volta; repetição não entra.
-func anotarNoLog(ia string, antes, agora error) {
+func anotarNoLog(conta string, antes, agora error) {
+	ia, id := separarConta(conta)
+	nome := programasUso[ia].nome
+	if id != "" { // o nome que o dono deu não vai para o log
+		nome += " (" + id + ")"
+	}
 	switch {
 	case agora == nil:
 		if antes != nil {
-			log.Printf("limite do %s: voltei a ler", programasUso[ia].nome)
+			log.Printf("limite do %s: voltei a ler", nome)
 		}
 	case antes == nil || motivoNoLog(antes) != motivoNoLog(agora):
-		log.Printf("limite do %s: não consegui ler: %s", programasUso[ia].nome, motivoNoLog(agora))
+		log.Printf("limite do %s: não consegui ler: %s", nome, motivoNoLog(agora))
 	}
 }
 
 // motivoNoLog: só texto nosso ou do Windows. O erro de abrir leva o caminho do programa, que tem o nome da pessoa.
 func motivoNoLog(err error) string {
-	for _, e := range []error{errSemPrograma, errSemLogin, errSemConsulta, errFormato, errGastou} {
+	for _, e := range []error{errSemPrograma, errSemLogin, errSemConsulta, errFormato, errSemPasta, errGastou} {
 		if errors.Is(err, e) {
 			return e.Error()
 		}
@@ -277,14 +325,15 @@ func motivoNoLog(err error) string {
 }
 
 // Ultima devolve o que se sabe, com o número vivo, sem rodar nada. Janela que já voltou some: o número de antes não vale mais.
-func (l *LeitorLimites) Ultima(ia string) UsoIA { return l.ver(ia, true) }
+func (l *LeitorLimites) Ultima(conta string) UsoIA { return l.ver(conta, true) }
 
 // Lida: só a leitura completa, para quem precisa da prova dela (limite_volta.go).
-func (l *LeitorLimites) Lida(ia string) UsoIA { return l.ver(ia, false) }
+func (l *LeitorLimites) Lida(conta string) UsoIA { return l.ver(conta, false) }
 
-func (l *LeitorLimites) ver(ia string, comVivas bool) UsoIA {
-	u := UsoIA{IA: ia}
-	e := l.ias[ia]
+func (l *LeitorLimites) ver(conta string, comVivas bool) UsoIA {
+	ia, id := separarConta(conta)
+	u := UsoIA{IA: ia, Conta: id}
+	e := l.estado(conta)
 	if e == nil {
 		u.SemLeitura = "IA desconhecida"
 		return u
@@ -347,7 +396,7 @@ func fraseSemLeitura(nome string, err error) string {
 // Parar encerra as leituras em andamento (e o que elas abriram) e espera acabarem. Depois dele, Ler não roda mais nada.
 func (l *LeitorLimites) Parar() {
 	l.parar()
-	for _, e := range l.ias {
+	for _, e := range l.estados() {
 		e.fila.Lock()
 		e.fila.Unlock() //nolint:staticcheck // só esperar a leitura em andamento
 	}
@@ -377,7 +426,13 @@ func soLer(ler func(io.Reader) (dadosUso, error)) func(io.WriteCloser, io.Reader
 	}
 }
 
+// rodarLeitura lê a conta do programa.
 func rodarLeitura(ctx context.Context, ia string) (dadosUso, error) {
+	return rodarLeituraNa(ctx, ia, "", nil)
+}
+
+// rodarLeituraNa lê a conta desta pasta; envDela é o que faz o programa abrir nela, e vai depois do envLeitura, que o tiraria.
+func rodarLeituraNa(ctx context.Context, ia, pasta string, envDela []string) (dadosUso, error) {
 	p := programasUso[ia]
 	exe := p.achar()
 	if exe == "" {
@@ -387,14 +442,15 @@ func rodarLeitura(ctx context.Context, ia string) (dadosUso, error) {
 	if ia == usoClaude {
 		casa, err := os.UserHomeDir()
 		if err == nil {
-			args, err = argsLimitesClaude(casa)
+			dela, _ := arquivosDoClaude(casa, pasta)
+			args, err = argsLimitesClaude(dela)
 		}
 		if err != nil {
 			return dadosUso{}, fmt.Errorf("não abriu: %w", err)
 		}
 	}
 	// pasta neutra: nenhum CLAUDE.md, hook ou MCP de projeto
-	return conversar(ctx, exe, args, envLeitura(os.Environ()), os.TempDir(), p.fala)
+	return conversar(ctx, exe, args, append(envLeitura(os.Environ()), envDela...), os.TempDir(), p.fala)
 }
 
 // conversar abre o programa num job próprio, entrega a entrada e a saída dele a fala e, na volta (ou quando ctx acaba),

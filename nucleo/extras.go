@@ -74,7 +74,7 @@ type fatosExtras struct {
 func (n *Nucleo) ajustesDaLista(projeto string) map[string]any {
 	s := map[string]any{"disableAllHooks": true, "disableClaudeAiConnectors": true}
 	if !n.arquivoManda(projeto) {
-		forcarAssinatura(s, n.Casa)
+		forcarAssinatura(s, n.pastaDaConta(usoClaude, ""))
 	}
 	ligados := map[string]bool{}
 	for chave, liga := range escolhasDoClaude(n.config(), projeto) {

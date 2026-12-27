@@ -77,6 +77,7 @@ func rodarCodexFalso() {
 	if err := lerJSON(os.Getenv(envCodexFalso), &f); err != nil {
 		log.Fatal(err)
 	}
+	_ = lerJSON(filepath.Join(os.Getenv("CODEX_HOME"), "feito.json"), &f) // a conta que responde outra coisa (contas_limites_test.go)
 	args := os.Args[1:]
 	var real *exec.Cmd
 	if f.Real != "" {

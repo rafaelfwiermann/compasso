@@ -153,7 +153,7 @@ func NovoNucleo() *Nucleo {
 		aberturas: map[string]*aberturaAgente{}, copias: map[string]*sync.Mutex{}, esperas: map[string]*espera{}, assinantes: map[chan Evento]struct{}{}}
 	n.LerExtras, n.fatos = lerExtrasDoClaude, map[string]fatosExtras{}
 	n.uso = n.novoUso()
-	n.tetoFila = tetoNaFila{exames: map[pedidoExame]exameCodex{}, andando: map[pedidoExame]bool{}, aoAbrir: map[string]JanelaUso{}}
+	n.tetoFila = tetoNaFila{guardada: map[string]leituraGuardada{}, leu: map[string]bool{}, codex: map[string][]JanelaUso{}, exames: map[pedidoExame]exameCodex{}, andando: map[pedidoExame]bool{}, aoAbrir: map[string]JanelaUso{}}
 	n.LerModelos, n.InstrucoesCodex = n.lerModelosDoPrograma, lerInstrucoesCodex
 	n.lendoModelos = map[string]*sync.Mutex{}
 	for _, ia := range iasConhecidas {
