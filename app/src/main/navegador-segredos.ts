@@ -28,6 +28,8 @@ const MIN = 4;
 export class Segredos {
   private campos = new Set<number>();
   private valores = new Set<string>();
+  /** O que o dono digitou em cada campo de senha enquanto estava no controle: o de agora, e se ainda crescia. */
+  private digitado = new Map<string, { valor: string; subindo: boolean }>();
 
   /** Chamado antes de cada ação e de cada leitura: a senha é conhecida antes de alguém clicar em "mostrar". */
   observar(s: Instantaneo): void {
@@ -47,6 +49,20 @@ export class Segredos {
     if (valor.trim().length >= MIN) this.valores.add(valor);
   }
 
+  /**
+   * Cada mudança de um campo de senha em que o dono mexe. Vale o de agora, o entregue (Enter, ou saiu do campo) e, quando
+   * ele apaga ou troca, o que havia antes: pode já ter sido enviado. O meio da digitação não fica, para "senh" não sair
+   * coberto pela página toda.
+   */
+  digitando(campo: string, valor: string, entregue = false): void {
+    if (entregue) this.guardar(valor);
+    const antes = this.digitado.get(campo);
+    if (antes?.valor === valor) return;
+    const subindo = !antes || valor.startsWith(antes.valor);
+    if (!subindo && antes.subindo) this.guardar(antes.valor);
+    this.digitado.set(campo, { valor, subindo });
+  }
+
   eCampo(no: number): boolean {
     return this.campos.has(no);
   }
@@ -57,7 +73,8 @@ export class Segredos {
   }
 
   limpar(texto: string): string {
-    const formas = [...this.valores].flatMap(v => [
+    const agora = [...this.digitado.values()].map(d => d.valor).filter(v => v.trim().length >= MIN);
+    const formas = [...this.valores, ...agora].flatMap(v => [
       v,
       v.trim().replace(/\s+/g, ' '), // como a leitura de acessibilidade o escreve
       encodeURIComponent(v),

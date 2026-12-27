@@ -121,12 +121,17 @@ const NavegadorTela = (() => {
     const pagina = h('div', { class: 'nav-pagina' });
     const topo = h('div', { class: 'nav-topo' }, abas, nova, ampliar, xis);
     // vendo a aba de um agente, o que é da página do dono sai da frente
-    const agentes = NavegadorAgentesTela.criar(o.ponte, o.botao, () => {
-      secao.classList.toggle('vendo-agente', agentes.vendo());
-      desenhado = '';
-      if (estado && aberto()) desenhar(estado);
-      agendar();
-    });
+    const agentes = NavegadorAgentesTela.criar(
+      o.ponte,
+      o.botao,
+      () => {
+        secao.classList.toggle('vendo-agente', agentes.vendo());
+        desenhado = '';
+        if (estado && aberto()) desenhar(estado);
+        agendar();
+      },
+      o.focarMissao,
+    );
     const quadro = h('div', { class: 'nav-quadro' }, topo, agentes.faixa, linha, recados, pagina);
     secao.replaceChildren(borda, quadro);
 
@@ -234,13 +239,18 @@ const NavegadorTela = (() => {
     }
     function fechar(voltaTeclado = true) {
       if (!aberto()) return;
+      const comigo = ligado ? agentes.assumidas() : []; // desligado nas Configurações, as abas já fecharam
+      if (comigo.length)
+        avisar(`${comigo.join(', ')} continua esperando: a aba está com você. Abra o navegador para devolver.`, 8000);
       secao.hidden = true;
       ampliado(false);
       enviado = '';
       mandar({ acao: 'fechar' });
       if (voltaTeclado) o.focarMissao();
     }
+    /** Vendo a aba de um agente, não há barra de endereço: o teclado vai à faixa dela. */
     function focarEndereco() {
+      if (agentes.vendo()) return agentes.focar();
       campo.focus();
       campo.select();
     }
@@ -371,13 +381,7 @@ const NavegadorTela = (() => {
         mandar({ acao: 'responder', id: p.id, sim });
         mandar({ acao: 'entrar' }); // o botão some, e o teclado iria junto
       };
-      return h(
-        'p',
-        { class: 'nav-pergunta' },
-        h('span', null, p.texto),
-        Pecas.botao(p.sim, responder(true), '', { 'data-k': 'pergunta-sim' }),
-        p.nao && Pecas.botao(p.nao, responder(false), 'liso', { 'data-k': 'pergunta-nao' }),
-      );
+      return NavegadorAgentesTela.pergunta(p, sim => responder(sim)());
     }
     function desenharRecados(e: Estado) {
       recados.replaceChildren(
@@ -434,15 +438,15 @@ const NavegadorTela = (() => {
     o.botao.setAttribute('aria-pressed', 'false');
 
     return {
-      /** A linha do menu do "+", que leva ao painel. */
-      itensMenu(): ItemMenu[] {
+      /** O item do menu do "+", que leva ao painel; desligado nas Configurações, não há. */
+      itemMenu(): ItemMenu | undefined {
         const fazer = () => {
           abrir();
           focarEndereco();
         };
-        if (o.botao.hidden) return [];
-        return ['divisa', { texto: 'Navegador', icone: 'navegador', nota: 'Ctrl+Shift+B', fazer }];
+        return o.botao.hidden ? undefined : { texto: 'Navegador', icone: 'navegador', nota: 'Ctrl+Shift+B', fazer };
       },
+      fechar: () => fechar(false),
       /** true: a tecla era do navegador (Ctrl+Shift+B, ou F6 com o teclado no painel). */
       tecla(e: KeyboardEvent): boolean {
         const atalho = e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyB';
@@ -450,7 +454,8 @@ const NavegadorTela = (() => {
         if (!atalho && !f6) return false;
         if (e.repeat) return true;
         if (f6) {
-          if (!agentes.vendo() && atual()?.url && !estado!.erro && !estado!.falha) mandar({ acao: 'entrar' });
+          if (agentes.comigo()) agentes.entrar();
+          else if (!agentes.vendo() && atual()?.url && !estado!.erro && !estado!.falha) mandar({ acao: 'entrar' });
           else o.focarMissao();
         } else if (aberto() && dentro()) o.focarMissao();
         else {

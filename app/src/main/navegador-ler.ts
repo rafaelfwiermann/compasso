@@ -5,6 +5,14 @@ import type { Instantaneo, Segredos } from './navegador-segredos';
 /** Um comando ao Chromium (Chrome DevTools Protocol), já com prazo e cancelamento. */
 export type Cdp = <T = unknown>(metodo: string, params?: object) => Promise<T>;
 
+/** Depois do corte, nada mais sai: quem engole o erro de um comando (navegador-agir.ts) mandaria o seguinte, um clique. */
+export const comCorte =
+  (manda: Cdp, sinal: AbortSignal): Cdp =>
+  <T>(metodo: string, params?: object) => {
+    sinal.throwIfAborted();
+    return manda<T>(metodo, params);
+  };
+
 interface NoAx {
   nodeId: string;
   ignored?: boolean;

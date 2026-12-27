@@ -8,8 +8,9 @@ import { runInThisContext } from 'node:vm';
 import type { EstadoNavegadorAgentes, PedidoNavegadorAgentes } from '../comum/navegador-agentes';
 import { validar } from '../comum/ipc';
 import { agir, lerTecla, type Mesa, type Passo } from '../main/navegador-agir';
-import { caber, type Cdp, escrever, type Pagina } from '../main/navegador-ler';
-import { Freio, PedidosNavegador, Recusa, type RespostaAgente } from '../main/navegador-pedidos';
+import { doApp } from '../main/navegador-assumido';
+import { caber, type Cdp, comCorte, escrever, type Pagina } from '../main/navegador-ler';
+import { Freio, NO_CONTROLE, PedidosNavegador, Recusa, type RespostaAgente } from '../main/navegador-pedidos';
 import { enderecoDoAgente, foraDaqui, portasDoCompasso } from '../main/navegador-regras';
 import { type Instantaneo, Segredos } from '../main/navegador-segredos';
 import { documento, El } from './dom-falso';
@@ -127,6 +128,44 @@ test('o erro diz o que fazer; o que a página ou o agente escreveu não vai para
     m.p.evento(e);
 });
 
+test('o dono assume: o que o agente fazia e esperava é cortado com o motivo, e o outro segue', async t => {
+  const m = comPedidos(t);
+  [m.chega(3), m.chega(3), m.chega(5)].forEach(Boolean);
+  await assentar();
+  m.p.cortar(NO_CONTROLE, 3);
+  await assentar();
+  assert.deepEqual(
+    m.respostas.map(r => r.erro),
+    [NO_CONTROLE, NO_CONTROLE],
+  );
+  assert.deepEqual(
+    m.andando.map(x => [x.agente, x.sinal.aborted]),
+    [
+      [3, true],
+      [5, false],
+    ],
+  );
+  assert.match(NO_CONTROLE, /Não insista: espere/);
+});
+
+test('cortado no meio de um clique, o clique não sai: nada vai à página depois do corte', async () => {
+  const m = mesa();
+  const corte = new AbortController();
+  // o corte chega enquanto se confere o que está no ponto, um comando cujo erro o clique engole
+  const manda = m.pronta.cdp;
+  m.pronta.cdp = comCorte(
+    (async (metodo: string, a?: object) => {
+      if (metodo !== 'DOM.getNodeForLocation') return manda(metodo, a);
+      corte.abort(new Recusa(NO_CONTROLE));
+      throw corte.signal.reason as Error;
+    }) as Cdp,
+    corte.signal,
+  );
+  const r = await agir(m.pronta, [{ faz: 'clicar', ref: 'e1' }], nunca);
+  assert.equal(r.texto, `Parei no passo 1: ${NO_CONTROLE}.`);
+  assert.ok(!m.comandos.some(c => c[0].startsWith('Input.')), 'o mouse do agente não chegou à página');
+});
+
 // ---------- aonde vai ----------
 
 test('o agente só abre este computador, e a recusa não repete o que ele escreveu', () => {
@@ -205,6 +244,54 @@ test('a senha não sai: nem mostrada, nem repetida na página, nem no endereço'
   const c = foto({ no: 1, valor: 'ab', atributos: { type: 'password' } }, { no: 2, tag: '#text', texto: 'cabo' });
   curta.observar(c);
   assert.deepEqual([curta.limpar('cabo'), curta.aCobrir(c)], ['cabo', [1]]);
+});
+
+test('a senha que o dono digita sai coberta, também a apagada, e o meio da digitação não cobre a página', () => {
+  const s = new Segredos();
+  const digita = (campo: string, ...valores: string[]) => valores.forEach(v => s.digitando(campo, v));
+  digita('a', '', 's', 'se', 'sen', 'senh', 'senha', 'senha-um');
+  assert.equal(s.limpar('senha: senha-um'), 'senha: •••', 'o que está no campo, e não os começos dele');
+  // apaga e digita outra: a primeira pode ter sido enviada; as do meio do apagar, não
+  digita('a', 'senha-um', 'senha-u', 'senha-', 'senha', '', 'o', 'outra-2');
+  digita('b', '9876');
+  assert.equal(s.limpar('senha-um senha-u outra-2 9876 senha'), '••• senha-u ••• ••• senha');
+  // trocada de uma vez (selecionar tudo e colar)
+  digita('b', 'colada-3');
+  assert.equal(s.limpar('9876 colada-3'), '••• •••');
+  s.paginaNova();
+  assert.equal(s.limpar('?s=colada-3'), '?s=•••');
+  // entregue e depois continuada, sem apagar
+  s.digitando('c', 'chave-1', true);
+  digita('c', 'chave-1x', 'chave-1xy');
+  assert.equal(s.limpar('chave-1 chave-1xy'), '••• •••');
+});
+
+test('na aba assumida, Esc, F6 e os atalhos do app são do app; o resto é da página', () => {
+  const t = (key: string, code: string, mod = '') =>
+    doApp({
+      ...{ key, code },
+      ...{ control: mod.includes('c'), shift: mod.includes('s'), alt: mod.includes('a'), meta: mod.includes('m') },
+    });
+  assert.deepEqual([t('Escape', 'Escape'), t('F6', 'F6'), t('B', 'KeyB', 'cs')], ['painel', 'painel', 'missao']);
+  for (const [key, code] of [
+    ['T', 'KeyT'],
+    ['N', 'KeyN'],
+    ['F', 'KeyF'],
+    ['Enter', 'Enter'],
+  ])
+    assert.equal(t(key, code, 'cs'), 'repetir', key);
+  for (const [key, code, mod] of [
+    ['a', 'KeyA', ''],
+    ['Enter', 'Enter', ''],
+    ['Tab', 'Tab', 's'],
+    ['c', 'KeyC', 'c'],
+    ['v', 'KeyV', 'c'],
+    ['F5', 'F5', ''],
+    ['Escape', 'Escape', 's'],
+    ['F6', 'F6', 'a'],
+    ['@', 'KeyQ', 'ca'], // AltGr
+  ])
+    assert.equal(t(key, code, mod), null, `${mod} ${key}`);
 });
 
 // ---------- a leitura ----------
@@ -466,9 +553,22 @@ test('teclas: nomes, letras e combinações', () => {
 
 // ---------- o painel ----------
 
-test('a tela só pede ver, parar e liberar', () => {
+test('a tela só pede ver, parar, liberar, assumir, devolver, entrar e responder', () => {
   assert.deepEqual(validar('navegador-agentes', [{ acao: 'ver', agente: 3, url: 'x' }]), [{ acao: 'ver', agente: 3 }]);
-  for (const p of [{ acao: 'clicar' }, { acao: 'ver' }, { acao: 'ver', agente: 0 }, null, 'parar'])
+  for (const acao of ['assumir', 'devolver', 'entrar'] as const)
+    assert.deepEqual(validar('navegador-agentes', [{ acao, agente: 3, id: 9 }]), [{ acao, agente: 3 }]);
+  const sim = { acao: 'responder' as const, agente: 3, id: 2, sim: false };
+  assert.deepEqual(validar('navegador-agentes', [sim]), [sim]);
+  for (const p of [
+    { acao: 'clicar', agente: 1 },
+    { acao: 'ver' },
+    { acao: 'ver', agente: 0 },
+    { acao: 'assumir', agente: '1' },
+    { acao: 'responder', agente: 1, id: 2, sim: 'sim' },
+    { acao: 'responder', agente: 1, sim: true },
+    null,
+    'parar',
+  ])
     assert.throws(() => validar('navegador-agentes', [p]), /pedido inválido/);
   assert.throws(() => validar('navegador-agentes', []), /esperava 1/);
 });
@@ -514,6 +614,78 @@ test('a faixa mostra cada agente, assiste, para e libera; sem agente, some', () 
     (Tela.criar({} as PonteTela, botao as unknown as HTMLElement, () => {}).faixa as unknown as El).hidden,
     true,
   );
+});
+
+test('assumir e devolver: de quem é a vez, a pergunta da página, o teclado e o aviso de que fechou', () => {
+  const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
+  const avisos: string[] = [];
+  const Tela = runInThisContext(`(function (window, document, avisar) {
+    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
+    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'navegador-agentes'].map(ler).join('\n')}
+    return NavegadorAgentesTela; })`)({}, documento, (t: string) => void avisos.push(t)) as typeof NavegadorAgentesTela;
+  const pedidos: PedidoNavegadorAgentes[] = [];
+  let chega: (e: EstadoNavegadorAgentes) => void = () => {};
+  const ponte = {
+    navegadorAgentes: (p: PedidoNavegadorAgentes) => void pedidos.push(p),
+    aoNavegadorAgentes: (f: typeof chega) => (chega = f),
+  } as unknown as PonteTela;
+  const botao = new El('button');
+  let naMissao = 0;
+  const tela = Tela.criar(
+    ponte,
+    botao as unknown as HTMLElement,
+    () => {},
+    () => naMissao++,
+  );
+  const faixa = tela.faixa as unknown as El;
+  documento.body.replaceChildren(faixa);
+  const aba = (agente: number, extra = {}) => ({
+    ...{ agente, codigo: `A${agente}`, missao: 1, titulo: 'Tela', url: 'http://localhost/', fazendo: '' },
+    ...{ assumida: false, ...extra },
+  });
+  const achar = (texto: string) =>
+    (faixa.querySelectorAll('button') as unknown as El[]).find(b => b.textContent === texto);
+  const clicar = (texto: string) => (achar(texto)!.onclick as () => void)();
+
+  chega({ abas: [aba(3), aba(5)], vendo: 3, parados: false });
+  assert.deepEqual([tela.comigo(), achar('Devolver')], [false, undefined]);
+  clicar('Assumir');
+  assert.deepEqual(pedidos.at(-1), { acao: 'assumir', agente: 3 });
+
+  const p = { id: 4, texto: '<i>Sair desta página?</i>', sim: 'Sair', nao: 'Ficar' };
+  const assumida = aba(3, { assumida: true, pergunta: p, avisos: ['Bloqueado: x.'] });
+  chega({ abas: [assumida, aba(5)], vendo: 3, parados: true });
+  assert.deepEqual([tela.comigo(), tela.assumidas(), achar('Assumir')], [true, ['A3'], undefined]);
+  assert.match(faixa.textContent, /Você está no controle: A3 espera e vai ver a página como você a deixar/);
+  assert.match(faixa.textContent, /<i>Sair desta página\?<\/i>SairFicarBloqueado: x\./, 'texto, e não página');
+  assert.match(botao.title as string, /agentes parados/);
+  assert.match(Tela.nomeDoBotao({ abas: [assumida, aba(5)], vendo: 0, parados: false }), /por A3, A5; com você: A3$/);
+  clicar('Sair');
+  assert.deepEqual(pedidos.slice(-2), [
+    { acao: 'responder', agente: 3, id: 4, sim: true },
+    { acao: 'entrar', agente: 3 },
+  ]);
+  clicar('Devolver');
+  assert.deepEqual(pedidos.at(-1), { acao: 'devolver', agente: 3 });
+
+  // o teclado: na página, a tela o guarda na faixa; Esc e F6 o trazem ao "Devolver"; Ctrl+Shift+B, à missão
+  const estado = { abas: [assumida, aba(5)], vendo: 3, parados: false };
+  chega({ ...estado, sair: 'entrou' });
+  assert.equal(documento.activeElement, faixa);
+  chega({ ...estado, sair: 'painel' });
+  assert.equal(documento.activeElement?.textContent, 'Devolver');
+  assert.equal(naMissao, 0);
+  chega({ ...estado, sair: 'missao' });
+  assert.equal(naMissao, 1);
+
+  // o agente acabou com a aba na mão do dono; a que não estava fecha calada
+  const antes = avisos.length;
+  chega({ abas: [aba(3, { assumida: true })], vendo: 3, parados: false, sair: 'entrou' });
+  assert.equal(avisos.length, antes);
+  chega({ abas: [], vendo: 0, parados: false });
+  assert.deepEqual(avisos.slice(antes), ['A aba de A3, que estava com você, fechou.']);
+  assert.equal(naMissao, 2, 'o teclado guardado na faixa volta à missão');
+  documento.body.replaceChildren();
 });
 
 test('Configurações: a chave dos agentes precisa do navegador ligado, e some no servidor que não a tem', () => {

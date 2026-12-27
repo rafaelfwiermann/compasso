@@ -483,6 +483,12 @@ const Arquivos = (() => {
       abertos: () => abertos.map(({ caminho, sumiu }) => ({ caminho, sumiu: !!sumiu })),
       abrir,
       procurar,
+      /** O teclado num aberto da lista da lateral. false: não há nenhum. */
+      focarLista(): boolean {
+        const a = lista.querySelector<HTMLElement>('[aria-current]') ?? lista.querySelector<HTMLElement>('.agente');
+        a?.focus();
+        return !!a;
+      },
       ligarTerminal(id: string, term: import('@xterm/xterm').Terminal) {
         Caminhos.ligar(term, {
           procurar: grupos => procurar(id, grupos),

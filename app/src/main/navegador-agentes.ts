@@ -1,14 +1,17 @@
 // As abas dos agentes de um projeto: uma por agente, criada no primeiro pedido e apagada quando ele acaba; e o que o painel
-// mostra delas. Nenhum pedido diz de que aba fala: vale a de quem o servidor disse que chamou.
-import type { BrowserWindow } from 'electron';
+// mostra delas. Nenhum pedido diz de que aba fala: vale a de quem o servidor disse que chamou. Daqui o dono assume uma e a
+// devolve: enquanto está com ele, o agente dela é recusado.
+import type { BrowserWindow, Input } from 'electron';
 import type { LugarNavegador } from '../comum/navegador';
 import type { EstadoNavegadorAgentes, PedidoNavegadorAgentes } from '../comum/navegador-agentes';
 import { AbaDoAgente } from './navegador-agente';
+import type { ParaOApp } from './navegador-assumido';
 import {
   type AcaoAgente,
   type Args,
   type Freio,
   type NavegadorDoProjeto,
+  NO_CONTROLE,
   PedidosNavegador,
   type Quem,
   Recusa,
@@ -66,6 +69,9 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
       this.acomodar();
     });
     o.pagina.wc.on('did-finish-load', () => this.mudou());
+    o.pagina.wc.on('focus', () => {
+      for (const aba of this.abas.values()) aba.comTeclado = false;
+    });
   }
 
   // ---------- o que o projeto avisa ----------
@@ -88,6 +94,7 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
 
   private async fazer(quem: Quem, acao: AcaoAgente, args: Args, sinal: AbortSignal): Promise<RespostaAgente> {
     const { agente } = quem;
+    if (this.abas.get(agente)?.assumida) throw new Recusa(NO_CONTROLE); // fechar também: levaria o que o dono fez
     if (acao === 'fechar') {
       const tinha = this.abas.has(agente);
       this.fechar(agente);
@@ -118,6 +125,8 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
     const aba: AbaDoAgente = new AbaDoAgente(quem, {
       ...{ janela, ws, porta, devolverTeclado },
       mudou: () => this.mudou(),
+      entrou: () => this.mandar('entrou'),
+      atalho: (para, t) => this.atalho(para, t),
       caiu: () => {
         if (this.abas.get(quem.agente) !== aba) return;
         this.pedidos.cortar('A página travou ou caiu, e a sua aba foi fechada. Abra de novo.', quem.agente);
@@ -131,9 +140,11 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
     const aba = this.abas.get(agente);
     if (!aba) return;
     this.abas.delete(agente);
+    const tinhaTeclado = aba.comTeclado;
     const apagou = aba.fechar().finally(() => this.apagando.get(agente) === apagou && this.apagando.delete(agente));
     this.apagando.set(agente, apagou);
     if (this.vendo === agente) this.ver(0);
+    if (tinhaTeclado) this.o.devolverTeclado();
     this.mudou();
   }
 
@@ -142,7 +153,37 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
   private pedido(p: PedidoNavegadorAgentes): void {
     if (p.acao === 'ver' && this.abas.has(p.agente)) this.ver(p.agente);
     else if (p.acao === 'parar' || p.acao === 'liberar') this.o.freio.mudar(p.acao === 'parar');
+    else if ('agente' in p) {
+      const aba = this.abas.get(p.agente);
+      if (p.acao === 'assumir' && aba?.url) this.assumir(p.agente, aba);
+      else if (p.acao === 'devolver') aba?.passar(false);
+      else if (p.acao === 'entrar' && p.agente === this.vendo) aba?.entrar();
+      else if (p.acao === 'responder') aba?.responder(p.id, p.sim);
+    }
     this.mudou();
+  }
+
+  /** A vez passa ao dono, e o que o agente dela fazia ou esperava fazer é cortado. Os outros seguem. */
+  private assumir(agente: number, aba: AbaDoAgente): void {
+    aba.passar(true);
+    this.pedidos.cortar(NO_CONTROLE, agente);
+    this.ver(agente);
+  }
+
+  /** Da página assumida para o app: o que o dono teclou lá e é daqui. */
+  private atalho(para: ParaOApp, t: Input): void {
+    const { wc } = this.o.pagina;
+    wc.focus();
+    if (para !== 'repetir') return this.mandar(para);
+    wc.sendInputEvent({ type: 'keyDown', keyCode: t.key, modifiers: ['control', 'shift'] });
+  }
+
+  /** De volta à janela: o teclado vai à página assumida se era lá que estava. */
+  focar(): boolean {
+    const aba = this.abas.get(this.vendo);
+    if (!aba?.comTeclado || !this.avista || !this.lugar) return false;
+    aba.entrar();
+    return true;
   }
 
   private ver(agente: number): void {
@@ -171,10 +212,16 @@ export class NavegadorAgentes implements NavegadorDoProjeto {
         titulo: a.titulo,
         url: a.url,
         fazendo: this.fazendo.get(agente) ?? '',
+        ...a.doDono(),
       })),
       vendo: this.vendo,
       parados: this.o.freio.parados,
     };
+  }
+
+  /** O estado na hora, com o aonde o teclado da tela vai. */
+  private mandar(sair: 'entrou' | 'painel' | 'missao'): void {
+    if (!this.parado) this.o.pagina.enviar('navegador-agentes-estado', { ...this.estado(), sair });
   }
 
   /** Muitos eventos chegam juntos: um estado só por vez. */

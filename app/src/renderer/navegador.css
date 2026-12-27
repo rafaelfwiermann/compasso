@@ -127,7 +127,7 @@
   border-bottom: 1px solid var(--borda);
 }
 
-/* as abas dos agentes, numa faixa à parte: o dono só assiste */
+/* as abas dos agentes, numa faixa à parte: o dono assiste ou assume */
 .nav-agentes {
   flex: none;
   display: flex;
@@ -156,6 +156,29 @@
   flex: 1 1 100%;
   color: var(--texto-suave);
   overflow-wrap: anywhere;
+}
+
+/* assumida: é a vez do dono, e a faixa dela sobe um tom */
+.nav-agentes[data-assumida] {
+  background: var(--superficie);
+}
+
+.nav-agentes[data-assumida] > p {
+  color: var(--texto);
+}
+
+/* só guarda o teclado da tela enquanto ele está na página (navegador-agentes.ts) */
+.nav-agentes:focus-visible {
+  outline: none;
+}
+
+.nav-dela {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
+
+.nav-dela:empty {
+  display: none;
 }
 
 /* a barra e os recados são da página do dono, que está atrás */
