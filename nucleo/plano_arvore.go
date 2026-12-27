@@ -2,6 +2,8 @@ package main
 
 // As frentes e as perguntas na árvore que o app recebe (arvore.go).
 
+import "strings"
+
 type arvoreEtapa struct {
 	Codigo   string `json:"codigo"`
 	Nome     string `json:"nome"`
@@ -26,7 +28,7 @@ type arvorePergunta struct {
 	SoDono   bool   `json:"so_dono"`             // vai sempre: é por ele que a tela sabe que os dois de baixo existem
 	Resposta string `json:"resposta,omitempty"`  // o que valeu, na decidida pelo prazo
 	NaoVista bool   `json:"nao_vista,omitempty"` // o prazo decidiu, e o dono ainda não falou com o orquestrador
-	Tipo     string `json:"tipo,omitempty"`      // pausa ou workflow (POST /api/pergunta/ok); vazio = pergunta comum
+	Tipo     string `json:"tipo,omitempty"`      // pausa, workflow ou time (POST /api/pergunta/ok); vazio = pergunta comum
 	Frente   string `json:"frente,omitempty"`    // F3, na pausa: o mesmo workflow usado duas vezes repete o texto
 }
 
@@ -54,6 +56,9 @@ func (q quadro) arvore() ([]arvoreFrente, []arvorePergunta) {
 			}
 			if p.Tipo != "pergunta" {
 				ap.Tipo = p.Tipo
+			}
+			if strings.HasPrefix(p.Alvo, alvoTime) {
+				ap.Tipo = "time"
 			}
 			if p.Tipo == "pausa" {
 				ap.Frente = frenteDa[p.EtapaID]

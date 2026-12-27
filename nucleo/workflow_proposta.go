@@ -270,6 +270,8 @@ func (n *Nucleo) decidir(e *espaco, p RegPergunta, ok bool, resposta string, pel
 	case strings.HasPrefix(p.Alvo, alvoProposta) && len(partes) >= 5:
 		err = n.decidirProposta(partes[1], e.Caminho, partes[2], partes[3], partes[4], ok)
 		efeito = efeitoDaProposta(ok)
+	case strings.HasPrefix(p.Alvo, alvoTime) && len(partes) == 5:
+		efeito, err = n.decidirTime(partes, ok)
 	default:
 		err = fmt.Errorf("%s: não sei o que ela decide (%s)", p.Codigo(), p.Alvo)
 	}
@@ -277,6 +279,8 @@ func (n *Nucleo) decidir(e *espaco, p RegPergunta, ok bool, resposta string, pel
 		err = errors.Join(fmt.Errorf("%s: %w", p.Codigo(), err), e.reg.RetirarPropostas(p.Alvo, err.Error()))
 	} else if errors.Is(err, errWorkflowMudou) {
 		err = fmt.Errorf("%s: o workflow mudou depois desta proposta, e aprovar apagaria a mudança. Leia c-workflow(nome) e proponha de novo: %w", p.Codigo(), errWorkflowMudou)
+	} else if errors.Is(err, errTimeMudou) {
+		err = fmt.Errorf("%s: o time mudou depois desta proposta, e aprovar apagaria a mudança. Leia c-team(time) e proponha de novo: %w", p.Codigo(), errTimeMudou)
 	}
 	if err != nil {
 		return "", err

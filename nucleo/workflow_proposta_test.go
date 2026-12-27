@@ -280,7 +280,7 @@ func TestTamanhoDasFerramentas(t *testing.T) {
 		s = append(s, fmt.Sprintf("%s %d", x.Name, len([]rune(string(b)))))
 	}
 	t.Logf("%d letras: %s", total, strings.Join(s, ", "))
-	if total > 9000 {
+	if total > 9500 { // 9000 até o c-team, que já entrou com o formato do time fora do esquema (formatoDoTime)
 		t.Errorf("as ferramentas somam %d letras", total)
 	}
 }
