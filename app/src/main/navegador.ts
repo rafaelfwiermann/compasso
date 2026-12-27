@@ -1,31 +1,41 @@
 // O navegador de um projeto: as abas, cada uma numa WebContentsView própria, sem preload e no perfil do projeto. O motor
 // cria, acha e fecha aba por um id, sem depender da tela; o resto atende o painel da página do projeto (renderer/navegador.ts).
-import { app, dialog, session, shell, WebContentsView } from 'electron';
+import { app, session, shell, WebContentsView } from 'electron';
 import type { BrowserWindow, DownloadItem, Session, WebContents, WebPreferences } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { EstadoNavegador, LugarNavegador, PedidoNavegador } from '../comum/navegador';
+import { ligarPerguntas, type Perguntas } from './navegador-perguntas';
 import {
   abasDoArquivo,
   agente,
   daWeb,
   endereco,
+  enderecoLimpo,
   erroDeCarga,
   navegavel,
   nomeDe,
+  particaoDe,
   portasDoCompasso,
   proximoZoom,
 } from './navegador-regras';
 import { proteger } from './navegador-sessao';
+import { ligarTeclado } from './navegador-teclado';
 import type { Pagina } from './pagina';
 
 const MAX_ABAS = 20;
 const MAX_AVISOS = 3;
+const MAX_LETRAS = 300; // de um título ou aviso: o texto vem do site
+/** Um site muda o título ou o endereço centenas de vezes por segundo, e cada estado e cada gravação param o processo principal. */
+const ESTADO_MS = 50;
+const GUARDAR_MS = 1000;
 
-interface Aba {
+interface Aba extends Perguntas {
   id: number;
-  /** '': aba nova. */
+  /** O que se guarda e se carrega de novo; '': aba nova, ou página sem endereço da web. O que a barra mostra é `naBarra`. */
   url: string;
+  /** O que o dono pediu e ainda não abriu: a página de antes continua ali. */
+  indo?: string;
   titulo: string;
   /** Sem ela, a aba ainda não foi olhada (ou o painel fechou): não há processo. */
   vista?: WebContentsView;
@@ -34,6 +44,10 @@ interface Aba {
   avisos: string[];
   /** A aba que a abriu: volta a ela quando o site a fecha (popup de login). */
   pai?: number;
+  /** O dono clicou ou teclou na página depois da última aba que ela abriu. */
+  podeAbrir?: boolean;
+  /** Idem, do último download; a aba nova começa podendo. */
+  podeBaixar: boolean;
 }
 
 interface Opcoes {
@@ -47,6 +61,8 @@ interface Opcoes {
   arquivo: string;
   /** A opção "voltar às abas ao reabrir". */
   voltarAbas(): boolean;
+  /** Põe o teclado onde ele estava: a página à vista na janela, deste projeto ou não (e ela consulta o `focar`). */
+  devolverTeclado(): void;
 }
 
 export class Navegador {
@@ -59,6 +75,7 @@ export class Navegador {
   private comTeclado = false;
   private parado = false;
   private mandando = false;
+  private guardando?: NodeJS.Timeout;
   private guardado = '';
   private baixados: { nome: string; situacao: string }[] = [];
   private certificados = new Set<string>();
@@ -67,7 +84,7 @@ export class Navegador {
   private readonly soltar: () => void;
 
   constructor(private o: Opcoes) {
-    this.particao = `persist:nav-${o.ws.replace(/[^\w-]/g, '_')}`;
+    this.particao = particaoDe(o.ws);
     this.sessao = session.fromPartition(this.particao);
     this.soltar = proteger(this.sessao, {
       portas: portasDoCompasso(o.porta),
@@ -77,7 +94,7 @@ export class Navegador {
         if (aba) this.avisar(aba, aviso);
       },
       certificadoAceito: host => this.certificados.add(nomeDe(host)),
-      baixou: item => this.baixou(item),
+      baixou: (item, wc) => this.baixou(item, wc),
     });
     o.pagina.receber('navegador', p => this.pedido(p));
     o.pagina.wc.on('focus', () => (this.comTeclado = false));
@@ -91,13 +108,17 @@ export class Navegador {
 
   /** adotar: o webContents que o Electron criou para um window.open. */
   criar(url = '', { ativar = true, adotar }: { ativar?: boolean; adotar?: WebContents } = {}): number {
-    const aba: Aba = { id: ++this.ultimoId, url, titulo: '', erro: '', falha: '', avisos: [] };
+    const aba = this.nova(url);
     this.abas.push(aba);
     if (adotar) this.montar(aba, adotar);
     if (ativar) this.ativa = aba.id;
     this.acomodar();
     this.mudou();
     return aba.id;
+  }
+
+  private nova(url: string, titulo = ''): Aba {
+    return { id: ++this.ultimoId, url, titulo, erro: '', falha: '', avisos: [], podeBaixar: true };
   }
 
   achar(id: number): Aba | undefined {
@@ -143,7 +164,7 @@ export class Navegador {
     vista.setVisible(false);
     this.o.janela.contentView.addChildView(vista);
     this.ligar(aba, vista.webContents);
-    if (!adotar && aba.url) this.carregar(vista.webContents, aba.url);
+    if (!adotar && aba.url) this.carregar(aba, aba.url);
     return vista;
   }
 
@@ -152,12 +173,25 @@ export class Navegador {
     if (!vista) return;
     aba.vista = undefined;
     aba.falha = '';
+    aba.indo = aba.pergunta = aba.tentou = undefined;
+    aba.podeSair = false;
     if (!this.o.janela.isDestroyed()) this.o.janela.contentView.removeChildView(vista);
     if (vista.webContents && !vista.webContents.isDestroyed()) vista.webContents.close();
   }
 
-  private carregar(wc: WebContents, url: string): void {
-    wc.loadURL(url).catch(() => {}); // a falha chega pelo did-fail-load
+  private carregar(aba: Aba, url: string): void {
+    aba.indo = url;
+    aba.vista?.webContents.loadURL(url).catch(() => {}); // a falha chega pelo did-fail-load
+  }
+
+  /**
+   * O que a barra diz: a página que está ali, segundo o Chromium. O endereço que a aba pediu não serve: quem a abriu pode
+   * escrever nela antes de ele chegar, ou depois de a trocar por about:blank, e a barra diria "banco".
+   */
+  private naBarra(aba: Aba): string {
+    const wc = aba.vista?.webContents;
+    if (!wc || aba.erro || aba.falha === 'caiu') return aba.url;
+    return aba.indo ?? (enderecoLimpo(wc.getURL()) || 'about:blank');
   }
 
   /** Só a aba à vista aparece, onde a tela disse; sem página para mostrar, o lugar é da tela. */
@@ -173,15 +207,26 @@ export class Navegador {
   }
 
   private ligar(aba: Aba, wc: WebContents): void {
+    ligarPerguntas(
+      aba,
+      wc,
+      aviso => this.avisar(aba, aviso),
+      () => this.mudou(),
+    );
     wc.on('did-start-navigation', d => {
       if (!d.isMainFrame || d.isSameDocument || d.url.startsWith('chrome-error:')) return;
       aba.erro = '';
       aba.avisos = [];
     });
+    wc.on('will-prevent-unload', () => (aba.indo = undefined)); // a página ficou, e a barra volta a dizer qual é
     wc.on('did-start-loading', () => this.mudou());
-    wc.on('did-stop-loading', () => this.mudou());
+    wc.on('did-stop-loading', () => {
+      aba.indo = undefined; // parou, virou download ou o site não tinha página para dar
+      this.mudou();
+    });
     const foi = (url: string) => {
-      if (daWeb(url)) aba.url = url;
+      aba.url = daWeb(url) ? enderecoLimpo(url) : '';
+      aba.indo = undefined;
       aba.falha = '';
       this.acomodar();
       this.mudou();
@@ -189,13 +234,13 @@ export class Navegador {
     wc.on('did-navigate', (_e, url) => foi(url));
     wc.on('did-navigate-in-page', (_e, url, principal) => principal && foi(url));
     wc.on('page-title-updated', (_e, titulo) => {
-      aba.titulo = titulo;
+      aba.titulo = titulo.slice(0, MAX_LETRAS);
       this.mudou();
     });
     wc.on('did-fail-load', (_e, codigo, _descricao, url, principal) => {
       if (!principal || codigo === -3) return; // -3: cancelada (parar, download, outro endereço)
       aba.erro = erroDeCarga(codigo);
-      if (daWeb(url)) aba.url = url;
+      if (daWeb(url)) aba.url = enderecoLimpo(url);
       this.acomodar();
       this.mudou();
     });
@@ -218,43 +263,35 @@ export class Navegador {
       d.preventDefault();
       this.avisar(aba, `Bloqueado: o site tentou abrir um endereço "${d.url.split(':')[0]}:".`);
     });
-    wc.on('will-prevent-unload', e => {
-      const sair = dialog.showMessageBoxSync(this.o.janela, {
-        type: 'question',
-        title: 'compasso',
-        message: 'Sair desta página?',
-        detail: 'O que você escreveu nela pode se perder.',
-        buttons: ['Sair', 'Ficar'],
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true,
-      });
-      if (sair === 0) e.preventDefault();
+    wc.on('select-client-certificate', (e, _url, _lista, responder) => {
+      e.preventDefault(); // sem isto, o Electron entrega o primeiro do Windows (o e-CPF do dono) a quem pedir
+      (responder as () => void)();
+      this.avisar(
+        aba,
+        'O site pediu um certificado digital seu, e o compasso negou. Use "Abrir no navegador do Windows".',
+      );
     });
     wc.on('select-bluetooth-device', (e, _lista, responder) => {
       e.preventDefault(); // sem isto, o Electron escolhe o primeiro aparelho
       responder('');
     });
-    this.ligarTeclado(wc);
+    ligarTeclado(wc, {
+      noSite: () => this.comTeclado,
+      mudouNoSite: sim => (this.comTeclado = sim),
+      ativa: () => aba.id === this.ativa,
+      devolver: () => this.o.devolverTeclado(),
+      mexeu: () => (aba.podeAbrir = aba.podeBaixar = true),
+      sair: para => {
+        this.o.pagina.wc.focus();
+        this.mandar({ sair: para });
+      },
+    });
     this.ligarJanelas(aba, wc);
     wc.on('destroyed', () => {
       // o site se fechou (window.close); quando quem fecha somos nós, a aba já largou a view
       const vista = aba.vista;
       if (!vista || (vista.webContents && vista.webContents !== wc) || this.parado) return;
       this.fechar(aba.id);
-    });
-  }
-
-  private ligarTeclado(wc: WebContents): void {
-    wc.on('focus', () => (this.comTeclado = true));
-    wc.on('before-input-event', (e, t) => {
-      if (t.type !== 'keyDown') return;
-      const f6 = t.key === 'F6' && !t.control && !t.alt && !t.shift;
-      const atalho = t.control && t.shift && !t.alt && t.code === 'KeyB';
-      if (!f6 && !atalho) return;
-      e.preventDefault();
-      this.o.pagina.wc.focus();
-      this.mandar({ sair: f6 ? 'endereco' : 'missao' });
     });
   }
 
@@ -268,6 +305,11 @@ export class Navegador {
       if (url && !navegavel(url, true))
         return nao(`Bloqueado: o site tentou abrir um endereço "${url.split(':')[0]}:".`);
       if (this.abas.length >= MAX_ABAS) return nao(`O site tentou abrir outra aba, e já há ${MAX_ABAS}.`);
+      if (!aba.podeAbrir)
+        return nao(
+          'O site tentou abrir outra aba sozinho, e o compasso não deixou. Se era o que você queria, clique de novo.',
+        );
+      aba.podeAbrir = false; // uma por clique: um site abriria dezenas
       return {
         action: 'allow',
         outlivesOpener: true,
@@ -284,15 +326,28 @@ export class Navegador {
     });
   }
 
-  private avisar(aba: Aba, aviso: string): void {
+  private avisar(aba: Aba, texto: string): void {
+    const aviso = texto.slice(0, MAX_LETRAS);
     if (aba.avisos.includes(aviso)) return;
     aba.avisos = [...aba.avisos, aviso].slice(-MAX_AVISOS);
     this.mudou();
   }
 
   /** Quem pergunta onde guardar é a janela do Windows; o arquivo nunca abre sozinho. */
-  private baixou(item: DownloadItem): void {
-    const nome = item.getFilename();
+  private baixou(item: DownloadItem, wc?: WebContents): boolean {
+    const nome = item.getFilename().slice(0, MAX_LETRAS);
+    const aba = this.abas.find(a => a.vista?.webContents === wc);
+    // cada um abre uma janela por cima do app: em laço, o dono não chegaria nem ao botão de fechar a aba
+    if (!aba?.podeBaixar) {
+      const nesta = aba ?? this.achar(this.ativa);
+      if (nesta)
+        this.avisar(
+          nesta,
+          `O site tentou baixar "${nome}" sozinho, e o compasso não deixou. Se você quer, clique de novo.`,
+        );
+      return false;
+    }
+    aba.podeBaixar = false;
     item.setSaveDialogOptions({ title: 'Onde guardar', defaultPath: path.join(app.getPath('downloads'), nome) });
     const linha = { nome, situacao: 'começando' };
     this.baixados = [...this.baixados, linha].slice(-3);
@@ -309,6 +364,7 @@ export class Navegador {
       this.mudou();
     });
     this.mudou();
+    return true;
   }
 
   // ---------- o painel ----------
@@ -318,7 +374,7 @@ export class Navegador {
     this.restaurado = true;
     if (this.o.voltarAbas()) {
       const antes = abasDoArquivo(this.ler())[this.o.ws];
-      for (const a of antes?.abas ?? []) this.abas.push({ id: ++this.ultimoId, ...a, erro: '', falha: '', avisos: [] });
+      for (const a of antes?.abas ?? []) this.abas.push(this.nova(a.url, a.titulo));
       this.ativa = this.abas[antes?.ativa ?? 0]?.id ?? 0;
     }
     if (!this.abas.length) this.criar();
@@ -338,12 +394,16 @@ export class Navegador {
       if (this.achar(p.id)) this.ativa = p.id;
       this.acomodar();
     } else if (p.acao === 'aba-fechar') this.fechar(p.id);
-    else if (p.acao === 'voltar') wc?.navigationHistory.goBack();
-    else if (p.acao === 'avancar') wc?.navigationHistory.goForward();
+    else if (p.acao === 'responder') {
+      if (aba.pergunta?.id === p.id) aba.pergunta.responder(p.sim);
+    } else if (p.acao === 'voltar') this.tentar(aba, () => wc?.navigationHistory.goBack());
+    else if (p.acao === 'avancar') this.tentar(aba, () => wc?.navigationHistory.goForward());
     else if (p.acao === 'recarregar') this.recarregar(aba);
     else if (p.acao === 'parar') wc?.stop();
-    else if (p.acao === 'entrar') wc?.focus();
-    else if (p.acao === 'externo') {
+    else if (p.acao === 'entrar') {
+      this.comTeclado = !!wc; // antes do foco: foi o dono que pediu (navegador-teclado.ts)
+      wc?.focus();
+    } else if (p.acao === 'externo') {
       if (daWeb(aba.url)) void shell.openExternal(aba.url);
     } else if (p.acao === 'zoom') wc?.setZoomFactor(proximoZoom(wc.getZoomFactor() * 100, p.passo) / 100);
     else if (p.acao === 'limpar') void this.limpar();
@@ -353,10 +413,19 @@ export class Navegador {
   private ir(aba: Aba, texto: string): void {
     const r = endereco(texto);
     if ('recusa' in r) return this.mandar({ recusa: r.recusa });
-    Object.assign(aba, { url: r.url, titulo: '', erro: '', falha: '', avisos: [] });
-    if (aba.vista) this.carregar(aba.vista.webContents, r.url);
+    aba.podeBaixar = true;
+    if (aba.vista) {
+      Object.assign(aba, { erro: '', falha: '', avisos: [] });
+      this.tentar(aba, () => this.carregar(aba, r.url));
+    } else Object.assign(aba, { url: r.url, titulo: '' });
     this.acomodar(); // sem view ainda, ela nasce aqui e carrega
     this.mudou();
+  }
+
+  /** Se a página perguntar antes de sair, "Sair" faz de novo. */
+  private tentar(aba: Aba, fazer: () => void): void {
+    aba.tentou = fazer;
+    fazer();
   }
 
   private recarregar(aba: Aba): void {
@@ -370,8 +439,8 @@ export class Navegador {
     const deNovo = !!aba.erro || aba.falha !== '';
     aba.erro = '';
     aba.falha = '';
-    if (wc && deNovo) this.carregar(wc, aba.url);
-    else wc?.reload();
+    if (wc && deNovo) this.carregar(aba, aba.url);
+    else this.tentar(aba, () => wc?.reload());
     this.acomodar();
     this.mudou();
   }
@@ -383,6 +452,8 @@ export class Navegador {
       await this.sessao.clearStorageData();
       await this.sessao.clearCache();
       await this.sessao.clearAuthCache();
+      await this.sessao.clearCodeCaches({});
+      await this.sessao.clearSharedDictionaryCache();
       aba.avisos = ['Cookies e dados deste navegador apagados.'];
     } catch (e) {
       aba.avisos = [`Não consegui apagar os dados: ${(e as Error).message}. Tente de novo.`];
@@ -424,6 +495,8 @@ export class Navegador {
 
   /** O projeto fechou. */
   parar(): void {
+    if (this.parado) return;
+    this.guardar();
     this.parado = true;
     this.descartar();
     this.soltar();
@@ -442,7 +515,7 @@ export class Navegador {
       abas: this.abas.map(a => ({
         id: a.id,
         titulo: a.titulo,
-        url: a.url,
+        url: this.naBarra(a),
         carregando: !!a.vista?.webContents?.isLoading(),
       })),
       ativa: this.ativa,
@@ -453,6 +526,12 @@ export class Navegador {
       falha: aba?.falha ?? '',
       avisos,
       baixando: this.baixados.map(b => `${b.nome}: ${b.situacao}`),
+      pergunta: aba?.pergunta && {
+        id: aba.pergunta.id,
+        texto: aba.pergunta.texto,
+        sim: aba.pergunta.sim,
+        nao: aba.pergunta.nao,
+      },
     };
   }
 
@@ -461,15 +540,16 @@ export class Navegador {
     this.o.pagina.enviar('navegador-estado', { ...this.estado(), ...extra });
   }
 
-  /** Muitos eventos chegam juntos: um estado só por volta. */
+  /** Muitos eventos chegam juntos: um estado só por vez. */
   private mudou(): void {
-    if (this.mandando || this.parado || !this.restaurado) return;
+    if (this.parado || !this.restaurado) return;
+    this.guardando ??= setTimeout(() => this.guardar(), GUARDAR_MS);
+    if (this.mandando) return;
     this.mandando = true;
-    setImmediate(() => {
+    setTimeout(() => {
       this.mandando = false;
       this.mandar();
-      this.guardar();
-    });
+    }, ESTADO_MS);
   }
 
   private ler(): string {
@@ -481,6 +561,9 @@ export class Navegador {
   }
 
   private guardar(): void {
+    clearTimeout(this.guardando);
+    this.guardando = undefined;
+    if (!this.restaurado) return; // o painel não foi aberto: o que está no arquivo vale
     const abas = this.abas.map(a => ({ url: a.url, titulo: a.titulo }));
     const desta = {
       abas,

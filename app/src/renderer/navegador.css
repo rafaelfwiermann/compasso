@@ -184,6 +184,21 @@
   border-bottom: 1px solid var(--borda-suave);
 }
 
+/* o texto é do site e pode ser comprido: rola, e os botões ficam à vista */
+.nav-pergunta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-6);
+}
+
+.nav-pergunta > span {
+  flex: 1 1 200px;
+  max-height: 120px;
+  overflow-y: auto;
+  white-space: pre-line;
+}
+
 /* o que há aqui só aparece sem página por cima: aba vazia, erro ou queda */
 .nav-pagina {
   flex: 1;

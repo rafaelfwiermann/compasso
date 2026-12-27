@@ -31,6 +31,8 @@ export type PedidoNavegador =
         | 'aba-nova';
     }
   | { acao: 'zoom'; passo: -1 | 0 | 1 }
+  /** O botão apertado na pergunta à vista. */
+  | { acao: 'responder'; id: number; sim: boolean }
   | { acao: 'aba-ir' | 'aba-fechar'; id: number };
 
 export interface AbaNavegador {
@@ -39,6 +41,15 @@ export interface AbaNavegador {
   /** '': aba nova, sem endereço. */
   url: string;
   carregando: boolean;
+}
+
+/** O que o site quer saber do dono, no lugar da janela do Windows, que travaria o app inteiro. */
+export interface PerguntaNavegador {
+  id: number;
+  texto: string;
+  sim: string;
+  /** Sem ele, só há um botão. */
+  nao?: string;
 }
 
 export interface EstadoNavegador {
@@ -56,6 +67,8 @@ export interface EstadoNavegador {
   avisos: string[];
   /** Um por download, o mais novo por último. */
   baixando: string[];
+  /** Da aba à vista, que espera a resposta. */
+  pergunta?: PerguntaNavegador;
   /** Só nesta mensagem: o que foi digitado não serve. */
   recusa?: string;
   /** Só nesta mensagem: o teclado saiu da página do site. */
@@ -107,6 +120,10 @@ export function pedidoNavegador(v: unknown): PedidoNavegador {
   }
   if (acao === 'zoom') return { acao, passo: inteiro(p.passo, -1, 1) as -1 | 0 | 1 };
   if (acao === 'aba-ir' || acao === 'aba-fechar') return { acao, id: inteiro(p.id, 1, Number.MAX_SAFE_INTEGER) };
+  if (acao === 'responder') {
+    if (typeof p.sim !== 'boolean') throw new Error('navegador: resposta inválida (esperava sim ou não)');
+    return { acao, id: inteiro(p.id, 1, Number.MAX_SAFE_INTEGER), sim: p.sim };
+  }
   if (acao === 'lugar') {
     if (p.lugar === null) return { acao, lugar: null };
     const l = (p.lugar ?? {}) as Record<string, unknown>;

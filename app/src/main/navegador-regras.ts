@@ -1,5 +1,6 @@
 // As regras do navegador do dono: o que é endereço, o que se bloqueia e os textos. Puras, sem Electron.
 import { BlockList, isIP } from 'net';
+import { MAX_ENDERECO } from '../comum/navegador';
 
 /** As portas que o compasso usa de fábrica (servidor e memória, nos dois canais). */
 export const PORTAS_DO_COMPASSO = [7777, 7778, 7779, 7780];
@@ -71,6 +72,23 @@ const ler = (url: string): URL | null => {
   }
 };
 
+/** O perfil do projeto. Só o que o Windows distingue em nome de pasta fica como está: dois ids nunca dão o mesmo perfil. */
+export const particaoDe = (ws: string) =>
+  `persist:nav-${ws.replace(/[^a-z0-9-]/g, c => `_${c.charCodeAt(0).toString(16)}_`)}`;
+
+/**
+ * O endereço que se mostra e se guarda: sem o "usuario:senha@", que passaria por nome de site (https://banco.com@outro.com).
+ * Comprido demais, só o site: um deles teria milhões de letras, em cada estado e em cada gravação.
+ */
+export function enderecoLimpo(url: string): string {
+  const u = ler(url);
+  if (!u || !/^https?:$/.test(u.protocol)) return url.slice(0, MAX_ENDERECO);
+  if (url.length > MAX_ENDERECO) return `${u.origin}/`;
+  if (!u.username && !u.password) return url;
+  u.username = u.password = '';
+  return u.href;
+}
+
 export const daWeb = (url: string) => /^https?:$/.test(ler(url)?.protocol ?? '');
 /** O que um quadro pode abrir: a página inteira, só web e about:blank; um quadro de dentro, também o que ela mesma cria. */
 export function navegavel(url: string, principal: boolean): boolean {
@@ -103,16 +121,22 @@ export interface Requisicao {
  * Um site de fora não chama esta máquina nem a rede interna. Abrir um endereço na própria aba (link, volta de um login)
  * pode, porque a barra mostra onde se foi parar; mandar um formulário, não.
  * dentro: o nome é desta máquina ou da rede interna (dentroPeloNome e, sem saber, a resolução dele).
+ * eraDeFora: o nome já respondeu da internet. O dono de um domínio pode apontá-lo para cá depois que a página abriu, e ela
+ * passaria a ler o que é daqui como se fosse dela.
  */
-export async function chamaParaDentro(r: Requisicao, dentro: (host: string) => Promise<boolean>): Promise<boolean> {
+export async function chamaParaDentro(
+  r: Requisicao,
+  dentro: (host: string) => Promise<boolean>,
+  eraDeFora: (host: string) => boolean = () => false,
+): Promise<boolean> {
   if (r.origem === undefined) return false;
   if (r.tipo === 'mainFrame' && /^(GET|HEAD)$/i.test(r.metodo)) return false;
   const destino = ler(r.url);
   if (!destino?.hostname) return false; // data: e blob: não saem da máquina
   const quem = ler(r.origem);
-  if (quem && nomeDe(quem.hostname) === nomeDe(destino.hostname)) return false;
+  if (quem && nomeDe(quem.hostname) === nomeDe(destino.hostname) && !eraDeFora(quem.hostname)) return false;
   if (!(await dentro(destino.hostname))) return false;
-  return !quem?.hostname || !(await dentro(quem.hostname));
+  return !quem?.hostname || eraDeFora(quem.hostname) || !(await dentro(quem.hostname));
 }
 
 /**

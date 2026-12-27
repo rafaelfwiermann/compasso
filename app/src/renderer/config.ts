@@ -23,22 +23,7 @@ const Configuracoes = {
     ConfigExtras.categoria,
     ConfigAutomatico.categoria,
     ConfigMensagens.categoria,
-    {
-      id: 'orquestrador',
-      grupo: 'Missões',
-      nome: 'Orquestrador',
-      curta: 'permissões, perguntas e como a missão abre',
-      icone: 'orquestrador',
-      frase: 'Como o orquestrador de cada missão trabalha.',
-      ajustes: [
-        ['Trabalhar sem pedir permissão', 'bypass permissions'],
-        ['Pedir a situação ao abrir uma missão', 'primeiro pedido gastar uso abrir parado'],
-        ['Retomar o orquestrador ao abrir o projeto', 'home aba continuar voltar sozinho'],
-        ['Abrir a missão em', 'conversa terminais vista tela'],
-        ['Orquestrador pausado volta sozinho quando chega um aviso', 'pausar continuar memória'],
-        ...PrazoPergunta.ajustes,
-      ],
-    },
+    ConfigOrquestrador.categoria,
     ConfigWorkflows.categoria,
     ConfigAjudantes.categoria,
     ConfigTabela.categoria,
@@ -90,7 +75,7 @@ const Configuracoes = {
     dosWorkflows: AcoesWorkflows,
     dasIas: AcoesIa,
   ) {
-    const { h, icone, botaoIcone, cabecalho, cartao, chave, linha, seletor } = Pecas;
+    const { h, icone, botaoIcone, cabecalho, cartao, linha, seletor } = Pecas;
     const CHAVE = 'compasso.config'; // 'avista', 'aberta' (atrás dos terminais) ou '': volta depois da recarga
     const CHAVE_CATEGORIA = 'compasso.config.categoria'; // 'orquestrador' ou 'ias/codex'
     const INDISPONIVEL = 'Indisponível agora: feche e abra o compasso para usar.';
@@ -100,64 +85,6 @@ const Configuracoes = {
     const [titulo, fechar] = aba.querySelectorAll('button');
     fechar.append(icone('fechar', 12));
 
-    // ---------- Orquestrador
-    /** A busca acha a linha pelo nome do ajuste. */
-    const ajuste = (nome: string, linhaDele: HTMLElement) => {
-      linhaDele.dataset.ajuste = nome;
-      return linhaDele;
-    };
-    const interruptor = (nome: string, frase: string, mudou: (ligado: boolean) => unknown) =>
-      ajuste(nome, chave(nome, false, mudou, frase, { disabled: true }));
-    const linhaBypass = interruptor(
-      'Trabalhar sem pedir permissão',
-      'Ligado, o orquestrador roda comandos e altera arquivos sem pedir a sua permissão (bypass permissions). ' +
-        'Desligado, o Claude Code pergunta antes. Vale na próxima abertura do orquestrador. Os ajudantes continuam ' +
-        'sempre em bypass. Se o seu Claude Code já usa bypass como padrão, desligar aqui não muda nada.',
-      v => gravar({ bypass_orquestrador: v }),
-    );
-    const bypass = linhaBypass.querySelector('input')!;
-    const abrirEm = Pecas.escolha<NonNullable<ConfigServidor['abrir_missao_em']>>(
-      [
-        { valor: 'terminais', titulo: 'Terminais (Padrão)', frase: 'O orquestrador e os ajudantes, em grade.' },
-        { valor: 'conversa', titulo: 'Conversa', frase: 'As mensagens do orquestrador, com um painel ao lado.' },
-        { valor: 'ultima', titulo: 'Como eu deixei', frase: 'Do jeito em que cada missão estava.' },
-      ],
-      'terminais',
-      v => gravar({ abrir_missao_em: v }),
-      'Abrir a missão em',
-    );
-    const cartaoAbrir = cartao(
-      'Abrir a missão em',
-      { frase: 'Vale na primeira vez que a missão aparece depois de abrir o compasso. Depois, Ctrl+Shift+T troca.' },
-      ajuste('Abrir a missão em', abrirEm),
-    );
-    const linhaRetomar = interruptor(
-      'Retomar o orquestrador ao abrir o projeto',
-      'Ligado, abrir um projeto retoma o orquestrador da missão mais recente, e só o dela. Desligado, a missão aparece e ' +
-        'ele espera o seu clique. Os das outras missões sempre esperam. Vale na próxima vez que você abrir um projeto. ' +
-        'Padrão: ligado.',
-      v => gravar({ projeto_retomar: v }),
-    );
-    const retomar = linhaRetomar.querySelector('input')!;
-    const cartaoRetomar = cartao('Ao abrir um projeto', {}, linhaRetomar);
-    const linhaPedir = interruptor(
-      'Pedir a situação ao abrir uma missão',
-      'Ligado, o orquestrador abre já contando onde a missão está, e isso gasta uso. Desligado, ele abre parado, mesmo ' +
-        'com objetivo escrito: escreva para começar. Avisos e entregas continuam chegando. Vale na próxima abertura. ' +
-        'Padrão: ligado.',
-      v => gravar({ pedir_situacao: v }),
-    );
-    const pedir = linhaPedir.querySelector('input')!;
-    const cartaoPedir = cartao('Ao abrir uma missão', {}, linhaPedir);
-    const linhaVolta = interruptor(
-      'Orquestrador pausado volta sozinho quando chega um aviso',
-      'Ligado, quando um ajudante entrega ou falha, o orquestrador pausado abre de novo na mesma conversa e recebe o ' +
-        'aviso. Desligado, ele continua pausado, o aviso espera por ele e o sino conta. Vale na hora. Padrão: ligado.',
-      v => gravar({ orquestrador_pausado_volta: v }),
-    );
-    const voltaSozinho = linhaVolta.querySelector('input')!;
-    const cartaoPausa = cartao('Pausa para poupar memória', {}, linhaVolta);
-    const semConfig = h('p', { class: 'config-estado', role: 'status' }, INDISPONIVEL);
     let real: ConfigServidor | null = null; // o último valor que o servidor disse; null: não disse
     let pedido = false; // mudança ainda sem resposta
 
@@ -168,7 +95,7 @@ const Configuracoes = {
     const imagem = ConfigImagem.criar(gravar);
     const shell = ConfigShell.criar(gravar);
     const navegador = ConfigNavegador.criar(gravar, INDISPONIVEL);
-    const perguntas = PrazoPergunta.criar(gravar);
+    const orquestrador = ConfigOrquestrador.criar(gravar, INDISPONIVEL);
     const automatico = ConfigAutomatico.criar(gravar, INDISPONIVEL, {
       ha: para => Configuracoes.buscar('').some(a => a.c.id === para.split('/')[0]),
       ir: (para, ajuste) => ir(para, ajuste),
@@ -194,21 +121,7 @@ const Configuracoes = {
     const workflows = ConfigWorkflows.criar(dosWorkflows, aoAparecer('workflows'), avisar, naFrente('workflows'));
     /** aviso: por que a última mudança não valeu. */
     function pintarConfig(aviso = '') {
-      bypass.disabled = !real;
-      bypass.checked = !!real?.bypass_orquestrador;
-      // servidor antigo: a opção não faria nada, então não aparece
-      cartaoRetomar.hidden = retomar.disabled = real?.projeto_retomar === undefined;
-      retomar.checked = !!real?.projeto_retomar;
-      cartaoPedir.hidden = pedir.disabled = real?.pedir_situacao === undefined;
-      pedir.checked = !!real?.pedir_situacao;
-      cartaoPausa.hidden = voltaSozinho.disabled = real?.orquestrador_pausado_volta === undefined;
-      voltaSozinho.checked = !!real?.orquestrador_pausado_volta;
-      cartaoAbrir.hidden = !real?.abrir_missao_em;
-      for (const r of abrirEm.querySelectorAll('input')) {
-        r.disabled = cartaoAbrir.hidden;
-        r.checked = r.value === real?.abrir_missao_em;
-      }
-      semConfig.textContent = aviso || (real ? '' : INDISPONIVEL);
+      orquestrador.pintar(real, aviso);
       cobranca.pintar(real, aviso);
       ajudantes.pintar(real, aviso);
       limite.pintar(real, aviso);
@@ -216,7 +129,6 @@ const Configuracoes = {
       imagem.pintar(real, aviso);
       shell.pintar(real);
       navegador.pintar(real);
-      perguntas.pintar(real);
       jev.pintar(real, aviso);
       tabela.pintar(real);
       extras.pintar(real);
@@ -243,6 +155,8 @@ const Configuracoes = {
       String(aparencia.letra),
       () => mudar({ letra: Number(letra.value) }),
     );
+    const linhaLetra = linha('Tamanho da letra', 'Vale para todos os terminais.', letra);
+    linhaLetra.dataset.ajuste = 'Tamanho da letra';
     const amostra = h(
       'pre',
       { class: 'config-terminal', 'data-cores': TERMINAL_DE[aparencia.paleta], 'aria-hidden': 'true' },
@@ -293,15 +207,7 @@ const Configuracoes = {
       extras: () => extras.pagina,
       automatico: () => automatico.pagina,
       mensagens: () => mensagens.pagina,
-      orquestrador: () => [
-        semConfig,
-        cartao('Permissões', {}, linhaBypass),
-        perguntas.opcao,
-        cartaoRetomar,
-        cartaoPedir,
-        cartaoAbrir,
-        cartaoPausa,
-      ],
+      orquestrador: () => orquestrador.pagina,
       ajudantes: () => ajudantes.pagina,
       navegador: () => navegador.pagina,
       workflows: () => workflows.pagina,
@@ -313,12 +219,7 @@ const Configuracoes = {
       cofre: () => cofre.pagina,
       terminal: () => [
         imagem.recado,
-        cartao(
-          'Letra',
-          {},
-          ajuste('Tamanho da letra', linha('Tamanho da letra', 'Vale para todos os terminais.', letra)),
-          amostra,
-        ),
+        cartao('Letra', {}, linhaLetra, amostra),
         shell.opcao,
         imagem.opcao,
         imagem.teclado,

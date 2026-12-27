@@ -10,9 +10,11 @@ import {
   chamaParaDentro,
   dentroPeloNome,
   endereco,
+  enderecoLimpo,
   erroDeCarga,
   navegavel,
   negado,
+  particaoDe,
   portasDoCompasso,
   proibida,
   proximoZoom,
@@ -141,6 +143,22 @@ test('site de fora não chama esta máquina nem a rede interna', async () => {
   assert.ok(!(await r('data:text/plain,a', FORA)));
 });
 
+test('o endereço à vista: sem o nome que se passa por site, e sem milhões de letras', () => {
+  assert.equal(enderecoLimpo('https://www.banco.com.br%2Fconta@hostil.com/a?b#c'), 'https://hostil.com/a?b#c');
+  assert.equal(enderecoLimpo('https://ana:senha@x.com/'), 'https://x.com/');
+  assert.equal(enderecoLimpo(`https://x.com/${'a'.repeat(1e6)}`), 'https://x.com/');
+  for (const u of ['', 'about:blank', 'https://x.com/a%20b?q=1#/tela', 'http://localhost:4200/'])
+    assert.equal(enderecoLimpo(u), u);
+});
+
+test('o perfil de cada projeto: o id de sempre fica igual, e dois ids nunca dão o mesmo', () => {
+  const id = '3e6d027f-cb3f-4eb9-a42a-0db35ebda087';
+  assert.equal(particaoDe(id), `persist:nav-${id}`);
+  const ids = ['meu.app', 'meu app', 'meu_app', 'Meu.app', 'meu/app', 'meu_2e_app'];
+  assert.equal(new Set(ids.map(i => particaoDe(i).toLowerCase())).size, ids.length);
+  for (const i of ids) assert.match(particaoDe(i), /^persist:nav-[\w-]+$/);
+});
+
 test('textos: permissão negada, erro de carga, zoom e a apresentação aos sites', () => {
   assert.match(negado('geolocation'), /saber onde você está, e o compasso negou/);
   assert.match(negado('nova-no-chromium'), /"nova-no-chromium"/);
@@ -185,6 +203,7 @@ test('pedidos da tela ao lado principal são conferidos', () => {
     { acao: 'lugar', lugar: null },
     { acao: 'lugar', lugar: { x: 0, y: 40, width: 500, height: 600 } },
     { acao: 'fechar' },
+    { acao: 'responder', id: 4, sim: false },
   ];
   for (const p of ok) assert.deepEqual(validar('navegador', [p]), [p]);
   assert.deepEqual(validar('navegador', [{ acao: 'voltar', a: 'mais' }]), [{ acao: 'voltar' }]);
@@ -194,6 +213,8 @@ test('pedidos da tela ao lado principal são conferidos', () => {
     { acao: 'ir', texto: 'a'.repeat(9000) },
     { acao: 'zoom', passo: 5 },
     { acao: 'aba-ir', id: '1' },
+    { acao: 'responder', id: 4, sim: 'sim' },
+    { acao: 'responder', sim: true },
     { acao: 'lugar', lugar: { x: -1, y: 0, width: 1, height: 1 } },
     { acao: 'lugar', lugar: { x: 0, y: 0, width: 1.5, height: 1 } },
   ])

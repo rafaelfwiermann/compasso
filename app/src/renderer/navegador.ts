@@ -331,7 +331,7 @@ const NavegadorTela = (() => {
 
     function desenhar(e: Estado) {
       const aba = atual();
-      const json = JSON.stringify([e.abas, e.ativa, e.erro, e.falha, e.avisos, e.baixando, recusa]);
+      const json = JSON.stringify([e.abas, e.ativa, e.erro, e.falha, e.avisos, e.baixando, e.pergunta, recusa]);
       voltar.disabled = !e.voltar;
       avancar.disabled = !e.avancar;
       const carregando = !!aba?.carregando;
@@ -354,8 +354,28 @@ const NavegadorTela = (() => {
       desenharAbas(e);
       // muitas abas rolam; a escolhida fica à vista
       abas.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      redesenhar(recados, () => desenharRecados(e));
+      pagina.replaceChildren(...semPagina(e));
+    }
+
+    /** O que o site quer saber: o botão só vale para a pergunta que o dono leu. */
+    function daPergunta(p: NonNullable<Estado['pergunta']>) {
+      const responder = (sim: boolean) => () => {
+        mandar({ acao: 'responder', id: p.id, sim });
+        mandar({ acao: 'entrar' }); // o botão some, e o teclado iria junto
+      };
+      return h(
+        'p',
+        { class: 'nav-pergunta' },
+        h('span', null, p.texto),
+        Pecas.botao(p.sim, responder(true), '', { 'data-k': 'pergunta-sim' }),
+        p.nao && Pecas.botao(p.nao, responder(false), 'liso', { 'data-k': 'pergunta-nao' }),
+      );
+    }
+    function desenharRecados(e: Estado) {
       recados.replaceChildren(
         ...[
+          e.pergunta && daPergunta(e.pergunta),
           recusa && h('p', { class: 'p-erro' }, recusa),
           e.falha === 'travou' &&
             h(
@@ -368,7 +388,6 @@ const NavegadorTela = (() => {
           ...e.baixando.map(b => h('p', null, `Download de ${b}`)),
         ].filter((n): n is HTMLParagraphElement => !!n),
       );
-      pagina.replaceChildren(...semPagina(e));
     }
 
     o.ponte.aoNavegador?.(e => {

@@ -44,6 +44,10 @@ import { semNucleo } from './sem-nucleo';
 import { Servidor } from './servidor';
 import { Terminais } from './terminais';
 
+// o print() de um site abre a janela de impressão do Windows, e o processo principal, com todos os terminais, para até ela
+// fechar: assim quem espera é um processo à parte
+app.commandLine.appendSwitch('enable-features', 'EnableOopPrintDrivers');
+
 const autoteste = process.argv.includes('--autoteste');
 let win: BrowserWindow | null = null;
 let casa: Pagina; // a da própria janela
@@ -209,7 +213,8 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
   vistas.set(projeto, vista);
   const arquivo = path.join(app.getPath('userData'), 'navegador.json');
   const voltarAbas = () => gerais.voltarAbas;
-  navegadores.set(projeto, new Navegador({ janela: win!, pagina, ws: p.ws, porta, arquivo, voltarAbas }));
+  const doProjeto = { pagina, ws: p.ws, porta, arquivo, voltarAbas };
+  navegadores.set(projeto, new Navegador({ janela: win!, ...doProjeto, devolverTeclado: focarPagina }));
   return projeto;
 }
 
@@ -460,6 +465,7 @@ app.on('before-quit', e => {
   if (win && !win.isDestroyed() && !saida.pedir()) return;
   pararRecarga();
   solto?.parar();
+  for (const n of navegadores.values()) n.parar(); // guardam as abas
   void Promise.resolve(projetos?.sair())
     .then(() => Promise.all([solto?.ptys.fecharTodos(), comecando?.ptys.fecharTodos()]))
     .finally(() => {

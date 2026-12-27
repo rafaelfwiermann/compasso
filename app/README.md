@@ -256,16 +256,25 @@ processos; os endereços ficam no `navegador.json` do app, e a aba só carrega q
 
 - **Endereço:** sem protocolo vira `https`, ou `http` se for deste computador. O que não parece endereço é recusado: nada vai
   a buscador.
-- **Abas:** `window.open` e link de nova janela viram aba, até 20, ligadas a quem abriu (popup de login). O Google pode recusar
-  o login dentro de um programa: a tela avisa e oferece o navegador do Windows.
-- **Download:** o Windows pergunta onde guardar; o andamento aparece no painel, e o arquivo nunca abre sozinho.
+- **Endereço à vista:** é o da página que está ali, segundo o Chromium, sem `usuario:senha@`. O que você digitou aparece enquanto
+  carrega; se não abrir, volta o de antes. Aba escrita por outra página diz `about:blank`.
+- **Abas:** `window.open` e link de nova janela viram aba, até 20, ligadas a quem abriu (popup de login), uma por clique ou tecla
+  sua: a que o site tenta abrir sozinho é negada, com recado. Aba que abre não tira o teclado de um terminal. O Google pode
+  recusar o login dentro de um programa: a tela avisa e oferece o navegador do Windows.
+- **Perguntas do site** (`main/navegador-perguntas.ts`): sair com algo por salvar, `alert` e `confirm` aparecem no painel, acima da
+  página, e só a aba delas espera. Se quem quis sair foi a página (um link), depois de "Sair" é preciso clicar de novo.
+- **Imprimir:** é a janela do Windows, num processo à parte, para não parar os terminais (`EnableOopPrintDrivers`, em `index.ts`).
+- **Download:** o Windows pergunta onde guardar; o andamento aparece no painel, e o arquivo nunca abre sozinho. Um por clique: os
+  que o site começa sozinho são negados, com recado.
 - **Perfil:** um por projeto (`persist:nav-<id>`): cookies, logins e dados de um não aparecem no outro.
 - **O que o site não faz** (`main/navegador-regras.ts` e `main/navegador-sessao.ts`): não tem preload, Node nem canal com o app;
   só `http` e `https` (nada de `file:`, `javascript:` ou protocolo de outro programa); permissões negadas com recado;
-  certificado inválido só é aceito neste computador, com aviso; as portas do compasso não respondem a ninguém ali; site de
-  fora não chama este computador nem a rede interna.
+  certificado inválido só é aceito neste computador, com aviso; certificado digital seu (e-CPF) não é entregue; as portas do
+  compasso não respondem a ninguém ali; site de fora não chama este computador nem a rede interna, nem quando o nome dele passa a
+  apontar para cá com a página aberta. Uma VPN ligada no meio do uso faz o mesmo: feche e abra o projeto.
 - **Limites:** link ou redirecionamento de um site de fora pode abrir, na própria aba, uma página deste computador (é a volta
-  de um login), e a barra mostra o endereço; formulário, não. WebRTC não passa por esses bloqueios. A senha pedida em janela do
+  de um login), e a barra mostra o endereço; formulário, não. WebRTC e WebTransport não passam por esses
+  bloqueios: tocam a porta, sem conseguir falar HTTP com ela. WebSocket não passa pela conferência depois da conexão. A senha pedida em janela do
   navegador (autenticação HTTP) não é atendida.
 - **Para os agentes (ainda não):** o motor cria, acha e fecha aba por um id (`criar`, `conteudo`, `fechar`), sem depender da
   tela. Para agir numa página escondida falta o que diz a armadilha do clique em página escondida.
@@ -587,6 +596,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/navegador.ts`    | o navegador de um projeto: abas, views, estado para o painel e o `navegador.json`              |
 | `…/navegador-regras.ts`    | o que é endereço, o que se bloqueia e os textos, sem Electron                                  |
 | `…/navegador-sessao.ts`    | o perfil: requisições, permissões, certificado e download                                      |
+| `…/navegador-perguntas.ts` | o que o site pergunta (sair, `alert`, `confirm`), respondido no painel                         |
+| `…/navegador-teclado.ts`   | quem tem o teclado, a tela ou a página do site, e as teclas que o levam de volta               |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                                |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                            |
 | `…/estado.ts`              | o que a tela mostra: missões, agentes, frentes, perguntas, limites e o que não abriu           |
@@ -681,6 +692,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-mensagens.*`     | a página "Mensagens automáticas": os textos, o exemplo e o texto do dono no fim                |
 | `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`            |
 | `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                       |
+| `…/config-orquestrador.ts` | a página "Orquestrador": permissão, prazo das perguntas, como a missão abre e a volta da pausa |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": fila, permissão, aviso de parado e o que o ajudante leva                 |
 | `…/config-tabela.*`        | a página "Quem faz cada tarefa": a lista, o que falta salvar e o histórico                     |
 | `…/config-tabela-linha.ts` | a linha aberta dela: os campos                                                                 |
