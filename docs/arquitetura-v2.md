@@ -389,7 +389,7 @@ Os processos e as conexões:
 ### 5.1 Fila de ajudantes (`nucleo\fila.go` e `nucleo\fila_ajudantes.go`)
 
 Com `fila_ligada` nas Configurações (o padrão é ligada; quem gravou uma escolha fica com ela), o ajudante que não cabe no
-computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila é uma só para todas as missões e projetos do servidor.
+computador espera e abre sozinho. Desligada, o computador não segura ninguém; o limite do Claude (5.1.1) ainda segura. A fila é uma só para todas as missões e projetos do servidor.
 
 - **Regra** (`fila.go`, funções puras): abre se sobrar o mínimo de memória (`fila_memoria_pct`, % do total; padrão 10, de 5
   a 50) depois de reservar 0,8 GB para ele e para cada agente aberto há menos de 3 min, e se a média de 1 min do processador,
@@ -399,7 +399,7 @@ computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila 
   abre.
 - **Conferência** (`fila_ajudantes.go`): a cada 5 s, depois da leitura da medida, e sempre que alguém mexe na fila. Delegar
   é entrar no fim dela e conferir na hora: com espaço, a resposta do `c-delegate` é a mesma de sempre. Só é pulado quem
-  abre no app com o app desconectado, ou com o Claude com ele desligado no compasso.
+  abre no app com o app desconectado, ou com o Claude com ele desligado no compasso ou no teto (5.1.1).
 - **Nunca esperam:** o orquestrador, o reabrir pelo dono, o terminal avulso e o "Abrir mesmo assim".
 - **Travas:** `travaFila` cobre decidir e gravar, e vem antes de `e.transicao` e `n.trava`. Montar o comando e abrir o
   terminal ficam fora dela. Um `c-close` no instante da abertura ou tira da fila, ou fecha quem já abriu.
@@ -410,6 +410,25 @@ computador espera e abre sozinho. Desligada, todo ajudante abre na hora. A fila 
   (`de_id`); já ter uma é já ter avisado, até depois de o servidor reiniciar.
 - **Log:** evento `fila` (`entrou`, `abriu`, `demorou`, `saiu`) com memória livre, processador, recentes, trabalhando, motivo e
   segundos de espera. É com ele que se ajustam os números da regra.
+
+#### 5.1.1 Claude no teto (`nucleo\fila_teto.go`, `fila_teto_ligar.go` e `tabela_teto.go`)
+
+Com as 5 horas do Claude em `uso_teto_5h_pct` ou mais, na última leitura (com o número vivo), o ajudante novo em Claude:
+
+| Situação | O que acontece |
+|---|---|
+| `fila_limite_5h` ligada (de fábrica) | espera, motivo `limite`, com a hora da volta |
+| marcado, com `ajudante_codex` e `ajudante_codex_no_teto` ligadas, e o Codex pode e tem folga | abre no Codex |
+| marcado, e o Codex não pode ou está num dos tetos dele | espera (ou, com `fila_limite_5h` desligada, abre no Claude) |
+| leitura velha, com erro, desligada, ou passou a hora da volta | abre |
+
+- **A marca** (`no_teto: {modelo, effort}`) é da linha ou, para quem vai sem linha, do padrão; a linha sem marca não herda a do padrão. Vai
+  para o `escolha.json` na delegação. Não vale para o que veio do dono, do passo do workflow ou da troca do orquestrador, nem com skill
+  ou MCP. Fica em `quem-faz-teto.json`, por id de linha: o compasso anterior, ao salvar o `quem-faz.json`, apaga o campo que não conhece.
+- **O ajudante só vira Codex ao sair da fila** (`AbrirDaFilaCom`): enquanto espera, nada precisa ser desfeito se algo mudar.
+- **A pergunta ao Codex** é a da abertura (5.8), fora da `travaFila`. A resposta vale 1 min se serve e 5 se não: cada uma abre o programa dele.
+- **Servidor reiniciado:** a última leitura no teto fica em `teto-claude.json` e vale até a primeira leitura nova, pelo prazo de sempre.
+- **O sino** é o aviso do teto que já havia, um por janela; muda só o que ele diz do ajudante novo.
 
 ### 5.2 Limite de uso da conta (`nucleo\limite.go`)
 
@@ -847,7 +866,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /mcp` | Claude Code, com a chave do agente | MCP stateless |
 | `POST /api/orquestrador` | lançador, app | cria ou escolhe a missão e o agente `O<n>`; devolve `{agente, sessao_nome, comando{exe,args,env,cwd}}` |
 | `POST /api/orquestrador/escrevendo` | app (ainda não chama) | `{ws, agente}`: o dono está digitando para o orquestrador, e a contagem das perguntas da missão recomeça (5.5). Para mandar a cada poucos segundos enquanto há texto por enviar. 409 se o agente é ajudante |
-| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou}`; motivo é `memoria`, `processador`, `medindo`, `app` ou `desligado` (o dono desligou o Claude no compasso). Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
+| `GET /api/arvore?ws=` | app, `nucleo status` | workspace → missões → agentes → tasks, em JSON. Cada agente diz se tem diálogo aberto e se dá para escrever no terminal dele (6.4). Quem está na fila tem `estado: "abrindo"` e o campo opcional `fila: {posicao, motivo, desde, demorou, volta?}`; motivo é `memoria`, `processador`, `medindo`, `app`, `desligado` (o dono desligou o Claude no compasso) ou `limite` (o Claude no teto, 5.1.1; `volta` é quando ele volta, se se sabe). Quem parou pelo limite de uso tem o campo opcional `limite` (5.2) |
 | `GET /api/projetos` | app | `{itens: [{ws, nome, caminho, usado_em, existe, motivo?, aberto, contas, erro?}]}`, o usado por último primeiro (`nucleo\projetos.go`). Só lê: não abre, não migra e não renova o uso. `motivo` (`sumiu`, `sem_acesso`, `fora_do_ar`) vem com `existe: false`; cada pasta tem 1 s para responder, todas ao mesmo tempo. `contas` é `{vivos, trabalham, parados, precisam}`, ou `null` se não se sabe, e `erro` diz por quê. O projeto que este servidor não carregou (`aberto: false`) é lido no banco dele, só para leitura; formato antigo dá `null` |
 | `GET /api/projeto?caminho=` | app | `{caminho, nome, ws, era?, existe, motivo?, recusa?, instalado, grava}`: o que abrir a pasta faria, sem gravar. `ws` vazio = não está na lista; por atalho de pasta ou pela rede, `caminho` volta como está na lista (`daPasta`, que também vale para a pasta do `/api/orquestrador`, da árvore e do MCP); `era` é a pasta antiga do projeto que mudou para esta; `grava` é `[{arquivo, como}]`, e `como` é `cria`, `acrescenta` ou `move`; `recusa` é a frase para o dono |
 | `POST /api/projeto/abrir` | app | `{ws}` ou `{caminho, gravar}` → `{ws, nome, caminho, missao, retomar}`: registra a pasta e renova o uso, e não abre agente. Pasta nova sem `gravar: true`: 409, e nada é gravado. `missao` é a mais recente (vazia = nenhuma ativa); `retomar`, se o app deve retomar o orquestrador dela (`projeto_retomar`) |
@@ -867,7 +886,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `GET /api/cobranca?projeto=` | app | os arquivos de configuração que fariam uma IA cobrar por uso ou falar com outro endereço (`nucleo\cobranca_arquivo.go`): `{achados: [{ia, de, arquivo, campo, tipo, vale?}], nao_lidos: [{ia, de, arquivo, motivo}]}`. `ia` é `claude`, `codex` ou `antigravity`; `de` é `pessoa`, `projeto` ou `computador`; `tipo` é `chave`, `endereco`, `comando` ou `certificado` (este só do projeto); `vale` marca o que o compasso não consegue desfazer; nenhum valor sai. `projeto` é o caminho completo da pasta; sem ele, só o que não é de projeto. Só lê: não registra o projeto, não roda o `apiKeyHelper` e não muda a abertura de ninguém |
 | `GET /api/extras?ws=&atualizar=` | app | a lista "Skills e MCPs" do Claude (`nucleo\extras.go`): `{itens, erros?, lido_em}`. Cada item: `{tipo, nome, origem, ligado, plugin?, descricao?, preso?, erro?, tokens?, fora_do_ajudante?, desligado_no_claude?, todo_ajudante?, todo_ajudante_preso?}`. `erros` vai por parte (`skills`, `plugins`, `mcps`), e as outras vêm. Sem `ws`, só o que é da pessoa. Guardada por 1 min; `atualizar=1` lê de novo. Leva de 0,5 a 20 s |
 | `POST /api/extras` | app | `{ws?, tipo, nome}` e `ligado` ou, num MCP, `todo_ajudante`; responde como o `GET`. 409: a chave está presa, com o motivo; 400: não está na lista. Grava `claude_extras` no `config.json`, que o `POST /api/config` recusa |
-| `GET /api/tabela?ws=` | app | a tabela "Quem faz cada tarefa" do dono (`nucleo\tabela.go`, `nucleo\tabela_http.go`): `{versao, padrao, linhas, avisos, historico, erro?}`. `avisos` vai por id de linha (`""` é o padrão) e diz o que está quebrado e o que vale no lugar; `historico` diz se há cópia para desfazer; `erro`, que o arquivo está estragado e vale a vazia. `ws`, opcional nas três que conferem, soma as CLIs e as skills do projeto |
+| `GET /api/tabela?ws=` | app | a tabela "Quem faz cada tarefa" do dono (`nucleo\tabela.go`, `nucleo\tabela_http.go`): `{versao, padrao, linhas, avisos, historico, erro?}`. `avisos` vai por id de linha (`""` é o padrão) e diz o que está quebrado e o que vale no lugar; `historico` diz se há cópia para desfazer; `erro`, que o arquivo está estragado e vale a vazia. `no_teto`, numa linha ou no padrão, é a marca do teto (5.1.1). `ws`, opcional nas três que conferem, soma as CLIs e as skills do projeto |
 | `POST /api/tabela?ws=` | app | `{versao, padrao, linhas}`, com a `versao` lida; responde como o `GET`. 400: "linha 2 (Título): campo: motivo", e nada é gravado; 409: mudou desde a leitura, releia; 500: o disco |
 | `GET /api/tabela/historico` | app | `[{id, quando, versao, linhas}]`, da mais nova à mais velha, até 20 |
 | `POST /api/tabela/desfazer?ws=` | app | `{versao, id}`: volta à cópia do histórico, e a atual vai para ele; responde e recusa como o `POST /api/tabela` |

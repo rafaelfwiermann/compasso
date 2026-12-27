@@ -26,6 +26,7 @@ const (
 	motivoMedindo     = "medindo"
 	motivoApp         = "app"       // o terminal dele é do app, que não está conectado
 	motivoDesligado   = "desligado" // o dono desligou o Claude Code no compasso
+	motivoTeto        = "limite"    // as 5 horas do Claude estão no teto (fila_teto.go)
 )
 
 // regraFila decide por um ajudante. recentes: abertos há pouco, que ainda não pesam por inteiro na medida;
@@ -46,7 +47,7 @@ func regraFila(m Medida, c Config, recentes, trabalhando, esperando int) (abrir 
 }
 
 // motivosFila: por que cada um da fila, na ordem de chegada, ainda espera; vazio = abre agora. impedidos traz, para
-// cada um, o motivo que não é do computador (o app, ou o Claude desligado); vazio = nenhum. Quem abre já pesa na conta do
+// cada um, o motivo que não é do computador (o app, o Claude desligado ou no teto); vazio = nenhum. Quem abre já pesa na conta do
 // seguinte, e só o impedido é pulado.
 func motivosFila(m Medida, c Config, recentes, trabalhando int, impedidos []string) []string {
 	motivos, presos := make([]string, len(impedidos)), 0

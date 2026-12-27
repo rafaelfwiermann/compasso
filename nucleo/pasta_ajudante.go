@@ -141,6 +141,9 @@ func (e *espaco) doEscolha(m RegMissao, t RegTask, a RegAgente) doAjudante {
 		return doAjudante{}
 	}
 	d := doAjudante{g.Pasta, g.naTela()}
+	if g.NoTeto != nil && a.CLI == usoCodex {
+		d.escolha = strings.TrimPrefix(d.escolha+". ", ". ") + "Foi para o Codex: as 5 horas do Claude estavam no teto"
+	}
 	if d.pasta == e.Caminho {
 		d.pasta = ""
 	}

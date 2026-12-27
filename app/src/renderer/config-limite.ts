@@ -1,5 +1,5 @@
 // A página "Limite de uso" das Configurações (config.ts): se quem parou pelo limite da conta continua sozinho quando ele
-// volta, e quanto já se usou de cada conta (a leitura e os tetos). Script comum (sem import), depois de pecas.js e antes de
+// volta, se o ajudante novo espera com o Claude no teto, e quanto já se usou de cada conta (a leitura e os tetos). Script comum (sem import), depois de pecas.js e antes de
 // config.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
@@ -8,6 +8,7 @@ const ConfigLimite = (() => {
   const AVISAR = 'Avisar quando o limite acabar e voltar';
   const MOSTRAR = 'Mostrar os limites na barra de cima';
   const TETOS = 'Tetos de uso';
+  const ESPERA = 'Ajudante novo espera quando as 5 horas estão no teto';
   /** Os números, com as escolhas de cada um; padrao é o do servidor. */
   const NUMEROS: {
     campo: 'uso_a_cada_min';
@@ -42,6 +43,7 @@ const ConfigLimite = (() => {
       [MOSTRAR, 'uso contas porcentagem leitura'],
       ...NUMEROS.map((n): [string, string] => [n.titulo, n.palavras]),
       [TETOS, 'porcentagem'],
+      [ESPERA, 'fila segurar abrir'],
     ],
   };
 
@@ -62,6 +64,13 @@ const ConfigLimite = (() => {
       fraseUso: c?.uso_ligado
         ? 'Lê o Claude Code, o Codex e o Antigravity instalados, com o login deles, sem gastar mensagem.'
         : 'Desligado: nenhuma IA é lida, os limites saem da barra e o sino não avisa do teto.',
+      espera: c?.fila_limite_5h, // undefined: o servidor não tem a opção
+      fraseEspera: !c?.fila_limite_5h
+        ? 'Desligada: o ajudante novo abre mesmo com o Claude no teto, e pode parar no meio.'
+        : c.uso_ligado
+          ? `Ligada: com ${c.uso_teto_5h_pct ?? 90}% das 5 horas do Claude usados, o ajudante novo espera na fila e abre ` +
+            'sozinho quando o limite voltar.'
+          : 'Não vale agora: com os limites desligados aqui embaixo, o compasso não sabe quanto já se usou.',
       numeros: NUMEROS.map(n => c?.[n.campo] ?? n.padrao),
     };
   }
@@ -91,6 +100,18 @@ const ConfigLimite = (() => {
     linhaAvisar.dataset.ajuste = AVISAR;
     const avisar = linhaAvisar.querySelector('input')!;
     const opcao = cartao('Quando o limite acaba', {}, linha, efeito, linhaAvisar);
+    const linhaEspera = chave(
+      ESPERA,
+      false,
+      v => gravar({ fila_limite_5h: v }),
+      'Quem já trabalha segue, e sobra limite para o orquestrador. O limite da semana só avisa. “Abrir agora”, no ajudante ' +
+        'que está na fila, não espera. Vale em até 5 segundos, também para quem já está na fila. Padrão: ligada.',
+      { disabled: true },
+    );
+    linhaEspera.dataset.ajuste = ESPERA;
+    const espera = linhaEspera.querySelector('input')!;
+    const efeitoEspera = h('p', { class: 'p-ajuda', role: 'status' });
+    const cartaoEspera = cartao('Quando o Claude chega ao teto', {}, linhaEspera, efeitoEspera);
     const linhaMostrar = chave(
       MOSTRAR,
       false,
@@ -112,7 +133,7 @@ const ConfigLimite = (() => {
     });
     const linhaTetos = Pecas.linha(
       TETOS,
-      'A partir de quanto o compasso avisa. Cada IA tem os seus, na página dela, em Suas IAs.',
+      'A partir de quanto o compasso avisa e, nas 5 horas do Claude, segura o ajudante novo. Cada IA tem os seus, na página dela, em Suas IAs.',
       Pecas.botao('Ajustar tetos', aosTetos),
     );
     linhaTetos.dataset.ajuste = TETOS;
@@ -134,6 +155,9 @@ const ConfigLimite = (() => {
       efeito.textContent = e.disponivel ? e.frase : '';
       linhaAvisar.hidden = avisar.disabled = e.avisar === undefined;
       avisar.checked = !!e.avisar;
+      cartaoEspera.hidden = espera.disabled = e.espera === undefined;
+      espera.checked = !!e.espera;
+      efeitoEspera.textContent = e.fraseEspera;
       cartaoUso.hidden = mostrar.disabled = e.uso === undefined;
       mostrar.checked = !!e.uso;
       efeitoUso.textContent = e.fraseUso;
@@ -147,7 +171,7 @@ const ConfigLimite = (() => {
       recado.textContent = aviso || (e.disponivel ? '' : indisponivel);
     }
     pintar(null, '');
-    return { pagina: [recado, opcao, cartaoUso], pintar };
+    return { pagina: [recado, opcao, cartaoEspera, cartaoUso], pintar };
   }
 
   return { categoria, estado, criar };

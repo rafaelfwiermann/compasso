@@ -63,10 +63,12 @@ const MOTIVOS = new Map([
   ['medindo', 'medindo o computador'],
   ['app', 'esperando o app'],
   ['desligado', 'o Claude está desligado nas Configurações'],
+  ['limite', 'esperando o limite do Claude'],
 ]);
 // só para quem está na fila
 const posicaoFila = (a: AgenteTela) => `${a.fila!.posicao}º na fila`;
-const motivoFila = (a: AgenteTela) => MOTIVOS.get(a.fila!.motivo) ?? 'esperando a vez';
+const motivoFila = (a: AgenteTela) =>
+  [MOTIVOS.get(a.fila!.motivo) ?? 'esperando a vez', textoVolta(a.fila!.volta ?? '')].filter(Boolean).join(', ');
 /** "2º na fila, esperando memória". */
 const lugarFila = (a: AgenteTela) => `${posicaoFila(a)}, ${motivoFila(a)}`;
 

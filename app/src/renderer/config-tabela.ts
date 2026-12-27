@@ -53,6 +53,7 @@ const ConfigTabela = (() => {
     let verHistorico = false;
     // a janela aberta sobre o que falta salvar; depois: para onde o dono ia
     let pergunta: { janela: HTMLDialogElement; depois?: () => void } | null = null;
+    let config: ConfigServidor | null = null; // se há a marca do teto, e os modelos do Codex
     const abertas = new Set<string>();
     let semResposta: ReturnType<typeof setTimeout>;
 
@@ -255,6 +256,7 @@ const ConfigTabela = (() => {
 
     // ---------- a lista
     const lista = h('div');
+    const padrao = h('div');
     const achar = (k: string) => [...pagina.querySelectorAll<HTMLElement>('[data-k]')].find(e => e.dataset.k === k);
     const focar = (k: string) => {
       const el = achar(k);
@@ -262,6 +264,22 @@ const ConfigTabela = (() => {
       el?.closest('.p-campo, .tabela-linha')?.scrollIntoView({ block: 'nearest' });
     };
     const doPadrao = (campo: string) => String(atual.padrao[campo] ?? '');
+    /** A marca do teto do Claude, de uma linha ou, com '', do ajudante sem linha. */
+    const marca = (id: string, de: Record<string, unknown>) =>
+      TabelaTeto.campo(config, {
+        ...{ id, de, cli: String(de.cli || doPadrao('cli')) },
+        erro: id && erro.id === id && erro.campo === 'no_teto' ? erro.texto : '',
+        mudar(no_teto, foco) {
+          if (id && erro.id === id && erro.campo === 'no_teto') erro = SEM_ERRO;
+          if (!id) atual = { ...atual, padrao: { ...atual.padrao, no_teto } };
+          trocar(id ? atual.linhas.map(l => (l.id === id ? { ...l, no_teto } : l)) : atual.linhas, foco);
+        },
+      });
+    function pintar(c: ConfigServidor | null) {
+      const mudou = TabelaTeto.usa(c) !== TabelaTeto.usa(config);
+      config = c;
+      if (mudou) desenhar();
+    }
 
     function resumo(l: LinhaTabela): HTMLElement[] {
       const antes = base?.linhas.find(b => b.id === l.id);
@@ -272,6 +290,7 @@ const ConfigTabela = (() => {
           { class: 'tabela-nome' },
           h('b', null, R.nomeLinha(l)),
           !antes ? etiqueta('nova') : R.camposMudados(antes, l).length > 0 && etiqueta('mudou'),
+          l.no_teto && TabelaTeto.aparece(config) && etiqueta('Codex no teto'),
         ),
         h(
           'span',
@@ -341,6 +360,7 @@ const ConfigTabela = (() => {
             padrao: doPadrao,
             erro: erro.id === l.id ? erro : { campo: '', texto: '' },
             escrever: (chave, valor) => escrever(l.id, chave, valor),
+            teto: marca(l.id, l),
           }),
       );
     }
@@ -494,6 +514,10 @@ const ConfigTabela = (() => {
                 ),
           ...(carregou || ocupado ? [] : [botao('Tentar de novo', tentar, '', { 'data-k': 'tentar' })]),
         );
+        const semLinha = carregou && marca('', atual.padrao);
+        padrao.replaceChildren(
+          ...(semLinha ? [Pecas.cartao('Ajudante sem linha', { frase: 'Quando nenhuma linha serve.' }, semLinha)] : []),
+        );
         acoesTabela.hidden = !carregou;
         botaoExemplo.hidden = atual.linhas.length > 0;
         cheia.hidden = atual.linhas.length < R.MAX.linhas;
@@ -513,7 +537,7 @@ const ConfigTabela = (() => {
       'Quem manda: primeiro, o que você pede; depois, o orquestrador, se escrever o motivo; por último, esta tabela. ' +
         'Mudar aqui vale para os próximos ajudantes.',
     );
-    const pagina = h('div', { class: 'tabela' }, ordem, estragada, lista, cheia, acoesTabela, historico, barra);
+    const pagina = h('div', { class: 'tabela' }, ordem, estragada, lista, cheia, acoesTabela, padrao, historico, barra);
 
     /** Com algo por salvar, pergunta antes de sair e devolve true; depois da resposta, faz `ir`. */
     function segurar(ir: () => void): boolean {
@@ -564,7 +588,7 @@ const ConfigTabela = (() => {
     ponte.aoTabela?.(receber);
     if (!ponte.aoTabela) categoria.oculta = true; // preload antigo
     desenhar();
-    return { pagina: [pagina], ler: reler, segurar, projeto: abrirProjeto, ordem };
+    return { pagina: [pagina], ler: reler, segurar, projeto: abrirProjeto, pintar, ordem };
   }
 
   return { categoria, criar };

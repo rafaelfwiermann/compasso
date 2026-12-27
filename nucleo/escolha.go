@@ -16,7 +16,7 @@ import (
 	"unicode"
 )
 
-// escolhaGuardada é o escolha.json. Só existe se a delegação disse uma linha, skills, MCPs ou pasta; cli, modelo e effort valem os do registro.
+// escolhaGuardada é o escolha.json. Só existe se a delegação disse uma linha, skills, MCPs ou pasta, ou se há a marca do teto; cli, modelo e effort valem os do registro.
 type escolhaGuardada struct {
 	Resolvido
 	Quem  string   `json:"quem"`            // quem escolheu a linha: orquestrador, decisor ou dono
@@ -211,7 +211,7 @@ func (n *Nucleo) quemFaz(c chamador, t RegTask, a argsDelegar, passo PassoWorkfl
 	if len(servicos) == 0 {
 		r, err := n.escolher(c.e, tab, a, passo)
 		if frase != "" {
-			r.Avisos = append(r.Avisos, "dono foi ignorado: o Jev está desligado, sem chave ou sem tabela, e linha, cli, modelo e effort valem como você mandou")
+			r.Avisos = append(r.Avisos, "a frase do dono não foi conferida: o Jev está desligado, sem chave ou sem tabela, e linha, cli, modelo e effort valem como você mandou")
 		}
 		return r, tab, err
 	}
@@ -617,10 +617,10 @@ func recibo(r Resolvido, t Tabela) string {
 
 // ---------- guardar e ler de volta ----------
 
-// guardarEscolha põe a escolha na pasta do ajudante e no log. Sem linha, skills, MCPs, pedido do dono nem pasta não há o
+// guardarEscolha põe a escolha na pasta do ajudante e no log. Sem linha, skills, MCPs, pedido do dono, pasta nem marca do teto não há o
 // que guardar: o resto está no registro.
 func (n *Nucleo) guardarEscolha(c chamador, t RegTask, aj RegAgente, r Resolvido, pasta string, mcps []string) error {
-	if r.Linha == "" && len(r.Skills) == 0 && r.Dono == "" && pasta == "" && len(mcps) == 0 {
+	if r.Linha == "" && len(r.Skills) == 0 && r.Dono == "" && pasta == "" && len(mcps) == 0 && r.NoTeto == nil {
 		return nil
 	}
 	g := escolhaGuardada{r, cmp.Or(r.De["linha"], c.a.Papel), pasta, mcps}

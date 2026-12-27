@@ -26,6 +26,7 @@ type Escolha struct {
 	Effort string   `json:"effort,omitempty"`
 	Skills []string `json:"skills"`
 	Agente string   `json:"agente,omitempty"`
+	NoTeto *NoTeto  `json:"no_teto,omitempty"` // só a da linha e a do padrão (tabela_teto.go)
 }
 
 type LinhaTabela struct {
@@ -209,6 +210,9 @@ func validarTabela(t Tabela, m Maquina) error {
 	if campo != "" {
 		return errado("padrão: %s: %s", campo, msg)
 	}
+	if msg := conferirNoTeto(p.NoTeto); msg != "" {
+		return errado("padrão: no teto: %s", msg)
+	}
 	ids := map[string]bool{}
 	for i, l := range t.Linhas {
 		onde := fmt.Sprintf("linha %d", i+1)
@@ -257,6 +261,9 @@ func validarTabela(t Tabela, m Maquina) error {
 		if campo != "" {
 			return erro(campo, msg)
 		}
+		if msg := conferirNoTeto(l.NoTeto); msg != "" {
+			return erro("no teto", msg)
+		}
 	}
 	return nil
 }
@@ -281,6 +288,7 @@ func (n *Nucleo) tabelaDoDono() (Tabela, error) {
 		return tabelaVazia(), err
 	}
 	arrumarTabela(&t)
+	n.juntarMarcas(&t)
 	if err := validarTabela(t, Maquina{}); err != nil {
 		return tabelaVazia(), fmt.Errorf("%w: %v", errTabelaEstragada, err)
 	}
@@ -375,7 +383,11 @@ func (n *Nucleo) substituirTabela(versaoLida int, nova Tabela) (Tabela, error) {
 		return Tabela{}, err
 	}
 	nova.Versao = versaoLida + 1
-	if err := gravarJSON(arq, nova); err != nil {
+	semMarcas, err := n.gravarMarcas(nova)
+	if err != nil {
+		return Tabela{}, err
+	}
+	if err := gravarJSON(arq, semMarcas); err != nil {
 		return Tabela{}, err
 	}
 	return nova, nil

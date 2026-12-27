@@ -24,8 +24,8 @@ const IA_CODEX: PaginaIa = (() => {
     },
     contas: { ...contas, assinatura: { ...contas.assinatura, titulo: 'Conectado com a sua assinatura' } },
     tetos: {
-      codex_teto_5h_pct: C.teto5h(nome, C.TETO_DO_CLAUDE),
-      codex_teto_semana_pct: C.tetoSemana(C.TETO_DO_CLAUDE),
+      codex_teto_5h_pct: C.teto5h(nome, C.TETO_DO_CLAUDE, 'Nele, nenhum ajudante passa do Claude para o Codex. '),
+      codex_teto_semana_pct: C.tetoSemana(C.TETO_DO_CLAUDE, 'Como o das 5 horas'),
     },
     barra: { codex_barra_5h: C.BARRA_5H, codex_barra_semana: C.BARRA_SEMANA },
     ultimoPadrao: { codex_ultimo_padrao: C.ultimoPadrao() },

@@ -60,12 +60,16 @@ func (r *Registro) ContarFila(missaoID int64) (n int, err error) {
 }
 
 // AbrirDaFila tira da fila para abrir: segue "abrindo", como quem acabou de ser delegado, e criado_em vira agora.
-func (r *Registro) AbrirDaFila(id int64) (RegAgente, error) {
+func (r *Registro) AbrirDaFila(id int64) (RegAgente, error) { return r.AbrirDaFilaCom(id, "", "", "") }
+
+// AbrirDaFilaCom abre com outra CLI, modelo e effort: no teto do Claude, o ajudante vai para o Codex. "" = fica o que ele tem.
+func (r *Registro) AbrirDaFilaCom(id int64, cli, modelo, effort string) (RegAgente, error) {
 	return r.regMudarAgente(id, func(tx *sql.Tx, a RegAgente) error {
 		if !a.NaFila() {
 			return regForaDaFila(a)
 		}
-		_, err := tx.Exec("UPDATE agente SET fila_em = NULL, criado_em = ? WHERE id = ?", agora(), id)
+		_, err := tx.Exec("UPDATE agente SET fila_em = NULL, criado_em = ?, cli = COALESCE(NULLIF(?, ''), cli), modelo = COALESCE(NULLIF(?, ''), modelo), "+
+			"effort = COALESCE(NULLIF(?, ''), effort) WHERE id = ?", agora(), cli, modelo, effort, id)
 		return err
 	})
 }

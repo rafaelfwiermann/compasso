@@ -59,14 +59,14 @@ func naoAbreCodex(formato string, args ...any) error {
 
 // ---------- pode abrir? ----------
 
-// codexServe: a recusa do c-delegate, antes de criar o ajudante. A abertura confere tudo de novo, porque entre as duas pode
-// haver a fila.
-func (n *Nucleo) codexServe(c chamador, pasta, modelo, effort string) error {
-	if c.a.Terminal != "app" {
-		return naoAbreCodex("por enquanto ele só abre no terminal do app, e esta missão está no Windows Terminal")
+// codexServe: a recusa do c-delegate, antes de criar o ajudante, ou quanto já se usou da conta. A abertura confere tudo de novo,
+// porque entre as duas pode haver a fila.
+func (n *Nucleo) codexServe(e *espaco, terminal, pasta, modelo, effort string) ([]JanelaUso, error) {
+	if terminal != "app" {
+		return nil, naoAbreCodex("por enquanto ele só abre no terminal do app, e esta missão está no Windows Terminal")
 	}
-	_, err := n.examinarCodex(c.e, pasta, modelo, effort)
-	return err
+	_, uso, err := n.examinarCodex(e, pasta, modelo, effort)
+	return uso.janelas, err
 }
 
 type hookDoCodexLido struct {
@@ -135,11 +135,12 @@ func recusaDe(err error) error {
 	return naoAbreCodex("%v", err)
 }
 
-// examinarCodex pergunta ao Codex, sem gastar mensagem, se este ajudante pode abrir, e devolve o -c que confia nos hooks dele.
-func (n *Nucleo) examinarCodex(e *espaco, pasta, modelo, effort string) (confianca string, err error) {
+// examinarCodex pergunta ao Codex, sem gastar mensagem, se este ajudante pode abrir, e devolve o -c que confia nos hooks dele
+// e quanto já se usou da conta.
+func (n *Nucleo) examinarCodex(e *espaco, pasta, modelo, effort string) (confianca string, uso dadosUso, err error) {
 	assinatura, err := n.assinaturaParaAjudante(e, pasta)
 	if err != nil {
-		return "", err
+		return "", uso, err
 	}
 	var modelos respostaModelosCodex
 	var hooks struct {
@@ -148,8 +149,8 @@ func (n *Nucleo) examinarCodex(e *espaco, pasta, modelo, effort string) (confian
 	ctx, parar := context.WithTimeout(n.ctx, prazoExame)
 	defer parar()
 	args := slices.Concat([]string{"app-server", "--disable", "plugins", "--disable", "apps"}, assinatura, n.argsHooksCodex())
-	err = conversarCodex(ctx, args, func(f *falaCodex) error {
-		if _, err := f.contaDaAssinatura(); err != nil {
+	err = conversarCodex(ctx, args, func(f *falaCodex) (err error) {
+		if uso, err = f.contaDaAssinatura(); err != nil {
 			return err
 		}
 		if err := f.resultado("model/list", map[string]int{"limit": maxModelos}, &modelos); err != nil {
@@ -158,16 +159,17 @@ func (n *Nucleo) examinarCodex(e *espaco, pasta, modelo, effort string) (confian
 		return f.resultado("hooks/list", map[string]any{"cwds": []string{pasta}}, &hooks)
 	})
 	if err != nil {
-		return "", recusaDe(err)
+		return "", uso, recusaDe(err)
 	}
 	if err := modelos.serve(modelo, effort); err != nil {
-		return "", err
+		return "", uso, err
 	}
 	var lidos []hookDoCodexLido
 	for _, d := range hooks.Data {
 		lidos = append(lidos, d.Hooks...)
 	}
-	return n.confiarNosHooks(lidos)
+	confianca, err = n.confiarNosHooks(lidos)
+	return confianca, uso, err
 }
 
 func contaNaoServe(tipo string) error {
@@ -264,7 +266,7 @@ func (n *Nucleo) sessaoCodex(e *espaco, ab Abertura, pasta string) (exe string, 
 		return "", nil, nil, recusaCodex{textoRecusa(err)}
 	}
 	aj := ab.Agente
-	confianca, err := n.examinarCodex(e, pasta, aj.Modelo, aj.Effort)
+	confianca, _, err := n.examinarCodex(e, pasta, aj.Modelo, aj.Effort)
 	if err != nil {
 		return "", nil, nil, err
 	}

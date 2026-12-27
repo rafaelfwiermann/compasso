@@ -400,7 +400,7 @@ test('contrato: os valores chegam ao lugar certo da tela', () => {
       idPainel(WS, 2),
     ],
   );
-  assert.deepEqual(de('A4').fila, { posicao: 2, motivo: 'memoria', demorou: true });
+  assert.deepEqual(de('A4').fila, { posicao: 2, motivo: 'limite', demorou: true, volta: '2026-01-02T11:00:00Z' });
   assert.deepEqual([de('A5').naoAbriu, de('A5').situacao, de('A6').fechado], ['dono', 'encerrado', true]);
   assert.deepEqual(de('A7').limite, { situacao: 'esperando', volta: '2026-01-02T11:00:00Z', sozinho: true });
   // cada parada pelo limite tem a frase dela: um nome trocado no servidor cairia na frase genérica
@@ -549,7 +549,7 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
     await wf(...validar('workflows', [1, p]));
 
   const linha = { id: 'a', titulo: 't', descricao: 'd', nao_e: 'n', exemplos: ['e'], skills: ['s'] };
-  const deQuem = { modelo: 'opus', effort: 'high' };
+  const deQuem = { modelo: 'opus', effort: 'high', no_teto: { modelo: 'gpt', effort: 'low' } };
   const naTabela = { versao: 1, padrao: { ...deQuem, skills: ['s'] }, linhas: [{ ...linha, ...deQuem }] };
   await tabela(servidor, () => {})(validar('tabela', [{ tipo: 'salvar', tabela: naTabela }])[0]);
   await tabela(servidor, () => {})(validar('tabela', [{ tipo: 'desfazer', versao: 1, id: '20260102' }])[0]);

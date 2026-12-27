@@ -43,13 +43,13 @@ type Abridor interface {
 //	mem.uso (só com Try) → mem.trava → mem.copiando
 //
 // As que fecham qualquer linha, porque com elas na mão não se pega outra além da do log: travaConfig, travaAssinantes, muMCP,
-// muPlugin, travaTabela, travaWorkflow, a da Vida, a do medidor e a de cada processo. Por isso n.config() e n.publicar() não
+// muPlugin, travaTabela, travaWorkflow, tetoFila.mu, a da Vida, a do medidor e a de cada processo. Por isso n.config() e n.publicar() não
 // prendem ninguém, seja qual for a trava na mão. Mesmo assim, com a trava não se lê nem grava nada, nem o config.json: ela
 // para o servidor inteiro.
 //
 // A gravarAtomico pode esperar 2 s por um arquivo preso, e segura quem quer a mesma trava: config.json (travaConfig), task.md
 // e escolha.json de quem entra na fila (travaFila), acesso.json de quem abre de novo (e.transicao e guarda), dialogos.json
-// (guarda), limite.json (e.parados.mu), a tabela e os workflows. O missao.md, regravado a cada mudança, não espera
+// (guarda), limite.json (e.parados.mu), teto-claude.json (travaFila e tetoFila.mu), a tabela e os workflows. O missao.md, regravado a cada mudança, não espera
 // (gravarUmaVez).
 
 // Nucleo: preencha os campos entre NovoNucleo e Iniciar.
@@ -102,6 +102,7 @@ type Nucleo struct {
 
 	travaFila sync.Mutex // decidir e gravar quem entra e quem sai da fila de ajudantes
 	erroFila  string     // com a travaFila: o último erro da conferência que foi para o log
+	tetoFila  tetoNaFila // o teto do Claude na fila (fila_teto_ligar.go)
 
 	VerPasta   func(string) string // por que a pasta de um projeto não serve (projetos.go); o teste troca
 	PrazoPasta time.Duration       // quanto a lista de projetos e a subida esperam por uma pasta: a de rede pode estar fora do ar
@@ -150,6 +151,7 @@ func NovoNucleo() *Nucleo {
 		aberturas: map[string]*aberturaAgente{}, copias: map[string]*sync.Mutex{}, esperas: map[string]*espera{}, assinantes: map[chan Evento]struct{}{}}
 	n.LerExtras, n.fatos = lerExtrasDoClaude, map[string]fatosExtras{}
 	n.uso = n.novoUso()
+	n.tetoFila = tetoNaFila{exames: map[pedidoExame]exameCodex{}, andando: map[pedidoExame]bool{}}
 	n.LerModelos, n.InstrucoesCodex = n.lerModelosDoPrograma, lerInstrucoesCodex
 	n.lendoModelos = map[string]*sync.Mutex{}
 	for _, ia := range iasConhecidas {

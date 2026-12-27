@@ -183,7 +183,7 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
 });
 
 const [c, p, limite, ajudantes] = runInThisContext(
-  `(function (window) {${['avisos-cobranca.js', 'config-ia-campos.js', 'config-ia-comum.js', 'config-ia-claude.js', 'config-ia-codex.js', 'config-ia-antigravity.js', 'config-ia-modelos.js', 'config-ia-cli.js', 'config-ia.js', 'config-ias.js', 'config-cobranca.js', 'extras-regras.js', 'config-extras.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'config-shell.js', 'config-audio.js', 'config-ditado.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
+  `(function (window) {${['avisos-cobranca.js', 'config-ia-campos.js', 'config-ia-comum.js', 'config-ia-claude.js', 'config-ia-codex.js', 'config-ia-antigravity.js', 'config-ia-modelos.js', 'config-ia-cli.js', 'config-ia.js', 'config-ias.js', 'config-cobranca.js', 'extras-regras.js', 'config-extras.js', 'config-prazo.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'config-shell.js', 'config-audio.js', 'config-ditado.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela-teto.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'config.js'].map(ler).join('\n')}
 return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes]; })`,
 )({}) as [typeof Configuracoes, typeof PrazoPergunta, typeof ConfigLimite, typeof ConfigAjudantes];
 const achados = (texto: string) => c.buscar(texto).map(a => [a.c.id, a.ajuste]);
@@ -226,6 +226,7 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
     ['ias', 'Codex'],
     ['ajudantes', 'Ajudantes em Codex'],
   ]);
+  assert.deepEqual(achados('segurar'), [['limite', 'Ajudante novo espera quando as 5 horas estão no teto']]);
   assert.deepEqual(achados('fonte'), [['terminal', 'Tamanho da letra']]);
   assert.deepEqual(achados('f5'), [['terminal', '']]); // já está no menu dela
   assert.deepEqual(achados('recarregar'), [['terminal', 'F5 reorganiza a tela']]);
@@ -242,13 +243,17 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   ]);
   assert.deepEqual(achados('teto'), [
     ['ias', 'Teto das 5 horas'],
+    ['ajudantes', 'Ajudantes em Codex'],
     ['limite', 'Tetos de uso'],
   ]);
   assert.deepEqual(achados('barra de cima'), [
     ['ias', 'Limites na barra'],
     ['limite', 'Mostrar os limites na barra de cima'],
   ]);
-  assert.deepEqual(achados('fila'), [['ajudantes', '']]);
+  assert.deepEqual(achados('fila'), [
+    ['ajudantes', ''],
+    ['limite', 'Ajudante novo espera quando as 5 horas estão no teto'],
+  ]);
   assert.deepEqual(achados('memória'), [
     ['ajudantes', 'Deixar livre na memória'],
     ['memoria', ''],

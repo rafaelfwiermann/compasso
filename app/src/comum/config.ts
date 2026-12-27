@@ -25,6 +25,11 @@ export interface Config {
   limite_continuar?: boolean;
   /** Avisar no sino quando o limite acaba e quando volta. Opcional como os de cima. */
   limite_avisar?: boolean;
+  /**
+   * Com as 5 horas do Claude no teto, o ajudante novo espera na fila até o limite voltar, mesmo com a fila do computador
+   * desligada. Opcional como os de cima.
+   */
+  fila_limite_5h?: boolean;
   /** Com o computador apertado, o ajudante novo espera numa fila. Opcional como os de cima, e os três seguintes. */
   fila_ligada?: boolean;
   /** Quanto da memória deve sobrar livre, em %, de 5 a 50. */
@@ -43,7 +48,7 @@ export interface Config {
   uso_ligado?: boolean;
   /** De quantos em quantos minutos ler, com agente aberto; de 5 a 60. */
   uso_a_cada_min?: number;
-  /** % usado do Claude a partir do qual a tela avisa, de 50 a 100; não impede abrir ajudante. */
+  /** % usado do Claude a partir do qual a tela avisa, de 50 a 100; o das 5 horas também segura ajudante novo (fila_limite_5h). */
   uso_teto_5h_pct?: number;
   uso_teto_semana_pct?: number;
   /** Ajudante que pede permissão para um comando: recusar e mandar refazer, ou esperar o dono. Opcional como os de cima. */
@@ -55,6 +60,8 @@ export interface Config {
   ajudante_mcps_enxutos?: boolean;
   /** O orquestrador pode abrir ajudante no Codex; desligada, o servidor recusa. Vale no próximo. Opcional como os de cima. */
   ajudante_codex?: boolean;
+  /** Com o Claude no teto, o ajudante de linha marcada (no_teto) abre no Codex; precisa da de cima. Opcional como os de cima. */
+  ajudante_codex_no_teto?: boolean;
   /** F5 redesenha a tela sem parar os terminais; desligada, a tecla vai ao programa de dentro. Opcional como os de cima. */
   f5_reorganiza?: boolean;
   /**
@@ -155,6 +162,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
   limite_continuar: v => typeof v === 'boolean',
   limite_avisar: v => typeof v === 'boolean',
+  fila_limite_5h: ligaDesliga,
   fila_ligada: v => typeof v === 'boolean',
   fila_memoria_pct: entre(5, 50),
   fila_processador_pct: entre(50, 100),
@@ -169,6 +177,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   ajudante_permissao: v => v === 'recusar' || v === 'esperar',
   ajudante_mcps_enxutos: v => typeof v === 'boolean',
   ajudante_codex: ligaDesliga,
+  ajudante_codex_no_teto: ligaDesliga,
   f5_reorganiza: v => typeof v === 'boolean',
   arquivo_manda: v =>
     typeof v === 'object' &&

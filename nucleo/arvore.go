@@ -7,9 +7,10 @@ import "time"
 // arvoreFila: o lugar de quem espera para abrir. Sem os números da medida, que mudam a cada 5 s e redesenhariam a tela.
 type arvoreFila struct {
 	Posicao int    `json:"posicao"` // 1 = o próximo, contando todas as missões e projetos do servidor
-	Motivo  string `json:"motivo"`  // memoria, processador, medindo ou app (o app não está conectado)
+	Motivo  string `json:"motivo"`  // memoria, processador, medindo, app (não está conectado), desligado (o Claude) ou limite (o Claude no teto)
 	Desde   string `json:"desde"`
-	Demorou bool   `json:"demorou"` // passou do prazo do aviso (fila_aviso_s)
+	Demorou bool   `json:"demorou"`         // passou do prazo do aviso (fila_aviso_s)
+	Volta   string `json:"volta,omitempty"` // só no motivo limite: quando as 5 horas do Claude voltam, se se sabe
 }
 
 // arvoreLimite: a parada pelo limite de uso da conta (limite.go).
@@ -124,7 +125,7 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 			}
 			var fila *arvoreFila
 			if l, ok := e.lugar(a.ID); ok && a.NaFila() {
-				fila = &arvoreFila{l.posicao, l.motivo, a.FilaEm, l.demorou}
+				fila = &arvoreFila{l.posicao, l.motivo, a.FilaEm, l.demorou, l.volta}
 			}
 			var limite *arvoreLimite
 			if l, ok := n.limiteAgora(e, a); ok {

@@ -15,7 +15,11 @@ const IA_CLAUDE: PaginaIa = (() => {
     planos: { pro: 'Pro', max: 'Max', team: 'Team', enterprise: 'Enterprise' },
     contas: C.contas(nome, curto, 'a sua assinatura'),
     tetos: {
-      uso_teto_5h_pct: C.teto5h(curto, C.TETO_PADRAO),
+      uso_teto_5h_pct: C.teto5h(
+        curto,
+        C.TETO_PADRAO,
+        'O ajudante novo espera ou vai para o Codex, como você escolheu em Limite de uso e em Ajudantes. ',
+      ),
       uso_teto_semana_pct: C.tetoSemana(C.TETO_PADRAO),
     },
     barra: {

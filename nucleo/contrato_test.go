@@ -116,7 +116,7 @@ func exemploArvore() arvore {
 	travou, naFila, saiu, fechado, sozinho := aj(3, "001-a", "vivo"), aj(4, "002-b", "abrindo"), aj(5, "003-c", "falhou"), aj(6, "004-d", "encerrado"), aj(7, "", "vivo")
 	travou.Modelo, travou.Effort, travou.PID, travou.AbertoEm, travou.Pasta = "opus", "high", 1234, antes, `C:\copias\a`
 	travou.Escolha = "Linha: Telas, 92% (Jev). Segunda: Textos, 5%"
-	naFila.Fila = &arvoreFila{Posicao: 2, Motivo: motivoMemoria, Desde: depois, Demorou: true}
+	naFila.Fila = &arvoreFila{Posicao: 2, Motivo: motivoTeto, Desde: depois, Demorou: true, Volta: depois}
 	saiu.NaoAbriu, saiu.FimEm = "dono", depois
 	fechado.FechamentoPedido, fechado.Motivo, fechado.FimEm = true, "app", depois
 	sozinho.Reaberto, sozinho.Limite = true, &arvoreLimite{Situacao: limiteEsperando, Volta: depois, Sozinho: true}
@@ -163,7 +163,7 @@ func exemploConfig(m ModelosIA) Config {
 		CodexBarra5h: true, CodexBarraSemana: true, CodexUltimoPadrao: true, CodexModelos: m, CodexTeto5hPct: 60, CodexTetoSemanaPct: 65,
 		AntigravityLigado: true, AntigravityPermissao: permissaoBypass, AntigravityVerbose: true, AntigravityBarra5h: true,
 		AntigravityBarraSemana: true, AntigravityUltimoPadrao: true, AntigravityModelos: m, AntigravityTeto5hPct: 70, AntigravityTetoSemanaPct: 75,
-		DecisorLigado: true, DecisorServico: "typesafe", AjudanteMCPsEnxutos: true, AjudanteCodex: true,
+		DecisorLigado: true, DecisorServico: "typesafe", AjudanteMCPsEnxutos: true, AjudanteCodex: true, AjudanteCodexNoTeto: true, FilaLimite5h: true,
 		VozServico: vozGroq, VozTecla: "F8", VozModo: "alternar", VozVocabulario: "compasso", VozModelo: modeloVozRapido,
 		ClaudeExtras: map[string]map[string]bool{"": {"skill:resumir-ata": false}},
 		Estragado:    "o arquivo tem um erro"}
