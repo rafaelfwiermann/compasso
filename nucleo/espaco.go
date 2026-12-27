@@ -30,6 +30,8 @@ type espaco struct {
 	perguntas relogioPerguntas
 	doDono    bool     // com a trava do Nucleo: aberto na tela; senão, sai da memória quando ninguém está de pé (soltar.go)
 	solto     bool     // com a trava do Nucleo: já saiu
+	fechando  bool     // com a trava do Nucleo: o app está fechando os terminais dele; vale até um app se conectar ou o dono abrir o projeto
+	chamados  sync.Map // orquestrador pausado, por id: o último aviso pelo qual o compasso já tentou trazê-lo de volta
 	escolhas  sync.Map // o doEscolha de quem já acabou, por id: a árvore passa por todos a cada mudança
 }
 

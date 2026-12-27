@@ -25,6 +25,8 @@ export interface Config {
   limite_continuar?: boolean;
   /** Avisar no sino quando o limite acaba e quando volta. Opcional como os de cima. */
   limite_avisar?: boolean;
+  /** O orquestrador pausado volta sozinho quando chega um aviso; desligada, o aviso espera. Opcional como os de cima. */
+  orquestrador_pausado_volta?: boolean;
   /**
    * Com as 5 horas do Claude no teto, o ajudante novo espera na fila até o limite voltar, mesmo com a fila do computador
    * desligada. Opcional como os de cima.
@@ -166,6 +168,7 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   abrir_missao_em: v => ['terminais', 'conversa', 'ultima'].includes(v as string),
   limite_continuar: v => typeof v === 'boolean',
   limite_avisar: v => typeof v === 'boolean',
+  orquestrador_pausado_volta: ligaDesliga,
   fila_limite_5h: ligaDesliga,
   fila_ligada: v => typeof v === 'boolean',
   fila_memoria_pct: entre(5, 50),

@@ -47,13 +47,17 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	recado, err := c.e.avisos(c.a.ID, "resposta") // o que o c-continue mandou a quem estava pausado
+	if err != nil {
+		return "", err
+	}
 	dir := filepath.Join(c.e.dirTask(c.m, t), c.a.Codigo())
 	p := protocoloDoClaude
 	p.extra = linhaSkills(dir) + c.e.linhaMemoria(c.a) + linhaMCPs(dir)
 	if codex {
 		p = protocoloDoCodex
 	}
-	return c.cabecalho() + "\n\n" + fmt.Sprintf(`# Protocolo do ajudante (task %s)
+	return c.cabecalho() + "\n\n" + recado + fmt.Sprintf(`# Protocolo do ajudante (task %s)
 - Faça o que a task pede, do jeito mais direto; decida sozinho os detalhes.
 - Cuidado: não apague nem reescreva o que a task não pede; nada de git commit/push nem SVN de escrita; não mexa em .compasso\.
 - Pasta temporária: anote o caminho ao criar e apague por ele, escrito por extenso%s.

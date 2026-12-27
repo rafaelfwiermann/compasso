@@ -20,6 +20,14 @@ type arvoreLimite struct {
 	Sozinho  bool   `json:"sozinho"`         // continua sem ninguém fazer nada
 }
 
+// arvorePausado: o agente que o dono pausou para poupar memória (pausar.go).
+type arvorePausado struct {
+	Desde string `json:"desde"`
+	Falha string `json:"falha,omitempty"` // tentou voltar e não conseguiu: por quê
+	// no orquestrador que não vai voltar sozinho (a opção desligada, ou já falhou): os avisos que esperam por ele
+	Avisos int `json:"avisos,omitempty"`
+}
+
 type arvoreAgente struct {
 	ID         int64  `json:"id"`
 	Codigo     string `json:"codigo"`
@@ -58,6 +66,8 @@ type arvoreAgente struct {
 	Pasta string `json:"pasta,omitempty"`
 	// só no ajudante que nasceu de uma linha ou de um pedido do dono: quem escolheu, já em frase (escolha.go)
 	Escolha string `json:"escolha,omitempty"`
+	// só em quem está pausado; o estado é "encerrado", que é o que uma tela antiga mostra
+	Pausado *arvorePausado `json:"pausado,omitempty"`
 }
 
 type arvoreTask struct {
@@ -138,10 +148,21 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 			if err != nil {
 				return v, err
 			}
+			var pausado *arvorePausado
+			if a.Pausado() {
+				pausado = &arvorePausado{Desde: a.PausadoEm, Falha: a.PausaFalha}
+				if a.Papel == "orquestrador" && (a.PausaFalha != "" || !n.config().PausadoVolta) {
+					ms, err := e.reg.Pendentes(a.ID)
+					if err != nil {
+						return v, err
+					}
+					pausado.Avisos = len(ms)
+				}
+			}
 			d := e.doEscolha(m, porID[a.TaskID], a)
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
 				a.SessaoNome, a.PID, a.PaiID, porID[a.TaskID].Codigo, a.CriadoEm, a.FimEm, a.FecharEm != "",
-				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, d.pasta, d.escolha})
+				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, d.pasta, d.escolha, pausado})
 		}
 		am.Frentes, am.Perguntas = q.arvore()
 		v.Missoes = append(v.Missoes, am)

@@ -231,7 +231,8 @@ const Lado = (() => {
       alternar.setAttribute('aria-label', alternar.title);
       alternar.setAttribute('aria-expanded', String(!!a));
       const m = missao();
-      const vivos = (m?.agentes ?? []).filter(x => !orquestradorAtual(x) && acoes.vivo(x.id)).length;
+      // o pausado tem o painel dele na grade
+      const vivos = (m?.agentes ?? []).filter(x => !orquestradorAtual(x) && (x.pausado || acoes.vivo(x.id))).length;
       const avulsos = (estado?.avulsos ?? []).filter(v => v.missao === codigo && v.vivo).length;
       contas.agentes.textContent = String(vivos + avulsos);
       const aoLado = naFrente && vista() === 'conversa' && !!a;

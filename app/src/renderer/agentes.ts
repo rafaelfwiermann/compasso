@@ -18,6 +18,7 @@ const URGENCIA = [
   'fila',
   'limite',
   'parado',
+  'pausado',
   'entregou',
   'nao-abriu',
   'encerrado',
@@ -32,6 +33,7 @@ const PALAVRA: Record<Visual, string> = {
   fila: 'na fila',
   limite: 'esperando o limite',
   parado: 'parado',
+  pausado: 'pausado',
   entregou: 'entregou',
   'nao-abriu': 'não abriu',
   encerrado: 'encerrado',
@@ -41,6 +43,7 @@ const PLURAL: Partial<Record<Visual, string>> = {
   falhou: 'falharam',
   interrompido: 'interrompidos',
   parado: 'parados',
+  pausado: 'pausados',
   entregou: 'entregaram',
 };
 /** "2 parados", "1 na fila". */
@@ -49,6 +52,7 @@ const quantosEm = (n: number, v: Visual) => `${n} ${(n > 1 && PLURAL[v]) || PALA
 /** "Precisa de você" vem de `precisa`: quem travou e foi reaberto segue 'travou' na árvore, mas já está conversando. */
 function visual(a: AgenteTela): Visual {
   if (a.precisa) return 'precisa';
+  if (a.pausado) return 'pausado';
   if (a.naoAbriu) return 'nao-abriu';
   if (a.fila && a.situacao === 'abrindo') return 'fila';
   if (a.limite?.sozinho) return 'limite';
@@ -86,7 +90,9 @@ const INTERROMPIDO = 'Parou no meio quando o compasso fechou. Ainda não entrego
 /** O ajudante que ainda deve a entrega: fechar é desistir do que ele estava fazendo. */
 const semEntrega = (a: AgenteTela) =>
   a.papel === 'ajudante' &&
-  (['abrindo', 'trabalhando', 'interrompido'].includes(a.situacao) || (a.situacao === 'falhou' && !a.resumo));
+  (['abrindo', 'trabalhando', 'interrompido'].includes(a.situacao) ||
+    (a.situacao === 'falhou' && !a.resumo) ||
+    (!!a.pausado && a.situacao === 'encerrado')); // pausado sem entregar
 
 /**
  * O × do painel fecha no clique só quem já acabou. Reaberto de pé pergunta sempre: a árvore segue dizendo 'entregou'
@@ -94,6 +100,7 @@ const semEntrega = (a: AgenteTela) =>
  */
 function fechaSemPerguntar(a: AgenteTela, vivo: boolean): boolean {
   if (visual(a) === 'fila') return false; // não tem processo, mas tirar desfaz a delegação
+  if (a.pausado && semEntrega(a)) return false; // nem este: fechar é desistir da task
   if (a.situacao === 'interrompido' || (a.situacao === 'falhou' && semEntrega(a))) return false;
   return !vivo || (!a.reaberto && ['entregou', 'encerrado'].includes(visual(a)));
 }
@@ -101,7 +108,9 @@ function fechaSemPerguntar(a: AgenteTela, vivo: boolean): boolean {
 /** Sai da lateral e vai para o Histórico. vivo: a tela tem o processo dele de pé. */
 function estaEncerrado(a: AgenteTela, vivo: boolean): boolean {
   if (a.precisa) return false;
-  return a.anterior || a.fechado || a.situacao === 'encerrado' || (a.situacao === 'entregou' && !vivo);
+  if (a.anterior || a.fechado) return true;
+  // o pausado não acabou: fica na lateral, com o ícone dele
+  return !a.pausado && (a.situacao === 'encerrado' || (a.situacao === 'entregou' && !vivo));
 }
 
 /** "volta às 23h30", "volta em 27/12 às 10h"; '' se não se sabe ou se a hora já passou. */
@@ -150,10 +159,12 @@ function dicaAgente(a: AgenteTela, agora = Date.now()): string {
   const palavra =
     v === 'fila' ? lugarFila(a) : v === 'nao-abriu' ? `${PALAVRA[v]}: ${motivoSaida(a)}` : situacaoAgente(a);
   const comTempo = ha && ha !== 'agora' && v !== 'nao-abriu' && !a.limite;
+  const falha = a.pausado?.falha;
   return [
     `${a.codigo} ${a.task ?? a.papel}${a.anterior ? ' anterior' : ''}`,
     comTempo ? `${palavra} há ${ha}` : palavra,
     v === 'interrompido' && `${INTERROMPIDO} Clique para retomar.`,
+    a.pausado && (falha ? `Não voltou da pausa: ${falha}` : 'Pausado para poupar memória, com a conversa guardada.'),
     [modeloEsforco(a), MARCAS[IA_DO_AGENTE].nome].filter(Boolean).join(', '),
     a.precisa && a.pergunta,
   ]
@@ -464,7 +475,6 @@ const TRACOS = {
   cima: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   baixo: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
   usar: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
-  pausa: '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
   apagar:
     '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   duplicar:
@@ -490,6 +500,7 @@ const TRACOS = {
   fila: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
   trabalhando: '<circle cx="12" cy="12" r="5" fill="currentColor"/>',
   parado: '<circle cx="12" cy="12" r="5"/>',
+  pausado: '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
   precisa: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   falhou: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   interrompido: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
@@ -504,8 +515,9 @@ type Traco = keyof typeof TRACOS;
  * têm o traço mais forte: são lidos pela forma, em 12 px.
  */
 function grossura(nome: string, lado: number): number {
-  // 'limite' também é o ícone da página dele, nas Configurações: lá vale o traço dos outros
-  if ((URGENCIA as readonly string[]).includes(nome) && !(nome === 'limite' && lado > 14)) return 2.25;
+  // 'limite' e 'pausado' também aparecem grandes, fora das listas (Configurações, workflows): lá vale o traço dos outros
+  if ((URGENCIA as readonly string[]).includes(nome) && !((nome === 'limite' || nome === 'pausado') && lado > 14))
+    return 2.25;
   return lado <= 12 ? 2 : lado >= 20 ? 1.5 : 1.75;
 }
 const desenho = (nome: string, traco: string, lado: number) =>

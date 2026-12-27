@@ -62,7 +62,7 @@ const WorkflowPassos = (() => {
         h(
           'li',
           { class: 'wf-pausa' },
-          icone('pausa', 16),
+          icone('pausado', 16),
           h('div', null, h('b', null, 'Para e espera o seu ok'), h('p', { class: 'wf-texto' }, p.pausa)),
         ),
       ),

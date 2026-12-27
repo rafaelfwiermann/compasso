@@ -10,7 +10,7 @@ const FrentesEstado = (() => {
     ['andamento', 'Andamento', 'trabalhando', 'sit-trabalhando', true],
     ['decidido', 'Decidido', 'abrindo', 'sit-abrindo', true],
     ['pensado', 'Pensado', 'ideia', 'sit-parado', false],
-    ['adiado', 'Adiado', 'pausa', 'sit-parado', false],
+    ['adiado', 'Adiado', 'pausado', 'sit-parado', false],
     ['concluído', 'Concluído', 'entregou', 'sit-entregou', false],
   ];
 

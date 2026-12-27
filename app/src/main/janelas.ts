@@ -28,6 +28,7 @@ const DO_TERMINAL: readonly string[] = [
   'imagens-guardar',
   'conversa-copiar',
   'sessao-recomecar',
+  'agente-pausa',
 ] satisfies (keyof ParaMain)[];
 const PARA_O_TERMINAL: readonly string[] = [
   'aba-abrir',
@@ -35,6 +36,7 @@ const PARA_O_TERMINAL: readonly string[] = [
   'pty-saiu',
   'imagens-guardadas',
   'conversa-copiada',
+  'pausa',
 ] satisfies (keyof ParaRenderer)[];
 /** O cabeçalho, a opção de colar imagem e a recusa de um recomeço. */
 const PARA_TODAS: readonly string[] = ['estado', 'config', 'erro'] satisfies (keyof ParaRenderer)[];

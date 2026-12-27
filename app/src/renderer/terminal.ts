@@ -11,6 +11,9 @@ interface Aba {
   saiu: number | null;
   /** Está numa janela própria: aqui há só o lugar dele (em-janela.ts). */
   fora?: true;
+  /** O dono pausou (pausa.ts): a saída do processo é esperada. semTerminal: aqui há só a placa. */
+  pausado?: boolean;
+  semTerminal?: boolean;
   copiar: ReturnType<typeof ligarCopia>;
   tamanho: ResizeObserver;
   ajustar: () => void;
@@ -100,7 +103,7 @@ const Terminais = {
     });
     ponte.aoSair(ID, c => {
       aba.saiu = c;
-      void emenda.escrever(`\r\n[processo saiu: ${c}]\r\n`);
+      if (!aba.pausado) void emenda.escrever(`\r\n[processo saiu: ${c}]\r\n`);
       paineis.saiu(ID);
       sincronizar(); // na lateral, quem já entregou passa para os encerrados
     });

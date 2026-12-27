@@ -266,6 +266,11 @@ func (n *Nucleo) lancar(e *espaco, m RegMissao, t RegTask, aj RegAgente, v *aber
 // reabrirAjudante continua a conversa de um ajudante encerrado, no app: mesmo agente, modelo e effort, sem pergunta
 // inicial e sem tocar no task.md. Tudo é conferido antes de o registro mudar, porque reabrir mexe também na task.
 func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
+	return n.voltarAjudante(e, id, false)
+}
+
+// voltarAjudante reabre o ajudante encerrado ou o pausado. seguir = o orquestrador pede que o pausado siga com a task.
+func (n *Nucleo) voltarAjudante(e *espaco, id int64, seguir bool) (RegAgente, error) {
 	aj, err := e.reg.Agente(id)
 	if err != nil {
 		return aj, err
@@ -321,9 +326,19 @@ func (n *Nucleo) reabrirAjudante(e *espaco, id int64) (RegAgente, error) {
 	if err := n.semApp(); err != nil {
 		return aj, err
 	}
+	var antes antesDaPausa
+	if aj.Pausado() {
+		if antes, err = n.lerAntesDaPausa(e, aj, &volta); err != nil {
+			return aj, err
+		}
+		volta.segue = seguir
+	}
 	aj, v, err := n.abrirAgente(e, func() (RegAgente, error) { return e.reg.Reabrir(id, "app") })
 	if err != nil {
 		return aj, err
+	}
+	if volta.pausa {
+		n.herdarDaPausa(v, antes, seguir)
 	}
 	ab := n.aberturaDe(e, m, aj, filepath.Join(e.dirTask(m, t), aj.Codigo()))
 	cmd, err := n.comandoAjudante(e, t, ab, partes, volta)

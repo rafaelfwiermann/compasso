@@ -55,6 +55,7 @@ export type MotivoEnvio =
   | 'digitado' // pode haver algo escrito no terminal, ou uma tela aberta nele
   | 'abrindo'
   | 'fechado' // o processo saiu
+  | 'pausado' // estava pausado e não voltou
   | 'servidor' // não respondeu
   | 'servidor-antigo';
 

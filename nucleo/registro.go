@@ -69,10 +69,12 @@ type RegAgente struct {
 	MotivoFim, FecharEm     string
 	Inbox                   string
 	CriadoEm, VivoEm, FimEm string
-	// Quando entrou na fila; só vale com o Estado: use NaFila. Situação nova de agente (uma pausa, por exemplo) faz igual:
+	// Quando entrou na fila; só vale com o Estado: use NaFila. Situação nova de agente faz igual, como a pausa logo abaixo:
 	// uma coluna de hora, e não um quinto estado. O CHECK do banco só aceita os quatro, mudá-lo exige refazer a tabela, e a
 	// tela antiga segue mostrando um estado que ela conhece.
 	FilaEm string
+	// Quando foi pausado (use Pausado e Voltando, em registro_pausa.go) e por que não voltou da última vez.
+	PausadoEm, PausaFalha string
 }
 
 // Os estados do agente: os mesmos do CHECK da tabela agente.
@@ -298,7 +300,7 @@ func regMudou(res sql.Result, err error) error {
 // regMigracoesProjeto: migração nova entra no fim.
 func regMigracoesProjeto() []string {
 	_, projeto, _ := strings.Cut(regEsquema, "-- @projeto")
-	return []string{projeto, regEsquema2, regEsquema3, regEsquema4}
+	return []string{projeto, regEsquema2, regEsquema3, regEsquema4, regEsquema5}
 }
 
 func abrirRegistro(caminho string) (*Registro, error) {

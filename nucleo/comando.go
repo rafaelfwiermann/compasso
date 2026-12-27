@@ -116,6 +116,7 @@ type retomada struct {
 	arquivo  string // a transcrição
 	repetida bool   // há outra com o mesmo id noutra pasta do Claude Code: só pelo arquivo ele acha a certa
 	segue    bool   // ajudante recomeçado com trabalho a fazer: a pergunta inicial o manda continuar
+	pausa    bool   // volta de uma pausa (pausar.go)
 }
 
 // comandoAjudante grava o settings.json e monta o comando pelo molde do clis.json. Na retomada, o molde vai sem a pergunta
@@ -133,6 +134,9 @@ func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []str
 	antes, siga := "", "siga o que ela devolver"
 	if volta.segue {
 		antes = "O dono recomecou a sua sessao no meio do trabalho. "
+		if volta.pausa {
+			antes = "Voce estava pausado, e o orquestrador pede que siga com a task. "
+		}
 		siga = "continue de onde parou, conferindo antes o que ja esta pronto e se algum comando seu ainda roda"
 	}
 	prompt := fmt.Sprintf("Voce e o %s, ajudante da missao M%d no compasso (task %s). %s"+chamadaInicial+" do MCP %s e %s. "+
@@ -145,9 +149,12 @@ func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []str
 			args = append(args, troca.Replace(p))
 		}
 	}
+	if volta.sessao == "" || volta.segue {
+		n.vaiComecar(e, aj.ID)
+	}
 	exe, args := args[0], args[1:]
 	if ehClaude(exe) {
-		opcoes, err := n.sessaoClaude(e, ab, volta, false)
+		opcoes, err := n.sessaoClaude(e, ab, volta, volta.pausa && !volta.segue)
 		if err != nil {
 			return Comando{}, err
 		}
@@ -248,7 +255,7 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	fimDoTurno := []any{map[string]any{"hooks": []any{espera, aviso}}}
 	// o turno que acaba em erro também: quem foi acordado já gastou o aguardar, e sem outro ninguém o acorda de novo
 	hooks["Stop"], hooks["StopFailure"] = fimDoTurno, fimDoTurno
-	if a.Papel != "ajudante" && calado {
+	if calado {
 		hooks["SessionStart"] = append(hooks["SessionStart"].([]any), um(espera)...)
 	}
 	// o servidor do canal também aqui: a aprovação do settings.local.json do projeto depende de o Claude Code rodar o Git

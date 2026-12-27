@@ -34,6 +34,8 @@ type Config struct {
 	LimiteContinuar bool `json:"limite_continuar"`
 	// o app avisa no sino quando o limite acaba e quando volta
 	LimiteAvisar bool `json:"limite_avisar"`
+	// o orquestrador pausado volta sozinho quando chega um aviso (despausar.go); desligada, o aviso espera por ele
+	PausadoVolta bool `json:"orquestrador_pausado_volta"`
 	// com as 5 horas do Claude no teto, o ajudante novo espera na fila (fila_teto.go), mesmo com a fila do computador desligada
 	FilaLimite5h bool `json:"fila_limite_5h"`
 	// memória entre conversas (memoria.go); vale para os agentes abertos depois. Não mexe no ai-memory da própria pessoa
@@ -145,7 +147,7 @@ func (c *Config) herdar() {
 
 var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 30 * 60, AbrirMissaoEm: "terminais",
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
-	LimiteAvisar: true, FilaLimite5h: true, MemoriaLigada: true, ColarImagem: "arquivo", TerminalComum: "novo",
+	LimiteAvisar: true, PausadoVolta: true, FilaLimite5h: true, MemoriaLigada: true, ColarImagem: "arquivo", TerminalComum: "novo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
 	F5Reorganiza: true, ProjetoRetomar: true,
 	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
@@ -164,7 +166,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 // o dono fica desligado.
 func configSegura() Config {
 	c := configPadrao
-	c.BypassOrquestrador, c.LimiteContinuar, c.PerguntaPrazoLigado = false, false, false
+	c.BypassOrquestrador, c.LimiteContinuar, c.PerguntaPrazoLigado, c.PausadoVolta = false, false, false, false
 	c.ClaudePermissao, c.CodexPermissao, c.AntigravityPermissao = permissaoPerguntar, permissaoPerguntar, permissaoPerguntar
 	return c
 }
@@ -205,6 +207,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.LimiteContinuar, nome, valor)
 	case "limite_avisar":
 		return ligaDesliga(&c.LimiteAvisar, nome, valor)
+	case "orquestrador_pausado_volta":
+		return ligaDesliga(&c.PausadoVolta, nome, valor)
 	case "fila_limite_5h":
 		return ligaDesliga(&c.FilaLimite5h, nome, valor)
 	case "memoria_ligada":
@@ -585,6 +589,9 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 		n.acertarMemoria()
 	}
 	n.conferirPerguntas() // o prazo delas pode ter mudado
+	if _, mudou := mudancas["orquestrador_pausado_volta"]; mudou {
+		n.chamarTodos(n.projetos()) // ligada, o aviso que esperava traz o orquestrador; desligada, a tela passa a contá-lo
+	}
 	for nome := range mudancas {
 		if strings.HasPrefix(nome, "uso_") || strings.Contains(nome, "_teto_") || nome == "ias_ordem" {
 			n.mudouUso(c.UsoLigado)

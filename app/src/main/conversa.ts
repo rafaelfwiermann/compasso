@@ -44,6 +44,8 @@ interface Opcoes {
   enviar<C extends 'conversa' | 'conversa-envio' | 'erro'>(canal: C, ...a: ParaRenderer[C]): void;
   /** A mensagem ficou, ou pode ter ficado, escrita no terminal. */
   ficouNoTerminal?(id: string): void;
+  /** Antes de enviar: traz o pausado de volta. false: não voltou. */
+  acordar?(id: string): Promise<boolean>;
   relogio?: Relogio;
 }
 
@@ -190,6 +192,28 @@ export class Conversa {
     return r ? porEnviar(r) : 'nao';
   }
 
+  /**
+   * O mesmo para quem vai fechar o processo: só 'nao' com a caixa vazia com certeza. Um Enter ainda sem confirmação conta,
+   * e a transcrição é lida para confirmá-lo (quem não está na conversa nunca seria confirmado).
+   */
+  async textoPorEnviar(id: string): Promise<PorEnviar> {
+    const sessao = this.sessao(id);
+    const r = sessao && this.rascunhos.get(sessao);
+    if (!r || !sujo(r)) return 'nao';
+    if (r.enter || r.devolvida) {
+      try {
+        const p = await this.pagina(id);
+        this.observar(id, p);
+        if (p.aviso !== 'formato' && respondida(p.itens)) r.devolvida = false;
+      } catch (e) {
+        console.error(`[conversa] conferir o texto: ${(e as Error).message}`); // sem ela, segue como não confirmado
+      }
+    }
+    if (!sujo(r)) return 'nao';
+    const texto = porEnviar(r);
+    return texto === 'nao' ? 'talvez' : texto;
+  }
+
   private rascunho(sessao: object): Rascunho {
     const r = this.rascunhos.get(sessao) ?? vazio();
     this.rascunhos.set(sessao, r);
@@ -215,7 +239,7 @@ export class Conversa {
 
   /** Um envio por vez em cada terminal, na ordem dos pedidos. A resposta vai em 'conversa-envio'. */
   enviar(n: number, id: string, partes: ParteEnvio[]): Promise<void> {
-    return this.naFila(id, async () => {
+    return this.vez(id, async () => {
       let r: [SituacaoEnvio, MotivoEnvio];
       try {
         r = await this.envio(
@@ -240,6 +264,7 @@ export class Conversa {
     if (pedacos.some(terminaEmImagem)) return ['recusada', 'imagem'];
     // "@algo" no fim abre a lista de arquivos, e "\" faria do Enter uma quebra de linha
     if (/(?:^|\s)@\S*$|\\$/.test(texto)) pedacos.push(' ');
+    if (this.o.acordar && !(await this.o.acordar(id))) return ['recusada', 'pausado'];
 
     const sessao = this.sessao(id);
     if (!sessao) return ['recusada', 'fechado'];
@@ -283,7 +308,7 @@ export class Conversa {
   interromper(id: string): Promise<void> {
     if (this.interrompendo.has(id)) return Promise.resolve();
     this.interrompendo.add(id);
-    return this.naFila(id, async () => {
+    return this.vez(id, async () => {
       let parou = Promise.resolve(true);
       try {
         const sessao = this.sessao(id);
@@ -307,7 +332,8 @@ export class Conversa {
     });
   }
 
-  private naFila(id: string, f: () => Promise<void>): Promise<void> {
+  /** Uma coisa de cada vez em cada terminal: enviar, interromper e pausar. */
+  vez(id: string, f: () => Promise<void>): Promise<void> {
     const vez = (this.filas.get(id) ?? Promise.resolve()).then(f);
     this.filas.set(id, vez);
     return vez;

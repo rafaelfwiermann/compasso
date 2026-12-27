@@ -248,6 +248,10 @@ func (n *Nucleo) sinal(e *espaco, a RegAgente, marca string, h sinalHook) (recus
 	antes, aberto, limite, tinha := v.pendencia(), v.dialogos.doPrincipal(), v.lim, slices.Clone(v.dialogos)
 	ocupado := v.conversa.ocupado
 	v.conversa.sinal(h, d.desde)
+	v.par.segundoPlano(h)
+	if v.conversa.ocupado {
+		v.avisado = time.Time{} // o aviso virou turno
+	}
 	if !ocupado && v.conversa.ocupado { // turno novo
 		v.recusas = 0
 	}

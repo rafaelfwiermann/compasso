@@ -389,6 +389,7 @@ button:disabled {
 .sit-fila,
 .sit-limite,
 .sit-parado,
+.sit-pausado,
 .sit-nao-abriu,
 .sit-encerrado {
   color: var(--texto-suave);

@@ -111,6 +111,16 @@ const ConfigAutomaticoRegras = (() => {
     },
     {
       grupo: 'orquestrador',
+      nome: 'Orquestrador pausado volta sozinho quando chega um aviso',
+      frase: 'Entrega, falha ou resposta: ele volta na mesma conversa e cuida.',
+      quando: 'Só no que você pausou para poupar memória, com o compasso aberto.',
+      campo: 'orquestrador_pausado_volta',
+      desligada: 'O aviso espera, e o sino conta. Ele volta quando você continuar.',
+      uso: 'Sim: o aviso acorda o orquestrador, e ele responde.',
+      pagina: doOrquestrador('Orquestrador pausado volta sozinho quando chega um aviso'),
+    },
+    {
+      grupo: 'orquestrador',
       nome: 'Seguir com a recomendação se você não responder',
       frase: c => {
         const s = c.pergunta_prazo_s ?? 30 * 60;

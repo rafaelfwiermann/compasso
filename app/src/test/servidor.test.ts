@@ -67,6 +67,7 @@ async function montar(
     semArquivar = false, // servidor antigo, sem a rota de arquivar
     aoAbrir = undefined as object | undefined, // a resposta de /api/ia/claude/abrir; sem ela, servidor antigo
     recusaOrquestrador = '', // a frase de um 409
+    orquestradorPausado = false, // o pedido automático acha o orquestrador pausado
     // o que a tela faz ao receber a aba; o padrão é responder na hora
     tela = undefined as ((id: string) => void) | undefined,
     reservaMs = undefined as number | undefined,
@@ -98,7 +99,7 @@ async function montar(
     }
     if (req.url === '/api/ia/claude/abrir' && aoAbrir) return void res.end(JSON.stringify(aoAbrir));
     // a rota é só de POST: ao GET, o Go responde 405; o servidor antigo, 404
-    if (req.url === '/api/missao/arquivar' && req.method === 'GET')
+    if (['/api/missao/arquivar', '/api/agente/continuar'].includes(req.url!) && req.method === 'GET')
       return void res
         .writeHead(semArquivar ? 404 : 405)
         .end(semArquivar ? '404 page not found\n' : 'Method Not Allowed\n');
@@ -123,6 +124,7 @@ async function montar(
         const missao = ['', 'M1'].includes(corpo.missao) ? 1 : 2;
         const agente = missao === 1 ? 1 : 11;
         r = { ws: 'ab-cd', agente, missao, sessao_nome: missao === 1 ? 'orq' : 'orq2', comando: comando(agente) };
+        if (orquestradorPausado) r = { ws: 'ab-cd', missao, pausado: true };
       }
       if (req.url!.startsWith('/api/ajudante/')) status = corpo.agente === 9 ? 409 : 200;
       let erro = 'recusado';
@@ -570,7 +572,7 @@ test('evento do SSE manda o estado novo; estado igual não é reenviado; reconec
     await m.s.partir(m.pasta, '', false);
     await buscar();
     await esperar(() => m.estados.length === 1);
-    assert.deepEqual(m.estados[0], { projeto: 'proj', caminho: m.pasta, missoes: [], arquiva: true });
+    assert.deepEqual(m.estados[0], { projeto: 'proj', caminho: m.pasta, missoes: [], arquiva: true, pausa: true });
 
     m.arvore.missoes.push({ codigo: 'M1', nome: 'um', agentes: [ag(1, 'O1', 'vivo')], tasks: [] });
     for (let i = 0; i < 5; i++) m.evento({ tipo: 'vivo', ws: 'ab-cd', agente: 1 });
@@ -1110,6 +1112,18 @@ const missaoNaArvore = (codigo: string, extra: object = {}) => ({
   agentes: [],
   tasks: [],
   ...extra,
+});
+
+test('partida com o orquestrador pausado: pede sem tirar da pausa, nada abre e o andamento acaba', async () => {
+  const m = await montar(() => 200, { orquestradorPausado: true });
+  try {
+    await m.s.partir(m.pasta, '', true);
+    assert.equal(m.pedidos.find(p => p.rota === '/api/orquestrador')!.corpo.automatico, true);
+    assert.deepEqual([m.abas, m.falhas.at(-1)], [[], { itens: [], andamento: null }]);
+    assert.ok(m.estados.length, 'a missão é mostrada');
+  } finally {
+    await m.fim();
+  }
 });
 
 test('arquivar: a árvore marca a arquivada, o pedido leva o projeto e a recusa vem com a frase do servidor', async () => {

@@ -556,12 +556,20 @@ func (q quadro) linhaTask(t RegEtapaTask) string {
 	}
 	s := fmt.Sprintf("%03d %s: %s", t.Num, md(nome, 100), estadoTask[t.Estado])
 	if a := q.agente(&t); t.Estado == "delegada" && a.ID != 0 {
-		s += " (" + a.Codigo() + ")"
+		s += " (" + codigoNoPlano(a) + ")"
 	}
 	if ent := t.Entrega; ent != nil {
 		s += textoProva(ent.Prova) + ", " + filepath.Join("tasks", t.Codigo, fmt.Sprintf("entrega-%d.md", ent.N))
 	}
 	return s
+}
+
+// codigoNoPlano: o código do ajudante, dizendo se ele está pausado: a task segue "andando", mas ninguém trabalha nela.
+func codigoNoPlano(a RegAgente) string {
+	if a.Pausado() {
+		return a.Codigo() + ", pausado"
+	}
+	return a.Codigo()
 }
 
 func textoProva(p RegContaProva) (s string) {

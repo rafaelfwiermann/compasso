@@ -13,6 +13,8 @@ type ItemMenu =
       dica?: string;
       marcado?: boolean;
       fazer?: () => void;
+      /** o botão acabou de ser posto: para o item que se completa depois (pausa.ts) */
+      aoDesenhar?: (b: HTMLButtonElement) => void;
       /** abre outro nível no mesmo painel, com "voltar" no alto */
       filhos?: ItemMenu[] | (() => ItemMenu[]);
     };
@@ -122,7 +124,9 @@ const PecasMenu = (() => {
                 title: item.dica,
                 'aria-checked': marca ? String(item.marcado) : null,
                 'aria-haspopup': item.filhos ? 'menu' : null,
-                onclick: () => ativar(item, i),
+                // aria-disabled, e não disabled: o teclado chega nele e o motivo é lido
+                onclick: (ev: Event) =>
+                  (ev.currentTarget as Element).getAttribute('aria-disabled') !== 'true' && ativar(item, i),
               },
               coluna && h('span', { class: 'p-menu-icone' }, item.icone && icone(item.icone, 16)),
               h('span', { class: 'p-menu-texto' }, item.texto),
@@ -135,6 +139,10 @@ const PecasMenu = (() => {
         }
       }
       painel.setAttribute('aria-label', caminho || ancora.getAttribute('aria-label') || ancora.textContent || 'Menu');
+      const desenhados = botoes().filter(b => !b.dataset.volta);
+      nivel.itens
+        .filter(i => typeof i === 'object' && 'texto' in i)
+        .forEach((i, n) => (i as Extract<ItemMenu, { texto: string }>).aoDesenhar?.(desenhados[n]));
       posicionar();
       painel.scrollTop = 0;
       (doNivel()[foco] ?? botoes()[0] ?? painel).focus();
@@ -208,6 +216,7 @@ const PecasMenu = (() => {
       ev.preventDefault();
       ev.stopPropagation();
     });
+    painel.addEventListener('p-menu-mudou', posicionar);
     painel.addEventListener('pointermove', ev => {
       const b = (ev.target as HTMLElement).closest('button');
       if (b && b !== document.activeElement) b.focus({ preventScroll: true });

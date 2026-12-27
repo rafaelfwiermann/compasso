@@ -24,6 +24,8 @@ export class Terminais {
   readonly ptys: Ptys;
   /** Quem abre o processo do terminal que a tela pediu: muda conforme o que está na frente. */
   abrirPty: (...a: ParaMain['pty-abrir']) => void = () => {};
+  /** O que a tela mandou a quem está preso (main/pausa.ts). */
+  private presos = new Map<string, string[]>();
 
   constructor(
     private pagina: PaginaTerminais,
@@ -48,10 +50,27 @@ export class Terminais {
       if (!this.reatar(id, cols, rows)) this.abrirPty(id, cols, rows);
     });
     pagina.receber('pty-escrever', (id, d) => {
-      g.digitou?.(id, d);
-      this.ptys.escrever(id, d);
+      const preso = this.presos.get(id);
+      if (preso) preso.push(d);
+      else this.digitar(id, d);
     });
     pagina.receber('pty-redimensionar', (id, cols, rows) => this.ptys.redimensionar(id, cols, rows));
+  }
+
+  /** O que a tela escreve num terminal, como tecla do dono. */
+  digitar(id: string, dados: string): void {
+    this.g.digitou?.(id, dados);
+    this.ptys.escrever(id, dados);
+  }
+
+  /** Daqui em diante nada da tela chega ao processo; a função devolvida solta e entrega o que ficou preso. */
+  segurar(id: string): () => string[] {
+    const preso: string[] = [];
+    this.presos.set(id, preso);
+    return () => {
+      this.presos.delete(id);
+      return preso;
+    };
   }
 
   caiu(id: string, codigo: number): void {

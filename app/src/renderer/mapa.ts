@@ -456,9 +456,11 @@ const Mapa = {
                   ? 'Ver a espera'
                   : v === 'interrompido'
                     ? 'Retomar'
-                    : acoes.vivo(a.id)
-                      ? 'Ir para o painel'
-                      : 'Reabrir a conversa',
+                    : a.pausado
+                      ? 'Ver o painel'
+                      : acoes.vivo(a.id)
+                        ? 'Ir para o painel'
+                        : 'Reabrir a conversa',
               ),
             ]),
       ];

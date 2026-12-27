@@ -143,6 +143,10 @@ func (n *Nucleo) Handler() http.Handler {
 			return
 		}
 		v, err := n.orquestrador(p)
+		if v.Pausado {
+			responder(w, respostaPausada{v.WS, v.Missao, true}, err)
+			return
+		}
 		responder(w, v, err)
 	}))
 	api.HandleFunc("POST /api/orquestrador/escrevendo", n.escrevendo)
@@ -151,6 +155,7 @@ func (n *Nucleo) Handler() http.Handler {
 		"ajudante/fechar":      n.fecharPeloDono, // na fila: sai dela sem abrir
 		"ajudante/abrir-agora": n.abrirAgora,
 		"agente/recomecar":     n.recomecar,
+		"agente/continuar":     n.despausar,
 	} {
 		api.HandleFunc("POST /api/"+rota, n.segurando(func(w http.ResponseWriter, r *http.Request) {
 			var p struct {
@@ -168,6 +173,8 @@ func (n *Nucleo) Handler() http.Handler {
 			responder(w, map[string]any{"agente": a.ID, "estado": a.Estado}, err)
 		}))
 	}
+	api.HandleFunc("GET /api/agente/pausar", n.podePausarHTTP)
+	api.HandleFunc("POST /api/agente/pausar", n.segurando(n.pausarHTTP))
 	api.HandleFunc("GET /api/arvore", func(w http.ResponseWriter, r *http.Request) {
 		e, err := n.espacoID(r.URL.Query().Get("ws"))
 		if p := r.URL.Query().Get("projeto"); p != "" {

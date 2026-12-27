@@ -1,0 +1,29 @@
+/* O terminal pausado (pausa.ts): a placa flutua sobre a linha de digitar, que com ele pausado não serve para nada, e o
+   que ficou na tela dele apaga um pouco. */
+.quadro[data-situacao='pausado'] .quadro-corpo {
+  filter: grayscale(0.7);
+  opacity: 0.6;
+}
+.pausa-placa {
+  position: absolute;
+  inset: auto var(--esp-12) var(--esp-12);
+  z-index: var(--camada-painel);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8) var(--esp-12);
+  padding: var(--esp-10) var(--esp-12);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie-alta);
+  box-shadow: var(--sombra);
+  color: var(--texto);
+  font: var(--letra-13) / 1.4 var(--fonte-tela);
+}
+.pausa-placa > span {
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
+}
+.pausa-placa .p-erro {
+  margin: 0;
+}

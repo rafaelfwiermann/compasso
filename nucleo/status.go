@@ -104,9 +104,11 @@ func (e *espaco) tarefas(m RegMissao, ts []RegTask, as []RegAgente, concluidas b
 		if t.Estado == "done" {
 			feitas++
 			if !concluidas {
-				if a.DePe() {
+				if a.DePe() || a.Pausado() {
 					x := a.Codigo() + " (task " + t.Codigo
-					if e.reaberto(a) {
+					if a.Pausado() {
+						x += ", pausado"
+					} else if e.reaberto(a) {
 						x += ", reaberto"
 					}
 					abertos = append(abertos, x+")")
@@ -148,6 +150,8 @@ func (e *espaco) linhaTask(m RegMissao, t RegTask, a RegAgente) string {
 		switch {
 		case a.NaFila():
 			situacao = "na fila"
+		case a.Pausado():
+			situacao = "pausado"
 		case a.SaiuSemAbrir():
 			situacao = "não abriu"
 		}
@@ -164,6 +168,11 @@ func (e *espaco) linhaTask(m RegMissao, t RegTask, a RegAgente) string {
 			s += " há " + idade(a.FilaEm)
 			if l, ok := e.lugar(a.ID); ok {
 				s += fmt.Sprintf(" (%dº)", l.posicao)
+			}
+		case "pausado":
+			s += " pelo dono há " + idade(a.PausadoEm)
+			if a.PausaFalha != "" {
+				s += " (não voltou: " + a.PausaFalha + ")"
 			}
 		}
 		if p := e.doEscolha(m, t, a).pasta; p != "" {
@@ -216,9 +225,11 @@ func duracao(d time.Duration) string {
 
 // reaberto: o agente está de pé e continua uma conversa que já tinha acabado.
 func (e *espaco) reaberto(a RegAgente) bool {
-	if !a.DePe() {
-		return false
-	}
+	return a.DePe() && e.retomada(a)
+}
+
+// retomada: a conversa dele já tinha acabado uma vez, e o dono a reabriu. Vale também para o pausado.
+func (e *espaco) retomada(a RegAgente) bool {
 	ss, err := e.reg.Sessoes(a.ID)
 	return err == nil && slices.ContainsFunc(ss, func(s RegSessao) bool { return s.Origem == "resume" })
 }

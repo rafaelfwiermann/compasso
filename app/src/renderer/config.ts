@@ -33,6 +33,7 @@ const Configuracoes = {
         ['Trabalhar sem pedir permissão', 'bypass permissions'],
         ['Retomar o orquestrador ao abrir o projeto', 'home aba continuar voltar sozinho'],
         ['Abrir a missão em', 'conversa terminais vista tela'],
+        ['Orquestrador pausado volta sozinho quando chega um aviso', 'pausar continuar memória'],
         ...PrazoPergunta.ajustes,
       ],
     },
@@ -135,6 +136,14 @@ const Configuracoes = {
     );
     const retomar = linhaRetomar.querySelector('input')!;
     const cartaoRetomar = cartao('Ao abrir um projeto', {}, linhaRetomar);
+    const linhaVolta = interruptor(
+      'Orquestrador pausado volta sozinho quando chega um aviso',
+      'Ligado, quando um ajudante entrega ou falha, o orquestrador pausado abre de novo na mesma conversa e recebe o ' +
+        'aviso. Desligado, ele continua pausado, o aviso espera por ele e o sino conta. Vale na hora. Padrão: ligado.',
+      v => gravar({ orquestrador_pausado_volta: v }),
+    );
+    const voltaSozinho = linhaVolta.querySelector('input')!;
+    const cartaoPausa = cartao('Pausa para poupar memória', {}, linhaVolta);
     const semConfig = h('p', { class: 'config-estado', role: 'status' }, INDISPONIVEL);
     let real: ConfigServidor | null = null; // o último valor que o servidor disse; null: não disse
     let pedido = false; // mudança ainda sem resposta
@@ -174,6 +183,8 @@ const Configuracoes = {
       // servidor antigo: a opção não faria nada, então não aparece
       cartaoRetomar.hidden = retomar.disabled = real?.projeto_retomar === undefined;
       retomar.checked = !!real?.projeto_retomar;
+      cartaoPausa.hidden = voltaSozinho.disabled = real?.orquestrador_pausado_volta === undefined;
+      voltaSozinho.checked = !!real?.orquestrador_pausado_volta;
       cartaoAbrir.hidden = !real?.abrir_missao_em;
       for (const r of abrirEm.querySelectorAll('input')) {
         r.disabled = cartaoAbrir.hidden;
@@ -267,6 +278,7 @@ const Configuracoes = {
         perguntas.opcao,
         cartaoRetomar,
         cartaoAbrir,
+        cartaoPausa,
       ],
       ajudantes: () => ajudantes.pagina,
       workflows: () => workflows.pagina,

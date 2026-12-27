@@ -35,6 +35,8 @@ func (n *Nucleo) fechar(c chamador, a argsID) (string, error) {
 	}
 	msg := fmt.Sprintf("fechando %s (task %s: %s).", aj.Codigo(), t.Codigo, t.Estado)
 	switch {
+	case aj.Pausado():
+		msg = fmt.Sprintf("%s estava pausado: fechado sem abrir (task %s: %s).", aj.Codigo(), t.Codigo, t.Estado)
 	case aj.NaFila():
 		msg = fmt.Sprintf("%s saiu da fila; não chegou a abrir (task %s).", aj.Codigo(), t.Codigo)
 	case depois.Estado != estadoVivo && aj.Estado != estadoAbrindo:
@@ -74,6 +76,9 @@ func (n *Nucleo) pedirFechamento(e *espaco, id int64, dono bool) (antes, depois 
 			n.acabouDeAbrir(e, depois, v)
 		default: // já tinha acabado: o evento faz o app reler a árvore e tirar o painel
 			n.publicar(Evento{Tipo: depois.Estado, WS: e.ID, Agente: id})
+			if antes.Pausado() { // a task pode ter ficado sem entrega
+				n.avisar(e, depois.MissaoID)
+			}
 		}
 		return depois, nil
 	})
@@ -131,6 +136,11 @@ func (n *Nucleo) fecharAnteriores(e *espaco, t RegTask, atual int64) (abertos []
 // encerrarNoApp acaba com os agentes dos projetos es que rodam em terminais do app: todos, quando ele vai fechar, ou um só
 // (projetos.go). Só volta com as transcrições copiadas. A fila sai antes: senão ela andaria com o lugar dos que vão acabar.
 func (n *Nucleo) encerrarNoApp(es []*espaco) (total int, err error) {
+	n.trava.Lock()
+	for _, e := range es { // os avisos de quem acaba agora não podem trazer de volta um orquestrador pausado
+		e.fechando = true
+	}
+	n.trava.Unlock()
 	err = n.esvaziarFilaDoApp(es)
 	type quem struct {
 		e  *espaco

@@ -65,7 +65,7 @@ func (n *Nucleo) tentarDeNovo(e *espaco, a RegAgente, v *aberturaAgente, pid, co
 	nova := n.nasceu(e, a, time.Now())
 	n.herdar(v, nova)
 	n.trava.Lock()
-	nova.marca, nova.firme, nova.caido = v.marca, true, pid // o comando é o mesmo: os hooks dele levam a marca de antes
+	nova.marca, nova.comeca, nova.firme, nova.caido = v.marca, v.comeca, true, pid // o comando é o mesmo: os hooks dele levam a marca de antes
 	n.trava.Unlock()
 	n.publicar(Evento{Tipo: "encerrado", WS: e.ID, Agente: a.ID}) // o app só troca o terminal de quem ele soube que acabou
 	n.Depois(esperaDeNovo, func() { n.fundo(func() { n.abrirDeNovo(e, a.ID, nova) }) })

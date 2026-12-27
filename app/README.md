@@ -137,6 +137,12 @@ fim. O que não se aplica a um terminal não aparece no menu dele.
   conversa inteira, da transcrição, não só o que está na tela. Nos agentes, mesmo encerrados, e no Claude avulso aberto. Nos
   outros, **Copiar tudo**, que leva o texto do terminal.
 - **Detalhes**: IA, modelo e esforço da abertura, task, pasta (a de verdade, se o ajudante trabalha numa cópia) e desde quando está aberto.
+- **Pausar para poupar memória** (orquestrador e ajudantes do Claude): encerra o processo, com a conversa guardada, e devolve a
+  memória; o número ao lado é a memória física que ele e o que abriu usam agora. Quando não dá, o item fica apagado com o
+  motivo embaixo (trabalhando, pergunta aberta, segundo plano, texto não enviado, limite, ditado gravando…). O painel fica no
+  lugar, com a placa "Pausado há X" e **Continuar**; enquanto o pedido não volta, o que você digita fica guardado e vai para a
+  caixa dele, sem o Enter. Pausado não conta como trabalhando nem pede você; olhar a missão ou clicar nele não o traz de volta.
+  Ao reabrir o app ele continua pausado. Terminal avulso, Codex e Antigravity não têm o item.
 - **Recomeçar a sessão**: fecha a IA e abre de novo na mesma conversa, no mesmo lugar, depois de perguntar. O ajudante segue
   dono da task, o orquestrador não recebe aviso, e quem estava no meio do trabalho continua sozinho. O orquestrador e o
   avulso esperam você. Sem conversa gravada para retomar, nada é fechado. Codex e Antigravity não têm o item: o app não sabe
@@ -207,6 +213,8 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
 - **A pausa de um workflow e a proposta** têm botões onde a pergunta já aparece (lateral, painel Missão e Mapa):
   "Pode seguir" e "Ainda não", com espaço para dizer o que falta; na proposta, também "Ver os passos". Respondida em outro
   lugar, a tela diz, e o que você escreveu continua na janela. Também dá para responder na conversa.
+- **Orquestrador pausado**: a caixa diz isso antes, e enviar o traz de volta e entrega a mensagem. Se ele não voltar, ela
+  continua na caixa.
 - **Quando a caixa não envia**: com texto, menu ou pergunta aberta no terminal, ou quando não dá para saber. Tecla que não
   deixa texto lá, e texto digitado e apagado até o fim, não seguram. A mensagem recusada continua na caixa, e "Ver no
   terminal" leva até lá.
@@ -381,6 +389,9 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workfl
   senha ou acesso nunca são decididos sozinhos. Desligada, toda pergunta espera. Vale na hora. Com servidor antigo, o
   cartão não aparece.
 
+- **Orquestrador pausado volta sozinho quando chega um aviso** (página "Orquestrador"): ligada por padrão. Desligada, o aviso
+  espera por ele, a placa diz quantos são e o sino conta. Vale na hora. Com servidor antigo, o cartão não aparece.
+
 - **Abrir a missão em**: Terminais (padrão), Conversa ou Como eu deixei. Vale na primeira vez que a missão aparece depois de
   abrir o app. Com servidor antigo, a opção não aparece.
 
@@ -531,6 +542,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                    |
 | `src/main/shells.ts`       | o programa do terminal comum: quais há na máquina e como abrir o escolhido                     |
 | `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                             |
+| `src/main/pausa.ts`        | pausar e continuar: as teclas presas, a saída esperada e a conversa que traz o orquestrador    |
 | `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador             |
 | `src/main/copia.ts`        | "Copiar a conversa": do servidor à área de transferência, sem passar pela página               |
 | `src/main/saida.ts`        | fechar o app: a conta e o texto do aviso, e o do Windows quando a tela não responde            |
@@ -546,6 +558,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                  |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                          |
 | `src/comum/arquivos.ts`    | o contrato dos arquivos abertos: tipos, limites e conferência                                  |
+| `src/comum/pausa.ts`       | o que a tela pede sobre pausar e continuar, e a resposta                                       |
 | `src/comum/codigo.ts`      | o contrato da aba Código: tipos e conferência do pedido                                        |
 | `src/comum/cobranca.ts`    | o que tenta trocar a assinatura: o que a tela recebe, um item por arquivo                      |
 | `src/comum/uso.ts`         | os limites das contas: o que a tela recebe e a conferência da resposta do servidor             |
@@ -593,6 +606,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/paineis.*`   | os painéis na página: cabeçalho, itens da janela, quem está à vista e quem sai da tela         |
 | `…/arranjo.ts`             | quem fica à vista, em que ordem e quem é o ativo: funções puras                                |
 | `src/renderer/opcoes.ts`   | o menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o recomeçar             |
+| `src/renderer/pausa.*`     | a placa do pausado no lugar dele e o item do "⋯" com a memória e o motivo                      |
 | `…/em-janela.ts`           | o lugar, na grade, de um terminal em janela própria, e os itens do menu dele                   |
 | `…/janela-terminal.*`      | a página da janela própria de um terminal                                                      |
 | `src/renderer/busca.*`     | a caixa de buscar no terminal                                                                  |

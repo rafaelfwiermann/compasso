@@ -45,7 +45,7 @@ func TestConfig(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
 	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
 	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
-		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"fila_limite_5h":true,"memoria_ligada":true,"colar_imagem":"arquivo","terminal_comum":"novo",` +
+		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"orquestrador_pausado_volta":true,"fila_limite_5h":true,"memoria_ligada":true,"colar_imagem":"arquivo","terminal_comum":"novo",` +
 		`"uso_ligado":true,"uso_a_cada_min":5,"uso_teto_5h_pct":90,"uso_teto_semana_pct":90,"ajudante_permissao":"recusar","f5_reorganiza":true,"projeto_retomar":true,` +
 		`"claude_ligado":true,"ias_ordem":["claude","codex","antigravity"],"claude_permissao":"bypass","claude_verbose":false,"claude_idioma":"padrao",` +
 		`"claude_compactar":"automatico","claude_assinar":true,"claude_barra_5h":true,"claude_barra_semana":true,"claude_barra_fable":false,` +
@@ -100,7 +100,7 @@ func TestConfig(t *testing.T) {
 	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais ajudante_permissao:recusar antigravity_teto_5h_pct:90 antigravity_teto_semana_pct:90 bypass_orquestrador:true "+
 		"claude_assinar:true claude_barra_5h:true claude_barra_fable:false claude_barra_semana:true claude_compactar:automatico claude_idioma:padrao "+
 		"claude_ligado:true claude_permissao:bypass claude_ultimo_padrao:false claude_verbose:false codex_teto_5h_pct:90 codex_teto_semana_pct:90 colar_imagem:arquivo f5_reorganiza:true fila_aviso_s:900 fila_ligada:true fila_limite_5h:true "+
-		"fila_memoria_pct:10 fila_processador_pct:60 ias_ordem:[claude codex antigravity] limite_avisar:true limite_continuar:true memoria_ligada:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 projeto_retomar:true tema:map[a:1] terminal_comum:novo "+
+		"fila_memoria_pct:10 fila_processador_pct:60 ias_ordem:[claude codex antigravity] limite_avisar:true limite_continuar:true memoria_ligada:true orquestrador_pausado_volta:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 projeto_retomar:true tema:map[a:1] terminal_comum:novo "+
 		"uso_a_cada_min:5 uso_ligado:true uso_teto_5h_pct:90 uso_teto_semana_pct:90]" {
 		t.Fatal(err, m)
 	}
@@ -361,7 +361,7 @@ func TestConfigEstragadoFicaNoLadoSeguro(t *testing.T) {
 				t.Helper()
 				c := b.n.config()
 				if c.BypassOrquestrador || c.LimiteContinuar || c.PerguntaPrazoLigado || len(c.ArquivoManda) > 0 || c.ClaudePermissao != permissaoPerguntar ||
-					nome != "valor errado" && (c.CodexPermissao != permissaoPerguntar || c.AntigravityPermissao != permissaoPerguntar) ||
+					nome != "valor errado" && (c.CodexPermissao != permissaoPerguntar || c.AntigravityPermissao != permissaoPerguntar || c.PausadoVolta) ||
 					!c.FilaLigada || strings.HasPrefix(c.Estragado, arq+": ") != estragado {
 					t.Fatalf("%+v", c)
 				}
@@ -387,7 +387,7 @@ func TestConfigEstragadoFicaNoLadoSeguro(t *testing.T) {
 				t.Fatal(cod, corpo, copias)
 			}
 			seguro(false)
-			if m, err := b.n.camposConfig(); err != nil || len(m) != 11 { // os seis no lado seguro, os quatro tetos que cada IA herdou e a mudança: o resto segue o padrão
+			if m, err := b.n.camposConfig(); err != nil || len(m) != 12 { // os sete no lado seguro, os quatro tetos que cada IA herdou e a mudança: o resto segue o padrão
 				t.Fatal(m, err)
 			}
 		})

@@ -23,6 +23,9 @@ const Atalhos = {
   // F6 leva o teclado do terminal (ou do Início e do Mapa) à lateral e de volta (nas Configurações, do menu ao conteúdo; na
   // conversa, da caixa ao painel e à lateral). O Claude Code não usa nenhum. Na captura, para o xterm não os mandar ao processo.
   ligar(o: TelaDosAtalhos) {
+    // a placa do pausado (pausa.ts) conta como o terminal: sem isto, o F6 não sairia dela
+    const noAtivo = () =>
+      !!o.ativa()?.term.element?.contains(document.activeElement) || !!document.activeElement?.closest('.pausa-placa');
     document.addEventListener(
       'keydown',
       e => {
@@ -44,11 +47,11 @@ const Atalhos = {
           if (tela.contains(document.activeElement)) o.lateral.focar();
           else o.focarFrente();
         } else if (o.vista.conversando()) {
-          const noTerminal = o.ativa()?.term.element?.contains(document.activeElement);
+          const noTerminal = noAtivo();
           if (ampliar) return noTerminal && o.paineis.ampliar(o.ativoId());
           if (!o.vista.proximoFoco()) o.lateral.focar();
         } else if (ampliar) o.paineis.ampliar(o.ativoId());
-        else if (o.ativa()?.term.element?.contains(document.activeElement)) o.lateral.focar();
+        else if (noAtivo()) o.lateral.focar();
         else o.ativa()?.term.focus();
       },
       true,
