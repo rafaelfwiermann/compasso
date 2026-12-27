@@ -26,6 +26,7 @@ const botaoMapa = document.getElementById('ver-mapa')!;
 let inicioSozinho = false; // o Início abriu por falta do que mostrar: o primeiro terminal toma o lugar dele
 const pedirFechar = (id: string) => fechar.pedir(id); // o × do painel e o da lateral
 const pedirWorkflows = PedidosWorkflows.criar(ponte);
+const pedirTimes = PedidosTimes.criar(ponte);
 // o diagnóstico pode levar um minuto
 const pedirIaClaude: PedirIaClaude = PedidosNumerados.criar(ponte.iaClaude, ponte.aoIaClaude, 75000);
 PerguntaOk.ligar({ pedir: pedirWorkflows, avisar, verPassos: (missao, p) => config.verPergunta(missao, p) });
@@ -149,6 +150,7 @@ const config = ConfiguracoesLigadas.ligar({
   lerAvisos,
   avisar,
   pedirWorkflows,
+  pedirTimes,
   usarWorkflow: w => usarWorkflow.abrir(w),
   pedirIaClaude,
   esperarAvulso: esperar => (avulsoPedido = esperar),

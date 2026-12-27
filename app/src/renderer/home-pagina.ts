@@ -36,6 +36,7 @@
       levar: async p => ({ pedido: p.tipo, erro: SEM_PROJETO, campo: '' }),
       abrirTerminal: () => avisar(SEM_PROJETO, 8000, 'erro'),
     },
+    PedidosTimes.criar(ponte),
   );
   config.semProjeto();
   el('ver-config').onclick = () => config.abrir();

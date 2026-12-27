@@ -18,6 +18,7 @@ import type { Servidor } from './servidor';
 import { tabela } from './tabela';
 import { limites } from './uso';
 import { transcrever, voz } from './voz';
+import { times } from './times';
 import { workflows } from './workflows';
 
 interface Opcoes {
@@ -171,6 +172,8 @@ export class Gerais {
     });
     const dosWorkflows = workflows(servidor, (n, r) => p.enviar('workflows', n, r));
     p.receber('workflows', (n, pedido) => void dosWorkflows(n, pedido));
+    const dosTimes = times(servidor, (n, r) => p.enviar('times', n, r));
+    p.receber('times', (n, pedido) => void dosTimes(n, pedido));
     const dasIas = paginaIas({
       servidor,
       comando: (ia, qual) => l.comandoIa(ia, qual, this.procurarIas), // acabou: a versão ou a conta pode ser outra

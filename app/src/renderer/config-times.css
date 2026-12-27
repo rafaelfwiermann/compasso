@@ -1,0 +1,25 @@
+/* A página "Times" das Configurações (config-times.ts, time-editor*.ts). O resto vem de config-workflows.css e
+   workflow-editor.css: a lista, o cartão que abre e a barra são os mesmos. */
+.time-membros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-4) var(--esp-16);
+  margin-top: var(--esp-4);
+}
+
+.time-membros > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-6);
+  min-width: 0;
+  font-size: var(--letra-13);
+}
+
+/* o aviso de IA desligada, alinhado com o nome do membro */
+.p-caixa.wf-ed-passo > .time-desligada {
+  padding: 0 var(--esp-10) var(--esp-8);
+}
+
+.wf-passo > .icone {
+  flex: none;
+}
