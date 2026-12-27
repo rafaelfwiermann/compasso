@@ -282,7 +282,8 @@
           "esperando": false,
           "pausado": {
             "desde": "2026-01-02T11:00:00Z",
-            "falha": "não ficou pronto a tempo"
+            "falha": "não ficou pronto a tempo",
+            "avisos": 2
           }
         }
       ],

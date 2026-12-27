@@ -5,7 +5,7 @@ import * as path from 'path';
 import type { Config, EstadoTela } from '../comum/ipc';
 import type { Abertura, Agente, Comando } from './aberturas';
 import { abrirProcesso, digitou, esperarPrograma, fechamentoPedido, sumiu, voltaSozinho } from './aberturas';
-import { temArquivar } from './arquivar';
+import { temArquivar, temPausa } from './arquivar';
 import type { ModoAvulso } from './avulsos';
 import { ConfigServidor } from './config';
 import { agenteDoPainel, Arvore, estadoTela, idPainel } from './estado';
@@ -38,6 +38,7 @@ export class Servidor {
   private fechados = new Map<string, boolean>(); // quem tinha o fechamento pedido na última árvore
   private assinado = false;
   private arquiva = false; // o servidor tem a rota de arquivar missão
+  private pausavel = false; // e as de pausar
   private ligando?: Promise<void>;
   private partida?: () => Promise<void>; // a do app, enquanto o servidor não respondeu
   private eventos?: http.ClientRequest;
@@ -71,7 +72,7 @@ export class Servidor {
       await this.o.subir();
       if (this.fechando) return;
       await this.assinar();
-      this.arquiva = await temArquivar(this);
+      [this.arquiva, this.pausavel] = await Promise.all([temArquivar(this), temPausa(this)]);
     } catch (e) {
       if (!this.fechando)
         this.o.falhas.registrar({
@@ -100,7 +101,8 @@ export class Servidor {
         () => false,
       );
       this.o.falhas.acabou(SERVIDOR);
-      const pedido = { missao, ...(doZero && { do_zero: true }) };
+      // automatico: abrir o app não tira ninguém da pausa
+      const pedido = { missao, ...(doZero ? { do_zero: true } : { automatico: true }) };
       if (ligou) this.partida = undefined;
       if (ligou && (await this.abrirOuFalha(PARTIDA, 'Orquestrador', pedido, missao))) return;
       this.o.falhas.acabou(PARTIDA);
@@ -215,13 +217,17 @@ export class Servidor {
   }
 
   private async abrirOrquestrador(pedido: object): Promise<void> {
-    type Aberto = { ws: string; agente: number; missao: number; sessao_nome: string; comando: Comando };
+    type Aberto = { ws: string; agente: number; missao: number; sessao_nome: string; comando: Comando; pausado?: true };
     const r = await this.pedir<Aberto>('/api/orquestrador', { projeto: this.projeto, ...pedido, terminal: 'app' });
     // o projeto foi fechado no meio, antes de o servidor ter o que encerrar: ninguém abriria este
     if (this.fechando) return void (await this.pedir('/api/projeto/fechar', { ws: r.ws }, 15000));
     this.meu = { ws: r.ws, missao: r.missao };
     for (const chave of [PARTIDA, `missao:M${r.missao}`]) this.o.falhas.resolver(chave);
     this.partida = undefined;
+    if (r.pausado) {
+      this.o.falhas.acabou(PARTIDA); // não há olá a esperar
+      return void (await this.mostrarProjeto(r.missao));
+    }
     void this.nova({ ...r, titulo: r.sessao_nome, orquestrador: true });
     void this.atualizar();
   }
@@ -354,6 +360,14 @@ export class Servidor {
         const id = idPainel(arvore.ws, x.id);
         const orquestrador = x.papel === 'orquestrador';
         const a = this.aberturas.get(id);
+        const p = this.pendentes.get(id);
+        if (p) p.orquestrador = orquestrador; // o 'abrir' de quem este app nunca abriu não diz o papel
+        if (x.pausado) {
+          // pausado (ou que não voltou): o painel dele diz, e a saída não é falha
+          this.encerrou(id);
+          falhas.resolver(id);
+          if (orquestrador) falhas.resolver(`missao:${m.codigo}`);
+        }
         const deFora = x.estado === 'vivo' && !!a && !a.nasceu;
         // só ao fechar: a falha de quem se reabre depois de fechado fica
         const fechou = !!x.fechamento_pedido && this.fechados.get(id) === false;
@@ -371,7 +385,7 @@ export class Servidor {
   }
 
   private mandarEstado(estado: EstadoTela): void {
-    const novo = { ...estado, ...(this.arquiva && { arquiva: true }) };
+    const novo = { ...estado, ...(this.arquiva && { arquiva: true }), ...(this.pausavel && { pausa: true }) };
     const json = JSON.stringify(novo);
     if (json === this.enviado || this.fechando) return;
     this.enviado = json;
@@ -448,7 +462,12 @@ export class Servidor {
     // a tela aplica o último estado à aba nova: um "fechado" velho a tiraria na hora
     if (this.enviado) {
       const estado = JSON.parse(this.enviado) as EstadoTela;
-      for (const m of estado.missoes) for (const x of m.agentes) if (x.id === id) x.fechado = false;
+      for (const m of estado.missoes)
+        for (const x of m.agentes)
+          if (x.id === id) {
+            x.fechado = false;
+            delete x.pausado; // e um "pausado" velho mataria o terminal novo
+          }
       this.mandarEstado(estado);
     }
     a.pronta = true;
@@ -549,8 +568,10 @@ export class Servidor {
           titulo: e.sessao_nome,
           comando: e.comando,
           missao: e.missao ?? this.meu?.missao ?? 0, // o servidor antigo não a manda
-          // o servidor só manda abrir o orquestrador que este app abriu e caiu
-          orquestrador: this.aberturas.get(idPainel(e.ws, e.agente))?.agente.orquestrador ?? false,
+          // o que volta da pausa pode não ter sido aberto por este app: aí quem diz o papel é a árvore
+          orquestrador:
+            this.aberturas.get(idPainel(e.ws, e.agente))?.agente.orquestrador ??
+            this.agente(idPainel(e.ws, e.agente))?.papel === 'orquestrador',
         });
       if (e.tipo === 'encerrado' || e.tipo === 'falhou') {
         const id = idPainel(e.ws, e.agente);

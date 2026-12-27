@@ -33,6 +33,8 @@ const Paineis = {
       opcoes: HTMLElement;
       ampliar: HTMLElement;
       fechar: HTMLElement;
+      /** Pausado: a saída do processo não o tira do lugar. */
+      pausado?: boolean;
     }
     const quadros = new Map<string, Quadro>();
     const arranjos = new Map<string, Arranjo>();
@@ -365,6 +367,8 @@ const Paineis = {
         const antes = cara();
         const v = visual(a);
         q.el.setAttribute('aria-label', `${a.codigo} ${a.task ?? a.papel}, ${situacaoAgente(a)}`);
+        q.pausado = !!a.pausado;
+        if (q.pausado && arranjo(q.missao).mortos.includes(a.id)) aplicar(q.missao, 'pausou', a.id);
         q.papel.hidden = !orquestradorAtual(a);
         q.el.dataset.papel = a.papel;
         q.codigo.textContent = a.codigo;
@@ -389,7 +393,7 @@ const Paineis = {
       /** o processo terminou */
       saiu(id: string): void {
         const q = quadros.get(id);
-        if (!q) return;
+        if (!q || q.pausado) return;
         // a pergunta e a falha continuam no cabeçalho depois que o processo sai
         if (!['precisa', 'falhou', 'interrompido'].includes(q.el.dataset.situacao!)) situar(q, 'encerrado', 'saiu');
         const tinhaFoco = q.el.contains(document.activeElement);
@@ -397,6 +401,11 @@ const Paineis = {
         if (aplicar(q.missao, 'saiu', id) || (tinhaFoco && q.el.hidden)) avisar(tinhaFoco);
       },
       remover,
+      /** Antes de a árvore dizer: a saída que vem aí é a da pausa. */
+      pausado(id: string): void {
+        const q = quadros.get(id);
+        if (q) q.pausado = true;
+      },
       remedir,
       ver,
       mostrar,

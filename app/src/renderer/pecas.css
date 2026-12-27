@@ -609,6 +609,19 @@ select.p-seletor:disabled {
 .p-menu-volta {
   font-weight: 600;
 }
+/* desligado fica apagado, com o motivo na linha de baixo */
+.p-menu-item[aria-disabled='true'] {
+  flex-wrap: wrap;
+  color: var(--texto-suave);
+  cursor: default;
+}
+.p-menu-motivo {
+  flex-basis: 100%;
+  padding-left: var(--esp-24);
+  color: var(--texto-suave);
+  font-weight: var(--peso-normal);
+  white-space: normal;
+}
 .p-menu-icone {
   display: flex;
   flex: none;

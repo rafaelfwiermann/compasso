@@ -22,11 +22,14 @@
   );
   const avulsoDe = (id: string) => ultimo?.avulsos?.find(a => a.id === id);
   // o mesmo ditado da grade, só para este terminal
-  const onde = () => DestinosDitado.terminal(ID, { abas, paineis, estado: () => ultimo, coberta: () => false });
+  const noTerminal = { abas, paineis, estado: () => ultimo, coberta: () => false };
+  const onde = () => DestinosDitado.terminal(ID, noTerminal);
   const irAosAjustes = () => ponte.abrirAjustesVoz?.();
   const ditado = Ditado.criar({ ponte, avisar, onde, irAosAjustes, mudou() {} });
   const ditar = () => DestinosDitado.itens(ditado, onde(), focar);
-  const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar, ditar });
+  const gravando = (id: string) => ditado.gravandoEm(DestinosDitado.terminal(id, noTerminal));
+  const pausa = Pausa.criar({ ponte, abas, paineis, estado: () => ultimo, gravando, semLugares: true });
+  const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar, ditar, pausa });
   const imagens = Imagens.criar(ponte, abas, avisar);
 
   /** O cabeçalho e o nome da janela, que é o da barra de tarefas. */
@@ -61,6 +64,7 @@
     if (!ultimo) ponte.lerConfig(); // antes do primeiro estado a resposta se perderia, como em lado.ts
     ultimo = e;
     situar();
+    pausa.estado(e);
   });
   ponte.aoErro(mensagem => {
     if (opcoes.erro(mensagem)) avisar(mensagem, 8000, 'erro'); // os outros são da tela do projeto, que também os mostra
@@ -90,7 +94,8 @@
       e.stopPropagation(); // o programa de dentro não a recebe
       if (e.repeat) return;
       if (buscar) return opcoes.buscar(ID);
-      const noTerminal = abas.get(ID)?.term.element?.contains(document.activeElement);
+      const naPlaca = !!document.activeElement?.closest('.pausa-placa');
+      const noTerminal = naPlaca || abas.get(ID)?.term.element?.contains(document.activeElement);
       if (noTerminal) document.querySelector<HTMLElement>('.quadro-linha .opcoes')?.focus();
       else focar();
     },

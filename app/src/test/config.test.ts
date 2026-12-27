@@ -250,6 +250,7 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
   ]);
   assert.deepEqual(achados('fila'), [['ajudantes', '']]);
   assert.deepEqual(achados('memória'), [
+    ['orquestrador', 'Orquestrador pausado volta sozinho quando chega um aviso'],
     ['ajudantes', 'Deixar livre na memória'],
     ['memoria', ''],
   ]);

@@ -143,6 +143,10 @@ func (n *Nucleo) Handler() http.Handler {
 			return
 		}
 		v, err := n.orquestrador(p)
+		if v.Pausado {
+			responder(w, respostaPausada{v.WS, v.Missao, true}, err)
+			return
+		}
 		responder(w, v, err)
 	}))
 	api.HandleFunc("POST /api/orquestrador/escrevendo", n.escrevendo)

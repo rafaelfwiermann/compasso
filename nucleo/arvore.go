@@ -23,6 +23,8 @@ type arvoreLimite struct {
 type arvorePausado struct {
 	Desde string `json:"desde"`
 	Falha string `json:"falha,omitempty"` // tentou voltar e não conseguiu: por quê
+	// no orquestrador que não vai voltar sozinho (a opção desligada, ou já falhou): os avisos que esperam por ele
+	Avisos int `json:"avisos,omitempty"`
 }
 
 type arvoreAgente struct {
@@ -147,7 +149,14 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 			}
 			var pausado *arvorePausado
 			if a.Pausado() {
-				pausado = &arvorePausado{a.PausadoEm, a.PausaFalha}
+				pausado = &arvorePausado{Desde: a.PausadoEm, Falha: a.PausaFalha}
+				if a.Papel == "orquestrador" && (a.PausaFalha != "" || !n.config().PausadoVolta) {
+					ms, err := e.reg.Pendentes(a.ID)
+					if err != nil {
+						return v, err
+					}
+					pausado.Avisos = len(ms)
+				}
 			}
 			d := e.doEscolha(m, porID[a.TaskID], a)
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,

@@ -45,7 +45,7 @@ export interface Arvore {
       /** Quem escolheu a linha da tabela, já em frase (nucleo/escolha.go). O servidor antigo não manda. */
       escolha?: string;
       /** Só em quem está pausado (nucleo/pausar.go); o estado dele é 'encerrado'. O servidor antigo não manda. */
-      pausado?: { desde: string; falha?: string };
+      pausado?: { desde: string; falha?: string; avisos?: number };
       /** Só em quem está parado pelo limite da conta (nucleo/limite.go). */
       limite?: { situacao: string; volta?: string; sozinho: boolean };
     }[];
@@ -185,6 +185,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
         else if (s === 'trabalhando') desde = x.parado_desde || x.aberto_em || x.criado_em;
         else if (s === 'encerrado') desde = x.fim_em;
         else if (s !== 'abrindo') desde = e?.entregue_em || x.fim_em; // sem_entrega ou processo que falhou: o fim
+        if (x.pausado) desde = x.pausado.desde;
         const fila = x.estado === 'abrindo' ? x.fila : undefined;
         if (fila) desde = fila.desde;
         // com uma pergunta aberta na tela dele, é a ela que o dono responde
@@ -205,7 +206,13 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
           ...(x.nao_abriu && { naoAbriu: x.nao_abriu }),
           ...(x.pasta && { pasta: x.pasta }),
           ...(x.escolha && { escolha: x.escolha }),
-          ...(x.pausado && { pausado: { desde: x.pausado.desde, falha: x.pausado.falha ?? '' } }),
+          ...(x.pausado && {
+            pausado: {
+              desde: x.pausado.desde,
+              falha: x.pausado.falha ?? '',
+              ...(x.pausado.avisos && { avisos: x.pausado.avisos }),
+            },
+          }),
           ...(limite && {
             limite: { situacao: limite.situacao, volta: limite.volta ?? '', sozinho: !!limite.sozinho },
           }),

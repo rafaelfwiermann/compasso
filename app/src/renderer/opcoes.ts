@@ -11,7 +11,8 @@ interface DonoTerminal {
 
 /** O que cada item faz; sem a ação, o item não existe. */
 interface AcoesTerminal {
-  buscar(): void;
+  /** Ausente no pausado que não tem terminal (pausa.ts). */
+  buscar?(): void;
   /** O item do ditado (ditado-destinos.ts); vazio com ele desligado. */
   ditar?: ItemMenu[];
   copiarTudo?(): void;
@@ -19,6 +20,8 @@ interface AcoesTerminal {
   detalhes?(): void;
   recomecar?(): void;
   citados?(): void;
+  /** Pausar ou continuar (pausa.ts). */
+  pausa?: ItemMenu[];
 }
 
 /** O que dá para fazer neste terminal. vivo: o processo está de pé. Pura. */
@@ -35,11 +38,9 @@ function podeNoTerminal({ agente, avulso }: DonoTerminal, vivo: boolean) {
 /** O menu inteiro. janela: os itens de paineis.ts. Pura. */
 function itensDoTerminal(a: AcoesTerminal, janela: ItemMenu[]): ItemMenu[] {
   const { copiarConversa } = a;
-  const itens: ItemMenu[] = [
-    { titulo: copiarConversa ? 'Conversa' : 'Texto' },
-    { texto: 'Buscar neste terminal', icone: 'busca', nota: 'Ctrl+Shift+F', fazer: a.buscar },
-    ...(a.ditar ?? []),
-  ];
+  const itens: ItemMenu[] = [{ titulo: copiarConversa ? 'Conversa' : 'Texto' }, ...(a.ditar ?? [])];
+  if (a.buscar)
+    itens.splice(1, 0, { texto: 'Buscar neste terminal', icone: 'busca', nota: 'Ctrl+Shift+F', fazer: a.buscar });
   if (a.citados) itens.push({ texto: 'Arquivos citados', icone: 'arquivo', fazer: a.citados });
   if (copiarConversa)
     itens.push(
@@ -60,17 +61,15 @@ function itensDoTerminal(a: AcoesTerminal, janela: ItemMenu[]): ItemMenu[] {
     itens.push({ texto: 'Copiar tudo', icone: 'duplicar', dica: 'O texto que está no terminal.', fazer: a.copiarTudo });
   if (a.detalhes) itens.push('divisa', { titulo: 'Quem faz' }, { texto: 'Detalhes', icone: 'info', fazer: a.detalhes });
   itens.push('divisa', { titulo: 'Janela' }, ...janela);
+  const avancado: ItemMenu[] = [...(a.pausa ?? [])];
   if (a.recomecar)
-    itens.push(
-      'divisa',
-      { titulo: 'Avançado' },
-      {
-        texto: 'Recomeçar a sessão',
-        icone: 'recomecar',
-        dica: 'Fecha a IA e abre de novo na mesma conversa.',
-        fazer: a.recomecar,
-      },
-    );
+    avancado.unshift({
+      texto: 'Recomeçar a sessão',
+      icone: 'recomecar',
+      dica: 'Fecha a IA e abre de novo na mesma conversa.',
+      fazer: a.recomecar,
+    });
+  if (avancado.length) itens.push('divisa', { titulo: 'Avançado' }, ...avancado);
   return itens;
 }
 
@@ -130,11 +129,12 @@ interface TelaOpcoes {
   /** "Arquivos citados"; na janela separada não há leitor. */
   citados?(id: string): void;
   ditar?(id: string): ItemMenu[];
+  pausa?: Pick<ReturnType<typeof Pausa.criar>, 'itens'>;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
 const Opcoes = {
-  criar({ ponte, abas, paineis, estado, avulsoDe, vivo, avisar, citados, ditar }: TelaOpcoes) {
+  criar({ ponte, abas, paineis, estado, avulsoDe, vivo, avisar, citados, ditar, pausa }: TelaOpcoes) {
     const recomecando = new Map<string, ReturnType<typeof setTimeout>>();
     const donoDe = (id: string): DonoTerminal => ({
       avulso: avulsoDe(id),
@@ -150,7 +150,7 @@ const Opcoes = {
 
     function buscar(id: string): void {
       const aba = abas.get(id);
-      if (!aba) return;
+      if (!aba || aba.semTerminal) return;
       paineis.mostrar(id); // antes: ele leva o teclado ao terminal
       Busca.abrir(aba.term, paineis.quadro(id)!);
     }
@@ -183,13 +183,15 @@ const Opcoes = {
     return {
       buscar,
       itens(id: string, janela: ItemMenu[]): ItemMenu[] {
-        const aba = abas.get(id);
+        const semTerminal = !!abas.get(id)?.semTerminal;
+        const aba = semTerminal ? undefined : abas.get(id);
         const dono = donoDe(id);
         const pode = podeNoTerminal(dono, vivo(id));
         return itensDoTerminal(
           {
-            buscar: () => buscar(id),
-            citados: citados && (() => citados(id)),
+            buscar: semTerminal ? undefined : () => buscar(id),
+            citados: semTerminal ? undefined : citados && (() => citados(id)),
+            pausa: pausa?.itens(id, vivo(id)),
             ditar: ditar?.(id),
             copiarTudo: aba && (() => void copiarTudo(aba)),
             copiarConversa: pode.conversa

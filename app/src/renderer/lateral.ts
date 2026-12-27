@@ -16,15 +16,20 @@ function decidirClique(
   if (a.anterior) return 'historico';
   if (a.fila && a.situacao === 'abrindo') return 'fila';
   if (a.naoAbriu) return 'nao-abriu';
+  if (a.pausado) return painel ? 'focar' : 'missao'; // quem continua é o botão do painel dele
   if (painel === 'vivo' && a.situacao !== 'encerrado') return 'focar';
   // sem painel e rodando: ainda vai abrir, ou roda fora do app
   if (painel === null && (a.situacao === 'abrindo' || a.situacao === 'trabalhando')) return 'missao';
   return a.papel === 'orquestrador' ? 'abrirMissao' : 'reabrir';
 }
 
-/** O clique na linha da missão retoma o orquestrador? undefined: "Sem missão", ou ela já saiu da lista. Pura. */
+/**
+ * O clique na linha da missão retoma o orquestrador? undefined: "Sem missão", ou ela já saiu da lista. O pausado não: olhar
+ * a missão não desfaz a pausa. Pura.
+ */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem chama é o renderer.js
-const missaoFechada = (m: Pick<MissaoTela, 'aberta'> | undefined) => !!m && !m.aberta;
+const missaoFechada = (m: (Pick<MissaoTela, 'aberta'> & { agentes?: AgenteTela[] }) | undefined) =>
+  !!m && !m.aberta && !m.agentes?.some(a => orquestradorAtual(a) && a.pausado);
 
 /**
  * Pedidos de abertura sem resposta: repetir o clique não manda outro. A chave é o id do ajudante, o código da missão

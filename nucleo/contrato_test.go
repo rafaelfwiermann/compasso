@@ -85,16 +85,17 @@ func exemplos() map[string]any {
 		"cobranca": respostaCobranca{[]campoPago{{fonte, "env.ANTHROPIC_API_KEY", cobraChave, true}}, []naoLido{{outra, "está na rede: não li"}}},
 		"abrir-claude": aberturaClaude{escolha, modosPermissao[permissaoEdicoes], true,
 			opcoesClaude(Config{ClaudeVerbose: true, ClaudeAssinar: true})},
-		"abrir-outra":     aberturaIA{escolha, []string{"-m", "x"}, "abriu sem o idioma"},
-		"modelos":         respostaModelos{modelos, []string{"Opus"}, true, "a lista pode ser velha"},
-		"workflows":       listaWorkflows{[]ItemWorkflow{item}, []WorkflowApagado{{"Compras", origemDono, "20260102", horaContrato(0)}}, true, "não li uma pasta"},
-		"propostas":       listaPropostas{[]propostaHTTP{{ItemProposta{item, "def456"}, "M1", "P12", "A3"}}, "não li outra pasta"},
-		"workflow-copias": []CopiaWorkflow{{"20260102", horaContrato(0), "nome: Vendas"}},
-		"recusa":          corpoDe(func(w http.ResponseWriter) { responder(w, nil, erroCampo{"effort", "este modelo não tem esforço"}) }),
-		"recusa-workflow": corpoDe(func(w http.ResponseWriter) { responderWorkflowHTTP(w, nil, erroWorkflow(problemas)) }),
-		"orquestrador":    respostaOrq{wsContrato, "loja", 7, "O2", 3, "loja-M3-O2", "Orquestrador", pastaContrato + `\.compasso`, comando},
-		"pode-pausar":     podePausarJSON{Agente: 5, Pode: true, Codigo: "trabalhando", Motivo: "A3 está trabalhando", Memoria: 314572800, Processos: 9},
-		"evento-abrir":    eventoJSON{"abrir", wsContrato, 9, "loja-M3-A4", 3, &comando},
+		"abrir-outra":          aberturaIA{escolha, []string{"-m", "x"}, "abriu sem o idioma"},
+		"modelos":              respostaModelos{modelos, []string{"Opus"}, true, "a lista pode ser velha"},
+		"workflows":            listaWorkflows{[]ItemWorkflow{item}, []WorkflowApagado{{"Compras", origemDono, "20260102", horaContrato(0)}}, true, "não li uma pasta"},
+		"propostas":            listaPropostas{[]propostaHTTP{{ItemProposta{item, "def456"}, "M1", "P12", "A3"}}, "não li outra pasta"},
+		"workflow-copias":      []CopiaWorkflow{{"20260102", horaContrato(0), "nome: Vendas"}},
+		"recusa":               corpoDe(func(w http.ResponseWriter) { responder(w, nil, erroCampo{"effort", "este modelo não tem esforço"}) }),
+		"recusa-workflow":      corpoDe(func(w http.ResponseWriter) { responderWorkflowHTTP(w, nil, erroWorkflow(problemas)) }),
+		"orquestrador":         respostaOrq{wsContrato, "loja", 7, "O2", 3, "loja-M3-O2", "Orquestrador", pastaContrato + `\.compasso`, comando, false},
+		"orquestrador-pausado": respostaPausada{wsContrato, 3, true},
+		"pode-pausar":          podePausarJSON{Agente: 5, Pode: true, Codigo: "trabalhando", Motivo: "A3 está trabalhando", Memoria: 314572800, Processos: 9},
+		"evento-abrir":         eventoJSON{"abrir", wsContrato, 9, "loja-M3-A4", 3, &comando},
 	}
 }
 
@@ -134,7 +135,7 @@ func exemploArvore() arvore {
 	abrindo.Trava = "abrindo"
 	interrompido, trabalhando, pausado := aj(13, "005-e", "encerrado"), aj(14, "", "vivo"), aj(15, "006-f", "encerrado")
 	interrompido.Motivo, interrompido.FimEm = "app", depois
-	pausado.FimEm, pausado.Pausado = depois, &arvorePausado{Desde: depois, Falha: porqueNaoAbriu["prazo"]}
+	pausado.FimEm, pausado.Pausado = depois, &arvorePausado{Desde: depois, Falha: porqueNaoAbriu["prazo"], Avisos: 2}
 	etapas := []arvoreEtapa{}
 	for i, s := range []string{sitAFazer, sitAndando, sitTravou, sitEsperando, sitConferir, sitFeita, sitCancelada} {
 		etapas = append(etapas, arvoreEtapa{fmt.Sprintf("F1.%d", i+1), "Etapa", s, 3})
@@ -156,7 +157,7 @@ func exemploArvore() arvore {
 // exemploConfig é escrito à mão, e não tirado do padrão: mudar um padrão não muda o contrato.
 func exemploConfig(m ModelosIA) Config {
 	return Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, PerguntaPrazoS: 60, AbrirMissaoEm: "conversa",
-		FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 900, LimiteContinuar: true, LimiteAvisar: true,
+		FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 900, LimiteContinuar: true, LimiteAvisar: true, PausadoVolta: true,
 		MemoriaLigada: true, ColarImagem: "area", TerminalComum: "gitbash", UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 80, UsoTetoSemanaPct: 85,
 		AjudantePermissao: "esperar", F5Reorganiza: true, ProjetoRetomar: true, ArquivoManda: map[string]bool{chavePasta(pastaContrato): true},
 		ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudePermissao: permissaoEdicoes, ClaudeVerbose: true, ClaudeIdioma: "pt",

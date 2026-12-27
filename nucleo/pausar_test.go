@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -694,6 +695,22 @@ func TestPausaMigracaoPreservaTudo(t *testing.T) {
 	if !slices.Equal(formato, regFormato(t, db)) {
 		t.Fatal("a migração que falhou deixou rastro")
 	}
+	// processo que morre antes do commit: o banco e o WAL como estão no disco nessa hora
+	caiu := filepath.Join(t.TempDir(), "compasso.db")
+	tx := regOk(db.Begin())(t)
+	regOk(tx.Exec(regEsquema5 + "PRAGMA user_version = 5;"))(t)
+	for _, suf := range []string{"", "-wal"} {
+		if err := os.WriteFile(caiu+suf, regOk(os.ReadFile(p+suf))(t), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := regVersao(t, caiu); v != 4 {
+		t.Fatalf("depois da queda: versão %d", v)
+	}
+	regMigrou(t, caiu, antes)
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -711,9 +728,56 @@ func TestPausaMigracaoPreservaTudo(t *testing.T) {
 		t.Fatalf("%q", x)
 	}
 	copias := regCopiasDe(t, p)
-	volta := regOk(regAbrir(copias[len(copias)-1], v4))(t) // a cópia de segurança é a de antes, inteira
+	ultima := copias[len(copias)-1]
+	if v, _ := regVersao(t, ultima); v != 4 {
+		t.Fatalf("a cópia de antes da 5 está na versão %d", v)
+	}
+	volta := regOk(regAbrir(ultima, v4))(t) // a cópia de segurança é a de antes, inteira
 	defer volta.Close()
-	if x := regConteudo(t, volta); len(x) != len(antes) {
-		t.Fatal("a cópia não abre na versão anterior")
+	if x := regConteudo(t, volta); !reflect.DeepEqual(x, antes) {
+		t.Fatalf("a cópia difere do banco de antes: %q", x)
+	}
+}
+
+// Com a chave desligada o aviso espera e a árvore o conta; religada, o orquestrador volta. A abertura automática do app
+// não tira ninguém da pausa.
+func TestOrquestradorPausadoNaoVoltaSozinho(t *testing.T) {
+	c, evento := cenaApp(t)
+	c.orqParado()
+	c.devePausar(c.r.Agente)
+	evento("encerrado")
+	ligar := func(v any) (int, string) {
+		return c.b.post("/api/config", map[string]any{"orquestrador_pausado_volta": v})
+	}
+	if cod, corpo := ligar("sim"); cod != 400 {
+		t.Fatal(cod, corpo)
+	}
+	if cod, corpo := ligar(false); cod != 200 || !strings.Contains(corpo, `"orquestrador_pausado_volta":false`) {
+		t.Fatal(cod, corpo)
+	}
+	aj := conectar(t, c.b.srv.URL, c.b.projeto, fmt.Sprint(c.a.ID))
+	deve(t, aj, "c-deliver", map[string]any{"estado": "done", "resumo": "10 linhas"}, "Entregue")
+	c.b.n.fila.Wait()
+	if a := c.b.agente(c.r.WS, c.r.Agente); a.Pausado == nil || a.Pausado.Avisos != 1 || !c.reg(c.r.Agente).Pausado() {
+		t.Fatalf("%+v", a.Pausado)
+	}
+
+	// o app abrindo por conta própria: nada abre, e a resposta diz de que missão se trata
+	for _, missao := range []string{"", "M1"} {
+		cod, corpo := c.b.post("/api/orquestrador", map[string]any{"projeto": c.b.projeto, "missao": missao, "terminal": "app", "automatico": true})
+		if cod != 200 || !strings.Contains(corpo, `"pausado":true`) || !strings.Contains(corpo, `"missao":1`) || !c.reg(c.r.Agente).Pausado() {
+			t.Fatal(missao, cod, corpo)
+		}
+	}
+
+	if cod, corpo := ligar(true); cod != 200 {
+		t.Fatal(cod, corpo)
+	}
+	if ev := evento("abrir"); ev.Agente != c.r.Agente {
+		t.Fatalf("%+v", ev)
+	}
+	// voltando, o segundo pedido automático também não é recusa
+	if cod, corpo := c.b.post("/api/orquestrador", map[string]any{"projeto": c.b.projeto, "terminal": "app", "automatico": true}); cod != 200 || !strings.Contains(corpo, `"pausado":true`) {
+		t.Fatal(cod, corpo)
 	}
 }

@@ -8,7 +8,8 @@ interface Aviso {
   missao: string;
   codigo: string;
   nome: string;
-  tipo: 'precisa' | 'falhou' | 'entregou' | 'decidido' | 'limite' | 'cobranca' | 'config'; // decidido: a pergunta venceu sem o dono
+  // decidido: a pergunta venceu sem o dono; pausado: há aviso esperando por quem está pausado
+  tipo: 'precisa' | 'falhou' | 'entregou' | 'decidido' | 'pausado' | 'limite' | 'cobranca' | 'config';
   titulo?: string; // no 'limite', no 'cobranca' e no 'config', que não são de um agente só
   pergunta?: string; // o código dela (P7), no 'decidido'
   valeu?: string; // o que o prazo escolheu; o servidor antigo não diz
@@ -52,8 +53,21 @@ function atualizarAvisos(antes: RegistroAvisos | null, missoes: MissaoTela[], ag
   const vistos = new Set(antes?.vistos);
   let lista = (antes?.lista ?? []).map(v => ({ ...v, pendente: false }));
   const valendo = new Set<string>(); // as decididas pelo prazo que o dono ainda não viu
+  const esperando = new Set<string>(); // os avisos presos num pausado
   for (const m of missoes) {
     for (const a of m.agentes) {
+      const presos = a.pausado?.avisos;
+      if (presos) {
+        const chave = `${a.id} espera ${a.pausado!.desde} ${presos}`; // chegou outro, avisa de novo
+        esperando.add(chave);
+        const texto = `${presos === 1 ? '1 aviso espera' : `${presos} avisos esperam`} por ele. Continue o ${a.codigo} para ele receber.`;
+        if (!vistos.has(chave))
+          lista.push({
+            ...{ chave, id: a.id, missao: m.codigo, codigo: a.codigo, nome: nomeAgente(a), tipo: 'pausado', texto },
+            ...{ desde: new Date(agora).toISOString(), lido: false, pendente: false },
+          });
+        vistos.add(chave);
+      }
       const tipo = visual(a);
       if (tipo !== 'precisa' && tipo !== 'falhou' && tipo !== 'entregou') continue;
       if (tipo === 'precisa' && a.limite) continue; // entra no aviso do limite, que é um só
@@ -91,6 +105,7 @@ function atualizarAvisos(antes: RegistroAvisos | null, missoes: MissaoTela[], ag
   // ele já falou com o orquestrador (ou respondeu): o aviso cumpriu o papel. Sem "valeu" é do servidor antigo, e fica
   const daqui = new Set(missoes.map(m => m.codigo));
   lista = lista.filter(v => {
+    if (v.tipo === 'pausado') return !daqui.has(v.missao) || esperando.has(v.chave);
     const sai = v.tipo === 'decidido' && !!v.valeu && daqui.has(v.missao) && !valendo.has(v.chave);
     if (sai) vistos.delete(v.chave); // reaberta e vencida de novo, avisa outra vez
     return !sai;
@@ -142,9 +157,11 @@ const Avisos = {
           ? v.pendente
             ? PALAVRA.precisa
             : 'perguntou'
-          : v.tipo === 'falhou'
-            ? 'falhou'
-            : 'entregou';
+          : v.tipo === 'pausado'
+            ? PALAVRA.pausado
+            : v.tipo === 'falhou'
+              ? 'falhou'
+              : 'entregou';
       const quando = novo('span', 'tempo');
       quando.dataset.ha = '1';
       porTempo(quando, v.desde);

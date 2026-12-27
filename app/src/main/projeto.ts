@@ -14,6 +14,7 @@ import type { Gerais } from './gerais';
 import { imagens } from './imagens';
 import { Janelas, type OpcoesJanelas } from './janelas';
 import type { Pagina } from './pagina';
+import { Pausa } from './pausa';
 import { servidorAntigo, type Destino } from './pedido';
 import { Recomeco } from './recomeco';
 import { Servidor } from './servidor';
@@ -84,7 +85,7 @@ export class Projeto {
         servidor.digitou(id, d);
       },
       mostrou: (id, d) => conversa.mostrou(id, d),
-      recomeca: (id, c) => recomeco.saiu(id, c),
+      recomeca: (id, c) => recomeco.saiu(id, c) || pausa.saiu(id, c),
       saiu: (id, c) => {
         avulsos.saiu(id, c);
         return servidor.saiu(id, c);
@@ -135,6 +136,7 @@ export class Projeto {
         conversa.estado(e);
         escrevendo.estado(e);
         recomeco.estado(e);
+        pausa.estado(e);
         avulsos.estado(e);
       },
       config: c => gerais.configurou(c),
@@ -145,7 +147,17 @@ export class Projeto {
       servidor,
       enviar,
       ficouNoTerminal: id => escrevendo.tocou(id),
+      acordar: id => pausa.acordar(id),
     }));
+    const pausa: Pausa = new Pausa({
+      servidor,
+      terminais,
+      conversa,
+      ptys,
+      responder: (...a) => enviar('pausa', ...a),
+      mostrarSaida: (id, c) => enviar('pty-saiu', id, c),
+    });
+    receber('agente-pausa', (id, acao) => void pausa.pedir(id, acao));
     const escrevendo: Escrevendo = new Escrevendo({ terminal: id => conversa.porEnviar(id), servidor });
     const recomeco: Recomeco = new Recomeco({
       servidor,

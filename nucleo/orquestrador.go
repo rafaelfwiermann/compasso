@@ -21,6 +21,8 @@ type pedidoOrq struct {
 	Modelo   string `json:"modelo"`   // vazio, ao reabrir = o de antes
 	Effort   string `json:"effort"`
 	DoZero   bool   `json:"do_zero"` // reabre com a memória limpa, em vez de continuar a conversa
+	// o app abrindo por conta própria: o pausado (ou voltando) fica como está, e nada é aberto
+	Automatico bool `json:"automatico"`
 }
 
 type respostaOrq struct {
@@ -33,6 +35,14 @@ type respostaOrq struct {
 	Nome       string      `json:"nome"`
 	Dir        string      `json:"dir"`
 	Comando    comandoJSON `json:"comando"`
+	Pausado    bool        `json:"-"` // só ao pedido automatico: a resposta que sai é a respostaPausada
+}
+
+// respostaPausada: o pedido automatico achou o orquestrador pausado (ou voltando), e não há o que abrir.
+type respostaPausada struct {
+	WS      string `json:"ws"`
+	Missao  int    `json:"missao"`
+	Pausado bool   `json:"pausado"`
 }
 
 // orqAtual: o orquestrador da missão é o de maior número; os outros são histórico. ID 0 = a missão não tem.
@@ -91,6 +101,9 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	}
 	// a sessão é conferida antes de o registro mudar: recusado, o orquestrador continua como estava
 	velho, volta := orqAtual(antes), retomada{}
+	if p.Automatico && !p.DoZero && (velho.Pausado() || velho.Voltando()) {
+		return respostaOrq{WS: e.ID, Slug: e.Slug, Agente: velho.ID, Codigo: velho.Codigo(), Missao: m.Num, Pausado: true}, nil
+	}
 	switch {
 	case velho.DePe():
 		return r, recusado("a M%d já tem %s vivo", m.Num, velho.Codigo())

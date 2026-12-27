@@ -186,9 +186,16 @@ func (n *Nucleo) chamarPausados(es ...*espaco) {
 		e.fechando = false
 	}
 	n.trava.Unlock()
+	for _, e := range es {
+		e.chamados.Clear()
+	}
+	n.chamarTodos(es)
+}
+
+// chamarTodos olha cada missão ativa: chamarPausado decide quem volta.
+func (n *Nucleo) chamarTodos(es []*espaco) {
 	n.fundo(func() {
 		for _, e := range es {
-			e.chamados.Clear()
 			ms, err := e.reg.Missoes()
 			if err != nil {
 				n.evento(e.Caminho, map[string]any{"ev": "agente", "acao": "chamar_pausado", "erro": err.Error()})
@@ -222,6 +229,10 @@ func (n *Nucleo) chamarPausado(e *espaco, missao int64) {
 		pode := n.podeChamar(e)
 		n.trava.Unlock()
 		if len(ms) == 0 || !pode {
+			return
+		}
+		if !n.config().PausadoVolta {
+			n.publicar(Evento{Tipo: "encerrado", WS: e.ID, Agente: a.ID}) // a tela relê a árvore, que diz quantos avisos esperam
 			return
 		}
 		// uma tentativa por aviso: a falha também passa por aqui, e ele tentaria para sempre

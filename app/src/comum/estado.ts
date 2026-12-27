@@ -44,6 +44,8 @@ export interface AgenteTela {
 export interface PausadoTela {
   desde: string; // ISO
   falha: string; // tentou voltar e não conseguiu: por quê; '': não tentou
+  /** No orquestrador que não vai voltar sozinho: quantos avisos esperam por ele. */
+  avisos?: number;
 }
 /** O GET /api/agente/pausar (nucleo/pausar.go): o que o menu do terminal diz antes de pausar. */
 export interface PodePausar {
@@ -115,6 +117,7 @@ export interface EstadoTela {
   versao?: string;
   arquiva?: boolean; // o servidor sabe arquivar; o antigo, não
   janelas?: boolean; // o lado principal leva terminal para uma janela própria; o antigo, não
+  pausa?: boolean; // o servidor e o lado principal sabem pausar; os antigos, não
 }
 
 /** Algo que não abriu (main/falhas.ts); fica até abrir ou o dono fechar. */

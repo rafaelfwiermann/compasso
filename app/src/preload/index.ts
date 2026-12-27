@@ -33,6 +33,10 @@ const ponte: Required<Ponte> = {
   fechar: id => enviar('agente-fechar', id),
   abrirAgora: id => enviar('agente-abrir-agora', id),
   recomecar: id => enviar('sessao-recomecar', id),
+  pausa: (id, acao) => enviar('agente-pausa', id, acao),
+  aoPausa: f => {
+    ouvir('pausa', f);
+  },
   copiarConversa: (id, ferramentas) => enviar('conversa-copiar', id, ferramentas),
   aoCopiada: f => {
     ouvir('conversa-copiada', f);
