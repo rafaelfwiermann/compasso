@@ -43,7 +43,9 @@ function tela(limite?: number) {
 function projeto(): string {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'recarga-'));
   for (const p of ['src/renderer', 'dist/renderer']) fs.mkdirSync(path.join(d, p), { recursive: true });
-  fs.writeFileSync(path.join(d, 'tsconfig.json'), '{"compilerOptions":{"rootDir":"src","outDir":"dist","types":[]}}');
+  // sem as bibliotecas do navegador e sem conferi-las: o teste é do que se copia e recarrega, não do tsc
+  const opcoes = { rootDir: 'src', outDir: 'dist', types: [], lib: ['es5'], skipLibCheck: true };
+  fs.writeFileSync(path.join(d, 'tsconfig.json'), JSON.stringify({ compilerOptions: opcoes }));
   fs.writeFileSync(path.join(d, 'src/renderer/a.css'), 'a{}');
   return d;
 }

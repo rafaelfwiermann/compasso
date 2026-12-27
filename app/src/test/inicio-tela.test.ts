@@ -24,6 +24,9 @@ const montar = runInThisContext(`(function (window, document) {
 
 const sessao = new Map<string, string>();
 beforeEach(() => {
+  // o prazo de 30 s da missão pedida, se ficar armado de verdade, segura o processo do teste até vencer
+  mock.timers.reset();
+  mock.timers.enable({ apis: ['setTimeout'] });
   sessao.clear();
   documento.body.replaceChildren();
   focar(null);
@@ -108,7 +111,6 @@ async function comSite(times?: () => RespostaTimes) {
 }
 
 test('"Começando…" segue aceso e não deixa pedir duas vezes; sem resposta, o botão volta', () => {
-  mock.timers.enable({ apis: ['setTimeout'] });
   escrito();
   const { tela, criadas, comecar, enviar, estado } = abrir();
 
@@ -128,7 +130,6 @@ test('"Começando…" segue aceso e não deixa pedir duas vezes; sem resposta, o
   assert.equal(criadas.length, 2);
   tela.soltar(); // o servidor recusou
   assert.equal(comecar.attrs['aria-disabled'], undefined);
-  mock.timers.reset();
 });
 
 test('sem time que valha aqui, ou com versão antiga de um dos lados, o Início é o de sempre', async () => {

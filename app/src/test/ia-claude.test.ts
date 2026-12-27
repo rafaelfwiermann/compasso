@@ -14,6 +14,7 @@ import { Falhas } from '../main/falhas';
 import { enderecoDaVersao, lerConta } from '../main/ia-claude';
 import { arrumarIas, paginaIas } from '../main/ias';
 import { ErroHttp } from '../main/pedido';
+import { nodeFalso } from './node-falso';
 
 const pasta = (t: TestContext) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
@@ -136,7 +137,7 @@ test('conta: só a situação e o plano saem do claude auth status, nunca o e-ma
 test('versão: instalada, mais nova, sem internet e sem o programa', async t => {
   const dir = pasta(t);
   const exe = path.join(dir, 'claude.exe');
-  fs.copyFileSync(process.execPath, exe); // um "claude" que responde a --version
+  nodeFalso(exe); // um "claude" que responde a --version
   const env = { ...process.env, COMPASSO_APP_CLAUDE: exe, USERPROFILE: dir };
   const instalada = process.versions.node;
   const ver = async (nova: string | undefined, checar = true) => {
