@@ -1,0 +1,281 @@
+// O cofre: as credenciais do dono num arquivo cifrado com a cifra do Windows. Regras e arquivo, sem Electron (quem cifra vem
+// do index.ts, com o safeStorage). O segredo só sai daqui por achar() e codigo(), no lado principal; para a página vai
+// CredencialTela. Nenhum erro daqui repete o que veio, nem a mensagem de um JSON.parse, que cita o texto. Nada fica na
+// memória entre um pedido e outro: cada um lê o arquivo, um por vez.
+import { randomUUID } from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
+import type {
+  CampoCofre,
+  CamposCredencial,
+  CredencialTela,
+  DadosCredencial,
+  PedidoCofre,
+  RespostaCofre,
+} from '../comum/cofre';
+import { codigoDaHora, type DoisFatores, lerDoisFatores } from './dois-fatores';
+
+export interface Cifra {
+  disponivel(): Promise<boolean>;
+  cifrar(texto: string): Promise<Buffer>;
+  abrir(cifrado: Buffer): Promise<string>;
+}
+interface Item extends CamposCredencial {
+  id: string;
+  segredo: string;
+  doisFatores?: DoisFatores;
+}
+/** O que o lado principal recebe para usar. */
+export type Credencial = Pick<Item, 'nome' | 'tipo' | 'endereco' | 'usuario' | 'segredo' | 'observacao'>;
+
+/** Do formato do arquivo: campo novo que a versão anterior pode ignorar não muda o número. */
+const VERSAO = 1;
+
+/** O pedido não vale; a mensagem vai para o dono. */
+class Recusa extends Error {
+  constructor(
+    mensagem: string,
+    readonly campo?: CampoCofre,
+  ) {
+    super(mensagem);
+  }
+}
+/** O cofre não abre, e nada se grava por cima. */
+class Parado extends Error {}
+
+// eslint-disable-next-line no-control-regex
+const CONTROLE = /[\x00-\x1f\x7f]/;
+const codigoDe = (e: unknown) => (e as NodeJS.ErrnoException).code ?? (e as Error).name;
+const chaveNome = (nome: string) => nome.trim().normalize('NFC').toLocaleLowerCase('pt-BR');
+
+/** https, ou http só neste computador; null: não serve. Usuário e senha no endereço apareceriam na tela. */
+export function enderecoConferido(texto: string): string | null {
+  if (!texto) return '';
+  let u: URL;
+  try {
+    u = new URL(texto);
+  } catch {
+    return null;
+  }
+  const aqui = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  const protocolo = u.protocol === 'https:' || (u.protocol === 'http:' && aqui);
+  return protocolo && !u.username && !u.password && texto.length <= 2000 ? u.href : null;
+}
+
+/** Os campos que não são segredo, conferidos e arrumados. */
+function arrumar(itens: Item[], id: string, c: CamposCredencial): CamposCredencial {
+  if (id && !itens.some(i => i.id === id))
+    throw new Recusa('Essa credencial já foi apagada. Cancele e confira a lista.');
+  const nome = c.nome.trim().normalize('NFC');
+  if (!nome || nome.length > 80 || CONTROLE.test(nome))
+    throw new Recusa('Dê um nome de 1 a 80 letras, numa linha só.', 'nome');
+  if (itens.some(i => i.id !== id && chaveNome(i.nome) === chaveNome(nome)))
+    throw new Recusa('Já existe uma credencial com esse nome. Escolha outro.', 'nome');
+  const endereco = enderecoConferido(c.endereco.trim());
+  if (endereco === null || (c.tipo === 'site' && !endereco))
+    throw new Recusa(
+      'O endereço precisa começar com https:// (ou http://localhost), sem usuário nem senha dentro dele.',
+      'endereco',
+    );
+  const usuario = c.usuario.trim();
+  if (usuario.length > 200 || CONTROLE.test(usuario))
+    throw new Recusa('O usuário vai até 200 letras, numa linha só.', 'usuario');
+  if (c.observacao.length > 2000) throw new Recusa('A observação vai até 2000 letras.', 'observacao');
+  if (c.projetos && !c.projetos.length)
+    throw new Recusa('Escolha ao menos um projeto, ou marque “Todos os projetos”.', 'projetos');
+  return { nome, tipo: c.tipo, endereco, usuario, observacao: c.observacao, projetos: c.projetos };
+}
+
+// campo a campo: nada de espalhar o item, que leva o segredo junto
+const paraTela = (itens: Item[]): CredencialTela[] =>
+  itens
+    .map(i => ({
+      id: i.id,
+      nome: i.nome,
+      tipo: i.tipo,
+      endereco: i.endereco,
+      usuario: i.usuario,
+      observacao: i.observacao,
+      projetos: i.projetos,
+      temDoisFatores: !!i.doisFatores,
+    }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+
+export class Cofre {
+  private fila: Promise<unknown> = Promise.resolve();
+  private readonly antes: string;
+
+  constructor(
+    private readonly arquivo: string,
+    private readonly cifra: Cifra,
+    /** Trocado só pelo teste do disco cheio. */
+    private readonly escrever: typeof fs.writeFileSync = fs.writeFileSync,
+  ) {
+    this.antes = `${arquivo}.antes`;
+  }
+
+  /** Um pedido da tela. responder: a quem pediu; aosOutros: às outras páginas, quando algo mudou. */
+  async pedir(
+    p: PedidoCofre,
+    responder: (r: RespostaCofre) => void,
+    aosOutros: (r: RespostaCofre) => void = () => {},
+  ): Promise<void> {
+    const n = p.tipo === 'ler' ? 0 : p.n;
+    try {
+      await this.naVez(async () => {
+        const itens = await this.abrir();
+        if (p.tipo === 'ler') return responder({ n, itens: paraTela(itens) });
+        if (p.tipo === 'conferir') {
+          arrumar(itens, p.id, p.dados);
+          return responder({ n });
+        }
+        const novos = p.tipo === 'gravar' ? this.com(itens, p.id, p.dados) : itens.filter(i => i.id !== p.id);
+        await this.guardar(novos);
+        responder({ n, itens: paraTela(novos) });
+        aosOutros({ n: 0, itens: paraTela(novos) });
+      });
+    } catch (e) {
+      if (e instanceof Parado) return responder({ n, parado: e.message });
+      if (e instanceof Recusa) return responder({ n, erro: e.message, campo: e.campo });
+      console.error(`[cofre] ${p.tipo}: ${codigoDe(e)}`); // só o código: a mensagem pode citar o conteúdo
+      responder({ n, erro: 'O cofre não conseguiu fazer isso. Feche e abra o compasso.' });
+    }
+  }
+
+  /** A credencial de nome tal que vale no projeto ws. Só para o lado principal: nunca vai para uma página. */
+  async achar(nome: string, ws: string): Promise<Credencial | undefined> {
+    const i = await this.item(nome, ws);
+    if (!i) return undefined;
+    const { tipo, endereco, usuario, segredo, observacao } = i;
+    return { nome: i.nome, tipo, endereco, usuario, segredo, observacao };
+  }
+
+  /** O código de dois fatores desta hora; undefined: não há a credencial, ou ela não tem um. */
+  async codigo(nome: string, ws: string, agora?: number): Promise<string | undefined> {
+    const d = (await this.item(nome, ws))?.doisFatores;
+    return d && codigoDaHora(d, agora);
+  }
+
+  private async item(nome: string, ws: string): Promise<Item | undefined> {
+    const itens = await this.naVez(() => this.abrir());
+    return itens.find(i => chaveNome(i.nome) === chaveNome(nome) && (!i.projetos || i.projetos.includes(ws)));
+  }
+
+  private naVez<T>(f: () => Promise<T>): Promise<T> {
+    const r = this.fila.then(f);
+    this.fila = r.catch(() => {});
+    return r;
+  }
+
+  /** A lista com a credencial criada ou mudada. */
+  private com(itens: Item[], id: string, d: DadosCredencial): Item[] {
+    const campos = arrumar(itens, id, d);
+    const antes = itens.find(i => i.id === id);
+    if (!d.segredo && !antes) throw new Recusa('Falta o segredo: a senha ou a chave.', 'segredo');
+    if (d.segredo.length > 4096) throw new Recusa('O segredo vai até 4096 letras.', 'segredo');
+    let doisFatores = d.tirarDoisFatores ? undefined : antes?.doisFatores;
+    if (d.doisFatores)
+      try {
+        doisFatores = lerDoisFatores(d.doisFatores);
+      } catch (e) {
+        throw new Recusa((e as Error).message, 'doisFatores');
+      }
+    const item: Item = {
+      ...antes, // campo que uma versão mais nova tenha posto fica
+      ...campos,
+      id: antes?.id ?? randomUUID(),
+      segredo: d.segredo || antes!.segredo,
+      doisFatores,
+    };
+    return antes ? itens.map(i => (i === antes ? item : i)) : [...itens, item];
+  }
+
+  private async abrir(): Promise<Item[]> {
+    const onde = `Arquivo: ${this.arquivo}`;
+    const estragado = () =>
+      new Parado(
+        `O arquivo do cofre está estragado, e não foi apagado nem mudado. Para voltar à cópia de antes, feche o ` +
+          `compasso, guarde este arquivo à parte e tire o “.antes” do nome da cópia, ao lado dele. ${onde}`,
+      );
+    if (!(await this.cifra.disponivel().catch(() => false)))
+      throw new Parado(
+        'A cifra do Windows não está disponível agora: o cofre não abre nem grava. Feche e abra o compasso; se ' +
+          'continuar, entre de novo na sua conta do Windows.',
+      );
+    let lido: string;
+    try {
+      lido = fs.readFileSync(this.arquivo, 'utf8');
+    } catch (e) {
+      if (codigoDe(e) !== 'ENOENT') throw new Parado(`Não deu para ler o cofre (${codigoDe(e)}). ${onde}`);
+      // sem o principal e com a cópia: começar do zero a perderia na segunda gravação
+      if (fs.existsSync(this.antes))
+        throw new Parado(
+          `O arquivo do cofre sumiu, mas a cópia de antes está lá. Para usá-la, tire o “.antes” do nome dela; para ` +
+            `começar um cofre novo, tire a cópia da pasta. ${onde}`,
+        );
+      return [];
+    }
+    let a: { compasso?: unknown; versao?: unknown; cifrado?: unknown };
+    try {
+      a = Object(JSON.parse(lido));
+    } catch {
+      throw estragado();
+    }
+    if (a.compasso !== 'cofre' || typeof a.versao !== 'number') throw estragado();
+    if (a.versao > VERSAO)
+      throw new Parado(
+        `O cofre foi gravado por uma versão mais nova do compasso, e não foi mudado. Atualize o compasso. ${onde}`,
+      );
+    if (typeof a.cifrado !== 'string') throw estragado();
+    let claro: string;
+    try {
+      claro = await this.cifra.abrir(Buffer.from(a.cifrado, 'base64'));
+    } catch {
+      throw new Parado(
+        'Não deu para abrir o cofre: ele foi cifrado em outro computador ou usuário do Windows, ou o arquivo está ' +
+          'estragado. Ele não foi apagado nem mudado. Abra no computador e usuário de origem, ou, para começar um ' +
+          `cofre novo, tire da pasta este arquivo e a cópia “.antes”. ${onde}`,
+      );
+    }
+    try {
+      const { itens } = JSON.parse(claro) as { itens?: unknown };
+      if (Array.isArray(itens)) return itens as Item[];
+    } catch {
+      // cai no estragado, sem a mensagem do parse
+    }
+    throw estragado();
+  }
+
+  /** Grava num temporário e troca; o arquivo de antes fica em ".antes". */
+  private async guardar(itens: Item[]): Promise<void> {
+    let cifrado: Buffer;
+    try {
+      cifrado = await this.cifra.cifrar(JSON.stringify({ itens }));
+    } catch {
+      throw new Recusa('O Windows não cifrou o cofre, e nada mudou. Feche e abra o compasso.');
+    }
+    const novo = `${this.arquivo}.novo`;
+    const copia = `${this.antes}.novo`;
+    try {
+      fs.mkdirSync(path.dirname(this.arquivo), { recursive: true });
+      const texto = JSON.stringify({ compasso: 'cofre', versao: VERSAO, cifrado: cifrado.toString('base64') });
+      this.escrever(novo, texto, { flush: true });
+      if (fs.existsSync(this.arquivo)) {
+        fs.copyFileSync(this.arquivo, copia);
+        fs.renameSync(copia, this.antes);
+      }
+      fs.renameSync(novo, this.arquivo);
+    } catch (e) {
+      for (const f of [novo, copia])
+        try {
+          fs.rmSync(f, { force: true });
+        } catch {
+          // o temporário fica, e a próxima gravação passa por cima
+        }
+      throw new Recusa(
+        `Não deu para gravar o cofre (${codigoDe(e)}); o que estava gravado continua. Confira o espaço no disco e se a ` +
+          `pasta aceita escrita: ${path.dirname(this.arquivo)}`,
+      );
+    }
+  }
+}

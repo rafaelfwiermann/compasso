@@ -6,13 +6,25 @@
 // Uso: electron . [--pasta <dir>] [--autoteste]
 //      | --nucleo <exe> --porta <n> [--chave <arquivo>] [--home | --pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
 import { execFile } from 'child_process';
-import { app, BrowserWindow, clipboard, dialog, Menu, net, session, shell, WebContentsView } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  Menu,
+  net,
+  safeStorage,
+  session,
+  shell,
+  WebContentsView,
+} from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Abas } from './abas';
 import { argsNucleo, chamarNucleo } from './atalho';
 import { exigirClaude } from './claude';
+import { Cofre } from './cofre';
 import { Falhas } from './falhas';
 import { Gerais } from './gerais';
 import { aplicarIcone } from './icone';
@@ -279,6 +291,19 @@ async function escolherPasta(title: string, defaultPath?: string): Promise<strin
   return r.canceled ? '' : (r.filePaths[0] ?? '');
 }
 
+/**
+ * Na pasta de dados desta porta, onde o safeStorage guarda a chave dele: em outro lugar, o outro canal não abriria.
+ * shortcut: a chave só chega ao disco uns 10 s depois da primeira partida de todas; app morto nesse tempo, com algo já
+ * gravado, não abre mais o cofre. Se alguém gravar antes disso (importação automática), esperar a chave no "Local State".
+ */
+function criarCofre(): Cofre {
+  return new Cofre(path.join(app.getPath('userData'), 'cofre', 'cofre.json'), {
+    disponivel: () => safeStorage.isAsyncEncryptionAvailable(),
+    cifrar: texto => safeStorage.encryptStringAsync(texto),
+    abrir: async cifrado => (await safeStorage.decryptStringAsync(cifrado)).result,
+  });
+}
+
 /** O lado da Home no servidor: ela escuta os eventos e pede as rotas, mas não é projeto e não abre agente. */
 function ligarProjetos(): Projetos {
   const falhas = new Falhas(f => casa.enviar('falhas', f));
@@ -309,6 +334,7 @@ function ligarProjetos(): Projetos {
     },
     abrirPasta: pasta => shell.openPath(pasta),
     abrirPagina: endereco => void shell.openExternal(endereco),
+    cofre: criarCofre(),
   });
   gerais.ligar(casa, {
     servidor,

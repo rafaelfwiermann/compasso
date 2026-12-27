@@ -1,0 +1,76 @@
+/* A página "Cofre" (config-cofre.ts). O resto é das peças (pecas.css) e da busca das Configurações (config.css). */
+.cofre > p,
+.cofre > .p-botao {
+  margin-bottom: var(--esp-12);
+}
+
+.cofre > p:empty {
+  display: none;
+}
+
+.cofre-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8);
+  margin-bottom: var(--esp-12);
+}
+
+.cofre-topo .config-busca {
+  flex: 1 1 220px;
+  margin: 0;
+}
+
+/* display próprio apaga o do atributo hidden */
+.cofre [hidden] {
+  display: none;
+}
+
+/* os botões descem para baixo do texto quando não cabem ao lado */
+.cofre-item {
+  flex-wrap: wrap;
+  row-gap: var(--esp-8);
+}
+
+.cofre-item > .p-texto {
+  flex: 1 1 260px;
+}
+
+.cofre-item > .p-controle {
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.cofre-tudo {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cofre-form .p-acoes {
+  margin-top: var(--esp-12);
+}
+
+.cofre-vale {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cofre-vale legend {
+  font-weight: var(--peso-forte);
+}
+
+.cofre-vale label,
+.cofre-marca {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+  margin-top: var(--esp-4);
+  overflow-wrap: anywhere;
+}
+
+.cofre-projetos {
+  padding-left: var(--esp-24);
+}
