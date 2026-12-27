@@ -402,6 +402,8 @@ function proximoQuePrecisa(missoes: MissaoTela[], ativo: string) {
 // orquestrador, que é nosso: a agulha do ícone, só de quem comanda. Os de situação (os últimos) têm formas diferentes
 // entre si, não só cores.
 const TRACOS = {
+  mensagens:
+    '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/>',
   automatico:
     '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
   painel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',

@@ -274,7 +274,7 @@ func (c chamador) passoDaTask(t RegTask, et RegEtapa) (p PassoWorkflow, anexo, l
 	if et.ID == 0 {
 		for _, x := range q.Perguntas {
 			if x.Tipo == "pausa" && x.Aberta() {
-				lembrete += fmt.Sprintf("\nA pausa %s espera o dono (%s). Esta task foi sem etapa: se é daquele trabalho, ela tinha de esperar também.", x.Codigo(), umaLinha(x.Texto, 200))
+				lembrete += fmt.Sprintf(pausaEsperando, x.Codigo(), umaLinha(x.Texto, 200))
 			}
 		}
 		return p, "", lembrete, nil
@@ -297,11 +297,17 @@ func (p passoEmUso) deOnde() string {
 	return ""
 }
 
+// O que o compasso escreve sobre o workflow a quem delega e a quem faz o passo.
+const (
+	pausaEsperando = "\nA pausa %s espera o dono (%s). Esta task foi sem etapa: se é daquele trabalho, ela tinha de esperar também."
+	tituloDoPasso  = "\n\n## Passo do workflow: %s %s\nPosto pelo compasso, como está no workflow %q%s. Vale junto com o que está acima.\n"
+)
+
 // textoDoPasso vai no fim do task.md: o passo como está no workflow, e onde ler o que já foi entregue.
 func (c chamador) textoDoPasso(f RegFrente, et RegEtapa, t RegTask) string {
 	p := et.passo()
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n\n## Passo do workflow: %s %s\nPosto pelo compasso, como está no workflow %q%s. Vale junto com o que está acima.\n", et.Codigo(), et.Nome, f.Workflow, p.deOnde())
+	fmt.Fprintf(&b, tituloDoPasso, et.Codigo(), et.Nome, f.Workflow, p.deOnde())
 	campo := func(nome, texto string) {
 		if texto != "" {
 			if texto[0] != '\n' { // lista começa na linha de baixo

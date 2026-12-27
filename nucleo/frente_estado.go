@@ -136,6 +136,11 @@ func (q quadro) resumo(agora time.Time) string {
 	return b.String()
 }
 
+const (
+	frentesIlegiveis = "compasso: não consegui ler as frentes; chame c-status.\n"
+	frentesDeAgora   = "compasso: frentes da M%v agora, por estado. Vale mais que a lista das suas instruções e a do resumo da conversa.\n%s"
+)
+
 // frentesNaConversa: o que o SessionStart do orquestrador põe na conversa. Na nova e na reaberta a lista já vai no prompt
 // (briefing); o /compact e o /clear mantêm o prompt da abertura, com a lista daquela hora, e ela vai de novo. "" = nada.
 func (n *Nucleo) frentesNaConversa(e *espaco, a RegAgente, h sessaoHook) string {
@@ -149,11 +154,11 @@ func (n *Nucleo) frentesNaConversa(e *espaco, a RegAgente, h sessaoHook) string 
 	}
 	if err != nil {
 		n.eventoAgente(e, a, "frentes", err)
-		return "compasso: não consegui ler as frentes; chame c-status.\n"
+		return frentesIlegiveis
 	}
 	lista := q.resumo(n.horaLimite())
 	if lista == "" {
 		return ""
 	}
-	return fmt.Sprintf("compasso: frentes da M%d agora, por estado. Vale mais que a lista das suas instruções e a do resumo da conversa.\n%s", m.Num, lista)
+	return fmt.Sprintf(frentesDeAgora, m.Num, lista)
 }

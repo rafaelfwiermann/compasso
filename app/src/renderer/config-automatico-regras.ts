@@ -139,8 +139,12 @@ const ConfigAutomaticoRegras = (() => {
       nome: 'Pedir a situação ao abrir uma missão',
       frase: 'O orquestrador abre já contando onde a missão está.',
       quando: 'Em conversa nova, sempre. Ao reabrir, só se há aviso, entrega por ler ou ajudante aberto.',
-      porque: 'É a primeira resposta que deixa o orquestrador pronto para receber avisos.',
+      campo: 'pedir_situacao',
+      desligada:
+        'Ele abre parado, sem gastar, mesmo com objetivo escrito: escreva para começar. Avisos e entregas continuam ' +
+        'chegando.',
       uso: 'Sim, a cada pedido.',
+      pagina: doOrquestrador('Pedir a situação ao abrir uma missão'),
     },
     {
       grupo: 'orquestrador',

@@ -13,6 +13,7 @@ import { arquivosCobranca } from '../comum/cobranca';
 import { mudancas } from '../comum/config';
 import { servicosRecebidos } from '../comum/decisor';
 import { extrasRecebidos } from '../comum/extras';
+import { mensagensRecebidas, type Mensagens } from '../comum/mensagens';
 import { validar, type EstadoTela, type MissaoTela } from '../comum/ipc';
 import { pastaConferida, projetoAberto, projetosDoServidor } from '../comum/projetos';
 import { usoTela } from '../comum/uso';
@@ -31,6 +32,7 @@ import { type Arvore, estadoTela, idPainel } from '../main/estado';
 import { Falhas, saiuNaHora } from '../main/falhas';
 import { paginaIas } from '../main/ias';
 import { memoria } from '../main/memoria';
+import { mensagens } from '../main/mensagens';
 import { pedir as pedirHttp } from '../main/pedido';
 import { Projeto } from '../main/projeto';
 import { Projetos } from '../main/projetos';
@@ -228,6 +230,7 @@ const LEITURAS: Leitura[] = [
   { arquivo: 'uso', ler: usoTela, exige: ['ligado', 'ias'] },
   { arquivo: 'decisor', ler: servicosRecebidos, exige: ['servicos'] },
   { arquivo: 'extras', ler: extrasRecebidos, exige: ['itens'] },
+  { arquivo: 'mensagens', ler: mensagensRecebidas, exige: ['itens', 'max_texto'] },
   { arquivo: 'voz', ler: chaveRecebida },
   { arquivo: 'cobranca', ler: arquivosCobranca, exige: ['achados', 'nao_lidos'] },
   { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v) },
@@ -450,6 +453,10 @@ test('contrato: a config, os modelos e a prova têm no app os mesmos campos que 
     ['comum/estado.ts', 'ProvaTela', missao.tasks[0].prova!],
     ['comum/decisor.ts', 'ServicoDecisor', contrato<{ servicos: object[] }>('decisor').servicos[1]],
     ['comum/voz.ts', 'ChaveVoz', contrato('voz')],
+    ['comum/mensagens.ts', 'Mensagens', contrato('mensagens')],
+    ['comum/mensagens.ts', 'MensagemAuto', contrato<Mensagens>('mensagens').itens[0]],
+    ['comum/mensagens.ts', 'TextoMensagem', contrato<Mensagens>('mensagens').itens[0].textos[0]],
+    ['comum/mensagens.ts', 'PedacoMensagem', contrato<Mensagens>('mensagens').itens[0].textos[0].pedacos[0]],
     ['comum/extras.ts', 'ItemExtra', contrato<{ itens: object[] }>('extras').itens[0]],
   ];
   for (const [arquivo, nome, doServidor] of pares) {
@@ -554,6 +561,7 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   await tabela(servidor, () => {})(validar('tabela', [{ tipo: 'salvar', tabela: naTabela }])[0]);
   await tabela(servidor, () => {})(validar('tabela', [{ tipo: 'desfazer', versao: 1, id: '20260102' }])[0]);
 
+  await mensagens(servidor, () => {})();
   const jev = decisor(servidor, () => {});
   for (const tipo of ['gravar', 'testar', 'apagar'])
     await jev(...validar('decisor', [{ tipo, servico: 'typesafe', chave: 'sk-de-mentira-0123456789' }]));

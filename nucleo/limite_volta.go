@@ -574,6 +574,8 @@ func textoSiga(t RegTask) string {
 	return fmt.Sprintf(recadoVolta+"%s de onde parou. Confira o que já está pronto antes de refazer.\n", t.Codigo)
 }
 
+const naoContinuouNaVolta = "não continuou depois que o limite voltou: %s"
+
 // acordarNaVolta acorda um ajudante. Se não der e ele seguir parado, o orquestrador fica sabendo, e não se tenta de novo.
 func (n *Nucleo) acordarNaVolta(x naVolta) {
 	_, err := n.acordar(x.e, x.a, x.t, textoSiga(x.t))
@@ -590,5 +592,5 @@ func (n *Nucleo) acordarNaVolta(x naVolta) {
 		}
 		return tinha
 	})
-	n.avisarDoParado(x.e, x.a, x.v, "não continuou depois que o limite voltou: "+strings.TrimPrefix(textoRecusa(err), x.a.Codigo()+" "))
+	n.avisarDoParado(x.e, x.a, x.v, fmt.Sprintf(naoContinuouNaVolta, strings.TrimPrefix(textoRecusa(err), x.a.Codigo()+" ")))
 }

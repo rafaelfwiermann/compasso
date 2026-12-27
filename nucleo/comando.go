@@ -39,6 +39,15 @@ const rotaAguardar = "/interno/aguardar"
 // chamadaInicial vai na pergunta inicial do ajudante: é como o UserPromptSubmit dela se distingue de uma mensagem do dono.
 const chamadaInicial = "Chame a ferramenta c-my-task"
 
+// O primeiro pedido ao ajudante; a sessão que o dono recomeçou no meio leva o recomecouNoMeio e manda seguir.
+const (
+	pedidoAoAjudante = "Voce e o %s, ajudante da missao M%v no compasso (task %s). %s" + chamadaInicial + " do MCP %s e %s. " +
+		"Ao terminar, chame c-deliver."
+	sigaDoComeco    = "siga o que ela devolver"
+	recomecouNoMeio = "O dono recomecou a sua sessao no meio do trabalho. "
+	sigaDeOndeParou = "continue de onde parou, conferindo antes o que ja esta pronto e se algum comando seu ainda roda"
+)
+
 // lerCLIs lê o clis.json da pasta; sem o arquivo, grava o padrão (o dono edita para trocar o molde). O "codex" existe mesmo
 // sem estar no arquivo, que pode ser de antes dele.
 func lerCLIs(dir string) (map[string]string, error) {
@@ -130,13 +139,11 @@ func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []str
 		return Comando{}, err
 	}
 	// sem aspas duplas: o PowerShell 5 as perde ao passar o argumento a um programa
-	antes, siga := "", "siga o que ela devolver"
+	antes, siga := "", sigaDoComeco
 	if volta.segue {
-		antes = "O dono recomecou a sua sessao no meio do trabalho. "
-		siga = "continue de onde parou, conferindo antes o que ja esta pronto e se algum comando seu ainda roda"
+		antes, siga = recomecouNoMeio, sigaDeOndeParou
 	}
-	prompt := fmt.Sprintf("Voce e o %s, ajudante da missao M%d no compasso (task %s). %s"+chamadaInicial+" do MCP %s e %s. "+
-		"Ao terminar, chame c-deliver.", aj.Codigo(), ab.Missao, t.Codigo, antes, n.nomeMCP(), siga)
+	prompt := fmt.Sprintf(pedidoAoAjudante, aj.Codigo(), ab.Missao, t.Codigo, antes, n.nomeMCP(), siga)
 	troca := strings.NewReplacer("worker-{id}", aj.SessaoNome, "{sessao}", aj.SessaoNome, "{modelo}", aj.Modelo, "{effort}", aj.Effort,
 		"{id}", t.Codigo, "{prompt}", prompt)
 	var args []string

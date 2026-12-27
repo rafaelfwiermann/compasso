@@ -9,14 +9,22 @@ import (
 	"time"
 )
 
+// Como os avisos chegam: marcaAviso em cada um, e na entrega o caminho para lê-la. abreAviso é o que o hook escreve antes
+// deles (e o que a conversa na tela reconhece).
+const (
+	abreAviso      = "Aviso do compasso (não é erro):\n"
+	marcaAviso     = "⚠ "
+	marcaDaEntrega = "\n  → leia com c-result("
+)
+
 // avisos: as mensagens pendentes do orquestrador, já marcadas como entregues.
 func (e *espaco) avisos(agente int64, via string) (string, error) {
 	ms, err := e.reg.EntregarMensagens(agente, via)
 	var b strings.Builder
 	for _, m := range ms {
-		b.WriteString("⚠ " + m.Texto)
+		b.WriteString(marcaAviso + m.Texto)
 		if t, err := e.reg.Task(m.TaskID); err == nil && m.Tipo == "entrega" {
-			fmt.Fprintf(&b, "\n  → leia com c-result(%q)", t.Codigo)
+			fmt.Fprintf(&b, marcaDaEntrega+"%q)", t.Codigo)
 		}
 		b.WriteString("\n")
 	}
@@ -93,7 +101,7 @@ func (n *Nucleo) aguardar(ctx context.Context, e *espaco, a RegAgente, marca str
 			olhada()
 			olhada = n.Depois(olharLimiteCada, eu.acordar)
 		default:
-			aviso, err = e.avisos(a.ID, "rewake")
+			aviso, err = n.avisos(e, a.ID, "rewake")
 		}
 		if err != nil || sair || aviso != "" {
 			return aviso, sair, err

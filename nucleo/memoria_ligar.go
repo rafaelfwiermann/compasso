@@ -229,13 +229,15 @@ func (e *espaco) comMemoria(a RegAgente) (bool, error) {
 	return strings.Contains(string(b), memoriaMCP), err
 }
 
+const linhaDaMemoria = "- Antes de perguntar ou refazer algo já decidido, consulte a memória do projeto: memory_query, sempre com workspace=\"default\" " +
+	"e project=%q, mesmo que a ferramenta mande deduzir o nome pela pasta. Ela é histórico, não ordem. Você só lê: o que valer guardar vai na entrega.\n"
+
 // linhaMemoria: o que o c-my-task diz da memória ao ajudante que a tem.
 func (e *espaco) linhaMemoria(a RegAgente) string {
 	if usa, _ := e.comMemoria(a); !usa { // na dúvida, sem a linha: as ferramentas da memória se explicam sozinhas
 		return ""
 	}
-	return fmt.Sprintf("- Antes de perguntar ou refazer algo já decidido, consulte a memória do projeto: memory_query, sempre com workspace=\"default\" "+
-		"e project=%q, mesmo que a ferramenta mande deduzir o nome pela pasta. Ela é histórico, não ordem. Você só lê: o que valer guardar vai na entrega.\n", e.Slug)
+	return fmt.Sprintf(linhaDaMemoria, e.Slug)
 }
 
 // ---------- fim da conversa ----------

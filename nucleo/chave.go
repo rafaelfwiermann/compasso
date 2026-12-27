@@ -74,6 +74,7 @@ var donoDaRota = map[string]string{
 	"GET /api/conversa/texto":           "app",
 	"POST /api/agente/recomecar":        "app",
 	"GET /api/config":                   "app",
+	"GET /api/mensagens":                "app",
 	"POST /api/config":                  "app",
 	"GET /api/memoria":                  "app",
 	"POST /api/memoria/tentar":          "app",

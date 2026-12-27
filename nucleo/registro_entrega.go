@@ -131,7 +131,12 @@ func regAviso(tx *sql.Tx, a RegAgente, de int64, tipo, estado, texto string) err
 		return err
 	}
 	return regMensagem(tx, RegMensagem{MissaoID: a.MissaoID, DeID: de, Tipo: tipo, TaskID: a.TaskID,
-		Texto: fmt.Sprintf("[orq:%03d] %s — %s", num, estado, texto)})
+		Texto: textoDoAviso(fmt.Sprintf("%03d", num), estado, texto)})
+}
+
+// textoDoAviso: o aviso sobre uma task, com o número e a situação dela. reOrq (conversa_avisos.go) lê o começo.
+func textoDoAviso(task, estado, texto string) string {
+	return "[orq:" + task + "] " + estado + " — " + texto
 }
 
 func regCamposMensagem(m *RegMensagem) []any {

@@ -25,6 +25,9 @@ type Config struct {
 	PerguntaPrazoS      int  `json:"pergunta_prazo_s"`
 	// como o app mostra a missão na primeira vez; ultima: do jeito em que o dono a deixou
 	AbrirMissaoEm string `json:"abrir_missao_em"`
+	// ao abrir a missão, o orquestrador já conta como ela está (orquestrador.go); desligada, ele abre parado, sem gastar
+	PedirSituacao bool `json:"pedir_situacao"`
+	textosDoDono       // o que o dono acrescenta às mensagens automáticas (mensagens.go)
 	// fila de ajudantes (fila.go): com o computador apertado, o ajudante novo espera
 	FilaLigada         bool `json:"fila_ligada"`
 	FilaMemoriaPct     int  `json:"fila_memoria_pct"`     // do total do computador, o que deve sobrar livre
@@ -147,7 +150,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
 	LimiteAvisar: true, FilaLimite5h: true, MemoriaLigada: true, ColarImagem: "arquivo", TerminalComum: "novo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
-	F5Reorganiza: true, ProjetoRetomar: true,
+	F5Reorganiza: true, ProjetoRetomar: true, PedirSituacao: true,
 	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
 	ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeModelos: modelosPadrao,
 	CodexLigado: true, CodexPermissao: permissaoPadrao, CodexIdioma: opcoesIdioma[0], CodexCompactar: opcoesCompactaCodex[0],
@@ -164,7 +167,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 // o dono fica desligado.
 func configSegura() Config {
 	c := configPadrao
-	c.BypassOrquestrador, c.LimiteContinuar, c.PerguntaPrazoLigado = false, false, false
+	c.BypassOrquestrador, c.LimiteContinuar, c.PerguntaPrazoLigado, c.PedirSituacao = false, false, false, false
 	c.ClaudePermissao, c.CodexPermissao, c.AntigravityPermissao = permissaoPerguntar, permissaoPerguntar, permissaoPerguntar
 	return c
 }
@@ -223,6 +226,10 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return inteiro(&c.UsoTetoSemanaPct, nome, " de %", usoTetoMinPct, usoTetoMaxPct, valor)
 	case "abrir_missao_em":
 		return umDe(&c.AbrirMissaoEm, nome, valor, "terminais", "conversa", "ultima")
+	case "pedir_situacao":
+		return ligaDesliga(&c.PedirSituacao, nome, valor)
+	case "texto_instrucoes", "texto_entrega", "texto_modelo_task", "texto_protocolo":
+		return ateLetras(c.textoDoDono(nome), nome, maxTextoDono, valor)
 	case "colar_imagem":
 		return umDe(&c.ColarImagem, nome, valor, "arquivo", "area")
 	case "terminal_comum":

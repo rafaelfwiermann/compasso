@@ -887,6 +887,7 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `GET /api/extras?ws=&atualizar=` | app | a lista "Skills e MCPs" do Claude (`nucleo\extras.go`): `{itens, erros?, lido_em}`. Cada item: `{tipo, nome, origem, ligado, plugin?, descricao?, preso?, erro?, tokens?, fora_do_ajudante?, desligado_no_claude?, todo_ajudante?, todo_ajudante_preso?}`. `erros` vai por parte (`skills`, `plugins`, `mcps`), e as outras vêm. Sem `ws`, só o que é da pessoa. Guardada por 1 min; `atualizar=1` lê de novo. Leva de 0,5 a 20 s |
 | `POST /api/extras` | app | `{ws?, tipo, nome}` e `ligado` ou, num MCP, `todo_ajudante`; responde como o `GET`. 409: a chave está presa, com o motivo; 400: não está na lista. Grava `claude_extras` no `config.json`, que o `POST /api/config` recusa |
 | `GET /api/tabela?ws=` | app | a tabela "Quem faz cada tarefa" do dono (`nucleo\tabela.go`, `nucleo\tabela_http.go`): `{versao, padrao, linhas, avisos, historico, erro?}`. `avisos` vai por id de linha (`""` é o padrão) e diz o que está quebrado e o que vale no lugar; `historico` diz se há cópia para desfazer; `erro`, que o arquivo está estragado e vale a vazia. `no_teto`, numa linha ou no padrão, é a marca do teto (5.1.1). `ws`, opcional nas três que conferem, soma as CLIs e as skills do projeto |
+| `GET /api/mensagens` | app | `{itens, max_texto}`: o que o compasso escreve sozinho às IAs, montado das funções e constantes que ele usa (`nucleo\mensagens_lista.go`), com as partes que mudam marcadas; `campo` diz qual ajuste do `config.json` guarda o texto do dono |
 | `POST /api/tabela?ws=` | app | `{versao, padrao, linhas}`, com a `versao` lida; responde como o `GET`. 400: "linha 2 (Título): campo: motivo", e nada é gravado; 409: mudou desde a leitura, releia; 500: o disco |
 | `GET /api/tabela/historico` | app | `[{id, quando, versao, linhas}]`, da mais nova à mais velha, até 20 |
 | `POST /api/tabela/desfazer?ws=` | app | `{versao, id}`: volta à cópia do histórico, e a atual vai para ele; responde e recusa como o `POST /api/tabela` |
@@ -961,6 +962,16 @@ Skill de plugin só sai com o plugin (`skillOverrides` não a alcança). Conferi
 ajudante dele leva `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1` (o `cd` não passa ao comando seguinte, no Bash e no PowerShell) e
 `permissions.deny` de `Edit` em `app\node_modules` e `app\dist`, que barra também `rm` e `Remove-Item`. Não pega `npm --prefix <app>`, `cd <app> && npm ci`
 numa linha só, apagar a pasta `app` inteira nem, no PowerShell, `Set-Location <app>; Remove-Item dist`. É proteção contra engano.
+
+**O que o compasso escreve sozinho** (`nucleo\mensagens.go` e `mensagens_lista.go`): mensagem nova entra na lista, e
+`TestEnvioNovoEntraNaLista` falha quando aparece um envio que ela não conhece (texto posto na resposta de uma ferramenta ele não vê).
+O texto do dono (`texto_*`, até 2.000 letras) só é somado na hora de entregar, no fim e sob um título que diz que é dele; no
+`c-my-task`, antes da task. Não vai para o banco, e sem ele a saída é a de sempre; o resumo da conversa o tira.
+
+**Abrir sem pedir a situação** (`pedir_situacao` desligado): o orquestrador abre sem primeiro pedido, e quem arma a espera dos
+avisos é o hook `SessionStart` (`comando.go`). Conferido no Claude Code 2.1.358 (`pedir_situacao_real_test.go`). Sem nenhuma
+fala, o Claude Code não grava a conversa: o arquivo `sem-fala`, na pasta do orquestrador, guarda a sessão, para a reabertura
+começar outra em vez de dizer que a conversa sumiu.
 
 **O `config.json` com erro** (`nucleo\config.go`): ilegível, vale inteira a última configuração lida sem erro; com um campo errado, só
 ele vale o da última. Ela fica em memória: sem nenhuma desde que o servidor subiu, `bypass_orquestrador`, `limite_continuar`

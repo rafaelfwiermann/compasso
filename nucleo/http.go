@@ -130,7 +130,7 @@ func (n *Nucleo) Handler() http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 		default:
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			_, _ = io.WriteString(w, "Aviso do compasso (não é erro):\n"+aviso)
+			_, _ = io.WriteString(w, abreAviso+aviso)
 		}
 	})
 	api.HandleFunc("POST /interno/encerrar", func(w http.ResponseWriter, _ *http.Request) {
@@ -191,6 +191,7 @@ func (n *Nucleo) Handler() http.Handler {
 	api.HandleFunc("GET /api/conversa/texto", n.textoConversaHTTP)
 	api.HandleFunc("GET /api/config", n.lerConfigHTTP)
 	api.HandleFunc("POST /api/config", n.mudarConfigHTTP)
+	api.HandleFunc("GET /api/mensagens", n.mensagensHTTP)
 	api.HandleFunc("GET /api/memoria", n.memoriaHTTP)
 	api.HandleFunc("POST /api/memoria/tentar", n.memoriaHTTP)
 	api.HandleFunc("GET /api/memoria/dados", n.dadosDaMemoriaHTTP)

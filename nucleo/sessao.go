@@ -4,6 +4,7 @@ package main
 // em transcricao.go) e qual conversa retomar.
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -71,7 +72,29 @@ func (n *Nucleo) transcricaoPadrao(pasta, sessao string) string {
 	return filepath.Join(n.Casa, ".claude", "projects", reNaoAlfa.ReplaceAllString(pasta, "-"), sessao+".jsonl")
 }
 
-// sessaoParaRetomar: a última conversa do agente e o arquivo em que ela está. sql.ErrNoRows = nenhuma sessão começou.
+// arqSemFala guarda, na pasta do orquestrador, a sessão aberta sem pergunta inicial: sem ninguém falar, o Claude Code não
+// grava a conversa, e a falta do arquivo não é uma conversa perdida.
+const arqSemFala = "sem-fala"
+
+func marcarSemFala(dirAgente, sessao string) error {
+	if err := os.MkdirAll(dirAgente, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dirAgente, arqSemFala), []byte(sessao), 0o644)
+}
+
+// semFala: a sessão é a que abriu calada.
+func (e *espaco) semFala(a RegAgente, sessao string) bool {
+	dir, err := e.dirAgente(a)
+	if err != nil {
+		return false
+	}
+	b, err := os.ReadFile(filepath.Join(dir, arqSemFala))
+	return err == nil && string(b) == sessao
+}
+
+// sessaoParaRetomar: a última conversa do agente e o arquivo em que ela está. sql.ErrNoRows = não há conversa: nenhuma
+// sessão começou, ou a que abriu calada não chegou a ter fala.
 //
 // O Claude Code procura a conversa na pasta dele para este projeto e, se não há, nas dos outros; achada, segue gravando nesse
 // mesmo arquivo. Por isso, quando a pasta do projeto muda de lugar, a conversa fica onde estava, e a cópia do compasso só volta
@@ -96,6 +119,9 @@ func (e *espaco) sessaoParaRetomar(a RegAgente) (retomada, error) {
 	}
 	copia := filepath.Join(e.dir, s.Copia)
 	if _, err := os.Stat(copia); s.Copia == "" || errors.Is(err, os.ErrNotExist) {
+		if s.Copia == "" && e.semFala(a, s.SessionID) {
+			return retomada{}, sql.ErrNoRows
+		}
 		return retomada{}, recusado("a conversa do %s não existe mais: não achei %s nem a cópia do compasso", a.Codigo(), s.Transcricao)
 	}
 	if err := copiarTranscricao(copia, filepath.Dir(s.Transcricao)); err != nil {

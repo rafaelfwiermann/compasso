@@ -519,6 +519,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/tabela.ts`       | a tabela "Quem faz cada tarefa": lê, salva e desfaz no servidor, já com o histórico            |
 | `src/main/decisor.ts`      | as chaves do Jev: lê, grava, testa e apaga no servidor, um pedido por vez                      |
 | `src/main/extras.ts`       | skills, agents, plugins e MCPs: pede a lista e cada mudança ao servidor, um por vez            |
+| `src/main/mensagens.ts`    | as mensagens automáticas: pede os textos ao servidor                                           |
 | `src/main/voz.ts`          | a voz: a chave (lê, grava, testa, apaga), a fala que vira texto e a página do ditado do Claude |
 | `src/main/permissoes.ts`   | o que a página pode pedir ao Electron: só o app, e de mídia só áudio                           |
 | `src/main/workflows.ts`    | os workflows: lê, grava, apaga, desfaz e responde às propostas e às pausas no servidor         |
@@ -552,6 +553,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/comum/tabela.ts`      | a tabela "Quem faz cada tarefa": tipos e conferência do que vai e do que volta                 |
 | `src/comum/decisor.ts`     | as chaves do Jev: tipos e conferência, sem repetir a chave no erro                             |
 | `src/comum/extras.ts`      | a lista deles: tipos, o pedido da tela e a conferência do que vem do servidor                  |
+| `src/comum/mensagens.ts`   | as mensagens automáticas: tipos e conferência do que vem do servidor                           |
 | `src/comum/voz.ts`         | a voz: tipos e conferência da chave e da fala, sem repetir nada delas no erro                  |
 | `src/comum/workflows.ts`   | os workflows: tipos, conferência e limite do texto, que pode ser de fora                       |
 | `src/preload/index.ts`     | ponte mínima `window.ponte` (contextIsolation + sandbox)                                       |
@@ -618,6 +620,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/extras-regras.ts`       | as contas dela: as abas, os grupos por origem, os nomes e o tamanho                            |
 | `…/config-automatico.*`    | a página "O que é automático": os grupos, a busca, o filtro e as chaves                        |
 | `…/config-automatico-*`    | a lista dela (função nova que age sozinha entra aqui) e as regras puras                        |
+| `…/config-mensagens.*`     | a página "Mensagens automáticas": os textos, o exemplo e o texto do dono no fim                |
 | `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`            |
 | `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                       |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": fila, permissão, aviso de parado e o que o ajudante leva                 |

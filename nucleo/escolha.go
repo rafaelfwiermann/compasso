@@ -648,6 +648,8 @@ func (e *espaco) skillsDe(a RegAgente) []string {
 	return g.Skills
 }
 
+const linhaDasSkills = "- Antes de começar, carregue as skills: %s. Se alguma não abrir, siga sem ela e diga na entrega.\n"
+
 // linhaSkills é a do c-my-task.
 func linhaSkills(dirAjudante string) string {
 	g, err := lerEscolha(dirAjudante)
@@ -657,5 +659,5 @@ func linhaSkills(dirAjudante string) string {
 	case len(g.Skills) == 0:
 		return ""
 	}
-	return "- Antes de começar, carregue as skills: " + strings.Join(g.Skills, ", ") + ". Se alguma não abrir, siga sem ela e diga na entrega.\n"
+	return fmt.Sprintf(linhaDasSkills, strings.Join(g.Skills, ", "))
 }

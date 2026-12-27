@@ -1,0 +1,27 @@
+{
+  "itens": [
+    {
+      "id": "entrega",
+      "para": "orquestrador",
+      "nome": "Ajudante entregou",
+      "quando": "Quando entrega.",
+      "uso": "acorda",
+      "campo": "texto_entrega",
+      "custo": "Gasta.",
+      "fixa": "É fixa.",
+      "textos": [
+        {
+          "caso": "Pronto",
+          "pedacos": [
+            {
+              "t": "A3",
+              "nome": "ajudante"
+            }
+          ]
+        }
+      ],
+      "desligada": true
+    }
+  ],
+  "max_texto": 2000
+}

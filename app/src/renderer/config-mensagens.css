@@ -1,0 +1,66 @@
+/* A página "Mensagens automáticas" (config-mensagens.ts): a lista é a da "O que é automático"; aqui só o que é dela. Valores
+   só pelas variáveis de tema.css. */
+.msg-explica {
+  margin: var(--esp-10) 0 0;
+}
+
+.msg-explica[hidden] {
+  display: none;
+}
+
+.msg-grupo {
+  font-size: var(--letra-14);
+  font-weight: var(--peso-forte);
+}
+
+.msg-marcas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-4);
+}
+
+.msg-caso {
+  margin: var(--esp-8) 0 var(--esp-4);
+  font-weight: var(--peso-medio);
+}
+
+/* o texto como a IA o lê: as quebras dele, na letra da tela, com rolagem própria quando é longo */
+.msg-texto {
+  max-height: 320px;
+  margin: 0;
+  padding: var(--esp-10) var(--esp-12);
+  overflow: auto;
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio);
+  background: var(--superficie);
+  font-family: var(--fonte-tela);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.msg-texto mark {
+  border: 1px solid var(--borda-media);
+  border-radius: var(--raio);
+  background: var(--superficie-alta);
+  color: var(--texto);
+}
+
+.msg-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-8);
+  margin-top: var(--esp-10);
+}
+
+.msg-acoes[hidden] {
+  display: none;
+}
+
+.msg-contador {
+  font-variant-numeric: tabular-nums;
+}
+
+.msg-passou {
+  color: var(--erro);
+}
