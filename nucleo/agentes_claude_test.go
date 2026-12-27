@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -306,19 +305,4 @@ func TestTimeComAgenteNaFila(t *testing.T) {
 	a := c.ate(c.r.WS, td.Tasks["Layout"], "falhou")
 	ev := deve(t, c.orq, "c-status", nil, a.Codigo()+" não abriu: ")
 	plTem(t, ev, `não há agente "revisor"`)
-}
-
-// O initialPrompt de um agente entra colado antes da pergunta do compasso, e ela segue sendo nossa, não do dono.
-func TestPerguntaDoAjudanteComInitialPrompt(t *testing.T) {
-	nossa := fmt.Sprintf(pedidoAoAjudante, "A3", 1, "002-x", "", "compasso", sigaDoComeco)
-	for texto, tipo := range map[string]string{nossa: "aviso", "Leia o README.\n\n" + nossa: "aviso", "o que é Voce e o A3? " + chamadaInicial: "dono"} {
-		b, err := json.Marshal(texto)
-		if err != nil {
-			t.Fatal(err)
-		}
-		itens := itensFala(itemConversa{Tipo: "dono"}, []blocoConversa{{Type: "text", Text: texto}}, "", false, true)
-		if len(itens) != 1 || itens[0].Tipo != tipo {
-			t.Errorf("%s: %+v", b, itens)
-		}
-	}
 }

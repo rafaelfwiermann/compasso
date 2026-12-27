@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -452,11 +453,12 @@ func TestRegistroVersao(t *testing.T) {
 	if err := r.db.QueryRow("PRAGMA journal_mode").Scan(&modo); err != nil || modo != "wal" {
 		t.Fatalf("journal_mode %q %v", modo, err)
 	}
-	if _, err := r.db.Exec("PRAGMA user_version = 6"); err != nil {
+	nova := len(regMigracoesProjeto()) + 1
+	if _, err := r.db.Exec(fmt.Sprintf("PRAGMA user_version = %d", nova)); err != nil {
 		t.Fatal(err)
 	}
 	r.Fechar()
-	if _, err := abrirRegistro(p); err == nil || !strings.Contains(err.Error(), "versão 6") {
+	if _, err := abrirRegistro(p); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("versão %d", nova)) {
 		t.Fatalf("banco mais novo aceito: %v", err)
 	}
 }

@@ -247,47 +247,41 @@ func TestCodexCheioSeguraALinhaDele(t *testing.T) {
 	c.quer("")
 }
 
-func TestCodexSemanaNoTeto(t *testing.T) {
-	c := novaCenaCabe(t, codexCom(5, 91))
-	_, r := c.delegar("Leve", nil)
-	c.tem(r, "A1 na fila", "o limite da semana dele está em 91%, e o teto é 90%; volta em 04/01 às 12h")
-	c.usou(95, 4*time.Hour)
-	_, r = c.delegar("Leve M", nil)
-	c.tem(r, "A2 na fila", "o limite da semana dele está em 91%")
-}
-
-// Desligada, é como antes: abaixo do teto abre, por mais que a task gaste.
-func TestCodexContaDesligada(t *testing.T) {
-	c := novaCenaCabe(t, codexCom(89, 89))
-	c.config(`{"codex_so_se_couber":false}`)
-	for _, l := range []string{"Alta", "Alta"} {
-		_, r := c.delegar(l, nil)
-		c.tem(r, "abrindo para")
-		if strings.Contains(r, "deve gastar") {
-			t.Fatal(r)
-		}
+// Quem espera o Codex abre assim que a configuração que o segura muda, e quem vem depois já segue a nova. Configuração nova entra
+// com uma linha.
+func TestCodexConfigSoltaQuemEspera(t *testing.T) {
+	for _, x := range []struct {
+		h5, semana int     // o que o Codex respondeu
+		vivo       float64 // o número das 5 horas que chegou depois; 0 = nenhum
+		linha      string
+		porque     string // por que espera
+		muda       string
+		depois     string // o segundo, já com a configuração nova
+	}{
+		{97, 30, 0, "Leve", "o limite das 5 horas dele está em 97%", `{"uso_ligado":false}`, "A2 abrindo para"},                                // sem a leitura, nada espera por ela
+		{89, 89, 0, "Alta", "a task não cabe no que sobra da semana dele, que está em 89%", `{"codex_so_se_couber":false}`, "A2 abrindo para"}, // abaixo do teto abre, por mais que gaste
+		{50, 30, 80, "Media", "sobram 10% até o teto", `{"codex_teto_5h_pct":95}`, "já contando os 15% de quem abriu antes"},
+		{5, 91, 0, "Leve", "o limite da semana dele está em 91%, e o teto é 90%; volta em 04/01 às 12h", `{"codex_teto_semana_pct":95}`, "A2 abrindo para"},
+	} {
+		t.Run(x.muda, func(t *testing.T) {
+			c := novaCenaCabe(t, codexCom(x.h5, x.semana))
+			if x.vivo > 0 {
+				c.usouCodex(x.vivo)
+			}
+			_, r := c.delegar(x.linha, nil)
+			c.tem(r, "A1 na fila", x.porque)
+			c.quer("A1 1 limite_codex")
+			c.config(x.muda)
+			c.conferir()
+			c.abre("A1")
+			_, r = c.delegar(x.linha, nil)
+			c.tem(r, x.depois)
+			// só mudar o teto mantém a conta
+			if conta := strings.Contains(r, "deve gastar"); conta != strings.Contains(x.muda, "teto") {
+				t.Fatalf("a conta no recibo: %t em %q", conta, r)
+			}
+		})
 	}
-	c.abre("A1", "A2")
-	// ligar vale para o próximo
-	c.config(`{"codex_so_se_couber":true}`)
-	_, r := c.delegar("Leve", nil)
-	c.tem(r, "A3 na fila")
-	// e desligar solta quem espera
-	c.config(`{"codex_so_se_couber":false}`)
-	c.conferir()
-	c.abre("A3")
-}
-
-// Sem a leitura dos limites ligada, nada espera por eles.
-func TestCodexSemLeituraLigada(t *testing.T) {
-	c := novaCenaCabe(t, codexCom(97, 30))
-	c.delegar("Leve", nil)
-	c.quer("A1 1 limite_codex")
-	c.config(`{"uso_ligado":false}`)
-	c.conferir()
-	c.abre("A1")
-	_, r := c.delegar("Leve", nil)
-	c.tem(r, "A2 abrindo para")
 }
 
 func TestCodexAbrirAgora(t *testing.T) {
@@ -353,17 +347,6 @@ func TestCodexServidorReiniciado(t *testing.T) {
 	c.conferir()
 	c.quer("A2 1 limite_codex")
 	c.tem(c.fila("A2").Porque, "sobram 15% até o teto, já contando os 25% de quem abriu antes")
-}
-
-// O limite que muda com gente na fila: o número vivo vale na conferência seguinte, sem perguntar de novo.
-func TestCodexNumeroVivo(t *testing.T) {
-	c := novaCenaCabe(t, codexCom(50, 30))
-	c.usouCodex(80)
-	_, r := c.delegar("Media", nil)
-	c.tem(r, "A1 na fila", "sobram 10% até o teto")
-	c.config(`{"codex_teto_5h_pct":95}`)
-	c.conferir()
-	c.abre("A1")
 }
 
 func TestSemanaDoClaudeNoTeto(t *testing.T) {
