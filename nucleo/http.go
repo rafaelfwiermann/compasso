@@ -373,6 +373,10 @@ func responder(w http.ResponseWriter, v any, err error) {
 		if campo := campoDoErro(err); campo != "" {
 			m["campo"] = campo
 		}
+		var dele erroDoMembro
+		if errors.As(err, &dele) {
+			m["membro"] = dele.Nome
+		}
 		v = m
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

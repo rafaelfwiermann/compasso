@@ -64,8 +64,8 @@ const ConfigOrquestrador = (() => {
     const linhaPedir = interruptor(
       'Pedir a situação ao abrir uma missão',
       'Ligado, o orquestrador abre já contando onde a missão está, e isso gasta uso. Desligado, ele abre parado, mesmo ' +
-        'com objetivo escrito: escreva para começar. Avisos e entregas continuam chegando. Vale na próxima abertura. ' +
-        'Padrão: ligado.',
+        'com objetivo escrito: escreva para começar. O time escolhido no Início abre do mesmo jeito, e avisos e entregas ' +
+        'continuam chegando. Vale na próxima abertura. Padrão: ligado.',
       v => gravar({ pedir_situacao: v }),
     );
     const pedir = linhaPedir.querySelector('input')!;

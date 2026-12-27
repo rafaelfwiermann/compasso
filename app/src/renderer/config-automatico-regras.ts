@@ -158,8 +158,8 @@ const ConfigAutomaticoRegras = (() => {
       quando: 'Em conversa nova, sempre. Ao reabrir, só se há aviso, entrega por ler ou ajudante aberto.',
       campo: 'pedir_situacao',
       desligada:
-        'Ele abre parado, sem gastar, mesmo com objetivo escrito: escreva para começar. Avisos e entregas continuam ' +
-        'chegando.',
+        'Ele abre parado, sem gastar, mesmo com objetivo escrito: escreva para começar. O time escolhido no Início abre do ' +
+        'mesmo jeito, e avisos e entregas continuam chegando.',
       uso: 'Sim, a cada pedido.',
       pagina: doOrquestrador('Pedir a situação ao abrir uma missão'),
     },

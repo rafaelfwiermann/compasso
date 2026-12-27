@@ -18,7 +18,9 @@ interface AcoesMembro {
   tirar(nome: string): void;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a time-editor.js
+type ComQuem = Pick<MembroForm, 'cli' | 'modelo' | 'effort' | 'depois'>;
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa são o time-editor.js e o inicio-time.js
 const TimeMembro = (() => {
   const R = TimesRegras;
   const valor = (e: Event) => (e.target as HTMLInputElement).value;
@@ -139,11 +141,37 @@ const TimeMembro = (() => {
     return el;
   }
 
-  function trocarIa(m: MembroForm, cli: string) {
+  function trocarIa(m: ComQuem, cli: string) {
     const modelo = Abrir.padrao(cli as 'claude');
     Object.assign(m, { cli, modelo, effort: esforcoPara(cli, modelo, m.effort) });
-    if (cli !== 'claude') Object.assign(m, { skills: [], mcps: [], agente: '' });
+    if (cli !== 'claude' && 'skills' in m) Object.assign(m, { skills: [], mcps: [], agente: '' });
   }
+  /** A IA, o modelo, o esforço e quando entra. É também o "só desta vez" do Início. */
+  const comQuem = (a: Pick<AcoesMembro, 'erro' | 'trocou'>, m: ComQuem, id: string | number) => [
+    lista(
+      a,
+      'IA',
+      `cli:${id}`,
+      [
+        ['claude', 'Claude Code'],
+        ['codex', 'Codex'],
+      ],
+      m.cli,
+      v => trocarIa(m, v),
+    ),
+    modeloEsforco(a, m.cli, m, `modelo:${id}`, `effort:${id}`),
+    lista(
+      a,
+      'Quando entra',
+      `depois:${id}`,
+      [
+        ['', 'Já, com os outros'],
+        ['depois', 'Depois, quando chamado'],
+      ],
+      m.depois ? 'depois' : '',
+      v => (m.depois = !!v),
+    ),
+  ];
 
   function opcoes(a: AcoesMembro, m: MembroForm): HTMLElement {
     const { h, campo } = Pecas;
@@ -222,33 +250,7 @@ const TimeMembro = (() => {
           ajuda: 'Vale sempre. O pedido de cada vez você escreve ao começar.',
         },
       ),
-      h(
-        'div',
-        { class: 'tabela-par' },
-        lista(
-          a,
-          'IA',
-          k('cli'),
-          [
-            ['claude', 'Claude Code'],
-            ['codex', 'Codex'],
-          ],
-          m.cli,
-          v => trocarIa(m, v),
-        ),
-        modeloEsforco(a, m.cli, m, k('modelo'), k('effort')),
-        lista(
-          a,
-          'Quando entra',
-          k('depois'),
-          [
-            ['', 'Já, com os outros'],
-            ['depois', 'Depois, quando chamado'],
-          ],
-          m.depois ? 'depois' : '',
-          v => (m.depois = !!v),
-        ),
-      ),
+      h('div', { class: 'tabela-par' }, comQuem(a, m, m.id)),
       maisOpcoes(a, m),
     );
   }
@@ -299,5 +301,5 @@ const TimeMembro = (() => {
     );
   }
 
-  return { linha, com, modeloEsforco, lista };
+  return { linha, com, comQuem, modeloEsforco, lista };
 })();

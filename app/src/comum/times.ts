@@ -30,6 +30,7 @@ export interface ItemTime {
   versao: string; // a que se leu: gravar e apagar a devolvem; '': o arquivo não foi lido
   time: TimeTela;
   erro: string;
+  aqui: boolean; // aparece no projeto aberto; na Home, nunca
 }
 export interface PropostaTime extends ItemTime {
   versaoAtual: string; // a do time que ela muda; '': é um novo
@@ -48,8 +49,21 @@ export interface ListaTimes {
   mcps: string[];
   /** Por que a IA não abre membro, por cli; sem a chave, abre. */
   desligadas: Record<string, string>;
+  /** O servidor começa uma missão com um time. Falta no antigo, e aí a tela não oferece. */
+  comeca: boolean;
+  espera: string; // por que os membros em Claude esperariam agora; '': abrem
   falha: string;
 }
+
+/** O time com que uma missão começa, com o que o dono mudou só desta vez. Os membros são os que vêm. */
+export interface TimeDesta {
+  chave: string;
+  versao: string; // a que a tela leu
+  orquestrador: OrqTime;
+  membros: Pick<MembroTela, 'nome' | 'cli' | 'modelo' | 'effort' | 'depois'>[];
+}
+/** null: ninguém respondeu. membro: de quem é a recusa; '': do time ou do pedido. mudou: a lista lida já não vale. */
+export type RespostaComeco = { feito: true } | { erro: string; membro: string; mudou: boolean } | null;
 
 export type PedidoTimes =
   | { tipo: 'ler' }
@@ -100,6 +114,24 @@ function timeDaTela(v: unknown): TimeTela | null {
       ...{ muda: m.muda, skills: m.skills, agente: m.agente, mcps: m.mcps },
     })),
   };
+}
+
+/** O time de uma missão nova, como a tela o manda. Se ele pode abrir, quem diz é o servidor. */
+export function timeDesta(v: unknown): TimeDesta {
+  const textosEm = (x: unknown, ...ks: string[]): x is Record<string, string> =>
+    objeto(x) && ks.every(k => typeof x[k] === 'string' && (x[k] as string).length <= MAX_CAMINHO_TIME);
+  if (objeto(v) && casa(v.chave, CHAVE) && v.chave && casa(v.versao, VERSAO) && v.versao) {
+    const { chave, versao, orquestrador: o, membros } = v;
+    const bom = (m: unknown) => textosEm(m, 'nome', 'cli', 'modelo', 'effort') && typeof m.depois === 'boolean';
+    if (textosEm(o, 'modelo', 'effort') && Array.isArray(membros) && membros.length <= MAX_LISTA && membros.every(bom))
+      return {
+        ...{ chave, versao, orquestrador: { modelo: o.modelo, effort: o.effort } },
+        membros: (membros as TimeDesta['membros']).map(({ nome, cli, modelo, effort, depois }) => ({
+          ...{ nome, cli, modelo, effort, depois },
+        })),
+      };
+  }
+  throw new Error('time da missao invalido');
 }
 
 /** O pedido da tela. O erro não repete o conteúdo, que é do dono. */
@@ -163,6 +195,7 @@ const itemRecebido = (v: Record<string, unknown>): ItemTime => ({
   versao: limpo(v.versao, 64),
   time: timeRecebido(v.time),
   erro: limpo(v.erro),
+  aqui: v.aqui === true,
 });
 
 /** A resposta de GET /api/times. */
@@ -186,12 +219,17 @@ export function timesRecebidos(v: unknown): ListaTimes {
     desligadas: Object.fromEntries(
       Object.entries(objeto(v.desligadas) ? v.desligadas : {}).map(([k, m]) => [k, limpo(m)]),
     ),
+    comeca: v.comeca === true,
+    espera: limpo(v.espera),
     falha: limpo(v.erro),
   };
 }
 
 /** A chave com que ficou o que acabou de ser gravado. */
 export const chaveGravada = (v: unknown): string => (objeto(v) ? limpo(v.gravado, MAX_CAMINHO_TIME) : '');
+
+/** O membro que não deixou a missão começar; '': a recusa não é de um membro. */
+export const membroDaRecusa = (v: unknown): string => (objeto(v) ? limpo(v.membro, MAX_CAMINHO_TIME) : '');
 
 /** Onde o servidor disse que está o erro. */
 export function lugarDoErro(v: unknown): { campo: string; membro: number } | null {

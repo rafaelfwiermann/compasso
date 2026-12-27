@@ -50,8 +50,8 @@ const site = (mais: Partial<TimeTela> = {}): TimeTela => ({
 const lista = (itens: [string, string, TimeTela][] = [], mais: object = {}) => ({
   lista: {
     ...{ propostas: [], exemplo: site({ nome: 'Criar um site' }), projeto: 'C:\\Projetos\\horta', tokens: 33000 },
-    ...{ skills: ['pintar'], mcps: ['notas'], desligadas: {}, falha: '' },
-    itens: itens.map(([chave, versao, time]) => ({ chave, versao, time, erro: '' })),
+    ...{ skills: ['pintar'], mcps: ['notas'], desligadas: {}, comeca: true, espera: '', falha: '' },
+    itens: itens.map(([chave, versao, time]) => ({ chave, versao, time, erro: '', aqui: !time.projeto })),
     ...mais,
   },
 });
@@ -61,6 +61,7 @@ async function abrir(servidor: (p: PedidoTimes) => RespostaTimes) {
   const pedidos: PedidoTimes[] = [];
   const menus: { texto: string; fazer: () => void }[][] = [];
   const sumiu: boolean[] = [];
+  const usados: string[] = [];
   let responder: (n: number, r: RespostaTimes) => void = () => {};
   let aoEstado: (e: { missoes: MissaoTela[]; caminho: string }) => void = () => {};
   const ponte = {
@@ -71,6 +72,7 @@ async function abrir(servidor: (p: PedidoTimes) => RespostaTimes) {
       responder(n, servidor(valido));
     },
     aoTimes: (f: typeof responder) => void (responder = f),
+    criarMissaoTime() {},
   };
   const janela = { sessionStorage: guardado(sessao), localStorage: guardado(local) };
   const relogio = (f: () => void, ms = 0) => !ms && setImmediate(f);
@@ -83,7 +85,7 @@ async function abrir(servidor: (p: PedidoTimes) => RespostaTimes) {
     () => {},
   ) as Scripts;
   const pagina = s.ConfigTimes.criar(
-    { pedir: s.PedidosTimes.criar(ponte as never) },
+    { pedir: s.PedidosTimes.criar(ponte as never), usar: i => usados.push(i.chave) },
     x => sumiu.push(x),
     () => {},
     () => true,
@@ -95,7 +97,7 @@ async function abrir(servidor: (p: PedidoTimes) => RespostaTimes) {
   await passar();
   const achar = (k: string) => raiz.todos().find(e => e.getAttribute('data-k') === k);
   return {
-    ...{ s, raiz, pedidos, menus, sumiu, achar, categoria: s.ConfigTimes.categoria },
+    ...{ s, raiz, pedidos, menus, sumiu, usados, achar, categoria: s.ConfigTimes.categoria },
     foco: () => documento.activeElement?.getAttribute('data-k'),
     async clicar(k: string) {
       const b = achar(k);
@@ -279,4 +281,18 @@ test('a proposta: ver o time e aprovar com a versão que se leu; o servidor anti
 
   const antigo = await abrir(() => null);
   assert.equal(antigo.categoria.oculta, true);
+});
+
+test('Usar: só os que valem no projeto e não têm erro; servidor de antes não oferece', async () => {
+  const itens: [string, string, TimeTela][] = [
+    ['site', 'a1', site()],
+    ['de-la', 'b2', site({ nome: 'De lá', projeto: 'D:\\outro' })],
+  ];
+  const t = await abrir(() => lista(itens));
+  await t.clicar('usar:site');
+  assert.deepEqual([t.usados, !!t.achar('usar:de-la')], [['site'], false]);
+  const home = await abrir(() => lista(itens, { projeto: '' }));
+  assert.ok(home.achar('usar:de-la'), 'na Home, o projeto se escolhe no clique');
+  const antigo = await abrir(() => lista(itens, { comeca: false }));
+  assert.equal(antigo.achar('usar:site'), undefined);
 });
