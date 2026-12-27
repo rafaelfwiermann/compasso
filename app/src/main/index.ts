@@ -6,13 +6,25 @@
 // Uso: electron . [--pasta <dir>] [--autoteste]
 //      | --nucleo <exe> --porta <n> [--chave <arquivo>] [--home | --pasta <dir> | --sumida <dir>] [--missao <m>] [--retomar] [--do-zero]
 import { execFile } from 'child_process';
-import { app, BrowserWindow, clipboard, dialog, Menu, net, session, shell, WebContentsView } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  Menu,
+  net,
+  safeStorage,
+  session,
+  shell,
+  WebContentsView,
+} from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Abas } from './abas';
 import { argsNucleo, chamarNucleo } from './atalho';
 import { exigirClaude } from './claude';
+import { Cofre, esperarChave } from './cofre';
 import { Falhas } from './falhas';
 import { Gerais } from './gerais';
 import { aplicarIcone } from './icone';
@@ -279,6 +291,23 @@ async function escolherPasta(title: string, defaultPath?: string): Promise<strin
   return r.canceled ? '' : (r.filePaths[0] ?? '');
 }
 
+/**
+ * Na pasta de dados desta porta, onde o safeStorage guarda a chave dele: em outro lugar, o outro canal não abriria.
+ * shortcut: o shouldReEncrypt do decryptStringAsync é ignorado, porque cada gravação já cifra com a chave atual e, nos testes
+ * com o Electron 45 no Windows, ele veio sempre falso. Se uma versão passar a trocar a chave, regravar ao abrir.
+ */
+function criarCofre(): Cofre {
+  return new Cofre(path.join(app.getPath('userData'), 'cofre', 'cofre.json'), {
+    disponivel: () => safeStorage.isAsyncEncryptionAvailable(),
+    cifrar: async texto => {
+      const cifrado = await safeStorage.encryptStringAsync(texto);
+      await esperarChave(path.join(app.getPath('userData'), 'Local State'));
+      return cifrado;
+    },
+    abrir: async cifrado => (await safeStorage.decryptStringAsync(cifrado)).result,
+  });
+}
+
 /** O lado da Home no servidor: ela escuta os eventos e pede as rotas, mas não é projeto e não abre agente. */
 function ligarProjetos(): Projetos {
   const falhas = new Falhas(f => casa.enviar('falhas', f));
@@ -309,6 +338,7 @@ function ligarProjetos(): Projetos {
     },
     abrirPasta: pasta => shell.openPath(pasta),
     abrirPagina: endereco => void shell.openExternal(endereco),
+    cofre: criarCofre(),
   });
   gerais.ligar(casa, {
     servidor,

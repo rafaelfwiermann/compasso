@@ -4,6 +4,7 @@ import type { IaTela, PedidoAvulso, TipoAvulso } from './avulsos';
 import type { EstadoTela, FalhasTela } from './estado';
 import { validadoresArquivos, type ParaMainArquivos, type ParaRendererArquivos, type PonteArquivos } from './arquivos';
 import type { CobrancaTela } from './cobranca';
+import { validadoresCofre, type ParaMainCofre, type ParaRendererCofre, type PonteCofre } from './cofre';
 import { validadoresCodigo, type ParaMainCodigo, type ParaRendererCodigo, type PonteCodigo } from './codigo';
 import { mudancas, type Config } from './config';
 import { validadoresDecisor, type ParaMainDecisor, type ParaRendererDecisor, type PonteDecisor } from './decisor';
@@ -67,7 +68,8 @@ export interface ParaMain
     ParaMainArquivos,
     ParaMainExtras,
     ParaMainCodigo,
-    ParaMainPausa {
+    ParaMainPausa,
+    ParaMainCofre {
   'pty-abrir': [id: string, cols: number, rows: number];
   'pty-escrever': [id: string, dados: string];
   'pty-redimensionar': [id: string, cols: number, rows: number];
@@ -156,7 +158,8 @@ export interface ParaRenderer
     ParaRendererArquivos,
     ParaRendererExtras,
     ParaRendererCodigo,
-    ParaRendererPausa {
+    ParaRendererPausa,
+    ParaRendererCofre {
   /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
   'aba-abrir': [id: string, titulo: string, missao: number];
   'pty-dados': [id: string, dados: string];
@@ -205,7 +208,8 @@ export interface Ponte
     PonteExtras,
     PonteCodigo,
     PonteMensagens,
-    PontePausa {
+    PontePausa,
+    PonteCofre {
   abrir(...a: ParaMain['pty-abrir']): void;
   escrever(...a: ParaMain['pty-escrever']): void;
   redimensionar(...a: ParaMain['pty-redimensionar']): void;
@@ -355,6 +359,7 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   ...validadoresExtras,
   ...validadoresArquivos,
   ...validadoresCodigo,
+  ...validadoresCofre,
   ...validadoresVoz,
   'terminal-janela': a => [id(qtd(a, 2, 'terminal-janela')[0]), acaoJanela(a[1])],
   'agente-pausa': a => [id(qtd(a, 2, 'agente-pausa')[0]), acaoPausa(a[1])],
