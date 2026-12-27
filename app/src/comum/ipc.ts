@@ -43,6 +43,7 @@ import { acaoPausa, type ParaMainPausa, type ParaRendererPausa, type PontePausa 
 import { ACOES_PRIMEIRA, type AcaoPrimeira, type EstadoPrimeira } from './primeira';
 import { validadoresProjetos, type ParaMainProjetos, type ParaRendererProjetos, type PonteProjetos } from './projetos';
 import { pedidoTabela, type PedidoTabela, type RespostaTabela } from './tabela';
+import { pedidoTimes, type PedidoTimes, type RespostaTimes } from './times';
 import type { UsoTela } from './uso';
 import { validadoresVoz, type ParaMainVoz, type ParaRendererVoz, type PonteVoz } from './voz';
 import { pedidoWorkflows, type PedidoWorkflows, type RespostaWorkflows } from './workflows';
@@ -143,6 +144,8 @@ export interface ParaMain
   tabela: [pedido: PedidoTabela];
   /** n identifica o pedido na resposta, que vem em 'workflows'. */
   workflows: [n: number, pedido: PedidoWorkflows];
+  /** n identifica o pedido na resposta, que vem em 'times'. */
+  times: [n: number, pedido: PedidoTimes];
   /** A página de uma IA em "Suas IAs". n identifica o pedido na resposta, que vem em 'ia-claude'. */
   'ia-claude': [n: number, pedido: PedidoIaClaude];
   /** O que tenta trocar a assinatura no projeto aberto; a resposta vem em 'cobranca'. */
@@ -205,6 +208,7 @@ export interface ParaRenderer
   memoria: [estado: { modo: string; motivo: string; aviso?: string } | null];
   tabela: [resposta: RespostaTabela | null]; // null: servidor sem ela
   workflows: [n: number, resposta: RespostaWorkflows];
+  times: [n: number, resposta: RespostaTimes];
   'ia-claude': [n: number, resposta: RespostaIaClaude | null]; // null: servidor sem ela
   /** Os limites das contas, a cada mudança. null: servidor sem eles. */
   uso: [uso: UsoTela | null];
@@ -271,6 +275,8 @@ export interface Ponte
   aoTabela?(f: (...a: ParaRenderer['tabela']) => void): void;
   workflows?(...a: ParaMain['workflows']): void;
   aoWorkflows?(f: (...a: ParaRenderer['workflows']) => void): void;
+  times?(...a: ParaMain['times']): void;
+  aoTimes?(f: (...a: ParaRenderer['times']) => void): void;
   iaClaude?(...a: ParaMain['ia-claude']): void;
   aoIaClaude?(f: (...a: ParaRenderer['ia-claude']) => void): void;
   lerCobranca?(): void;
@@ -516,6 +522,7 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   },
   tabela: a => [pedidoTabela(qtd(a, 1, 'tabela')[0])],
   workflows: a => [inteiro(qtd(a, 2, 'workflows')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoWorkflows(a[1])],
+  times: a => [inteiro(qtd(a, 2, 'times')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoTimes(a[1])],
   'ia-claude': a => [inteiro(qtd(a, 2, 'ia-claude')[0], 'n', 1, Number.MAX_SAFE_INTEGER), pedidoIaClaude(a[1])],
   'cobranca-ler': a => qtd(a, 0, 'cobranca-ler') as [],
   'uso-ler': a => {

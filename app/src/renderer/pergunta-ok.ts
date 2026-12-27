@@ -1,4 +1,4 @@
-// A pergunta que se responde com um botão: a pausa de um workflow e a proposta de um agente. Os botões entram onde a
+// A pergunta que se responde com um botão: a pausa de um workflow e a proposta de um agente, de workflow ou de time. Os botões entram onde a
 // pergunta já aparece (lateral, painel Missão, Mapa e a página dos workflows). Script comum (sem import), depois de pecas.js e workflows-pedidos.js; os estilos estão em pergunta-ok.css.
 type PerguntaTela = import('../comum/ipc').PerguntaTela;
 type MissaoDaPergunta = Pick<MissaoTela, 'codigo' | 'aberta'>;
@@ -6,13 +6,14 @@ type MissaoDaPergunta = Pick<MissaoTela, 'codigo' | 'aberta'>;
 interface TelaPerguntaOk {
   pedir: PedirWorkflows;
   avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
-  /** Leva aos passos do workflow de que a pergunta fala. */
+  /** Leva aos passos do workflow, ou ao time, de que a pergunta fala. */
   verPassos(missao: string, p: PerguntaTela): void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa são os outros scripts
 const PerguntaOk = (() => {
   let tela: TelaPerguntaOk;
+  const VER = { workflow: 'Ver os passos', time: 'Ver o time' };
   // respondidas por aqui; fica até a pergunta sair da tela, e o código dela não se repete na missão
   const respondendo = new Set<string>();
   const chaveDe = (m: MissaoDaPergunta, p: PerguntaTela) => `${m.codigo} ${p.codigo}`;
@@ -117,7 +118,8 @@ const PerguntaOk = (() => {
     const grupo = h(
       'div',
       { class: 'decisao', role: 'group', 'aria-label': `Responder a ${p.codigo}`, 'data-decisao': chave },
-      p.tipo === 'workflow' && botao('Ver os passos', () => tela.verPassos(m.codigo, p), '', props('Ver os passos')),
+      (p.tipo === 'workflow' || p.tipo === 'time') &&
+        botao(VER[p.tipo], () => tela.verPassos(m.codigo, p), '', props(VER[p.tipo])),
       botao('Pode seguir', um(sim), '', { ...props('Pode seguir'), 'data-sim': 'Pode seguir' }),
       botao('Ainda não', um(nao), 'liso', props('Ainda não')),
     );

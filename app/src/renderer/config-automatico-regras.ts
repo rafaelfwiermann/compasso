@@ -41,6 +41,7 @@ const ConfigAutomaticoRegras = (() => {
     memoria: 'Memória',
     terminal: 'Terminal',
     navegador: 'Navegador',
+    cofre: 'Cofre',
     cobranca: 'Cobrança',
     extras: 'Skills e MCPs',
     ditado: 'Ditado',
@@ -55,6 +56,11 @@ const ConfigAutomaticoRegras = (() => {
   const doLimite = (nome: string): [string, string] => ['limite', nome];
   const AVISA = 'Sim: o aviso acorda o orquestrador, e ele responde.';
   const NO_PROXIMO = 'Vale no próximo terminal que abrir.';
+
+  const doNavegador = (nome: string, f: Omit<FuncaoAutomatica, 'grupo' | 'nome' | 'pagina'>): FuncaoAutomatica => ({
+    ...{ grupo: 'app', nome, pagina: ['navegador', nome] },
+    ...f,
+  });
 
   type Ia = 'claude' | 'codex' | 'antigravity';
   const NOME_IA: Record<Ia, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
@@ -436,36 +442,57 @@ const ConfigAutomaticoRegras = (() => {
       desligada: 'A tecla vai para o programa do terminal.',
       pagina: ['terminal', 'F5 reorganiza a tela'],
     },
-    {
-      grupo: 'app',
-      nome: 'Navegador dentro do compasso',
+    doNavegador('Navegador dentro do compasso', {
       frase: 'Um site num painel à direita, com os logins de cada projeto guardados.',
       quando: 'Ao apertar o botão da barra ou Ctrl+Shift+B.',
       campo: 'navegador_ligado',
       desligada: 'O botão some e nenhuma página é carregada.',
-      pagina: ['navegador', 'Navegador dentro do compasso'],
-    },
-    {
-      grupo: 'app',
-      nome: 'Voltar às abas ao reabrir o projeto',
+    }),
+    doNavegador('Voltar às abas ao reabrir o projeto', {
       frase: 'O navegador do projeto volta com as abas que tinha; cada uma só carrega quando você olha.',
       quando: 'Ao abrir o navegador de um projeto.',
       campo: 'navegador_abas',
       precisa: 'navegador_ligado',
       desligada: 'Começa com uma aba vazia.',
-      pagina: ['navegador', 'Voltar às abas ao reabrir o projeto'],
-    },
-    {
-      grupo: 'app',
-      nome: 'Agentes usam o navegador',
-      frase:
-        'Orquestrador e ajudantes conferem páginas deste computador, cada um numa aba só dele, sem os seus logins.',
-      quando: 'Quando um agente precisa ver ou testar uma tela.',
+    }),
+    doNavegador('Agentes usam o navegador', {
+      frase: 'Orquestrador e ajudantes abrem e usam páginas, cada um numa aba só dele, sem os seus logins.',
+      quando: 'Quando um agente precisa ver, testar ou operar uma tela.',
       campo: 'navegador_agentes',
       precisa: 'navegador_ligado',
       desligada: 'As abas deles fecham, e quem abrir depois não recebe as ferramentas.',
       uso: 'Sim: a descrição das ferramentas vai em toda conversa, e cada leitura de página conta.',
-      pagina: ['navegador', 'Agentes usam o navegador'],
+    }),
+    {
+      grupo: 'app',
+      nome: 'Agentes vão a sites da internet',
+      frase: c =>
+        ({
+          todos: 'Hoje: qualquer site.',
+          lista: `Hoje: só os da sua lista (${c.navegador_sites_lista?.length ?? 0}).`,
+          nenhum: 'Hoje: nenhum.',
+        })[c.navegador_sites ?? 'nenhum'],
+      quando: 'Quando um agente abre um endereço de fora. Vale na hora.',
+      campo: 'navegador_sites',
+      precisa: 'navegador_agentes',
+      leva: 'na página',
+      desligada: 'Só abrem páginas deste computador.',
+      pagina: ['navegador', 'Aonde os agentes vão'],
+    },
+    doNavegador('Agentes na rede interna', {
+      frase: 'Abrem também roteador, impressora e sistemas da sua rede.',
+      quando: 'Quando um agente abre um endereço interno. Vale na hora.',
+      campo: 'navegador_rede',
+      precisa: 'navegador_agentes',
+      desligada: 'Esses endereços são recusados. Um site da internet nunca leva o agente a eles, nem com ela ligada.',
+      vemDesligada: true,
+    }),
+    {
+      ...{ grupo: 'app', nome: 'Agentes entram nos sites com o cofre' },
+      frase: 'O agente diz o nome da credencial, e o compasso preenche o campo sem mostrar o valor a ele.',
+      quando: 'Na primeira vez de cada credencial em cada missão, pergunta a você: na lateral e no sino.',
+      porque: 'A escolha é de cada credencial: perguntar (como vem), liberada, ou agentes não usam.',
+      pagina: ['cofre'],
     },
     {
       grupo: 'app',

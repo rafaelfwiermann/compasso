@@ -1,5 +1,5 @@
 // O cofre: as credenciais do dono num arquivo cifrado com a cifra do Windows. Regras e arquivo, sem Electron (quem cifra vem
-// do index.ts, com o safeStorage). O segredo só sai daqui por achar() e codigo(), no lado principal; para a página vai
+// do index.ts, com o safeStorage). O segredo só sai daqui por achar(), no lado principal (cofre-uso.ts); para a página vai
 // CredencialTela. Nenhum erro daqui repete o que veio, nem a mensagem de um JSON.parse, que cita o texto. Nada fica na
 // memória entre um pedido e outro: cada um lê o arquivo, um por vez.
 import { randomUUID } from 'crypto';
@@ -12,21 +12,32 @@ import type {
   DadosCredencial,
   PedidoCofre,
   RespostaCofre,
+  UltimoUso,
+  UsoDosAgentes,
 } from '../comum/cofre';
-import { codigoDaHora, type DoisFatores, lerDoisFatores } from './dois-fatores';
+import { USO_DOS_AGENTES } from '../comum/cofre';
+import { type DoisFatores, lerDoisFatores } from './dois-fatores';
 
 export interface Cifra {
   disponivel(): Promise<boolean>;
   cifrar(texto: string): Promise<Buffer>;
   abrir(cifrado: Buffer): Promise<string>;
 }
-interface Item extends CamposCredencial {
+/** O que o dono respondeu numa missão. O endereço vai junto: se ele mudar, a resposta não vale mais. */
+export interface RespostaDaMissao {
+  ws: string;
+  missao: number;
+  endereco: string;
+  pode: boolean;
+}
+/** Como está no arquivo, com o segredo: só o lado principal a recebe. */
+export interface Credencial extends CamposCredencial {
   id: string;
   segredo: string;
   doisFatores?: DoisFatores;
+  respostas?: RespostaDaMissao[];
+  ultimoUso?: UltimoUso;
 }
-/** O que o lado principal recebe para usar. */
-export type Credencial = Pick<Item, 'nome' | 'tipo' | 'endereco' | 'usuario' | 'segredo' | 'observacao'>;
 
 /** Do formato do arquivo: campo novo que a versão anterior pode ignorar não muda o número. */
 const VERSAO = 1;
@@ -63,7 +74,7 @@ export function enderecoConferido(texto: string): string | null {
 }
 
 /** Os campos que não são segredo, conferidos e arrumados. */
-function arrumar(itens: Item[], id: string, c: CamposCredencial): CamposCredencial {
+function arrumar(itens: Credencial[], id: string, c: CamposCredencial): CamposCredencial {
   if (id && !itens.some(i => i.id === id))
     throw new Recusa('Essa credencial já foi apagada. Cancele e confira a lista.');
   const nome = c.nome.trim().normalize('NFC');
@@ -83,11 +94,18 @@ function arrumar(itens: Item[], id: string, c: CamposCredencial): CamposCredenci
   if (c.observacao.length > 2000) throw new Recusa('A observação vai até 2000 letras.', 'observacao');
   if (c.projetos && !c.projetos.length)
     throw new Recusa('Escolha ao menos um projeto, ou marque “Todos os projetos”.', 'projetos');
-  return { nome, tipo: c.tipo, endereco, usuario, observacao: c.observacao, projetos: c.projetos };
+  const { tipo, observacao, projetos } = c;
+  const antes = itens.find(i => i.id === id);
+  const [agentes, subdominios] = [c.agentes ?? antes?.agentes, c.subdominios ?? antes?.subdominios];
+  return { nome, tipo, endereco, usuario, observacao, projetos, agentes, subdominios };
 }
 
+/** Sem a escolha (gravada antes dela), pergunta; a que esta versão não conhece fecha. */
+export const usoDosAgentes = ({ agentes = 'perguntar' }: Pick<Credencial, 'agentes'>): UsoDosAgentes =>
+  USO_DOS_AGENTES.includes(agentes) ? agentes : 'nao';
+
 // campo a campo: nada de espalhar o item, que leva o segredo junto
-const paraTela = (itens: Item[]): CredencialTela[] =>
+const paraTela = (itens: Credencial[]): CredencialTela[] =>
   itens
     .map(i => ({
       id: i.id,
@@ -97,18 +115,22 @@ const paraTela = (itens: Item[]): CredencialTela[] =>
       usuario: i.usuario,
       observacao: i.observacao,
       projetos: i.projetos,
+      agentes: usoDosAgentes(i),
+      subdominios: i.subdominios === true,
       temDoisFatores: !!i.doisFatores,
+      ...(i.ultimoUso && { ultimoUso: i.ultimoUso }),
     }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
 /** Um item inteiro. Sem projetos ele valeria em todos: o que falta é defeito, e não padrão. Campo a mais passa. */
-function ehItem(v: unknown): v is Item {
+function ehItem(v: unknown): v is Credencial {
   if (typeof v !== 'object' || !v) return false;
   const i = v as Record<string, unknown>;
   const textos = ['id', 'nome', 'tipo', 'endereco', 'usuario', 'observacao', 'segredo'];
   return (
     textos.every(c => typeof i[c] === 'string') &&
     (i.projetos === null || Array.isArray(i.projetos)) &&
+    (i.respostas === undefined || Array.isArray(i.respostas)) &&
     (i.doisFatores === undefined || typeof (i.doisFatores as DoisFatores | null)?.segredo === 'string')
   );
 }
@@ -149,6 +171,12 @@ export class Cofre {
     this.antes = `${arquivo}.antes`;
   }
 
+  /** O que está gravado mudou. */
+  aoMudar: (itens: Credencial[]) => void = () => {};
+
+  /** O endereço é de muitos donos, como com.br: os subdomínios dele são os sites dos outros. Quem sabe é o Chromium (index.ts). */
+  deMuitos: (host: string) => Promise<boolean> = async () => false;
+
   /** Um pedido da tela. responder: a quem pediu; aosOutros: às outras páginas, quando algo mudou. */
   async pedir(
     p: PedidoCofre,
@@ -159,15 +187,14 @@ export class Cofre {
     try {
       await this.naVez(async () => {
         const itens = await this.abrir();
-        if (p.tipo === 'ler') return responder({ n, itens: paraTela(itens) });
-        if (p.tipo === 'conferir') {
-          arrumar(itens, p.id, p.dados);
-          return responder({ n });
-        }
+        if (p.tipo === 'ler') return responder({ n, itens: paraTela(itens), comAgentes: true });
+        if (p.tipo !== 'apagar') await this.conferirSubdominios(arrumar(itens, p.id, p.dados));
+        if (p.tipo === 'conferir') return responder({ n });
         const novos = p.tipo === 'gravar' ? this.com(itens, p.id, p.dados) : itens.filter(i => i.id !== p.id);
         await this.guardar(novos);
         responder({ n, itens: paraTela(novos) });
         aosOutros({ n: 0, itens: paraTela(novos) });
+        this.aoMudar(novos);
       });
     } catch (e) {
       if (e instanceof Parado) return responder({ n, parado: e.message });
@@ -177,23 +204,38 @@ export class Cofre {
     }
   }
 
-  /** A credencial de nome tal que vale no projeto ws. Só para o lado principal: nunca vai para uma página. */
-  async achar(nome: string, ws: string): Promise<Credencial | undefined> {
-    const i = await this.item(nome, ws);
-    if (!i) return undefined;
-    const { tipo, endereco, usuario, segredo, observacao } = i;
-    return { nome: i.nome, tipo, endereco, usuario, segredo, observacao };
-  }
-
-  /** O código de dois fatores desta hora; undefined: não há a credencial, ou ela não tem um. */
-  async codigo(nome: string, ws: string, agora?: number): Promise<string | undefined> {
-    const d = (await this.item(nome, ws))?.doisFatores;
-    return d && codigoDaHora(d, agora);
-  }
-
-  private async item(nome: string, ws: string): Promise<Item | undefined> {
+  /** As que valem no projeto ws, com o segredo. Só para o lado principal: nunca vão para uma página. */
+  async doProjeto(ws: string): Promise<Credencial[]> {
     const itens = await this.naVez(() => this.abrir());
-    return itens.find(i => chaveNome(i.nome) === chaveNome(nome) && (!i.projetos || i.projetos.includes(ws)));
+    return itens.filter(i => !i.projetos || i.projetos.includes(ws));
+  }
+
+  async achar(nome: string, ws: string): Promise<Credencial | undefined> {
+    return (await this.doProjeto(ws)).find(i => chaveNome(i.nome) === chaveNome(nome));
+  }
+
+  /** Grava o que o uso mudou nela; muda undefined: nada. Devolve a lista para as páginas, se gravou. */
+  anotar(id: string, muda: (c: Credencial) => Partial<Credencial> | undefined): Promise<RespostaCofre | undefined> {
+    return this.naVez(async () => {
+      const itens = await this.abrir();
+      const antes = itens.find(i => i.id === id);
+      const mudou = antes && muda(antes);
+      if (!mudou) return undefined;
+      const novos = itens.map(i => (i === antes ? { ...antes, ...mudou } : i));
+      await this.guardar(novos);
+      this.aoMudar(novos);
+      return { n: 0, itens: paraTela(novos) };
+    });
+  }
+
+  private async conferirSubdominios({ tipo, endereco, subdominios }: CamposCredencial): Promise<void> {
+    if (tipo !== 'site' || !subdominios) return;
+    const host = new URL(endereco).hostname;
+    if (await this.deMuitos(host))
+      throw new Recusa(
+        `Os subdomínios de ${host} são sites de outros donos, e a senha entraria neles. Escreva o endereço do seu site, ou desmarque “Também nos subdomínios”.`,
+        'endereco',
+      );
   }
 
   private naVez<T>(f: () => Promise<T>): Promise<T> {
@@ -203,7 +245,7 @@ export class Cofre {
   }
 
   /** A lista com a credencial criada ou mudada. */
-  private com(itens: Item[], id: string, d: DadosCredencial): Item[] {
+  private com(itens: Credencial[], id: string, d: DadosCredencial): Credencial[] {
     const campos = arrumar(itens, id, d);
     const antes = itens.find(i => i.id === id);
     if (!d.segredo && !antes) throw new Recusa('Falta o segredo: a senha ou a chave.', 'segredo');
@@ -215,17 +257,18 @@ export class Cofre {
       } catch (e) {
         throw new Recusa((e as Error).message, 'doisFatores');
       }
-    const item: Item = {
+    const item: Credencial = {
       ...antes, // campo que uma versão mais nova tenha posto fica
       ...campos,
       id: antes?.id ?? randomUUID(),
       segredo: d.segredo || antes!.segredo,
       doisFatores,
+      respostas: undefined, // o dono mexeu nela: volta a perguntar em cada missão
     };
     return antes ? itens.map(i => (i === antes ? item : i)) : [...itens, item];
   }
 
-  private async abrir(): Promise<Item[]> {
+  private async abrir(): Promise<Credencial[]> {
     const onde = `Arquivo: ${this.arquivo}`;
     const estragado = () =>
       new Parado(
@@ -285,7 +328,7 @@ export class Cofre {
    * Grava dois temporários e troca: o arquivo e a cópia ".antes", para o caso de um deles estragar. Os dois levam o mesmo:
    * com a versão anterior na cópia, o que o dono apagou continuaria lá.
    */
-  private async guardar(itens: Item[]): Promise<void> {
+  private async guardar(itens: Credencial[]): Promise<void> {
     let cifrado: Buffer;
     try {
       const claro = JSON.stringify({ itens });

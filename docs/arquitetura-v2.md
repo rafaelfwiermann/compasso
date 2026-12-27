@@ -809,8 +809,8 @@ pergunta inicial, e o resto o servidor põe na frente, por `-c`. Nada é gravado
 ### 5.9 Time pronto (`nucleo\times*.go`)
 
 Um time é quem trabalha junto num pedido; a ordem de um trabalho é o workflow (5.6). Não passa pela tabela nem pelo decisor: quem
-escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regras, sem disco), `times_pasta.go`, `times_abrir.go` e
-`times_ferramenta.go` (`c-team`).
+escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regras, sem disco), `times_pasta.go`, `times_abrir.go`,
+`times_ferramenta.go` (`c-team`) e `times_http.go` (as rotas da tela).
 
 ```json
 {"formato": 1, "nome": "Criar um site", "serve": "Um site pequeno.", "projeto": "",
@@ -842,6 +842,10 @@ escolheu a IA de cada membro foi o dono. Os arquivos: `times.go` (formato e regr
 - **Proposta:** `c-team(propor)` guarda em `propostas\` e abre uma pergunta de tipo `workflow` com alvo
   `time|<nome>|<versão>|<versão atual>|<quem>`, sem migração. Na árvore ela sai com o tipo `time`; o app que não o conhece deixa a
   resposta para a conversa. O ok entra pelo mesmo `decidir` dos workflows.
+- **Na tela** (Configurações, Times): o dono grava pelo editor, sem proposta, e apaga com uma cópia no histórico, que o
+  Desfazer traz de volta. A recusa diz o membro e o campo. A categoria só aparece se o servidor tem `GET /api/times`.
+- **Gasto para abrir:** 33 mil tokens por membro em Claude que entra já; 63 mil com o ajudante enxuto desligado
+  (`tokensAbertura`, em `times_http.go`). O do Codex não foi medido.
 - **Abrir** (`c-team(time, pedido, sem?)`), na missão de quem chama: confere tudo (CLI ligada, skills, MCPs, o Codex) para todos,
   inclusive quem entra depois; um erro, e nada nasce. Grava `time.json` na pasta da missão, com o pedido e, conforme nascem, a task de
   cada membro. Cria e delega na ordem do time; daí em diante, um que falha não derruba os outros. Editar ou apagar o time não mexe
@@ -971,7 +975,11 @@ São do **agente** `POST /interno/sessao`, `POST /interno/espera` e `GET /intern
 | `POST /api/workflows/desfazer?ws=` | app | `{origem, nome, versao, id}`; `versao` vazia se ele foi apagado |
 | `GET /api/workflows/propostas?ws=` | app | `{itens, erro?}`: o item, mais `versao_atual` (a do que ela muda; vazia = é novo) e `missao`, `pergunta` e `quem` (O1, A3), se nasceu neste projeto |
 | `POST /api/workflows/proposta?ws=` | app | `{origem, nome, versao, versao_atual, ok, resposta?}`: aprova ou recusa a que o dono leu e responde a pergunta dela. 409: já decidida, trocada, ou o workflow mudou depois |
-| `POST /api/pergunta/ok` | app | `{ws, missao: "M1", codigo: "P7", ok, resposta?}`: o sim ou o não da pausa e da proposta; acorda o orquestrador. 409: não espera mais resposta. Na árvore, essas perguntas têm `tipo` (`pausa` ou `workflow`, a proposta) |
+| `POST /api/pergunta/ok` | app | `{ws, missao: "M1", codigo: "P7", ok, resposta?}`: o sim ou o não da pausa e da proposta; acorda o orquestrador. 409: não espera mais resposta. Na árvore, essas perguntas têm `tipo` (`pausa`, `workflow` ou `time`, as duas propostas) |
+| `GET /api/times?ws=` | app | `{itens, propostas, exemplo, projeto?, tokens_abertura, skills, mcps, desligadas, erro?}` (`nucleo\times_http.go`): todos os times do dono, de qualquer projeto, como `{chave, versao, time, erro?}`; a proposta traz também `versao_atual`, `missao`, `pergunta` e `quem`. `skills` e `mcps` são o que o editor oferece; `desligadas`, por que a IA não abre membro. Sem `ws`, sem o que é do projeto |
+| `POST /api/times?ws=` | app | `{chave, versao, time}`; `chave` e `versao` são as lidas, vazias ao criar; nome novo troca o arquivo. Responde `{gravado}`, a chave. 400: `{erro, campo, membro}` (`membro` 0: do time); 409: mudou desde a leitura |
+| `POST /api/times/apagar`, `.../desfazer` | app | `{chave, versao}`; apagar guarda no histórico, e desfazer traz a cópia daquela versão |
+| `POST /api/times/proposta?ws=` | app | `{chave, versao, versao_atual, ok, resposta?}`: como a dos workflows |
 | `POST /api/renomear` | app, CLI | o mesmo do `c-rename` |
 | `POST /api/missao/arquivar` | app, CLI | `{ws, missao: "M2" ou o nome, arquivar: true ou false}` → `{missao, estado}`; recusa com 409 e a frase do porquê. Publica o evento `missao`. A árvore continua trazendo todas as missões, e a arquivada tem `estado: "arquivada"` e o campo opcional `arquivada_em` |
 | `POST /api/ia/claude/abrir` | app | `{projeto, modelo, effort, do_menu}`: como abrir um Claude avulso, com as escolhas do dono (`nucleo\ia_claude.go`). Responde `{modelo, effort, permissao, arquivo_manda, settings}`; `permissao` é o valor do `--permission-mode` e `settings`, o que somar ao `--settings`, com a `statusLine` dos limites se há Git Bash. 409: o Claude está desligado |
@@ -1176,6 +1184,8 @@ página mora no app; o servidor sabe quem chama e faz a ponte.
 4. Prazo de 30 s no servidor e de 27 s no app, que assim conta até onde foi. Também acabam a espera: o Esc do dono
    (`notifications/cancelled`, ou a conexão que cai no protocolo novo), o agente que acaba e o app que sai.
 
+A aba pode ter mais de uma página (popup de login): vale a que está à frente, e o passo `voltar` a fecha.
+
 Nenhuma ferramenta diz de que aba fala, nem roda JavaScript do agente. Não há porta de depuração: o app usa o `debugger` do Electron só
 naquela página. O limite honesto é o da D7: um agente em bypass tem terminal, e o que se controla aqui evita engano, não ataque.
 
@@ -1185,7 +1195,28 @@ dizendo para esperar, até "Devolver"; o servidor só repassa o texto.
 **Desligado** (`navegador_agentes` ou `navegador_ligado`), as ferramentas saem da lista de quem abrir, a linha sai das instruções e do protocolo,
 e quem já as tinha recebe a recusa. O mesmo para agente no Windows Terminal ou em Codex.
 
-**Para sites de fora:** `enderecoDoAgente` e `foraDaqui` (`navegador-regras.ts`) são onde se decide aonde ele vai.
+**Aonde o agente vai:** `navegador_sites` (`todos`, `lista` ou `nenhum`), `navegador_sites_lista` (nomes já em minúsculas e `xn--`) e
+`navegador_rede`. O servidor guarda e valida; quem aplica é o app, em `recusaDe` (`navegador-sites.ts`), a cada página e quadro, e quando
+a configuração muda. Sem os campos (servidor antigo) ou com `estragado`, só este computador. São três perguntas em lugares separados:
+
+| Pergunta | Onde | Depende da escolha? |
+|---|---|---|
+| este endereço está liberado? | `recusaDe`, por página e quadro | sim |
+| um site de fora está chamando aqui dentro? | `chamaParaDentro` (`navegador-regras.ts`), por pedido, com o redirecionamento anterior | nunca |
+| o IP desta conexão é de dentro? | `navegador-guarda.ts`, na hora de ligar | nunca |
+
+**O login pelo cofre** é o passo `cofre` do `c-browser-act`: `{"faz":"cofre","ref":"e12","texto":"<credencial>","campo":"senha"}`, com
+`usuario`, `senha` ou `codigo`; e o modo `cofre` do `c-browser-read` diz quais servem à página. O servidor só valida e repassa o nome: o
+valor sai do cofre no app e vai direto ao campo. É um passo próprio, e não um jeito do `digitar`, para o app de uma versão anterior
+recusá-lo em vez de digitar vazio. A regra está em `cofre-uso.ts`, e a digitação em `navegador-login.ts`:
+
+- O endereço que vale é o do **documento em que o campo está** (o quadro também), lido dentro dele: `self.origin` igual ao de `location`. Quadro
+  isolado ou escrito na própria página não serve. O certificado não pede outra conferência: o cofre só aceita `https`, ou `http` neste
+  computador, e página de fora com certificado inválido não abre.
+- Conferir e escrever é uma chamada só ao documento, sem espera no meio. Se ele trocou, a chamada falha, e nada saiu.
+- Sem o ok do dono, o agente recebe a recusa na hora e tenta depois; ninguém o acorda com a resposta.
+- O limite é o de sempre (D7): programa que tente de propósito, no mesmo usuário do Windows, abre o cofre; e o site em que a senha entra
+  pode fazer com ela o que quiser, inclusive mostrá-la de um jeito que o compasso não reconheça.
 
 ## 7. Hot-reload do dev e stable × dev
 

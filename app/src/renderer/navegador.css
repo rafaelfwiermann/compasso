@@ -177,6 +177,24 @@
   overflow-wrap: anywhere;
 }
 
+/* o endereço comprido mostra duas linhas do começo, onde está o nome do site; inteiro, no title */
+.nav-onde {
+  max-height: 2lh;
+  overflow: hidden;
+  color: var(--texto-suave);
+}
+
+.nav-onde b {
+  color: var(--texto);
+  font-weight: var(--peso-medio);
+}
+
+.nav-onde .icone {
+  display: inline-block;
+  margin-right: var(--esp-4);
+  vertical-align: -2px;
+}
+
 .nav-dela:empty {
   display: none;
 }

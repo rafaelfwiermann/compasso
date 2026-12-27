@@ -32,6 +32,11 @@ const AvisosLigados = {
       if (o.abas.has(v.id)) o.mostrarTerminal(v.id);
       if (v.codigo) o.avisar(`${v.codigo} já está fechado. Para reabrir a conversa, clique nele no Histórico.`);
     });
+    const naLateral = CofrePerguntas.naLateral(document.getElementById('lateral')!);
+    CofrePerguntas.ligar(p => {
+      avisos.cofre(p);
+      naLateral(p);
+    });
     // O que tenta trocar a assinatura: vai ao sino, e o projeto liberado, ao quadro dos limites. Espera a configuração e a leitura.
     let configLida: import('../comum/ipc').Config | null | undefined;
     let cobrancaLida: CobrancaTela | null = null;

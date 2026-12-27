@@ -84,6 +84,11 @@
       "ate": 100,
       "de": 50
     },
+    "navegador_sites": [
+      "todos",
+      "lista",
+      "nenhum"
+    ],
     "parado_aviso_min": {
       "ate": 30,
       "de": 1
@@ -174,5 +179,15 @@
   "letras_da_pergunta": 4000,
   "letras_da_resposta": 2000,
   "letras_do_vocabulario": 600,
-  "queda_ao_abrir_ms": 15000
+  "queda_ao_abrir_ms": 15000,
+  "times": {
+    "caminhos": 10,
+    "letras_da_parte": 600,
+    "letras_do_membro": 40,
+    "letras_do_nome": 60,
+    "letras_do_serve": 200,
+    "membros_max": 6,
+    "membros_min": 2,
+    "skills": 10
+  }
 }

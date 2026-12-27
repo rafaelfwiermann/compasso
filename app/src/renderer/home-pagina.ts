@@ -36,6 +36,7 @@
       levar: async p => ({ pedido: p.tipo, erro: SEM_PROJETO, campo: '' }),
       abrirTerminal: () => avisar(SEM_PROJETO, 8000, 'erro'),
     },
+    PedidosTimes.criar(ponte),
   );
   config.semProjeto();
   el('ver-config').onclick = () => config.abrir();
@@ -51,7 +52,11 @@
     else uso.abrir();
   });
   avisos.estado([]);
-  const mostrarSino = () => (el('sino').hidden = !el('avisos').querySelector('.aviso'));
+  const mostrarSino = () => (el('sino').hidden = !el('avisos').querySelector('.aviso, .cofre-pergunta'));
+  CofrePerguntas.ligar(p => {
+    avisos.cofre(p);
+    mostrarSino();
+  });
   const verTetos = () => {
     if (!barra.aVista()) return;
     avisos.arquivo();

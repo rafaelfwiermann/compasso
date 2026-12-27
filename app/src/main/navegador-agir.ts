@@ -1,7 +1,9 @@
-// O que o agente faz numa página: clicar, digitar, teclar, escolher, rolar, esperar e responder à pergunta dela. Vale o efeito:
+// O que o agente faz numa página: clicar, digitar, teclar, escolher, rolar, esperar, voltar e responder à pergunta dela. Vale o efeito:
 // antes de clicar se confere o que está no ponto, e depois de digitar, o que ficou no campo. Sem Electron.
 import type { Cdp } from './navegador-ler';
+import { type MesaDoLogin, preencher } from './navegador-login';
 import { Recusa } from './navegador-pedidos';
+import { doQuadro, mesmoQuadro } from './navegador-quadros';
 import type { Segredos } from './navegador-segredos';
 
 export interface Passo {
@@ -9,12 +11,15 @@ export interface Passo {
   ref?: string;
   texto?: string;
   ms?: number;
+  /** cofre: usuario, senha ou codigo; o nome da credencial vem em texto. */
+  campo?: string;
 }
 
 /** A página à mão, como a aba (navegador-agente.ts) a entrega. */
 export interface Mesa {
   cdp: Cdp;
-  segredos: Pick<Segredos, 'eCampo' | 'guardar' | 'curto'>;
+  segredos: Pick<Segredos, 'eCampo' | 'guardar' | 'curto' | 'limpar' | 'doCofre' | 'preenchido' | 'usouCofre'>;
+  cofre?: MesaDoLogin['cofre'];
   /** O nó do código; recusa se a última leitura não o mostrou. */
   no(ref: string): number;
   /** Quanto a página está reduzida na tela: o mouse do Chromium conta em pixels da tela. */
@@ -30,11 +35,30 @@ export interface Mesa {
   /** A página parou de carregar o que a ação começou, ou passou do tempo. */
   assentar(): Promise<void>;
   dorme(ms: number): Promise<void>;
+  /** A página e os quadros de outro site dela, como o cdp os conhece. */
+  quadros(): number[];
+  /** Dá um código a este nó, como se a leitura o tivesse mostrado. */
+  mostrar(no: number): string;
+  /** A aba já não está nesta página: ela abriu outra, ou se fechou. */
+  trocou(): boolean;
+  /** Fecha a página nova, ou volta uma no histórico; diz o que fez. */
+  voltar(): Promise<string>;
+}
+
+/** Para dizer algo que veio da página, que não pode ir na recusa. */
+class ComPagina extends Error {
+  constructor(
+    motivo: string,
+    readonly pagina: string,
+  ) {
+    super(motivo);
+  }
 }
 
 const MUDOU = 'esse código não está mais na página. Leia de novo';
 const MAX_ESPERA = 20_000;
 const ESPERA_TEXTO = 10_000;
+const MAX_ESPERADO = 1_000_000; // letras da página, a cada olhada
 
 async function objeto(m: Mesa, no: number): Promise<string> {
   try {
@@ -79,22 +103,41 @@ async function ponto(m: Mesa, no: number): Promise<{ x: number; y: number }> {
     .cdp<{ backendNodeId: number }>('DOM.getNodeForLocation', { x: Math.round(x), y: Math.round(y) })
     .catch(() => undefined);
   if (ali && ali.backendNodeId !== no) {
-    const r = await m
-      .cdp<{ result: { value?: boolean } }>('Runtime.callFunctionOn', {
-        objectId: await objeto(m, no),
-        // o que está no ponto é parte dele, ou o rótulo que o aciona
-        functionDeclaration: `function (ali) {
+    const r =
+      mesmoQuadro(ali.backendNodeId, no) &&
+      (await m
+        .cdp<{ result: { value?: boolean } }>('Runtime.callFunctionOn', {
+          objectId: await objeto(m, no),
+          // o que está no ponto é parte dele, ou o rótulo que o aciona
+          functionDeclaration: `function (ali) {
           for (let n = ali; n; n = n.parentNode || n.host) if (n === this || n.control === this) return true;
           return false;
         }`,
-        arguments: [{ objectId: await objeto(m, ali.backendNodeId) }],
-        returnByValue: true,
-      })
-      .catch(() => undefined);
-    if (!r?.result.value)
-      throw new Recusa('algo na página está na frente dele (uma janela, um aviso ou outro elemento)');
+          arguments: [{ objectId: await objeto(m, ali.backendNodeId) }],
+          returnByValue: true,
+        })
+        .catch(() => undefined));
+    if (!r || !r.result.value)
+      throw new ComPagina('algo na página está na frente dele (veja abaixo)', await naFrente(m, ali.backendNodeId));
   }
   return { x, y };
+}
+
+/** O que cobre: a caixa solta sobre a página (aviso de cookies, janela) de que o nó faz parte, ou ele mesmo. */
+async function naFrente(m: Mesa, no: number): Promise<string> {
+  const { result } = await m.cdp<{ result: { objectId: string } }>('Runtime.callFunctionOn', {
+    objectId: await objeto(m, no),
+    functionDeclaration: `function () {
+      let c = this.nodeType === 1 ? this : this.parentElement;
+      for (let n = c; n && n !== document.body; n = n.parentElement || n.getRootNode().host)
+        if (n.matches('dialog, [role=dialog], [role=alertdialog]') || /fixed|sticky/.test(getComputedStyle(n).position)) c = n;
+      return c;
+    }`,
+  });
+  const { node } = await m.cdp<{ node: { backendNodeId: number } }>('DOM.describeNode', { objectId: result.objectId });
+  const ref = m.mostrar(node.backendNodeId);
+  const texto = await noElemento<string>(m, node.backendNodeId, `function () { return this.innerText || ''; }`);
+  return `Na frente está ${ref} (leia com ref ${ref} para ver os botões): ${m.segredos.curto(texto.replace(/\s+/g, ' ').trim(), 200) || '(sem texto)'}`;
 }
 
 async function clicar(m: Mesa, no: number): Promise<void> {
@@ -135,16 +178,41 @@ const NAO_DIGITA: Record<string, string> = {
   nao: 'isso não é um campo de texto',
 };
 
+const SELECIONAR = `function () { this.select ? this.select() : getSelection().selectAllChildren(this); return !!(this.value ?? this.textContent); }`;
+const MAX_TECLAS = 200;
+
+/**
+ * Tecla por tecla, como gente: máscara e busca costumam reagir a elas, e não ao texto que aparece pronto. Texto comprido ou de
+ * várias linhas entra de uma vez: a tecla Enter enviaria o formulário.
+ */
+async function porTeclas(m: Mesa, no: number, texto: string): Promise<void> {
+  await m.dorme(30); // há máscara que arruma o cursor logo depois do foco
+  if (await noElemento<boolean>(m, no, SELECIONAR)) await tecla(m, 'Backspace');
+  if (m.pergunta() || !texto) return;
+  if (texto.length > MAX_TECLAS || /\p{Cc}/u.test(texto))
+    return m.ouPergunta(m.cdp('Input.insertText', { text: texto }));
+  const eventos = [...texto].flatMap(c => {
+    const { text = c, ...t } = (lerTecla(c) ?? { key: c }) as { text?: string };
+    const quais = /[A-Z]/.test(c) ? { ...t, modifiers: COM.shift } : t;
+    return [
+      { type: 'keyDown', text, ...quais },
+      { type: 'keyUp', ...quais },
+    ];
+  });
+  await m.ouPergunta(Promise.all(eventos.map(e => m.cdp('Input.dispatchKeyEvent', e))));
+}
+
 /** Devolve o que ficou no campo, se não foi o que se digitou; é da página. */
 async function digitar(m: Mesa, no: number, texto: string): Promise<string> {
+  if (m.segredos.preenchido(no))
+    throw new Recusa('esse campo foi preenchido pelo cofre. Para trocar o que está nele, use o passo cofre de novo');
   await trazerAVista(m, no);
   const como = await noElemento<string>(m, no, PREPARAR);
   if (NAO_DIGITA[como]) throw new Recusa(NAO_DIGITA[como]);
   const senha = m.segredos.eCampo(no);
   if (senha) m.segredos.guardar(texto);
   if (como === 'valor') await m.ouPergunta(noElemento(m, no, POR_VALOR, texto));
-  else if (texto) await m.ouPergunta(m.cdp('Input.insertText', { text: texto }));
-  else await tecla(m, 'Backspace');
+  else await porTeclas(m, no, texto);
   if (m.pergunta()) return '';
   const ficou = await noElemento<string>(m, no, `function () { return String(this.value ?? this.innerText ?? ''); }`);
   const igual = (s: string) => s.replace(/\r/g, '').trim();
@@ -257,10 +325,17 @@ async function rolar(m: Mesa, no: number | undefined, para: string): Promise<str
 async function esperar(m: Mesa, texto: string, ms: number): Promise<void> {
   if (!texto) return m.dorme(Math.min(ms, MAX_ESPERA));
   const teto = Math.min(ms || ESPERA_TEXTO, MAX_ESPERA);
-  const expression = `!!document.body && document.body.innerText.includes(${JSON.stringify(texto)})`;
+  // esperar por um palpite diria, letra por letra ou pelo tempo que leva, o segredo do cofre que a página mostra: vale o
+  // texto já coberto, e sempre ele
+  const coberto = m.segredos.usouCofre;
+  const procura = coberto ? `slice(0, ${MAX_ESPERADO})` : `includes(${JSON.stringify(texto)})`;
+  const expression = `!!document.body && document.body.innerText.${procura}`;
   for (let passou = 0; ; passou += 200) {
-    const r = await m.cdp<{ result: { value?: boolean } }>('Runtime.evaluate', { expression, returnByValue: true });
-    if (r.result.value) return;
+    for (const q of m.quadros()) {
+      const r = m.cdp<{ result: { value?: unknown } }>('Runtime.evaluate', { expression, returnByValue: true }, q);
+      const achou = (await (q ? doQuadro(r) : r))?.result.value;
+      if (coberto ? m.segredos.limpar(String(achou || '')).includes(texto) : achou) return;
+    }
     if (passou >= teto) throw new Recusa(`o texto não apareceu em ${Math.round(teto / 1000)} s`);
     await m.dorme(200);
     if (m.pergunta()) return;
@@ -281,6 +356,8 @@ async function fazer(m: Mesa, p: Passo): Promise<{ texto: string; pagina?: strin
       const pagina = ficou && `O campo ${p.ref} ficou diferente do que foi digitado: ${ficou}`;
       return { texto: `digitei${em}${ficou ? ', mas a página mudou o texto (veja abaixo)' : ''}`, pagina };
     }
+    case 'cofre':
+      return { texto: await preencher(m, no!, texto, p.campo ?? '', p.ref!) };
     case 'tecla':
       if (no !== undefined) await noElemento(m, no, 'function () { this.focus(); }');
       await tecla(m, texto);
@@ -288,7 +365,11 @@ async function fazer(m: Mesa, p: Passo): Promise<{ texto: string; pagina?: strin
     case 'escolher': {
       const r = await noElemento<{ nao?: string; opcoes?: string[] }>(m, no!, ESCOLHER, texto);
       if (r.nao) throw new Recusa(NAO_ESCOLHE[r.nao]);
-      if (r.opcoes) throw new SemOpcao(`Opções de ${p.ref}: ${r.opcoes.join('; ')}`);
+      if (r.opcoes)
+        throw new ComPagina(
+          'essa opção não existe (as que há estão abaixo)',
+          `Opções de ${p.ref}: ${r.opcoes.join('; ')}`,
+        );
       return { texto: `escolhi${em}` };
     }
     case 'rolar':
@@ -296,6 +377,8 @@ async function fazer(m: Mesa, p: Passo): Promise<{ texto: string; pagina?: strin
     case 'esperar':
       await esperar(m, texto, p.ms ?? 0);
       return { texto: 'esperei' };
+    case 'voltar':
+      return { texto: await m.voltar() };
     case 'responder': {
       const q = m.pergunta();
       if (!q) throw new Recusa('a página não está perguntando nada');
@@ -306,15 +389,13 @@ async function fazer(m: Mesa, p: Passo): Promise<{ texto: string; pagina?: strin
   throw new Recusa('esta versão do app não conhece esse passo. Peça ao dono para fechar e abrir o compasso');
 }
 
-/** A opção pedida não existe: as que há são da página, e não podem ir na recusa. */
-class SemOpcao extends Error {}
-
 /**
  * Os passos, em ordem, até o primeiro que não dá. acabouOTempo: o prazo do pedido venceu, e o que já foi feito é contado; o
  * corte (o dono parou, o agente acabou) sobe para quem chamou.
  */
 export async function agir(m: Mesa, passos: Passo[], acabouOTempo: () => boolean) {
   const feitos: string[] = [];
+  const antesDo = (n: number) => `Parei antes do passo ${n}: a página da sua aba mudou.`;
   const pagina: string[] = [];
   let parou = '';
   for (const [i, p] of passos.entries()) {
@@ -327,16 +408,21 @@ export async function agir(m: Mesa, passos: Passo[], acabouOTempo: () => boolean
       const r = await fazer(m, p);
       feitos.push(`${i + 1}. ${r.texto}`);
       if (r.pagina) pagina.push(r.pagina);
-      if (!m.pergunta()) await m.assentar();
+      if (!m.pergunta() && !m.trocou()) await m.assentar();
+      if (!m.trocou()) continue;
+      if (i + 1 < passos.length) parou = antesDo(i + 2);
+      break;
     } catch (e) {
-      const semOpcao = e instanceof SemOpcao;
-      if (semOpcao) pagina.push(e.message);
-      if (!semOpcao && !acabouOTempo() && !(e instanceof Recusa)) throw e;
-      const motivo = semOpcao
-        ? 'essa opção não existe (as que há estão abaixo)'
-        : acabouOTempo()
-          ? 'acabou o tempo, e não sei se ele foi feito'
-          : (e as Error).message;
+      if (m.trocou()) {
+        // o passo já contado se fez, e quem falhou foi a espera depois dele
+        if (feitos.length <= i) parou = `O passo ${i + 1} (${p.faz}) saiu, e a página se fechou no meio dele.`;
+        else if (i + 1 < passos.length) parou = antesDo(i + 2);
+        break;
+      }
+      const daPagina = e instanceof ComPagina;
+      if (daPagina) pagina.push(e.pagina);
+      if (!daPagina && !acabouOTempo() && !(e instanceof Recusa)) throw e;
+      const motivo = acabouOTempo() && !daPagina ? 'acabou o tempo, e não sei se ele foi feito' : (e as Error).message;
       parou = `Parei no passo ${i + 1}: ${motivo}.`;
       break;
     }

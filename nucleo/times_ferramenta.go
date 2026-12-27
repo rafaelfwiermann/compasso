@@ -209,10 +209,14 @@ func (n *Nucleo) decidirTime(partes []string, ok bool) (efeito string, err error
 	if err := n.decidirPropostaTime(partes[1], partes[2], partes[3], ok); err != nil {
 		return "", err
 	}
+	return efeitoDoTime(ok), nil
+}
+
+func efeitoDoTime(ok bool) string {
 	if ok {
-		return "O time já vale: quando o dono pedir, abra com c-team(time, pedido)", nil
+		return "O time já vale: quando o dono pedir, abra com c-team(time, pedido)"
 	}
-	return efeitoDaProposta(false), nil
+	return efeitoDaProposta(false)
 }
 
 // ---------- o que o orquestrador lê ----------

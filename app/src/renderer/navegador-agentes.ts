@@ -8,16 +8,30 @@ const NavegadorAgentesTela = (() => {
   type Aba = Estado['abas'][number];
   type Pergunta = import('../comum/navegador').PerguntaNavegador;
 
-  /** O que se lê debaixo das abas. Pura. */
+  /** O que se lê debaixo das abas, depois do endereço. Pura. */
   function situacao(e: Estado): string {
     const a = e.abas.find(a => a.agente === e.vendo);
-    const onde = a?.url || 'sem página';
     if (a?.assumida)
-      return `${onde} · Você está no controle: ${a.codigo} espera e vai ver a página como você a deixar, com as senhas cobertas. F6 leva o teclado a ela.`;
+      return `Você está no controle: ${a.codigo} espera e vai ver a página como você a deixar, com as senhas cobertas. F6 leva o teclado a ela.`;
     if (e.parados)
       return 'Agentes parados no navegador, em todos os projetos: nenhum abre, lê nem clica até você liberar.';
     if (!a) return '';
-    return `${onde} · ${a.codigo} ${a.fazendo ? `está ${a.fazendo}` : 'não está mexendo agora'}. Você só assiste.`;
+    return `${a.codigo} ${a.fazendo ? `está ${a.fazendo}` : 'não está mexendo agora'}. Você só assiste.`;
+  }
+
+  const CONEXAO = {
+    segura: 'conexão segura',
+    insegura: 'certificado inválido, aceito porque é deste computador',
+    comum: 'conexão sem cifra',
+    falhou: 'a página não abriu',
+  };
+  /** O endereço da página do agente e o que o Chromium diz da conexão; o cadeado, só na segura. */
+  function endereco(a: Aba): HTMLElement {
+    const { h, icone } = Pecas;
+    const diz = a.conexao && CONEXAO[a.conexao];
+    const el = h('p', { class: 'nav-onde', title: a.url }, h('b', null, a.url || 'sem página'), diz && ` · ${diz}`);
+    if (a.conexao === 'segura') el.prepend(icone('cadeado', 12));
+    return el;
   }
 
   /** O nome do botão da barra: com o painel fechado, é onde se vê que um agente usa o navegador. Pura. */
@@ -50,10 +64,11 @@ const NavegadorAgentesTela = (() => {
     const abas = h('div', { class: 'nav-abas', role: 'tablist', 'aria-label': 'Abas dos agentes' });
     const vez = h('span');
     const freio = h('span');
+    const onde = h('div', { class: 'nav-dela' });
     const texto = h('p', { role: 'status' });
     const dela = h('div', { class: 'nav-dela' });
     // tabindex: com o teclado na página assumida, o da tela fica guardado aqui, longe dos terminais
-    const faixa = h('div', { class: 'nav-agentes', hidden: true, tabindex: '-1' }, abas, vez, freio, texto, dela);
+    const faixa = h('div', { class: 'nav-agentes', hidden: true, tabindex: '-1' }, abas, vez, freio, onde, texto, dela);
 
     const atual = () => estado.abas.find(a => a.agente === estado.vendo);
     /** O teclado no botão da vez; sem ele, na aba à vista. */
@@ -128,6 +143,7 @@ const NavegadorAgentesTela = (() => {
                 title: 'Corta o que eles estão fazendo no navegador e não deixa começar outra coisa, até você liberar.',
               }),
         );
+        onde.replaceChildren(...(a ? [endereco(a)] : []));
         const t = situacao(estado);
         texto.hidden = !t;
         texto.replaceChildren(t);
@@ -166,5 +182,5 @@ const NavegadorAgentesTela = (() => {
     };
   }
 
-  return { criar, situacao, nomeDoBotao, pergunta };
+  return { criar, situacao, endereco, nomeDoBotao, pergunta };
 })();

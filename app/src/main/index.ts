@@ -19,6 +19,7 @@ import {
   WebContentsView,
 } from 'electron';
 import * as fs from 'fs';
+import { isIP } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { Abas } from './abas';
@@ -30,7 +31,9 @@ import { Gerais } from './gerais';
 import { aplicarIcone } from './icone';
 import { Navegador } from './navegador';
 import { NavegadorAgentes } from './navegador-agentes';
-import { Freio } from './navegador-pedidos';
+import { Freio, type Quem } from './navegador-pedidos';
+import { esteComputador, nomeDe } from './navegador-regras';
+import { alcanceDe, SO_DAQUI } from './navegador-sites';
 import { abrirJanelaTerminal } from './janela-terminal';
 import { coresGuardadas, guardarCores, opcoesDaJanela, pintar } from './moldura';
 import { Pagina, PREFERENCIAS } from './pagina';
@@ -52,6 +55,11 @@ app.commandLine.appendSwitch('enable-features', 'EnableOopPrintDrivers');
 // a página de um agente trabalha com a janela coberta por outra: sem isto, o Windows diz ao Chromium para parar de desenhar, e o
 // clique se perde calado
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+// o Electron escreve no log o endereço inteiro de cada página de site que não abre, e ele pode trazer o código de um login
+const avisoDoNode = process.emitWarning.bind(process) as (...a: unknown[]) => void;
+process.emitWarning = (...a: unknown[]) => {
+  if (!String(a[0]).startsWith('Failed to load URL')) avisoDoNode(...a);
+};
 
 const autoteste = process.argv.includes('--autoteste');
 let win: BrowserWindow | null = null;
@@ -62,6 +70,7 @@ let comecando: Terminais | null = null; // o terminal de "Vamos começar"
 const vistas = new Map<Projeto, WebContentsView>();
 const navegadores = new Map<Projeto, Navegador>(); // as páginas dos sites, por cima das dos projetos
 const dosAgentes = new Map<Projeto, NavegadorAgentes>(); // e as dos agentes
+let alcance = SO_DAQUI; // aonde eles vão, até o servidor dizer
 const freio = new Freio();
 
 const opcao = (nome: string): string | undefined => {
@@ -192,7 +201,13 @@ function criarProjeto(p: { ws: string; nome: string; caminho: string }, gerais: 
   const voltarAbas = () => gerais.voltarAbas;
   const doProjeto = { janela: win!, pagina, ws: p.ws, porta, devolverTeclado: focarPagina };
   const dono = new Navegador({ ...doProjeto, arquivo, voltarAbas });
-  const agentes = new NavegadorAgentes({ ...doProjeto, freio, dono });
+  const cofre = (quem: Quem) =>
+    gerais.usoDoCofre!.para(() => {
+      const codigo = `M${quem.missao}`;
+      const nome = projeto.estado?.missoes.find(m => m.codigo === codigo)?.nome ?? '';
+      return { ...quem, ws: p.ws, projeto: p.nome, nomeDaMissao: `${codigo} ${nome}`.trim() };
+    });
+  const agentes = new NavegadorAgentes({ ...doProjeto, freio, dono, cofre, alcance: () => alcance });
   const projeto: Projeto = new Projeto({
     ...p,
     navegador: agentes,
@@ -327,7 +342,7 @@ async function escolherPasta(title: string, defaultPath?: string): Promise<strin
  * com o Electron 45 no Windows, ele veio sempre falso. Se uma versão passar a trocar a chave, regravar ao abrir.
  */
 function criarCofre(): Cofre {
-  return new Cofre(path.join(app.getPath('userData'), 'cofre', 'cofre.json'), {
+  const cofre = new Cofre(path.join(app.getPath('userData'), 'cofre', 'cofre.json'), {
     disponivel: () => safeStorage.isAsyncEncryptionAvailable(),
     cifrar: async texto => {
       const cifrado = await safeStorage.encryptStringAsync(texto);
@@ -336,6 +351,15 @@ function criarCofre(): Cofre {
     },
     abrir: async cifrado => (await safeStorage.decryptStringAsync(cifrado)).result,
   });
+  // o Chromium traz a lista dos endereços de muitos donos (com.br, github.io), e neles o cookie não vale para os subdomínios
+  cofre.deMuitos = async host => {
+    if (esteComputador(host) || isIP(nomeDe(host))) return false;
+    const { cookies } = session.fromPartition('muitos-donos'); // só na memória
+    const url = `https://${host}/`;
+    await cookies.set({ url, domain: host, name: 'a', value: 'a' });
+    return (await cookies.get({ url })).some(c => c.hostOnly);
+  };
+  return cofre;
 }
 
 /** O lado da Home no servidor: ela escuta os eventos e pede as rotas, mas não é projeto e não abre agente. */
@@ -371,6 +395,8 @@ function ligarProjetos(): Projetos {
     cofre: criarCofre(),
     aoConfigurar: c => {
       if (c.navegador_agentes === false || c.navegador_ligado === false) dosAgentes.forEach(a => a.desligar());
+      alcance = alcanceDe(c);
+      dosAgentes.forEach(a => a.alcanceMudou());
     },
   });
   gerais.ligar(casa, {

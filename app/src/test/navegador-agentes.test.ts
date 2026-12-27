@@ -9,9 +9,10 @@ import type { EstadoNavegadorAgentes, PedidoNavegadorAgentes } from '../comum/na
 import { validar } from '../comum/ipc';
 import { agir, lerTecla, type Mesa, type Passo } from '../main/navegador-agir';
 import { doApp } from '../main/navegador-assumido';
-import { caber, type Cdp, comCorte, escrever, type Pagina } from '../main/navegador-ler';
+import { caber, type Cdp, comCorte, escrever, MAX_ESCRITO, olhar, type Pagina } from '../main/navegador-ler';
 import { Freio, NO_CONTROLE, PedidosNavegador, Recusa, type RespostaAgente } from '../main/navegador-pedidos';
-import { enderecoDoAgente, foraDaqui, portasDoCompasso } from '../main/navegador-regras';
+import { enderecoDoAgente, portasDoCompasso } from '../main/navegador-regras';
+import { Ritmo } from '../main/navegador-ritmo';
 import { type Instantaneo, Segredos } from '../main/navegador-segredos';
 import { documento, El } from './dom-falso';
 
@@ -168,7 +169,7 @@ test('cortado no meio de um clique, o clique não sai: nada vai à página depoi
 
 // ---------- aonde vai ----------
 
-test('o agente só abre este computador, e a recusa não repete o que ele escreveu', () => {
+test('o endereço que o agente escreve vira URL, e a recusa não repete o que ele escreveu', () => {
   const ips = ['192.168.0.10', 'fe80::1'];
   const portas = portasDoCompasso(52000);
   for (const [digitado, vira] of [
@@ -177,25 +178,21 @@ test('o agente só abre este computador, e a recusa não repete o que ele escrev
     ['app.localhost:3000', 'http://app.localhost:3000/'],
     ['192.168.0.10:8080', 'http://192.168.0.10:8080/'],
     ['http://[::1]:8080/', 'http://[::1]:8080/'],
+    ['exemplo.com.br', 'https://exemplo.com.br/'],
+    ['http://exemplo.com.br/a', 'http://exemplo.com.br/a'],
   ])
     assert.deepEqual(enderecoDoAgente(digitado, ips, portas), { url: vira });
   for (const [digitado, motivo] of [
-    ['https://example.com/?token=SEGREDO', /sites de fora/],
-    ['192.168.0.11:8080/SEGREDO', /sites de fora/],
-    ['localhost.hostil.com/SEGREDO', /sites de fora/],
     ['localhost:7778/SEGREDO', /do próprio compasso/],
+    ['http://exemplo.com:7777/SEGREDO', /do próprio compasso/],
     ['127.0.0.1:52002', /do próprio compasso/],
     ['file:///C:/SEGREDO', /não é um endereço/],
     ['javascript:SEGREDO', /não é um endereço/],
+    ['https://exemplo.com.br@hostil.com/SEGREDO', /não é um endereço/],
   ] as const) {
     const r = enderecoDoAgente(digitado, ips, portas);
     assert.ok('recusa' in r && motivo.test(r.recusa) && !r.recusa.includes('SEGREDO'), digitado);
   }
-  assert.match(foraDaqui('https://example.com/a', 'mainFrame', ips), /example\.com é de fora/);
-  assert.match(foraDaqui('https://example.com/a', 'subFrame', ips), /é de fora/);
-  assert.equal(foraDaqui('https://cdn.com/letra.woff2', 'font', ips), '', 'o que a página local carrega de fora');
-  for (const u of ['http://localhost:1/', 'http://192.168.0.10/', 'about:blank', 'data:text/html,a'])
-    assert.equal(foraDaqui(u, 'mainFrame', ips), '', u);
 });
 
 // ---------- as senhas ----------
@@ -370,9 +367,21 @@ test('a página vira texto curto, com código no que se usa', () => {
         { papel: 'generic', no: 8, f: [{ papel: 'button', nome: 'Dentro', no: 9 }] },
         { papel: 'Iframe', nome: 'daqui', no: 10 },
         { papel: 'Iframe', nome: 'de fora', no: 11 },
+        { papel: 'Iframe', nome: 'de outro site', no: 13 },
+        { papel: 'Iframe', nome: 'robô', no: 14 },
       ],
     }),
-    quadros: new Map([[10, arvore({ papel: 'RootWebArea', f: [{ papel: 'button', nome: 'No quadro', no: 12 }] })]]),
+    quadros: new Map<number, Pagina['principal']>([
+      [10, arvore({ papel: 'RootWebArea', f: [{ papel: 'button', nome: 'No quadro', no: 12 }] })],
+      [
+        13,
+        {
+          ...arvore({ papel: 'RootWebArea', f: [{ papel: 'button', nome: 'Pagar', no: 2 * 2 ** 32 + 5 }] }),
+          site: 'pagar.com',
+        },
+      ],
+    ]),
+    robos: new Set([14]),
     clicaveis: new Set([7, 8]),
   };
   const tudo = escrever(p, s);
@@ -387,9 +396,12 @@ test('a página vira texto curto, com código no que se usa', () => {
     '[e9] botão "Dentro"',
     'quadro "daqui":',
     '[e12] botão "No quadro"',
-    'quadro "de fora" (de outro endereço: não dá para ler)',
+    'quadro "de fora" (de outro endereço: não deu para ler)',
+    'quadro "de outro site" de pagar.com:',
+    '[f2e5] botão "Pagar"',
+    'quadro "robô" (pergunta se quem usa é gente: não mexa nele. Se travar o que você quer, chame o dono, que pode assumir a aba)',
   ]);
-  assert.deepEqual(tudo.refs, [2, 3, 4, 5, 6, 7, 9, 12]);
+  assert.deepEqual(tudo.refs, [2, 3, 4, 5, 6, 7, 9, 12, 2 * 2 ** 32 + 5]);
   const acoes = escrever(p, s, { soAcoes: true }).linhas;
   assert.ok(!acoes.join().includes('Olá') && acoes.includes('[e6] link "Abrir"'), acoes.join('\n'));
   assert.deepEqual(escrever(p, s, { no: 12 }).linhas, ['[e12] botão "No quadro"']);
@@ -406,6 +418,72 @@ test('a leitura comprida é cortada numa linha inteira, e diz quanto faltou', ()
   assert.equal(caber([]), '');
 });
 
+// ---------- a página que quer prender o app ----------
+
+test('um clicável dentro do outro, com muito texto no fundo: o texto não é lido de novo para cada um', t => {
+  const FUNDOS = 100;
+  const nos = new Map<string, object>([['r', { nodeId: 'r', role: { value: 'RootWebArea' }, childIds: ['d0'] }]]);
+  for (let i = 0; i < FUNDOS; i++) {
+    const d = { nodeId: `d${i}`, role: { value: 'none' }, backendDOMNodeId: i + 1, childIds: [`d${i + 1}`] };
+    nos.set(d.nodeId, d);
+  }
+  const texto = 'palavra '.repeat(2000);
+  nos.set(`d${FUNDOS}`, { nodeId: `d${FUNDOS}`, role: { value: 'StaticText' }, name: { value: texto } });
+  const clicaveis = new Set(Array.from({ length: FUNDOS }, (_, i) => i + 1));
+  const p = { principal: { nos, raiz: nos.get('r') }, quadros: new Map(), clicaveis } as unknown as Pagina;
+  let letras = 0;
+  const { replace } = String.prototype;
+  const conta = t.mock.method(String.prototype, 'replace', function (this: string, ...a: Parameters<typeof replace>) {
+    letras += this.length;
+    return replace.apply(this, a);
+  });
+  const { linhas } = escrever(p, new Segredos());
+  conta.mock.restore();
+  assert.deepEqual(linhas, [texto.trim()]);
+  assert.ok(letras < 20 * texto.length, `passou ${letras} letras por ${texto.length}`);
+});
+
+test('a página grande demais é recusada pela conta do Chromium, e não pela dela, antes de vir inteira', async () => {
+  const comandos: string[] = [];
+  const cena = (nos: number[], escrito = 'oi', noQuadro = 5) => {
+    comandos.length = 0;
+    return (async (metodo: string, _p?: object, quadro = 0) => {
+      comandos.push(metodo);
+      if (metodo === 'Memory.getDOMCounters') return { nodes: quadro ? noQuadro : (nos.shift() ?? 5) };
+      if (metodo === 'Runtime.evaluate') return { result: { value: 3 } }; // o que a página diz de si
+      return { strings: [escrito], documents: [] };
+    }) as Cdp;
+  };
+  const semQuadros = { lista: () => [], dono: async () => 1 };
+  const quadros = { lista: () => [{ n: 1, sessao: 's', frameId: 'F', url: 'https://x.com/' }], dono: async () => 9 };
+  await assert.rejects(olhar(cena([400_000, 400_000]), semQuadros), /grande demais/);
+  assert.ok(!comandos.includes('DOMSnapshot.captureSnapshot'), 'nem se pede');
+  assert.ok((await olhar(cena([400_000, 9]), semQuadros)).principal, 'os nós da página de antes não contam');
+  await assert.rejects(olhar(cena([], 'a'.repeat(MAX_ESCRITO + 1)), semQuadros), /grande demais/);
+  assert.ok((await olhar(cena([]), quadros)).quadros[0].foto);
+  assert.equal((await olhar(cena([], 'oi', 400_000), quadros)).quadros[0].foto, undefined);
+  const comprido = cena([]);
+  const soNoQuadro = (async (m: string, p?: object, n = 0) =>
+    n && m.startsWith('DOMSnapshot')
+      ? { strings: ['a'.repeat(MAX_ESCRITO + 1)], documents: [] }
+      : comprido(m, p, n)) as Cdp;
+  assert.equal(
+    (await olhar(soNoQuadro, quadros)).quadros[0].foto,
+    undefined,
+    'o quadro não derruba a leitura da página',
+  );
+});
+
+test('a página que não para passa do teto; a que abre um sistema grande, ou fala sempre um pouco, não', () => {
+  const laco = new Ritmo();
+  let i = 0;
+  while (!laco.chegou(1, i / 20)) assert.ok(++i < 25_000, '20 mil linhas por segundo');
+  const abre = new Ritmo();
+  for (let k = 0; k < 3000; k++) assert.ok(!abre.chegou(5, 1000 + k), '3 mil arquivos em 3 s');
+  const fala = new Ritmo();
+  for (let k = 0; k < 60_000; k++) assert.ok(!fala.chegou(1, k * 2), '500 linhas por segundo, por 2 minutos');
+});
+
 // ---------- as ações ----------
 
 interface Cena {
@@ -418,7 +496,7 @@ interface Cena {
 }
 function mesa(c: Cena = {}) {
   const comandos: [string, Record<string, unknown>][] = [];
-  const m = { pergunta: undefined as { responder(sim: boolean): void } | undefined };
+  const m = { pergunta: undefined as { responder(sim: boolean): void } | undefined, trocou: false };
   const respostas: boolean[] = [];
   const cdp = (async (metodo: string, a: Record<string, unknown> = {}) => {
     comandos.push([metodo, a]);
@@ -426,11 +504,12 @@ function mesa(c: Cena = {}) {
     if (metodo === 'DOM.resolveNode') return { object: { objectId: `o${a.backendNodeId}` } };
     if (metodo === 'DOM.getContentQuads') return { quads: [[10, 10, 30, 10, 30, 20, 10, 20]] };
     if (metodo === 'DOM.getNodeForLocation') return { backendNodeId: c.noPonto ?? 1 };
+    if (metodo === 'DOM.describeNode') return { node: { backendNodeId: 77 } };
     if (metodo === 'Input.dispatchMouseEvent' && a.type === 'mouseReleased') c.aoClicar?.();
     if (metodo === 'Runtime.callFunctionOn') {
       const f = String(a.functionDeclaration);
       const achou = Object.entries(c.devolve ?? {}).find(([trecho]) => f.includes(trecho));
-      return { result: { value: achou?.[1] } };
+      return { result: { objectId: 'o', value: achou?.[1] } };
     }
     if (metodo === 'Runtime.evaluate') return { result: { value: c.devolve?.evaluate } };
     return {};
@@ -438,7 +517,11 @@ function mesa(c: Cena = {}) {
   const guardadas: string[] = [];
   const pronta: Mesa = {
     cdp,
-    segredos: { eCampo: no => no === 2, guardar: v => void guardadas.push(v), curto: (t, max) => t.slice(0, max) },
+    segredos: Object.assign(new Segredos(), {
+      eCampo: (no: number) => no === 2,
+      guardar: (v: string) => void guardadas.push(v),
+      curto: (t: string, max: number) => t.slice(0, max),
+    }),
     no: ref => Number(ref.slice(1)),
     escala: () => 0.5,
     comMouse: f => f(),
@@ -447,6 +530,10 @@ function mesa(c: Cena = {}) {
     observar: async () => void comandos.push(['observar', {}]),
     assentar: async () => {},
     dorme: async () => {},
+    quadros: () => [0],
+    mostrar: no => `e${no}`,
+    trocou: () => m.trocou,
+    voltar: async () => 'voltei uma página',
   };
   const perguntar = () =>
     (m.pergunta = {
@@ -455,7 +542,7 @@ function mesa(c: Cena = {}) {
         m.pergunta = undefined;
       },
     });
-  return { pronta, comandos, guardadas, perguntar, respostas };
+  return { pronta, comandos, guardadas, perguntar, respostas, trocar: () => (m.trocou = true) };
 }
 const nunca = () => false;
 
@@ -470,7 +557,7 @@ test('clicar: confere o ponto, na escala da tela, e guarda as senhas antes', asy
     ['mousePressed', 10, 7.5],
     ['mouseReleased', 10, 7.5],
   ]);
-  const coberto = mesa({ noPonto: 9 });
+  const coberto = mesa({ noPonto: 9, devolve: { 'this.innerText ||': 'Usamos  cookies' } });
   const n = await agir(
     coberto.pronta,
     [
@@ -480,11 +567,25 @@ test('clicar: confere o ponto, na escala da tela, e guarda as senhas antes', asy
     nunca,
   );
   assert.match(n.texto, /^Parei no passo 1: algo na página está na frente dele/);
+  assert.match(n.pagina[0], /^Na frente está e77 \(leia com ref e77.*\): Usamos cookies$/, 'e diz o quê, à parte');
   assert.ok(!coberto.comandos.some(c => c[0].startsWith('Input.')));
   const rotulo = mesa({ noPonto: 9, devolve: { 'n.control === this': true } });
   assert.equal((await agir(rotulo.pronta, [{ faz: 'clicar', ref: 'e1' }], nunca)).parou, false);
   const sumiu = await agir(mesa({ some: true }).pronta, [{ faz: 'clicar', ref: 'e1' }], nunca);
   assert.match(sumiu.texto, /não está mais na página/);
+});
+
+test('esperar, com o cofre usado: a página nunca recebe o palpite, e acertar um pedaço da senha não muda nada', async () => {
+  const visto = async (texto: string) => {
+    const m = mesa({ devolve: { evaluate: 'sua senha é S3nh@-invent&ZQ8, guarde' } });
+    m.pronta.segredos.doCofre(1, 'S3nh@-invent&ZQ8');
+    const r = await agir(m.pronta, [{ faz: 'esperar', texto, ms: 400 }], nunca);
+    return { r: r.texto, comandos: JSON.stringify(m.comandos) };
+  };
+  const [certo, errado] = [await visto('S3nh@'), await visto('XYZWK')];
+  assert.deepEqual(certo, errado);
+  assert.match(certo.r, /não apareceu/);
+  assert.equal((await visto('guarde')).r, '1. esperei');
 });
 
 test('digitar: diz se a página mudou o texto, guarda a senha e nunca a repete', async () => {
@@ -494,10 +595,26 @@ test('digitar: diz se a página mudou o texto, guarda a senha e nunca a repete',
   };
   const igual = await digita('e1', 'Ana', 'Ana');
   assert.deepEqual([igual.r.texto, igual.r.pagina], ['1. digitei em e1', []]);
+  // tecla por tecla: há campo que só reage à tecla solta
   assert.deepEqual(
-    igual.comandos.filter(c => c[0] === 'Input.insertText').map(c => c[1]),
-    [{ text: 'Ana' }],
+    igual.comandos.filter(c => c[0] === 'Input.dispatchKeyEvent').map(([, a]) => [a.type, a.key, a.text, a.modifiers]),
+    [
+      ['keyDown', 'A', 'A', 8],
+      ['keyUp', 'A', undefined, 8],
+      ['keyDown', 'n', 'n', 0],
+      ['keyUp', 'n', undefined, 0],
+      ['keyDown', 'a', 'a', 0],
+      ['keyUp', 'a', undefined, 0],
+    ],
   );
+  // várias linhas ou muito texto entram de uma vez: um Enter enviaria o formulário
+  for (const texto of ['a\nb', 'x'.repeat(300)]) {
+    const { comandos } = await digita('e1', texto, texto);
+    assert.deepEqual(
+      comandos.filter(c => c[0].startsWith('Input.')).map(c => c[1]),
+      [{ text: texto }],
+    );
+  }
   const mascara = await digita('e1', '1199', '(11) 99');
   assert.match(mascara.r.pagina[0], /\(11\) 99$/);
   assert.ok(!mascara.r.texto.includes('99'), 'o que é da página vai à parte');
@@ -521,6 +638,24 @@ test('a pergunta da página para os passos, e responder segue', async () => {
   await agir(m.pronta, [...passos, { faz: 'responder', texto: 'sim' }], nunca);
   assert.deepEqual(m.respostas, [false, true]);
   assert.match((await agir(m.pronta, [{ faz: 'responder', texto: 'sim' }], nunca)).texto, /não está perguntando nada/);
+});
+
+test('a página da aba mudou no meio: os passos seguintes não vão para a outra', async () => {
+  const abriu = mesa({ aoClicar: () => abriu.trocar() });
+  const dois: Passo[] = [
+    { faz: 'clicar', ref: 'e1' },
+    { faz: 'clicar', ref: 'e1' },
+  ];
+  const r = await agir(abriu.pronta, dois, nunca);
+  assert.equal(r.texto, '1. cliquei em e1\nParei antes do passo 2: a página da sua aba mudou.');
+  // o popup de login se fecha no clique, e os comandos dele falham
+  const fechou = mesa();
+  fechou.pronta.ouPergunta = async () => {
+    fechou.trocar();
+    throw new Recusa('a página se fechou');
+  };
+  assert.match((await agir(fechou.pronta, dois, nunca)).texto, /^O passo 1 \(clicar\) saiu, e a página se fechou/);
+  assert.equal((await agir(mesa().pronta, [{ faz: 'voltar' }], nunca)).texto, '1. voltei uma página');
 });
 
 test('para no primeiro erro, conta o que já fez e não esconde falha de dentro', async () => {
@@ -601,7 +736,7 @@ test('a faixa mostra cada agente, assiste, para e libera; sem agente, some', () 
   (botoes()[1].onclick as () => void)();
   chega({ abas: [aba(3, 'lendo'), aba(5)], vendo: 5, parados: false });
   assert.deepEqual([pedidos.at(-1), trocas, tela.vendo()], [{ acao: 'ver', agente: 5 }, 1, true]);
-  assert.match(faixa.textContent, /http:\/\/localhost\/ · A5 não está mexendo agora\. Você só assiste\./);
+  assert.match(faixa.textContent, /http:\/\/localhost\/A5 não está mexendo agora\. Você só assiste\./);
   (botoes()[2].onclick as () => void)();
   chega({ abas: [], vendo: 0, parados: true });
   assert.deepEqual([pedidos.at(-1), faixa.hidden], [{ acao: 'parar' }, false]);
@@ -614,6 +749,29 @@ test('a faixa mostra cada agente, assiste, para e libera; sem agente, some', () 
     (Tela.criar({} as PonteTela, botao as unknown as HTMLElement, () => {}).faixa as unknown as El).hidden,
     true,
   );
+});
+
+test('o endereço do agente leva o cadeado só na conexão segura, e nada quando não se sabe', () => {
+  const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
+  const Tela = runInThisContext(`(function (window, document) {
+    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
+    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'navegador-agentes'].map(ler).join('\n')}
+    return NavegadorAgentesTela; })`)({}, documento) as typeof NavegadorAgentesTela;
+  const el = (url: string, conexao?: 'segura' | 'insegura' | 'comum' | 'falhou') =>
+    Tela.endereco({ agente: 1, codigo: 'A1', missao: 1, titulo: '', fazendo: '', url, conexao }) as unknown as El;
+  const cadeados = (e: El) => e.children.length - 1; // fora o endereço
+  const segura = el('https://exemplo.com/', 'segura');
+  assert.deepEqual([segura.textContent, cadeados(segura)], ['https://exemplo.com/ · conexão segura', 1]);
+  assert.equal(el('http://exemplo.com/', 'comum').textContent, 'http://exemplo.com/ · conexão sem cifra');
+  assert.match(el('https://localhost/', 'insegura').textContent, /certificado inválido/);
+  assert.match(el('https://exemplo.com/', 'falhou').textContent, /a página não abriu/);
+  for (const e of [
+    el('http://exemplo.com/', 'comum'),
+    el('https://localhost/', 'insegura'),
+    el('https://abrindo.com/'),
+  ])
+    assert.equal(cadeados(e), 0);
+  assert.equal(el('https://abrindo.com/').textContent, 'https://abrindo.com/', 'ou o lado principal é antigo');
 });
 
 test('assumir e devolver: de quem é a vez, a pergunta da página, o teclado e o aviso de que fechou', () => {
@@ -712,4 +870,59 @@ test('Configurações: a chave dos agentes precisa do navegador ligado, e some n
   assert.deepEqual(com({ navegador_ligado: false, navegador_agentes: true }), [false, true, true]);
   assert.deepEqual(com({ navegador_ligado: true, navegador_abas: true }), [true, false, false], 'servidor antigo');
   assert.equal(com(null)[1], true);
+});
+
+test('Configurações: aonde os agentes vão; a lista só grava nome de site, e o que está errado fica no campo', () => {
+  const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
+  const Pagina = runInThisContext(`(function (window, document) {
+    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
+    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-navegador'].map(ler).join('\n')}
+    return ConfigNavegador; })`)({}, documento) as typeof ConfigNavegador;
+  for (const [escrito, vira] of [
+    ['Exemplo.com.br', 'exemplo.com.br'],
+    ['https://www.exemplo.com.br:8443/conta?x=1', 'exemplo.com.br'],
+    ['*.exemplo.com', 'exemplo.com'],
+    ['exemplo.com.', 'exemplo.com'],
+    ['ação.com.br', 'xn--ao-siap.com.br'],
+    ['localhost', ''],
+    ['com', ''],
+    ['10.0.0.1', ''],
+    ['0x7f.1', ''],
+    ['[::1]', ''],
+    ['não é site', ''],
+    ['ana@exemplo.com/', 'exemplo.com'],
+  ])
+    assert.equal(Pagina.siteDe(escrito), vira, escrito);
+  assert.deepEqual(Pagina.lerSites(' a.com, www.a.com;b.com\n\n?? '), { sites: ['a.com', 'b.com'], ruins: ['??'] });
+
+  const gravadas: unknown[] = [];
+  const { pagina, pintar } = Pagina.criar(m => gravadas.push(m), 'sem servidor');
+  const [, , aonde, rede] = pagina as unknown as El[];
+  const caixa = aonde.querySelector('textarea')! as El;
+  const lista = caixa.pai!;
+  const comum = { navegador_ligado: true, navegador_agentes: true };
+  const com = (c: object) => pintar(c as Parameters<typeof pintar>[0]);
+  com(comum);
+  assert.deepEqual([aonde.hidden, rede.hidden], [true, true], 'servidor antigo');
+  com({ ...comum, navegador_sites: 'todos', navegador_sites_lista: [], navegador_rede: false });
+  assert.deepEqual([aonde.hidden, lista.hidden, rede.querySelector('input')!.checked], [false, true, false]);
+  com({ ...comum, navegador_sites: 'lista', navegador_sites_lista: ['a.com'], navegador_rede: true });
+  assert.deepEqual([lista.hidden, caixa.value, rede.querySelector('input')!.checked], [false, 'a.com', true]);
+  const escrever = (texto: string) => {
+    caixa.value = texto;
+    (caixa.oninput as () => void)();
+    (caixa.onchange as () => void)();
+  };
+  escrever('a.com\n10.0.0.1');
+  assert.deepEqual(gravadas, []);
+  assert.match(aonde.textContent, /Não gravei: "10\.0\.0\.1" não é nome de site/);
+  com({ ...comum, navegador_sites: 'lista', navegador_sites_lista: ['a.com'] });
+  assert.equal(caixa.value, 'a.com\n10.0.0.1', 'o que se escreveu não some');
+  escrever('a.com\nwww.B.com');
+  assert.deepEqual(gravadas, [{ navegador_sites_lista: ['a.com', 'b.com'] }]);
+  com({ ...comum, navegador_sites: 'lista', navegador_sites_lista: ['a.com', 'b.com'] });
+  assert.equal(String(caixa.value), 'a.com\nb.com');
+  assert.ok(!aonde.textContent.includes('Não gravei'));
+  com({ ...comum, navegador_agentes: false, navegador_sites: 'lista' });
+  assert.ok(aonde.querySelectorAll('input').every((r: El) => r.disabled));
 });

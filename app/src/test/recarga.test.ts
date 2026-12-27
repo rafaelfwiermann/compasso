@@ -398,6 +398,19 @@ test('os limites das contas voltam na recarga, e o que mudou durante ela também
   assert.deepEqual(msgs, [['uso', uso(false)]]);
 });
 
+test('a pergunta do cofre volta na recarga, e a respondida não', () => {
+  const { t, msgs, recarregar } = tela();
+  const p = { id: 1, credencial: 'Loja', site: 'https://loja.exemplo', agente: 'A3', missao: 'M2', projeto: 'Loja' };
+  t.enviar('cofre-perguntas', [p]);
+  recarregar();
+  assert.deepEqual(msgs, [['cofre-perguntas', [p]]]);
+  t.prender();
+  t.enviar('cofre-perguntas', []);
+  msgs.length = 0;
+  t.repor();
+  assert.deepEqual(msgs, [['cofre-perguntas', []]]);
+});
+
 test('o que respondeu com a página ainda carregando chega depois: Vamos começar, projetos e abas', async () => {
   const { pagina, de } = paginaFalsa();
   const wc = pagina.wc as unknown as { loadFile: () => Promise<void> };
