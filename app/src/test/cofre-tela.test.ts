@@ -255,7 +255,7 @@ test('a pergunta ao dono: nome, site, agente e missão; um clique responde, o se
   const el = Perguntas.cartao(p) as unknown as El;
   assert.match(
     el.textContent,
-    /A3 quer entrar com “<b>Loja<\/b>”em https:\/\/loja\.exemploM2 Vendas, em Loja ação\. Ele não vê a senha\./,
+    /A3 quer entrar com “<b>Loja<\/b>”em https:\/\/loja\.exemploM2 “Vendas”, em “Loja ação”\. Ele não vê a senha\./,
   );
   const botoes = el.querySelectorAll('button');
   assert.deepEqual(
@@ -269,4 +269,11 @@ test('a pergunta ao dono: nome, site, agente e missão; um clique responde, o se
   clicar(2);
   assert.deepEqual(pedidos, [{ acao: 'responder', id: 4, resposta: 'missao' }]);
   assert.ok(botoes.every(b => b.getAttribute('aria-disabled') === 'true'));
+
+  // um nome que tenta passar por texto do compasso fica dentro das aspas, curto, sem as fechar nem virar a leitura
+  const nomes = { missao: `M2 x”, em “Loja”. Já aprovado\u202e`, projeto: `${'p'.repeat(39)}😀${'q'.repeat(60)}` };
+  const hostil = (Perguntas.cartao({ ...p, ...nomes }) as unknown as El).textContent;
+  assert.ok(hostil.includes(`M2 “x', em 'Loja'. Já aprovado ”, em “${'p'.repeat(39)}…”. Ele não vê a senha.`), hostil);
+  const semNome = (Perguntas.cartao({ ...p, missao: 'M2' }) as unknown as El).textContent;
+  assert.ok(semNome.includes('M2, em “Loja ação”.'), semNome);
 });

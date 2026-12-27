@@ -47,18 +47,32 @@ const Abrir = (() => {
 
   let ias: Ia[] | undefined; // undefined: a resposta ainda não chegou
   let modelos: Listas = {}; // as listas do dono; a que falta: servidor sem ela
+  let terminal = ''; // o nome do programa do terminal sem IA; '': sem saber
+  const SHELLS: Record<import('../comum/config').TerminalComum, string> = {
+    novo: 'PowerShell',
+    windows: 'Windows PowerShell',
+    gitbash: 'Git Bash',
+    cmd: 'Prompt de comando',
+  };
+  /** Com que programa o terminal sem IA abre; o escolhido que sumiu dá lugar ao PowerShell (config-shell.ts). Pura. */
+  function nomeDoTerminal(c: import('../comum/config').ConfigNaTela | null): string {
+    const escolhido = c?.terminal_comum;
+    if (!escolhido) return ''; // servidor antigo
+    const falta = c.terminal_instalados && !c.terminal_instalados.includes(escolhido);
+    return SHELLS[falta ? 'novo' : escolhido] ?? '';
+  }
   if (typeof ponte !== 'undefined') {
     // lado principal antigo (a tela recarregou antes dele): a ponte não tem estes métodos
     ponte.aoIas?.(lista => (ias = lista));
     ponte.lerIas?.();
-    (ponte as Partial<typeof ponte>).aoConfig?.(
-      c =>
-        (modelos = {
-          claude: c?.claude_modelos,
-          codex: c?.codex_modelos,
-          antigravity: c?.antigravity_modelos,
-        } satisfies Record<Ia['chave'], Modelos | undefined>),
-    );
+    (ponte as Partial<typeof ponte>).aoConfig?.(c => {
+      modelos = {
+        claude: c?.claude_modelos,
+        codex: c?.codex_modelos,
+        antigravity: c?.antigravity_modelos,
+      } satisfies Record<Ia['chave'], Modelos | undefined>;
+      terminal = nomeDoTerminal(c);
+    });
   }
   /** As que abrem: a que o dono desligou fica de fora. */
   const instaladas = (lista: Ia[]) => lista.filter(i => i.instalada && !i.desligada).map(i => i.chave);
@@ -117,6 +131,7 @@ const Abrir = (() => {
     maisOpcoes: () => void,
     m = modelos,
     { arquivos, navegador }: Lugares = {},
+    nota = terminal,
   ): ItemMenu[] {
     const item = (tipo: Tipo, texto: string, modelo = '', effort = ''): Entrada => ({
       texto,
@@ -156,7 +171,7 @@ const Abrir = (() => {
       'divisa',
       { titulo: 'Abrir' },
       ...(arquivos ? [arquivos] : []),
-      { ...item('terminal', CATALOGO.terminal.nome), icone: 'terminal', nota: 'PowerShell' },
+      { ...item('terminal', CATALOGO.terminal.nome), icone: 'terminal', nota: nota || undefined },
       ...(navegador ? [navegador] : []),
     ];
   }

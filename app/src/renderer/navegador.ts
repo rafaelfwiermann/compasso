@@ -337,6 +337,17 @@ const NavegadorTela = (() => {
     function semPagina(e: Estado): Node[] {
       const deNovo = (texto: string) => Pecas.botao(texto, () => mandar({ acao: 'recarregar' }));
       if (e.falha === 'caiu') return [h('p', { class: 'p-erro' }, 'Esta aba travou ou caiu.'), deNovo('Recarregar')];
+      if (e.falha === 'parou')
+        return [
+          h(
+            'p',
+            { class: 'p-erro' },
+            'O compasso parou esta página: ela não parava de trabalhar e prenderia o app inteiro. ' +
+              'O que estava digitado nela se perdeu.',
+          ),
+          h('p', { class: 'p-ajuda' }, 'Se ela é assim mesmo, use "Abrir no navegador do Windows", em Mais ações.'),
+          deNovo('Abrir de novo'),
+        ];
       if (e.erro) return [h('p', { class: 'p-erro' }, e.erro), deNovo('Tentar de novo')];
       // com a página por cima, isto não se vê; sem ela (menu ou janela na frente), diz por quê
       if (atual()?.url) return [h('p', { class: 'p-ajuda' }, 'A página volta quando o que está na frente fechar.')];

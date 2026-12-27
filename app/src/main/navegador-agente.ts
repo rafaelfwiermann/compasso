@@ -113,6 +113,9 @@ export class AbaDoAgente implements Perguntas {
 
   contar(peso?: number): void {
     if (this.fechada || !this.ritmo.chegou(peso)) return;
+    // derrubar antes de fechar cala a página na hora: medido, até metade do tempo preso. Só aqui: na aba do dono não ajudou
+    this.wc.removeAllListeners('render-process-gone'); // o recado é o daqui, e não o de página que caiu
+    this.wc.forcefullyCrashRenderer();
     this.o.caiu(
       'A página não parava de escrever no console, pedir ou recarregar, o que prenderia o compasso, e a sua aba foi fechada. Não abra de novo: diga ao dono.',
     );

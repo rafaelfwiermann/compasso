@@ -12,7 +12,7 @@ import { doApp } from '../main/navegador-assumido';
 import { caber, type Cdp, comCorte, escrever, MAX_ESCRITO, olhar, type Pagina } from '../main/navegador-ler';
 import { Freio, NO_CONTROLE, PedidosNavegador, Recusa, type RespostaAgente } from '../main/navegador-pedidos';
 import { enderecoDoAgente, portasDoCompasso } from '../main/navegador-regras';
-import { Ritmo } from '../main/navegador-ritmo';
+import { Ritmo, TETO_DO_DONO } from '../main/navegador-ritmo';
 import { type Instantaneo, Segredos } from '../main/navegador-segredos';
 import { documento, El } from './dom-falso';
 
@@ -482,6 +482,10 @@ test('a página que não para passa do teto; a que abre um sistema grande, ou fa
   for (let k = 0; k < 3000; k++) assert.ok(!abre.chegou(5, 1000 + k), '3 mil arquivos em 3 s');
   const fala = new Ritmo();
   for (let k = 0; k < 60_000; k++) assert.ok(!fala.chegou(1, k * 2), '500 linhas por segundo, por 2 minutos');
+  const dono = new Ritmo(TETO_DO_DONO);
+  for (let k = 0; k < 9000; k++) assert.ok(!dono.chegou(5, 1000), '3 mil arquivos, três vezes, de uma vez');
+  let j = 0;
+  while (!dono.chegou(1, 3000 + j / 20)) assert.ok(++j < 60_000, 'o laço passa também do teto do dono');
 });
 
 // ---------- as ações ----------
@@ -908,6 +912,7 @@ test('Configurações: aonde os agentes vão; a lista só grava nome de site, e 
   assert.deepEqual([aonde.hidden, lista.hidden, rede.querySelector('input')!.checked], [false, true, false]);
   com({ ...comum, navegador_sites: 'lista', navegador_sites_lista: ['a.com'], navegador_rede: true });
   assert.deepEqual([lista.hidden, caixa.value, rede.querySelector('input')!.checked], [false, 'a.com', true]);
+  assert.match(lista.textContent, /Uma página da lista ainda carrega imagens e códigos de outros sites\./);
   const escrever = (texto: string) => {
     caixa.value = texto;
     (caixa.oninput as () => void)();
