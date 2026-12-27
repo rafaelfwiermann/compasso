@@ -522,6 +522,7 @@ export class Servidor {
     const assinar = (chave: string) =>
       new Promise<void>((ok, erro) => {
         this.eventos = escutar(this.o.porta, chave, {
+          navegador: this.o.navegador ? this.o.ws : '',
           abriu: () => {
             this.assinado = true;
             this.o.uso?.(); // o que mudou sem a assinatura
@@ -561,6 +562,7 @@ export class Servidor {
       if (e.tipo === 'config') return void this.lerConfig();
       this.o.mexeu?.();
       if (this.o.ws !== undefined && e.ws !== this.o.ws) return; // sem isto, cada ajudante abriria uma vez por projeto aberto
+      if (this.o.navegador?.(e)) return;
       if (e.tipo === 'abrir' && e.comando)
         void this.nova({
           ws: e.ws,

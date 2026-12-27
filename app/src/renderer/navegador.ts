@@ -120,7 +120,14 @@ const NavegadorTela = (() => {
     const recados = h('div', { class: 'nav-recados', role: 'status' });
     const pagina = h('div', { class: 'nav-pagina' });
     const topo = h('div', { class: 'nav-topo' }, abas, nova, ampliar, xis);
-    const quadro = h('div', { class: 'nav-quadro' }, topo, linha, recados, pagina);
+    // vendo a aba de um agente, o que é da página do dono sai da frente
+    const agentes = NavegadorAgentesTela.criar(o.ponte, o.botao, () => {
+      secao.classList.toggle('vendo-agente', agentes.vendo());
+      desenhado = '';
+      if (estado && aberto()) desenhar(estado);
+      agendar();
+    });
+    const quadro = h('div', { class: 'nav-quadro' }, topo, agentes.faixa, linha, recados, pagina);
     secao.replaceChildren(borda, quadro);
 
     const limpar = () =>
@@ -281,7 +288,7 @@ const NavegadorTela = (() => {
         abas.replaceChildren(
           ...e.abas.map(a => {
             const nome = nomeDaAba(a);
-            const escolhida = a.id === e.ativa;
+            const escolhida = a.id === e.ativa && !agentes.vendo();
             return h(
               'span',
               { class: 'nav-aba' },
@@ -443,7 +450,7 @@ const NavegadorTela = (() => {
         if (!atalho && !f6) return false;
         if (e.repeat) return true;
         if (f6) {
-          if (atual()?.url && !estado!.erro && !estado!.falha) mandar({ acao: 'entrar' });
+          if (!agentes.vendo() && atual()?.url && !estado!.erro && !estado!.falha) mandar({ acao: 'entrar' });
           else o.focarMissao();
         } else if (aberto() && dentro()) o.focarMissao();
         else {

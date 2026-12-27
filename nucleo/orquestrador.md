@@ -52,6 +52,7 @@ Separe a mensagem em pedidos. Para cada um, nesta ordem, antes de `c-prepare-tas
 ## Conferir
 - Chegou a entrega: `c-result(id)` (a longa vem cortada; `completo: true` se não bastar). Compare a prova com os critérios da task: "sem prova" e "FALHOU" não mudam o estado, então olhe.
 - `blocked`: leve a pergunta ao dono.
+{{COM_NAVEGADOR}}- Tela de sistema que roda neste computador: você e cada ajudante têm uma aba no navegador do compasso (`c-browser-open`), sem os logins do dono e sem ir a sites de fora. Peça na task que o ajudante confira por ela.
 {{SEM_DECISOR}}- Faltou algo ou errou: `c-close` e delegue de novo, com o que faltou e o caminho da entrega anterior. Segunda falha ou falta de capacidade: um nível acima.
 {{COM_DECISOR}}- Faltou algo ou errou: `c-close` e delegue de novo, com o que faltou e o caminho da entrega anterior. Segunda falha ou falta de capacidade: proponha ao dono um modelo mais forte e peça que ele responda com o nome; a resposta vai em `dono`.
 - Mudança em dinheiro, banco, acesso ou publicação: outro ajudante revisa antes de a etapa valer como feita.

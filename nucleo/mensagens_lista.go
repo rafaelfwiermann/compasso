@@ -61,7 +61,7 @@ func (n *Nucleo) mensagensDoOrquestrador(c Config) []mensagemAuto {
 	if c.MemoriaLigada {
 		memoria = "nossa"
 	}
-	instrucoes := textoOrq(parteQueMuda("caminho do compasso", n.Exe), c.FilaLigada, c.DecisorLigado, memoria, mqProjeto) +
+	instrucoes := textoOrq(parteQueMuda("caminho do compasso", n.Exe), c.FilaLigada, c.DecisorLigado, c.navegadorDosAgentes(), memoria, mqProjeto) +
 		fmt.Sprintf(briefingOnde, mqCodigoO, mqMissao, parteQueMuda("nome da missão", "Loja nova"), parteQueMuda("pasta do projeto", `C:\Projetos\loja`), n.nomeMCP()) +
 		briefingAviso + "\n" + parteQueMuda("objetivo, frentes, tasks e entregas por ler da missão", "## Tasks\nNenhuma ainda.")
 	pedido := fmt.Sprintf(quemOrquestrador, mqCodigoO, mqMissao)
@@ -234,6 +234,9 @@ func mensagensDoAjudante(mcp string, c Config) []mensagemAuto {
 		fmt.Sprintf(linhaDasSkills, parteQueMuda("skills da task", "estilo-da-casa")) +
 		fmt.Sprintf(strings.Replace(linhaDaMemoria, "%q", `"%s"`, 1), mqProjeto) +
 		fmt.Sprintf(linhaDosMCPsDeFora, parteQueMuda("MCPs de fora", "notas"))
+	if c.navegadorDosAgentes() {
+		linhas += linhaDoNavegador
+	}
 	aTask := parteQueMuda("a task inteira", "# Task 005-botao-exportar")
 	cabecalho := parteQueMuda("nome do ajudante", "compasso · M1 · A3") + "\n\n"
 	protocolo := func(p protocolo, linhas string) string {
@@ -249,7 +252,7 @@ func mensagensDoAjudante(mcp string, c Config) []mensagemAuto {
 		{ID: "protocolo", Nome: "Protocolo do ajudante", Uso: usoJunto, Campo: "texto_protocolo",
 			Quando: "Antes do texto da task, quando o ajudante a lê. O seu texto entra antes da task.",
 			Custo:  "Vai em toda abertura de ajudante: cada letra sua ocupa espaço na conversa e gasta uso.",
-			Textos: casos("No Claude (as linhas da pasta, das skills, da memória e dos MCPs só entram quando há)", protocolo(protocoloDoClaude, linhas),
+			Textos: casos("No Claude (as linhas da pasta, das skills, da memória, dos MCPs e do navegador só entram quando há)", protocolo(protocoloDoClaude, linhas),
 				"No Codex", protocolo(protocoloDoCodex, protocoloDoCodex.extra))},
 		{ID: "passo", Nome: "Passo do workflow", Uso: usoJunto,
 			Quando: "No fim da task que faz parte de um workflow.",

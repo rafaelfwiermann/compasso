@@ -60,6 +60,8 @@ type Config struct {
 	// o navegador embutido do app (navegador.ts, lá): o painel de sites, e voltar às abas dele ao reabrir o projeto
 	NavegadorLigado bool `json:"navegador_ligado"`
 	NavegadorAbas   bool `json:"navegador_abas"`
+	// orquestrador e ajudantes usam páginas deste computador, cada um na sua aba (navegador.go); precisa do navegador_ligado
+	NavegadorAgentes bool `json:"navegador_agentes"`
 	// abrir um projeto retoma a conversa do orquestrador da missão mais recente (projetos.go); desligada, espera o clique
 	ProjetoRetomar bool `json:"projeto_retomar"`
 	// projetos (chavePasta) em que o Claude usa a chave, o endereço ou o comando que os arquivos de configuração mandam; nos
@@ -155,7 +157,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	FilaLigada: true, FilaMemoriaPct: 10, FilaProcessadorPct: 60, FilaAvisoS: 15 * 60, LimiteContinuar: true,
 	LimiteAvisar: true, PausadoVolta: true, FilaLimite5h: true, MemoriaLigada: true, ColarImagem: "arquivo", TerminalComum: "novo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
-	F5Reorganiza: true, ProjetoRetomar: true, PedirSituacao: true, NavegadorLigado: true, NavegadorAbas: true,
+	F5Reorganiza: true, ProjetoRetomar: true, PedirSituacao: true, NavegadorLigado: true, NavegadorAbas: true, NavegadorAgentes: true,
 	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
 	ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeModelos: modelosPadrao,
 	CodexLigado: true, CodexPermissao: permissaoPadrao, CodexIdioma: opcoesIdioma[0], CodexCompactar: opcoesCompactaCodex[0],
@@ -173,6 +175,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 func configSegura() Config {
 	c := configPadrao
 	c.BypassOrquestrador, c.LimiteContinuar, c.PerguntaPrazoLigado, c.PausadoVolta, c.PedirSituacao = false, false, false, false, false
+	c.NavegadorAgentes = false
 	c.ClaudePermissao, c.CodexPermissao, c.AntigravityPermissao = permissaoPerguntar, permissaoPerguntar, permissaoPerguntar
 	return c
 }
@@ -225,6 +228,8 @@ func (c *Config) aplicar(nome string, valor json.RawMessage) error {
 		return ligaDesliga(&c.NavegadorLigado, nome, valor)
 	case "navegador_abas":
 		return ligaDesliga(&c.NavegadorAbas, nome, valor)
+	case "navegador_agentes":
+		return ligaDesliga(&c.NavegadorAgentes, nome, valor)
 	case "projeto_retomar":
 		return ligaDesliga(&c.ProjetoRetomar, nome, valor)
 	case "uso_ligado":

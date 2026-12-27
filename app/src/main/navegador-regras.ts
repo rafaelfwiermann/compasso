@@ -171,6 +171,37 @@ export function endereco(texto: string): { url: string } | { recusa: string } {
   return { url: u.href };
 }
 
+/** ips: os desta máquina na rede. */
+export const daMaquina = (host: string, ips: readonly string[]) => esteComputador(host) || ips.includes(nomeDe(host));
+
+/**
+ * Aonde um agente vai. Por enquanto, só este computador: os sites de fora entram mudando esta função e a `foraDaqui`. A recusa
+ * não repete o que ele escreveu, porque vai para o log do servidor.
+ */
+export function enderecoDoAgente(
+  texto: string,
+  ips: readonly string[],
+  portas: ReadonlySet<number>,
+): { url: string } | { recusa: string } {
+  const r = endereco(texto);
+  if ('recusa' in r)
+    return { recusa: 'Isso não é um endereço que o navegador abra. Use http, como localhost:4200/tela.' };
+  const u = new URL(r.url);
+  if (!daMaquina(u.hostname, ips)) return { recusa: SO_DAQUI };
+  if (!/^https?:/i.test(texto.trim())) u.protocol = 'http:'; // o IP desta máquina na rede, como o localhost
+  if (proibida(u.href, portas)) return { recusa: 'Essa porta é do próprio compasso, e o navegador não a abre.' };
+  return { url: u.href };
+}
+const SO_DAQUI =
+  'O navegador dos agentes ainda não vai a sites de fora: por enquanto, só a este computador (localhost ou o IP dele).';
+
+/** Uma página inteira ou um quadro de fora, na aba de um agente; '' se é daqui. O que a página carrega de fora (letra, script) pode. */
+export function foraDaqui(url: string, tipo: string, ips: readonly string[]): string {
+  const u = ler(url);
+  if (!/^(main|sub)Frame$/.test(tipo) || !u || !/^https?:$/.test(u.protocol) || daMaquina(u.hostname, ips)) return '';
+  return `${u.host} é de fora deste computador, e o navegador dos agentes ainda não vai lá`;
+}
+
 /** O erro de carga do Chromium, em português. */
 export function erroDeCarga(codigo: number): string {
   if (codigo === -20) return 'O compasso bloqueou este endereço.';

@@ -1,9 +1,11 @@
 package main
 
-// Eventos dos agentes: quem assina dentro do servidor e o app, pelo /api/eventos, por onde ele também recebe o que abrir.
+// Eventos dos agentes: quem assina dentro do servidor e o app, pelo /api/eventos, por onde ele também recebe o que abrir e
+// os pedidos do navegador dos agentes (navegador.go).
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -149,6 +151,8 @@ func (n *Nucleo) eventos(w http.ResponseWriter, r *http.Request) {
 	defer n.vida.Sair(k)
 	c, sair := n.Assinar()
 	defer sair()
+	app := n.navegador.entrar(r.URL.Query())
+	defer n.navegador.sair(app)
 	n.trava.Lock()
 	if n.vendoApp == 0 {
 		n.uso.appDesde = n.uso.leitor.agora()
@@ -163,12 +167,21 @@ func (n *Nucleo) eventos(w http.ResponseWriter, r *http.Request) {
 	saida := http.NewResponseController(w)
 	_, _ = io.WriteString(w, ": conectado\n\n")
 	_ = saida.Flush()
+	mandar := func(v any) error {
+		b, _ := json.Marshal(v)
+		_, err := fmt.Fprintf(w, "data: %s\n\n", b)
+		return errors.Join(err, saida.Flush())
+	}
 	for {
 		select {
 		case <-r.Context().Done():
 			return
 		case <-n.ctx.Done():
 			return
+		case p := <-app.pedidos:
+			if mandar(p) != nil {
+				return
+			}
 		case ev, ok := <-c:
 			if !ok {
 				return
@@ -178,11 +191,9 @@ func (n *Nucleo) eventos(w http.ResponseWriter, r *http.Request) {
 				n.abrirSemComando(ev, err)
 				continue
 			}
-			b, _ := json.Marshal(j)
-			if _, err := fmt.Fprintf(w, "data: %s\n\n", b); err != nil {
+			if mandar(j) != nil {
 				return
 			}
-			_ = saida.Flush()
 		}
 	}
 }

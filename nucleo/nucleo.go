@@ -43,7 +43,7 @@ type Abridor interface {
 //	mem.uso (só com Try) → mem.trava → mem.copiando
 //
 // As que fecham qualquer linha, porque com elas na mão não se pega outra além da do log: travaConfig, travaAssinantes, muMCP,
-// muPlugin, travaTabela, travaWorkflow, tetoFila.mu, a da Vida, a do medidor e a de cada processo. Por isso n.config() e n.publicar() não
+// muPlugin, travaTabela, travaWorkflow, tetoFila.mu, navegador.mu, a da Vida, a do medidor e a de cada processo. Por isso n.config() e n.publicar() não
 // prendem ninguém, seja qual for a trava na mão. Mesmo assim, com a trava não se lê nem grava nada, nem o config.json: ela
 // para o servidor inteiro.
 //
@@ -110,6 +110,8 @@ type Nucleo struct {
 
 	decisor decisor // quem escolhe a linha da tabela ao delegar (decisor.go); o teste troca os endereços e os prazos
 	voz     voz     // quem transcreve o que o dono fala (voz.go); o teste troca os endereços e o prazo
+
+	navegador navegadorDosAgentes // quem do app atende as c-browser-*, e quem espera a resposta (navegador.go)
 
 	OlhaUso time.Duration // de quanto em quanto tempo vê se está na hora de ler o limite de alguma IA
 	uso     usoLigado

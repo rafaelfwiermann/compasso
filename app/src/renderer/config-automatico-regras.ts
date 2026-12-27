@@ -457,6 +457,18 @@ const ConfigAutomaticoRegras = (() => {
     },
     {
       grupo: 'app',
+      nome: 'Agentes usam o navegador',
+      frase:
+        'Orquestrador e ajudantes conferem páginas deste computador, cada um numa aba só dele, sem os seus logins.',
+      quando: 'Quando um agente precisa ver ou testar uma tela.',
+      campo: 'navegador_agentes',
+      precisa: 'navegador_ligado',
+      desligada: 'As abas deles fecham, e quem abrir depois não recebe as ferramentas.',
+      uso: 'Sim: a descrição das ferramentas vai em toda conversa, e cada leitura de página conta.',
+      pagina: ['navegador', 'Agentes usam o navegador'],
+    },
+    {
+      grupo: 'app',
       nome: 'Avisar no sino',
       frase: 'Perguntas, falhas, entregas e o que o prazo decidiu.',
       quando: 'Só dentro do compasso, sem som e sem aviso do Windows.',

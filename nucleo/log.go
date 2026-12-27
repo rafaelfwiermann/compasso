@@ -82,7 +82,8 @@ func logPainel(projeto, acao, task string, pid int, dir string, paineis int) {
 	gravarLog(projeto, ev)
 }
 
-// argsParaLog: os argumentos da ferramenta sem o "id" (vai em "task" do evento); texto longo e lista viram só o tamanho (<campo>_len).
+// argsParaLog: os argumentos da ferramenta sem o "id" (vai em "task" do evento); texto longo e lista viram só o tamanho
+// (<campo>_len), e o endereço de uma página também: pode levar um token.
 func argsParaLog(a any) (args map[string]any, id string) {
 	b, err := json.Marshal(a)
 	if err != nil {
@@ -95,7 +96,7 @@ func argsParaLog(a any) (args map[string]any, id string) {
 	id, _ = m["id"].(string)
 	delete(m, "id")
 	for k, v := range m {
-		if s, ok := v.(string); ok && (len(s) > 200 || k == "task" || k == "resumo" || k == "detalhes" || k == "recado") {
+		if s, ok := v.(string); ok && (len(s) > 200 || k == "task" || k == "resumo" || k == "detalhes" || k == "recado" || k == "url") {
 			delete(m, k)
 			m[k+"_len"] = len(s)
 		} else if l, ok := v.([]any); ok {

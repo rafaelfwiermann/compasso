@@ -31,6 +31,12 @@ import {
   type ParaRendererNavegador,
   type PonteNavegador,
 } from './navegador';
+import {
+  validadoresNavegadorAgentes,
+  type ParaMainNavegadorAgentes,
+  type ParaRendererNavegadorAgentes,
+  type PonteNavegadorAgentes,
+} from './navegador-agentes';
 import { imagensColadas, type ImagemColada } from './imagens';
 import { acaoJanela, type ParaMainJanela, type ParaRendererJanela, type PonteJanela } from './janela-terminal';
 import { acaoPausa, type ParaMainPausa, type ParaRendererPausa, type PontePausa } from './pausa';
@@ -75,6 +81,7 @@ export interface ParaMain
     ParaMainExtras,
     ParaMainCodigo,
     ParaMainNavegador,
+    ParaMainNavegadorAgentes,
     ParaMainPausa,
     ParaMainCofre {
   'pty-abrir': [id: string, cols: number, rows: number];
@@ -166,6 +173,7 @@ export interface ParaRenderer
     ParaRendererExtras,
     ParaRendererCodigo,
     ParaRendererNavegador,
+    ParaRendererNavegadorAgentes,
     ParaRendererPausa,
     ParaRendererCofre {
   /** O mesmo id pode voltar depois de reaberto: é um terminal novo. missao é o número (0: sem missão). */
@@ -216,6 +224,7 @@ export interface Ponte
     PonteExtras,
     PonteCodigo,
     PonteNavegador,
+    PonteNavegadorAgentes,
     PonteMensagens,
     PontePausa,
     PonteCofre {
@@ -369,6 +378,7 @@ const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   ...validadoresArquivos,
   ...validadoresCodigo,
   ...validadoresNavegador,
+  ...validadoresNavegadorAgentes,
   ...validadoresCofre,
   ...validadoresVoz,
   'terminal-janela': a => [id(qtd(a, 2, 'terminal-janela')[0]), acaoJanela(a[1])],

@@ -358,7 +358,7 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 		return "", err
 	}
 	var b strings.Builder
-	b.WriteString(textoOrq(n.Exe, n.config().FilaLigada, n.decisorRoda(e), memoria, e.Slug))
+	b.WriteString(textoOrq(n.Exe, n.config().FilaLigada, n.decisorRoda(e), n.recusaNavegador(e, a) == nil, memoria, e.Slug))
 	fmt.Fprintf(&b, briefingOnde, a.Codigo(), m.Num, m.Nome, e.Caminho, n.nomeMCP())
 	b.WriteString(briefingAviso)
 	if retomada != "" {

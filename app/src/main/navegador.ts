@@ -1,7 +1,7 @@
 // O navegador de um projeto: as abas, cada uma numa WebContentsView própria, sem preload e no perfil do projeto. O motor
 // cria, acha e fecha aba por um id, sem depender da tela; o resto atende o painel da página do projeto (renderer/navegador.ts).
 import { app, session, shell, WebContentsView } from 'electron';
-import type { BrowserWindow, DownloadItem, Session, WebContents, WebPreferences } from 'electron';
+import type { BrowserWindow, DownloadItem, Session, WebContents } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { EstadoNavegador, LugarNavegador, PedidoNavegador } from '../comum/navegador';
@@ -19,7 +19,7 @@ import {
   portasDoCompasso,
   proximoZoom,
 } from './navegador-regras';
-import { proteger } from './navegador-sessao';
+import { limitarPagina, preferenciasDoSite, proteger } from './navegador-sessao';
 import { ligarTeclado } from './navegador-teclado';
 import type { Pagina } from './pagina';
 
@@ -145,20 +145,10 @@ export class Navegador {
 
   // ---------- a view ----------
 
-  private preferencias(): WebPreferences {
-    return {
-      partition: this.particao,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      webviewTag: false,
-      safeDialogs: true,
-      focusOnNavigation: false, // carregar não tira o teclado do terminal
-    };
-  }
-
   private montar(aba: Aba, adotar?: WebContents): WebContentsView {
-    const vista = new WebContentsView(adotar ? { webContents: adotar } : { webPreferences: this.preferencias() });
+    const vista = new WebContentsView(
+      adotar ? { webContents: adotar } : { webPreferences: preferenciasDoSite(this.particao) },
+    );
     aba.vista = vista;
     vista.setBackgroundColor('#ffffff'); // página sem fundo próprio é branca, como em qualquer navegador
     vista.setVisible(false);
@@ -258,23 +248,7 @@ export class Navegador {
       aba.falha = '';
       this.mudou();
     });
-    wc.on('will-frame-navigate', d => {
-      if (navegavel(d.url, d.isMainFrame)) return;
-      d.preventDefault();
-      this.avisar(aba, `Bloqueado: o site tentou abrir um endereço "${d.url.split(':')[0]}:".`);
-    });
-    wc.on('select-client-certificate', (e, _url, _lista, responder) => {
-      e.preventDefault(); // sem isto, o Electron entrega o primeiro do Windows (o e-CPF do dono) a quem pedir
-      (responder as () => void)();
-      this.avisar(
-        aba,
-        'O site pediu um certificado digital seu, e o compasso negou. Use "Abrir no navegador do Windows".',
-      );
-    });
-    wc.on('select-bluetooth-device', (e, _lista, responder) => {
-      e.preventDefault(); // sem isto, o Electron escolhe o primeiro aparelho
-      responder('');
-    });
+    limitarPagina(wc, aviso => this.avisar(aba, aviso));
     ligarTeclado(wc, {
       noSite: () => this.comTeclado,
       mudouNoSite: sim => (this.comTeclado = sim),
@@ -313,7 +287,7 @@ export class Navegador {
       return {
         action: 'allow',
         outlivesOpener: true,
-        overrideBrowserWindowOptions: { webPreferences: this.preferencias() },
+        overrideBrowserWindowOptions: { webPreferences: preferenciasDoSite(this.particao) },
         createWindow: opcoes => {
           const adotar = (opcoes as { webContents?: WebContents }).webContents;
           const ativar = disposition !== 'background-tab';

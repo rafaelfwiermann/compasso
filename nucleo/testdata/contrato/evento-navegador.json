@@ -1,0 +1,22 @@
+{
+  "tipo": "navegador",
+  "ws": "0f8f0000-0000-4000-8000-000000000001",
+  "agente": 9,
+  "pedido": {
+    "n": 7,
+    "acao": "agir",
+    "codigo": "A4",
+    "missao": 3,
+    "args": {
+      "passos": [
+        {
+          "faz": "digitar",
+          "ref": "e12",
+          "texto": "Maria",
+          "ms": 5
+        }
+      ],
+      "ler": "texto"
+    }
+  }
+}

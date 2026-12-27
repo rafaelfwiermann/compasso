@@ -29,11 +29,14 @@ async function montar(t: TestContext) {
   for (const ws of [A, B]) fs.mkdirSync(path.join(base, ws)); // a pasta de cada um tem o nome do id dele
   const pedidos: { rota: string; corpo: Record<string, unknown> }[] = [];
   const ouvintes: http.ServerResponse[] = [];
+  const ligacoes: string[] = [];
+  const navegador: Record<string, unknown[]> = { [A]: [], [B]: [] };
   const deNovo = new Set<string>(); // os projetos em que o servidor manda abrir de novo quem cai
   let config = { bypass_orquestrador: true, projeto_retomar: true };
   const srv = http.createServer((req, res) => {
     const u = new URL(req.url!, 'http://x');
     if (u.pathname === '/api/eventos') {
+      ligacoes.push(u.search);
       ouvintes.push(res);
       return void res.writeHead(200).write(': conectado\n\n');
     }
@@ -72,6 +75,12 @@ async function montar(t: TestContext) {
       ...{ subir: async () => {}, copiar: async () => true, mudou: () => {} },
       abrirJanela: () => assert.fail('ninguém pediu uma janela'),
       irAoProjeto: () => {},
+      navegador: {
+        ligar: responder => void navegador[ws].push(responder),
+        evento: e => (e as { tipo: string }).tipo === 'navegador' && !!navegador[ws].push(e),
+        religou: () => {},
+        acabou: agente => void navegador[ws].push(agente),
+      },
     });
     abertos.push({ p, pg });
     await pg.pagina.carregar('index.html');
@@ -94,7 +103,7 @@ async function montar(t: TestContext) {
     fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
   const evento = (e: object) => ouvintes.forEach(o => o.write(`data: ${JSON.stringify(e)}\n\n`));
-  return { pedidos, evento, gerais, deNovo, a: await criar(A), b: await criar(B), ouvintes };
+  return { pedidos, evento, gerais, deNovo, ligacoes, navegador, a: await criar(A), b: await criar(B), ouvintes };
 }
 
 test('a página de um projeto não alcança nada de outro', async t => {
@@ -277,4 +286,24 @@ test('o que o dono digitou no terminal vai junto da queda', async t => {
   await esperar('o terminal', () => /pronto/.test(m.a.texto(idPainel(A, 2))));
   m.a.pg.tela('pty-escrever', idPainel(A, 2), 'x');
   await esperar('o relato', () => m.pedidos.some(p => p.rota === '/interno/caiu' && p.corpo.digitou === true));
+});
+
+test('o navegador dos agentes: a ligação diz de que projeto é, o pedido só chega a ele, e o processo que sai é avisado', async t => {
+  const m = await montar(t);
+  await m.a.p.partir({ missao: 'M1', retomar: true });
+  await m.b.p.partir({ missao: 'M1', retomar: true });
+  await esperar('os dois terminais', () => [m.a.texto(ORQ[A]), m.b.texto(ORQ[B])].every(s => /pronto/.test(s)));
+  assert.deepEqual(m.ligacoes.sort(), [`?navegador=${A}`, `?navegador=${B}`]);
+  const pedido = { tipo: 'navegador', ws: B, agente: 1, pedido: { n: 1, acao: 'ler' } };
+  m.evento(pedido);
+  await esperar('o pedido em B', () => m.navegador[B].length === 2);
+  assert.deepEqual([m.navegador[A].length, m.navegador[B][1]], [1, pedido]);
+  await (m.navegador[B][0] as (r: object) => Promise<unknown>)({ n: 1, texto: 'lido' }).catch(() => {});
+  assert.deepEqual(m.pedidos.at(-1), { rota: '/api/navegador/resposta', corpo: { n: 1, texto: 'lido' } });
+  // um avulso, cujo id também acaba em número, não é agente nenhum
+  m.a.pg.tela('avulso-abrir', { tipo: 'terminal', modelo: '', effort: '', missao: '' });
+  await esperar('o avulso de A', () => m.a.p.avulsosVivos() === 1);
+  await Promise.all([m.a.p.encerrar(), m.b.p.encerrar()]);
+  await esperar('o fim dos processos', () => [A, B].every(ws => m.navegador[ws].includes(1)));
+  assert.deepEqual([m.navegador[A].slice(1), m.navegador[B].slice(2)], [[1], [1]]);
 });

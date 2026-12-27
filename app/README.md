@@ -276,8 +276,29 @@ processos; os endereços ficam no `navegador.json` do app, e a aba só carrega q
   de um login), e a barra mostra o endereço; formulário, não. WebRTC e WebTransport não passam por esses
   bloqueios: tocam a porta, sem conseguir falar HTTP com ela. WebSocket não passa pela conferência depois da conexão. A senha pedida em janela do
   navegador (autenticação HTTP) não é atendida.
-- **Para os agentes (ainda não):** o motor cria, acha e fecha aba por um id (`criar`, `conteudo`, `fechar`), sem depender da
-  tela. Para agir numa página escondida falta o que diz a armadilha do clique em página escondida.
+
+### As abas dos agentes
+
+Os agentes têm as ferramentas `c-browser-open`, `-read`, `-act`, `-shot` e `-close` (`nucleo/navegador.go`). O servidor manda o
+pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`docs/arquitetura-v2.md`, 6.6).
+
+- **Uma aba por agente**, em perfil só na memória (`nav-…-agente-<n>`), apagado quando ela fecha: no `c-browser-close`, quando o
+  processo do agente sai, ao desligar a opção ou ao fechar o projeto. No máximo 8 por projeto.
+- **Só este computador:** página ou quadro de fora não abre (`foraDaqui`, em `navegador-regras.ts`); letra e script que a página
+  local busca fora, sim. Os outros bloqueios do navegador valem iguais. Janela nova e download são negados, e o agente fica sabendo.
+- **Sempre 1280x800**, com foco e tamanho emulados: sem isso, a view que nasce escondida tem 0x0, e o clique é aceito sem fazer
+  nada. À vista, a mesma página aparece reduzida, e o dono só assiste: o mouse e o teclado dele não chegam a ela.
+- **Leitura:** a árvore de acessibilidade em texto, com um código (`e12`) no que se usa. O código vale até a página mudar.
+- **Senhas** (`navegador-segredos.ts`): os campos de senha e o que tinham são vistos antes de cada ação. O valor some de toda resposta e
+  é coberto na foto, também depois de "mostrar senha" ou repetido na página. Com menos de 4 letras, só o campo é coberto. O que a
+  página desenha num canvas não é visto.
+- **A foto** é tirada com a página inteira e escondida: na escala reduzida, o que cobre a senha cairia fora do lugar. Quem assiste vê
+  um pisca.
+- **Pergunta da página** (`alert`, `confirm`, sair) volta na resposta, e o agente responde com o passo `responder`.
+- **"Parar agentes"** (`Freio`, em `navegador-pedidos.ts`) vale para todos os projetos, até "Liberar agentes" ou o app fechar.
+- **Log:** nem o que o agente digita nem o que a página diz vai para ele. O que ele digita fica na conversa do próprio Claude Code.
+- O app desliga a detecção de janela coberta do Windows (`CalculateNativeWinOcclusion`): sem isso, o clique se perde com outra janela
+  por cima. O custo é o app continuar desenhando mesmo coberto.
 
 ## Home e abas dos projetos
 
@@ -598,6 +619,12 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/navegador-regras.ts`    | o que é endereço, o que se bloqueia e os textos, sem Electron                                  |
 | `…/navegador-sessao.ts`    | o perfil: requisições, permissões, certificado e download                                      |
 | `…/navegador-perguntas.ts` | o que o site pergunta (sair, `alert`, `confirm`), respondido no painel                         |
+| `…/navegador-agentes.ts`   | as abas dos agentes de um projeto e o que o painel mostra delas                                |
+| `…/navegador-agente.ts`    | a aba de um agente: a view, o perfil, a foto e os prazos                                       |
+| `…/navegador-pedidos.ts`   | os pedidos dos agentes: um por vez, cancelar, "Parar agentes" e a resposta, sem Electron       |
+| `…/navegador-ler.ts`       | a página em texto curto, com os códigos, sem Electron                                          |
+| `…/navegador-agir.ts`      | os passos: clicar, digitar, teclar, escolher, rolar, esperar e responder, sem Electron         |
+| `…/navegador-segredos.ts`  | as senhas que a aba já viu, para não saírem dela, sem Electron                                 |
 | `…/navegador-teclado.ts`   | quem tem o teclado, a tela ou a página do site, e as teclas que o levam de volta               |
 | `src/main/autoteste.ts`    | checklist do spike com o Claude Code real (`npm run autoteste`)                                |
 | `src/comum/ipc.ts`         | contrato do IPC (tipos e validação)                                                            |
@@ -648,6 +675,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                              |
 | `…/config-shell.ts`        | o cartão "Terminal comum", da página Terminal                                                  |
 | `src/renderer/navegador.*` | o painel do navegador: abas, endereço, largura e onde a página do site fica                    |
+| `…/navegador-agentes.ts`   | a faixa das abas dos agentes no painel, e o "Parar agentes"                                    |
+| `…/navegador-agentes.ts`   | em `src/comum`: o que essa faixa e o lado principal dizem um ao outro                          |
 | `src/comum/navegador.ts`   | o que o painel e o lado principal dizem um ao outro, com a conferência                         |
 | `…/config-navegador.ts`    | a página "Navegador" das Configurações                                                         |
 | `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                     |

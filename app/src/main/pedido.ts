@@ -106,15 +106,19 @@ export function pedir<T>(
   return comChave(destino, mandar);
 }
 
-/** Assina o /api/eventos. fechou só vem depois de abriu; antes dele, a falha é erro. */
+/**
+ * Assina o /api/eventos. fechou só vem depois de abriu; antes dele, a falha é erro. navegador: o projeto cujos agentes esta
+ * ligação atende no navegador, ou '' se nenhum; é também o que diz ao servidor que esta versão do app sabe atender.
+ */
 export function escutar(
   porta: number,
   chave: string,
-  o: { abriu(): void; erro(e: Error): void; evento(json: string): void; fechou(): void },
+  o: { navegador?: string; abriu(): void; erro(e: Error): void; evento(json: string): void; fechou(): void },
 ): http.ClientRequest {
   // http.get e não fetch: o fetch do node corta um corpo parado por 5 min
   const headers = { 'X-Compasso-Chave': chave };
-  const req = http.get({ host: '127.0.0.1', port: porta, path: '/api/eventos', headers, agent: false }, res => {
+  const path = `/api/eventos${o.navegador === undefined ? '' : `?navegador=${encodeURIComponent(o.navegador)}`}`;
+  const req = http.get({ host: '127.0.0.1', port: porta, path, headers, agent: false }, res => {
     if (res.statusCode !== 200) return lerTexto(res, o.erro, txt => o.erro(recusa(res, txt)));
     let buf = '';
     res.setEncoding('utf8');

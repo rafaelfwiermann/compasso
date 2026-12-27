@@ -25,6 +25,8 @@ export interface Opcoes extends Destino {
   uso?(): void;
   /** A assinatura dos eventos ficou de pé: a primeira e cada volta. */
   assinou?(): void;
+  /** Um evento do projeto; true: era do navegador dos agentes. Sem ele, esta ligação não atende nenhum (a Home). */
+  navegador?(e: unknown): boolean;
   /** Algo mudou em algum projeto, ou a assinatura voltou. */
   mexeu?(): void;
   pausaMs?: number;
