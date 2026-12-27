@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -145,6 +146,9 @@ func TestReadota(t *testing.T) {
 	vivo, morto := b.delegar(orq, "Continuar"), b.delegar(orq, "Sumir")
 	aVivo, aMorto := b.ate(r.WS, vivo, "vivo"), b.ate(r.WS, morto, "vivo")
 	b.parar()
+	// o servidor velho, ou um antivírus, pode ainda segurar o processo que morreu: o Windows deixa abri-lo como se vivesse
+	preso := regOk(syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(aMorto.PID)))(t)
+	defer syscall.CloseHandle(preso)
 	b.matar(aMorto.ID)
 	_ = b.proc[aMorto.ID].Wait()
 

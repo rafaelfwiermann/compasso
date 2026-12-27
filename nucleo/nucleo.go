@@ -47,7 +47,7 @@ type Abridor interface {
 // prendem ninguém, seja qual for a trava na mão. Mesmo assim, com a trava não se lê nem grava nada, nem o config.json: ela
 // para o servidor inteiro.
 //
-// A gravarAtomico pode esperar 2 s por um arquivo preso, e segura quem quer a mesma trava: config.json (travaConfig), task.md
+// A gravarAtomico e a lerArquivo podem esperar 2 s por um arquivo preso, e seguram quem quer a mesma trava: config.json (travaConfig), task.md
 // e escolha.json de quem entra na fila (travaFila), acesso.json de quem abre de novo (e.transicao e guarda), dialogos.json
 // (guarda), limite.json (e.parados.mu), teto-claude.json (travaFila e tetoFila.mu), a tabela, os workflows e os times. O missao.md, regravado a cada mudança, não espera
 // (gravarUmaVez).
@@ -309,6 +309,10 @@ func (n *Nucleo) reconciliar(e *espaco) error {
 			continue
 		}
 		v := n.abertura(e, a.ID)
+		if a.sumiu() { // com alguém segurando o handle, o procAdotar ainda aceitaria o morto
+			n.fim(e, a.ID, v, "sumiu", nil)
+			continue
+		}
 		h, err := procAdotar(a.PID, uint64(a.InicioProc), time.Time{}, func(codigo int) {
 			n.fundo(func() { n.fim(e, a.ID, v, "saiu", &codigo) })
 		})

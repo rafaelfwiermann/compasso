@@ -124,8 +124,8 @@ func TestReabrirAjudante(t *testing.T) {
 
 // Um ajudante que caiu sem entregar volta com a task; e o que sobrou da abertura anterior não atinge a nova.
 func TestReabrirNaoHerdaAAberturaVelha(t *testing.T) {
-	const prazo = 1500 * time.Millisecond
-	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Prazo = prazo })
+	rel := &relogioFake{}
+	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Depois = rel.depois })
 	r, orq := b.orq(pedidoOrq{})
 	evento := b.app()
 	id := b.delegar(orq, "Cair")
@@ -153,9 +153,14 @@ func TestReabrirNaoHerdaAAberturaVelha(t *testing.T) {
 	}
 	deve(t, orq, "c-close", map[string]any{"id": id}, "fechando A1")
 	b.espera(r.WS, a.ID, "falhou")
-	time.Sleep(prazo * 2 / 3)
+	velhos := rel.armados(b.n.Prazo)
+	// a hora da abertura não tem os milissegundos: este processo só é "de antes" 1 s depois de nascer
+	time.Sleep(time.Until(procHora(inicioProc(os.Getpid())).Add(time.Second)))
 	reabrir()
-	time.Sleep(prazo / 2) // venceu o prazo da 1ª, não o da 2ª
+	for _, vence := range velhos { // o da 1ª inclusive, e não o da 2ª
+		vence()
+	}
+	b.n.fila.Wait()
 	if x := b.espera(r.WS, a.ID, "abrindo"); x.MotivoFim != "" {
 		t.Fatalf("%+v", x)
 	}
@@ -170,8 +175,10 @@ func TestReabrirNaoHerdaAAberturaVelha(t *testing.T) {
 	// o fim da 1ª abertura chega de novo, atrasado: nem encerra o reaberto nem o tira da conta
 	um := 1
 	b.n.fim(e, a.ID, velha, "saiu", &um)
-	time.Sleep(prazo)
-	b.espera(r.WS, a.ID, "vivo")
+	b.n.fila.Wait()
+	if x := b.reg1(r.WS, a.ID); x.Estado != "vivo" {
+		t.Fatalf("%+v", x)
+	}
 	v := b.n.vida
 	conta := func() []string {
 		v.mu.Lock()

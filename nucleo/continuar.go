@@ -270,7 +270,7 @@ func (e *espaco) temAguardar(a RegAgente) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	b, err := lerArquivo(filepath.Join(dir, "settings.json"))
 	if errors.Is(err, os.ErrNotExist) { // outra CLI
 		return e.emCodex(a)
 	}

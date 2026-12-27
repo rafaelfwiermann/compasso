@@ -6,8 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // O PowerShell 5 grava com BOM, e o clis.json assim barrava toda delegação.
@@ -88,5 +91,52 @@ func TestGravarComLeitor(t *testing.T) {
 	vezes := 0
 	if err := insistir(func() error { vezes++; return os.Remove(arq + ".nao-ha") }); !errors.Is(err, os.ErrNotExist) || vezes != 1 {
 		t.Fatal("esperou pelo que não existe:", vezes, err)
+	}
+}
+
+// abrirSozinho abre o arquivo sem o dividir com ninguém, como ele fica no instante em que é trocado.
+func abrirSozinho(t *testing.T, arq string) (soltar func()) {
+	t.Helper()
+	h, err := windows.CreateFile(regOk(windows.UTF16PtrFromString(arq))(t), windows.GENERIC_READ, 0, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	soltar = sync.OnceFunc(func() { windows.CloseHandle(h) })
+	t.Cleanup(soltar)
+	return soltar
+}
+
+func TestLerEnquantoTrocam(t *testing.T) {
+	arq := filepath.Join(t.TempDir(), "config.json")
+	escrever(t, arq, "novo")
+	soltar := abrirSozinho(t, arq)
+	b, err := lerTentando(arq, func(ler func() error) error {
+		if ler() == nil {
+			t.Error("desistiu com o arquivo preso")
+		}
+		soltar()
+		return ler()
+	})
+	if err != nil || string(b) != "novo" {
+		t.Fatal(string(b), err)
+	}
+	vezes := 0
+	if _, err := lerTentando(arq+".nao-ha", func(ler func() error) error { vezes++; return ler() }); !errors.Is(err, os.ErrNotExist) || vezes != 1 {
+		t.Fatal(vezes, err)
+	}
+}
+
+// No primeiro uso de um projeto, um pedido lê o clis.json enquanto outro o põe no lugar: quem lê insiste antes de o dar por ilegível.
+func TestClisPreso(t *testing.T) {
+	dir := t.TempDir()
+	regOk(lerCLIs(dir))(t)
+	soltar := abrirSozinho(t, filepath.Join(dir, "clis.json"))
+	comeco := time.Now()
+	if _, err := lerCLIs(dir); err == nil || time.Since(comeco) < time.Second { // só o mínimo: máquina lenta não o faz falhar
+		t.Fatal("não insistiu:", time.Since(comeco), err)
+	}
+	soltar()
+	if c := regOk(lerCLIs(dir))(t); c["claude"] != cliPadrao["claude"] {
+		t.Fatal(c)
 	}
 }
