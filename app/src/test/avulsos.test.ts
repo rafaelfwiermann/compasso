@@ -9,6 +9,7 @@ import { argumentos, Avulsos, CERTIFICADOS, lerIas, SO_ASSINATURA, soAssinatura,
 import { Falhas } from '../main/falhas';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
+import { nodeFalso } from './node-falso';
 
 const pedido = (p: Partial<PedidoAvulso> = {}): PedidoAvulso => ({
   tipo: 'terminal',
@@ -56,7 +57,7 @@ test('CLI no PATH mostra versao; a que nao responde no prazo fica sem versao e n
     }),
   );
   const exe = path.join(dir, 'agy.exe');
-  fs.copyFileSync(process.execPath, exe); // um "agy" que responde a --version
+  nodeFalso(exe); // um "agy" que responde a --version
   const agy = async (prazo?: number) => (await lerIas(ambiente(dir), prazo))[2];
   assert.deepEqual(await agy(), {
     chave: 'antigravity',
@@ -66,9 +67,10 @@ test('CLI no PATH mostra versao; a que nao responde no prazo fica sem versao e n
     caminho: exe,
   });
   // um cmd.exe no lugar ignora o --version e fica esperando o stdin
+  fs.rmSync(exe); // gravar por cima do elo trocaria o node.exe de todos
   fs.copyFileSync(path.join(process.env.SystemRoot!, 'System32', 'cmd.exe'), exe);
   const antes = Date.now();
-  const lenta = await agy(2000);
+  const lenta = await agy(500);
   assert.deepEqual([lenta.instalada, lenta.versao], [true, '']);
   assert.ok(Date.now() - antes < 15000);
 });

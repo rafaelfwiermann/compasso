@@ -227,7 +227,16 @@ function doTypeScript(nome: string, fonte: string): Declaracao[] {
   return saida;
 }
 
+// Cada caso confere a tela inteira e só muda um arquivo: os outros não são lidos de novo.
+const lidos = new Map<string, Solto[]>();
 function doArquivo(nome: string, texto: string): Solto[] {
+  const chave = `${nome}\0${texto}`;
+  let soltosDele = lidos.get(chave);
+  if (!soltosDele) lidos.set(chave, (soltosDele = lerArquivo(nome, texto)));
+  return soltosDele;
+}
+
+function lerArquivo(nome: string, texto: string): Solto[] {
   let decls: Declaracao[];
   if (nome.endsWith('.ts')) decls = doTypeScript(nome, texto);
   else if (nome.endsWith('.html'))

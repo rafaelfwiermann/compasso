@@ -6,6 +6,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { Abertura, digitou, esperarPrograma, sumiu, voltaSozinho } from '../main/aberturas';
+import { nodeFalso } from './node-falso';
 
 const abertura = () => ({ agente: { ws: 'ab', agente: 2 }, exe: 'claude', desde: 0 }) as Abertura;
 
@@ -66,7 +67,7 @@ test('o texto que o npm põe no lugar do claude.exe durante a troca não é o pr
   await esperarPrograma(
     exe,
     () => false,
-    async () => fs.copyFileSync(process.execPath, exe),
+    async () => nodeFalso(exe),
   );
   assert.equal(sumiu(exe), false);
   const cmd = path.join(dir, 'claude.cmd'); // esse é texto mesmo

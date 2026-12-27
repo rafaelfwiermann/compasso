@@ -1,6 +1,6 @@
 // A aba Código: que pastas a página pode escolher (a do projeto e as cópias de trabalho dos ajudantes de pé) e o que mudou
 // em cada uma e ainda não foi gravado no git. Só leitura (git.ts), um pedido por vez. Sem Electron aqui
-// (test/codigo.test.ts).
+// (test/codigo.test.ts e codigo-armado.test.ts).
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ArquivoMudado, PastaCodigo, PedidoCodigo, RespostaCodigo } from '../comum/codigo';
