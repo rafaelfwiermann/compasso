@@ -10,6 +10,12 @@ import { mudancas, type Config } from './config';
 import { validadoresDecisor, type ParaMainDecisor, type ParaRendererDecisor, type PonteDecisor } from './decisor';
 import { validadoresExtras, type ParaMainExtras, type ParaRendererExtras, type PonteExtras } from './extras';
 import {
+  validadoresMensagens,
+  type ParaMainMensagens,
+  type ParaRendererMensagens,
+  type PonteMensagens,
+} from './mensagens';
+import {
   MAX_MENSAGEM,
   partesEnvio,
   posicao,
@@ -56,6 +62,7 @@ export interface ParaMain
   extends
     ParaMainProjetos,
     ParaMainDecisor,
+    ParaMainMensagens,
     ParaMainJanela,
     ParaMainVoz,
     ParaMainArquivos,
@@ -145,6 +152,7 @@ export interface ParaRenderer
   extends
     ParaRendererProjetos,
     ParaRendererDecisor,
+    ParaRendererMensagens,
     ParaRendererJanela,
     ParaRendererVoz,
     ParaRendererArquivos,
@@ -199,6 +207,7 @@ export interface Ponte
     PonteArquivos,
     PonteExtras,
     PonteCodigo,
+    PonteMensagens,
     PontePausa,
     PonteCofre {
   abrir(...a: ParaMain['pty-abrir']): void;
@@ -346,6 +355,7 @@ function qtd(a: unknown[], n: number, canal: string): unknown[] {
 const validadores: { [C in keyof ParaMain]: (a: unknown[]) => ParaMain[C] } = {
   ...validadoresProjetos,
   ...validadoresDecisor,
+  ...validadoresMensagens,
   ...validadoresExtras,
   ...validadoresArquivos,
   ...validadoresCodigo,

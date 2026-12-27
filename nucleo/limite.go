@@ -560,6 +560,8 @@ func horaVolta(volta, agora time.Time) string {
 
 // ---------- quem não pode continuar ----------
 
+const continuacaoBarrada = "compasso: a task deste ajudante já acabou, por isso ele não continuou sozinho. Para seguir, escreva aqui."
+
 // barrarContinuacao: por que o Claude Code não deve retomar este ajudante depois do limite; "" = pode. Quem já entregou
 // refaria trabalho pronto; o reaberto conversa com o dono. O turno barrado não começa, e por isso nenhum Stop viria.
 func (n *Nucleo) barrarContinuacao(e *espaco, a RegAgente, h sinalHook) string {
@@ -574,7 +576,7 @@ func (n *Nucleo) barrarContinuacao(e *espaco, a RegAgente, h sinalHook) string {
 		return ""
 	}
 	n.eventoAgente(e, a, "continuacao_barrada", nil)
-	return "compasso: a task deste ajudante já acabou, por isso ele não continuou sozinho. Para seguir, escreva aqui."
+	return continuacaoBarrada
 }
 
 // temTrabalho: falso só no ajudante que já acabou a task e não foi reaberto.

@@ -64,6 +64,9 @@ func exemplos() map[string]any {
 	contas := contasProjeto{Vivos: 4, Trabalham: 2, Parados: 1, Precisam: 1}
 
 	return map[string]any{
+		"mensagens": respostaMensagens{MaxTexto: maxTextoDono, Itens: []mensagemAuto{{ID: "entrega", Para: paraOrquestrador, Nome: "Ajudante entregou",
+			Quando: "Quando entrega.", Uso: usoAcorda, Campo: "texto_entrega", Custo: "Gasta.", Fixa: "É fixa.", Desligada: true,
+			Textos: []textoMensagem{{Caso: "Pronto", Pedacos: []pedacoMensagem{{Texto: "A3", Nome: "ajudante"}}}}}}},
 		"arvore": exemploArvore(),
 		"projetos": map[string]any{"itens": []projetoJSON{
 			{WS: wsContrato, Nome: "loja", Caminho: pastaContrato, UsadoEm: "2026-01-02T10:00:00Z", Existe: true, Aberto: true, Contas: &contas},
@@ -170,8 +173,9 @@ func exemploConfig(m ModelosIA) Config {
 		DecisorLigado: true, DecisorServico: "typesafe", AjudanteMCPsEnxutos: true, AjudanteCodex: true, AjudanteCodexNoTeto: true, FilaLimite5h: true,
 		AjudanteEnxuto: true, ParadoAvisoMin: 5,
 		VozServico: vozGroq, VozTecla: "F8", VozModo: "alternar", VozVocabulario: "compasso", VozModelo: modeloVozRapido,
-		ClaudeExtras: map[string]map[string]bool{"": {"skill:resumir-ata": false}},
-		Estragado:    "o arquivo tem um erro"}
+		ClaudeExtras:  map[string]map[string]bool{"": {"skill:resumir-ata": false}},
+		PedirSituacao: true, textosDoDono: textosDoDono{TextoInstrucoes: "um", TextoEntrega: "dois", TextoModeloTask: "três", TextoProtocolo: "quatro"},
+		Estragado: "o arquivo tem um erro"}
 }
 
 // preenchidos anota em viu cada campo da resposta, e se ele apareceu preenchido em algum lugar.
@@ -324,6 +328,7 @@ func TestContratoRotasRespondemComoOsExemplos(t *testing.T) {
 		{"projeto-conferido", "/api/projeto?caminho=" + pasta, nil},
 		{"projeto-aberto", "/api/projeto/abrir", map[string]any{"ws": e.ID}},
 		{"config", "/api/config", nil},
+		{"mensagens", "/api/mensagens", nil},
 		{"extras", "/api/extras?ws=" + e.ID, nil},
 		{"decisor", "/api/decisor", nil},
 		{"voz", "/api/voz", nil},
@@ -606,7 +611,8 @@ func regrasRepetidas(t *testing.T) map[string]any {
 	config := map[string]any{}
 	faixa, opcoes := regexp.MustCompile(`, de (\d+) a (\d+)$`), regexp.MustCompile(`^\w+: esperava (\S+(?:, \S+)*) ou (\S+)$`)
 	for nome, valor := range camposDe(exemploConfig(ModelosIA{})) {
-		if nome == "voz_vocabulario" || !strings.HasPrefix(string(valor), `"`) && !regexp.MustCompile(`^\d+$`).Match(valor) {
+		// texto livre: o limite dos textos do dono vai na resposta de /api/mensagens (max_texto)
+		if nome == "voz_vocabulario" || strings.HasPrefix(nome, "texto_") || !strings.HasPrefix(string(valor), `"`) && !regexp.MustCompile(`^\d+$`).Match(valor) {
 			continue
 		}
 		var c Config

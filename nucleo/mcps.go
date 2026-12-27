@@ -344,6 +344,8 @@ func (n *Nucleo) textoMCPsPedidaveis(e *espaco) string {
 	return "\nMCPs que o ajudante só leva se você pedir em mcps: " + strings.Join(nomes, ", ") + ".\n"
 }
 
+const linhaDosMCPsDeFora = "- Ficaram de fora desta sessão os MCPs %s. Se a task não sai sem um deles, entregue blocked dizendo qual e por quê.\n"
+
 // linhaMCPs é a do c-my-task: lê o que foi negado de fato no settings.json dele.
 func linhaMCPs(dirAjudante string) string {
 	var s struct {
@@ -356,5 +358,5 @@ func linhaMCPs(dirAjudante string) string {
 	for _, x := range s.DeniedMcpServers {
 		nomes = append(nomes, x.ServerName)
 	}
-	return "- Ficaram de fora desta sessão os MCPs " + strings.Join(nomes, ", ") + ". Se a task não sai sem um deles, entregue blocked dizendo qual e por quê.\n"
+	return fmt.Sprintf(linhaDosMCPsDeFora, strings.Join(nomes, ", "))
 }

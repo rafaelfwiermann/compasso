@@ -660,7 +660,8 @@ func TestPausarLevaTudoEMede(t *testing.T) {
 		return neto != 0
 	})
 	v := c.pode(c.a.ID)
-	if v.Processos != 2 || v.Memoria < 2<<20 {
+	// sem console, como no GitHub, o Windows põe um conhost junto
+	if v.Processos < 2 || v.Memoria < 2<<20 {
 		t.Fatalf("%+v", v)
 	}
 	a := c.reg(c.a.ID)

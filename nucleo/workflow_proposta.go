@@ -187,13 +187,19 @@ func (n *Nucleo) proporWorkflow(c chamador, texto []byte, m Maquina) (string, er
 		return "Guardado como proposta, " + p.Codigo() + "; ainda não vale. " + mostrarAoDono(p), nil
 	}
 	err = c.e.reg.CriarMensagem(RegMensagem{MissaoID: c.m.ID, DeID: c.a.ID, Tipo: "texto",
-		Texto: fmt.Sprintf("%s propôs um workflow; ainda não vale. %s O texto inteiro: c-workflow(%q).", c.a.Codigo(), mostrarAoDono(p), w.Nome)})
+		Texto: fmt.Sprintf(propostaDoAjudante, c.a.Codigo(), mostrarAoDono(p), w.Nome)})
 	n.avisar(c.e, c.m.ID)
 	if err != nil {
 		return "", err
 	}
 	return "Guardado como proposta, " + p.Codigo() + "; só vale com o ok do dono. O orquestrador foi avisado e mostra a ele. Siga com a sua task.", nil
 }
+
+// Os avisos ao orquestrador sobre as perguntas ao dono.
+const (
+	propostaDoAjudante = "%s propôs um workflow; ainda não vale. %s O texto inteiro: c-workflow(%q)."
+	respondeuPeloApp   = "%s: o dono respondeu pelo app, e disse %s. %s."
+)
 
 func mostrarAoDono(p RegPergunta) string {
 	return "Mostre ao dono, com as suas palavras, e encerre o turno:\n" + p.Texto + "\n" + comoResponder(p)
@@ -297,7 +303,7 @@ func (n *Nucleo) registrarOk(e *espaco, p RegPergunta, ok bool, resposta, efeito
 	}
 	txt, aviso := p.Codigo()+": o dono disse "+disse+". "+efeito+".", ""
 	if peloApp {
-		aviso = p.Codigo() + ": o dono respondeu pelo app, e disse " + disse + ". " + efeito + "."
+		aviso = fmt.Sprintf(respondeuPeloApp, p.Codigo(), disse, efeito)
 	}
 	if err := e.reg.ResponderOk(p.ID, ok, resposta, aviso); err != nil {
 		return "", err

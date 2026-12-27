@@ -289,6 +289,14 @@ func (n *Nucleo) sessaoCodex(e *espaco, ab Abertura, pasta string) (exe string, 
 	return acharCodexUso(), args, []string{envDoHookCodex + "=" + quem}, nil
 }
 
+// Os avisos de parado que só o ajudante em Codex dá, depois do código dele.
+const (
+	codexNaoComecou = "abriu no Codex, mas não começou: a tela dele deve estar parada numa pergunta. " +
+		"Peça ao dono para olhar o terminal dele, ou c-close e delegue de novo."
+	codexSemGuarda = "não recebeu a task: os hooks do compasso não rodaram no Codex dele, e sem eles o git commit não fica negado. " +
+		"Chame c-close e delegue de novo em outra cli. Se repetir, conte ao dono: pode ser uma versão nova do Codex."
+)
+
 // ---------- a prova de que começou ----------
 
 // vigiarInicio: o Codex que abre com uma pergunta (rever hooks, confiar na pasta, uma versão nova) espera uma tecla sem dizer a
@@ -305,8 +313,7 @@ func (n *Nucleo) vigiarInicio(e *espaco, a RegAgente, v *aberturaAgente) {
 			comecou := v.pronto
 			n.trava.Unlock()
 			if !comecou {
-				n.avisarDoParado(e, a, v, "abriu no Codex, mas não começou: a tela dele deve estar parada numa pergunta. "+
-					"Peça ao dono para olhar o terminal dele, ou c-close e delegue de novo.")
+				n.avisarDoParado(e, a, v, codexNaoComecou)
 			}
 		})
 	})
@@ -328,8 +335,7 @@ func (n *Nucleo) conferirGuarda(c chamador) error {
 	}
 	if contar {
 		n.eventoAgente(c.e, c.a, "sem_guarda", errors.New("o hook PreToolUse do compasso não rodou no Codex"))
-		n.avisarDoParado(c.e, c.a, v, "não recebeu a task: os hooks do compasso não rodaram no Codex dele, e sem eles o git commit não fica negado. "+
-			"Chame c-close e delegue de novo em outra cli. Se repetir, conte ao dono: pode ser uma versão nova do Codex.")
+		n.avisarDoParado(c.e, c.a, v, codexSemGuarda)
 	}
 	return errors.New("a task não foi entregue a você: os hooks do compasso não rodaram neste Codex. Não faça nada e encerre o turno; o orquestrador já foi avisado")
 }

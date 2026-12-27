@@ -147,10 +147,12 @@ func recadoDoCompasso(texto string) bool {
 	return strings.HasPrefix(texto, recadoContinue) || strings.HasPrefix(texto, recadoVolta)
 }
 
+const recadoDoOrquestrador = "Recado do orquestrador: "
+
 func textoContinuar(t RegTask, recado string) string {
 	s := fmt.Sprintf(recadoContinue+"%s de onde parou. Confira o que já está pronto antes de refazer.\n", t.Codigo)
 	if recado != "" {
-		s += "Recado do orquestrador: " + recado + "\n"
+		s += recadoDoOrquestrador + recado + "\n"
 	}
 	return s
 }

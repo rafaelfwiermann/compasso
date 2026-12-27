@@ -149,6 +149,15 @@ export interface Config {
   voz_modelo?: 'whisper-large-v3' | 'whisper-large-v3-turbo';
   /** Só para ler: muda por 'ia-claude'. */
   claude_modelos?: ModelosClaude;
+  /**
+   * Pedir a situação ao orquestrador ao abrir uma missão; desligado, ele abre parado. Opcional como os de cima, e os textos
+   * do dono no fim das mensagens automáticas (até 2000 letras; vazio: não há).
+   */
+  pedir_situacao?: boolean;
+  texto_instrucoes?: string;
+  texto_entrega?: string;
+  texto_modelo_task?: string;
+  texto_protocolo?: string;
   /** Só para ler: o arquivo que o servidor não conseguiu ler, ou o campo errado nele. Ausente: está certo, ou o servidor é antigo. */
   estragado?: string;
 }
@@ -160,6 +169,7 @@ const umDe =
     opcoes.includes(v as string);
 const entre = (min: number, max: number) => (v: unknown) =>
   Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+const textoDoDono = (v: unknown) => typeof v === 'string' && [...v].length <= 2000;
 // um validador por campo: configuração nova entra aqui
 const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   bypass_orquestrador: v => typeof v === 'boolean',
@@ -239,8 +249,14 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
   antigravity_teto_5h_pct: entre(50, 100),
   antigravity_teto_semana_pct: entre(50, 100),
   antigravity_modelos: () => false,
+  pedir_situacao: ligaDesliga,
+  texto_instrucoes: textoDoDono,
+  texto_entrega: textoDoDono,
+  texto_modelo_task: textoDoDono,
+  texto_protocolo: textoDoDono,
   estragado: () => false,
 };
+const TEXTO_DO_DONO = 'o seu texto vai até 2000 letras';
 const TETO_5H = 'o teto das 5 horas vai de 50% a 100%, em número inteiro';
 const TETO_SEMANA = 'o teto da semana vai de 50% a 100%, em número inteiro';
 // o que dizer ao dono quando o valor não serve; sem entrada aqui, vai "nome = valor"
@@ -263,6 +279,10 @@ const erroConfig: { [C in keyof Config]?: string } = {
   codex_modelos: 'a lista de modelos muda pela página do Codex',
   antigravity_modelos: 'a lista de modelos muda pela página do Antigravity',
   arquivo_manda: 'a escolha por projeto pede o caminho completo da pasta e ligado ou desligado',
+  texto_instrucoes: TEXTO_DO_DONO,
+  texto_entrega: TEXTO_DO_DONO,
+  texto_modelo_task: TEXTO_DO_DONO,
+  texto_protocolo: TEXTO_DO_DONO,
 };
 /** Só os campos que mudaram; lança Error com a causa. */
 export function mudancas(v: unknown): Partial<Config> {

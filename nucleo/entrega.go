@@ -57,7 +57,16 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 	if codex {
 		p = protocoloDoCodex
 	}
-	return c.cabecalho() + "\n\n" + recado + fmt.Sprintf(`# Protocolo do ajudante (task %s)
+	dono := blocoDoDono(n.config().TextoProtocolo)
+	if dono != "" {
+		dono += "\n"
+	}
+	return c.cabecalho() + "\n\n" + recado + textoDoProtocolo(t.Codigo, p, c.e.linhaPasta(c.m, t, c.a)+p.extra) + dono + string(b), nil
+}
+
+// textoDoProtocolo: o que vai antes da task. linhas: as que dependem deste ajudante (pasta, skills, memória, MCPs).
+func textoDoProtocolo(task string, p protocolo, linhas string) string {
+	return fmt.Sprintf(`# Protocolo do ajudante (task %s)
 - Faça o que a task pede, do jeito mais direto; decida sozinho os detalhes.
 - Cuidado: não apague nem reescreva o que a task não pede; nada de git commit/push nem SVN de escrita; não mexa em .compasso\.
 - Pasta temporária: anote o caminho ao criar e apague por ele, escrito por extenso%s.
@@ -67,7 +76,7 @@ func (n *Nucleo) minhaTask(c chamador, a argsMinha) (string, error) {
 - Mudou arquivo? No c-deliver, preencha também arquivos, provas (cada coisa que rodou ou olhou, o que deu e se passou; a que falhou também entra) e nao_conferi (o que ficou sem conferir e por quê).
 %s- Não feche a janela: o orquestrador fecha.
 
-`, t.Codigo, p.apagar, c.e.linhaPasta(c.m, t, c.a)+p.extra, p.recado, p.reaberto) + string(b), nil
+`, task, p.apagar, linhas, p.recado, p.reaberto)
 }
 
 // protocolo: o que muda no texto do c-my-task conforme o programa em que o ajudante roda.

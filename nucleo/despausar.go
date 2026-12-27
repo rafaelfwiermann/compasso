@@ -153,7 +153,7 @@ func (n *Nucleo) seguirPausado(e *espaco, a RegAgente, t RegTask, recado string)
 		return "", err
 	}
 	if recado != "" {
-		if err := e.reg.CriarMensagem(RegMensagem{MissaoID: a.MissaoID, ParaID: a.ID, Tipo: "texto", TaskID: t.ID, Texto: "Recado do orquestrador: " + recado}); err != nil {
+		if err := e.reg.CriarMensagem(RegMensagem{MissaoID: a.MissaoID, ParaID: a.ID, Tipo: "texto", TaskID: t.ID, Texto: recadoDoOrquestrador + recado}); err != nil {
 			return "", fmt.Errorf("%s está voltando da pausa, mas o recado não foi gravado: %w", cod, err)
 		}
 	}
