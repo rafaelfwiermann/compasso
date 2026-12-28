@@ -11,18 +11,19 @@ interface TelaFechar {
   avulsoDe(id: string): NonNullable<import('../comum/ipc').EstadoTela['avulsos']>[number] | undefined;
   vivo(id: string): boolean;
   avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
+  /** O × de quem espera na fila: quem pergunta é o lugar dele (fila.ts), sem janela. */
+  naFila(id: string): void;
   /** O terminal vai ser descartado: a tela solta o que ainda aponta para ele. */
   largar(aba: Aba): void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
 const Fechar = {
-  criar({ ponte, abas, paineis, estado, ehAvulso, avulsoDe, vivo, avisar, largar }: TelaFechar) {
+  criar({ ponte, abas, paineis, estado, ehAvulso, avulsoDe, vivo, avisar, naFila, largar }: TelaFechar) {
     // O × de um ajudante. Um pedido por vez para cada um: solta com o erro, com o painel saindo ou pelo prazo.
     const fechando = new Map<string, ReturnType<typeof setTimeout>>();
     const confirmacao = document.getElementById('fechar-ajudante') as HTMLDialogElement;
     let aConfirmar = '';
-    let daFila = ''; // código de quem a confirmação tira da fila; '': é um fechar comum
     const agente = (id: string) =>
       estado()
         ?.missoes.flatMap(m => m.agentes)
@@ -43,12 +44,10 @@ const Fechar = {
       );
       ponte.fechar(id);
     }
-    function confirmarFechar(id: string, titulo: string, texto: string, botao = 'Fechar') {
+    function confirmarFechar(id: string, titulo: string, texto: string) {
       aConfirmar = id;
-      daFila = '';
       confirmacao.querySelector('h2')!.textContent = titulo;
       document.getElementById('fechar-texto')!.textContent = texto;
-      confirmacao.querySelector('[value="fechar"]')!.textContent = botao;
       confirmacao.returnValue = ''; // Esc mantém o da vez anterior
       confirmacao.showModal();
     }
@@ -67,27 +66,20 @@ const Fechar = {
       }
       const a = agente(id);
       if (!a || fechando.has(id)) return;
+      if (visual(a) === 'fila') return naFila(id);
       if (fechaSemPerguntar(a, vivo(id))) return mandarFechar(id);
-      if (visual(a) !== 'fila') {
-        const parou = vivo(id) ? 'Ele para onde está. ' : '';
-        return confirmarFechar(
-          id,
-          `Fechar ${a.codigo}?`,
-          `${semEntrega(a) ? 'Ele ainda não entregou. ' : ''}${parou}A conversa pode ser reaberta pelo Histórico.`,
-        );
-      }
-      confirmarFechar(id, `Tirar ${a.codigo} da fila?`, 'Ele ainda não começou.', 'Tirar da fila');
-      daFila = a.codigo;
+      const parou = vivo(id) ? 'Ele para onde está. ' : '';
+      confirmarFechar(
+        id,
+        `Fechar ${a.codigo}?`,
+        `${semEntrega(a) ? 'Ele ainda não entregou. ' : ''}${parou}A conversa pode ser reaberta pelo Histórico.`,
+      );
     }
     confirmacao.onclose = () => {
       if (confirmacao.returnValue !== 'fechar') return;
       if (ehAvulso(aConfirmar)) return void fecharAvulso(aConfirmar);
       // o interrompido pode não ter painel: vale o que o estado ainda mostra
-      if (!daFila) return void ((abas.has(aConfirmar) || agente(aConfirmar)) && mandarFechar(aConfirmar));
-      const a = agente(aConfirmar);
-      // abriu enquanto a pergunta estava na tela: "ainda não começou" já não vale
-      if (a && visual(a) === 'fila') mandarFechar(aConfirmar);
-      else avisar(`${daFila} já saiu da fila: nada foi feito.`);
+      if (abas.has(aConfirmar) || agente(aConfirmar)) mandarFechar(aConfirmar);
     };
 
     // Ajudante fechado por c-close: painel e terminal somem de vez. Repetir, ou chegar antes da aba, não faz nada.
@@ -108,6 +100,7 @@ const Fechar = {
     return {
       pedir,
       remover,
+      mandarFechar,
       /** O erro do lado principal não diz de qual pedido é: todos voltam a poder ser pedidos. */
       soltarTodos: () => [...fechando.keys()].forEach(soltarFechamento),
     };

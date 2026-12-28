@@ -255,8 +255,9 @@
   scrollbar-width: none;
 }
 
-/* o lugar de um terminal que está numa janela própria */
-.em-janela {
+/* o lugar de um terminal que está numa janela própria (em-janela.ts) e o de quem espera na fila (fila.ts) */
+.em-janela,
+.na-fila {
   display: grid;
   place-content: center;
   justify-items: center;
@@ -267,11 +268,31 @@
   text-align: center;
 }
 
-.em-janela > div {
+.em-janela > div,
+.na-fila > div {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--esp-8);
+}
+
+/* o texto é comprido: quebra numa coluna, e o painel pequeno rola em vez de cortar o alto */
+.na-fila {
+  grid-template-columns: minmax(0, 420px);
+  place-content: safe center;
+  gap: var(--esp-6); /* em 800x500 os botões ainda cabem sem rolar */
+  padding: var(--esp-8) var(--esp-16);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.na-fila p {
+  margin: 0;
+}
+
+/* sem terminal, não há ao que voltar */
+.quadro[data-situacao='fila'] .voltar {
+  display: none;
 }
 
 /* a barra de rolagem do xterm tem 14px e cara de defeito: fica o miolo, redondo. As classes a mais vencem o estilo que ele

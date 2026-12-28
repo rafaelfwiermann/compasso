@@ -42,8 +42,11 @@ Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajud
 o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou cria a missão.
 
 Com a fila de ajudantes ligada (Configurações, Ajudantes), quem espera para abrir aparece na missão dele com o lugar e o
-motivo (na dica e com o foco do teclado), e a missão diz "2 na fila" se ninguém nela trabalha. O clique não abre painel: mostra a espera, com "Abrir agora" e "Tirar da fila"
-(que pergunta antes). No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera, no lugar do modelo.
+motivo (na dica e com o foco do teclado), e a missão diz "2 na fila" se ninguém nela trabalha. O clique põe, na grade, o lugar
+do terminal dele com a espera: a task, o lugar e o motivo, "Abrir agora", "Tirar da fila" (que pergunta ali mesmo, com o
+teclado em "Manter na fila"; o × do cabeçalho faz a mesma pergunta) e "Esconder", que só tira o lugar. Nada abre por cima.
+Quando ele abre, o terminal entra no mesmo lugar, e o teclado só vai para ele se já estava ali; na conversa, o lugar aparece na
+aba Agentes. No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera, no lugar do modelo.
 Quem sai da fila sem abrir (você ou o orquestrador tirou, o app foi fechado) vai para o Histórico como "não abriu",
 sem aviso de falha; o título e o Mapa dizem o motivo.
 
@@ -506,7 +509,7 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workfl
   aparece com "Ajudantes em Codex" ligada, como a marca por linha em "Quem faz cada tarefa". Com servidor antigo, nada disso aparece.
 - **No Codex, só abrir a task que cabe** (página "Ajudantes", só com "Ajudantes em Codex" ligada): ligado por padrão. Quem espera um
   limite, do Codex ou do Claude, troca o modelo na lateral pelo motivo e pela hora da volta; a frase inteira está no Mapa e na
-  janela de quem espera. Com servidor antigo, a opção não aparece e a lateral mostra o modelo.
+  lugar de quem espera. Com servidor antigo, a opção não aparece e a lateral mostra o modelo.
 
 Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Vale também para
 quem o compasso vai acordar na volta. Quem ninguém faz continuar (espera cancelada, opção desligada, sem a hora da volta, ou meia
@@ -762,7 +765,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/navegador-agentes.ts`   | em `src/comum`: o que essa faixa e o lado principal dizem um ao outro                          |
 | `src/comum/navegador.ts`   | o que o painel e o lado principal dizem um ao outro, com a conferência                         |
 | `…/config-navegador.ts`    | a página "Navegador" das Configurações                                                         |
-| `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                     |
+| `src/renderer/fila.ts`     | o lugar, na grade, de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"           |
 | `src/renderer/saida.ts`    | mostra o aviso de fechar o app e devolve a resposta                                            |
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                  |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                  |
