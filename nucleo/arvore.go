@@ -100,6 +100,7 @@ type arvoreMissao struct {
 	Perguntas   []arvorePergunta `json:"perguntas"`
 	Time        *arvoreTime      `json:"time,omitempty"`      // só na missão com um time: o atual
 	Guardavel   bool             `json:"guardavel,omitempty"` // alguém entregou pronto: dá para guardar como time
+	Contas      *contasDaMissao  `json:"contas,omitempty"`    // as do orquestrador, se há mais de uma: a barra dos limites mostra a delas
 }
 
 type arvore struct {
@@ -171,6 +172,11 @@ func (n *Nucleo) arvore(e *espaco) (arvore, error) {
 			am.Agentes = append(am.Agentes, arvoreAgente{a.ID, a.Codigo(), a.Nome, a.Papel, a.Estado, a.MotivoFim, a.Terminal, a.Modelo, a.Effort,
 				a.SessaoNome, a.PID, a.PaiID, porID[a.TaskID].Codigo, a.CriadoEm, a.FimEm, a.FecharEm != "",
 				a.Papel == "orquestrador" && a.ID != atual.ID, e.reaberto(a), p.desde != "", p.pergunta, p.desde, p.trava, a.VivoEm, p.parado, fila, limite, naoAbriu, d.pasta, d.escolha, pausado, e.iaDe(a.CLI), d.membro})
+		}
+		if atual.ID != 0 && n.config().maisDeUmaConta() {
+			if c, err := n.contasDoOrq(e, atual); err == nil { // estragadas, quem abre é que recusa e diz; aqui a tela mostra a do projeto
+				am.Contas = &c
+			}
 		}
 		am.Time = e.timeNaArvore(m, ts, q.Agentes)
 		am.Guardavel = slices.ContainsFunc(ts, func(t RegTask) bool { return t.Estado == "done" && ajudanteAtual(q.Agentes, t.ID).ID != 0 })

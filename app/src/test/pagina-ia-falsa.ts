@@ -16,13 +16,24 @@ const SCRIPTS = [
   'pecas-menu',
   'pecas',
   'pedidos-numerados',
+  'contas-regras',
   'uso',
   'config-ia-campos',
   'config-ia-comum',
   'config-ia-claude',
   'config-ia-codex',
   'config-ia-antigravity',
-].concat([...['config-ia-modelos', 'config-ia-cli', 'config-ia', 'config-ias', 'abrir']]);
+].concat([
+  ...[
+    'config-ia-modelos',
+    'config-ia-cli',
+    'config-ia-contas-projetos',
+    'config-ia-contas',
+    'config-ia',
+    'config-ias',
+    'abrir',
+  ],
+]);
 type Item = Extract<ItemMenu, { texto: string }>;
 const montar = runInThisContext(`(function (window, document, ponte, aoMenu, setTimeout, clearTimeout) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
@@ -92,6 +103,7 @@ export function abrir({
   let mandarIas: (l: IaTela[]) => void = () => {};
   const ouvemUso: ((u: UsoTela | null) => void)[] = []; // uma por página
   let lidas = 0;
+  const pelaPonte: Record<string, ((...a: unknown[]) => void)[]> = { aoEstado: [], aoProjetos: [] };
   const m = montar(
     { localStorage: { getItem: () => null } },
     documento,
@@ -99,6 +111,8 @@ export function abrir({
       aoIas: (f: typeof mandarIas) => (mandarIas = f),
       aoUso: (f: (typeof ouvemUso)[number]) => ouvemUso.push(f),
       atualizarUso: () => lidas++,
+      aoEstado: (f: () => void) => pelaPonte.aoEstado.push(f),
+      aoProjetos: (f: () => void) => pelaPonte.aoProjetos.push(f),
     },
     (i: ItemMenu[]) => (menu = i.filter((x): x is Item => typeof x === 'object' && 'texto' in x)),
     () => 0,
@@ -132,6 +146,8 @@ export function abrir({
     lidas: () => lidas,
     ias: (l: IaTela[]) => mandarIas(l),
     uso: (u: UsoTela | null) => ouvemUso.forEach(f => f(u)),
+    estado: (e: object) => pelaPonte.aoEstado.forEach(f => f(e)),
+    projetos: (l: object[]) => pelaPonte.aoProjetos.forEach(f => f(l)),
     apertar: async (chave: string) => {
       const e = k(chave);
       assert.ok(e && !e.disabled, `${chave} existe e está ligado`);

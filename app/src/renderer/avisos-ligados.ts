@@ -62,7 +62,7 @@ const AvisosLigados = {
       ajustar: () => o.config().abrirTetos(),
     });
     // o teto é da conta e o arquivo de configurações é um só: só a página à vista avisa, senão sairia um por projeto aberto
-    const verTetos = () => o.barra.aVista() && (avisos.arquivo(), avisos.uso(usoLido));
+    const verTetos = () => o.barra.aVista() && (avisos.arquivo(), avisos.uso(uso.naTela()));
     o.ponte.aoUso?.(u => {
       uso.mostrar(u);
       verTetos();

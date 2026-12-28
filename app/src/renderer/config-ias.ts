@@ -21,6 +21,8 @@ const ConfigIas = (() => {
     ],
   };
 
+  const { ajustes } = categoria;
+
   /** ir: abre uma página das Configurações. qual: a IA aberta dentro desta, se há uma. */
   function criar(
     ir: (para: string) => void,
@@ -178,11 +180,17 @@ const ConfigIas = (() => {
       }
       if (foco) (areaIas.querySelector<HTMLElement>(`[data-k="${foco}"]`) ?? areaIas.querySelector('h1'))?.focus();
     }
+    /** Com um lado principal ou um servidor que não tem contas a mais, a busca não as oferece. */
+    function acertarBusca() {
+      const tem = (onde?: string) => ConfigIa.IAS.some(k => onde === `ias/${k}` && paginas[k].sabeDeContas());
+      categoria.ajustes = ajustes.filter(([titulo, , onde]) => titulo !== ContasDaIa.CONTAS || tem(onde));
+    }
     ponte.aoIas?.(lista => {
       ias = lista;
       procurando = false;
       clearTimeout(mudo);
       ConfigIa.IAS.forEach(k => paginas[k].achou(daLista(k)));
+      acertarBusca();
       lerContas();
       desenharIas();
     });
@@ -194,6 +202,7 @@ const ConfigIas = (() => {
       pintar(c: ConfigServidor | null, aviso: string) {
         config = c;
         ConfigIa.IAS.forEach(k => paginas[k].config(c, aviso));
+        acertarBusca();
         lerContas();
         desenharIas();
       },

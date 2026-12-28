@@ -444,7 +444,11 @@
         ],
         "erro": "não li o time.json"
       },
-      "guardavel": true
+      "guardavel": true,
+      "contas": {
+        "claude": "claude-2",
+        "codex": "codex-2"
+      }
     }
   ]
 }

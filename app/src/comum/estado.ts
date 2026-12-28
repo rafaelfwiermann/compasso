@@ -133,6 +133,7 @@ export interface MissaoTela {
   arquivada?: boolean; // fora da lista até o dono trazer de volta
   time?: TimeNaMissao; // só na missão com time; o servidor ou o lado principal antigo não mandam
   guardavel?: boolean; // alguém entregou pronto: dá para guardar como time; idem
+  contas?: Record<IaDoAgente, string>; // em que conta de cada IA ela trabalha, se há mais de uma; idem
 }
 export interface EstadoTela {
   projeto: string;

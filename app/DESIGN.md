@@ -301,6 +301,12 @@ Peça ou tela nova só está pronta com os oito:
   que muda "no computador inteiro". Nada abre janela: o que roda um comando leva ao terminal, no projeto, e a pergunta antes de
   desligar aparece na própria página, com o teclado em Cancelar e Esc para desistir. Diz "assinatura", nunca "OAuth". Sem saber da conta,
   diz que não deu para conferir, e "Entrar" fica sem destaque. Os limites são as barras do quadro da barra de cima. Modelo tirado da lista fica no lugar, em `--texto-suave`, com "Pôr de volta".
+- **Contas a mais** (`config-ia-contas.ts`, só no Claude e no Codex): com uma conta, a página não muda, e a entrada é um item no
+  "⋯". Com mais de uma, "Contas" toma o lugar de "Assinatura" e de "Limites da conta": uma linha por conta, com o nome, as marcas,
+  os limites, os tetos e o "⋯" dela. Adicionar, renomear e tirar abrem na própria página; tirar começa em Cancelar e diz os
+  projetos que mudam. "Falta entrar" e "repetida" são em `--erro`, com o motivo e o botão ao lado. O texto fala do assunto do
+  projeto, nunca de folga: **nada na tela sugere trocar de conta por causa do limite.** Na barra e no quadro, o nome da conta só
+  sai na IA com mais de uma: o da missão à vista ou, sem ela, o do projeto. Apertada, a barra tira o nome antes das barrinhas.
 - **Quem faz, no Início** (`inicio-time.ts`): só existe se há time que valha no projeto. Escolhido um, a placa vem recolhida, com quem
   vem e o gasto; o que muda só desta vez abre nela, uma linha por membro, sem janela. Com algo que impede de começar, ela já vem
   aberta, com o motivo no membro. O que se muda ali não grava no time, e a placa diz isso, com "Voltar ao time".

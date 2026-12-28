@@ -7,6 +7,7 @@ import * as path from 'path';
 import type { TerminalComum } from '../comum/config';
 import type { AvulsoTela, EstadoTela, IaTela, PedidoAvulso, TipoAvulso } from '../comum/ipc';
 import { acharClaude, exigirClaude, FaltaPrograma, linhaDeComando } from './claude';
+import type { ContaAberta } from './contas';
 import { Falhas, motivoDaSaida, motivoDoErro, saiuNaHora, type Motivo } from './falhas';
 import { ehArquivo, noPath } from './noPath';
 import { envLimpo, Ptys } from './ptys';
@@ -122,20 +123,18 @@ export const CERTIFICADOS = ['NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZE
 /** Onde o Claude guarda a configuração: o app nunca passa CLAUDE_CONFIG_DIR adiante (envLimpo). */
 export const pastaDoClaude = (env: Env = process.env) => path.join(env.USERPROFILE ?? os.homedir(), '.claude');
 
-/** O settings.json da pessoa. Sem arquivo, ou ilegível: vazio, como no próprio Claude. */
-export function settingsDaPessoa(env: Env = process.env): Record<string, unknown> {
+/** O settings.json da pessoa. Sem arquivo, ou ilegível: vazio, como no próprio Claude. pasta: a da conta. */
+export function settingsDaPessoa(env: Env = process.env, pasta = pastaDoClaude(env)): Record<string, unknown> {
   try {
-    return (
-      JSON.parse(fs.readFileSync(path.join(pastaDoClaude(env), 'settings.json'), 'utf8').replace(/^\ufeff/, '')) ?? {}
-    );
+    return JSON.parse(fs.readFileSync(path.join(pasta, 'settings.json'), 'utf8').replace(/^\ufeff/, '')) ?? {};
   } catch {
     return {};
   }
 }
 
 /** O --settings de um Claude aberto pelo app: SO_ASSINATURA e os certificados da pessoa (a certificadosDaPessoa do Go). */
-export function soAssinatura(env: Env = process.env): string {
-  const daPessoa = settingsDaPessoa(env).env ?? {};
+export function soAssinatura(env: Env = process.env, pasta?: string): string {
+  const daPessoa = settingsDaPessoa(env, pasta).env ?? {};
   const s = JSON.parse(SO_ASSINATURA) as { env: Record<string, string> };
   for (const nome of CERTIFICADOS) {
     s.env[nome] = '';
@@ -158,6 +157,8 @@ export interface ModoAvulso {
   /** Já com o padrão do dono; '': o do programa da pessoa. */
   modelo: string;
   effort: string;
+  /** Em que conta abre. Ausente: a IA só tem uma. */
+  conta?: ContaAberta;
 }
 type Escolha = Pick<PedidoAvulso, 'modelo' | 'effort'>;
 /** Um pedido de avulso que é de uma IA, e não de um terminal. */
@@ -176,7 +177,8 @@ export const soPadrao = ({ modelo, effort }: Escolha): ModoAvulso => ({
 export function argumentos(p: PedidoAvulso, modo: ModoAvulso, env: Env): { args: string[]; aviso: string } {
   const par = (nome: string, valor: string) => (valor ? [nome, valor] : []);
   // um --settings só: o segundo apagaria o primeiro
-  const settings = { ...(modo.arquivoManda ? {} : JSON.parse(soAssinatura(env))), ...modo.settings };
+  const assinatura = () => JSON.parse(soAssinatura(env, modo.conta?.env.CLAUDE_CONFIG_DIR));
+  const settings = { ...(modo.arquivoManda ? {} : assinatura()), ...modo.settings };
   const args = {
     claude: () => [
       ...par('--settings', Object.keys(settings).length ? JSON.stringify(settings) : ''),
@@ -231,6 +233,8 @@ interface Comando {
   /** A do usuário: na do projeto, os arquivos dele escolheriam em que conta entrar. */
   pasta: string;
   args: string[];
+  /** Só com mais de uma conta. */
+  conta?: ContaAberta;
   /** O processo saiu. */
   acabou(): void;
 }
@@ -264,6 +268,8 @@ interface Abertura {
   comando?: Comando;
   chave: string;
   exe: string;
+  /** Como abriu, para a conversa voltar na mesma conta. */
+  modo: ModoAvulso;
   /** O que o programa precisa a mais no ambiente. */
   env?: Record<string, string>;
   desde: number;
@@ -303,13 +309,14 @@ export class Avulsos {
   }
 
   /** Atualizar uma IA ou entrar na conta dela, num terminal à vista no projeto aberto, rodando na pasta do usuário. */
-  async comandoIa(ia: Ia, qual: ComandoIa, acabou: () => void): Promise<void> {
-    const { titulo, args } = COMANDOS[ia][qual];
+  async comandoIa(ia: Ia, qual: ComandoIa, acabou: () => void, conta?: ContaAberta): Promise<void> {
+    const { titulo: comum, args } = COMANDOS[ia][qual];
+    const titulo = conta?.nome ? `Entrar na conta ${conta.nome} do ${NOMES[ia]}` : comum;
     if (this.lista.some(a => a.vivo && this.aberturas.get(a.id)?.comando?.titulo === titulo))
       throw new Error(REPETIDO[qual]);
     const env = this.o.env ?? process.env;
     await exigirPrograma(ia, env);
-    const comando = { ia, titulo, args, acabou, pasta: env.USERPROFILE ?? os.homedir() };
+    const comando = { ia, titulo, args, acabou, conta, pasta: env.USERPROFILE ?? os.homedir() };
     await this.abrir({ tipo: 'terminal', modelo: '', effort: '', missao: '' }, undefined, comando);
   }
 
@@ -341,7 +348,8 @@ export class Avulsos {
     const { args, aviso } = comando ? { args: comando.args, aviso: '' } : argumentos(p, modo, env);
     for (const texto of [aviso, comum?.aviso]) if (texto) this.o.erro(texto);
     const id = `v${++this.n}`;
-    const titulo = comando?.titulo ?? `${NOMES[p.tipo]} ${this.n}`;
+    const conta = comando?.conta ?? modo.conta;
+    const titulo = comando?.titulo ?? [`${NOMES[p.tipo]} ${this.n}`, conta?.nome].filter(Boolean).join(' · ');
     const a: AvulsoTela = {
       id,
       tipo: p.tipo,
@@ -351,10 +359,12 @@ export class Avulsos {
       modelo: modo.modelo,
       effort: modo.effort,
       ...(comando && { pasta: comando.pasta, comando: true }),
+      ...(conta && { conta: conta.id }),
     };
     this.lista.push(a);
     const pedido = { ...p, modelo: modo.modelo, effort: modo.effort };
-    const abertura: Abertura = { pedido, comando, chave: velha ?? id, exe, env: comum?.env, desde: 0 };
+    const mais = { ...comum?.env, ...conta?.env };
+    const abertura: Abertura = { pedido, comando, chave: velha ?? id, exe, modo, env: mais, desde: 0 };
     this.aberturas.set(id, abertura);
     this.iniciar(a, abertura, comum?.args ?? args);
   }
@@ -372,6 +382,7 @@ export class Avulsos {
     // sem esperar o 'pty-abrir' da tela: ele só ajusta o tamanho
     try {
       const limpo = envLimpo(env, p.tipo === 'terminal' && !comando);
+      for (const k of Object.keys(limpo)) if (abertura.env?.[k.toUpperCase()]) delete limpo[k]; // o Windows não separa maiúsculas
       abertura.pid = this.o.ptys.abrir(id, exe, args, pasta, 80, 24, { ...limpo, ...abertura.env });
     } catch (e) {
       this.o.dados(id, `\r\n[falha ao abrir ${exe}: ${(e as Error).message}]\r\n`);
@@ -390,13 +401,19 @@ export class Avulsos {
     return this.lista.flatMap(a => (a.vivo && a.tipo === 'codex' && this.aberturas.get(a.id)?.pid) || []);
   }
 
+  /** Os terminais de pé nesta conta, com o login dela. */
+  naConta(conta: string): string[] {
+    const da = ({ comando, modo }: Abertura) => (comando?.conta ?? modo.conta)?.id;
+    return this.lista.filter(a => a.vivo && da(this.aberturas.get(a.id)!) === conta).map(a => a.titulo);
+  }
+
   /** A conversa do Claude no painel; '' se não há. undefined: o id não é de avulso. */
   conversa(id: string): string | undefined {
     const a = this.de(id);
-    const pid = this.aberturas.get(id)?.pid;
+    const { pid, modo } = this.aberturas.get(id) ?? {};
     if (!a) return undefined;
     return a.vivo && a.tipo === 'claude' && pid
-      ? conversaAberta(pid, Date.parse(a.desde!), this.o.env?.USERPROFILE)
+      ? conversaAberta(pid, Date.parse(a.desde!), this.o.env?.USERPROFILE, modo?.conta?.env.CLAUDE_CONFIG_DIR)
       : '';
   }
 
@@ -408,11 +425,10 @@ export class Avulsos {
     const abertura = this.aberturas.get(id)!;
     const { pedido } = abertura;
     // o modelo e o effort são os da abertura, mesmo que o padrão do dono tenha mudado
-    const modo = {
-      ...(await this.o.modo({ ...pedido, tipo: 'claude' }, false)),
-      modelo: pedido.modelo,
-      effort: pedido.effort,
-    };
+    const agora = await this.o.modo({ ...pedido, tipo: 'claude' }, false);
+    // e a conta também: se a do projeto é outra, vale tudo como abriu, que as opções de agora são daquela
+    const mesma = (agora.conta?.id ?? 'claude') === (abertura.modo.conta?.id ?? 'claude');
+    const modo = { ...(mesma ? agora : abertura.modo), modelo: pedido.modelo, effort: pedido.effort };
     const { args } = argumentos(pedido, modo, this.o.env ?? process.env);
     const saida = this.o.ptys.saida(id);
     this.o.ptys.fechar(id);

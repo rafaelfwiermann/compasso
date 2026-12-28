@@ -161,7 +161,7 @@ func exemploArvore() arvore {
 		etapas = append(etapas, arvoreEtapa{fmt.Sprintf("F1.%d", i+1), "Etapa", s, 3})
 	}
 	return arvore{WS: wsContrato, Nome: "loja", Caminho: pastaContrato, Missoes: []arvoreMissao{{
-		Codigo: "M3", Nome: "Vendas", Estado: estadoArquivada, ArquivadaEm: depois, Guardavel: true, Agentes: append(agentes, pergunta, abrindo, interrompido, trabalhando, pausado),
+		Codigo: "M3", Nome: "Vendas", Estado: estadoArquivada, ArquivadaEm: depois, Guardavel: true, Contas: &contasDaMissao{"claude-2", "codex-2"}, Agentes: append(agentes, pergunta, abrindo, interrompido, trabalhando, pausado),
 		Tasks: []arvoreTask{
 			{Codigo: "001-a", Nome: "Somar", Pedido: "some", Estado: "blocked", Motivo: "parou", Resumo: "Qual mês?", EntregueEm: depois, Prova: &arvoreProva{3, 2, true}},
 			{Codigo: "002-b", Estado: "delegada"}, {Codigo: "003-c", Estado: "sem_entrega"}, {Codigo: "004-d", Estado: "done"}, {Codigo: "005-e", Estado: "sem_entrega"},

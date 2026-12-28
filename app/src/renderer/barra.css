@@ -109,7 +109,7 @@
 /* ---------- as abas não cabem (barra.ts): cedem os enfeites, os mesmos e na mesma ordem de quando a aba das
    Configurações aperta a barra (config.css). Nenhum botão some */
 @media (max-width: 1500px) {
-  .apertada :is(#versao, #ver-mapa .texto, .uso-tempo) {
+  .apertada :is(#versao, #ver-mapa .texto, .uso-tempo, .uso-nome) {
     display: none;
   }
 

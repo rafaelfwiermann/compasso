@@ -35,6 +35,17 @@
   gap: var(--esp-6);
 }
 
+.uso-nome {
+  max-width: 90px;
+  overflow: hidden;
+  color: var(--texto-suave);
+  text-overflow: ellipsis;
+}
+
+.uso-ia:is(.perto, .teto) > .uso-nome {
+  color: inherit;
+}
+
 .uso-barras {
   display: grid;
   gap: var(--esp-4);
@@ -324,7 +335,8 @@
 }
 
 @media (max-width: 1200px) {
-  #barra:has(#chamada:not([hidden])) .uso-barras {
+  #barra:has(#chamada:not([hidden])) .uso-barras,
+  #barra:has(#chamada:not([hidden])) .uso-nome {
     display: none;
   }
 

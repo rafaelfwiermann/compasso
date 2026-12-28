@@ -174,7 +174,7 @@ async function abrirIa(tipo: PedidoIa['tipo'], resposta: unknown) {
     chegou: () => {},
     erro: e => void saiu.push(e.message),
   });
-  const modo = await c.modoAvulso({ tipo, modelo: '', effort: '' }, true);
+  const modo = await c.modoAvulso({ tipo, modelo: '', effort: '' }, true, { dasContas });
   await assentar();
   return [modo, saiu];
 }
@@ -184,7 +184,8 @@ const lerLista = (respostas: Json) =>
     ok => void workflows({ pedir: montar(respostas).pedir, ws: () => WS }, (_n, r) => ok(r))(1, { tipo: 'ler' }),
   );
 
-const DAS_CONTAS = 'a tela das contas ainda não existe: é a parte seguinte da issue #23';
+/** A pasta das contas nos exemplos. */
+const dasContas = 'C:\\contas';
 const SO_COMANDOS = 'a tela mostra o código; isto é do missao.md e dos comandos do nucleo';
 const naLista = { formato: 'o formato do arquivo é assunto do servidor' };
 const prefixar = (p: string, o: Record<string, string>) =>
@@ -253,8 +254,8 @@ const LEITURAS: Leitura[] = [
     },
     naoUsa: { ws: 'o servidor só o manda à ligação do projeto, e o servidor.ts confere' },
   },
-  { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v), naoUsa: { env: DAS_CONTAS } },
-  { arquivo: 'abrir-outra', ler: v => abrirIa('codex', v), naoUsa: { env: DAS_CONTAS } },
+  { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v) },
+  { arquivo: 'abrir-outra', ler: v => abrirIa('codex', v) },
   {
     arquivo: 'modelos',
     ler: async v => {
@@ -566,7 +567,6 @@ const NAO_MANDA: Record<string, string> = {
   '/api/workflows workflow.formato': 'o servidor o escreve',
   '/api/voz/transcrever vocabulario': 'vale o das Configurações',
   '/api/times time.formato': 'o servidor o escreve',
-  '/api/ia/antigravity/abrir contas': DAS_CONTAS, // as três leem o mesmo corpo
 };
 const NAO_CHAMA: Record<string, string> = {
   '/api/uso/vivo': 'quem chama é o comando nucleo, na linha de estado do Claude',
@@ -576,14 +576,6 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
-  '/api/contas/adicionar': DAS_CONTAS,
-  '/api/contas/renomear': DAS_CONTAS,
-  '/api/contas/tirar': DAS_CONTAS,
-  '/api/contas/voltar': DAS_CONTAS,
-  '/api/contas/tetos': DAS_CONTAS,
-  '/api/contas/padrao': DAS_CONTAS,
-  '/api/contas/projeto': DAS_CONTAS,
-  '/api/contas/ligar': DAS_CONTAS,
 };
 
 /** Faz o app mandar tudo o que ele manda, pelas funções de verdade. */
@@ -597,7 +589,7 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
     '/api/projeto/abrir': contrato('projeto-aberto'),
     '/api/ia/claude/abrir': contrato('abrir-claude'),
     '/api/ia/codex/abrir': contrato('abrir-outra'),
-    '/api/ia/antigravity/abrir': contrato('abrir-outra'),
+    '/api/ia/antigravity/abrir': { ...contrato<object>('abrir-outra'), env: undefined }, // só tem uma conta
     '/api/uso/ler': contrato('uso'),
     '/api/agente/recomecar': { estado: 'vivo' },
   });
@@ -615,7 +607,7 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   await s.abrirAgora(id);
   await s.mudarConfig(validar('config-mudar', [{ claude_verbose: true }])[0]);
   for (const tipo of ['claude', 'codex', 'antigravity'] as const)
-    await s.modoAvulso({ tipo, modelo: 'opus', effort: 'high' }, true);
+    await s.modoAvulso({ tipo, modelo: 'opus', effort: 'high' }, true, { dasContas });
 
   const comCodex = { servidor, caminho: pasta.caminho, avulsos: { codexAbertos: () => [1234] } };
   await Projeto.prototype['contarCodex'].call(comCodex as unknown as Projeto);
@@ -628,6 +620,18 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
     await ias(...validar('ia-claude', [1, { ia, tipo: 'atualizar-modelos' }]));
   }
   await ias(...validar('ia-claude', [1, { tipo: 'adicionar-modelo', id: 'claude-x-1' }]));
+  const conta = 'claude-2';
+  for (const mudanca of [
+    { fazer: 'adicionar', nome: 'Pessoal' },
+    { fazer: 'renomear', conta, nome: 'Casa' },
+    { fazer: 'tirar', conta },
+    { fazer: 'voltar', conta },
+    { fazer: 'padrao', conta },
+    { fazer: 'tetos', conta, teto_5h_pct: 50, teto_semana_pct: 0 },
+    { fazer: 'projeto', projeto: 'C:\\Projetos\\loja', conta },
+    { fazer: 'ligar', ligado: true },
+  ])
+    await ias(...validar('ia-claude', [1, { tipo: 'contas', mudanca }]));
 
   const wf = workflows(servidor, () => {});
   const alvo = { origem: 'dono', nome: 'Vendas', versao: 'abc' };

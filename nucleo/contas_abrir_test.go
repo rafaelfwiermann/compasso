@@ -414,6 +414,9 @@ func TestMissaoGuardaAsContas(t *testing.T) {
 	if x := c.n.contasEmUso(); !slices.Contains(x, "codex-2") || !slices.Contains(x, usoCodex) { // a da missão e a do projeto
 		t.Fatal(x)
 	}
+	if x := c.arvore(c.r.WS).Missoes[0].Contas; x == nil || *x != (contasDaMissao{"claude-2", "codex-2"}) { // a tela mostra as da missão
+		t.Fatalf("%+v", x)
+	}
 	_, a1, cmd, _ := c.delegar(usoClaude)
 	c.abriuNa("A1", cmd, usoClaude, "claude-2")
 	_, a2, cmd, recibo := c.delegar(usoCodex)
@@ -902,8 +905,11 @@ func TestUmaContaAbreComoAntes(t *testing.T) {
 		t.Errorf("%q, quero %q", r, quer)
 	}
 	semConta("Codex", c.evento("abrir").Comando.Env, append(slices.Clone(base), envDoHookCodex, envChave)...)
-	if b, _ := json.Marshal(c.n.config()); strings.Contains(string(b), "conta") {
+	if b, _ := json.Marshal(c.n.config()); strings.Contains(strings.Replace(string(b), `"varias_contas":{}`, "", 1), "conta") {
 		t.Errorf("%s", b)
+	}
+	if x := c.arvore(c.r.WS).Missoes[0].Contas; x != nil {
+		t.Errorf("%+v", x)
 	}
 	if _, err := os.Stat(filepath.Join(c.n.dados(c.n.Casa), "contas")); err == nil {
 		t.Error("nasceu a pasta das contas")

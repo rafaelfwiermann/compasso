@@ -355,7 +355,10 @@ test('como abrir o avulso: o que o servidor diz; recusa vira erro; o padrão que
     ...aberto,
     arquivoManda: true,
   });
-  assert.equal(rotas[0], '/api/ia/claude/abrir {"projeto":"C:\\\\p","modelo":"","effort":"","do_menu":true}');
+  assert.equal(
+    rotas[0],
+    '/api/ia/claude/abrir {"projeto":"C:\\\\p","modelo":"","effort":"","do_menu":true,"contas":true}',
+  );
   await c.pedir();
   assert.deepEqual([configs.length, erros], [2, ['não guardei']]);
   resposta = new ErroHttp(409, 'desligado');

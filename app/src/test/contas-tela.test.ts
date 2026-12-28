@@ -1,0 +1,330 @@
+// As contas a mais do Claude e do Codex na tela: a página da IA, a escolha por projeto, a barra e o quadro dos limites. Com o
+// DOM e a ponte de mentira de pagina-ia-falsa.ts; o que a tela manda passa pela validação de verdade.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runInThisContext } from 'node:vm';
+import type { ContaClaude, PedidoIaClaude, RespostaIaClaude } from '../comum/ia-claude';
+import type { Config, IaTela } from '../comum/ipc';
+import { usoTela, type UsoTela } from '../comum/uso';
+import { documento, El } from './dom-falso';
+import { abrir, CONFIG, IAS, uso } from './pagina-ia-falsa';
+
+const COM: IaTela[] = IAS.map(i => ({ ...i, instalada: true, pagina: true, contas: true }));
+const LOJA = 'C:\\Projetos\\Loja';
+const SITE = 'C:\\Projetos\\site-novo';
+const uma: Config = { ...CONFIG, varias_contas: {} };
+const duas: Config = {
+  ...uma,
+  contas: { claude: [{ id: 'claude-2', nome: 'Pessoal' }] },
+  contas_do_programa: { claude: 'Empresa' },
+  conta_do_projeto: { [SITE.toLowerCase()]: { claude: 'claude-2' } },
+};
+const conta = (outra: Partial<NonNullable<ContaClaude['outras']>[number]> = {}): RespostaIaClaude => ({
+  pedido: 'conta',
+  ok: {
+    ...{ situacao: 'assinatura', plano: 'max', pasta: 'C:\\x\\.claude' },
+    outras: [
+      {
+        ...{
+          conta: 'claude-2',
+          situacao: 'assinatura',
+          plano: 'pro',
+          pasta: 'C:\\x\\contas\\claude-2',
+          repetida: false,
+        },
+        ...outra,
+      },
+    ],
+  },
+});
+const assentar = () => new Promise(ok => setImmediate(ok));
+const missao = (contas?: object) => ({ codigo: 'M3', aberta: true, contas });
+
+/** A página com duas contas, já conferidas, e dois projetos. */
+async function comDuas(outra = {}, config = duas) {
+  const t = abrir({ ias: COM, config });
+  t.respostas.conta = conta(outra);
+  t.respostas.contas = { pedido: 'contas', ok: { conta: 'claude-2', aviso: '' } };
+  t.respostas.entrar = { pedido: 'entrar', ok: true };
+  t.estado({ projeto: 'Loja', caminho: LOJA, missoes: [] });
+  t.projetos([
+    { nome: 'Loja', caminho: LOJA },
+    { nome: 'site-novo', caminho: SITE },
+  ]);
+  t.p.procurar();
+  await assentar();
+  t.pedidos.length = 0;
+  return t;
+}
+type Tela = Awaited<ReturnType<typeof comDuas>>;
+const escrever = (t: Tela, k: string, valor: string) => {
+  const e = t.k(k)!;
+  e.value = valor;
+  (e.oninput as (ev: object) => void)({ target: e });
+};
+const enviar = async (t: Tela, k: string) => {
+  const form = t.k(k)!.closest('form')!;
+  (form.onsubmit as (ev: object) => void)({ preventDefault: () => {} });
+  for (let i = 0; i < 5; i++) await assentar();
+};
+const contas = (t: Tela) => t.pedidos.flatMap((p: PedidoIaClaude) => (p.tipo === 'contas' ? [p.mudanca] : []));
+
+test('uma conta: nada muda na página, fora o item no "⋯"; servidor ou lado principal antigo não mostram nem ele', async () => {
+  const hoje = abrir({ config: CONFIG });
+  const nova = abrir({ ias: COM.map((i, n) => (n ? IAS[n] : i)), config: uma });
+  assert.equal(nova.texto(), hoje.texto());
+  await nova.apertar('mais');
+  assert.deepEqual(nova.menus(), ['Adicionar outra conta…', 'Descer na ordem das IAs', 'Desligar o Claude Code']);
+  for (const t of [hoje, abrir({ config: uma }), abrir({ ias: COM, config: CONFIG }), abrir({ config: duas })]) {
+    await t.apertar('mais');
+    assert.ok(!t.menus().some(m => /conta/i.test(m)));
+    assert.doesNotMatch(t.texto(), /Pessoal|Conta de cada projeto|Usar mais de uma conta/);
+  }
+});
+
+test('a primeira vez: dá nome às duas, adiciona e leva ao login; o nome recusado fica no campo, com o que foi escrito', async () => {
+  const t = abrir({ ias: COM, config: uma }) as Tela;
+  t.respostas.contas = { pedido: 'contas', ok: { conta: 'claude-2', aviso: '' } };
+  t.respostas.entrar = { pedido: 'entrar', ok: true };
+  await t.apertar('mais');
+  t.menu('Adicionar outra conta…')!.fazer!();
+  assert.match(t.texto(), /não vê a senha/);
+  escrever(t, 'conta-atual', 'Empresa');
+  escrever(t, 'conta-nova', ' empresa ');
+  await enviar(t, 'conta-nova');
+  assert.match(t.texto(), /nomes diferentes/);
+  assert.deepEqual(contas(t), []);
+  escrever(t, 'conta-nova', 'eu@casa.com');
+  t.gancho.aoPedir = p => {
+    if (p.tipo !== 'contas') return;
+    if (p.mudanca.fazer === 'renomear') t.p.pintar({ ...uma, contas_do_programa: { claude: 'Empresa' } }, '');
+    t.respostas.contas =
+      p.mudanca.fazer === 'adicionar' && p.mudanca.nome.includes('@')
+        ? { pedido: 'contas', erro: 'Não pode ser um e-mail.', campo: 'nome' }
+        : { pedido: 'contas', ok: { conta: 'claude-2', aviso: '' } };
+  };
+  await enviar(t, 'conta-nova');
+  assert.match(t.texto(), /Não pode ser um e-mail/);
+  assert.deepEqual([t.k('conta-nova')!.value, t.k('conta-atual')], ['eu@casa.com', undefined]); // o primeiro nome já valeu
+  escrever(t, 'conta-nova', 'Pessoal');
+  await enviar(t, 'conta-nova');
+  assert.deepEqual(contas(t), [
+    { fazer: 'renomear', conta: 'claude', nome: 'Empresa' },
+    { fazer: 'adicionar', nome: 'eu@casa.com' },
+    { fazer: 'adicionar', nome: 'Pessoal' },
+  ]);
+  assert.deepEqual(t.pedidos.at(-1), { tipo: 'entrar', conta: 'claude-2' });
+});
+
+test('duas contas: nome, plano, marcas, os limites e o teto de cada uma; o alto da página fala da conta do projeto', async () => {
+  const t = await comDuas();
+  t.uso(
+    uso({
+      contas: [
+        { ia: 'claude', janelas: [{ nome: 'semana', usado: 38 }], teto5h: 90, tetoSemana: 85 },
+        { ia: 'claude', conta: 'claude-2', janelas: [{ nome: 'semana', usado: 21 }], teto5h: 90, tetoSemana: 85 },
+      ],
+    }),
+  );
+  assert.match(t.texto(), /Empresa +Plano Max +este projeto +padrão.*38%.*Pessoal +Plano Pro.*21%/);
+  assert.match(t.texto(), /Abrir terminal em +?Empresa|Abrir terminal em Empresa/);
+  assert.doesNotMatch(t.texto(), /Limites da conta|Conectado com a sua assinatura/);
+  t.escolher('conta-teto-0:claude', '75');
+  assert.deepEqual(t.gravou, [{ uso_teto_5h_pct: 75 }]); // o da conta do programa é o da IA
+  t.escolher('conta-teto-1:claude-2', '60');
+  await assentar();
+  assert.deepEqual(contas(t), [{ fazer: 'tetos', conta: 'claude-2', teto_5h_pct: 0, teto_semana_pct: 60 }]);
+  await t.apertar('conta-mais:claude');
+  assert.deepEqual(t.menus(), ['Renomear', 'Entrar de novo']); // a do programa não se tira
+  await t.apertar('conta-mais:claude-2');
+  assert.deepEqual(t.menus(), ['Renomear', 'Tornar padrão', 'Entrar de novo', 'Tirar conta…']);
+});
+
+test('a conta de cada projeto: manda a escolha, e diz da missão aberta que segue na outra', async () => {
+  const t = await comDuas();
+  const k = `conta-projeto:${LOJA}`;
+  assert.deepEqual([t.k(k)!.value, t.k(`conta-projeto:${SITE}`)!.value], ['', 'claude-2']);
+  t.escolher(k, 'claude-2');
+  await assentar();
+  assert.deepEqual(contas(t), [{ fazer: 'projeto', projeto: LOJA, conta: 'claude-2' }]);
+  const escolhido = { ...duas, conta_do_projeto: { [LOJA.toLowerCase()]: { claude: 'claude-2' } } };
+  t.p.pintar(escolhido, '');
+  t.estado({ projeto: 'Loja', caminho: LOJA, missoes: [missao({ claude: 'claude', codex: 'codex' })] });
+  assert.match(t.texto(), /A M3 segue na Empresa, onde a conversa dela começou/);
+  assert.match(t.texto(), /Abrir terminal em Pessoal/);
+  t.p.pintar({ ...escolhido, varias_contas: { claude: false } }, '');
+  assert.doesNotMatch(t.texto(), /Conta de cada projeto|Adicionar conta/);
+  assert.match(t.texto(), /Desligada: tudo o que é novo abre em Empresa/);
+  t.escolher('conta-ligar', true);
+  await assentar();
+  assert.deepEqual(contas(t).at(-1), { fazer: 'ligar', ligado: true });
+});
+
+test('sem login ou repetida: nada abre nela, a tela diz por quê, e a repetida não pode ser escolhida', async () => {
+  const doProjeto = { ...duas, conta_do_projeto: { [LOJA.toLowerCase()]: { claude: 'claude-2' } } };
+  const fora = await comDuas({ situacao: 'fora' }, doProjeto);
+  assert.match(fora.texto(), /falta entrar.*Nada abre nesta conta até você entrar/);
+  assert.ok(fora.k('abrir')!.disabled);
+  await fora.apertar('entrar:claude-2');
+  assert.deepEqual(fora.pedidos.at(-1), { tipo: 'entrar', conta: 'claude-2' });
+  const login = (vivo: boolean) =>
+    fora.estado({ projeto: 'Loja', caminho: LOJA, missoes: [], avulsos: [{ vivo, comando: true, conta: 'claude-2' }] });
+  login(true);
+  fora.ias(COM); // outra coisa pediu a lista, com o login ainda aberto: a tela não diz que acabou
+  await assentar();
+  assert.doesNotMatch(fora.texto(), /Ninguém entrou/);
+  login(false);
+  fora.respostas.conta = conta({ repetida: true });
+  fora.ias(COM); // o terminal do login fechou
+  await assentar();
+  assert.match(fora.texto(), /O login de Pessoal já é o de outra conta da lista/);
+  assert.match(fora.texto(), /repetida.*fica sem uso/);
+  assert.ok(fora.k('abrir')!.disabled);
+  const opcoes = (t: Tela, projeto: string) => t.k(`conta-projeto:${projeto}`)!.children.map(o => o.textContent);
+  assert.deepEqual(opcoes(fora, SITE), ['Padrão (Empresa)', 'Empresa']);
+  assert.deepEqual(opcoes(fora, LOJA), ['Padrão (Empresa)', 'Empresa', 'Pessoal']); // já estava escolhida
+  await fora.apertar('conta-mais:claude-2');
+  assert.ok(!fora.menus().includes('Tornar padrão'));
+});
+
+test('tirar: pergunta na página, diz quais projetos passam à padrão, Esc desiste, e o logout que falhou aparece', async () => {
+  const t = await comDuas();
+  await t.apertar('conta-mais:claude-2');
+  t.menu('Tirar conta…')!.fazer!();
+  assert.match(t.texto(), /Tirar Pessoal\?.*site-novo passa para a padrão, Empresa.*C:\\x\\contas\\claude-2/);
+  assert.deepEqual(contas(t), []);
+  const caixa = t.k('conta-tirar')!.closest('.ia-confirmar')!;
+  (caixa.onkeydown as (e: object) => void)({ key: 'Escape', preventDefault: () => {} });
+  assert.equal(t.k('conta-tirar'), undefined);
+  t.menu('Tirar conta…')!.fazer!();
+  t.respostas.contas = { pedido: 'contas', erro: 'Feche antes: Claude 1 (Loja).', campo: '' };
+  await t.apertar('conta-tirar');
+  assert.match(t.texto(), /Tirar Pessoal\?.*Feche antes: Claude 1/); // a pergunta continua, com o motivo
+  t.respostas.contas = { pedido: 'contas', ok: { conta: 'claude-2', aviso: 'Tirei Pessoal, mas o login ficou.' } };
+  t.gancho.aoPedir = () =>
+    t.p.pintar({ ...duas, contas: { claude: [{ id: 'claude-2', nome: 'Pessoal', tirada: true }] } }, '');
+  await t.apertar('conta-tirar');
+  assert.match(t.texto(), /Tirei Pessoal, mas o login ficou/);
+  assert.doesNotMatch(t.texto(), /saiu do compasso e do login/);
+  delete t.gancho.aoPedir;
+  await t.apertar('mais');
+  t.menu('Adicionar outra conta…')!.fazer!();
+  await t.apertar('conta-volta:claude-2');
+  await assentar();
+  assert.deepEqual(contas(t).at(-1), { fazer: 'voltar', conta: 'claude-2' });
+  assert.deepEqual(t.pedidos.at(-1), { tipo: 'entrar', conta: 'claude-2' });
+});
+
+test('a pasta e o diagnóstico são os da conta do projeto', async () => {
+  const t = await comDuas({}, { ...duas, conta_padrao: { claude: 'claude-2' } });
+  t.respostas.pasta = { pedido: 'pasta', ok: true };
+  assert.match(t.texto(), /Da conta Pessoal: C:\\x\\contas\\claude-2/);
+  await t.apertar('pasta');
+  assert.deepEqual(t.pedidos.at(-1), { tipo: 'pasta', conta: 'claude-2' });
+  await t.apertar('diagnostico');
+  assert.deepEqual(t.pedidos.at(-1), { tipo: 'diagnostico', conta: 'claude-2' });
+});
+
+test('em lugar nenhum a tela sugere trocar de conta por causa do limite, nem fala em OAuth', async () => {
+  const t = await comDuas();
+  const cheia = (id?: string) => ({
+    ia: 'claude',
+    ...(id && { conta: id }),
+    janelas: [{ nome: '5 horas', usado: 99 }],
+  });
+  t.uso(uso({ contas: [cheia(), cheia('claude-2')] }));
+  assert.match(t.texto(), /no teto/);
+  assert.match(t.texto(), /nunca troca de conta por causa do limite, nem sugere isso/);
+  assert.doesNotMatch(t.texto(), /oauth|tem folga|use a outra|troque para/i);
+});
+
+// ---------- a barra, o quadro e o sino
+const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
+const daBarra = runInThisContext(`(function (window, document) {
+  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
+  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'contas-regras', 'uso', 'avisos-limite', 'inicio-contas'].map(ler).join('\n')}
+  return { Uso, juntarTeto, InicioContas, noMenu: usoNoMenu }; })`)({}, documento) as {
+  Uso: typeof Uso;
+  juntarTeto: typeof juntarTeto;
+  InicioContas: typeof InicioContas;
+  noMenu: typeof usoNoMenu;
+};
+const janela = (usado: number) => [{ nome: '5 horas', usado }];
+const LIMITES: UsoTela = usoTela({
+  ligado: true,
+  ias: [
+    { ia: 'claude', janelas: janela(44) },
+    { ia: 'codex', janelas: janela(10) },
+  ],
+  contas: [
+    { ia: 'claude', janelas: janela(44) },
+    { ia: 'claude', conta: 'claude-2', janelas: janela(95) },
+  ],
+});
+function barra() {
+  const botao = new El('button');
+  const quadro = Object.assign(new El('section'), { addEventListener() {}, matches: () => false, hidePopover() {} });
+  const u = daBarra.Uso.criar(botao as never, quadro as never, { atualizar() {}, ajustar() {} });
+  return { u, botao, quadro };
+}
+
+test('a barra e o quadro mostram a conta da missão; sem missão, a do projeto; com uma conta, nenhum nome', () => {
+  const { u, botao, quadro } = barra();
+  u.config(uma);
+  u.mostrar(usoTela({ ligado: true, ias: LIMITES.ias }));
+  assert.ok(!botao.querySelector('.uso-nome'));
+  assert.match(quadro.textContent, /Ajustar tetos/);
+
+  u.config({ ...duas, varias_contas: undefined }); // servidor de antes
+  u.mostrar(LIMITES);
+  assert.ok(!botao.querySelector('.uso-nome'));
+  u.config({ ...duas, conta_do_projeto: { [LOJA.toLowerCase()]: { claude: 'claude-2' } } });
+  u.mostrar(LIMITES);
+  const nomes = () => botao.querySelectorAll('.uso-nome').map(n => n.textContent);
+  assert.deepEqual(nomes(), ['Empresa']); // só na IA com mais de uma
+  u.lugar(LOJA, undefined);
+  assert.deepEqual(nomes(), ['Pessoal']);
+  assert.match(botao.getAttribute('aria-label')!, /Claude Code: no teto, usou 95% das 5 horas, conta Pessoal/);
+  assert.match(quadro.textContent, /Claude CodePessoalno teto/);
+  assert.match(quadro.textContent, /Ver em Suas IAs/);
+  u.lugar(LOJA, { claude: 'claude', codex: 'codex' }); // a missão começou na outra, e segue nela
+  assert.deepEqual(nomes(), ['Empresa']);
+  assert.match(daBarra.noMenu('claude').textContent, /95%/); // um terminal novo abre na do projeto
+  u.lugar(LOJA, { claude: 'claude-9', codex: 'codex' }); // a conta dela foi tirada: ninguém a lê
+  assert.match(botao.textContent, /–/);
+});
+
+test('o teto avisado é o da conta à vista, com o nome dela, e trocar de missão não repete o aviso', () => {
+  const { u } = barra();
+  u.config(duas);
+  u.mostrar(LIMITES);
+  const agora = Date.now();
+  let r = { tetos: {}, lista: [] as Aviso[] };
+  const ver = (claude: string) => {
+    u.lugar(LOJA, { claude, codex: 'codex' });
+    r = daBarra.juntarTeto(r.tetos, r.lista, u.naTela()!, { avisar: true, agora });
+    return r.lista.map(a => a.titulo);
+  };
+  assert.deepEqual(ver('claude'), []);
+  const avisou = ['Claude Code (Pessoal) no teto das 5 horas'];
+  assert.deepEqual(ver('claude-2'), avisou);
+  assert.deepEqual(ver('claude'), avisou);
+  assert.deepEqual(ver('claude-2'), avisou);
+});
+
+test('Início: só mostra a IA com mais de uma conta, e o botão leva à página dela', () => {
+  const idas: string[] = [];
+  const i = daBarra.InicioContas.criar(ia => idas.push(ia));
+  const bloco = i.bloco as unknown as El;
+  i.config(uma);
+  i.estado({ caminho: SITE, missoes: [missao({ claude: 'claude', codex: 'codex' })] as MissaoTela[] });
+  assert.ok(bloco.hidden);
+  i.config(duas);
+  assert.ok(!bloco.hidden);
+  assert.match(bloco.textContent, /Claude Code: PessoalA M3 segue na Empresa/);
+  assert.doesNotMatch(bloco.textContent, /Codex/);
+  (bloco.querySelector('button')!.onclick as () => void)();
+  assert.deepEqual(idas, ['claude']);
+});

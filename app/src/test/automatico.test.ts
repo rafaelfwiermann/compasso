@@ -10,7 +10,7 @@ import { documento, El } from './dom-falso';
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const { R, A } = runInThisContext(`(function (window, document) {
   class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-automatico-ajudantes', 'config-automatico-regras', 'config-automatico'].map(ler).join('\n')}
+  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'contas-regras', 'config-automatico-ajudantes', 'config-automatico-regras', 'config-automatico'].map(ler).join('\n')}
   return { R: ConfigAutomaticoRegras, A: ConfigAutomatico }; })`)({}, documento) as {
   R: typeof ConfigAutomaticoRegras;
   A: typeof ConfigAutomatico;
@@ -26,12 +26,10 @@ const ligaDesliga = (v: unknown): boolean =>
 
 test('toda opção de ligar e desligar do servidor está na página', () => {
   const naPagina = new Set(R.FUNCOES.map(f => f.campo as string));
-  // funciona no servidor, e a tela das contas é a parte seguinte da issue #23; com a linha dela na página, isto acusa, e sai
-  const semTela = ['varias_contas'];
   const fora = Object.keys(config).filter(nome => ligaDesliga(config[nome]) && !naPagina.has(nome));
   assert.deepEqual(
     fora,
-    semTela,
+    [],
     `o servidor tem opção que "O que é automático" não mostra: ${fora.join(', ')}. ` +
       'Ponha uma linha para cada uma em FUNCOES (app\\src\\renderer\\config-automatico-regras.ts).',
   );
@@ -129,5 +127,5 @@ test('a chave grava pelo caminho das outras páginas, e a que depende de outra f
   assert.equal(outras.getAttribute('aria-expanded'), 'false');
   revelar('Ditado por voz');
   assert.equal(outras.getAttribute('aria-expanded'), 'true');
-  assert.ok(A.categoria.ajustes.length === R.FUNCOES.length);
+  assert.ok(A.categoria.ajustes.length === R.FUNCOES.filter(f => R.existe(f, CONFIG)).length);
 });

@@ -124,7 +124,7 @@ export class Projeto {
       saiu: (id, c) => enviar('pty-saiu', id, c),
       tirar: id => janelas.tela.tirar(id),
       erro,
-      modo: async (p, doMenu) => (await servidor.modoAvulso(p, doMenu)) ?? soPadrao(p),
+      modo: async (p, doMenu) => (await servidor.modoAvulso(p, doMenu, gerais.contas)) ?? soPadrao(p),
       abriuCodex: () => void this.contarCodex(),
       shell: () => gerais.terminalComum,
     }));
@@ -186,6 +186,7 @@ export class Projeto {
       servidor,
       config: c => escrevendo.config(c, x => enviar('config', x)),
       comandoIa: (...a) => avulsos.comandoIa(...a),
+      naConta: conta => avulsos.naConta(conta).map(titulo => `${titulo} (${o.nome})`),
     });
     terminais.abrirPty = (id, cols, rows) => void servidor.abrirPty(id, cols, rows);
     this.receberConversa(escrevendo, recomeco);

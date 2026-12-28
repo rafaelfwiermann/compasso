@@ -482,7 +482,8 @@
 /* ---------- janela estreita com a aba aberta: o nome das abas vem antes dos enfeites da barra, e nenhum botão some. Cedem,
    nesta ordem: as barras dos limites e as folgas; o seletor da missão, coberto pelas Configurações; o "precisa de você" */
 @media (max-width: 1000px) {
-  #barra:has(#aba-config:not([hidden])) .uso-barras {
+  #barra:has(#aba-config:not([hidden])) .uso-barras,
+  #barra:has(#aba-config:not([hidden])) .uso-nome {
     display: none;
   }
 
@@ -513,7 +514,8 @@
 
 /* com a aba aberta, onde falta lugar para o nome das abas cedem os enfeites; com pergunta aberta, mais cedo */
 @media (max-width: 1500px) {
-  #barra:has(#aba-config:not([hidden])):has(#chamada:not([hidden])) .uso-barras {
+  #barra:has(#aba-config:not([hidden])):has(#chamada:not([hidden])) .uso-barras,
+  #barra:has(#aba-config:not([hidden])):has(#chamada:not([hidden])) .uso-nome {
     display: none;
   }
 
@@ -523,7 +525,8 @@
 }
 
 @media (max-width: 1240px) {
-  #barra:has(#aba-config:not([hidden])) .uso-barras {
+  #barra:has(#aba-config:not([hidden])) .uso-barras,
+  #barra:has(#aba-config:not([hidden])) .uso-nome {
     display: none;
   }
 

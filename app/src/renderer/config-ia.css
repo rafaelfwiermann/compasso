@@ -235,6 +235,118 @@
   font-size: var(--letra-13);
 }
 
+/* ---------- as contas a mais: o nome e as marcas; os limites; os tetos; o menu */
+.ia-contas {
+  display: grid;
+  gap: var(--esp-24);
+}
+
+.ia-contas:not(:has(> :not(:empty))) {
+  display: none;
+}
+
+.ia-contas > .config-estado {
+  margin: 0;
+}
+
+.ia-contas > .config-estado:empty {
+  display: none;
+}
+
+.conta {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) max-content 32px;
+  align-items: start;
+  gap: var(--esp-8) var(--esp-20);
+  padding-block: var(--esp-12);
+}
+
+.ia-pagina .p-caixa > :is(.conta, .conta-form, .conta-pe) {
+  margin-block: 0;
+}
+
+.ia-pagina .p-caixa > * + :is(.conta, .conta-form, .conta-pe) {
+  border-top: 1px solid;
+  border-image: var(--vinco) 1;
+}
+
+.conta-nome b {
+  display: block;
+  font-weight: var(--peso-forte);
+  overflow-wrap: anywhere;
+}
+
+.conta-marcas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-4);
+  margin-top: var(--esp-4);
+}
+
+.conta-meio {
+  display: grid;
+  justify-items: start;
+  gap: var(--esp-8);
+}
+
+.conta-meio > .uso-lista {
+  width: 100%;
+}
+
+.conta-tetos {
+  display: grid;
+  gap: var(--esp-4);
+  color: var(--texto-suave);
+  font-size: var(--letra-13);
+}
+
+.conta-tetos label {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-8);
+}
+
+.conta-tetos .p-seletor {
+  width: 128px;
+  min-height: 28px;
+  padding-block: var(--esp-2);
+}
+
+.conta-inteira {
+  grid-column: 1 / -1;
+}
+
+.conta-inteira.ia-confirmar {
+  margin-top: 0;
+}
+
+.conta-inteira.ia-confirmar > div:first-child {
+  flex: 1 1 380px;
+  min-width: 0;
+}
+
+.conta-inteira ul {
+  margin: var(--esp-6) 0 0;
+  padding-left: var(--esp-20);
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+:is(.conta-inteira, .conta-form):not(.ia-confirmar) {
+  display: grid;
+  gap: var(--esp-12);
+}
+
+:is(.conta-inteira, .conta-form) .p-campo > input {
+  width: 260px;
+  max-width: 100%;
+}
+
+.conta-form,
+.conta-pe {
+  padding-block: var(--esp-12);
+}
+
 @media (max-width: 1100px) {
   .ia-modelos > li {
     flex-wrap: wrap;
@@ -264,5 +376,18 @@
 
   .ia-pagina .p-controle {
     max-width: 100%;
+  }
+
+  .conta {
+    grid-template-columns: minmax(0, 1fr) 32px;
+  }
+
+  .conta > .p-botao-icone {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .conta > :is(.conta-meio, .conta-tetos) {
+    grid-column: 1 / -1;
   }
 }
