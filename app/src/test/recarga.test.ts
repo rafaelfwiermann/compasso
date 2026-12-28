@@ -7,9 +7,9 @@ import * as path from 'path';
 import type { EstadoTela } from '../comum/ipc';
 import { aplicar, ehF5, f5Ligado, Tela, Trecho, vigiar } from '../main/recarga';
 import { paginaFalsa } from './pagina-falsa';
+import { apagarPasta } from './apagar-pasta';
 
 const pausa = (ms: number) => new Promise(r => setTimeout(r, ms));
-
 // Pagina de mentira: o script de reposicao roda de verdade, sobre uma emenda que so anota.
 function tela(limite?: number) {
   const msgs: unknown[][] = [];
@@ -52,6 +52,7 @@ function projeto(): string {
 
 test('rajada de mudancas vira uma entrega so; temporario de editor e ignorado', async t => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vigia-'));
+  t.after(() => apagarPasta(d));
   const lotes: string[][] = [];
   // o vigia de verdade, que avisa o teste quando o evento de cada gravação chegou; o relógio do agrupamento é falso
   let chegou: (nome: string) => void = () => {};
@@ -80,11 +81,13 @@ test('rajada de mudancas vira uma entrega so; temporario de editor e ignorado', 
     assert.deepEqual(lotes, [['a.css', 'b.ts']]);
   } finally {
     parar();
+    t.mock.timers.reset(); // a insistência do apagarPasta usa o relógio de verdade
   }
 });
 
-test('so CSS copia e nao recarrega; script recarrega; erro de compilacao nao mexe na tela', async () => {
+test('so CSS copia e nao recarrega; script recarrega; erro de compilacao nao mexe na tela', async t => {
   const d = projeto();
+  t.after(() => apagarPasta(d));
   const chamadas: string[] = [];
   const pagina = {
     trocarCss: (n: string[]) => chamadas.push(`css ${n.join()}`),

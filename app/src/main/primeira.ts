@@ -53,7 +53,7 @@ function ehPasta(p: string): boolean {
   }
 }
 
-/** Dá para conectar no site: separa "sem internet" de "o instalador falhou", em qualquer idioma do Windows. */
+/** Dá para conectar no site: separa "não consegui conectar" de "o instalador falhou", em qualquer idioma do Windows. */
 function alcanca(endereco: string): Promise<boolean> {
   const { hostname, port, protocol } = new URL(endereco);
   return new Promise(ok => {
@@ -86,6 +86,8 @@ interface Opcoes {
   /** Registra o projeto na pasta (o "nucleo preparar"). Sem pasta, não é chamado. */
   preparar(pasta: string): Promise<void>;
   env?: Env;
+  /** Só o teste troca. */
+  conectar?(endereco: string): Promise<boolean>;
 }
 
 export class Primeira {
@@ -263,7 +265,9 @@ export class Primeira {
     // até ter a resposta, a tela segue em "Instalando…"
     const claude = await this.achar();
     const falhou = claude.situacao !== 'pronto' && !t.cancelado;
-    const semRede = falhou && t.qual === 'instalar' && !(await alcanca(this.instalador()));
+    // um computador ocupado passa do prazo de conexão: só duas sem conectar contam
+    const conectar = () => (this.o.conectar ?? alcanca)(this.instalador());
+    const semRede = falhou && t.qual === 'instalar' && !((await conectar()) || (await conectar()));
     this.trabalho = undefined;
     if (falhou && !t.cancelado)
       return this.concluir({ ...claude, situacao: 'falhou', motivo: semRede ? 'rede' : 'saida' });

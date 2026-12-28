@@ -374,7 +374,7 @@ pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`
   Com um time salvo que valha no projeto, "Quem faz" escolhe com quem a missão começa (`inicio-time.ts`). O servidor confere tudo
   antes de criar a missão, e a recusa volta para o Início, com o pedido e o time no lugar, também depois de um F5.
 - **Terminais avulsos** (o **+** da barra, a seta ao lado de "Nova missão", ou "Eu abro os terminais" no Início): Claude, Codex, Antigravity
-  (só as instaladas) ou o terminal comum (Configurações, Terminal), sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
+  (só as instaladas) ou o terminal de comandos (Configurações, Terminal), sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
   estiver vivo. Sobrevivem à recarga da tela, não a fechar o app. No Claude, quem diz como abrir (modelo padrão, permissão,
   idioma e o resto) é o servidor, em `POST /api/ia/claude/abrir`; com servidor antigo, vale a permissão do orquestrador. O
   "claude update" e o login da conta abrem num painel desses, mas rodam na pasta do usuário (os Detalhes dizem qual): na do
@@ -477,8 +477,8 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workfl
 - **Tamanho da letra dos terminais**: de 12 a 18 (padrão 13).
 - **Ao colar imagem** (página Terminal): guardar na missão e escrever o caminho (padrão), ou deixar o programa ler a área de
   transferência (`Alt+V`, como era). Vale na hora; arrastar guarda sempre. Com servidor antigo, a opção não aparece e vale o `Alt+V`.
-- **Terminal comum abre com** (página Terminal): o PowerShell mais novo (padrão), o Windows PowerShell, o Git Bash ou o
-  Prompt de comando; só os instalados aparecem. Vale no próximo terminal comum; os abertos não mudam. Se o escolhido sumir
+- **Terminal de comandos abre com** (página Terminal): o PowerShell mais novo (padrão), o Windows PowerShell, o Git Bash ou o
+  Prompt de comando; só os instalados aparecem. Vale no próximo terminal de comandos; os abertos não mudam. Se o escolhido sumir
   da máquina, abre no padrão e avisa. Com servidor antigo, a opção não aparece.
 - **F5 reorganiza a tela** (página Terminal): ligado por padrão. Desligado, o `F5` vai para o programa de dentro do
   terminal, e o item do menu "⋯" continua. Vale na hora. Com servidor antigo, a opção não aparece e o `F5` fica ligado.
@@ -677,7 +677,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/escrevendo.ts`   | avisa o servidor de que há texto por enviar ao orquestrador, para a pergunta não vencer        |
 | `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima           |
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                    |
-| `src/main/shells.ts`       | o programa do terminal comum: quais há na máquina e como abrir o escolhido                     |
+| `src/main/shells.ts`       | o programa do terminal de comandos: quais há na máquina e como abrir o escolhido               |
 | `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                             |
 | `src/main/pausa.ts`        | pausar e continuar: as teclas presas, a saída esperada e a conversa que traz o orquestrador    |
 | `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador             |
@@ -759,7 +759,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                        |
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                          |
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                              |
-| `…/config-shell.ts`        | o cartão "Terminal comum", da página Terminal                                                  |
+| `…/config-shell.ts`        | o cartão "Terminal de comandos", da página Terminal                                            |
 | `src/renderer/navegador.*` | o painel do navegador: abas, endereço, largura e onde a página do site fica                    |
 | `…/navegador-agentes.ts`   | a faixa das abas dos agentes no painel: assumir, devolver e o "Parar agentes"                  |
 | `…/navegador-agentes.ts`   | em `src/comum`: o que essa faixa e o lado principal dizem um ao outro                          |

@@ -43,7 +43,7 @@ const svgMarca = (ia: Marca, lado: number) =>
 /** A IA de um agente; sem agente, a do orquestrador. O servidor antigo não diz, e era sempre o Claude. */
 const iaDoAgente = (a?: { cli?: import('../comum/estado').IaDoAgente }): Marca => a?.cli ?? 'claude';
 
-/** A IA de um terminal avulso; null: PowerShell. */
+/** A IA de um terminal avulso; null: nenhuma (terminal de comandos). */
 // shortcut: o painel só recebe o título ("Codex 2"), que começa pelo nome; trocar quando 'aba-abrir' trouxer o tipo
 const iaDoTitulo = (titulo: string) =>
   (Object.keys(MARCAS) as Marca[]).find(ia => titulo.toLowerCase().startsWith(ia)) ?? null;

@@ -101,10 +101,7 @@ test('detalhes: só o que se sabe, em português', () => {
   const c = linhas({ avulso: avulso('codex') });
   assert.deepEqual([c.IA, c.Modelo, c['Esforço']], ['Codex', 'Padrão', 'Padrão']);
   const p = linhas({ avulso: avulso('terminal') });
-  assert.deepEqual(
-    [p.IA, p.Modelo, p['Esforço']],
-    ['nenhuma: terminal de comandos (PowerShell)', undefined, undefined],
-  );
+  assert.deepEqual([p.IA, p.Modelo, p['Esforço']], ['nenhuma: terminal de comandos', undefined, undefined]);
   // o login e a atualização do Claude não rodam na pasta do projeto
   const login = linhas({ avulso: { ...avulso('terminal'), pasta: 'C:\\Users\\exemplo' } });
   assert.deepEqual([p.Pasta, login.Pasta], ['C:\\exemplo', 'C:\\Users\\exemplo']);

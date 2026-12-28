@@ -147,7 +147,7 @@ const apoioAvulso = (a: AvulsoTela) =>
   a.comando
     ? MARCAS[iaDoComando(a.titulo)].nome
     : a.tipo === 'terminal'
-      ? 'PowerShell'
+      ? 'Terminal de comandos'
       : modeloEsforco(a) || 'modelo padrão';
 
 /** "agora", "4 min", "2 h", "3 d"; '' quando não se sabe desde quando. */
@@ -492,7 +492,7 @@ const TRACOS = {
   editar:
     '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
   times:
-    '<path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/>', // Lucide: users-round
+    '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>', // Lucide: network
   workflows:
     '<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
   navegador:

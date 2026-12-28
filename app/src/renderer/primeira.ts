@@ -102,7 +102,7 @@ function linhaClaude({ claude, minimo }: EstadoPrimeira): LinhaPrimeira {
         erro: claude.versao
           ? `Não consegui atualizar: ele continua na versão ${claude.versao}, e o compasso precisa da ${minimo}. Se você o instalou pelo npm ou pelo winget, atualize por lá e procure de novo.`
           : claude.motivo === 'rede'
-            ? 'Não consegui instalar: este computador não alcançou o site da Anthropic. Confira a internet e, em rede de empresa, se ela libera claude.ai.'
+            ? 'Não consegui conectar ao site da Anthropic para instalar. Confira a internet e, em rede de empresa, se ela libera claude.ai. Depois, tente de novo.'
             : 'Não consegui instalar. O motivo está abaixo.',
         botoes: [
           { texto: 'Tentar de novo', acao: claude.versao ? 'atualizar' : 'instalar' },
