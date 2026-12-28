@@ -1,25 +1,22 @@
 // O ditado sem app: as regras puras e o ditado.ts com tecla, relógio, microfone e servidor de mentira.
 import { mock, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar } from '../comum/ipc';
 import { textoFalado, type Fala, type RespostaFala } from '../comum/voz';
 import { transcrever } from '../main/voz';
 import { documento, focar } from './dom-falso';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const SCRIPTS = 'agentes marcas pecas-menu pecas config-audio ditado-regras ditado-faixa ditado ditado-destinos'.split(
   ' ',
 );
-const carregar = runInThisContext(
-  `(function (window, document, Gravador, copiarConferido) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${SCRIPTS.map(ler).join('\n')}
-  return [Ditado, DitadoRegras, DestinosDitado]; })`,
+const abrirTela = carregar(
+  SCRIPTS,
+  '[Ditado, DitadoRegras, DestinosDitado]',
+  ['window', 'document', 'Gravador', 'copiarConferido'],
+  { campos: true },
 );
-const [, R, Destinos] = carregar({}, documento, null, null) as [unknown, typeof DitadoRegras, typeof DestinosDitado];
+const [, R, Destinos] = abrirTela({}, documento, null, null) as [unknown, typeof DitadoRegras, typeof DestinosDitado];
 const assentar = async () => {
   for (let i = 0; i < 6; i++) await new Promise(ok => setImmediate(ok));
 };
@@ -74,7 +71,7 @@ function abrir(t: TestContext, config: object = {}) {
     },
   };
   const copiado: string[] = [];
-  const [D] = carregar(janela, documento, gravador, async (x: string) => copiado.push(x)) as [typeof Ditado];
+  const [D] = abrirTela(janela, documento, gravador, async (x: string) => copiado.push(x)) as [typeof Ditado];
   const pedidos: [number, Fala | null][] = [];
   const avisos: string[] = [];
   let ajustes = 0;

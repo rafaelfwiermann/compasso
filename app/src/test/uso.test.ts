@@ -2,20 +2,17 @@
 // do teto, um por janela. O relógio é o dos testes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar } from '../comum/ipc';
 import { usoTela, type UsoTela } from '../comum/uso';
 import { ErroHttp } from '../main/pedido';
 import { limites } from '../main/uso';
 import { documento, El } from './dom-falso';
+import { carregar } from './carregar';
 
-const fonte = ['agentes', 'marcas', 'uso', 'avisos-limite', 'avisos', 'config-limite']
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
-const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { tempoAteRenovar, usoNaBarra, usoDaIa, fraseUso, resumoDaBarra, juntarTeto, ConfigLimite }; })`,
+const t = carregar(
+  ['agentes', 'marcas', 'uso', 'avisos-limite', 'avisos', 'config-limite'],
+  '{ tempoAteRenovar, usoNaBarra, usoDaIa, fraseUso, resumoDaBarra, juntarTeto, ConfigLimite }',
+  ['window'],
 )({}) as {
   tempoAteRenovar: typeof tempoAteRenovar;
   usoNaBarra: typeof usoNaBarra;
@@ -407,12 +404,8 @@ test('o sino do teto avisa uma vez por janela, também depois de reabrir o app',
 });
 
 test('abrir o quadro pede uma leitura, e reabrir em seguida não vira recado', () => {
-  const scripts = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'uso'].map(n =>
-    readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'),
-  );
-  const Uso = runInThisContext(`(function (window, document) {
-    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-    ${scripts.join('\n')}\nreturn Uso; })`)({}, documento) as {
+  const scripts = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'uso'];
+  const Uso = carregar(scripts, 'Uso', ['window', 'document'], { campos: true })({}, documento) as {
     criar(b: El, q: El, a: { atualizar(): void; ajustar(): void }): { mostrar(u: UsoTela): void };
   };
   let toggle: (e: object) => void = () => {};

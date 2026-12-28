@@ -1,11 +1,9 @@
 // Fechar o app: a conta e o texto do aviso, quem responde (a tela ou o Windows) e o que não pergunta.
 import { test, TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { type AvisoSaida, type EstadoTela, type PassoSaida, type Ponte, validar } from '../comum/ipc';
 import { avisoFechar, avisoSaida, Saida as SaidaMain } from '../main/saida';
+import { carregar } from './carregar';
 
 const estado = (...agentes: [id: string, papel: string, situacao: string][]) =>
   ({
@@ -229,8 +227,7 @@ test('na tela: pedir de novo só acerta o texto, fechar a janela cancela, e o Wi
       return d;
     },
   };
-  const fonte = readFileSync(join(__dirname, '../renderer/saida.js'), 'utf8');
-  const tela = runInThisContext(`(function (Pecas) {${fonte}\nreturn Saida; })`)(Pecas) as typeof Saida;
+  const tela = carregar(['saida'], 'Saida', ['Pecas'])(Pecas) as typeof Saida;
   const passos: PassoSaida[] = [];
   let mandar: Parameters<NonNullable<Ponte['aoSaida']>>[0] = () => {};
   tela.ouvir({ saida: p => void passos.push(p), aoSaida: f => void (mandar = f) });

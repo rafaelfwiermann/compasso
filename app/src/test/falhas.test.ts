@@ -2,10 +2,8 @@
 // verdade. Roda com: npm test
 import { test, TestContext } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as os from 'node:os';
 import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { EstadoTela, FalhasTela } from '../comum/ipc';
 import { FaltaPrograma } from '../main/claude';
 import {
@@ -21,6 +19,7 @@ import {
 } from '../main/falhas';
 import { ErroHttp } from '../main/pedido';
 import { Tela } from '../main/recarga';
+import { carregar } from './carregar';
 
 function montar(t: TestContext) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -190,8 +189,8 @@ test('o detalhe sai sem chave nem senha', () => {
 });
 
 test('o nome do item é o da lateral; com mais de uma missão, diz de qual é o orquestrador', () => {
-  const fonte = ['agentes', 'falhas'].map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
-  const nome = runInThisContext(`(function () {${fonte}\nreturn nomeFalha; })`)() as typeof nomeFalha;
+  const SCRIPTS = ['agentes', 'falhas'];
+  const nome = carregar(SCRIPTS, 'nomeFalha')() as typeof nomeFalha;
   const agente = (id: string, codigo: string, papel: string, task: string | null, anterior = false) =>
     ({ id, codigo, papel, task, anterior }) as AgenteTela;
   const missao = (codigo: string, n: string, ...agentes: AgenteTela[]) => ({ codigo, nome: n, agentes }) as MissaoTela;
@@ -212,9 +211,7 @@ test('o nome do item é o da lateral; com mais de uma missão, diz de qual é o 
 });
 
 test('o "Copiar" dos detalhes não diz "copiado" quando o Windows recusa calado', async () => {
-  const fonte = ['agentes', 'copiar', 'falhas']
-    .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-    .join('\n');
+  const SCRIPTS = ['agentes', 'copiar', 'falhas'];
   let fica = '';
   let recusa = false;
   const area = { writeText: async (t: string) => void (fica = recusa ? '' : t), readText: async () => fica };
@@ -240,7 +237,7 @@ test('o "Copiar" dos detalhes não diz "copiado" quando o Windows recusa calado'
       no()
     ),
   };
-  const F = runInThisContext(`(function (window, document, navigator, Pecas) {${fonte}\nreturn Falhas; })`)(
+  const F = carregar(SCRIPTS, 'Falhas', ['window', 'document', 'navigator', 'Pecas'])(
     { innerHeight: 900, addEventListener: () => {} },
     { activeElement: null, body: null },
     { clipboard: area },

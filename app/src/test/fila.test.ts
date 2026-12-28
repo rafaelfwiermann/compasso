@@ -2,16 +2,13 @@
 // campo `fila`, que o servidor antigo não manda.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'lateral', 'fechar'].map(ler).join('\n');
-const carregar = (document: object) =>
-  runInThisContext(
-    `(function (window, document) {${fonte}
-     return { visual, situacaoAgente, motivoSaida, lugarFila, resumoMissao, montarLateral, fechaSemPerguntar, decidirClique, apoioAgente, Fechar }; })`,
+const abrirTela = (document: object) =>
+  carregar(
+    ['agentes', 'marcas', 'lateral', 'fechar'],
+    '{ visual, situacaoAgente, motivoSaida, lugarFila, resumoMissao, montarLateral, fechaSemPerguntar, decidirClique, apoioAgente, Fechar }',
+    ['window', 'document'],
   )({}, document) as {
     visual: typeof visual;
     situacaoAgente: typeof situacaoAgente;
@@ -24,7 +21,7 @@ const carregar = (document: object) =>
     apoioAgente: typeof apoioAgente;
     Fechar: typeof Fechar;
   };
-const t = carregar({});
+const t = abrirTela({});
 
 const agente = (codigo: string, extra: Partial<AgenteTela> = {}): AgenteTela => ({
   id: codigo.toLowerCase(),
@@ -152,7 +149,7 @@ function comFechar(agora: () => AgenteTela) {
   };
   const fechados: string[] = [];
   const avisos: string[] = [];
-  const fechar = carregar({
+  const fechar = abrirTela({
     getElementById: (id: string) => (id === 'fechar-ajudante' ? dialogo : texto),
   }).Fechar.criar({
     ponte: { fechar: (id: string) => fechados.push(id) } as unknown as import('../comum/ipc').Ponte,
@@ -200,7 +197,7 @@ test('tirar da fila de quem já saiu dela enquanto a pergunta estava na tela: na
 test('a janela de quem espera: com o Claude desligado não oferece "Abrir agora", que seria recusado', () => {
   const abertas: { acoes: { texto: string }[]; textos: string[] }[] = [];
   const nos: { textContent: string; dataset: object; replaceChildren: () => void }[] = [];
-  const FilaDela = runInThisContext(`(function (Pecas) {${ler('agentes')}\n${ler('fila')}\nreturn Fila; })`)({
+  const FilaDela = carregar(['agentes', 'fila'], 'Fila', ['Pecas'])({
     h: (_: string, __: object, texto = '') => {
       const no = { textContent: texto, dataset: {}, replaceChildren: () => {} };
       nos.push(no);

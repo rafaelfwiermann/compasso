@@ -1,17 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
 // paineis.js é script comum, depois de agentes.js, marcas.js, pecas.js, grade.js e arrastar.js: avaliados dentro de uma função, com um window
 // de mentira.
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'grade', 'arrastar', 'arranjo', 'paineis']
-  .map(ler)
-  .join('\n');
-const [arranjar, grade, fora, caber, montarGrade, repor] = runInThisContext(
-  `(function (window) {${fonte}\nreturn [arranjarPaineis, gradePaineis, foraDaTela, caberPaineis, montarPaineis, reporArranjo]; })`,
+const SCRIPTS = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'grade', 'arrastar', 'arranjo', 'paineis'];
+const [arranjar, grade, fora, caber, montarGrade, repor] = carregar(
+  SCRIPTS,
+  '[arranjarPaineis, gradePaineis, foraDaTela, caberPaineis, montarPaineis, reporArranjo]',
+  ['window'],
 )({}) as [
   typeof arranjarPaineis,
   typeof gradePaineis,
@@ -407,7 +404,7 @@ class Falso {
   }
 }
 const telaCom = (window: object) =>
-  runInThisContext(`(function (window, document) {${fonte}\nreturn Paineis; })`)(window, {
+  carregar(SCRIPTS, 'Paineis', ['window', 'document'])(window, {
     createElement: () => new Falso(),
   }) as typeof Paineis;
 const Tela = telaCom({});
@@ -626,9 +623,9 @@ test('Ctrl+Tab fica na missão à vista', () => {
 });
 
 // lateral.js também é script comum; só a decisão do clique e os pedidos pendentes são usados.
-const [decidir, fechada, pedidosNovos] = runInThisContext(
-  `(function (window) {${ler('lateral')}\nreturn [decidirClique, missaoFechada, criarPedidos]; })`,
-)({}) as [typeof decidirClique, typeof missaoFechada, typeof criarPedidos];
+const [decidir, fechada, pedidosNovos] = carregar(['lateral'], '[decidirClique, missaoFechada, criarPedidos]', [
+  'window',
+])({}) as [typeof decidirClique, typeof missaoFechada, typeof criarPedidos];
 
 test('o que o clique na lateral faz em cada situação', () => {
   const agente = (papel: 'orquestrador' | 'ajudante', situacao: string, anterior = false) =>

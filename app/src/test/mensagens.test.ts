@@ -1,17 +1,13 @@
 // A página "Mensagens automáticas", com um DOM de mentira, e o pedido dela ao servidor.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { mudancas } from '../comum/config';
 import type { Config } from '../comum/ipc';
 import { mensagensRecebidas, type RespostaMensagens } from '../comum/mensagens';
 import { mensagens } from '../main/mensagens';
 import { ErroHttp } from '../main/pedido';
 import { documento, El } from './dom-falso';
-
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
+import { carregar } from './carregar';
 
 const DO_SERVIDOR = mensagensRecebidas({
   max_texto: 20,
@@ -42,10 +38,20 @@ function pagina(semPonte = false) {
   let responder: (r: RespostaMensagens | null) => void = () => {};
   const pedidos: Partial<Config>[] = [];
   const ponte = semPonte ? {} : { lerMensagens: () => {}, aoMensagens: (f: typeof responder) => void (responder = f) };
-  const M = runInThisContext(`(function (window, document, ponte, setTimeout, clearTimeout, queueMicrotask) {
-    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-automatico-ajudantes', 'config-automatico-regras', 'config-mensagens'].map(ler).join('\n')}
-    return ConfigMensagens; })`)(
+  const M = carregar(
+    [
+      'agentes',
+      'marcas',
+      'pecas-menu',
+      'pecas',
+      'config-automatico-ajudantes',
+      'config-automatico-regras',
+      'config-mensagens',
+    ],
+    'ConfigMensagens',
+    ['window', 'document', 'ponte', 'setTimeout', 'clearTimeout', 'queueMicrotask'],
+    { campos: true },
+  )(
     {},
     documento,
     ponte,

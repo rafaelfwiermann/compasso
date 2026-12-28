@@ -2,22 +2,21 @@
 // no campo, na tela, guardada, nem em mensagem de erro. Com um DOM e uma ponte de mentira.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar } from '../comum/ipc';
 import type { PedidoDecisor, RespostaDecisor, ServicoDecisor } from '../comum/decisor';
 import { decisor } from '../main/decisor';
 import { ErroHttp } from '../main/pedido';
 import { documento, El, focar } from './dom-falso';
+import { carregar } from './carregar';
 
 const CHAVE = 'sk-de-mentira-0123456789';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const montar = runInThisContext(`(function (window, document, ponte, setTimeout, clearTimeout) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'chave-linha', 'config-decisor'].map(ler).join('\n')}
-  return ConfigDecisor; })`);
+const montar = carregar(
+  ['agentes', 'marcas', 'pecas-menu', 'pecas', 'chave-linha', 'config-decisor'],
+  'ConfigDecisor',
+  ['window', 'document', 'ponte', 'setTimeout', 'clearTimeout'],
+  { campos: true },
+);
 
 const servico = (id: string, mais: Partial<ServicoDecisor> = {}): ServicoDecisor => ({
   id,

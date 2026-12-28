@@ -2,15 +2,13 @@
 // projeto e por mudança) e a página "Cobrança", com o DOM de mentira.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { arquivosCobranca, type CobrancaTela } from '../comum/cobranca';
 import { validar, type Config } from '../comum/ipc';
 import { cobranca } from '../main/cobranca';
 import { chavePasta } from '../main/config';
 import { ErroHttp } from '../main/pedido';
 import { documento, El, focar, guardado } from './dom-falso';
+import { carregar } from './carregar';
 
 const SEGREDO = 'INVENTADO-QUE-NAO-PODE-SAIR';
 const PASTA = 'C:\\João e cia\\Loja';
@@ -51,11 +49,12 @@ const sujo = () =>
     doProjeto('env.NODE_EXTRA_CA_CERTS', 'certificado', 'settings.local.json'),
   ]);
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const montar = runInThisContext(`(function (window, document, ponte, setTimeout, clearTimeout) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'avisos-limite', 'avisos-cobranca', 'avisos', 'config-cobranca'].map(ler).join('\n')}
-  return { juntarCobranca, Avisos, ConfigCobranca }; })`);
+const montar = carregar(
+  ['agentes', 'marcas', 'pecas-menu', 'pecas', 'avisos-limite', 'avisos-cobranca', 'avisos', 'config-cobranca'],
+  '{ juntarCobranca, Avisos, ConfigCobranca }',
+  ['window', 'document', 'ponte', 'setTimeout', 'clearTimeout'],
+  { campos: true },
+);
 type Tela = {
   juntarCobranca: typeof juntarCobranca;
   Avisos: typeof Avisos;

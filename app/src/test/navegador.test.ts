@@ -1,8 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar } from '../comum/ipc';
 import {
   abasDoArquivo,
@@ -19,11 +16,10 @@ import {
   proibida,
   proximoZoom,
 } from '../main/navegador-regras';
+import { carregar } from './carregar';
 
 // navegador.js é script comum: avaliado dentro de uma função; o que se testa aqui não toca na tela.
-const Tela = runInThisContext(
-  `(function () {${readFileSync(join(__dirname, '../renderer/navegador.js'), 'utf8')}\nreturn NavegadorTela; })`,
-)() as typeof NavegadorTela;
+const Tela = carregar(['navegador'], 'NavegadorTela')() as typeof NavegadorTela;
 
 test('endereço digitado: sem protocolo vira https (http neste computador); o que não é endereço é recusado', () => {
   for (const [digitado, vira] of [

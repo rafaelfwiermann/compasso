@@ -1,10 +1,7 @@
 // O navegador dos agentes sem Electron: os pedidos que chegam do servidor, o que se lê e se faz numa página de mentira, as
 // senhas que não saem e a faixa do painel. O Chromium de verdade não roda aqui.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { runInThisContext } from 'node:vm';
 import type { EstadoNavegadorAgentes, PedidoNavegadorAgentes } from '../comum/navegador-agentes';
 import { validar } from '../comum/ipc';
 import { agir, lerTecla, type Mesa, type Passo } from '../main/navegador-agir';
@@ -15,6 +12,7 @@ import { enderecoDoAgente, portasDoCompasso } from '../main/navegador-regras';
 import { Ritmo, TETO_DO_DONO } from '../main/navegador-ritmo';
 import { type Instantaneo, Segredos } from '../main/navegador-segredos';
 import { documento, El } from './dom-falso';
+import { carregar } from './carregar';
 
 const assentar = async () => {
   for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r));
@@ -713,11 +711,12 @@ test('a tela só pede ver, parar, liberar, assumir, devolver, entrar e responder
 });
 
 test('a faixa mostra cada agente, assiste, para e libera; sem agente, some', () => {
-  const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-  const Tela = runInThisContext(`(function (window, document) {
-    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'navegador-agentes'].map(ler).join('\n')}
-    return NavegadorAgentesTela; })`)({}, documento) as typeof NavegadorAgentesTela;
+  const Tela = carregar(
+    ['agentes', 'marcas', 'pecas-menu', 'pecas', 'navegador-agentes'],
+    'NavegadorAgentesTela',
+    ['window', 'document'],
+    { campos: true },
+  )({}, documento) as typeof NavegadorAgentesTela;
   const pedidos: PedidoNavegadorAgentes[] = [];
   let chega: (e: EstadoNavegadorAgentes) => void = () => {};
   let trocas = 0;
@@ -756,11 +755,12 @@ test('a faixa mostra cada agente, assiste, para e libera; sem agente, some', () 
 });
 
 test('o endereço do agente leva o cadeado só na conexão segura, e nada quando não se sabe', () => {
-  const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-  const Tela = runInThisContext(`(function (window, document) {
-    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'navegador-agentes'].map(ler).join('\n')}
-    return NavegadorAgentesTela; })`)({}, documento) as typeof NavegadorAgentesTela;
+  const Tela = carregar(
+    ['agentes', 'marcas', 'pecas-menu', 'pecas', 'navegador-agentes'],
+    'NavegadorAgentesTela',
+    ['window', 'document'],
+    { campos: true },
+  )({}, documento) as typeof NavegadorAgentesTela;
   const el = (url: string, conexao?: 'segura' | 'insegura' | 'comum' | 'falhou') =>
     Tela.endereco({ agente: 1, codigo: 'A1', missao: 1, titulo: '', fazendo: '', url, conexao }) as unknown as El;
   const cadeados = (e: El) => e.children.length - 1; // fora o endereço
@@ -779,12 +779,13 @@ test('o endereço do agente leva o cadeado só na conexão segura, e nada quando
 });
 
 test('assumir e devolver: de quem é a vez, a pergunta da página, o teclado e o aviso de que fechou', () => {
-  const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
   const avisos: string[] = [];
-  const Tela = runInThisContext(`(function (window, document, avisar) {
-    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'navegador-agentes'].map(ler).join('\n')}
-    return NavegadorAgentesTela; })`)({}, documento, (t: string) => void avisos.push(t)) as typeof NavegadorAgentesTela;
+  const Tela = carregar(
+    ['agentes', 'marcas', 'pecas-menu', 'pecas', 'navegador-agentes'],
+    'NavegadorAgentesTela',
+    ['window', 'document', 'avisar'],
+    { campos: true },
+  )({}, documento, (t: string) => void avisos.push(t)) as typeof NavegadorAgentesTela;
   const pedidos: PedidoNavegadorAgentes[] = [];
   let chega: (e: EstadoNavegadorAgentes) => void = () => {};
   const ponte = {
@@ -851,11 +852,12 @@ test('assumir e devolver: de quem é a vez, a pergunta da página, o teclado e o
 });
 
 test('Configurações: a chave dos agentes precisa do navegador ligado, e some no servidor que não a tem', () => {
-  const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-  const Pagina = runInThisContext(`(function (window, document) {
-    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-navegador'].map(ler).join('\n')}
-    return ConfigNavegador; })`)({}, documento) as typeof ConfigNavegador;
+  const Pagina = carregar(
+    ['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-navegador'],
+    'ConfigNavegador',
+    ['window', 'document'],
+    { campos: true },
+  )({}, documento) as typeof ConfigNavegador;
   const gravadas: unknown[] = [];
   const { pagina, pintar } = Pagina.criar(m => gravadas.push(m), 'sem servidor');
   const linha = (pagina[1] as unknown as El)
@@ -877,11 +879,12 @@ test('Configurações: a chave dos agentes precisa do navegador ligado, e some n
 });
 
 test('Configurações: aonde os agentes vão; a lista só grava nome de site, e o que está errado fica no campo', () => {
-  const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-  const Pagina = runInThisContext(`(function (window, document) {
-    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-navegador'].map(ler).join('\n')}
-    return ConfigNavegador; })`)({}, documento) as typeof ConfigNavegador;
+  const Pagina = carregar(
+    ['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-navegador'],
+    'ConfigNavegador',
+    ['window', 'document'],
+    { campos: true },
+  )({}, documento) as typeof ConfigNavegador;
   for (const [escrito, vira] of [
     ['Exemplo.com.br', 'exemplo.com.br'],
     ['https://www.exemplo.com.br:8443/conta?x=1', 'exemplo.com.br'],

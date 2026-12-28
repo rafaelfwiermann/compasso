@@ -1,11 +1,8 @@
 // O estado novo que chega com o mouse apertado num botão espera o clique, e nunca fica preso.
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
-const fonte = readFileSync(join(__dirname, '../renderer/clique-inteiro.js'), 'utf8');
 type Ouvinte = (e: object) => void;
 
 function montar() {
@@ -13,9 +10,7 @@ function montar() {
   mock.timers.enable({ apis: ['setTimeout'] });
   const ouvintes: Record<string, Ouvinte> = {};
   const janela = { addEventListener: (tipo: string, f: Ouvinte) => (ouvintes[tipo] = f) };
-  const segurar = runInThisContext(`(function (window) {${fonte}\nreturn semCortarClique; })`)(
-    janela,
-  ) as typeof semCortarClique;
+  const segurar = carregar(['clique-inteiro'], 'semCortarClique', ['window'])(janela) as typeof semCortarClique;
   const feito: string[] = [];
   const receber = segurar((e: string) => feito.push(e));
   const alvo = (botao: boolean) => ({ closest: (s: string) => (botao && s === 'button' ? {} : null) });

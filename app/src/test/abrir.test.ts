@@ -1,13 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
 // abrir.js é script comum: avaliado dentro de uma função, sem ponte e com window de mentira.
-const Abr = runInThisContext(
-  `(function (window) {${readFileSync(join(__dirname, '../renderer/abrir.js'), 'utf8')}\nreturn Abrir; })`,
-)({}) as typeof Abrir;
+const Abr = carregar(['abrir'], 'Abrir', ['window'])({}) as typeof Abrir;
 
 type Ia = import('../comum/ipc').IaTela;
 type Item = ReturnType<typeof Abr.itens>[number];
@@ -179,9 +175,7 @@ test('o + da barra abre o mesmo menu da seta, preso a ele, e cada item faz o mes
   });
   const guardado: Record<string, string> = {};
   const janela = { localStorage: { setItem: (k: string, v: string) => (guardado[k] = v), getItem: () => null } };
-  const Com = runInThisContext(
-    `(function (window) {${readFileSync(join(__dirname, '../renderer/abrir.js'), 'utf8')}\nreturn Abrir; })`,
-  )(janela) as typeof Abrir;
+  const Com = carregar(['abrir'], 'Abrir', ['window'])(janela) as typeof Abrir;
   const mais = { append: () => {}, onclick: null as null | (() => void) };
   Com.botaoNova(
     () => novas++,
@@ -225,9 +219,7 @@ test('última escolha: a guardada volta; estragada ou impossível não quebra', 
 test('a nota do terminal é o programa escolhido nas Configurações, e muda junto; servidor antigo, sem nota', () => {
   let mudou: (c: object | null) => void = () => {};
   const ponte = { aoConfig: (f: typeof mudou) => (mudou = f) };
-  const Com = runInThisContext(
-    `(function (window, ponte) {${readFileSync(join(__dirname, '../renderer/abrir.js'), 'utf8')}\nreturn Abrir; })`,
-  )({}, ponte) as typeof Abrir;
+  const Com = carregar(['abrir'], 'Abrir', ['window', 'ponte'])({}, ponte) as typeof Abrir;
   const nada = () => {};
   const nota = () => achar(Com.itens(TRES, nada, nada, nada), 'Terminal de comandos').nota;
   const com = (terminal_comum?: string, terminal_instalados?: string[]) => {

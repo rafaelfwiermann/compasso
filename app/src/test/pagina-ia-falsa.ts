@@ -1,15 +1,12 @@
 // A bancada dos testes da página de uma IA: as Configurações montadas com um DOM e uma ponte de mentira. O que a tela manda passa
 // pela validação de verdade.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { ModelosClaude, PedidoIaClaude, RespostaIaClaude } from '../comum/ia-claude';
 import { validar, type Config, type IaTela } from '../comum/ipc';
 import { usoTela, type UsoTela } from '../comum/uso';
 import { documento, El } from './dom-falso';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const SCRIPTS = [
   'agentes',
   'marcas',
@@ -24,11 +21,12 @@ const SCRIPTS = [
   'config-ia-antigravity',
 ].concat([...['config-ia-modelos', 'config-ia-cli', 'config-ia', 'config-ias', 'abrir']]);
 type Item = Extract<ItemMenu, { texto: string }>;
-const montar = runInThisContext(`(function (window, document, ponte, aoMenu, setTimeout, clearTimeout) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${SCRIPTS.map(ler).join('\n')}
-  Pecas.menu = (ancora, itens) => aoMenu(itens);
-  return { ConfigIas, ConfigIa, ModelosDaIa, IA_CLAUDE }; })`);
+const montar = carregar(
+  SCRIPTS,
+  '{ ConfigIas, ConfigIa, ModelosDaIa, IA_CLAUDE }',
+  ['window', 'document', 'ponte', 'aoMenu', 'setTimeout', 'clearTimeout'],
+  { campos: true, depois: `Pecas.menu = (ancora, itens) => aoMenu(itens);` },
+);
 
 export const MODELOS: ModelosClaude = {
   lista: [

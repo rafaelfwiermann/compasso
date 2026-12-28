@@ -1,16 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
 // agentes.js, marcas.js e pecas.js são scripts comuns: avaliados dentro de uma função, com um document que só guarda.
-const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas']
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
 const documento = { createElement: () => ({ setAttribute() {}, append() {}, className: '', innerHTML: '' }) };
-const t = runInThisContext(
-  `(function (document) {${fonte}\nreturn { MARCAS, TRACOS, URGENCIA, iaDoTitulo, iaDoComando, icone: Pecas.icone, svg }; })`,
+const t = carregar(
+  ['agentes', 'marcas', 'pecas-menu', 'pecas'],
+  '{ MARCAS, TRACOS, URGENCIA, iaDoTitulo, iaDoComando, icone: Pecas.icone, svg }',
+  ['document'],
 )(documento) as {
   MARCAS: typeof MARCAS;
   TRACOS: Record<string, string>;

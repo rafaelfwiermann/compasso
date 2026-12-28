@@ -6,10 +6,10 @@ import { once } from 'node:events';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { runInThisContext } from 'node:vm';
 import { EstadoPrimeira, validar } from '../comum/ipc';
 import { cuidadosPasta, Primeira, versaoMenor } from '../main/primeira';
 import { nodeFalso } from './node-falso';
+import { carregar } from './carregar';
 
 // o .cmd repassa %* como o do npm; quem responde é o node
 const FALSO = `const { existsSync, readFileSync } = require('fs');
@@ -319,10 +319,10 @@ test('versões e cuidados com a pasta', () => {
 });
 
 test('a página: todo estado tem texto, e todo botão é uma ação que o lado principal aceita', () => {
-  const ler = (n: string) => fs.readFileSync(path.join(__dirname, `../renderer/${n}.js`), 'utf8');
-  const { claude, conta, pasta, abrir } = runInThisContext(
-    `(function (window, document) {${['agentes', 'marcas', 'pecas-menu', 'pecas', 'primeira'].map(ler).join('\n')}
-    return { claude: linhaClaude, conta: linhaConta, pasta: linhaPasta, abrir: textoAbrir }; })`,
+  const { claude, conta, pasta, abrir } = carregar(
+    ['agentes', 'marcas', 'pecas-menu', 'pecas', 'primeira'],
+    '{ claude: linhaClaude, conta: linhaConta, pasta: linhaPasta, abrir: textoAbrir }',
+    ['window', 'document'],
   )({}, { getElementById: () => null });
   const base: EstadoPrimeira = {
     ...{ novo: true, minimo: '2.1.139', sumida: '', terminal: '', abrir: 'falta', erro: '', conta: 'espera' },

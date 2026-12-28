@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInNewContext, runInThisContext } from 'node:vm';
+import { runInNewContext } from 'node:vm';
+import { carregar } from './carregar';
 
 // marcacao.js é script comum. Um Pecas.h de mentira escreve o que seria criado: [tag, ...filhos].
 type No = string | [string, ...No[]];
@@ -17,8 +16,7 @@ const h = (tag: string, props: Record<string, unknown> | null, ...filhos: unknow
 // lista de elementos se espalha; elemento (começa com o nome da tag) fica inteiro
 const achatar = (f: unknown): unknown[] =>
   Array.isArray(f) ? (typeof f[0] === 'string' && criados.has(f[0].split('@')[0]) ? [f] : f.flatMap(achatar)) : [f];
-const fonte = readFileSync(join(__dirname, '../renderer/marcacao.js'), 'utf8');
-const { montar } = runInThisContext(`(function (Pecas) {${fonte}\nreturn Marcacao; })`)({ h }) as {
+const { montar } = carregar(['marcacao'], 'Marcacao', ['Pecas'])({ h }) as {
   montar(t: string): No[];
 };
 const ver = (texto: string) => montar(texto).slice(1);
