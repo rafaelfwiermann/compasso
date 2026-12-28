@@ -97,11 +97,6 @@
   color: var(--texto);
 }
 
-/* confirmação do × de um ajudante ou avulso */
-#fechar-ajudante {
-  width: min(400px, calc(100vw - 32px));
-}
-
 /* o recado de avisar(): "copiado" sem cor, recusa e falha na cor de erro. Não cobre clique nem pega foco */
 #aviso {
   position: fixed;

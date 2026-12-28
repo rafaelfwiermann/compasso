@@ -106,6 +106,14 @@
   display: none;
 }
 
+.inicio-trazer {
+  align-self: flex-start;
+}
+
+.inicio-trazer[hidden] {
+  display: none;
+}
+
 .inicio-jeitos summary {
   display: flex;
   align-items: center;

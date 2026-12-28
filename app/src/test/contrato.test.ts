@@ -1060,11 +1060,6 @@ const FRASES: { app: string; trecho: string; servidor: Record<string, RegExp> }[
     servidor: { 'memoria_ligar.go': /^a memória ainda não foi aberta/ },
   },
   {
-    app: 'renderer/missoes-lista.ts',
-    trecho: '`${x.codigo} está arquivada`',
-    servidor: { 'registro_missao.go': /M\d+ está arquivada/ },
-  },
-  {
     app: 'renderer/tabela-regras.ts',
     trecho: '/^a skill (\\S+) \\(linha\\) não está/',
     servidor: { 'tabela.go': /^a skill (\S+) \(linha\) não está/ },
