@@ -59,8 +59,10 @@ function abrir(times: () => RespostaTimes = () => lista([]), sabe = true) {
   const comTime: { nome: string; objetivo: string; time: TimeDesta; responder(r: RespostaComeco): void }[] = [];
   const editados: string[] = [];
   const avisos: string[] = [];
+  const trazidas: string[] = [];
   const tela = Inicio.criar(raiz as unknown as HTMLElement, {
     ...{ continuar() {}, abrirTerminais() {}, mapa() {}, vivo: () => false },
+    trazer: codigo => void trazidas.push(codigo),
     criar: nome => void criadas.push(nome),
     criarComTime: (nome, objetivo, time) =>
       new Promise(responder =>
@@ -72,7 +74,7 @@ function abrir(times: () => RespostaTimes = () => lista([]), sabe = true) {
   const form = raiz.querySelector('form')!;
   const achar = (k: string) => raiz.todos().find(e => e.getAttribute('data-k') === k);
   return {
-    ...{ tela, raiz, criadas, comTime, editados, avisos, achar },
+    ...{ tela, raiz, criadas, comTime, editados, avisos, trazidas, achar },
     comecar: form.querySelectorAll('button').at(-1)!,
     enviar: () => (form.onsubmit as (e: object) => void)({ preventDefault() {} }),
     estado: (missoes: string[] = []) =>
@@ -331,4 +333,35 @@ test('o lado principal devolve a recusa inteira: o membro, e se a lista já não
     ...{ erro: 'não', membro: 'Textos', mudou: true },
   });
   assert.match(((await com(new ErroHttp(503, 'saindo'))) as { erro: string }).erro, /não respondeu|respond/);
+});
+
+test('nome de missão arquivada: a recusa no lugar, com "Trazer de volta"; trazida, o botão vira "Abrir"', () => {
+  sessao.clear();
+  const t = abrir();
+  const [pedido, nome] = [t.raiz.querySelector('textarea')!, t.raiz.querySelector('input')!];
+  const trazer = () => t.raiz.querySelectorAll('button').find(b => b.textContent === 'Trazer de volta')!;
+  const recado = () => t.raiz.querySelector('#inicio-aviso')!.textContent;
+  const estado = (arquivada: boolean) => {
+    const m = { codigo: 'M2', nome: 'Cobrança', atual: false, aberta: false, agentes: [], frentes: [], perguntas: [] };
+    const listas = { missoes: arquivada ? [] : [m], arquivadas: arquivada ? [m] : [] };
+    t.tela.desenhar({ projeto: 'p', caminho: 'C:\\p', ...listas } as unknown as EstadoSeparado);
+  };
+  estado(true);
+  assert.ok(trazer().hidden);
+  pedido.value = 'arrumar a cobrança';
+  (pedido.oninput as () => void)();
+  nome.value = 'cobrança';
+  (nome.oninput as () => void)();
+  assert.equal(recado(), 'A M2, "Cobrança", está arquivada. Traga de volta ou escolha outro nome.');
+  assert.deepEqual([trazer().hidden, t.comecar.disabled], [false, true]);
+  t.enviar();
+  assert.deepEqual(t.criadas, []);
+  assert.deepEqual(documento.querySelectorAll('dialog'), []);
+
+  trazer().focus();
+  (trazer().onclick as () => void)();
+  assert.deepEqual(t.trazidas, ['M2']);
+  estado(false);
+  assert.deepEqual([trazer().hidden, t.comecar.textContent, documento.activeElement], [true, 'Abrir a M2', t.comecar]);
+  assert.equal(pedido.value, 'arrumar a cobrança'); // o pedido continua
 });

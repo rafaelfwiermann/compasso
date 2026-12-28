@@ -174,6 +174,79 @@
   vertical-align: middle;
 }
 
+/* o nome em edição e a nota do arquivar, no lugar da linha ou embaixo dela (lateral-lugar.ts) */
+.lateral-campo,
+.lateral-nota {
+  margin: var(--esp-2) var(--esp-4);
+  font-size: var(--letra-12);
+}
+
+.lateral-campo {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-4);
+  min-width: 0;
+  margin: 0;
+}
+
+/* renomeando, o "⋯" sai: o nome precisa do lugar */
+.lateral-campo ~ .missao-menu {
+  display: none;
+}
+
+.lateral-campo input {
+  flex: 1;
+  min-width: 0;
+}
+
+.lateral-campo p:empty {
+  display: none;
+}
+
+.lateral-campo p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.lateral-nota {
+  padding: var(--esp-8);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie-alta);
+  color: var(--texto);
+}
+
+.lateral-nota p {
+  margin: 0 0 var(--esp-6);
+  overflow-wrap: anywhere;
+}
+
+.lateral-nota > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-6);
+}
+
+/* recolhida não há largura: os dois flutuam ao lado dela, na altura da linha */
+.recolhida .lateral-nota,
+.recolhida .lateral-campo {
+  position: fixed;
+  left: calc(48px + var(--esp-4));
+  z-index: var(--camada-aviso);
+  width: 240px;
+  box-shadow: var(--sombra), var(--brilho);
+}
+
+.recolhida .lateral-campo {
+  padding: var(--esp-8);
+  border: 1px solid var(--borda-media);
+  border-radius: var(--p-raio-cartao);
+  background: var(--superficie-alta);
+}
+
 /* as arquivadas, no fim: uma linha recolhida que diz quantas são */
 .arquivadas {
   margin-top: var(--esp-8);

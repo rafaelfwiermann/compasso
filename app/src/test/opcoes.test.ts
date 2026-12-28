@@ -139,10 +139,15 @@ test('recomeçar: um pedido por vez, e o terminal que volta é reposto uma vez s
   t2.mock.timers.enable({ apis: ['setTimeout'] });
   const feito: string[] = [];
   let confirmar = () => {};
-  const janela = { confirmar: (_t: string, _x: string, _a: string, fazer: () => void) => (confirmar = fazer) };
-  const depois = 'Object.assign(Pecas, janela);';
-  const comJanela = carregar<typeof Opcoes>(SCRIPTS, 'Opcoes', ['window', 'ponte', 'janela'], { depois });
-  const opcoes = comJanela({}, {}, janela).criar({
+  const perguntas = {
+    perguntar: (_id: string, regra: RegraPergunta) => {
+      const p = regra()!;
+      confirmar = () => void p.fazer();
+    },
+  };
+  const comPergunta = carregar<typeof Opcoes>(SCRIPTS, 'Opcoes', ['window', 'ponte']);
+  const opcoes = comPergunta({}, {}).criar({
+    perguntas,
     ponte: { recomecar: (id: string) => feito.push(`pediu ${id}`) },
     abas: new Map(),
     paineis: { mostrar: () => {}, quadro: () => null, guardarLugar: (id: string) => () => feito.push(`repôs ${id}`) },

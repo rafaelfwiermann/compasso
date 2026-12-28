@@ -130,11 +130,12 @@ interface TelaOpcoes {
   citados?(id: string): void;
   ditar?(id: string): ItemMenu[];
   pausa?: Pick<ReturnType<typeof Pausa.criar>, 'itens'>;
+  perguntas: Pick<ReturnType<typeof PerguntasPainel.criar>, 'perguntar'>;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
 const Opcoes = {
-  criar({ ponte, abas, paineis, estado, avulsoDe, vivo, avisar, citados, ditar, pausa }: TelaOpcoes) {
+  criar({ ponte, abas, paineis, estado, avulsoDe, vivo, avisar, citados, ditar, pausa, perguntas }: TelaOpcoes) {
     const recomecando = new Map<string, ReturnType<typeof setTimeout>>();
     const donoDe = (id: string): DonoTerminal => ({
       avulso: avulsoDe(id),
@@ -165,7 +166,7 @@ const Opcoes = {
       Pecas.janela(titulo, Pecas.cartao('', {}, linhas), [], { 'data-cancelar': 'Fechar' });
     }
     function recomecar(id: string): void {
-      if (recomecando.has(id) || !vivo(id)) return; // já pedido, ou acabou com a pergunta na tela
+      if (recomecando.has(id) || !vivo(id)) return; // já pedido, ou o processo acabou
       const nome = nomeDe(donoDe(id));
       recomecando.set(
         id,
@@ -176,6 +177,15 @@ const Opcoes = {
       );
       avisar(`Recomeçando ${nome}…`);
       ponte.recomecar?.(id);
+    }
+
+    /** O que "Recomeçar a sessão" pergunta agora; null: já não dá para recomeçar. */
+    function regraRecomecar(id: string): PerguntaPainel | null {
+      const d = donoDe(id);
+      if (!podeNoTerminal(d, vivo(id)).recomecar) return null;
+      const [quem, texto] = [nomeDe(d), avisoRecomecar(d)];
+      const botoes = { ficar: 'Cancelar', acao: 'Recomeçar' };
+      return { ...botoes, quem, texto, titulo: `Recomeçar ${quem}?`, fazer: () => recomecar(id) };
     }
 
     ponte.aoCopiada?.((_id, erro) => avisar(erro || 'Conversa copiada', erro ? 8000 : 2500, erro ? 'erro' : undefined));
@@ -201,10 +211,7 @@ const Opcoes = {
                 }
               : undefined,
             detalhes: dono.agente || dono.avulso ? () => detalhar(dono) : undefined,
-            recomecar: pode.recomecar
-              ? () =>
-                  Pecas.confirmar(`Recomeçar ${nomeDe(dono)}?`, avisoRecomecar(dono), 'Recomeçar', () => recomecar(id))
-              : undefined,
+            recomecar: pode.recomecar ? () => perguntas.perguntar(id, () => regraRecomecar(id)) : undefined,
           },
           janela,
         );

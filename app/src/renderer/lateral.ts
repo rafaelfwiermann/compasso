@@ -216,6 +216,7 @@ const Lateral = {
     raiz.classList.toggle('recolhida', recolhida);
     const rolo = raiz.appendChild(novo('div', 'lateral-rolo'));
     raiz.append(bordaDaLateral(raiz));
+    const lugar = LateralLugar.criar(() => ((desenhado = ''), desenhar(...ultima)));
 
     const chave = (codigo: string) => `${ultima[0].caminho}|${codigo}`;
     // só com os ícones não há setinha: aparece quem está na missão à vista
@@ -296,7 +297,7 @@ const Lateral = {
       const b = linhaPerguntas(d, d.em);
       b.dataset.k = `p ${d.missao} ${d.p.codigo}`;
       b.append(novo('span', 'pergunta', d.p.texto));
-      return [b, PerguntaOk.botoes({ codigo: d.missao, aberta: d.aberta }, d.p)];
+      return [b, PerguntaOk.botoes({ codigo: d.missao, aberta: d.aberta }, d.p, 'lateral')];
     }
 
     function juntarPerguntas(b: HTMLElement, p: NonNullable<ReturnType<typeof perguntasAbertas>>) {
@@ -515,6 +516,7 @@ const Lateral = {
         if (arquivadas.length)
           rolo.append(MissoesLista.secao(arquivadas, verArquivadas, alternar, aoTrazer, itensArquivada));
         marcar();
+        lugar.desenhar(rolo);
       });
       rolo.scrollTop = rolagem;
       // a linha que tinha o teclado saiu (arquivada): ele fica na lista
@@ -571,6 +573,7 @@ const Lateral = {
 
     return {
       desenhar,
+      lugar,
       /** Destaca o agente cujo painel esta em foco. */
       selecionar(id: string) {
         selecionado = id;

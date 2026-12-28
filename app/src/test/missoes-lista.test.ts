@@ -1,5 +1,5 @@
 // Arquivar e fixar missão na tela (missoes-lista.ts): o que sai da lista, a ordem das fixadas e o que se pede ao lado
-// principal. O desenho e o teclado são conferidos na tela de verdade.
+// principal. O arquivar com "Desfazer", na lateral, está em lateral-lugar.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AvulsoTela, EstadoTela, MissaoTela } from '../comum/ipc';
@@ -11,27 +11,17 @@ const abrirTela = carregar(['agentes', 'lateral', 'missoes-lista'], 'MissoesList
   lado: object,
 ) => typeof MissoesLista;
 
-interface Janela {
-  titulo: string;
-  texto: string;
-  acoes: { texto: string; fazer: () => unknown }[];
-}
 function montar() {
   const guardado = new Map<string, string>();
-  const janelas: Janela[] = [];
   const passos: string[] = [];
   const localStorage = {
     getItem: (k: string) => guardado.get(k) ?? null,
     setItem: (k: string, v: string) => void guardado.set(k, v),
   };
-  const pecas = {
-    h: (_tag: string, _props: unknown, texto: string) => texto,
-    janela: (titulo: string, texto: string, acoes: Janela['acoes']) => void janelas.push({ titulo, texto, acoes }),
-  };
-  const lista = abrirTela({ localStorage }, pecas, { REABRIR: 'reabra' });
+  const lista = abrirTela({ localStorage }, {}, { REABRIR: 'reabra' });
   const ponte = { arquivarMissao: (m: string, sim: boolean) => void passos.push(`${m} ${sim}`) };
   const avisar = (m: string) => void passos.push(m);
-  return { lista, guardado, janelas, passos, ponte, avisar };
+  return { lista, guardado, passos, ponte, avisar };
 }
 
 const missao = (codigo: string, arquivada?: boolean) =>
@@ -81,38 +71,9 @@ test('guardado estragado: nenhuma fixada, e dá para fixar de novo', () => {
   }
 });
 
-test('arquivar pede confirmação numa frase; com avulso aberto nela, recusa dizendo qual fechar', () => {
-  const m = montar();
-  const avulsos = [avulso('Claude 1', 'M2'), avulso('PowerShell 2', 'M2'), avulso('Codex 3', 'M1')];
-  m.lista.arquivar(m.ponte, missao('M2'), avulsos, m.avisar);
-  assert.equal(m.janelas.length, 0);
-  assert.deepEqual(m.passos, [
-    'Não dá para arquivar a M2: feche antes Claude 1, PowerShell 2 (o × na lateral) e arquive de novo.',
-  ]);
-  m.passos.length = 0;
-  m.lista.arquivar(m.ponte, missao('M2'), [avulso('Codex 3', 'M1')], m.avisar);
-  assert.equal(m.janelas[0].texto, 'Ela sai da lista. Nada é apagado, e você pode trazer de volta.');
-  assert.deepEqual(m.passos, []); // só depois de confirmar
-  m.janelas[0].acoes[0].fazer();
-  assert.deepEqual(m.passos, ['M2 true']);
-});
-
 test('trazer de volta pede ao lado principal; o antigo não sabe, e o dono é avisado', () => {
   const m = montar();
   m.lista.trazer(m.ponte, 'M2', m.avisar);
   m.lista.trazer({}, 'M2', m.avisar);
   assert.deepEqual(m.passos, ['M2 false', 'reabra']);
-});
-
-test('criar com o nome de uma arquivada: a frase do servidor e o botão de trazer de volta', () => {
-  const m = montar();
-  const voltou: string[] = [];
-  const oferecer = (frase: string) => m.lista.oferecer(frase, [missao('M2', true)], c => void voltou.push(c));
-  assert.equal(oferecer('a M12 está arquivada: desarquive antes'), false);
-  assert.equal(oferecer('já tem O1 vivo'), false);
-  assert.equal(oferecer('a M2 está arquivada: desarquive antes'), true);
-  assert.equal(m.janelas[0].texto, 'a M2 está arquivada: desarquive antes');
-  assert.equal(m.janelas[0].acoes[0].texto, 'Trazer de volta');
-  m.janelas[0].acoes[0].fazer();
-  assert.deepEqual(voltou, ['M2']);
 });

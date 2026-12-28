@@ -304,11 +304,9 @@ const Configuracoes = {
 
     let rota = window.sessionStorage.getItem(CHAVE_CATEGORIA) ?? '';
     const atual = () => rota.split('/')[0];
-    const naTabela = () => atual() === 'tabela';
     const nosWorkflows = () => atual() === 'workflows';
     /** A página à vista tem algo por salvar: ela pergunta e, resolvido, faz `seguir`. */
-    const segurar = (seguir: () => void) =>
-      naTabela() ? tabela.segurar(seguir) : nosWorkflows() && workflows.segurar(seguir);
+    const segurar = (seguir: () => void) => nosWorkflows() && workflows.segurar(seguir);
     const item = () => lista.querySelector<HTMLElement>('[aria-current]') ?? busca;
     function desenharMenu() {
       const achados = Configuracoes.buscar(busca.value);

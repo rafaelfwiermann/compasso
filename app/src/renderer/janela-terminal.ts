@@ -29,7 +29,9 @@
   const ditar = () => DestinosDitado.itens(ditado, onde(), focar);
   const gravando = (id: string) => ditado.gravandoEm(DestinosDitado.terminal(id, noTerminal));
   const pausa = Pausa.criar({ ponte, abas, paineis, estado: () => ultimo, gravando, semLugares: true });
-  const opcoes = Opcoes.criar({ ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar, ditar, pausa });
+  const perguntas = PerguntasPainel.criar({ abas, paineis, avisar, mostrar: id => paineis.mostrar(id) });
+  const noMenu = { ponte, abas, paineis, estado: () => ultimo, avulsoDe, vivo, avisar, ditar, pausa, perguntas };
+  const opcoes = Opcoes.criar(noMenu);
   const imagens = Imagens.criar(ponte, abas, avisar);
 
   /** O cabeçalho e o nome da janela, que é o da barra de tarefas. */
@@ -51,6 +53,7 @@
     const saiu = () => {
       paineis.saiu(id);
       paineis.mostrar(id); // na grade ele daria o lugar a outro; aqui, o que ele disse por último continua à vista
+      perguntas.conferir();
     };
     const doPainel = { proximo: focar, saiu };
     const abrir = Terminais.criar(id, el, { ponte, abas, paineis: doPainel, avisar, sincronizar() {}, imagens });
@@ -65,6 +68,7 @@
     ultimo = e;
     situar();
     pausa.estado(e);
+    perguntas.conferir();
   });
   ponte.aoErro(mensagem => {
     if (opcoes.erro(mensagem)) avisar(mensagem, 8000, 'erro'); // os outros são da tela do projeto, que também os mostra
@@ -94,7 +98,7 @@
       e.stopPropagation(); // o programa de dentro não a recebe
       if (e.repeat) return;
       if (buscar) return opcoes.buscar(ID);
-      const naPlaca = !!document.activeElement?.closest('.pausa-placa');
+      const naPlaca = !!document.activeElement?.closest('.pausa-placa, .pergunta-placa');
       const noTerminal = naPlaca || abas.get(ID)?.term.element?.contains(document.activeElement);
       if (noTerminal) document.querySelector<HTMLElement>('.quadro-linha .opcoes')?.focus();
       else focar();

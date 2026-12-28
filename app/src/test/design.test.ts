@@ -25,7 +25,7 @@ type Solto = Declaracao & { categoria: Categoria; solto: string };
 // O que já existia quando o alarme entrou: "valor*vezes", com "_" no lugar do espaço. Só pode baixar: trocou um valor
 // por variável, tire daqui (o teste cobra). Não aumente; arquivo novo não entra, começa em zero.
 const TETOS: Tetos = {
-  'abrir.css': { espaco: '1px 4px*3 5px 6px*2 8px*3', letra: '13px', peso: '600' },
+  'abrir.css': { espaco: '1px 6px*2 8px' },
   'avisos.css': {
     letra: '12px 14px',
     espaco: '2px 4px 5px 8px*2 10px*2 14px 16px*3',

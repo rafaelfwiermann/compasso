@@ -1,12 +1,16 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -41,135 +45,315 @@ func (b *bancada) mudar(corpo string) (int, string) {
 // computador de mentira, de 16 GB e folgado: nenhum teste depende da máquina
 func folgada() (Amostra, error) { return Amostra{Livre: 12 * gb, Total: 16 * gb}, nil }
 
+// prova: a linha de cada campo do Config nos testes. Liga e desliga, número, escolha e texto só dizem o padrão: o que aceitam e
+// recusam sai da recusa do próprio servidor (regraDe, em contrato_test.go).
+type prova struct {
+	padrao         string   // em JSON, sem arquivo nenhum; "" = o campo não vai na resposta
+	aceita, recusa []string // dos outros tipos, em JSON; aceita, já como volta. O contrato leva os dois à tela
+	rota           string   // quem muda o campo, se não é o POST /api/config
+}
+
+var camposDaConfig = map[string]prova{
+	"abrir_missao_em":             {padrao: `"terminais"`},
+	"ajudante_codex":              {padrao: `false`},
+	"ajudante_codex_no_teto":      {padrao: `false`},
+	"ajudante_enxuto":             {padrao: `true`},
+	"ajudante_mcps_enxutos":       {padrao: `true`},
+	"ajudante_permissao":          {padrao: `"recusar"`},
+	"antigravity_barra_5h":        {padrao: `true`},
+	"antigravity_barra_semana":    {padrao: `true`},
+	"antigravity_ligado":          {padrao: `true`},
+	"antigravity_modelos":         {padrao: emJSON(semModelos), aceita: umModelo, rota: "/api/ia/antigravity/modelos"},
+	"antigravity_permissao":       {padrao: `"padrao"`},
+	"antigravity_teto_5h_pct":     {padrao: `90`},
+	"antigravity_teto_semana_pct": {padrao: `90`},
+	"antigravity_ultimo_padrao":   {padrao: `false`},
+	"antigravity_verbose":         {padrao: `false`},
+	"arquivo_manda": {aceita: []string{`{"c:\\joão e cia\\p":true}`},
+		recusa: []string{`null`, `true`, `[]`, `["C:\\um"]`, `{"um":true}`, `{"":true}`, `{"C:\\um":null}`, `{"C:\\um":"true"}`, `{"C:\\um":1}`}},
+	"bypass_orquestrador":   {padrao: `true`},
+	"claude_assinar":        {padrao: `true`},
+	"claude_barra_5h":       {padrao: `true`},
+	"claude_barra_fable":    {padrao: `false`},
+	"claude_barra_semana":   {padrao: `true`},
+	"claude_compactar":      {padrao: `"automatico"`},
+	"claude_extras":         {aceita: []string{`{"":{"skill:resumir-ata":false}}`}, rota: "/api/extras"},
+	"claude_idioma":         {padrao: `"padrao"`},
+	"claude_ligado":         {padrao: `true`},
+	"claude_modelos":        {padrao: emJSON(modelosPadrao), aceita: umModelo, rota: "/api/ia/claude/modelos"},
+	"claude_permissao":      {padrao: `"bypass"`},
+	"claude_ultimo_padrao":  {padrao: `false`},
+	"claude_verbose":        {padrao: `false`},
+	"codex_barra_5h":        {padrao: `true`},
+	"codex_barra_semana":    {padrao: `true`},
+	"codex_compactar":       {padrao: `"automatico"`},
+	"codex_idioma":          {padrao: `"padrao"`},
+	"codex_ligado":          {padrao: `true`},
+	"codex_modelos":         {padrao: emJSON(semModelos), aceita: umModelo, rota: "/api/ia/codex/modelos"},
+	"codex_permissao":       {padrao: `"padrao"`},
+	"codex_rapido":          {padrao: `false`},
+	"codex_so_se_couber":    {padrao: `true`},
+	"codex_teto_5h_pct":     {padrao: `90`},
+	"codex_teto_semana_pct": {padrao: `90`},
+	"codex_ultimo_padrao":   {padrao: `false`},
+	"codex_verbose":         {padrao: `false`},
+	"colar_imagem":          {padrao: `"arquivo"`},
+	"conta_do_projeto":      {aceita: []string{`{"c:\\um":{"claude":"claude-2-7f3a"}}`}, rota: "/api/contas"},
+	"conta_padrao":          {aceita: []string{`{"claude":"claude-2-7f3a"}`}, rota: "/api/contas"},
+	"contas":                {aceita: []string{`{"claude":[{"id":"claude-2-7f3a","nome":"Pessoal"}]}`}, rota: "/api/contas"},
+	"contas_do_programa":    {aceita: []string{`{"claude":"Empresa"}`}, rota: "/api/contas"},
+	"decisor_ligado":        {padrao: `false`},
+	"decisor_servico":       {padrao: `"openrouter"`},
+	"f5_reorganiza":         {padrao: `true`},
+	"fila_aviso_s":          {padrao: `900`},
+	"fila_ligada":           {padrao: `true`},
+	"fila_limite_5h":        {padrao: `true`},
+	"fila_memoria_pct":      {padrao: `10`},
+	"fila_processador_pct":  {padrao: `60`},
+	"ias_ordem": {padrao: `["claude","codex","antigravity"]`, aceita: []string{`["antigravity","claude","codex"]`},
+		recusa: []string{`null`, `"claude"`, `[]`, `["gemini"]`, `["claude","claude"]`}},
+	"limite_avisar":     {padrao: `true`},
+	"limite_continuar":  {padrao: `true`},
+	"memoria_ligada":    {padrao: `true`},
+	"navegador_abas":    {padrao: `true`},
+	"navegador_agentes": {padrao: `true`},
+	"navegador_ligado":  {padrao: `true`},
+	"navegador_rede":    {padrao: `false`},
+	"navegador_sites":   {padrao: `"todos"`},
+	"navegador_sites_lista": {padrao: `[]`, aceita: []string{`["exemplo.com.br","xn--ao-zja.com"]`},
+		recusa: []string{`null`, `"x.com"`, `["ok.com","https://x.com"]`, `["x.com:8080"]`, `["X.com"]`, `["x.com."]`, `["com"]`, `["10.0.0.1"]`, `["ação.com"]`}},
+	"orquestrador_pausado_volta": {padrao: `true`},
+	"parado_aviso_min":           {padrao: `2`},
+	"pedir_situacao":             {padrao: `true`},
+	"pergunta_prazo_ligado":      {padrao: `true`},
+	"pergunta_prazo_s":           {padrao: `1800`},
+	"projeto_retomar":            {padrao: `true`},
+	"terminal_comum":             {padrao: `"novo"`},
+	"texto_entrega":              {padrao: `""`},
+	"texto_instrucoes":           {padrao: `""`},
+	"texto_modelo_task":          {padrao: `""`},
+	"texto_protocolo":            {padrao: `""`},
+	"uso_a_cada_min":             {padrao: `5`},
+	"uso_ligado":                 {padrao: `true`},
+	"uso_teto_5h_pct":            {padrao: `90`},
+	"uso_teto_semana_pct":        {padrao: `90`},
+	"varias_contas":              {padrao: `{}`, aceita: []string{`{"codex":false}`}, rota: "/api/contas"},
+	"voz_modelo":                 {padrao: `"whisper-large-v3"`},
+	"voz_modo":                   {padrao: `"segurar"`},
+	"voz_servico":                {padrao: `"desligada"`},
+	"voz_tecla":                  {padrao: `"F9"`},
+	"voz_vocabulario":            {padrao: emJSON(vocabularioPadrao)},
+}
+
+var umModelo = []string{emJSON(ModelosIA{Lista: []ModeloIA{{ID: "x-1", Nome: "X", Efforts: []string{"low"}}}, Padrao: "x-1"})}
+
+func emJSON(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+// nomesDaConfig: os campos do config.json, tirados do próprio Config; o estragado só existe na resposta.
+func nomesDaConfig() (nomes []string) {
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[Config]()) {
+		if nome, _, _ := strings.Cut(f.Tag.Get("json"), ","); f.IsExported() && !f.Anonymous && nome != "estragado" {
+			nomes = append(nomes, cmp.Or(nome, f.Name))
+		}
+	}
+	return nomes
+}
+
+// casos: o que o campo tem de aceitar e de recusar, em JSON.
+func (p prova) casos(nome string) (aceita, recusa []string) {
+	switch r := regraDe(nome).(type) {
+	case string: // liga e desliga
+		return []string{`true`, `false`}, []string{`null`, `0`, `1`, `""`, `"sim"`, `"true"`}
+	case []string:
+		for _, o := range r {
+			aceita = append(aceita, emJSON(o))
+		}
+		return aceita, []string{`null`, `1`, `true`, `""`, `"valor que não existe"`, `[` + aceita[0] + `]`}
+	case map[string]int:
+		if n, ehTexto := r["letras"]; ehTexto {
+			return []string{`""`, emJSON(strings.Repeat("á", n))}, []string{`null`, `1`, emJSON(strings.Repeat("á", n+1))}
+		}
+		de, ate := r["de"], r["ate"]
+		return []string{fmt.Sprint(de), fmt.Sprint(ate)},
+			[]string{`null`, fmt.Sprint(de - 1), fmt.Sprint(ate + 1), fmt.Sprintf("%d.5", de), fmt.Sprintf(`"%d"`, de)}
+	}
+	return p.aceita, p.recusa
+}
+
+func valores(t *testing.T, corpo string) map[string]string {
+	t.Helper()
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(corpo), &m); err != nil {
+		t.Fatal(err, corpo)
+	}
+	v := map[string]string{}
+	for nome, x := range m {
+		v[nome] = string(x)
+	}
+	return v
+}
+
+// diferencas: campo a campo, o que veio e o que se esperava.
+func diferencas(veio, quero map[string]string) (d []string) {
+	for _, nome := range slices.Sorted(maps.Keys(veio)) {
+		if _, tem := quero[nome]; !tem {
+			d = append(d, fmt.Sprintf("%s veio sem ser esperado: %s", nome, veio[nome]))
+		}
+	}
+	for _, nome := range slices.Sorted(maps.Keys(quero)) {
+		if veio[nome] != quero[nome] {
+			d = append(d, fmt.Sprintf("%s: veio %.200q, quero %.200q", nome, veio[nome], quero[nome]))
+		}
+	}
+	return d
+}
+
+func deFabrica() map[string]string {
+	m := map[string]string{}
+	for nome, p := range camposDaConfig {
+		if p.padrao != "" {
+			m[nome] = p.padrao
+		}
+	}
+	return m
+}
+
+// Toda opção, sem teste próprio: tem padrão que ela mesma aceita, grava, volta do arquivo, não mexe nas outras e recusa o que não
+// serve. As mudanças se somam: no fim, nenhuma está no padrão, e a que apagasse as outras apareceria.
+func TestCadaCampoGravaEVolta(t *testing.T) {
+	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
+	arq := b.n.arqConfig()
+	nomes := nomesDaConfig()
+	for nome := range camposDaConfig {
+		if !slices.Contains(nomes, nome) {
+			t.Errorf("%s não está mais no Config: tire a linha dele de camposDaConfig (config_test.go)", nome)
+		}
+	}
+	quero := deFabrica()
+	lida := func() map[string]string { return valores(t, emJSON(b.n.config())) }
+	if d := diferencas(lida(), quero); d != nil {
+		t.Errorf("o padrão não é o de camposDaConfig (config_test.go):\n%s", strings.Join(d, "\n"))
+	}
+	quero = lida()
+	for _, nome := range nomes {
+		p, tem := camposDaConfig[nome]
+		aceita, recusa := p.casos(nome)
+		if errors.Is(new(Config).aplicar(nome, json.RawMessage(`null`)), errCampo) {
+			t.Errorf("%s: está no Config e não grava. Acrescente o caso dele em aplicar (config.go)", nome)
+			continue
+		}
+		if quero[nome] != "" && new(Config).aplicar(nome, json.RawMessage(quero[nome])) != nil {
+			t.Errorf("%s: o padrão, %s, não é um valor que ele aceita. Ponha um em configPadrao (config.go)", nome, quero[nome])
+			continue
+		}
+		if !tem {
+			linha := fmt.Sprintf("%q: {padrao: `%s`}", nome, quero[nome])
+			if aceita == nil {
+				linha = fmt.Sprintf("%q: {padrao: `%s`, aceita: []string{...}, recusa: []string{...}}, com valores de prova em JSON", nome, quero[nome])
+			}
+			t.Errorf("%s: opção nova sem prova. Acrescente em camposDaConfig (config_test.go) a linha %s", nome, linha)
+			continue
+		}
+		// o padrão primeiro: o último valor é sempre outro
+		if i := slices.Index(aceita, p.padrao); i > 0 {
+			aceita[0], aceita[i] = aceita[i], aceita[0]
+		}
+		if len(aceita) == 0 || aceita[len(aceita)-1] == p.padrao {
+			t.Errorf("%s: falta em aceita, de camposDaConfig (config_test.go), um valor diferente do padrão", nome)
+			continue
+		}
+		if p.rota == "" && len(recusa) == 0 {
+			t.Errorf("%s: faltam em recusa, de camposDaConfig (config_test.go), os valores que ele não pode aceitar", nome)
+		}
+		for _, valor := range aceita {
+			corpo := fmt.Sprintf(`{%q:%s}`, nome, valor)
+			if p.rota != "" {
+				if cod, x := b.mudar(corpo); cod != 400 || !strings.HasPrefix(x, nome+": muda p") || !strings.Contains(x, p.rota) {
+					t.Errorf("%s: só muda por %s, e o POST /api/config disse %d %s", nome, p.rota, cod, x)
+				}
+				regOk(b.n.mudarConfig(map[string]json.RawMessage{nome: json.RawMessage(valor)}))(t)
+			} else if cod, x := b.mudar(corpo); cod != 200 || valores(t, x)[nome] != valor {
+				t.Errorf("%.200s: %d, e a resposta não traz o valor: %.200s", corpo, cod, valores(t, x)[nome])
+			}
+			quero[nome] = valor
+			if d := diferencas(lida(), quero); d != nil {
+				t.Errorf("depois de gravar %.200s:\n%s", corpo, strings.Join(d, "\n"))
+				quero = lida()
+			}
+		}
+		antes := conteudo(t, arq)
+		for _, valor := range recusa {
+			if cod, x := b.mudar(fmt.Sprintf(`{%q:%s}`, nome, valor)); cod != 400 || !strings.HasPrefix(x, nome+": esperava ") {
+				t.Errorf("%s devia recusar %.200s: %d %.200s", nome, valor, cod, x)
+			}
+		}
+		if conteudo(t, arq) != antes {
+			t.Errorf("%s: o pedido recusado gravou", nome)
+		}
+	}
+	n := NovoNucleo() // o servidor que abre depois só tem o arquivo
+	n.Casa = b.n.Casa
+	if d := diferencas(valores(t, emJSON(n.config())), quero); d != nil {
+		t.Errorf("no servidor seguinte:\n%s", strings.Join(d, "\n"))
+	}
+}
+
 func TestConfig(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
-	arq := filepath.Join(b.n.Casa, ".compasso", "dev", "config.json")
-	const prazo = `,"pergunta_prazo_ligado":true,"pergunta_prazo_s":1800,"abrir_missao_em":"terminais",` +
-		`"pedir_situacao":true,"texto_instrucoes":"","texto_entrega":"","texto_modelo_task":"","texto_protocolo":"",` +
-		`"fila_ligada":true,"fila_memoria_pct":10,"fila_processador_pct":60,"fila_aviso_s":900,"limite_continuar":true,"limite_avisar":true,"orquestrador_pausado_volta":true,"fila_limite_5h":true,"memoria_ligada":true,"colar_imagem":"arquivo","terminal_comum":"novo",` +
-		`"uso_ligado":true,"uso_a_cada_min":5,"uso_teto_5h_pct":90,"uso_teto_semana_pct":90,"ajudante_permissao":"recusar","f5_reorganiza":true,"navegador_ligado":true,"navegador_abas":true,"navegador_agentes":true,"navegador_sites":"todos","navegador_sites_lista":[],"navegador_rede":false,"projeto_retomar":true,` +
-		`"claude_ligado":true,"ias_ordem":["claude","codex","antigravity"],"claude_permissao":"bypass","claude_verbose":false,"claude_idioma":"padrao",` +
-		`"claude_compactar":"automatico","claude_assinar":true,"claude_barra_5h":true,"claude_barra_semana":true,"claude_barra_fable":false,` +
-		`"claude_ultimo_padrao":false}`
-	const ligado, desligado = `{"bypass_orquestrador":true` + prazo, `{"bypass_orquestrador":false` + prazo
-	modelos, _ := json.Marshal(modelosPadrao) // vão na resposta, mas não se mudam por aqui
-	const vazia = `{"lista":[],"padrao":"","lida_em":"","versao":""}`
-	quer := func(cod int, corpo string, c int, texto string) {
+	arq := b.n.arqConfig()
+	// tudo no padrão, menos o que vier em mudou; motivo: o que a resposta diz do arquivo errado
+	quer := func(cod int, corpo, motivo string, mudou map[string]string) {
 		t.Helper()
-		texto = strings.TrimSuffix(texto, "}") + `,"claude_modelos":` + string(modelos) +
-			`,"codex_ligado":true,"codex_permissao":"padrao","codex_verbose":false,"codex_idioma":"padrao","codex_compactar":"automatico","codex_rapido":false,` +
-			`"codex_barra_5h":true,"codex_barra_semana":true,"codex_ultimo_padrao":false,"codex_modelos":` + vazia +
-			`,"antigravity_ligado":true,"antigravity_permissao":"padrao","antigravity_verbose":false,"antigravity_barra_5h":true,"antigravity_barra_semana":true,` +
-			`"antigravity_ultimo_padrao":false,"antigravity_modelos":` + vazia +
-			`,"codex_teto_5h_pct":90,"codex_teto_semana_pct":90,"antigravity_teto_5h_pct":90,"antigravity_teto_semana_pct":90,"varias_contas":{},"decisor_ligado":false,"decisor_servico":"openrouter"` +
-			`,"voz_servico":"desligada","voz_tecla":"F9","voz_modo":"segurar","voz_vocabulario":"` + vocabularioPadrao + `","voz_modelo":"whisper-large-v3","ajudante_mcps_enxutos":true,"ajudante_codex":false,"ajudante_codex_no_teto":false,"codex_so_se_couber":true,"ajudante_enxuto":true,"parado_aviso_min":2}`
-		if cod != c || corpo != texto {
-			t.Fatalf("%d %q, quero %d %q", cod, corpo, c, texto)
+		espera := deFabrica()
+		maps.Copy(espera, mudou)
+		if motivo != "" {
+			espera["estragado"] = emJSON(arq + ": " + motivo)
+		}
+		if d := diferencas(valores(t, corpo), espera); cod != 200 || d != nil {
+			t.Fatalf("%d\n%s", cod, strings.Join(d, "\n"))
 		}
 	}
-	lido := func(texto string) {
+	lido := func(motivo string, mudou map[string]string) {
 		t.Helper()
 		cod, corpo := b.lerConfig()
-		quer(cod, corpo, 200, texto)
+		quer(cod, corpo, motivo, mudou)
 	}
+	const ligar, desligar = `{"bypass_orquestrador":true}`, `{"bypass_orquestrador":false}`
+	desligado := map[string]string{"bypass_orquestrador": "false"} // o claude_permissao fica no que tinha
 
-	// o arquivo errado: vale o texto, e a resposta diz qual é e por quê
-	lidoErrado := func(texto, motivo string) {
-		t.Helper()
-		cod, corpo := b.lerConfig()
-		onde, _ := json.Marshal(arq + ": " + motivo)
-		certo, tem := strings.CutSuffix(corpo, `,"estragado":`+string(onde)+"}")
-		if !tem {
-			t.Fatalf("sem o motivo %q em %s", motivo, corpo)
-		}
-		quer(cod, certo+"}", 200, texto)
+	lido("", nil) // sem arquivo
+	for _, corpo := range []string{desligar, `{}`} {
+		cod, x := b.mudar(corpo)
+		quer(cod, x, "", desligado)
+		lido("", desligado)
 	}
-
-	lido(ligado) // sem arquivo
-	cod, corpo := b.mudar(desligado)
-	quer(cod, corpo, 200, desligado)
-	lido(desligado)
-	cod, corpo = b.mudar(`{}`)
-	quer(cod, corpo, 200, desligado)
 
 	// o campo de outra versão continua no arquivo, e o BOM do Bloco de Notas não estraga nada
 	escrever(t, arq, "\ufeff"+`{"bypass_orquestrador":false,"claude_permissao":"bypass","tema":{"a":1}}`)
-	lido(desligado)
-	cod, corpo = b.mudar(ligado)
-	quer(cod, corpo, 200, ligado)
+	lido("", desligado)
+	cod, corpo := b.mudar(ligar)
+	quer(cod, corpo, "", nil)
 	var m map[string]any
-	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[abrir_missao_em:terminais ajudante_permissao:recusar antigravity_teto_5h_pct:90 antigravity_teto_semana_pct:90 bypass_orquestrador:true "+
-		"claude_assinar:true claude_barra_5h:true claude_barra_fable:false claude_barra_semana:true claude_compactar:automatico claude_idioma:padrao "+
-		"claude_ligado:true claude_permissao:bypass claude_ultimo_padrao:false claude_verbose:false codex_teto_5h_pct:90 codex_teto_semana_pct:90 colar_imagem:arquivo f5_reorganiza:true fila_aviso_s:900 fila_ligada:true fila_limite_5h:true "+
-		"fila_memoria_pct:10 fila_processador_pct:60 ias_ordem:[claude codex antigravity] limite_avisar:true limite_continuar:true memoria_ligada:true navegador_abas:true navegador_agentes:true navegador_ligado:true navegador_rede:false navegador_sites:todos navegador_sites_lista:[] orquestrador_pausado_volta:true pedir_situacao:true pergunta_prazo_ligado:true pergunta_prazo_s:1800 projeto_retomar:true tema:map[a:1] terminal_comum:novo texto_entrega: texto_instrucoes: texto_modelo_task: texto_protocolo: "+
-		"uso_a_cada_min:5 uso_ligado:true uso_teto_5h_pct:90 uso_teto_semana_pct:90]" {
+	if err := lerJSON(arq, &m); err != nil || fmt.Sprint(m) != "map[bypass_orquestrador:true claude_permissao:bypass tema:map[a:1]]" {
 		t.Fatal(err, m)
 	}
 
-	// validação: nada é gravado
+	// o pedido inteiro é recusado, e nada é gravado; o valor errado de cada campo é do TestCadaCampoGravaEVolta
 	antes := conteudo(t, arq)
 	for corpo, erro := range map[string]string{
 		`{"outro":1}`:                             "campo desconhecido: outro",
 		`{"Bypass_Orquestrador":false}`:           "campo desconhecido: Bypass_Orquestrador",
-		`{"bypass_orquestrador":"nao"}`:           "bypass_orquestrador: esperava true ou false",
-		`{"bypass_orquestrador":null}`:            "bypass_orquestrador: esperava true ou false",
 		`{"bypass_orquestrador":false,"outro":1}`: "campo desconhecido: outro",
-		`{"pergunta_prazo_ligado":1}`:             "pergunta_prazo_ligado: esperava true ou false",
-		`{"pergunta_prazo_s":9}`:                  "pergunta_prazo_s: esperava um número inteiro de segundos, de 10 a 86400",
-		`{"pergunta_prazo_s":86401}`:              "pergunta_prazo_s: esperava",
-		`{"pergunta_prazo_s":10.5}`:               "pergunta_prazo_s: esperava",
-		`{"pergunta_prazo_s":"60"}`:               "pergunta_prazo_s: esperava",
-		`{"pergunta_prazo_s":null}`:               "pergunta_prazo_s: esperava",
-		`{"abrir_missao_em":"mapa"}`:              "abrir_missao_em: esperava terminais, conversa ou ultima",
-		`{"abrir_missao_em":""}`:                  "abrir_missao_em: esperava",
-		`{"abrir_missao_em":null}`:                "abrir_missao_em: esperava",
-		`{"abrir_missao_em":1}`:                   "abrir_missao_em: esperava",
-		`{"fila_ligada":1}`:                       "fila_ligada: esperava true ou false",
-		`{"fila_memoria_pct":4}`:                  "fila_memoria_pct: esperava um número inteiro de %, de 5 a 50",
-		`{"fila_memoria_pct":51}`:                 "fila_memoria_pct: esperava",
-		`{"fila_memoria_pct":10.5}`:               "fila_memoria_pct: esperava",
-		`{"fila_processador_pct":49}`:             "fila_processador_pct: esperava um número inteiro de %, de 50 a 100",
-		`{"fila_processador_pct":101}`:            "fila_processador_pct: esperava",
-		`{"fila_aviso_s":59}`:                     "fila_aviso_s: esperava um número inteiro de segundos, de 60 a 86400",
-		`{"fila_aviso_s":86401}`:                  "fila_aviso_s: esperava",
-		`{"fila_aviso_s":null}`:                   "fila_aviso_s: esperava",
-		`{"limite_continuar":"sim"}`:              "limite_continuar: esperava true ou false",
-		`{"limite_continuar":null}`:               "limite_continuar: esperava",
-		`{"limite_avisar":0}`:                     "limite_avisar: esperava true ou false",
-		`{"memoria_ligada":"sim"}`:                "memoria_ligada: esperava true ou false",
-		`{"memoria_ligada":null}`:                 "memoria_ligada: esperava",
-		`{"colar_imagem":"sim"}`:                  "colar_imagem: esperava arquivo ou area",
-		`{"colar_imagem":null}`:                   "colar_imagem: esperava",
-		`{"terminal_comum":"bash"}`:               "terminal_comum: esperava novo, windows, gitbash ou cmd",
-		`{"uso_ligado":"sim"}`:                    "uso_ligado: esperava true ou false",
-		`{"uso_a_cada_min":4}`:                    "uso_a_cada_min: esperava um número inteiro de minutos, de 5 a 60",
-		`{"uso_a_cada_min":61}`:                   "uso_a_cada_min: esperava",
-		`{"uso_teto_5h_pct":49}`:                  "uso_teto_5h_pct: esperava um número inteiro de %, de 50 a 100",
-		`{"uso_teto_5h_pct":101}`:                 "uso_teto_5h_pct: esperava",
-		`{"uso_teto_semana_pct":49}`:              "uso_teto_semana_pct: esperava um número inteiro de %, de 50 a 100",
-		`{"uso_teto_semana_pct":90.5}`:            "uso_teto_semana_pct: esperava",
-		`{"ajudante_permissao":"sim"}`:            "ajudante_permissao: esperava recusar ou esperar",
-		`{"ajudante_permissao":null}`:             "ajudante_permissao: esperava",
-		`{"f5_reorganiza":"sim"}`:                 "f5_reorganiza: esperava true ou false",
-		`{"navegador_ligado":"sim"}`:              "navegador_ligado: esperava true ou false",
-		`{"navegador_abas":1}`:                    "navegador_abas: esperava true ou false",
-		`{"navegador_agentes":null}`:              "navegador_agentes: esperava true ou false",
-		`{"projeto_retomar":null}`:                "projeto_retomar: esperava true ou false",
+		`{"estragado":"x"}`:                       "campo desconhecido: estragado",
 		`null`:                                    "esperava um objeto JSON",
 		`[1]`:                                     "JSON inválido",
 		`{`:                                       "JSON inválido",
-
-		`{"navegador_sites":"sim"}`:                            "navegador_sites: esperava todos, lista ou nenhum",
-		`{"navegador_rede":1}`:                                 "navegador_rede: esperava true ou false",
-		`{"navegador_sites_lista":null}`:                       "navegador_sites_lista: esperava uma lista de até 200 nomes de site",
-		`{"navegador_sites_lista":"x.com"}`:                    "navegador_sites_lista: esperava",
-		`{"navegador_sites_lista":["ok.com","https://x.com"]}`: "navegador_sites_lista: esperava",
-		`{"navegador_sites_lista":["x.com:8080"]}`:             "navegador_sites_lista: esperava",
-		`{"navegador_sites_lista":["X.com"]}`:                  "navegador_sites_lista: esperava",
-		`{"navegador_sites_lista":["x.com."]}`:                 "navegador_sites_lista: esperava",
-		`{"navegador_sites_lista":["com"]}`:                    "navegador_sites_lista: esperava",
-		`{"navegador_sites_lista":["10.0.0.1"]}`:               "navegador_sites_lista: esperava",
-		`{"navegador_sites_lista":["ação.com"]}`:               "navegador_sites_lista: esperava",
 	} {
 		if cod, resp := b.mudar(corpo); cod != 400 || !strings.HasPrefix(resp, erro) {
 			t.Fatalf("%s: %d %q", corpo, cod, resp)
@@ -179,48 +363,29 @@ func TestConfig(t *testing.T) {
 		t.Fatal("o pedido recusado gravou:", conteudo(t, arq))
 	}
 
-	// valor errado no arquivo: o da última leitura boa, sem mexer nele
+	// valor errado no arquivo: o da última leitura boa, sem mexer nele, e a resposta diz qual é e por quê
 	escrever(t, arq, `{"bypass_orquestrador":"nao"}`)
-	lidoErrado(ligado, "bypass_orquestrador: esperava true ou false")
-
-	// prazo: os limites valem; fora deles no arquivo, o último bom
-	for _, s := range []int{10, 86400} {
-		cod, corpo = b.mudar(fmt.Sprintf(`{"pergunta_prazo_ligado":false,"pergunta_prazo_s":%d}`, s))
-		if c := b.n.config(); cod != 200 || c.PerguntaPrazoLigado || c.PerguntaPrazoS != s {
-			t.Fatal(cod, corpo, c)
-		}
-	}
+	lido("bypass_orquestrador: esperava true ou false", nil)
+	escrever(t, arq, `{"pergunta_prazo_s":86400}`)
+	lido("", map[string]string{"pergunta_prazo_s": "86400"})
 	escrever(t, arq, `{"pergunta_prazo_s":5}`)
-	lidoErrado(strings.Replace(ligado, `"pergunta_prazo_s":1800`, `"pergunta_prazo_s":86400`, 1), "pergunta_prazo_s: esperava um número inteiro de segundos, de 10 a 86400")
-
-	// como a missão abre: os três valores; outro no arquivo, o último bom
-	for _, v := range []string{"conversa", "ultima", "terminais"} {
-		cod, corpo = b.mudar(fmt.Sprintf(`{"abrir_missao_em":%q}`, v))
-		if c := b.n.config(); cod != 200 || c.AbrirMissaoEm != v {
-			t.Fatal(cod, corpo, c)
-		}
-	}
+	lido("pergunta_prazo_s: esperava um número inteiro de segundos, de 10 a 86400", map[string]string{"pergunta_prazo_s": "86400"})
 	escrever(t, arq, `{"abrir_missao_em":"mapa","colar_imagem":"nada"}`)
-	lidoErrado(ligado, "abrir_missao_em: esperava terminais, conversa ou ultima; colar_imagem: esperava arquivo ou area")
-	for _, v := range []string{"area", "arquivo"} {
-		if cod, corpo = b.mudar(fmt.Sprintf(`{"colar_imagem":%q}`, v)); cod != 200 || b.n.config().ColarImagem != v {
-			t.Fatal(cod, corpo)
-		}
-	}
+	lido("abrir_missao_em: esperava terminais, conversa ou ultima; colar_imagem: esperava arquivo ou area", nil)
 
 	// estragado: a última configuração boa, o arquivo fica como estava; ao gravar, é guardado ao lado
 	escrever(t, arq, `{"bypass_orquestrador":false,"claude_permissao":"bypass"}`)
-	lido(desligado)
+	lido("", desligado)
 	for _, ruim := range []string{`{"bypass_orquestrador":true,`, `null`, ``} {
 		escrever(t, arq, ruim)
-		lidoErrado(desligado, "não é um objeto JSON")
+		lido("não é um objeto JSON", desligado)
 		if conteudo(t, arq) != ruim {
 			t.Fatal("a leitura mexeu no arquivo")
 		}
 	}
 	escrever(t, arq, "lixo do dono")
-	cod, corpo = b.mudar(desligado)
-	quer(cod, corpo, 200, desligado)
+	cod, corpo = b.mudar(desligar)
+	quer(cod, corpo, "", desligado)
 	guardados, _ := filepath.Glob(arq + ".estragado-*")
 	if len(guardados) != 1 || conteudo(t, guardados[0]) != "lixo do dono" {
 		t.Fatal(guardados)
@@ -251,38 +416,6 @@ func TestConfigConcorrente(t *testing.T) {
 	if err != nil || len(m) != 22 || // e o claude_permissao, que se separa do orquestrador na primeira mudança dele
 		b.n.config().BypassOrquestrador {
 		t.Fatal(err, len(m), m)
-	}
-}
-
-// A fila vem ligada: sem arquivo ou sem o campo, liga; quem gravou desligada continua com a escolha dele.
-func TestConfigFilaPadraoEEscolhaGravada(t *testing.T) {
-	n := NovoNucleo()
-	n.Casa = t.TempDir()
-	if !n.config().FilaLigada {
-		t.Fatal("sem arquivo")
-	}
-	for arquivo, ligada := range map[string]bool{`{"fila_memoria_pct":20}`: true, `{"fila_ligada":false}`: false} {
-		escreverArq(t, n.arqConfig(), arquivo)
-		if n.config().FilaLigada != ligada {
-			t.Fatalf("%s: quero %t", arquivo, ligada)
-		}
-	}
-}
-
-// Os campos da fila: os limites valem, gravam e voltam.
-func TestConfigFila(t *testing.T) {
-	b := novaBancada(t, t.TempDir(), t.TempDir(), func(n *Nucleo) { n.Medir = folgada })
-	for _, q := range []Config{
-		{FilaLigada: true, FilaMemoriaPct: 5, FilaProcessadorPct: 50, FilaAvisoS: 60},
-		{FilaMemoriaPct: 50, FilaProcessadorPct: 100, FilaAvisoS: 86400},
-	} {
-		cod, corpo := b.mudar(fmt.Sprintf(`{"fila_ligada":%t,"fila_memoria_pct":%d,"fila_processador_pct":%d,"fila_aviso_s":%d}`,
-			q.FilaLigada, q.FilaMemoriaPct, q.FilaProcessadorPct, q.FilaAvisoS))
-		c := b.n.config()
-		if cod != 200 || c.FilaLigada != q.FilaLigada || c.FilaMemoriaPct != q.FilaMemoriaPct ||
-			c.FilaProcessadorPct != q.FilaProcessadorPct || c.FilaAvisoS != q.FilaAvisoS {
-			t.Fatal(cod, corpo, c)
-		}
 	}
 }
 

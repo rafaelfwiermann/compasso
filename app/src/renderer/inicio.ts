@@ -11,7 +11,10 @@ interface AcoesInicio {
   avisar(mensagem: string): void;
   /** Vai à missão (código: M2) e reabre o orquestrador se ela está fechada. */
   continuar(missao: string): void;
-  abrirTerminais(): void;
+  /** Traz de volta uma arquivada (código: M2). */
+  trazer(missao: string): void;
+  /** O menu de abrir um terminal, preso ao botão. */
+  abrirTerminais(ancora: HTMLElement): void;
   mapa(): void;
   /** A tela tem o processo do agente de pé. */
   vivo(id: string): boolean;
@@ -140,6 +143,12 @@ const Inicio = {
     const linhaNome = h('label', { class: 'inicio-nome' }, h('span', {}, 'Nome da missão'), nome);
     const comecar = botao('Começar', null, 'forte', { type: 'submit' });
     const aviso = h('p', { id: 'inicio-aviso', class: 'p-ajuda inicio-aviso', role: 'status' });
+    // a recusa da arquivada com o mesmo nome, no lugar e com o caminho de volta
+    let guardada: string | undefined;
+    const trazer = botao('Trazer de volta', () => guardada && acoes.trazer(guardada), '', {
+      class: 'inicio-trazer',
+      'aria-describedby': 'inicio-aviso',
+    });
     const time = InicioTime.criar({ ...acoes.times, mudou: () => atualizar() });
     const caixa = h(
       'form',
@@ -151,7 +160,8 @@ const Inicio = {
     const daIa = (ia: Marca) => h('span', { class: 'marca-nome' }, marcaComNome(ia));
     const doOrquestrador = h('span', { class: 'marcas' }, daIa(iaDoAgente()));
     const dosTerminais = h('span', { class: 'marcas' });
-    const jeito = (nomeDoJeito: string, frase: string, ias: HTMLElement, onclick: () => void, atual = false) =>
+    type Clique = (e: MouseEvent) => void;
+    const jeito = (nomeDoJeito: string, frase: string, ias: HTMLElement, onclick: Clique, atual = false) =>
       h(
         'button',
         { type: 'button', class: 'inicio-jeito', onclick, 'aria-current': atual ? 'true' : null },
@@ -177,7 +187,9 @@ const Inicio = {
           () => texto.focus(),
           true,
         ),
-        jeito('Eu abro os terminais', 'Você abre e dirige cada um.', dosTerminais, () => acoes.abrirTerminais()),
+        jeito('Eu abro os terminais', 'Você abre e dirige cada um.', dosTerminais, e =>
+          acoes.abrirTerminais(e.currentTarget as HTMLElement),
+        ),
       ),
     );
     const lista = h('div', { class: 'inicio-lista' });
@@ -185,7 +197,9 @@ const Inicio = {
 
     raiz.classList.add('inicio', 'p-tela');
     const { contas } = acoes;
-    raiz.replaceChildren(h('div', { class: 'inicio-coluna' }, topo, caixa, aviso, time.bloco, jeitos, contas, missoes));
+    raiz.replaceChildren(
+      h('div', { class: 'inicio-coluna' }, topo, caixa, aviso, trazer, time.bloco, jeitos, contas, missoes),
+    );
 
     // o nome sugerido também não repete o de uma arquivada, que o servidor recusaria
     const nomesEmUso = () => [...(estado?.missoes ?? []), ...(estado?.arquivadas ?? [])];
@@ -195,7 +209,12 @@ const Inicio = {
     function atualizar() {
       const final = nomeFinal();
       const existe = missaoComNome(estado?.missoes ?? [], final);
-      const codigo = !existe && pareceCodigo(final);
+      // o servidor recusa criar com o nome de uma arquivada: a recusa vem antes, com o "Trazer de volta"
+      const arquivada = existe ? undefined : missaoComNome(estado?.arquivadas ?? [], final);
+      const codigo = !existe && !arquivada && pareceCodigo(final);
+      const tinhaFoco = document.activeElement === trazer;
+      guardada = arquivada?.codigo;
+      trazer.hidden = !arquivada;
       if (!rascunho.nome && document.activeElement !== nome && nome.value !== final) nome.value = final;
       linhaNome.hidden = !texto.value.trim() && !rascunho.nome;
       texto.readOnly = nome.readOnly = time.quem.inert = time.bloco.inert = esperando();
@@ -205,15 +224,20 @@ const Inicio = {
       if (!esperando()) comecar.removeAttribute('aria-disabled');
       else comecar.setAttribute('aria-disabled', 'true');
       comecar.disabled =
-        !esperando() && (!estado || codigo || (!existe && (!(texto.value.trim() && final) || time.preso())));
-      const recado = existe
-        ? `Já existe a missão ${existe.codigo} com esse nome. O pedido não vai para ela e continua guardado aqui: para começar outra, troque o nome.`
-        : codigo
-          ? `${final} é o código de uma missão: escolha outro nome.`
-          : texto.value.length >= LIMITE_PEDIDO - 1
-            ? 'O pedido chegou a 20.000 caracteres: o que passar disso fica de fora.'
-            : '';
+        !esperando() &&
+        (!estado || codigo || !!arquivada || (!existe && (!(texto.value.trim() && final) || time.preso())));
+      const recado = arquivada
+        ? `A ${arquivada.codigo}, "${arquivada.nome}", está arquivada. Traga de volta ou escolha outro nome.`
+        : existe
+          ? `Já existe a missão ${existe.codigo} com esse nome. O pedido não vai para ela e continua guardado aqui: para começar outra, troque o nome.`
+          : codigo
+            ? `${final} é o código de uma missão: escolha outro nome.`
+            : texto.value.length >= LIMITE_PEDIDO - 1
+              ? 'O pedido chegou a 20.000 caracteres: o que passar disso fica de fora.'
+              : '';
       if (aviso.textContent !== recado) aviso.textContent = recado; // trocar igual faria o leitor de tela repetir
+      // trouxe de volta: o botão sumiu, e o próximo passo é o "Abrir"
+      if (tinhaFoco && !arquivada) comecar.focus();
     }
 
     /** O prazo é da missão que já se pediu: se ela não aparece, o botão volta. */

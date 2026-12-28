@@ -1,7 +1,5 @@
 // A página Times: as contas, a conferência do que chega, o lado principal e a tela com um DOM e um servidor de mentira.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import test, { beforeEach } from 'node:test';
 import { validar, type MissaoTela } from '../comum/ipc';
 import { pedidoTimes, timesRecebidos, type PedidoTimes, type RespostaTimes, type TimeTela } from '../comum/times';
@@ -149,17 +147,6 @@ test('o gasto é o de quem entra já em Claude, e a proposta diz o que muda', as
   assert.deepEqual(R.mudancas(site(), novo), ['Visual: muda o modelo.', 'Entra Fotos.', 'Sai Textos.']);
 });
 
-test('os limites da tela são os do servidor', async () => {
-  const { s } = await abrir(() => lista());
-  const regras = JSON.parse(readFileSync(join(__dirname, '../../../nucleo/testdata/contrato/regras.json'), 'utf8'));
-  const M = s.TimesRegras.MAX;
-  assert.deepEqual(regras.times, {
-    ...{ membros_min: M.membrosMin, membros_max: M.membrosMax, letras_do_membro: M.letrasDoMembro },
-    ...{ letras_da_parte: M.letrasDaParte, caminhos: M.caminhos, letras_do_nome: M.letrasDoNome },
-    ...{ letras_do_serve: M.letrasDoServe, skills: M.skills },
-  });
-});
-
 test('o que vem da tela e do servidor é conferido; o servidor antigo responde null, e o 409 diz que mudou', async () => {
   for (const ruim of [
     { tipo: 'apagar', chave: '..', versao: '' },
@@ -281,6 +268,38 @@ test('a proposta: ver o time e aprovar com a versão que se leu; o servidor anti
 
   const antigo = await abrir(() => null);
   assert.equal(antigo.categoria.oculta, true);
+});
+
+test('recusar a proposta: o campo abre na barra, sem janela, e a recusa leva o que falta', async () => {
+  const proposta = { chave: 'site', versao: 'c3', versaoAtual: 'a1', time: site({ serve: 'Outro.' }), erro: '' };
+  const t = await abrir(p =>
+    p.tipo === 'ler'
+      ? lista([['site', 'a1', site()]], { propostas: [{ ...proposta, missao: 'M1', pergunta: 'P2', quem: 'O1' }] })
+      : { feito: true },
+  );
+  const campo = () => t.raiz.todos().find(e => e.tag === 'textarea');
+  const barra = () => t.raiz.querySelector('.wf-barra')!;
+  await t.clicar('ver:site');
+  await t.clicar('recusar');
+  assert.deepEqual([t.achar('aprovar'), documento.activeElement], [undefined, campo()]);
+  (barra().querySelector('.decisao-nao')!.onkeydown as (e: object) => void)({
+    ...{ key: 'Escape', preventDefault() {}, stopPropagation() {} },
+  });
+  assert.deepEqual([campo(), t.foco()], [undefined, 'recusar']);
+  await t.clicar('recusar');
+  campo()!.value = 'falta quem revise';
+  const enviar = barra()
+    .todos()
+    .find(e => e.tag === 'button' && e.textContent === 'Recusar')!;
+  (enviar.onclick as (e: object) => void)({ detail: 1 });
+  await passar();
+  await passar();
+  assert.deepEqual(
+    t.pedidos.find(p => p.tipo === 'proposta'),
+    {
+      ...{ tipo: 'proposta', chave: 'site', versao: 'c3', versaoAtual: 'a1', ok: false, resposta: 'falta quem revise' },
+    },
+  );
 });
 
 test('Usar: só os que valem no projeto e não têm erro; servidor de antes não oferece', async () => {

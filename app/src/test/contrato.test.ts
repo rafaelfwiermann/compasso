@@ -21,7 +21,7 @@ import { lugarDoErro, membroDaRecusa, timeDaMissaoRecebido, timesRecebidos } fro
 import { copiasDoWorkflow, listaRecebida, MAX_RESPOSTA, problemas } from '../comum/workflows';
 import { Abas } from '../main/abas';
 import { arquivador } from '../main/arquivar';
-import type { PedidoIa } from '../main/avulsos';
+import { CERTIFICADOS, SO_ASSINATURA, type PedidoIa } from '../main/avulsos';
 import { ConfigServidor } from '../main/config';
 import { Conversa } from '../main/conversa';
 import { decisor } from '../main/decisor';
@@ -37,6 +37,7 @@ import { mensagens } from '../main/mensagens';
 import { Freio, PedidosNavegador, Recusa } from '../main/navegador-pedidos';
 import { ErroHttp, pedir as pedirHttp } from '../main/pedido';
 import { Projeto } from '../main/projeto';
+import { COBRANCA } from '../main/ptys';
 import { Projetos } from '../main/projetos';
 import { Recomeco } from '../main/recomeco';
 import { Servidor } from '../main/servidor';
@@ -885,9 +886,17 @@ test('contrato: os eventos que o app trata são publicados pelo servidor, e faze
 
 // ---------- as regras repetidas ----------
 
+/** O que o servidor aceita num campo da configuração: regraDe, em nucleo\contrato_test.go. */
+type Regra =
+  | 'sim ou não'
+  | string[]
+  | { de: number; ate: number }
+  | { letras: number }
+  | { aceita: unknown[] | null; recusa: unknown[] | null };
 interface Regras {
-  config: Record<string, string[] | { de: number; ate: number }>;
-  ias: string[];
+  config: Record<string, Regra>;
+  cobranca: { variaveis: string; so_assinatura: string; certificados: string[] };
+  times: Record<string, number>;
   esforcos: Record<string, string[]>;
   ids_de_modelo: Record<string, boolean>;
   queda_ao_abrir_ms: number;
@@ -904,39 +913,72 @@ const passa = (f: () => unknown) => {
   }
 };
 
+/** O que o app tem de aceitar e de recusar num campo com esta regra. */
+function casosDe(regra: Regra, opcoes: string[]): [aceita: unknown[], recusa: unknown[]] {
+  if (regra === 'sim ou não')
+    return [
+      [true, false],
+      [null, 0, 1, '', 'sim', 'true'],
+    ];
+  if (Array.isArray(regra)) return [regra, [null, 1, true, '', [regra[0]], ...opcoes.filter(o => !regra.includes(o))]];
+  if ('letras' in regra)
+    return [
+      ['', 'á'.repeat(regra.letras)],
+      [null, 1, 'á'.repeat(regra.letras + 1)],
+    ];
+  if ('de' in regra) {
+    const { de, ate } = regra;
+    return [
+      [de, ate],
+      [null, de - 1, ate + 1, de + 0.5, String(de)],
+    ];
+  }
+  return [regra.aceita ?? [], regra.recusa ?? []];
+}
+
 test('regras: o app aceita em cada configuração o mesmo que o servidor', () => {
-  const { config: regras, ias } = contrato<Regras>('regras');
+  const { config: regras } = contrato<Regras>('regras');
   const aceita = (nome: string, valor: unknown) => passa(() => mudancas({ [nome]: valor }));
   const opcoes = [...new Set(Object.values(regras).flatMap(r => (Array.isArray(r) ? r : [])))];
+  const erros: string[] = [];
   for (const [nome, regra] of Object.entries(regras)) {
-    const onde = `${nome}: a regra de app\\src\\comum\\config.ts é diferente da de nucleo\\config.go`;
-    if (Array.isArray(regra)) {
-      const doApp = opcoes.filter(o => aceita(nome, o));
-      assert.deepEqual(doApp.sort(), [...regra].sort(), onde);
-    } else {
-      const { de, ate } = regra;
-      const bordas = [de - 1, de, ate, ate + 1];
-      assert.deepEqual(
-        bordas.map(v => aceita(nome, v)),
-        [false, true, true, false],
-        `${onde}: vai de ${de} a ${ate}`,
-      );
-    }
+    const [sim, nao] = casosDe(regra, opcoes);
+    for (const [valores, quero] of [
+      [sim, true],
+      [nao, false],
+    ] as const)
+      for (const v of valores)
+        if (aceita(nome, v) !== quero)
+          erros.push(
+            `${nome}: o servidor ${quero ? 'aceita' : 'recusa'} ${JSON.stringify(v).slice(0, 60)}, e o app não. ` +
+              'Acerte camposConfig (app\\src\\comum\\config.ts) ou aplicar (nucleo\\config.go).',
+          );
   }
-  const soLeitura = ['claude_modelos', 'codex_modelos', 'antigravity_modelos', 'claude_extras', 'estragado'];
+  // o que muda por outra rota não está nas regras, e o app não o manda
   for (const [nome, valor] of Object.entries(contrato('config')))
-    assert.equal(
-      aceita(nome, valor),
-      !soLeitura.includes(nome) && !/^contas?_|^contas$|^varias_contas$/.test(nome),
-      `${nome}: o valor do servidor não passa no app`,
-    );
-  assert.ok(aceita('ias_ordem', ias), 'ias_ordem: o app não conhece todas as IAs do servidor');
-  const { letras_do_vocabulario: letras } = contrato<{ letras_do_vocabulario: number }>('regras');
+    if (aceita(nome, valor) !== nome in regras)
+      erros.push(
+        `${nome}: ${nome in regras ? 'o valor do servidor não passa no app' : 'não muda por aqui, e o app deixa'}`,
+      );
+  assert.deepEqual(erros, []);
+});
+
+test('regras: o que cobra por uso, o que força a assinatura e os certificados são os do servidor', () => {
+  const { cobranca } = contrato<Regras>('regras');
   assert.deepEqual(
-    [letras, letras + 1].map(n => aceita('voz_vocabulario', 'á'.repeat(n))),
-    [true, false],
-    'o teto do vocabulário da voz não é o do servidor',
+    { variaveis: COBRANCA.source, so_assinatura: SO_ASSINATURA, certificados: CERTIFICADOS },
+    cobranca,
+    'COBRANCA (main\\ptys.ts), SO_ASSINATURA e CERTIFICADOS (main\\avulsos.ts) repetem os de nucleo\\cobranca.go',
   );
+});
+
+test('regras: os limites do time na tela são os do servidor', () => {
+  const { MAX: M } = carregar(['tabela-regras', 'times-regras'], 'TimesRegras', ['window'])({}) as typeof TimesRegras;
+  assert.deepEqual(contrato<Regras>('regras').times, {
+    ...{ membros_min: M.membrosMin, membros_max: M.membrosMax, letras_do_membro: M.letrasDoMembro },
+    ...{ letras_da_parte: M.letrasDaParte, caminhos: M.caminhos, letras_do_nome: M.letrasDoNome },
+    ...{ letras_do_serve: M.letrasDoServe, skills: M.skills },
+  });
 });
 
 test('regras: o que é um id de conta é o mesmo dos dois lados', () => {
@@ -1058,11 +1100,6 @@ const FRASES: { app: string; trecho: string; servidor: Record<string, RegExp> }[
     app: 'renderer/config-memoria.ts',
     trecho: "'a memória ainda não foi aberta'",
     servidor: { 'memoria_ligar.go': /^a memória ainda não foi aberta/ },
-  },
-  {
-    app: 'renderer/missoes-lista.ts',
-    trecho: '`${x.codigo} está arquivada`',
-    servidor: { 'registro_missao.go': /M\d+ está arquivada/ },
   },
   {
     app: 'renderer/tabela-regras.ts',

@@ -17,7 +17,7 @@ interface TelaDasConfiguracoes {
   avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
   pedirWorkflows: ReturnType<typeof PedidosWorkflows.criar>;
   dosTimes: AcoesTimes;
-  usarWorkflow(w: Parameters<ReturnType<typeof UsarWorkflow.criar>['abrir']>[0]): void;
+  usarWorkflow: ReturnType<typeof UsarWorkflow.criar>['formulario'];
   pedirIaClaude: PedirIaClaude;
   /** true: o próximo avulso que chegar é o que o dono pediu. */
   esperarAvulso(esperar: boolean): void;

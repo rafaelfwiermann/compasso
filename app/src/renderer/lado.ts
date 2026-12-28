@@ -246,7 +246,8 @@ const Lado = (() => {
       for (const [qual, p] of Object.entries(acoes.paginas ?? {})) p.ver(m, aoLado && qual === a, aoLado);
       contar();
       if (vista() !== 'conversa' || a !== 'missao') return;
-      const json = JSON.stringify(m ?? null);
+      const info = m && MenuMissao.informacoes(m, acoes.vivo); // o processo de pé muda a conta sem mudar o estado
+      const json = JSON.stringify([m ?? null, info]);
       if (json === desenhado) return; // igual não redesenha, para não engolir um clique em andamento
       desenhado = json;
       redesenhar(corpo, () => corpo.replaceChildren(...(m ? conteudoMissao(m) : [])));
@@ -282,7 +283,17 @@ const Lado = (() => {
           'Perguntas abertas',
           ...(perguntas.length ? perguntas.map(p => linhaPergunta(p, m)) : [nada('Nenhuma pergunta esperando você.')]),
         ),
+        blocoInformacoes(m),
       ];
+    }
+    function blocoInformacoes(m: MissaoTela) {
+      const linhas = MenuMissao.informacoes(m, acoes.vivo).map(([n, v]) => Pecas.linha(n, '', v));
+      return h(
+        'section',
+        { class: 'lado-informacoes', tabindex: '-1', 'data-k': 'informacoes' },
+        h('h2', null, 'Informações'),
+        Pecas.cartao('', {}, linhas),
+      );
     }
     function porEstado(m: MissaoTela) {
       const abertos = () => deixadas[lugar()]?.abertos ?? {};
@@ -318,7 +329,7 @@ const Lado = (() => {
         'div',
         { class: 'lado-pergunta' },
         h('p', null, h('b', null, p.frente ? `${p.codigo} · ${p.frente}` : p.codigo), ` ${p.texto} `, vence),
-        p.tipo && PerguntaOk.botoes(m, p),
+        p.tipo && PerguntaOk.botoes(m, p, 'missao'),
       );
     }
 
@@ -373,6 +384,12 @@ const Lado = (() => {
         ir('conversa');
         abrirAba('arquivos');
         (corpoArquivos.querySelector<HTMLElement>('.lado-arquivo') ?? abas.arquivos).focus();
+      },
+      /** "Informações", no menu da missão: a conversa com a aba Missão, e o teclado no bloco delas. */
+      verMissao() {
+        ir('conversa');
+        abrirAba('missao');
+        corpo.querySelector<HTMLElement>('.lado-informacoes')?.focus();
       },
       /** Com a conversa na frente: faz a conta com os terminais na largura toda e a devolve, antes de a tela pintar. */
       medirSemConversa(medir: () => void) {
