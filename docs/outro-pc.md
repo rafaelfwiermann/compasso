@@ -181,7 +181,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\atualizar.ps1
 
 Não precisa de `git pull`: ele baixa a `main`, guarda uma cópia, instala o que faltar, compila, testa, troca e abre. Se um
 passo falhar, a versão anterior volta e abre. Ele recusa, sem mudar nada, com o app aberto, fora do ramo `main` ou com
-arquivo do projeto alterado. Se faltar alguma peça do app, ele conserta, mesmo sem versão nova. Para desfazer depois, feche o app e rode o mesmo comando com `-Voltar`. O registro fica em
+arquivo do projeto alterado. Se faltar alguma peça do app, ele conserta, mesmo sem versão nova. Para desfazer depois, feche o app e rode o mesmo comando com `-Voltar`: ele volta também os outros projetos da lista, e pergunta antes se algo sai da tela. O registro fica em
 `.compasso\atualizar.log`.
 
 ## 6. Problemas prováveis

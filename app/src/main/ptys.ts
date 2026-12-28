@@ -9,7 +9,8 @@ export interface Eventos {
   tamanho?(id: string, cols: number, rows: number): void;
 }
 
-const PAPEL = /^(CLAUDE|COMPASSO|AI_AGENT|HARNESS_HOME|ELECTRON_)/i;
+// a COMPASSO_APP_CLAUDE não é papel: é onde a pessoa diz que está o Claude, e o servidor também o procura por ela
+const PAPEL = /^(CLAUDE|COMPASSO(?!_APP_CLAUDE$)|AI_AGENT|HARNESS_HOME|ELECTRON_)/i;
 /** O que troca a assinatura por cobrança. A mesma expressão de nucleo\cobranca.go. */
 export const COBRANCA =
   /^(ANTHROPIC_([A-Z]+_)*(API_KEY|AUTH_TOKEN|BASE_URL)|ANTHROPIC_(CONFIG_DIR|CUSTOM_HEADERS|PROFILE|FEDERATION_RULE_ID|IDENTITY_TOKEN(_FILE)?)|AWS_BEARER_TOKEN_BEDROCK|OPENAI_(API_KEY|BASE_URL|FEDERATION_RULE_ID|IDENTITY_TOKEN_FILE)|CODEX_(API_KEY|ACCESS_TOKEN)|GEMINI_API_KEY|GOOGLE_(API_KEY|GEMINI_BASE_URL|VERTEX_BASE_URL|GENAI_USE_(VERTEXAI|ENTERPRISE))|AGY_(ADC_AUTH|LLM_GATEWAY_(API_KEY|URL)))$/i;

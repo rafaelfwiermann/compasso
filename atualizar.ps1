@@ -2,7 +2,8 @@
 # anterior abre. Rode com o app FECHADO (ou dois cliques no atualizar.cmd).
 #   powershell -ExecutionPolicy Bypass -File C:\compasso-dev\atualizar.ps1            baixa, monta, confere, troca e abre
 #   powershell -ExecutionPolicy Bypass -File C:\compasso-dev\atualizar.ps1 -Voltar    repoe a versao de antes da ultima
-#                                                    atualizacao, codigo inclusive; o banco so volta se mudou de formato
+#                                                    atualizacao, codigo inclusive; o banco daqui e o dos outros projetos
+#                                                    da lista so voltam se mudaram de formato
 # -Projeto, -Usuario e -Porta servem para rodar de outra pasta ou testar numa copia. -Vigiar, -Etapa, -Registro e
 # -SoConsertar sao de uso interno.
 #
@@ -202,11 +203,11 @@ function Save-Marca($Conteudo) {
     Move-Item -LiteralPath "$marca.tmp" $marca -Force
 }
 
-# copia o banco (com -wal e -shm) para uma pasta, sem abrir o original
+# copia o banco (com -wal e -shm) para uma pasta, com o nome compasso.db, sem abrir o original
 function Copy-Banco([string]$De, [string]$Para) {
     New-Item -ItemType Directory -Force $Para | Out-Null
     foreach ($suf in '', '-wal', '-shm') {
-        if (Test-Path -LiteralPath "$De$suf") { Copy-Item -LiteralPath "$De$suf" $Para }
+        if (Test-Path -LiteralPath "$De$suf") { Copy-Item -LiteralPath "$De$suf" "$Para\compasso.db$suf" }
     }
 }
 
@@ -319,11 +320,58 @@ function Copy-Par([string]$Agora, [string]$Copia) {
     "$preparo\agora\compasso.db", "$preparo\copia\compasso.db"
 }
 
+function Get-Formato([string]$Db) {
+    $lido = "$obra\bancos-$(Get-Random)"
+    Copy-Banco $Db $lido
+    Invoke-Sql "$lido\compasso.db" 'PRAGMA user_version'
+}
+
 # O banco so volta se mudou de formato depois da copia: o nucleo.exe anterior nao abre o formato novo.
 function Test-BancoMudou([string]$Agora, [string]$Copia) {
     if (-not (Test-Path -LiteralPath $Agora) -or -not (Test-Path -LiteralPath $Copia)) { return $false }
-    $par = Copy-Par $Agora $Copia
-    (Invoke-Sql $par[0] 'PRAGMA user_version') -gt (Invoke-Sql $par[1] 'PRAGMA user_version')
+    (Get-Formato $Agora) -gt (Get-Formato $Copia)
+}
+
+# A pasta existe? Com o disco ou a rede fora, a resposta pode levar minutos: passados 10 s, conta como nao.
+function Test-Pasta([string]$Pasta) {
+    $ps = [PowerShell]::Create().AddScript('param($p) [IO.Directory]::Exists($p)').AddArgument($Pasta)
+    $r = $ps.BeginInvoke()
+    $r.AsyncWaitHandle.WaitOne(10000) -and $ps.EndInvoke($r)[0]
+}
+
+# Os projetos da lista, de uma copia do banco do usuario.
+function Read-Projetos([string]$Db) {
+    if (-not (Test-Path -LiteralPath $Db)) { return }
+    "$(Invoke-Sql $Db 'SELECT group_concat(id || char(9) || caminho, char(10)) FROM workspace' -Texto)" -split "`n" | Where-Object { $_ } | ForEach-Object {
+        $id, $pasta = $_ -split "`t", 2
+        [pscustomobject]@{ Id = $id; Pasta = $pasta }
+    }
+}
+
+# Os outros projetos que a versao de antes nao abre mais. O servidor novo muda o banco de todos os da lista ao subir, e antes guarda
+# compasso-v<formato>-<data>-<pid>.db ao lado de cada um (regCopiar, em nucleo\registro_frente.go). Serve a primeira guardada desde
+# a atualizacao, num formato que a versao de antes conhece: o do banco daqui na copia. Com Motivo, nao ha como voltar aquele.
+function Get-OutrosBancos([string]$Copia) {
+    if ((Split-Path $Copia -Leaf) -notmatch '\d{8}-\d{6}' -or -not (Test-Path -LiteralPath "$Copia\compasso.db")) { return }
+    $desde = $Matches[0]
+    $conhece = Get-Formato "$Copia\compasso.db"
+    $par = Copy-Par "$Usuario\compasso.db" "$Copia\usuario\compasso.db"
+    $agora = @(Read-Projetos $par[0])
+    $antes = @(Read-Projetos $par[1])
+    foreach ($p in $agora + @($antes | Where-Object { $_.Id -notin $agora.Id })) {
+        if ($p.Pasta.TrimEnd('\') -eq $Projeto) { continue }
+        $o = [pscustomobject]@{ Nome = "$(Split-Path $p.Pasta -Leaf) ($($p.Pasta))"; Agora = "$($p.Pasta)\.compasso\dev\compasso.db"; Copia = ''; Motivo = '' }
+        try {
+            if (-not (Test-Pasta $p.Pasta)) { throw 'a pasta nao responde (disco ou rede fora, ou ela foi apagada)' }
+            if (-not (Test-Path -LiteralPath $o.Agora) -or (Get-Formato $o.Agora) -le $conhece) { continue }
+            $o.Copia = Get-ChildItem -LiteralPath (Split-Path $o.Agora) -File -Filter 'compasso-v*.db' | Where-Object {
+                $_.Name -match '^compasso-v(\d+)-(\d{8}-\d{6})\.' -and [int]$Matches[1] -le $conhece -and $Matches[2] -ge $desde
+            } | Sort-Object { $_.Name -replace '^compasso-v\d+-' } | Select-Object -First 1 -ExpandProperty FullName
+            if (-not $o.Copia) { throw $(if ($p.Id -in $antes.Id) { 'nao ha copia dele de antes da atualizacao' } else { 'foi criado depois da atualizacao' }) }
+        }
+        catch { $o.Motivo = $_.Exception.Message }
+        $o
+    }
 }
 
 # Linhas de agora que a copia nao tem, ou tem diferentes. Compara $Colunas, ou todas as que a copia tinha: o formato novo
@@ -342,41 +390,53 @@ function Format-Quando([string]$Copia) {
     "$($Matches[3])/$($Matches[2])/$($Matches[1]) as $($Matches[4]):$($Matches[5])"
 }
 
+# O que o banco de agora tem e a copia nao: quantas linhas, e a frase do que sai da tela. Sem conseguir contar, conta como havendo.
+function Get-TrabalhoNovo([string]$Agora, [string]$Copia, $Tabelas) {
+    try {
+        $par = Copy-Par $Agora $Copia
+        $linhas = 0
+        foreach ($t in $Tabelas.Keys) { $linhas += Get-LinhasNovas $par $t $Tabelas[$t] }
+        $frase = if ($Tabelas.Contains('missao')) { "Missoes criadas depois disso, que deixam de aparecer: $(Get-LinhasNovas $par 'missao' 'id'). Tasks: $(Get-LinhasNovas $par 'task' 'id')." }
+        @{ Linhas = $linhas; Frase = $frase }
+    }
+    catch {
+        Write-Log "nao contei o trabalho novo de ${Agora}: $($_.Exception.Message)"
+        @{ Linhas = 1; Frase = 'As missoes e tasks criadas depois disso deixam de aparecer (nao consegui contar quantas).' }
+    }
+}
+
 # Voltar um banco que mudou de formato tira da tela o que foi feito depois da copia: pergunta antes, dizendo quanto. Sem
 # trabalho novo so pergunta se foi o dono quem pediu para voltar ($Pedido). O vigia nao tem a quem perguntar: conta como nao.
 function Confirm-VoltaBanco([string]$Copia, [switch]$Pedido) {
     # de sessao e workspace so o id: abrir o app ja muda o resto da linha
     $projetoTem = [ordered]@{ missao = ''; task = ''; entrega = ''; frente = ''; etapa = ''; pergunta = ''; sessao = 'id' }
     $usuarioTem = [ordered]@{ config = ''; workspace = 'id' }
-    $mudou = $false
-    $novas = 0
-    $some = @{ missao = 0; task = 0 }
+    $sai = @()
     foreach ($b in @($banco, "$Copia\compasso.db", $projetoTem), @("$Usuario\compasso.db", "$Copia\usuario\compasso.db", $usuarioTem)) {
-        if (-not (Test-BancoMudou $b[0] $b[1])) { continue }
-        $mudou = $true
-        try {
-            $par = Copy-Par $b[0] $b[1]
-            foreach ($t in $b[2].Keys) {
-                $novas += Get-LinhasNovas $par $t $b[2][$t]
-                if ($some.ContainsKey($t)) { $some[$t] = Get-LinhasNovas $par $t 'id' }
-            }
-        }
-        catch { Write-Log "nao contei o trabalho novo: $($_.Exception.Message)"; $some = $null; break }   # na duvida, ha
+        if (Test-BancoMudou $b[0] $b[1]) { $sai += Get-TrabalhoNovo $b[0] $b[1] $b[2] }
     }
-    if (-not $mudou -or ($some -and -not $novas -and -not $Pedido)) { return $true }
-    $quanto = if ($some) { "Missoes criadas depois disso, que deixam de aparecer: $($some.missao). Tasks: $($some.task)." } else { 'As missoes e tasks criadas depois disso deixam de aparecer (nao consegui contar quantas).' }
+    $frase = "$($sai.Frase) Saem da tela tambem as mudancas, entregas, mensagens e conversas desde entao.".Trim()
+    $outros = @(Get-OutrosBancos $Copia)
+    $voltam = @(foreach ($o in $outros | Where-Object { $_.Copia }) {
+            $dele = Get-TrabalhoNovo $o.Agora $o.Copia $projetoTem
+            $sai += $dele
+            "  $($o.Nome). $($dele.Frase)"
+        })
+    if (-not $sai -or (-not ($sai.Linhas -gt 0) -and -not $Pedido)) { return $true }
     Write-Tela "`nO banco mudou de formato, e a versao de antes nao abre o banco novo. Para voltar, o banco tambem volta a ser o de $(Format-Quando $Copia)." Yellow
-    Write-Tela "$quanto Saem da tela tambem as mudancas, entregas, mensagens e conversas desde entao." Yellow
-    Write-Tela "Nada e apagado: o banco de agora fica guardado em $dados\banco-guardado-<data>, e os arquivos em .compasso\dev\missoes nao sao tocados."
-    Write-Tela 'Outros projetos abertos pela versao nova tambem nao abrem na anterior, e este script nao mexe neles.'
+    Write-Tela $frase Yellow
+    if ($voltam) { Write-Tela "Outros projetos que voltam junto, do mesmo jeito:`n$($voltam -join "`n")" Yellow }
+    $ficam = @($outros | Where-Object { $_.Motivo } | ForEach-Object { "  $($_.Nome): $($_.Motivo)" })
+    if ($ficam) { Write-Tela "Estes nao voltam, e o que a versao nova ja abriu so abre nela:`n$($ficam -join "`n")" Yellow }
+    Write-Tela "Nada e apagado: o banco de agora fica guardado em $dados\banco-guardado-<data> (o de outro projeto, na pasta .compasso\dev dele), e os arquivos em .compasso\dev\missoes nao sao tocados."
     if ($Vigiar) { return $false }
     $resposta = try { Read-Host 'Voltar assim mesmo? Digite s para confirmar' } catch {}   # sem console: conta como nao
     "$resposta".Trim() -match '^(s|sim)$'
 }
 
-function Restore-Banco([string]$Agora, [string]$Copia) {
+function Restore-Banco([string]$Agora, [string]$Copia, [string]$Guardar = $dados, [string]$Nome) {
     if (-not (Test-BancoMudou $Agora $Copia)) { return }
-    $guardado = "$dados\banco-guardado-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
+    $guardado = "$Guardar\banco-guardado-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
     Copy-Banco $Agora "$guardado.parcial"
     Rename-Item -LiteralPath "$guardado.parcial" (Split-Path $guardado -Leaf)   # so ganha o nome final depois de completo
     # junta o -wal no banco em uso: dai a troca e de um arquivo por outro. Se alguem o usa, para aqui.
@@ -391,7 +451,7 @@ function Restore-Banco([string]$Agora, [string]$Copia) {
     # troca de uma vez: em qualquer momento existe um banco inteiro no lugar
     [IO.File]::Replace("$novo\compasso.db", $Agora, [NullString]::Value)
     Remove-Pasta $novo
-    Write-Tela "O banco voltou ao formato de antes. O que estava em uso ficou guardado em $guardado"
+    Write-Tela "O banco$(if ($Nome) { " de $Nome" }) voltou ao formato de antes. O que estava em uso ficou guardado em $guardado"
 }
 
 # Um merge ou reset que para no meio (arquivo preso por outro programa, PC desligado) deixa arquivos ja trocados com o HEAD
@@ -450,6 +510,11 @@ function Restore-Versao([string]$De) {
         Move-Peca "$origem\$nome" $pecas[$nome]
     }
     Restore-Banco $banco "$De\compasso.db"
+    # antes do banco do usuario, que e quem traz a lista. O que falhar num deles nao segura a volta.
+    foreach ($o in Get-OutrosBancos $De | Where-Object { $_.Copia }) {
+        try { Restore-Banco $o.Agora $o.Copia (Split-Path $o.Agora) $o.Nome }
+        catch { Write-Tela "O projeto $($o.Nome) nao voltou, e a versao de antes nao o abre: $($_.Exception.Message). A copia dele continua em $($o.Copia)." Yellow }
+    }
     Restore-Banco "$Usuario\compasso.db" "$De\usuario\compasso.db"
 }
 
@@ -618,14 +683,24 @@ function Get-MarcaDependencias([string]$Pasta) {
     'lista-' + (($arquivos | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash }) -join '-')
 }
 
+# Um programa que pode baixar algo. O npm, o Electron e o Go falam da falta de internet em ingles, e o npm as vezes nem fala: com
+# ela caindo no meio, morre com "Exit handler never called".
+function Invoke-ComInternet([string]$Pasta, [scriptblock]$Comando) {
+    try { Invoke-Programa $Pasta $Comando | Out-Null }
+    catch {
+        if ($_.Exception.Message -notmatch 'ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENETUNREACH|ERR_SOCKET|npm \S+ network|fetch failed|socket hang up|Exit handler never called|dial tcp|TLS handshake timeout') { throw }
+        throw "nao consegui baixar as bibliotecas: parece que a internet caiu ou esta fora. Confira a internet e rode de novo.`n$($_.Exception.Message)"
+    }
+}
+
 function Install-Dependencias {
     $dependencias = Get-MarcaDependencias $nova
     if ((Read-Dependencias "$nova\node_modules") -eq $dependencias) {
         Write-Log '  nada mudou nas dependencias: usando as de hoje'
         return
     }
-    Invoke-Programa $nova { npm.cmd ci --prefer-offline --no-audit --no-fund } | Out-Null
-    Invoke-Programa $nova { npm.cmd run electron:baixar } | Out-Null
+    Invoke-ComInternet $nova { npm.cmd ci --prefer-offline --no-audit --no-fund }
+    Invoke-ComInternet $nova { npm.cmd run electron:baixar }
     Save-Lista "$nova\node_modules"
     Set-Content -LiteralPath "$nova\node_modules\.compasso-dependencias" $dependencias   # so com tudo instalado
 }
@@ -637,7 +712,7 @@ function Invoke-EtapaDaqui([string]$Nome) {
     switch ($Nome) {
         'dependencias' { Install-Dependencias }
         'montar' {
-            Invoke-Programa "$obra\nucleo" { go build -buildvcs=false -o $exeNovo . } | Out-Null
+            Invoke-ComInternet "$obra\nucleo" { go build -buildvcs=false -o $exeNovo . }
             Invoke-Programa $nova { npm.cmd run compilar } | Out-Null
             Save-Lista "$nova\dist"
         }
@@ -895,8 +970,9 @@ try {
     }
 
     $antes = Invoke-Programa $Projeto { git rev-parse HEAD }
-    # script de outra pasta (-Projeto) pode ser mais novo que o de quem instalou, que nao fazia a lista
-    $exige = $PSScriptRoot -eq $Projeto -and (Test-Path -LiteralPath $instalada) -and (Get-Content -LiteralPath $instalada -TotalCount 1) -eq $antes
+    # quem faz a lista e a versao instalada: numa de antes de ela existir, nao haver lista nao e estrago
+    $exige = (Test-Path -LiteralPath $instalada) -and (Get-Content -LiteralPath $instalada -TotalCount 1) -eq $antes -and
+        (Select-String -LiteralPath "$Projeto\atualizar.ps1" -SimpleMatch $lista -Quiet)
     $faltas = @(Get-Faltas -ExigeLista:$exige)
     if ($faltas) { Write-Tela "Esta instalacao esta incompleta. Falta: $($faltas -join '; '). Vou montar de novo e por no lugar." Yellow }
     Invoke-Passo 'Baixando a versao nova' {
