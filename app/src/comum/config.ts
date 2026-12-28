@@ -113,7 +113,7 @@ export interface Config {
   conta_padrao?: Record<string, string>;
   /** A que o dono escolheu para cada projeto, pelo caminho em minúsculas e pela IA. */
   conta_do_projeto?: Record<string, Record<string, string>>;
-  /** false: o que é novo abre na padrão. Sem dizer, está ligada. */
+  /** false: o que é novo abre na padrão. Sem dizer, está ligada. O servidor que tem contas sempre manda, mesmo vazio. */
   varias_contas?: Record<string, boolean>;
   /** Desligado, nada novo abre com o Claude; os abertos continuam. Opcional como os de cima, e todos os seguintes. */
   claude_ligado?: boolean;
@@ -325,11 +325,11 @@ const erroConfig: { [C in keyof Config]?: string } = {
   voz_vocabulario: 'o vocabulário da voz tem de ser um texto de até 600 letras',
   navegador_sites_lista: 'a lista de sites vai até 200 nomes, como exemplo.com.br',
   claude_extras: 'as skills e os MCPs mudam pela página deles',
-  contas: 'as contas não mudam por aqui',
-  contas_do_programa: 'as contas não mudam por aqui',
-  conta_padrao: 'as contas não mudam por aqui',
-  conta_do_projeto: 'as contas não mudam por aqui',
-  varias_contas: 'as contas não mudam por aqui',
+  contas: 'as contas mudam pela página da IA delas',
+  contas_do_programa: 'as contas mudam pela página da IA delas',
+  conta_padrao: 'as contas mudam pela página da IA delas',
+  conta_do_projeto: 'as contas mudam pela página da IA delas',
+  varias_contas: 'as contas mudam pela página da IA delas',
   claude_modelos: 'a lista de modelos muda pela página do Claude',
   codex_modelos: 'a lista de modelos muda pela página do Codex',
   antigravity_modelos: 'a lista de modelos muda pela página do Antigravity',

@@ -52,6 +52,8 @@ $env:GCM_INTERACTIVE = 'never'
 $env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$PSHOME\Modules"
 
 $Projeto = (Resolve-Path -LiteralPath $Projeto).ProviderPath.TrimEnd('\')
+$Usuario = [IO.Path]::GetFullPath($Usuario).TrimEnd('\')
+$contas = "$Usuario\contas"   # login e conversas das contas de IA: nunca entram em copia, senao tirar a conta deixaria o login nela
 $app = "$Projeto\app"
 $exe = "$Projeto\nucleo\bin\nucleo.exe"
 $electron = "$app\node_modules\electron\dist\electron.exe"
@@ -137,15 +139,20 @@ function Move-Peca([string]$De, [string]$Para) {
 
 function Copy-Pasta([string]$De, [string]$Para) {
     # /XJ: nao segue atalho de pasta para fora da copia
-    try { Invoke-Programa $dados { robocopy $De $Para /E /XJ /MT:8 /R:2 /W:1 /NFL /NDL /NP /NJH /NJS } 7 | Out-Null }
+    try { Invoke-Programa $dados { robocopy $De $Para /E /XJ /XD $contas /MT:8 /R:2 /W:1 /NFL /NDL /NP /NJH /NJS } 7 | Out-Null }
     catch {
         # o texto do robocopy chega com os acentos quebrados: procura o arquivo preso e diz qual e
-        $preso = Get-ChildItem -LiteralPath $De -Recurse -File -Force | Where-Object {
+        $preso = Get-Item -LiteralPath $De -Force | Get-SemContas | Where-Object {
             try { [IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite, Delete').Close(); $false } catch { $true }
         } | Select-Object -First 1
         if ($preso) { throw "nao consegui copiar o arquivo $($preso.FullName). Feche o programa que esta com ele aberto e rode de novo" }
         throw
     }
+}
+
+# Os arquivos de uma pasta, menos os das contas.
+function Get-SemContas {
+    process { Get-ChildItem -LiteralPath $_.FullName -Force | Where-Object { $_.FullName -ne $contas } | Get-ChildItem -Recurse -File -Force }
 }
 
 function Remove-Pasta([string]$Pasta) {
@@ -881,7 +888,7 @@ try {
         if ($locais) { throw "ha arquivos do compasso alterados aqui, e atualizar passaria por cima deles:`n$(($locais | Select-Object -First 10) -join "`n")" }
         $tamanho = 1.5GB   # versao nova montada ao lado da atual, com folga
         foreach ($d in "$dados\dev\missoes", $Usuario) {
-            if (Test-Path -LiteralPath $d) { $tamanho += (Get-ChildItem -LiteralPath $d -Recurse -File -Force | Measure-Object Length -Sum).Sum }
+            if (Test-Path -LiteralPath $d) { $tamanho += (Get-Item -LiteralPath $d -Force | Get-SemContas | Measure-Object Length -Sum).Sum }
         }
         $sobra = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($dados))).AvailableFreeSpace
         if ($sobra -lt $tamanho) { throw ('falta espaco em disco: precisa de {0:n1} GB livres e ha {1:n1} GB' -f ($tamanho / 1GB), ($sobra / 1GB)) }

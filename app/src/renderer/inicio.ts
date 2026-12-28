@@ -17,6 +17,8 @@ interface AcoesInicio {
   mapa(): void;
   /** A tela tem o processo do agente de pé. */
   vivo(id: string): boolean;
+  /** As contas deste projeto (inicio-contas.ts). */
+  contas?: HTMLElement;
 }
 type NomeDeMissao = { codigo: string; nome: string };
 
@@ -190,7 +192,10 @@ const Inicio = {
     const missoes = h('section', { class: 'inicio-missoes', hidden: true }, h('h2', {}, 'Missões'), lista);
 
     raiz.classList.add('inicio', 'p-tela');
-    raiz.replaceChildren(h('div', { class: 'inicio-coluna' }, topo, caixa, aviso, trazer, time.bloco, jeitos, missoes));
+    const { contas } = acoes;
+    raiz.replaceChildren(
+      h('div', { class: 'inicio-coluna' }, topo, caixa, aviso, trazer, time.bloco, jeitos, contas, missoes),
+    );
 
     // o nome sugerido também não repete o de uma arquivada, que o servidor recusaria
     const nomesEmUso = () => [...(estado?.missoes ?? []), ...(estado?.arquivadas ?? [])];

@@ -1,15 +1,19 @@
 // Qual conversa um Claude Code avulso tem aberta. Os agentes contam a deles ao servidor; o avulso, não: vale o registro que
-// o próprio Claude Code mantém em ~/.claude/sessions/<pid>.json, que acompanha o /clear e o /resume.
+// o próprio Claude Code mantém em sessions/<pid>.json, na pasta da conta em que abriu, que acompanha o /clear e o /resume.
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-/** O id da sessão; '' se não há conversa gravada para retomar. desde: quando o processo abriu (ms). */
-export function conversaAberta(pid: number, desde: number, casa = os.homedir()): string {
+/** O id da sessão; '' se não há conversa gravada para retomar. desde: quando o processo abriu (ms). pasta: a da conta dele. */
+export function conversaAberta(
+  pid: number,
+  desde: number,
+  casa = os.homedir(),
+  pasta = path.join(casa, '.claude'),
+): string {
   // shortcut: o formato é interno do Claude Code; se mudar, o avulso deixa de copiar e recomeçar, e a tela diz que não há
   // conversa. Trocar quando houver um hook no avulso.
   try {
-    const pasta = path.join(casa, '.claude');
     const s = JSON.parse(fs.readFileSync(path.join(pasta, 'sessions', `${pid}.json`), 'utf8')) as Record<
       string,
       unknown

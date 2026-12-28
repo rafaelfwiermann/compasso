@@ -260,8 +260,11 @@ const usarWorkflow = UsarWorkflow.criar({
   avisar,
 });
 
+const contasDoInicio = InicioContas.criar(ia => config.abrir(`ias/${ia}`, ContasDosProjetos.TITULO), pedirIaClaude);
+ponte.aoConfig(c => contasDoInicio.config(c));
 const inicio = Inicio.criar(telaInicio, {
   trazer: trazerMissao,
+  contas: contasDoInicio.bloco,
   criar: (nome, objetivo) => {
     querVer = nome;
     pedidos.pedir(nome, () => ponte.criarMissao(nome, objetivo));
@@ -289,6 +292,7 @@ function mostrar(frente: Frente, codigo = paineis.aVista()) {
   telaInicio.hidden = frente !== 'inicio';
   telaMapa.hidden = frente !== 'mapa';
   arrumar(codigo);
+  verContas();
   botaoMapa.setAttribute('aria-pressed', String(frente === 'mapa'));
   desenharChamada();
   salvar();
@@ -296,6 +300,10 @@ function mostrar(frente: Frente, codigo = paineis.aVista()) {
   if (config.avista()) return;
   lerAvisos();
   focarMissao();
+}
+/** A barra dos limites fala das contas da missão à vista; no Início, das do projeto. */
+function verContas() {
+  if (ultimo) uso.lugar(ultimo.caminho, salvo.frente === 'inicio' ? undefined : missaoDe(paineis.aVista())?.contas);
 }
 function focarFrente() {
   if (salvo.frente === 'inicio') inicio.focar();
@@ -361,11 +369,13 @@ function sincronizar() {
   perguntas.conferir();
   ditado.mudou();
   salvo.missao = paineis.aVista();
+  verContas();
   desenharChamada();
   if (ultimo) {
     lateral.desenhar(ultimo, salvo.missao);
     historico.desenhar(ultimo.missoes, salvo.missao);
     inicio.desenhar(ultimo);
+    contasDoInicio.estado(ultimo);
     mapa.desenhar(ultimo);
   }
   salvar();

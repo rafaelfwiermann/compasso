@@ -75,7 +75,7 @@ func (n *Nucleo) recomecarAjudante(e *espaco, a RegAgente, volta retomada) (RegA
 	if _, err := e.pastaParaAbrir(a); err != nil { // antes de matar
 		return a, err
 	}
-	if _, err := n.agenteDoAjudante(e.Caminho, filepath.Join(e.dirTask(m, t), a.Codigo())); err != nil {
+	if _, err := n.agenteDoAjudante(claudeDe(a), e.Caminho, filepath.Join(e.dirTask(m, t), a.Codigo())); err != nil {
 		return a, err
 	}
 	if volta.origem, err = e.origemDaSessao(a.ID, volta.sessao); err != nil {

@@ -1,6 +1,6 @@
 // Os limites das contas na barra de cima: um botão com quanto já se usou de cada IA e o quadro que ele abre. As contas (o
 // tempo até renovar, a janela mais apertada, perto ou no teto) são funções puras, que o aviso do sino também usa. Script
-// comum (sem import), depois de pecas.js e antes de avisos-limite.js; os estilos estão em uso.css.
+// comum (sem import), depois de pecas.js e contas-regras.js e antes de avisos-limite.js; os estilos estão em uso.css.
 
 type UsoTela = import('../comum/uso').UsoTela;
 type UsoIa = import('../comum/uso').UsoIa;
@@ -52,8 +52,8 @@ function maisApertada(janelas: JanelaUso[], tetos: TetosUso): JanelaUso | null {
   return janelas.length ? janelas.reduce((a, b) => (folga(b) < folga(a) ? b : a)) : null;
 }
 
-/** Uma IA como a barra e o quadro a mostram; null: não está neste computador. Pura. */
-function resumoUso(ia: UsoIa, uso: TetosUso, agora: number) {
+/** Uma IA como a barra e o quadro a mostram; null: não está neste computador. nomeConta: só na que tem mais de uma. Pura. */
+function resumoUso(ia: UsoIa & { nomeConta?: string }, uso: TetosUso, agora: number) {
   if (ia.ausente) return null;
   // os dela; o lado principal antigo só manda um par, que valia para as três
   const tetos: TetosUso = { teto5h: ia.teto5h ?? uso.teto5h, tetoSemana: ia.tetoSemana ?? uso.tetoSemana };
@@ -65,6 +65,7 @@ function resumoUso(ia: UsoIa, uso: TetosUso, agora: number) {
   const nivel = vale ? nivelUso(apertada.usado, tetoDaJanela(apertada, tetos)) : 'livre';
   return {
     ...{ ia: ia.ia, quando: ia.quando, usoPago: ia.usoPago, janelas, conta, apertada, nivel, tetos },
+    ...(ia.nomeConta && { nomeConta: ia.nomeConta, idConta: ia.conta ?? ia.ia }),
     vale, // false: sem leitura, ou número velho
     palavra: vale ? PALAVRA_USO[nivel] : 'sem leitura',
     motivo: vale
@@ -77,8 +78,27 @@ function resumoUso(ia: UsoIa, uso: TetosUso, agora: number) {
 /** Quais limites de cada IA o dono quer na barra; sem a escolha (servidor antigo), os da conta toda. */
 type EscolhaBarra = Pick<
   import('../comum/ipc').Config,
-  `${UsoIa['ia']}_barra_${'5h' | 'semana'}` | 'claude_barra_fable'
+  | `${UsoIa['ia']}_barra_${'5h' | 'semana'}`
+  | 'claude_barra_fable'
+  | ('contas' | 'contas_do_programa' | 'conta_padrao' | 'conta_do_projeto' | 'varias_contas')
 > | null;
+
+/**
+ * Os limites com uma conta só por IA: a que `qual` diz, com o nome dela. Na IA de uma conta nada muda. As outras contas só
+ * aparecem na página da IA. Pura.
+ */
+function usoNasContas<U extends UsoTela | null>(u: U, c: EscolhaBarra, qual: (ia: UsoIa['ia']) => string): U {
+  if (!u?.contas) return u;
+  const ias = u.ias.map(linha => {
+    if (!ContasIa.varias(c, linha.ia)) return linha;
+    const id = qual(linha.ia);
+    const dela = u.contas!.find(x => x.ia === linha.ia && (x.conta ?? x.ia) === id);
+    // a de uma conta tirada: ninguém a lê mais
+    const sem = { ...linha, conta: id, janelas: [], quando: '', velha: true, semLeitura: 'Sem leitura' };
+    return { ...(dela ?? sem), nomeConta: ContasIa.nome(c, linha.ia, id) };
+  });
+  return { ...u, ias };
+}
 
 /**
  * O resumo só com o que a barra mostra: esconder um limite tira a barrinha, o tempo e a cor dele. O quadro e o aviso do teto
@@ -116,7 +136,7 @@ const enchimentoUso = (usado: number) => {
   return el;
 };
 
-let usoLido: UsoTela | null = null; // o último que chegou: o menu se monta a qualquer hora
+let usoLido: UsoTela | null = null; // o último, nas contas do projeto, que é onde o menu abre; ele se monta a qualquer hora
 
 function pintarNoMenu(el: HTMLElement, agora: number) {
   const { h } = Pecas;
@@ -141,6 +161,7 @@ function usoNoMenu(ia: string): HTMLElement {
 
 /** A IA numa frase, para o título e o leitor de tela. */
 function fraseUso(r: ResumoUso, agora: number): string {
+  if (r.nomeConta) return `${fraseUso({ ...r, nomeConta: undefined }, agora)}, conta ${r.nomeConta}`;
   const nome = MARCAS[r.ia].nome;
   // a frase que já diz o nome da IA vai sozinha, para não repetir
   if (!r.vale) return r.motivo.includes(nome) ? r.motivo : `${nome}: ${r.motivo}`;
@@ -197,6 +218,8 @@ const Uso = {
     const { h, icone, botaoIcone } = Pecas;
     let uso: UsoTela | null = null;
     let escolha: EscolhaBarra = null;
+    let caminho = ''; // o projeto desta página; '' na Home
+    let daMissao: MissaoTela['contas']; // as da missão à vista
     let pedindo = false; // o clique em atualizar ainda não teve resposta
     let liberado = false; // o projeto aberto usa o que os arquivos dele mandam, e não a assinatura
     let semNovidade = 0; // até quando dizer que não havia o que ler
@@ -212,6 +235,8 @@ const Uso = {
       acoes.atualizar();
     });
     const lista = h('div', { class: 'uso-lista' });
+    const doProjeto = (ia: UsoIa['ia']) => ContasIa.doProjeto(escolha, ia, caminho);
+    const naTela = () => usoNasContas(uso, escolha, ia => (ia !== 'antigravity' && daMissao?.[ia]) || doProjeto(ia));
     const ajustar = Pecas.botao(
       'Ajustar tetos',
       () => {
@@ -238,6 +263,7 @@ const Uso = {
         'span',
         { class: `uso-ia ${r.nivel} ${r.vale ? '' : 'apagada'}`, title: fraseUso(r, agora) },
         icone(r.ia, 14),
+        r.nomeConta && h('span', { class: 'uso-nome' }, r.nomeConta),
         r.conta.length > 0 &&
           h(
             'span',
@@ -252,7 +278,12 @@ const Uso = {
       return h(
         'section',
         { class: r.vale ? r.nivel : 'apagada' },
-        h('h3', null, icone(r.ia, 20), MARCAS[r.ia].nome, h('span', { class: 'uso-situacao' }, r.palavra)),
+        h(
+          'h3',
+          null,
+          ...[icone(r.ia, 20), MARCAS[r.ia].nome, r.nomeConta ? Pecas.etiqueta(r.nomeConta) : ''],
+          h('span', { class: 'uso-situacao' }, r.palavra),
+        ),
         corpoUso(r, agora),
         liberado &&
           r.ia === 'claude' &&
@@ -265,13 +296,16 @@ const Uso = {
     }
 
     function pintar(agora = Date.now()) {
-      const ias = usoNaBarra(uso, agora);
+      usoLido = usoNasContas(uso, escolha, doProjeto);
+      const ias = usoNaBarra(naTela(), agora);
       for (const el of document.querySelectorAll<HTMLElement>('[data-uso]')) pintarNoMenu(el, agora);
       botao.hidden = !ias;
       if (!uso || !ias) {
         if (quadro.matches(':popover-open')) quadro.hidePopover();
         return;
       }
+      const rotulo = ias.some(r => r.nomeConta) ? 'Ver em Suas IAs' : 'Ajustar tetos';
+      if (ajustar.textContent !== rotulo) ajustar.textContent = rotulo;
       const lendo = pedindo || uso.lendo;
       atualizar.setAttribute('aria-disabled', String(lendo));
       const dizer = lendo ? 'lendo…' : agora < semNovidade ? 'nada novo para ler agora' : '';
@@ -294,7 +328,7 @@ const Uso = {
       mostrar(novo: UsoTela | null) {
         semNovidade = pedindo && novo && !novo.lendo ? Date.now() + 6000 : 0;
         pedindo = false;
-        uso = usoLido = novo;
+        uso = novo;
         pintar();
       },
       projeto(sim: boolean) {
@@ -306,6 +340,14 @@ const Uso = {
         escolha = c;
         pintar();
       },
+      /** O projeto da página e as contas da missão à vista: é delas que a barra fala. */
+      lugar(projeto: string, contas: MissaoTela['contas']) {
+        if (projeto === caminho && JSON.stringify(contas) === JSON.stringify(daMissao)) return;
+        [caminho, daMissao] = [projeto, contas];
+        pintar();
+      },
+      /** Os limites como a barra os mostra, uma conta por IA. */
+      naTela,
       passarTempo: () => pintar(),
       abrir() {
         if (!botao.hidden) quadro.showPopover();

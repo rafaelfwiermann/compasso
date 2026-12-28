@@ -363,7 +363,7 @@ func TestMemoriaConfiguracaoETela(t *testing.T) {
 	if err := novo.Iniciar(func() {}); err != nil {
 		t.Fatal(err)
 	}
-	ate(t, "readotar", func() bool { return novo.mem.Estado(b.projeto).Modo == "nossa" })
+	ate(t, "readotar", func() bool { return novo.mem.Estado("", b.projeto).Modo == "nossa" })
 	if x, _ := novo.mem.deixadaAberta(); x.PID != tres {
 		t.Fatal("abriu outra:", x.PID, tres)
 	}

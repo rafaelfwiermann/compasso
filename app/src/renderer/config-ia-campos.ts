@@ -87,5 +87,12 @@ const CamposIa = (() => {
       ic,
     );
 
-  return { criar, espera, PORCENTOS, TETO_PADRAO, TETO };
+  /** Esc num pedaço que abriu na página: desiste dele, e a tecla não chega à tela de trás. */
+  const comEsc = (fazer: () => void) => (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    fazer();
+  };
+
+  return { criar, espera, comEsc, PORCENTOS, TETO_PADRAO, TETO };
 })();

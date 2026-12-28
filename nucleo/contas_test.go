@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,6 +39,24 @@ func TestPastaEAmbienteDaConta(t *testing.T) {
 	}
 }
 
+// O Windows não separa maiúsculas: a variável criada com outra grafia não pode vencer a da conta no programa que o servidor abre.
+func TestProgramaDoServidorAbreNaConta(t *testing.T) {
+	c := novaCenaContas(t)
+	notas := t.TempDir()
+	env := append(slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(strings.ToUpper(v), "CODEX_HOME=") }), `Codex_Home=D:\outra`, envAmbiente+"="+notas)
+	quer := c.n.envDaConta(usoCodex, "codex-2-7f3a")
+	_, err := conversar(t.Context(), os.Args[0], []string{"abrir"}, append(envLeitura(env), quer...), notas, soLer(func(saida io.Reader) (dadosUso, error) {
+		_, err := io.Copy(io.Discard, saida)
+		return dadosUso{}, err
+	}))
+	veio := slices.DeleteFunc(strings.Split(lerArq(t, filepath.Join(notas, regOk(os.ReadDir(notas))(t)[0].Name())), "\n"), func(v string) bool {
+		return !strings.HasPrefix(strings.ToUpper(v), "CODEX_HOME=")
+	})
+	if err != nil || !slices.Equal(veio, quer) {
+		t.Fatal(veio, err)
+	}
+}
+
 // Os terminais abrem sem CLAUDE_CONFIG_DIR (ptys.ts e scriptPS1): com ela no Windows, o servidor lê a pasta deles, e não a dela.
 func TestServidorLeAPastaDosTerminais(t *testing.T) {
 	casa, outra, projeto := t.TempDir(), t.TempDir(), t.TempDir()
@@ -61,22 +80,22 @@ func TestServidorLeAPastaDosTerminais(t *testing.T) {
 	}
 
 	t.Run("agentes", func(t *testing.T) {
-		if a, err := b.n.agenteDasPastas(projeto, "da-casa"); err != nil || a.arquivo != daCasa {
+		if a, err := b.n.agenteDasPastas("", projeto, "da-casa"); err != nil || a.arquivo != daCasa {
 			t.Error(a.arquivo, err)
 		}
-		if a, err := b.n.agenteDasPastas(projeto, "de-fora"); err == nil {
+		if a, err := b.n.agenteDasPastas("", projeto, "de-fora"); err == nil {
 			t.Error("achou", a.arquivo)
 		}
 	})
-	t.Run("mcps", func(t *testing.T) { soODaCasa(t, regOk(b.n.mcpsDaPasta(projeto, projeto))(t)) })
+	t.Run("mcps", func(t *testing.T) { soODaCasa(t, regOk(b.n.mcpsDaPasta("", projeto, projeto))(t)) })
 	t.Run("memória", func(t *testing.T) {
-		if s, fora := b.n.novaMemoria().doDono(projeto); !fora || s.Modo != "do_dono" {
+		if s, fora := b.n.novaMemoria().doDono("", projeto); !fora || s.Modo != "do_dono" {
 			t.Error(s, fora)
 		}
 	})
 	t.Run("lista de skills e MCPs", func(t *testing.T) {
 		escrever(t, filepath.Join(outra, "settings.json"), `{`)
-		f := b.n.lerFatos(projeto)
+		f := b.n.lerFatos("", projeto)
 		if len(f.erros) != 0 {
 			t.Error("leu o settings.json estragado da outra pasta:", f.erros)
 		}
@@ -86,7 +105,7 @@ func TestServidorLeAPastaDosTerminais(t *testing.T) {
 		notas := t.TempDir()
 		t.Setenv("COMPASSO_APP_CLAUDE", os.Args[0])
 		t.Setenv(envAmbiente, notas)
-		lerExtrasDoClaude(t.Context(), projeto, nil)
+		lerExtrasDoClaude(t.Context(), nil, projeto, nil)
 		abertos := regOk(os.ReadDir(notas))(t)
 		if len(abertos) != 2 {
 			t.Fatal("abriu", len(abertos))

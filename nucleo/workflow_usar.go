@@ -72,7 +72,7 @@ func (n *Nucleo) planoDoWorkflow(c chamador, a argsPlano, p *RegPlano) error {
 	case strings.TrimSpace(a.Frente) != "" || len(a.Etapas) > 0:
 		return errors.New("workflow cria uma frente nova, com as etapas dele: tire frente e etapas. Para mudar só este uso, crie e depois chame c-plan(frente, etapas)")
 	}
-	m, err := n.maquina(c.e)
+	m, err := n.maquina(c.e, claudeDe(c.a))
 	if err != nil {
 		return err
 	}

@@ -223,6 +223,14 @@ export function motivoDaSaida(programa: string, ms: number, codigo: number): Mot
 /** A partida num projeto só com missões arquivadas: não é falha, o app abre no Início. */
 export const soArquivadas = (e: Error) => /^todas as missões deste projeto estão arquivadas/.test(e.message);
 
+/** Por que não dá para continuar a conversa, pelo começo da recusa (nucleo: sessao.go, delegar.go e contas_escolha.go). */
+const SEM_CONVERSA: [recusa: RegExp, motivo: string][] = [
+  [/^a conversa do \S+ não existe mais na conta dele/, 'A conversa anterior é de outra conta, e não continua nesta'],
+  [/^a conversa do \S+ não existe mais/, 'Não achei a conversa anterior'],
+  [/^As contas desta missão não se leem/, 'Não consegui ler em que conta a conversa desta missão abre'],
+  [/não tem conversa gravada/, 'Ele nem chegou a começar a conversa'],
+];
+
 /**
  * Por que o servidor não abriu. recado: a recusa diz tudo, e tentar de novo não muda nada. orquestrador: foi ele que se
  * pediu, e começa do zero; ajudante sem conversa só volta se a task for delegada de novo.
@@ -239,12 +247,9 @@ export function motivoDaRecusa(e: Error, orquestrador: boolean): Motivo & { acao
   if (semChave(e)) return como(e.message);
   if (!(e instanceof ErroHttp) || e.status !== 409)
     return como('O servidor do compasso não conseguiu abrir. Tente de novo; se repetir, veja os detalhes.');
-  if (!/^a conversa do \S+ não existe mais|não tem conversa gravada/.test(e.message))
-    return como(`O servidor recusou: ${detalhe}.`, 'tentar', true);
+  const semConversa = SEM_CONVERSA.find(([recusa]) => recusa.test(e.message))?.[1];
+  if (!semConversa) return como(`O servidor recusou: ${detalhe.replace(/\.$/, '')}.`, 'tentar', true); // a de conta já vem com ponto
   return orquestrador
-    ? como('Não achei a conversa anterior. Começar do zero abre uma nova. As tasks e entregas continuam.', 'do-zero')
-    : como(
-        `${/não tem/.test(e.message) ? 'Ele nem chegou a começar a conversa' : 'Não achei a conversa anterior'}. Peça ao orquestrador para delegar a task de novo.`,
-        'orquestrador',
-      );
+    ? como(`${semConversa}. Começar do zero abre uma nova. As tasks e entregas continuam.`, 'do-zero')
+    : como(`${semConversa}. Peça ao orquestrador para delegar a task de novo.`, 'orquestrador');
 }

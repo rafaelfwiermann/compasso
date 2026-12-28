@@ -82,7 +82,7 @@ func postosDe(td *timeDaMissao, ts []RegTask, as []RegAgente) (ps []posto) {
 // conferirMembros: tudo o que impediria um deles de abrir, visto antes de nascer qualquer coisa. Devolve os MCPs de cada um, com o
 // nome certo, e de onde vem o agente de quem tem um. contas: as da missão, em que eles abrem.
 func (n *Nucleo) conferirMembros(c chamador, contas contasDaMissao, ms []MembroTime) (mcps map[string][]string, agentes []string, err error) {
-	maquina, err := n.maquina(c.e)
+	maquina, err := n.maquina(c.e, contas.Claude)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -110,7 +110,7 @@ func (n *Nucleo) conferirMembros(c chamador, contas contasDaMissao, ms []MembroT
 			}
 			noCodex[com] = true
 		}
-		if mcps[x.Nome], err = n.pedirMCPs(c.e, c.e.Caminho, x.MCPs); err != nil {
+		if mcps[x.Nome], err = n.pedirMCPs(c.e, contas.Claude, c.e.Caminho, x.MCPs); err != nil {
 			return nil, nil, naoAbre(err)
 		}
 		if x.Agente == "" {
@@ -119,7 +119,7 @@ func (n *Nucleo) conferirMembros(c chamador, contas contasDaMissao, ms []MembroT
 		if !ehClaude(partes[0]) {
 			return nil, nil, naoAbre(errado("agente: o clis.json não abre o claude em %q, e o agente é só dele", x.CLI))
 		}
-		a, err := n.conferirAgente(c.e.Caminho, x.Agente, x.Skills, mcps[x.Nome])
+		a, err := n.conferirAgente(contas.Claude, c.e.Caminho, x.Agente, x.Skills, mcps[x.Nome])
 		if err != nil {
 			return nil, nil, naoAbre(err)
 		}

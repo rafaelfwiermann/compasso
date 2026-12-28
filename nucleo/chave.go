@@ -78,6 +78,7 @@ var donoDaRota = map[string]string{
 	"POST /api/agente/continuar":        "app",
 	"GET /api/config":                   "app",
 	"POST /api/contas/adicionar":        "app",
+	"POST /api/contas/levar":            "app",
 	"POST /api/contas/renomear":         "app",
 	"POST /api/contas/tirar":            "app",
 	"POST /api/contas/voltar":           "app",

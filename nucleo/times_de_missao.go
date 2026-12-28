@@ -153,7 +153,8 @@ func (e *espaco) ajudadosDa(m RegMissao, td *timeDaMissao, ts []RegTask, as []Re
 
 // avisosDe: o que a gravação ou a abertura recusariam num membro e que a tela não vê sozinha.
 func (n *Nucleo) avisosDe(e *espaco, ms []MembroTime) (avisos []avisoDeCampo, err error) {
-	maquina, err := n.maquina(e)
+	conta := n.claudeDo(e.Caminho)
+	maquina, err := n.maquina(e, conta)
 	if err != nil {
 		return nil, err
 	}
@@ -166,12 +167,12 @@ func (n *Nucleo) avisosDe(e *espaco, ms []MembroTime) (avisos []avisoDeCampo, er
 		if fechada := n.cliBarrada(x.CLI); fechada != nil {
 			avisar("cli", textoRecusa(fechada))
 		}
-		mcps, err := n.pedirMCPs(e, e.Caminho, x.MCPs)
+		mcps, err := n.pedirMCPs(e, conta, e.Caminho, x.MCPs)
 		if err != nil {
 			avisar("mcps", strings.TrimPrefix(err.Error(), "mcps: "))
 		}
 		if x.Agente != "" {
-			if _, err := n.conferirAgente(e.Caminho, x.Agente, x.Skills, mcps); err != nil {
+			if _, err := n.conferirAgente(conta, e.Caminho, x.Agente, x.Skills, mcps); err != nil {
 				avisar("agente", err.Error())
 			}
 		}

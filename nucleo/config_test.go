@@ -61,7 +61,7 @@ func TestConfig(t *testing.T) {
 			`"codex_barra_5h":true,"codex_barra_semana":true,"codex_ultimo_padrao":false,"codex_modelos":` + vazia +
 			`,"antigravity_ligado":true,"antigravity_permissao":"padrao","antigravity_verbose":false,"antigravity_barra_5h":true,"antigravity_barra_semana":true,` +
 			`"antigravity_ultimo_padrao":false,"antigravity_modelos":` + vazia +
-			`,"codex_teto_5h_pct":90,"codex_teto_semana_pct":90,"antigravity_teto_5h_pct":90,"antigravity_teto_semana_pct":90,"decisor_ligado":false,"decisor_servico":"openrouter"` +
+			`,"codex_teto_5h_pct":90,"codex_teto_semana_pct":90,"antigravity_teto_5h_pct":90,"antigravity_teto_semana_pct":90,"varias_contas":{},"decisor_ligado":false,"decisor_servico":"openrouter"` +
 			`,"voz_servico":"desligada","voz_tecla":"F9","voz_modo":"segurar","voz_vocabulario":"` + vocabularioPadrao + `","voz_modelo":"whisper-large-v3","ajudante_mcps_enxutos":true,"ajudante_codex":false,"ajudante_codex_no_teto":false,"codex_so_se_couber":true,"ajudante_enxuto":true,"parado_aviso_min":2}`
 		if cod != c || corpo != texto {
 			t.Fatalf("%d %q, quero %d %q", cod, corpo, c, texto)
@@ -435,7 +435,10 @@ func TestConfigEstragadoChamaATela(t *testing.T) {
 		texto string
 		quero int
 	}{{`{}`, 0}, {`{`, 1}, {`{}`, 1}} {
-		escrever(t, arq, x.texto)
+		// inteiro de uma vez: o servidor lê sozinho, e o arquivo pego vazio no meio da gravação conta como estragado
+		if err := gravarAtomico(arq, x.texto); err != nil {
+			t.Fatal(err)
+		}
 		b.n.config()
 		b.n.config()
 		n := 0

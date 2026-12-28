@@ -74,7 +74,7 @@ func (n *Nucleo) preparar(c chamador, a argsPreparar) (string, error) {
 	}
 	return noFimDoDono(fmt.Sprintf("id: %s\n\nEscreva a task no modelo abaixo (troque cada parêntese pelo conteúdo; caminhos completos) e chame "+
 		"c-delegate(id, task%s; etapa, se for de uma frente). CLIs: %s. %s\n%s\n%s",
-		t.Codigo, campos, nomesCLI(moldes), aperto, linhas+n.textoMCPsPedidaveis(c.e), strings.ReplaceAll(modeloTask, "{{ID}}", t.Codigo)),
+		t.Codigo, campos, nomesCLI(moldes), aperto, linhas+n.textoMCPsPedidaveis(c.e, claudeDe(c.a)), strings.ReplaceAll(modeloTask, "{{ID}}", t.Codigo)),
 		n.config().TextoModeloTask), nil
 }
 
@@ -148,7 +148,7 @@ func (n *Nucleo) delegarTask(c chamador, a argsDelegar) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	mcps, err := n.pedirMCPs(c.e, cmp.Or(pasta, c.e.Caminho), a.MCPs)
+	mcps, err := n.pedirMCPs(c.e, claudeDe(c.a), cmp.Or(pasta, c.e.Caminho), a.MCPs)
 	if err != nil {
 		return "", err
 	}
@@ -365,7 +365,7 @@ func (n *Nucleo) voltarAjudante(e *espaco, id int64, seguir bool) (RegAgente, er
 	if _, err := e.pastaParaAbrir(aj); err != nil {
 		return aj, err
 	}
-	if _, err := n.agenteDoAjudante(e.Caminho, filepath.Join(e.dirTask(m, t), aj.Codigo())); err != nil {
+	if _, err := n.agenteDoAjudante(claudeDe(aj), e.Caminho, filepath.Join(e.dirTask(m, t), aj.Codigo())); err != nil {
 		return aj, err
 	}
 	if err := n.semApp(); err != nil {

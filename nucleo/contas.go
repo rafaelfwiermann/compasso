@@ -28,6 +28,15 @@ func (n *Nucleo) pastaDaConta(ia, id string) string {
 // pastaDasContas: onde ficam as que não são a do programa.
 func (n *Nucleo) pastaDasContas() string { return filepath.Join(n.dados(n.Casa), "contas") }
 
+// pastaConfigClaude: a pasta da conta para quem também lê o .claude.json. Vazia na do programa, em que ele fica fora da pasta
+// (arquivosDoClaude): com o caminho de sempre, os MCPs e a memória da pessoa sumiriam da leitura.
+func (n *Nucleo) pastaConfigClaude(id string) string {
+	if id == "" {
+		return ""
+	}
+	return n.pastaDaConta(usoClaude, id)
+}
+
 // envDaConta: o que somar ao ambiente para a IA abrir nesta conta. Nada na do programa: com a CLAUDE_CONFIG_DIR escrita, mesmo
 // com o caminho de sempre, o Claude Code troca o ~\.claude.json pelo de dentro da pasta, e os MCPs da pessoa somem.
 func (n *Nucleo) envDaConta(ia, id string) []string {
