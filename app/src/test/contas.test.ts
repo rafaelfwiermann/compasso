@@ -541,3 +541,23 @@ test('avulso: abre com a pasta, o certificado e a conversa da conta, e recomeça
   a.saiu('v1', 0);
   assert.deepEqual(a.naConta('claude-2-7f3a'), ['Entrar na conta Pessoal do Claude']);
 });
+
+test('levar: "pode_ter_senha" e "aviso" são opcionais, só entram nomes com a forma certa, e valor não passa', () => {
+  const base = { nome: 'settings.json', tipo: 'arquivo', estado: 'levado' };
+  const ler = (mais: object, aviso?: unknown) => levadoDoServidor({ itens: [{ ...base, ...mais }], aviso })!;
+  const chaves = (v: object) => Object.keys(v).sort();
+  const sem = ler({}); // o servidor antigo não manda
+  assert.deepEqual(chaves(sem), ['erro', 'itens']);
+  assert.ok(!('pode_ter_senha' in sem.itens[0]!));
+  for (const ruim of [null, 7, 'hooks', { hooks: 1 }, [], [7, null, {}]]) {
+    const r = ler({ pode_ter_senha: ruim }, ruim);
+    assert.ok(!('pode_ter_senha' in r.itens[0]!), JSON.stringify(ruim));
+    assert.equal(r.aviso, typeof ruim === 'string' ? ruim : undefined);
+  }
+  const longo = ler({ pode_ter_senha: Array<string>(300).fill('n'.repeat(900)) }, 'a'.repeat(900));
+  assert.equal(longo.aviso!.length, 500);
+  assert.equal(longo.itens[0]!.pode_ter_senha!.length, 200);
+  assert.equal(longo.itens[0]!.pode_ter_senha![0]!.length, 500);
+  const comValor = ler({ pode_ter_senha: ['hooks'], valor: 'SEGREDO', valores: { hooks: 'SEGREDO' } });
+  assert.doesNotMatch(JSON.stringify(comValor), /SEGREDO/);
+});

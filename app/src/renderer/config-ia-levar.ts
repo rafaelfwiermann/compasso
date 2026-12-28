@@ -59,6 +59,22 @@ const LevarDaIa = (() => {
       ? 'Só mudam os MCPs dele. O antigo não fica guardado, porque tem o e-mail da conta.'
       : `O antigo fica guardado ao lado, como ${nome.replace(/(?=\.[^.]+$)/, '-1')}.`;
 
+  const marca = () => [' ', Pecas.etiqueta('pode ter senha')];
+
+  /** Os campos que vão, cada um com a marca. O env é um só em "leva", e a marca vem por variável (env.HTTPS_PROXY). */
+  function campos(x: Item) {
+    const senha = x.pode_ter_senha ?? [];
+    return x.leva.map((nome, i) => {
+      const variaveis = nome === 'env' ? senha.filter(s => s.startsWith('env.')) : [];
+      return [
+        i > 0 && ', ',
+        nome,
+        senha.includes(nome) && marca(),
+        variaveis.length > 0 && [' (', variaveis.map((v, j) => [j > 0 && ', ', v.slice(4), marca()]), ')'],
+      ];
+    });
+  }
+
   function criar(o: Acoes) {
     const { h, botao } = Pecas;
     let a: Aberto | null = null;
@@ -158,9 +174,10 @@ const LevarDaIa = (() => {
             'li',
             null,
             h('b', null, x.nome),
+            !!x.pode_ter_senha && marca(),
             ` · ${PALAVRAS[x.estado]}`,
             x.motivo && h('div', null, x.motivo),
-            x.leva.length > 0 && h('div', null, `Leva: ${x.leva.join(', ')}.`),
+            x.leva.length > 0 && h('div', null, 'Leva: ', campos(x), '.'),
             x.fora.map(f => h('div', null, `Fica de fora: ${f.campo}. ${f.motivo}`)),
           ),
         ),
@@ -174,6 +191,8 @@ const LevarDaIa = (() => {
       const l = dele.levado;
       const titulo = dele.feito ? `O que foi para ${o.nome(conta)}` : `Levar para ${o.nome(conta)}`;
       const pode = !!l && !dele.feito && nomes(l, 'levaria').length > 0;
+      // o texto do servidor, quando vem, entra no lugar da frase fixa
+      const aviso = l?.aviso || (pode && SENHA);
       const verTudo = () => {
         dele.tudo = !dele.tudo;
         o.desenhar();
@@ -184,7 +203,7 @@ const LevarDaIa = (() => {
         h('b', null, titulo),
         l ? resumo(dele, l) : !dele.erro && h('p', { class: 'p-ajuda', role: 'status' }, 'Conferindo o que iria…'),
         l && l.itens.length > 0 && dele.tudo && inteira(l),
-        pode && h('p', { class: 'p-ajuda' }, SENHA),
+        aviso && h('p', { class: 'p-ajuda' }, aviso),
         dele.erro && h('p', { class: 'p-erro', role: 'alert' }, dele.erro),
         h(
           'div',
