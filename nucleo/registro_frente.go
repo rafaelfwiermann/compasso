@@ -23,7 +23,8 @@ var regEsquema2 string
 
 // regCopiar guarda <banco>-v<versão>-<data>-<pid>.db ao lado de um banco que já tem dados e vai subir para `ate`;
 // ficam as 3 últimas. Roda fora de transação (o VACUUM INTO exige) e leva junto o que está no WAL.
-// O pid é porque dois processos podem migrar o mesmo banco no mesmo milissegundo.
+// O pid é porque dois processos podem migrar o mesmo banco no mesmo milissegundo. O atualizar.ps1 -Voltar acha a cópia por
+// este nome (Get-OutrosBancos): mudou aqui, mude lá.
 func regCopiar(db *sql.DB, caminho string, ate int) error {
 	var v, depois int
 	if err := db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {

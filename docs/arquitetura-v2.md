@@ -177,7 +177,8 @@ Esse é o `esquema.sql`, a versão 1. O banco de hoje está na versão 5; cada m
 | 5 | `esquema-5.sql` | `agente.pausado_em` e `agente.pausa_falha` (por que não voltou). **Pausado** = `estado = 'encerrado'` com `pausado_em` preenchido; de pé com ele preenchido = está voltando |
 
 Antes de migrar, o servidor guarda `compasso-v<versão>-<data>-<pid>.db` ao lado do banco (ficam as 3 últimas). Um servidor
-anterior recusa o banco migrado: para voltar a ele, é preciso voltar também essa cópia.
+anterior recusa o banco migrado: para voltar a ele, é preciso voltar também essa cópia. O `atualizar.ps1 -Voltar` faz isso em
+todos os projetos da lista, e acha a cópia pelo nome: o formato e a data não mudam de lugar nele.
 
 **Nome legível.** É montado na hora, nunca guardado: `workspace.nome · M<num> missao.nome · O<num> · A<num>`, por
 exemplo `compasso-dev · M1 Limpeza · O1 · A3`. Renomear muda só a coluna `nome`. `num`, `codigo`, `sessao_nome` e as

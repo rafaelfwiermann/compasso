@@ -16,6 +16,7 @@ type instalacao struct {
 	t                    *testing.T
 	pasta, fora, usuario string
 	porta                int
+	resposta             string // o que o dono digita
 }
 
 func novaInstalacao(t *testing.T) *instalacao {
@@ -33,6 +34,7 @@ func novaInstalacao(t *testing.T) *instalacao {
 		`Test-Abriu`:     `return ($env:TESTE_FALHA -ne 'abrir')`,
 		`Test-Servidor`:  `return`,
 		`Test-App`:       `return`,
+		`Move-Peca`:      `if ($env:TESTE_FALHA -eq 'desligar') { Stop-Process -Id $PID -Force }`, // o vigia morre junto, no rodar
 	} {
 		alvo := regexp.MustCompile(`(?m)^function ` + funcao + `\b.*\{$`)
 		if len(alvo.FindAllString(script, -1)) != 1 {
@@ -51,7 +53,9 @@ func novaInstalacao(t *testing.T) *instalacao {
 		// o = da linha de comando separa argumentos no cmd: o exe é o quinto
 		"go.cmd": "@if \"%TESTE_FALHA%\"==\"montar\" (echo quebrou de proposito& exit /b 1)\r\n" +
 			"@if exist quebrada.txt (echo nao compila& exit /b 1)\r\n@echo servidor> %5\r\n",
-		"npm.cmd": "@echo off\r\nif \"%1\"==\"ci\" (\r\n  if \"%TESTE_FALHA%\"==\"npm\" (echo sem internet& exit /b 1)\r\n" +
+		// exit, sem /b: num bloco dentro de outro, o cmd perde o código do exit /b
+		"npm.cmd": "@echo off\r\nif \"%1\"==\"ci\" (\r\n  if \"%TESTE_FALHA%\"==\"npm\" (echo sem internet& exit 1)\r\n" +
+			"  if \"%TESTE_FALHA%\"==\"rede\" (echo npm error Exit handler never called!& exit 1)\r\n" +
 			"  mkdir node_modules\\electron\\dist node_modules\\lib\r\n  echo e> node_modules\\electron\\dist\\electron.exe\r\n" +
 			"  echo a> node_modules\\lib\\a.js\r\n  echo b> node_modules\\lib\\b.js\r\n)\r\n" +
 			"if \"%2\"==\"compilar\" (\r\n  mkdir dist\\main dist\\renderer\r\n  echo m> dist\\main\\index.js\r\n  echo r> dist\\renderer\\index.html\r\n)\r\nexit /b 0\r\n",
@@ -75,7 +79,7 @@ func (i *instalacao) publicar(versao string) {
 	gitEm(i.t, i.pasta, "push", "-q", "origin", "main")
 }
 
-// rodar o atualizador; falha é o passo que quebra de propósito (npm, montar ou abrir). O vigia dele morre com o job.
+// rodar o atualizador; falha é o passo que quebra de propósito (npm, rede, montar, abrir ou desligar). O vigia dele morre com o job.
 func (i *instalacao) rodar(falha string, args ...string) (saida string, ok bool) {
 	i.t.Helper()
 	job, err := NovoJob()
@@ -87,7 +91,7 @@ func (i *instalacao) rodar(falha string, args ...string) (saida string, ok bool)
 		"-Usuario", i.usuario, "-Porta", fmt.Sprint(i.porta)}, args...)...)
 	c.Env = append(os.Environ(), "PATH="+filepath.Join(i.fora, "bin")+";"+os.Getenv("PATH"), "TESTE_FALHA="+falha)
 	var texto strings.Builder
-	c.Stdout, c.Stderr = &texto, &texto
+	c.Stdin, c.Stdout, c.Stderr = strings.NewReader(i.resposta), &texto, &texto
 	if err := c.Start(); err != nil {
 		i.t.Fatal(err)
 	}
@@ -270,4 +274,129 @@ func TestAtualizadorNaoGuardaAsContas(t *testing.T) {
 	if depois := fotografar(t, contas); i.versao() != "1" || fmt.Sprint(depois) != fmt.Sprint(antes) {
 		t.Fatalf("voltar mexeu nas contas: %v", depois)
 	}
+}
+
+// A internet que cai no meio do npm: ele morre sem falar dela, e a frase fala.
+func TestAtualizadorInternetCaiNoNpm(t *testing.T) {
+	t.Parallel()
+	i := novaInstalacao(t)
+	i.espera("parece que a internet caiu", false, false, "rede")
+}
+
+// O PC desliga no meio da troca, e a versão de antes é anterior à lista dos arquivos. A rodada seguinte desfaz e atualiza: a de
+// antes está inteira, então vira cópia, e a volta existe.
+func TestAtualizadorVoltaDepoisDeDesligar(t *testing.T) {
+	t.Parallel()
+	i := novaInstalacao(t)
+	script := i.caminho("atualizar.ps1")
+	novo := lerArq(t, script)
+	escrever(t, script, strings.NewReplacer(".compasso-arquivos", ".outro-nome", "'lista-' + ", "").Replace(novo))
+	i.publicar("velha")
+	i.espera("Pronto", true, true, "")
+	escrever(t, script, novo)
+	i.publicar("2")
+	gitEm(t, i.pasta, "reset", "-q", "--hard", "HEAD~1")
+	if saida, ok := i.rodar("desligar"); ok || i.versao() != "2" || !existe(i.caminho(".compasso/atualizando.json")) {
+		t.Fatalf("devia parar no meio da troca, na versão 2; está na %s:\n%s", i.versao(), saida)
+	}
+	i.espera("atualizado e aberto", true, true, "")
+	if c := i.copias(); i.versao() != "2" || len(c) != 1 {
+		t.Fatalf("versão %s, cópias %v", i.versao(), c)
+	}
+	i.espera("Versao anterior reposta", true, true, "", "-Voltar")
+	if i.versao() != "velha" {
+		t.Fatal("ficou na versão", i.versao())
+	}
+}
+
+// O servidor novo muda o banco de todos os projetos da lista. A volta traz cada um da cópia que ele guardou, e diz quais não dá.
+func TestAtualizadorVoltaOsOutrosProjetos(t *testing.T) {
+	t.Parallel()
+	i := novaInstalacao(t)
+	i.espera("Pronto", true, true, "")
+	const velho = 3
+	projetos := t.TempDir()
+	loja, sumida, semCopia, depois := filepath.Join(projetos, "Loja d'água é"), filepath.Join(projetos, "Sumida"), filepath.Join(projetos, "Sem cópia"), filepath.Join(projetos, "Depois")
+	banco := func(pasta string) string { return filepath.Join(pasta, ".compasso", "dev", "compasso.db") }
+	abrir := func(pasta string, formato int, missao string) {
+		t.Helper()
+		db, err := regAbrir(banco(pasta), regMigracoesProjeto()[:formato])
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		g := regOk(abrirRegistroGlobal(filepath.Join(i.usuario, "compasso.db")))(t)
+		defer g.Fechar()
+		regOk(g.AbrirWorkspace(pasta, &Registro{db}))(t)
+		if _, err := db.Exec("INSERT INTO missao (num, nome, objetivo, estado, criada_em) SELECT count(*) + 1, ?, '', 'ativa', '' FROM missao", missao); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// o formato do banco e as missões dele, lidos sem mudar nada
+	ver := func(arq string) string {
+		t.Helper()
+		r, fechar, err := lerRegistro(arq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer fechar()
+		var s string
+		if err := r.db.QueryRow("SELECT (SELECT user_version FROM pragma_user_version) || ' ' || group_concat(nome) FROM missao").Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	confere := func(quando string, quero map[string]string) {
+		t.Helper()
+		for pasta, q := range quero {
+			if veio := ver(banco(pasta)); veio != q {
+				t.Errorf("%s, %s: veio %q, queria %q", quando, filepath.Base(pasta), veio, q)
+			}
+		}
+	}
+	for _, p := range []string{i.pasta, loja, sumida, semCopia} {
+		abrir(p, velho, "antes")
+	}
+	i.publicar("2")
+	gitEm(t, i.pasta, "reset", "-q", "--hard", "HEAD~1")
+	i.espera("atualizado e aberto", true, true, "")
+
+	novo := len(regMigracoesProjeto())
+	for _, p := range []string{i.pasta, loja, sumida, semCopia, depois} {
+		abrir(p, novo, "nova")
+	}
+	if err := os.RemoveAll(sumida); err != nil {
+		t.Fatal(err)
+	}
+	guardadas, _ := filepath.Glob(filepath.Join(semCopia, ".compasso", "dev", "compasso-v*.db"))
+	if len(guardadas) != 1 {
+		t.Fatal("queria uma cópia do servidor:", guardadas)
+	}
+	// uma de antes da atualização não serve: perderia mais do que o dono aceitou
+	if err := os.Rename(guardadas[0], filepath.Join(filepath.Dir(guardadas[0]), "compasso-v3-20260101-000000.000-1.db")); err != nil {
+		t.Fatal(err)
+	}
+
+	agora, foi := fmt.Sprintf("%d antes,nova", novo), fmt.Sprintf("%d antes", velho)
+	i.espera("Nao voltei", false, true, "", "-Voltar") // sem o sim
+	confere("sem o sim", map[string]string{i.pasta: agora, loja: agora, semCopia: agora, depois: fmt.Sprintf("%d nova", novo)})
+
+	i.resposta = "s\n"
+	saida, ok := i.rodar("", "-Voltar")
+	if !ok || i.versao() != "1" {
+		t.Fatalf("não voltou, está na versão %s:\n%s", i.versao(), saida)
+	}
+	for _, frase := range []string{"Loja d'água é (" + loja + "). Missoes criadas depois disso, que deixam de aparecer: 1. Tasks: 0.",
+		"Sumida (" + sumida + "): a pasta nao responde", "Sem cópia (" + semCopia + "): nao ha copia", "Depois (" + depois + "): foi criado depois"} {
+		if !strings.Contains(saida, frase) {
+			t.Errorf("faltou %q em:\n%s", frase, saida)
+		}
+	}
+	confere("depois da volta", map[string]string{i.pasta: foi, loja: foi, semCopia: agora, depois: fmt.Sprintf("%d nova", novo)})
+	guardado, _ := filepath.Glob(filepath.Join(loja, ".compasso", "dev", "banco-guardado-*", "compasso.db"))
+	if len(guardado) != 1 || ver(guardado[0]) != agora {
+		t.Fatal("o banco de agora da loja não ficou guardado:", guardado)
+	}
+	abrir(loja, velho, "de volta") // o servidor de antes abre
+	confere("na versão de antes", map[string]string{loja: foi + ",de volta"})
 }

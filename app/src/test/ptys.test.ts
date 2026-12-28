@@ -304,9 +304,11 @@ test('id repetido e recusado; fecharTodos encerra todas', async () => {
   await s.ptys.fecharTodos(); // sem sessoes: resolve na hora
 });
 
-test('envLimpo tira o papel de quem abriu o app e liga truecolor', () => {
+test('envLimpo tira o papel de quem abriu o app e liga truecolor; onde está o Claude fica', () => {
   const e = envLimpo({
     PATH: 'x',
+    COMPASSO_APP_CLAUDE: 'c',
+    COMPASSO_APP_CLAUDE_X: 'n',
     CLAUDECODE: '1',
     CLAUDE_CODE_SESSION_ID: 's',
     COMPASSO_TASK: 't',
@@ -315,7 +317,7 @@ test('envLimpo tira o papel de quem abriu o app e liga truecolor', () => {
     ELECTRON_RUN_AS_NODE: '1',
     compasso_x: 'y',
   });
-  assert.deepEqual(e, { PATH: 'x', TERM: 'xterm-256color', COLORTERM: 'truecolor' });
+  assert.deepEqual(e, { PATH: 'x', COMPASSO_APP_CLAUDE: 'c', TERM: 'xterm-256color', COLORTERM: 'truecolor' });
 });
 
 test('envLimpo tira o que cobraria por uso e deixa o proxy e o modelo; o terminal fica com tudo', () => {

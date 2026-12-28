@@ -36,6 +36,10 @@ delas) ficam fora da cópia, e voltar não mexe nelas.
 Se o PC desligar no meio, rode de novo: com a versão nova já aberta e inteira no lugar, ele conclui; senão, desfaz. Quando a
 versão nova mudou o formato do banco, voltar traz também o banco de antes: ele pergunta primeiro, dizendo quantas missões e
 tasks deixam de aparecer, e guarda o banco de agora em `.compasso\banco-guardado-*`. Sem a sua resposta, não desfaz.
+A versão nova muda o banco de todos os projetos da lista ao subir, então os outros voltam junto, cada um da cópia que o servidor
+fez dele naquela atualização (`compasso-v<formato>-*.db`, ao lado do banco; o de agora fica em `banco-guardado-*`, ali mesmo). A
+pergunta diz quais voltam, o que sai da tela em cada um e quais não dá: pasta que não responde, sem cópia de antes da atualização
+ou criado depois dela. Esses não seguram a volta; o que a versão nova já abriu deles só abre nela.
 
 Se o app não abre porque sumiu alguma peça (bibliotecas, `app\dist` ou `nucleo.exe`), o mesmo `atualizar.cmd` conserta: diz o
 que falta, monta de novo e abre, também sem versão nova. Sem internet, usa o que o npm e o Go já guardaram no computador, e
