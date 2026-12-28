@@ -2,11 +2,12 @@
 // pasta de verdade. E as contas puras do leitor (leitor.ts, arquivos.ts).
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { procurar } from '../main/arquivos';
 import { carregar } from './carregar';
+import { apagarPasta } from './apagar-pasta';
 
 function script<T>(nome: string): T {
   return carregar([nome], nome[0].toUpperCase() + nome.slice(1))() as T;
@@ -52,7 +53,7 @@ const ARQUIVOS = [
 ];
 function projeto(t: TestContext): string {
   const raiz = mkdtempSync(join(tmpdir(), 'compasso-caminhos-'));
-  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  t.after(() => apagarPasta(raiz));
   for (const a of ARQUIVOS) {
     mkdirSync(join(raiz, a, '..'), { recursive: true });
     writeFileSync(join(raiz, a), '');

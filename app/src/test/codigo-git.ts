@@ -6,9 +6,10 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { PedidoCodigo, RespostaCodigo } from '../comum/codigo';
 import { ligarCodigo, type OpcoesCodigo } from '../main/codigo';
+import { apagarPasta } from './apagar-pasta';
 
 export const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso-codigo-'));
-after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+after(() => apagarPasta(temp));
 // sem a configuração do computador de quem roda o teste
 export const env: NodeJS.ProcessEnv = { ...process.env, HOME: temp, USERPROFILE: temp, XDG_CONFIG_HOME: temp };
 for (const k of Object.keys(env)) if (/^GIT_/i.test(k)) delete env[k];

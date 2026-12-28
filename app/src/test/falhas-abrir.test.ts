@@ -12,6 +12,7 @@ import { Avulsos, soPadrao } from '../main/avulsos';
 import { Falhas } from '../main/falhas';
 import type { Ptys } from '../main/ptys';
 import { Servidor } from '../main/servidor';
+import { apagarPasta } from './apagar-pasta';
 
 const ate = async (f: () => boolean, oque: string) => {
   for (let i = 0; i < 1000; i++, await new Promise(r => setTimeout(r, 5))) if (f()) return;
@@ -347,7 +348,7 @@ test('a falha que chega com uma árvore velha no ar aparece na árvore seguinte'
 
 test('avulso: sem o programa, um item por IA; instalado, o botão abre um; o que sai na hora é trocado pelo novo', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => apagarPasta(dir));
   let tela: FalhasTela = { itens: [], andamento: null };
   let vivos: string[] = [];
   const falhas = new Falhas(f => (tela = f));

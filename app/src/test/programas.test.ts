@@ -1,19 +1,20 @@
 // O que abre e o que executa (main/programas.ts), com o Windows de mentira: nada aqui abre nem roda de verdade.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validadoresArquivos, type FichaArquivo, type PedidoAbrir } from '../comum/arquivos';
 import { ler, ligarArquivos } from '../main/arquivos';
 import { abrirFora, comFora, extensaoDe, nomeEngana, oQueFaz, programaDe } from '../main/programas';
+import { apagarPasta } from './apagar-pasta';
 
 const bloco = async () => 'txtfile\n"C:\\Windows\\System32\\NOTEPAD.EXE" %1';
 const python = async () => 'Python.File\n"C:\\WINDOWS\\py.exe" "%L" %*';
 
 function pasta(t: TestContext, ...nomes: string[]): string {
   const raiz = mkdtempSync(join(tmpdir(), 'compasso fora ç '));
-  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  t.after(() => apagarPasta(raiz));
   for (const n of nomes) writeFileSync(join(raiz, n), 'echo oi');
   return raiz;
 }
