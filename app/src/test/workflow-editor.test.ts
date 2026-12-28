@@ -65,19 +65,14 @@ function abrir(itens: () => WorkflowTela[], gravar?: (p: Gravar) => RespostaWork
       await passar();
       await passar();
     },
-    /** A ação da última janela. */
+    /** Um botão da pergunta na barra. */
     async escolher(texto: string) {
-      const a = janelas.at(-1)!.acoes.find(x => x.texto === texto);
-      assert.ok(
-        a,
-        `sem ${texto}: ${janelas
-          .at(-1)!
-          .acoes.map(x => x.texto)
-          .join()}`,
-      );
-      a.fazer();
+      await t.clicar(texto, t.raiz.querySelector('.wf-barra')!.querySelector('.p-pergunta')!);
       for (let i = 0; i < 4; i++) await passar();
     },
+    /** A pergunta aberta na barra; '': nenhuma. */
+    pergunta: () => t.raiz.querySelector('.wf-barra')!.querySelector('.p-pergunta')?.getAttribute('aria-label') ?? '',
+    titulo: () => t.raiz.querySelector('h1')!.textContent,
     foco: () => documento.activeElement?.dataset.k,
   };
 }
@@ -235,9 +230,9 @@ test('o rascunho volta depois da recarga e de fechar o app, e só vai ao servido
   await outroDia.ler();
   assert.match(outroDia.raiz.textContent, /Rascunho por salvar: "Pela metade"/);
   await outroDia.clicar('Novo workflow');
-  assert.equal(janelas.at(-1)!.titulo, 'Há um rascunho por salvar'); // não passa por cima dele
-  await outroDia.apertar('continuar');
-  assert.equal(outroDia.k('nome').value, 'Pela metade');
+  // não passa por cima dele: abre o que falta salvar, e diz por quê
+  assert.deepEqual([outroDia.k('nome').value, outroDia.foco(), janelas.length], ['Pela metade', 'nome', 0]);
+  assert.match(outroDia.raiz.querySelector('.wf-barra')!.textContent, /"Pela metade" ainda não foi salvo/);
   assert.ok([t, recarregada, outroDia].every(x => x.pedidos.every(p => p.tipo === 'ler')));
 });
 
@@ -270,8 +265,6 @@ test('dois projetos abertos: nenhum grava nem apaga o rascunho do outro', async 
   await b2.clicar('Novo workflow');
   b2.digitar('nome', 'Outro do B');
   await b2.apertar('descartar');
-  await b2.escolher('Descartar');
-  b2.pagina.segurar(() => {});
   assert.equal(await rascunhoDe(A), 'Do A');
 });
 
@@ -329,30 +322,73 @@ test('a cópia não troca o nome que a pessoa escreveu', () => {
   assert.equal(E.comoCopia(r, 'Jornal (cópia)').form!.nome, 'Meu nome novo');
 });
 
-test('sair com algo por salvar pergunta; sem nada, só sai', async () => {
-  const t = abrir(() => [wf('Jornal')]);
+test('sair não pergunta: fica de rascunho, e a lista oferece continuar', async () => {
+  const t = abrir(() => [wf('Jornal'), wf('Vendas')]);
   await t.ler();
   await t.clicar('Ver Jornal');
   await t.apertar('editar');
   await t.apertar('voltar');
-  assert.deepEqual([janelas.length, t.raiz.querySelector('h1')!.textContent], [0, 'Workflows']);
+  assert.equal(t.titulo(), 'Workflows');
+  assert.doesNotMatch(t.raiz.textContent, /Rascunho/); // nada mudou
   await t.clicar('Ver Jornal');
   await t.apertar('editar');
   t.digitar('entrega', 'Outra.');
-  let saiu = 0;
-  assert.equal(
-    t.pagina.segurar(() => saiu++),
-    true,
-  );
-  assert.deepEqual([saiu, janelas.at(-1)!.titulo], [0, 'Salvar o workflow?']);
-  await t.escolher('Salvar');
-  assert.deepEqual([saiu, t.gravados().length, t.pagina.segurar(() => {})], [1, 1, false]);
+  await t.apertar('voltar');
+  assert.deepEqual([t.titulo(), janelas.length, t.gravados().length], ['Workflows', 0, 0]);
+  assert.match(t.raiz.textContent, /Rascunho por salvar: "Jornal"/);
+  await t.apertar('continuar');
+  assert.deepEqual([t.k('entrega').value, t.foco()], ['Outra.', 'nome']);
+  // editar o mesmo de novo é continuar; outro espera
+  await t.apertar('voltar');
   await t.clicar('Ver Jornal');
   await t.apertar('editar');
-  t.digitar('entrega', 'Mais uma.');
-  t.pagina.segurar(() => saiu++);
-  await t.escolher('Descartar');
-  assert.deepEqual([saiu, t.gravados().length, local.size], [2, 1, 0]);
+  assert.equal(t.k('entrega').value, 'Outra.');
+  assert.doesNotMatch(t.raiz.querySelector('.wf-barra')!.textContent, /antes de abrir outro/);
+  await t.apertar('voltar');
+  await t.clicar('Ver Vendas');
+  await t.apertar('editar');
+  assert.deepEqual([t.titulo(), t.k('entrega').value], ['Editar "Jornal"', 'Outra.']);
+  assert.match(t.raiz.querySelector('.wf-barra')!.textContent, /"Jornal" ainda não foi salvo.*antes de abrir outro/);
+});
+
+test('descartar vale na hora, da barra e da lista, e "Desfazer" devolve o que se escreveu', async () => {
+  const t = abrir(() => [wf('Jornal')]);
+  await t.ler();
+  await t.clicar('Ver Jornal');
+  await t.apertar('editar');
+  t.digitar('entrega', 'Outra.');
+  for (const daLista of [false, true]) {
+    if (daLista) await t.apertar('voltar');
+    await t.apertar(daLista ? 'descartar-rascunho' : 'descartar');
+    assert.deepEqual([t.titulo(), t.foco(), local.size, janelas.length], ['Workflows', 'desdescartar', 0, 0]);
+    assert.match(t.raiz.textContent, /Descartei o que não estava salvo em "Jornal"/);
+    await t.apertar('desdescartar');
+    assert.deepEqual([t.k('entrega').value, t.foco(), local.size], ['Outra.', 'nome', 1]);
+  }
+  await t.apertar('salvar'); // o desfeito ainda sabe de quem é
+  assert.deepEqual([t.gravados()[0].nome, t.gravados()[0].versao], ['Jornal', 'a1']);
+});
+
+test('trocar de modo com algo por salvar pergunta na barra, com o teclado em ficar', async () => {
+  const t = abrir(() => [wf('Jornal')]);
+  await t.ler();
+  await t.clicar('Ver Jornal');
+  await t.apertar('editar');
+  t.digitar('entrega', 'Outra.');
+  await t.apertar('modo');
+  assert.deepEqual([t.foco(), janelas.length], ['pergunta-nao', 0]);
+  assert.match(t.pergunta(), /O que você mudou no formulário e não salvou se perde/);
+  const tecla = { key: 'Escape', preventDefault() {}, stopPropagation() {} };
+  (t.raiz.querySelector('.p-pergunta')!.onkeydown as (e: object) => void)(tecla);
+  assert.deepEqual([t.pergunta(), t.foco(), t.k('entrega').value], ['', 'modo', 'Outra.']);
+  assert.ok(t.achar('salvar'), 'a barra de sempre volta');
+  // o que se escreve com a pergunta aberta a tira: ela falava do que havia antes
+  await t.apertar('modo');
+  t.digitar('entrega', 'Outra ainda.');
+  assert.equal(t.pergunta(), '');
+  await t.apertar('modo');
+  await t.escolher('Abrir o texto');
+  assert.deepEqual([t.k('texto').value, t.foco()], ['nome: Jornal', 'texto']);
 });
 
 /** Muda "Jornal" e aperta Salvar, com a resposta segurada. naFrente: false depois que o dono voltou aos terminais. */
@@ -394,14 +430,37 @@ test('recusado depois de sair: vira aviso, e o rascunho fica com o erro no campo
   assert.match(t.raiz.textContent, /Falta corrigir 1 campo/);
 });
 
-test('mudou por fora com o dono nos terminais: avisa, sem abrir janela por cima', async () => {
+test('mudou por fora com o dono nos terminais: avisa, e a pergunta espera na barra', async () => {
   let naFrente = true;
   const t = await salvando(() => naFrente);
   naFrente = false;
   t.responder({ erro: 'o workflow mudou', mudou: true });
   await passar();
+  await passar();
   assert.deepEqual([janelas.length, avisos.length], [0, 1]);
-  assert.match(t.raiz.querySelector('.wf-barra')!.textContent, /o workflow mudou/);
+  assert.match(t.raiz.querySelector('.wf-barra')!.textContent, /mudou por fora, e nada foi salvo/);
+});
+
+test('descartado enquanto se lê o que mudou por fora: não diz que o rascunho está guardado', async () => {
+  let lidas = 0;
+  const t = abrirPagina(p => {
+    if (p.tipo === 'gravar') return { erro: 'o workflow mudou', mudou: true };
+    return lidas++ ? undefined : comEditor([wf('Jornal')]); // a segunda leitura demora
+  });
+  t.estado(missao());
+  await t.ler();
+  await t.clicar('Ver Jornal');
+  await t.clicar('Editar');
+  const campo = t.raiz.todos().find(e => e.dataset.k === 'entrega')!;
+  campo.value = 'Outra.';
+  (campo.oninput as (e: object) => void)({ target: campo });
+  await t.clicar('Salvar');
+  await t.clicar('Descartar');
+  t.responder(comEditor([wf('Jornal', { versao: 'b2' })]));
+  await passar();
+  await passar();
+  assert.deepEqual([avisos, local.size], [[], 0]);
+  assert.match(t.raiz.textContent, /Descartei o que não estava salvo em "Jornal"/);
 });
 
 /** Abre "Jornal", muda a entrega e salva, com o arquivo mudado por fora. */
@@ -422,13 +481,27 @@ async function comConflito(agora: WorkflowTela[], origem: 'dono' | 'projeto' = '
 }
 
 test('mudou por fora: mostra a diferença, e grava por cima com a versão que mostrou', async () => {
-  const deFora = wf('Jornal', { versao: 'b2', entrega: 'A de fora.', passos: [passo('Um'), passo('De fora')] });
+  const deFora = wf('Jornal', {
+    versao: 'b2',
+    comentarios: true,
+    entrega: 'A de fora.',
+    passos: [passo('Um'), passo('De fora')],
+  });
   const t = await comConflito([deFora]);
-  const j = janelas.at(-1)!;
-  assert.equal(j.titulo, 'Este workflow mudou por fora');
-  for (const parte of ['Lá agoraA de fora.', 'O seuA minha.', 'Saiu o passo "De fora"', 'vai para o histórico'])
-    assert.ok(j.el.textContent.includes(parte), parte);
-  assert.equal(t.k('entrega').value, 'A minha.'); // fechar a janela é continuar editando
+  assert.match(t.pergunta(), /^Este workflow mudou por fora, e nada foi salvo/);
+  assert.deepEqual([t.foco(), janelas.length], ['pergunta-nao', 0]);
+  const barra = t.raiz.querySelector('.wf-barra')!.textContent;
+  for (const parte of [
+    'Lá agoraA de fora.',
+    'O seuA minha.',
+    'Saiu o passo "De fora"',
+    'os comentários escritos à mão nele saem',
+    'vai para o histórico',
+  ])
+    assert.ok(barra.includes(parte), parte);
+  await t.escolher('Continuar editando');
+  assert.deepEqual([t.k('entrega').value, t.foco(), t.gravados().length], ['A minha.', 'salvar', 1]);
+  await t.apertar('salvar'); // pergunta de novo
   await t.escolher('Gravar por cima');
   const ultimo = t.gravados().at(-1)!;
   assert.deepEqual([ultimo.nome, ultimo.versao], ['Jornal', 'b2']);
@@ -443,7 +516,7 @@ test('mudou por fora: salva como cópia, com outro nome; apagado, salva como nov
   assert.ok('workflow' in copia && copia.workflow.nome === 'Jornal (cópia 2)');
   limpar();
   const sumiu = await comConflito([TESTE]);
-  assert.equal(janelas.at(-1)!.titulo, 'Este workflow não está mais aqui');
+  assert.match(sumiu.pergunta(), /"Jornal" foi apagado ou trocou de nome/);
   await sumiu.escolher('Salvar como novo');
   assert.deepEqual([sumiu.gravados().at(-1)!.nome, sumiu.gravados().at(-1)!.versao], ['', '']);
   limpar();
@@ -468,9 +541,10 @@ test('comentários escritos à mão: avisa, oferece o texto, e nada se perde cal
   t.digitar('entrega', 'Outra.');
   await t.apertar('salvar');
   assert.equal(t.gravados().length, 0);
-  assert.equal(janelas.at(-1)!.titulo, 'O arquivo tem comentários escritos à mão');
-  await t.escolher('Editar o texto');
-  assert.equal(janelas.at(-1)!.titulo, 'Editar o texto do arquivo?'); // o formulário tinha mudança
+  assert.match(t.pergunta(), /^O arquivo tem comentários escritos à mão/);
+  assert.deepEqual([t.foco(), janelas.length], ['pergunta-nao', 0]);
+  await t.apertar('modo');
+  assert.match(t.pergunta(), /^Abrir o texto como está gravado\?/); // o formulário tinha mudança
   await t.escolher('Abrir o texto');
   assert.equal(t.k('texto').value, texto);
   t.digitar('texto', `${texto}entrega: Outra.\n`);
@@ -527,18 +601,20 @@ test('os passos: mudar a ordem, duplicar, tirar com a pausa e desfazer; o teclad
   menuDe(t.k('acoes:2'))
     .find(i => i.texto === 'Tirar o passo')!
     .fazer();
-  assert.match(janelas.at(-1)!.el.textContent, /A pausa dele sai junto.*"Posso\?"/);
-  assert.equal(ordem().length, 4); // só depois do sim
-  await t.escolher('Tirar o passo e a pausa');
-  assert.deepEqual([ordem(), t.foco()], [['B (cópia)', 'C', 'A'], 'abre:4']);
+  // sai na hora, com a pausa, e volta com ela
+  assert.deepEqual([ordem(), t.foco()], [['B (cópia)', 'C', 'A'], 'destirar']);
+  assert.match(t.raiz.textContent, /Tirei "B" e a pausa dele\./);
   await t.apertar('destirar');
   assert.deepEqual([ordem(), t.foco()], [['B', 'B (cópia)', 'C', 'A'], 'abre:2']);
-  // sem pausa, sai direto
-  const antes = janelas.length;
   menuDe(t.k('acoes:3'))
     .find(i => i.texto === 'Tirar o passo')!
     .fazer();
-  assert.deepEqual([ordem(), janelas.length], [['B', 'B (cópia)', 'A'], antes]);
+  assert.match(t.raiz.textContent, /Tirei "C"\./);
+  assert.deepEqual([ordem(), janelas.length], [['B', 'B (cópia)', 'A'], 0]);
+  await t.apertar('destirar');
+  await t.apertar('salvar');
+  const g = t.gravados()[0];
+  assert.deepEqual('workflow' in g && g.workflow.passos.map(p => p.pausa), ['Posso?', 'Posso?', '', '']);
 });
 
 /** As opções do menu "⋯" de um passo. */

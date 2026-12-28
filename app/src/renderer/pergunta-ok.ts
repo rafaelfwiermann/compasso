@@ -203,10 +203,16 @@ const PerguntaOk = (() => {
   }
 
   /**
-   * Sim ou não na própria página, sobre algo que não tem volta. Quem a põe leva o teclado a "Cancelar"; Esc desiste, e o
-   * 2º clique de um duplo não confirma.
+   * Decidir na própria página algo que não tem volta. O primeiro botão é o que não faz nada: quem a põe leva o teclado a ele
+   * (data-k "pergunta-nao"); Esc desiste, e o 2º clique de um duplo não confirma. corpo: o que se lê antes de decidir.
    */
-  function confirmar(frase: string, acao: string, fazer: () => unknown, desistir: () => void): HTMLElement {
+  function decidir(
+    frase: string,
+    acoes: AcaoJanela[],
+    desistir: () => void,
+    ficar = 'Cancelar',
+    corpo: FilhoPeca = null,
+  ): HTMLElement {
     const { h, botao } = Pecas;
     return h(
       'div',
@@ -222,14 +228,20 @@ const PerguntaOk = (() => {
         },
       },
       h('p', null, frase),
+      corpo,
       h(
         'div',
         { class: 'p-acoes' },
-        botao('Cancelar', () => desistir(), 'liso', { 'data-k': 'pergunta-nao' }),
-        botao(acao, e => e.detail < 2 && fazer(), 'perigo', { 'data-k': 'pergunta-sim' }),
+        botao(ficar, () => desistir(), 'liso', { 'data-k': 'pergunta-nao' }),
+        acoes.map((a, i) =>
+          botao(a.texto, e => e.detail < 2 && a.fazer(), a.classe ?? '', { 'data-k': `pergunta-sim${i || ''}` }),
+        ),
       ),
     );
   }
+  /** Sim ou não. */
+  const confirmar = (frase: string, acao: string, fazer: () => unknown, desistir: () => void) =>
+    decidir(frase, [{ texto: acao, classe: 'perigo', fazer }], desistir);
 
   function ligar(t: TelaPerguntaOk) {
     tela = t;
@@ -239,5 +251,5 @@ const PerguntaOk = (() => {
     });
   }
 
-  return { ligar, botoes, campoNao, campoAberto, confirmar };
+  return { ligar, botoes, campoNao, campoAberto, decidir, confirmar };
 })();

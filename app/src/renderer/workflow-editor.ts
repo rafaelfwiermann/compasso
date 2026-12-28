@@ -1,7 +1,8 @@
 // Criar, copiar e editar um workflow, dentro da página "Workflows" (config-workflows.ts): o formulário ou, para quem quer
-// manter o que escreveu à mão no arquivo, o texto dele. O que se digita fica só na tela, guardado num rascunho, até o Salvar;
-// quem confere e guarda é o servidor. As contas estão em workflow-editor-regras.ts; um passo, em workflow-editor-passo.ts;
-// e as outras partes, em workflow-editor-partes.ts. Script comum (sem import), depois deles.
+// manter o que escreveu à mão no arquivo, o texto dele. O que se digita fica só na tela, guardado num rascunho, até o Salvar:
+// sair ou recarregar não o perde, e por isso nada pergunta ao sair. Quem confere e guarda é o servidor. As contas estão em
+// workflow-editor-regras.ts; um passo, em workflow-editor-passo.ts; e as outras partes, em workflow-editor-partes.ts. Script
+// comum (sem import), depois deles e de pergunta-ok.js.
 
 interface TelaEditor {
   pedir: PedirWorkflows;
@@ -16,6 +17,8 @@ interface TelaEditor {
   avisar(texto: string): void;
   /** Gravado, com este nome. */
   salvou(origem: 'dono' | 'projeto', nome: string): void;
+  /** Jogou fora o que não estava salvo: volta à lista, com como desfazer. */
+  descartou(nome: string, desfazer: () => void): void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config-workflows.js
@@ -28,9 +31,9 @@ const WorkflowEditor = (() => {
     let r: RascunhoWorkflow | null = null;
     let projeto: string | undefined; // a pasta desta página, '' na Home; sem saber, o rascunho não se lê nem se grava
     let salvando = false;
-    let seguir: (() => void) | undefined; // o que o dono ia fazer quando pediu para salvar
     let erros = new Map<string, string>(); // por campo
     let geral = ''; // a recusa que não é de um campo
+    let decisao: HTMLElement | null = null; // o que não tem volta, perguntado na barra
     let recado: { de: 'passo' | 'pergunta'; texto: string; acao: HTMLElement } | null = null; // o que acabou de sair
     const abertos = new Set<string>(); // os passos abertos
     const mais = new Set<string>(); // os com "Mais opções" aberto
@@ -48,12 +51,17 @@ const WorkflowEditor = (() => {
       if (r) return; // começado antes de saber
       const meu = (antigo: string) => E.lerRascunho(antigo)?.projeto === caminho;
       r = E.lerRascunho(TabelaRegras.rascunhoDe(window.localStorage, CHAVE, caminho, meu));
-      if (r && r.modo !== 'editar') for (const p of r.form?.passos ?? []) abertos.add(p.id);
+      abrirPassos();
       desenhar();
+    }
+    /** O que ainda não existe volta com os passos à vista. */
+    function abrirPassos() {
+      if (r && r.modo !== 'editar') for (const p of r.form?.passos ?? []) abertos.add(p.id);
     }
     function limpar() {
       erros = new Map();
       geral = '';
+      decisao = null;
       recado = null;
     }
     function largar() {
@@ -66,31 +74,32 @@ const WorkflowEditor = (() => {
 
     // ---------- começar
     type Inicio = Omit<RascunhoWorkflow, 'antes' | 'projeto'>;
-    function comecar(inicio: Inicio, foco: string) {
+    function comecar(inicio: Inicio) {
       if (salvando) return tela.avisar(`"${E.titulo(r!)}" ainda está sendo salvo. Espere e tente de novo.`);
-      const ir = () => {
-        largar();
-        r = { ...inicio, projeto: projeto ?? '', antes: '' };
-        r.antes = E.conteudo(r);
-        if (r.modo === 'novo') abertos.add(r.form!.passos[0].id);
-        guardar();
-        desenhar();
-        tela.mostrar();
-        focar(foco);
-      };
-      if (!sujo()) return ir();
-      Pecas.janela('Há um rascunho por salvar', h('p', null, `"${E.titulo(r!)}" ficou sem salvar.`), [
-        { texto: 'Continuar o rascunho', fazer: () => void setTimeout(continuar) },
-        { texto: 'Descartar e começar outro', classe: 'perigo' as const, fazer: () => void setTimeout(ir) },
-      ]);
+      // um rascunho por vez: o de antes não some sem o dono mandar
+      if (sujo()) {
+        const mesmo =
+          !!inicio.nome && inicio.nome === r!.nome && inicio.origem === r!.origem && !inicio.form === !r!.form;
+        if (!mesmo) {
+          decisao = null;
+          geral = `"${E.titulo(r!)}" ainda não foi salvo. Salve ou descarte antes de abrir outro.`;
+        }
+        return continuar();
+      }
+      largar();
+      r = { ...inicio, projeto: projeto ?? '', antes: '' };
+      r.antes = E.conteudo(r);
+      if (r.modo === 'novo') abertos.add(r.form!.passos[0].id);
+      guardar();
+      continuar();
     }
     const NOVO = { origem: 'dono', nome: '', versao: '', comentarios: false, cortado: false } as const;
     const lido = (w: WorkflowTela) => ({ comentarios: !!w.comentarios, cortado: !!w.cortado });
-    const novo = () => comecar({ ...NOVO, modo: 'novo', form: E.vazio() }, 'nome');
+    const novo = () => comecar({ ...NOVO, modo: 'novo', form: E.vazio() });
     function duplicar(w: WorkflowTela) {
       const form = E.doWorkflow(w);
       form.nome = nomeLivre(w.nome);
-      comecar({ ...NOVO, ...lido(w), modo: 'copia', form }, 'nome');
+      comecar({ ...NOVO, ...lido(w), modo: 'copia', form });
     }
     const nomeLivre = (nome: string) =>
       TabelaRegras.nomeDaCopia(
@@ -102,8 +111,8 @@ const WorkflowEditor = (() => {
       ...lido(w),
       ...{ modo: 'editar' as const, origem: w.origem as 'dono' | 'projeto', nome: w.nome, versao: w.versao },
     });
-    const editar = (w: WorkflowTela) => comecar({ ...doArquivo(w), form: E.doWorkflow(w) }, 'nome');
-    const editarTexto = (w: WorkflowTela) => comecar({ ...doArquivo(w), texto: w.texto }, 'texto');
+    const editar = (w: WorkflowTela) => comecar({ ...doArquivo(w), form: E.doWorkflow(w) });
+    const editarTexto = (w: WorkflowTela) => comecar({ ...doArquivo(w), texto: w.texto });
 
     /** Do formulário para o texto do arquivo, e de volta. O texto é o do arquivo: o que falta salvar não vai junto. */
     function trocarModo() {
@@ -116,13 +125,24 @@ const WorkflowEditor = (() => {
         else editar(w);
       };
       if (!sujo()) return ir();
-      Pecas.confirmar(
-        paraTexto ? 'Editar o texto do arquivo?' : 'Voltar ao formulário?',
-        `Ele abre como está gravado. O que você mudou ${paraTexto ? 'no formulário' : 'no texto'} e não salvou se perde.`,
-        paraTexto ? 'Abrir o texto' : 'Abrir o formulário',
-        () => void setTimeout(ir),
+      const [abre, perde] = paraTexto ? ['o texto', 'no formulário'] : ['o formulário', 'no texto'];
+      perguntar(
+        'modo',
+        `Abrir ${abre} como está gravado? O que você mudou ${perde} e não salvou se perde.`,
+        [{ texto: `Abrir ${abre}`, classe: 'perigo', fazer: ir }],
         'Continuar aqui',
       );
+    }
+    /** Na barra, com o teclado em ficar. Mudou algo no meio, a pergunta sai. volta: quem recebe o teclado ao desistir. */
+    function perguntar(volta: string, frase: string, acoes: AcaoJanela[], ficar: string, corpo?: HTMLElement) {
+      const desistir = () => {
+        decisao = null;
+        pintarBarra();
+        focar(volta);
+      };
+      decisao = PerguntaOk.decidir(frase, acoes, desistir, ficar, corpo);
+      pintarBarra();
+      focar('pergunta-nao');
     }
 
     // ---------- mudar
@@ -130,6 +150,7 @@ const WorkflowEditor = (() => {
     function digitou(k: string) {
       recado = null;
       geral = '';
+      decisao = null;
       if (erros.delete(k)) {
         const el = achar(k);
         el?.removeAttribute('aria-invalid');
@@ -141,6 +162,7 @@ const WorkflowEditor = (() => {
     /** Mudou a lista: redesenha. foco: o data-k de quem recebe o teclado. */
     function trocou(foco: string) {
       geral = '';
+      decisao = null;
       guardar();
       desenhar();
       focar(foco);
@@ -149,7 +171,7 @@ const WorkflowEditor = (() => {
     function focar(k: string) {
       const el = achar(k);
       el?.focus({ preventScroll: true });
-      el?.closest('.p-campo, .wf-ed-topo, .wf-ed-grupo')?.scrollIntoView({ block: 'nearest' });
+      el?.closest('.p-campo, .wf-ed-topo, .wf-ed-grupo, .wf-recado')?.scrollIntoView({ block: 'nearest' });
     }
     function novoPasso() {
       const p = E.passoVazio(E.idNovo(r!.form!));
@@ -164,14 +186,8 @@ const WorkflowEditor = (() => {
       recado = null;
       trocou(`pergunta:${q.id}`);
     }
-    /** Tira da lista, com como voltar atrás. */
-    function tirar<T extends { id: string }>(
-      de: 'passo' | 'pergunta',
-      lista: T[],
-      x: T,
-      texto: string,
-      foco: (vizinho?: T) => string,
-    ) {
+    /** Tira da lista, com como voltar atrás. foco: quem recebe o teclado se voltar. */
+    function tirar<T extends { id: string }>(de: 'passo' | 'pergunta', lista: T[], x: T, texto: string, foco: string) {
       const i = lista.indexOf(x);
       const dono = r;
       lista.splice(i, 1);
@@ -180,26 +196,18 @@ const WorkflowEditor = (() => {
         if (r !== dono) return;
         lista.splice(i, 0, x);
         recado = null;
-        trocou(foco(x));
+        trocou(foco);
       };
       recado = { de, texto, acao: botao('Desfazer', voltar, '', { 'data-k': 'destirar' }) };
-      trocou(foco(lista[i] ?? lista[i - 1]));
+      trocou('destirar');
     }
     function tirarPasso(p: PassoForm, i: number) {
-      const nome = EditorPasso.nomeDe(p, i);
-      const { passos } = r!.form!;
-      const ir = () => tirar('passo', passos, p, `Tirei "${nome}".`, v => (v ? `abre:${v.id}` : 'novo-passo'));
-      if (!p.parar) return ir();
-      Pecas.confirmar(
-        `Tirar "${nome}"?`,
-        `A pausa dele sai junto, e você deixa de ser consultado ali: "${p.pausa.trim()}"`,
-        'Tirar o passo e a pausa',
-        () => void setTimeout(ir),
-      );
+      const texto = `Tirei "${EditorPasso.nomeDe(p, i)}"${p.parar ? ' e a pausa dele' : ''}.`;
+      tirar('passo', r!.form!.passos, p, texto, `abre:${p.id}`);
     }
 
     // ---------- salvar
-    async function salvar(depois?: () => void, semComentarios = false) {
+    async function salvar(semComentarios = false) {
       if (!r || salvando) return;
       limpar();
       const { form, texto, modo, origem, nome, versao } = r;
@@ -209,31 +217,28 @@ const WorkflowEditor = (() => {
         geral = 'O texto passa do limite de um workflow, que é 64 KB. Ponha o texto longo numa skill.';
         return desenhar();
       }
-      if (form && modo === 'editar' && r.comentarios && !semComentarios) return avisarComentarios(depois);
+      if (form && modo === 'editar' && r.comentarios && !semComentarios) return avisarComentarios();
       salvando = true;
-      seguir = depois;
       desenhar();
       const alvo = { tipo: 'gravar', origem, nome, versao } as const;
       const resposta = await tela.pedir(form ? { ...alvo, workflow: E.campos(form) } : { ...alvo, texto: texto ?? '' });
       salvando = false;
       if (resposta && 'gravado' in resposta) {
         largar();
-        if (seguir) {
-          void tela.reler();
-          seguir();
-        } else tela.salvou(origem, resposta.gravado);
-        return;
+        return tela.salvou(origem, resposta.gravado);
       }
       const recusa = PedidosWorkflows.recusa(resposta);
       const { mudou, problemas } = resposta && 'erro' in resposta ? resposta : {};
-      const avista = tela.avista();
-      if (mudou && avista) return mudouPorFora(seguir);
-      if (problemas) apontar(problemas);
+      const meu = r;
+      if (mudou) await mudouPorFora(meu);
+      else if (problemas) apontar(problemas);
       else {
         geral = recusa;
         desenhar();
       }
-      if (!avista) tela.avisar(`O workflow "${E.titulo(r)}" não foi salvo, e o rascunho está guardado: ${recusa}`);
+      // descartado enquanto se lia o arquivo: não há mais rascunho de que falar
+      if (r === meu && !tela.avista())
+        tela.avisar(`O workflow "${E.titulo(meu)}" não foi salvo, e o rascunho está guardado: ${recusa}`);
     }
     /** Cada erro no campo dele, com o passo aberto e o teclado no primeiro. */
     function apontar(ps: ProblemaTela[]) {
@@ -252,37 +257,52 @@ const WorkflowEditor = (() => {
       const primeiro = [...pagina.querySelectorAll<HTMLElement>('[data-k]')].find(e => erros.has(e.dataset.k!));
       focar(primeiro?.dataset.k ?? (r?.form ? 'salvar' : 'texto'));
     }
-    function avisarComentarios(depois?: () => void) {
-      Pecas.janela(
-        'O arquivo tem comentários escritos à mão',
-        h(
-          'p',
-          null,
-          'O formulário escreve o arquivo de novo, sem eles. O de hoje, com os comentários, vai para o histórico.',
-        ),
-        [
-          { texto: 'Editar o texto', fazer: () => void setTimeout(trocarModo) },
-          { texto: 'Salvar sem os comentários', fazer: () => void setTimeout(() => void salvar(depois, true)) },
-        ],
+    const avisarComentarios = () =>
+      perguntar(
+        'salvar',
+        'O arquivo tem comentários escritos à mão, e o formulário não os guarda. O de hoje, com eles, vai para o ' +
+          'histórico. Para mantê-los, use "Editar o texto", no alto.',
+        [{ texto: 'Salvar sem os comentários', fazer: () => void salvar(true) }],
+        'Continuar editando',
       );
-    }
 
     // ---------- mudou por fora
-    async function mudouPorFora(depois?: () => void) {
+    async function mudouPorFora(meu: RascunhoWorkflow) {
       desenhar();
       const itens = await tela.reler();
-      if (!r) return;
-      const meu = r;
+      if (r !== meu) return; // descartado enquanto lia
       if (!itens) {
         geral = 'O arquivo mudou por fora, e não consegui ler o de agora. Nada foi salvo. Tente de novo.';
         return desenhar();
       }
       const agora = itens.find(w => w.origem === meu.origem && w.nome.toLowerCase() === meu.nome.toLowerCase());
-      EditorPartes.mudouPorFora(meu, agora, nomeLivre(meu.nome), mudanca => {
-        Object.assign(meu, mudanca);
-        guardar();
-        void salvar(depois, true);
+      const gravar = (texto: string, mudanca: Partial<RascunhoWorkflow>) => ({
+        texto,
+        fazer() {
+          Object.assign(meu, mudanca);
+          guardar();
+          void salvar(true);
+        },
       });
+      if (!agora)
+        return perguntar(
+          'salvar',
+          `"${meu.nome}" foi apagado ou trocou de nome enquanto você editava. Nada foi salvo ainda.`,
+          [gravar('Salvar como novo', { modo: 'novo', origem: 'dono', nome: '', versao: '' })],
+          'Continuar editando',
+        );
+      const comentarios = !!agora.comentarios;
+      const perde = meu.form && comentarios ? ', e os comentários escritos à mão nele saem' : '';
+      perguntar(
+        'salvar',
+        `Este workflow mudou por fora, e nada foi salvo ainda. Se você gravar por cima, o de lá vai para o histórico${perde}.`,
+        [
+          gravar('Salvar como cópia', EditorRegras.comoCopia(meu, nomeLivre(meu.nome))),
+          gravar('Gravar por cima', { nome: agora.nome, versao: agora.versao, comentarios }),
+        ],
+        'Continuar editando',
+        EditorPartes.diferencas(meu, agora),
+      );
     }
 
     // ---------- desenho
@@ -299,14 +319,13 @@ const WorkflowEditor = (() => {
 
     function pergunta(q: PerguntaForm, i: number): HTMLElement {
       const { perguntas } = r!.form!;
-      const foco = (v?: PerguntaForm) => (v ? `pergunta:${v.id}` : 'nova-pergunta');
       return EditorPartes.pergunta(q, i, {
         erro: c => erros.get(`${c}:${q.id}`),
         escrever(c, v) {
           q[c] = v;
           digitou(`${c}:${q.id}`);
         },
-        tirar: () => tirar('pergunta', perguntas, q, `Tirei a pergunta ${i + 1}.`, foco),
+        tirar: () => tirar('pergunta', perguntas, q, `Tirei a pergunta ${i + 1}.`, `pergunta:${q.id}`),
       });
     }
 
@@ -421,36 +440,28 @@ const WorkflowEditor = (() => {
     const falhou = h('p', { class: 'p-erro wf-texto', role: 'alert' });
     const situacao = h('p', { role: 'status' });
     const botaoSalvar = botao('Salvar', () => void salvar(), 'forte', { 'data-k': 'salvar' });
-    const botaoDescartar = botao(
-      'Descartar',
-      () =>
-        !salvando &&
-        Pecas.confirmar(
-          'Descartar as mudanças?',
-          'O que falta salvar se perde.',
-          'Descartar',
-          () => void setTimeout(recomecar),
-        ),
-      'liso',
-      { 'data-k': 'descartar' },
-    );
-    const barra = h(
-      'div',
-      { class: 'wf-barra' },
-      h('div', null, falhou, situacao),
-      h('div', { class: 'p-acoes' }, botaoDescartar, botaoSalvar),
-    );
-    function recomecar() {
-      if (!r) return;
-      if (r.form) r.form = JSON.parse(r.antes);
-      else r.texto = r.antes;
-      limpar();
-      trocou(r.form ? 'nome' : 'texto');
+    /** Vale na hora, da barra ou da lista. */
+    function descartar() {
+      if (!r || salvando) return;
+      const meu = r;
+      largar();
+      tela.descartou(E.titulo(meu), () => {
+        if (salvando || sujo()) return;
+        r = meu;
+        abrirPassos();
+        guardar();
+        continuar();
+      });
     }
+    const botaoDescartar = botao('Descartar', descartar, 'liso', { 'data-k': 'descartar' });
+    const daBarra = [h('div', null, falhou, situacao), h('div', { class: 'p-acoes' }, botaoDescartar, botaoSalvar)];
+    const barra = h('div', { class: 'wf-barra' }, daBarra);
     const escreverEm = (el: HTMLElement, t: string) => {
       if (el.textContent !== t) el.textContent = t; // o leitor de tela não repete o que não mudou
     };
     function pintarBarra() {
+      const naBarra = decisao ? [decisao] : daBarra;
+      if (barra.children[0] !== naBarra[0]) barra.replaceChildren(...naBarra);
       const n = erros.size;
       const porSalvar = sujo();
       const nada = r?.modo === 'editar' && !porSalvar;
@@ -489,38 +500,7 @@ const WorkflowEditor = (() => {
       });
     }
 
-    // ---------- sair e voltar
-    /** Com algo por salvar, pergunta antes de sair e devolve true; depois da resposta, faz `ir`. */
-    function segurar(ir: () => void): boolean {
-      if (salvando) {
-        // o que está indo já foi pedido: não se pergunta, e quem saiu não é levado de volta quando a resposta chega
-        seguir = undefined;
-        return false;
-      }
-      if (!sujo()) {
-        largar();
-        return false;
-      }
-      Pecas.janela(
-        'Salvar o workflow?',
-        h('p', null, `O que você escreveu em "${E.titulo(r!)}" ainda não foi salvo.`),
-        [
-          { texto: 'Salvar', fazer: () => void setTimeout(() => void salvar(ir)) },
-          {
-            texto: 'Descartar',
-            classe: 'perigo',
-            // depois que a janela fechar: ela devolve o foco para onde estava
-            fazer: () =>
-              void setTimeout(() => {
-                largar();
-                ir();
-              }),
-          },
-        ],
-        { 'data-cancelar': 'Continuar aqui' },
-      );
-      return true;
-    }
+    // ---------- voltar
     function continuar() {
       if (!r) return;
       desenhar();
@@ -529,15 +509,12 @@ const WorkflowEditor = (() => {
     }
     desenhar();
     return {
-      ...{ pagina, novo, duplicar, editar, editarTexto, segurar },
-      /** Para a lista: o que ficou sem salvar. descartou: redesenhe. */
-      aviso(descartou: () => void): FilhoPeca {
+      ...{ pagina, novo, duplicar, editar, editarTexto },
+      /** Para a lista: o que ficou sem salvar. */
+      aviso(): FilhoPeca {
         if (!r || !sujo()) return null;
         if (salvando) return h('p', { class: 'config-estado', role: 'status' }, `Salvando "${E.titulo(r)}"…`);
-        return EditorPartes.rascunho(E.titulo(r), continuar, () => {
-          largar();
-          descartou();
-        });
+        return EditorPartes.rascunho(E.titulo(r), continuar, descartar);
       },
       /** Há o que editar: a página volta depois da recarga. */
       tem: () => !!r,

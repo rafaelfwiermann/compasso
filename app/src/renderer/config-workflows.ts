@@ -77,6 +77,13 @@ const ConfigWorkflows = (() => {
         }
         void ler();
       },
+      descartou(nome, desfazer) {
+        irPara({ tela: 'lista' });
+        const acao = botao('Desfazer', desfazer, '', { 'data-k': 'desdescartar' });
+        recado = { texto: `Descartei o que não estava salvo em "${nome}".`, acao };
+        desenhar();
+        acao.focus();
+      },
     });
     let vista: Vista = lerVista();
 
@@ -118,15 +125,6 @@ const ConfigWorkflows = (() => {
     }
     const abrir = (w: WorkflowTela, tela: 'item' | 'proposta' = 'item') =>
       irPara({ tela, origem: w.origem, nome: w.nome });
-
-    /** Com algo por salvar no editor, pergunta antes de sair e devolve true; depois da resposta, faz `ir`. */
-    function segurar(ir: () => void): boolean {
-      if (vista.tela !== 'editor') return false;
-      const largar = () => irPara({ tela: 'lista' }, false);
-      if (editor.segurar(() => (largar(), ir()))) return true;
-      largar();
-      return false;
-    }
 
     // ---------- pedidos
     /** Devolve se leu. */
@@ -308,7 +306,7 @@ const ConfigWorkflows = (() => {
       h(
         'nav',
         { class: 'config-caminho', 'aria-label': 'Caminho' },
-        h('button', { type: 'button', 'data-k': 'voltar', onclick: () => segurar(voltar) || voltar() }, categoria.nome),
+        h('button', { type: 'button', 'data-k': 'voltar', onclick: voltar }, categoria.nome),
         ' › ',
         h('span', { 'aria-current': 'page' }, nome),
       );
@@ -517,7 +515,7 @@ const ConfigWorkflows = (() => {
       const [w, p] = [item(), proposta()];
       if (w) return telaItem(w);
       if (p) return telaProposta(p);
-      const recados = [avisos(lista.falha), lista.editor && editor.aviso(desenhar)];
+      const recados = [avisos(lista.falha), lista.editor && editor.aviso()];
       return WorkflowsLista.desenho(lista, [categoria.nome, categoria.frase], recados, {
         ...{ usar: usarAqui, formulario, novo: editor.novo },
         abrir(x, tela) {
@@ -583,7 +581,6 @@ const ConfigWorkflows = (() => {
         procurada = { missao, p };
         void ler();
       },
-      segurar,
     };
   }
 
