@@ -2,15 +2,14 @@
 // pasta de verdade. E as contas puras do leitor (leitor.ts, arquivos.ts).
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { procurar } from '../main/arquivos';
+import { carregar } from './carregar';
 
 function script<T>(nome: string): T {
-  const fonte = readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-  return runInThisContext(`(function () {${fonte}\nreturn ${nome[0].toUpperCase()}${nome.slice(1)}; })`)() as T;
+  return carregar([nome], nome[0].toUpperCase() + nome.slice(1))() as T;
 }
 interface Trecho {
   candidatos: { de: number; texto: string }[];

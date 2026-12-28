@@ -2,15 +2,12 @@
 // são conferidos na tela de verdade.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const t = runInThisContext(
-  `(function (window, Abrir) {${['agentes', 'lateral', 'historico'].map(ler).join('\n')}
-     return { Historico, limitarLargura, lerChaves }; })`,
-)({}, { ESFORCO: { high: 'alto' } }) as {
+const t = carregar(['agentes', 'lateral', 'historico'], '{ Historico, limitarLargura, lerChaves }', [
+  'window',
+  'Abrir',
+])({}, { ESFORCO: { high: 'alto' } }) as {
   Historico: typeof Historico;
   limitarLargura: typeof limitarLargura;
   lerChaves: typeof lerChaves;

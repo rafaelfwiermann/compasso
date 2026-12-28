@@ -2,15 +2,13 @@
 // relógio), e as regras puras da tela. Roda com: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { EstadoTela, ParaMain } from '../comum/ipc';
 import type { RespostaPausa } from '../comum/pausa';
 import { Conversa } from '../main/conversa';
 import type { Arvore } from '../main/estado';
 import { Pausa, soDigitado } from '../main/pausa';
 import { Terminais } from '../main/terminais';
+import { carregar } from './carregar';
 
 const ID = 'ws-3';
 const assentar = async () => {
@@ -201,7 +199,7 @@ test('só o digitado fica: apagar apaga, e Enter, setas e respostas do terminal 
 
 // ---------- a tela ----------
 
-const fonte = [
+const SCRIPTS = [
   'agentes',
   'marcas',
   'pecas-menu',
@@ -212,11 +210,11 @@ const fonte = [
   'paineis',
   'lateral',
   'pausa',
-]
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
-const tela = runInThisContext(
-  `(function (window, document) {${fonte}\nreturn { visual, estaEncerrado, fechaSemPerguntar, placaDoPausado, emMemoria, arranjarPaineis, decidirClique, missaoFechada, resumoMissao }; })`,
+];
+const tela = carregar(
+  SCRIPTS,
+  '{ visual, estaEncerrado, fechaSemPerguntar, placaDoPausado, emMemoria, arranjarPaineis, decidirClique, missaoFechada, resumoMissao }',
+  ['window', 'document'],
 )({}, {}) as {
   visual: typeof visual;
   estaEncerrado: typeof estaEncerrado;
@@ -292,7 +290,7 @@ test('com um ditado gravando para o terminal, o item fica desligado e nada é pe
   const no = () => ({ setAttribute: () => {}, toggleAttribute: () => {}, append: () => {} });
   const document = { createElement: no, createTextNode: (t: string) => t, addEventListener: () => {} };
   // o Pausa da tela é outro: o daqui de cima é a classe do lado principal
-  const Tela = runInThisContext(`(function (window, document) {${fonte}\nreturn Pausa; })`)({}, document) as {
+  const Tela = carregar(SCRIPTS, 'Pausa', ['window', 'document'])({}, document) as {
     criar(tela: object): { itens(id: string, vivo: boolean): ItemMenu[] };
   };
   let gravando = true;

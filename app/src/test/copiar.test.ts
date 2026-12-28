@@ -1,14 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
 // copiar.js é script comum: avaliado dentro de uma função.
-const fonte = readFileSync(join(__dirname, '../renderer/copiar.js'), 'utf8');
-const [tecla, aoSoltar, osc52] = runInThisContext(
-  `(function () {${fonte}\nreturn [decidirTeclaCopia, textoAoSoltar, lerOsc52]; })`,
-)() as [typeof decidirTeclaCopia, typeof textoAoSoltar, typeof lerOsc52];
+const [tecla, aoSoltar, osc52] = carregar(['copiar'], '[decidirTeclaCopia, textoAoSoltar, lerOsc52]')() as [
+  typeof decidirTeclaCopia,
+  typeof textoAoSoltar,
+  typeof lerOsc52,
+];
 
 test('ao soltar o mouse: só o botão esquerdo, com seleção, sem espaços no fim das linhas', () => {
   assert.equal(aoSoltar(0, 'ação   \r\n  número  '), 'ação\n  número');

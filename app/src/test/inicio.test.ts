@@ -1,13 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
 // agentes.js e inicio.js são scripts comuns: avaliados dentro de uma função, com um window de mentira.
-const fonte = ['agentes', 'inicio'].map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
-const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { nomeDoPedido, limparNome, missaoComNome, ordemMissoes, situacaoMissao, contagemInicio }; })`,
+const t = carregar(
+  ['agentes', 'inicio'],
+  '{ nomeDoPedido, limparNome, missaoComNome, ordemMissoes, situacaoMissao, contagemInicio }',
+  ['window'],
 )({}) as {
   nomeDoPedido: typeof nomeDoPedido;
   limparNome: typeof limparNome;

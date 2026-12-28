@@ -1,18 +1,14 @@
 // Mudar um terminal de lugar: onde cai o que se arrasta, a ordem escolhida e o que fica guardado dela.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'grade', 'arrastar', 'arranjo', 'paineis']
-  .map(ler)
-  .join('\n');
 const criar = (window: object, document: object) =>
-  runInThisContext(`(function (window, document) {${fonte}
-return { arranjarPaineis, reporArranjo, montarPaineis, gradePaineis, naOrdem, moverNaOrdem, semOrdem, ondeCai,
-  criarArraste, lerOrdens, guardarOrdem, Paineis }; })`)(window, document) as {
+  carregar(
+    ['agentes', 'marcas', 'pecas-menu', 'pecas', 'grade', 'arrastar', 'arranjo', 'paineis'],
+    '{ arranjarPaineis, reporArranjo, montarPaineis, gradePaineis, naOrdem, moverNaOrdem, semOrdem, ondeCai, criarArraste, lerOrdens, guardarOrdem, Paineis }',
+    ['window', 'document'],
+  )(window, document) as {
     arranjarPaineis: typeof arranjarPaineis;
     reporArranjo: typeof reporArranjo;
     montarPaineis: typeof montarPaineis;

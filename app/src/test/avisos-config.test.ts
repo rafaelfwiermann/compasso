@@ -1,16 +1,15 @@
 // O aviso do arquivo de configurações com erro: um só entre as páginas e as aberturas do app, até o erro mudar ou sumir.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar, type Config } from '../comum/ipc';
 import { documento, El, guardado } from './dom-falso';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const montar = runInThisContext(`(function (window, document) {
-  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'avisos-limite', 'avisos-cobranca', 'avisos'].map(ler).join('\n')}
-  return Avisos; })`) as (janela: object, d: typeof documento) => typeof Avisos;
+const montar = carregar(
+  ['agentes', 'marcas', 'pecas-menu', 'pecas', 'avisos-limite', 'avisos-cobranca', 'avisos'],
+  'Avisos',
+  ['window', 'document'],
+) as (janela: object, d: typeof documento) => typeof Avisos;
 
 const ARQUIVO = 'C:\\Users\\João e cia\\.compasso\\config.json';
 const boa: Config = { bypass_orquestrador: false };

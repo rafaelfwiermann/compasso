@@ -8,7 +8,6 @@ import type { AddressInfo } from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { after, test, type TestContext } from 'node:test';
-import { runInThisContext } from 'node:vm';
 import { arquivosCobranca } from '../comum/cobranca';
 import { mudancas } from '../comum/config';
 import { servicosRecebidos } from '../comum/decisor';
@@ -46,6 +45,7 @@ import { chamarMembro, comecarComTime } from '../main/time-comecar';
 import { times } from '../main/times';
 import { workflows } from '../main/workflows';
 import { paginaFalsa } from './pagina-falsa';
+import { carregar } from './carregar';
 
 const NUCLEO = path.join(__dirname, '../../../nucleo');
 const FONTE = path.join(__dirname, '../../src');
@@ -932,10 +932,7 @@ test('regras: a queda ao abrir e os tamanhos são os do servidor', () => {
 test('regras: quem precisa do dono é o mesmo na Home, pelo servidor, e dentro do projeto', () => {
   const { arvore, precisam } = contrato<{ arvore: Arvore; precisam: Record<string, number> }>('precisa');
   // agentes.js e missoes-lista.js são scripts comuns, avaliados dentro de uma função
-  const fonte = ['agentes', 'marcas', 'missoes-lista']
-    .map(n => fs.readFileSync(path.join(__dirname, `../renderer/${n}.js`), 'utf8'))
-    .join('\n');
-  const t = runInThisContext(`(function (window) {${fonte}\nreturn { proximoQuePrecisa, MissoesLista }; })`)({}) as {
+  const t = carregar(['agentes', 'marcas', 'missoes-lista'], '{ proximoQuePrecisa, MissoesLista }', ['window'])({}) as {
     proximoQuePrecisa(m: MissaoTela[], ativo: string): { total: number } | null;
     MissoesLista: { separar(e: EstadoTela): EstadoTela };
   };

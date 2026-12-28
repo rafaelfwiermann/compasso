@@ -1,29 +1,25 @@
 // As abas Arquivos e Código ao lado da conversa (lado-arquivos.ts, lado-codigo.ts), com o DOM de mentira.
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { PedidoCodigo, RespostaCodigo } from '../comum/codigo';
 import type { ItemConversa, MissaoTela } from '../comum/ipc';
 import { documento, El, focar } from './dom-falso';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = [
-  'agentes',
-  'marcas',
-  'pecas-menu',
-  'pecas',
-  'pedidos-numerados',
-  'caminhos',
-  'leitor',
-  'lado-arquivos',
-  'lado-codigo',
-]
-  .map(ler)
-  .join('\n');
-const { LadoArquivos: Arquivos, LadoCodigo: Codigo } = runInThisContext(
-  `(function (window, document) {${fonte}\nreturn { LadoArquivos, LadoCodigo }; })`,
+const { LadoArquivos: Arquivos, LadoCodigo: Codigo } = carregar(
+  [
+    'agentes',
+    'marcas',
+    'pecas-menu',
+    'pecas',
+    'pedidos-numerados',
+    'caminhos',
+    'leitor',
+    'lado-arquivos',
+    'lado-codigo',
+  ],
+  '{ LadoArquivos, LadoCodigo }',
+  ['window', 'document'],
 )({}, documento) as { LadoArquivos: typeof LadoArquivos; LadoCodigo: typeof LadoCodigo };
 
 afterEach(() => mock.timers.reset());

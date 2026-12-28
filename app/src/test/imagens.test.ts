@@ -5,11 +5,11 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { imagensColadas, MAX_BYTES, MAX_IMAGENS } from '../comum/imagens';
 import type { Config } from '../comum/ipc';
 import { citar, colagens, guardar, imagens, nomeGuardado, tipoImagem } from '../main/imagens';
 import { ErroHttp } from '../main/pedido';
+import { carregar } from './carregar';
 
 const bytes = (s: string) => new Uint8Array(Buffer.from(s, 'latin1'));
 const PNG = bytes('\x89PNG\r\n\x1a\nresto');
@@ -188,8 +188,7 @@ test('o que vem da tela: só nome e bytes, com um a mais que o limite para o rec
 
 // ---------- a tela
 type Ponte = import('../comum/ipc').Ponte;
-const script = fs.readFileSync(path.join(__dirname, '../renderer/imagens.js'), 'utf8');
-const criarImagens = runInThisContext(`(function () {${script}\nreturn Imagens.criar; })`)() as (...a: unknown[]) => {
+const criarImagens = carregar(['imagens'], 'Imagens.criar')() as (...a: unknown[]) => {
   colar(id: string, a: File[]): boolean;
   aceitar(id: string, el: EventTarget): void;
 };

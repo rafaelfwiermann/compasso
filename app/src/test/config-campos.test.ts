@@ -1,17 +1,16 @@
 // Os campos de número das Configurações, com um DOM de mentira: a resposta de um não apaga o que se digita no outro.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { Config } from '../comum/ipc';
 import { documento, El, focar } from './dom-falso';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const { ConfigAjudantes, ConfigLimite, PrazoPergunta } = runInThisContext(`(function (window, document) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-prazo', 'config-ajudantes', 'config-limite'].map(ler).join('\n')}
-  return { ConfigAjudantes, ConfigLimite, PrazoPergunta }; })`)({}, documento);
+const { ConfigAjudantes, ConfigLimite, PrazoPergunta } = carregar(
+  ['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-prazo', 'config-ajudantes', 'config-limite'],
+  '{ ConfigAjudantes, ConfigLimite, PrazoPergunta }',
+  ['window', 'document'],
+  { campos: true },
+)({}, documento);
 
 const CONFIG: Config = {
   ...{

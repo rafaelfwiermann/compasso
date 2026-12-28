@@ -1,15 +1,12 @@
 // As opções do terminal (TERMINAL_BASE, em tema.ts) no xterm do app, sem janela.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
 Object.assign(globalThis, { self: globalThis }); // o xterm.js é feito para a página
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- depois do self
 const { Terminal } = require('@xterm/xterm') as typeof import('@xterm/xterm');
-const tema = readFileSync(join(__dirname, '../renderer/tema.js'), 'utf8');
-const base = runInThisContext(`(function (window, document) {${tema}\nreturn TERMINAL_BASE; })`)(
+const base = carregar(['tema'], 'TERMINAL_BASE', ['window', 'document'])(
   { localStorage: { getItem: () => null } },
   { documentElement: { dataset: {} } },
 ) as typeof TERMINAL_BASE;
@@ -29,10 +26,7 @@ test('crescer com o cursor na última linha não perde linhas do histórico', as
 
 // terminal.js é script comum: avaliado com o xterm e os addons de mentira.
 const terminais = (globais: Record<string, unknown>) =>
-  runInThisContext(
-    `(function (${Object.keys(globais).join(', ')}) {${readFileSync(join(__dirname, '../renderer/terminal.js'), 'utf8')}
-return Terminais; })`,
-  )(...Object.values(globais)) as typeof Terminais;
+  carregar(['terminal'], 'Terminais', Object.keys(globais))(...Object.values(globais)) as typeof Terminais;
 
 test('o clique num link copia o endereço de verdade e o mostra; com texto selecionado, não mexe', async () => {
   let opcoes: import('@xterm/xterm').ITerminalOptions = {};

@@ -2,15 +2,14 @@
 // principal. O desenho e o teclado são conferidos na tela de verdade.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { AvulsoTela, EstadoTela, MissaoTela } from '../comum/ipc';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const carregar = runInThisContext(
-  `(function (window, Pecas, Lado) {${['agentes', 'lateral', 'missoes-lista'].map(ler).join('\n')}\nreturn MissoesLista; })`,
-) as (janela: object, pecas: object, lado: object) => typeof MissoesLista;
+const abrirTela = carregar(['agentes', 'lateral', 'missoes-lista'], 'MissoesLista', ['window', 'Pecas', 'Lado']) as (
+  janela: object,
+  pecas: object,
+  lado: object,
+) => typeof MissoesLista;
 
 interface Janela {
   titulo: string;
@@ -29,7 +28,7 @@ function montar() {
     h: (_tag: string, _props: unknown, texto: string) => texto,
     janela: (titulo: string, texto: string, acoes: Janela['acoes']) => void janelas.push({ titulo, texto, acoes }),
   };
-  const lista = carregar({ localStorage }, pecas, { REABRIR: 'reabra' });
+  const lista = abrirTela({ localStorage }, pecas, { REABRIR: 'reabra' });
   const ponte = { arquivarMissao: (m: string, sim: boolean) => void passos.push(`${m} ${sim}`) };
   const avisar = (m: string) => void passos.push(m);
   return { lista, guardado, janelas, passos, ponte, avisar };
