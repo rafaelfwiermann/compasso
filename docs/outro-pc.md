@@ -153,7 +153,7 @@ me diga onde paramos."*
 |---|---|
 | A pasta `.compasso` inteira (banco, conversas, logs) | É grande, tem tudo que você digitou e os caminhos do PC antigo |
 | `.mcp.json`, `.claude\settings.local.json`, `.nucleo` | São de um PC só; o compasso cria os do novo sozinho |
-| `C:\Users\<você>\.compasso` | Registro e programas instalados do PC antigo |
+| `C:\Users\<você>\.compasso` | Registro e programas instalados do PC antigo, e o login das outras contas do Claude e do Codex (`contas\`): entre de novo em cada uma |
 | Logins (Claude, GitHub), `.env`, chaves | Entre de novo no PC novo; segredo não se copia |
 | `C:\Users\<você>\.claude` (skills, `CLAUDE.md`) e o ai-memory | Apontam para programas do PC antigo; o compasso não depende deles |
 

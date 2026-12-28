@@ -194,34 +194,36 @@ Pedido do dono: o app tem efeitos, curtos e com motivo. Efeito novo precisa cabe
 
 Em `src/renderer/pecas.ts` (o menu, em `pecas-menu.ts`) e `pecas.css`. Tela nova monta tudo com `Pecas.h` e estas peças, dentro de `.p-tela`:
 
-| Precisa de                             | Use                                                                                            |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| ação                                   | `Pecas.botao`: `forte` na principal, uma por área; `perigo` na sem volta; `liso` para desistir |
-| ação só com ícone                      | `Pecas.botaoIcone`, que exige o nome; `.botao-icone` só na lateral e no cabeçalho do painel    |
-| ligar e desligar                       | `Pecas.chave`; vale na hora, sem botão de salvar                                               |
-| escolher 1 entre 2 a 4, com explicação | `Pecas.escolha`                                                                                |
-| escolher 1 numa lista                  | `Pecas.seletor`                                                                                |
-| trocar a cara da mesma tela (2 ou 3)   | `.lado-vistas` (`lado.css`): botões colados numa caixa, com `aria-pressed`                     |
-| abas dentro de uma tela                | `.lado-abas` (`lado.css`): `role="tab"`, setas trocam; o escolhido é o de sempre, sem laranja  |
-| escrever                               | `Pecas.campo`, com nome em cima, ajuda e erro embaixo                                          |
-| ajuste com nome e controle             | `Pecas.linha`, dentro de `Pecas.cartao`                                                        |
-| agrupar por assunto                    | `Pecas.cartao`; para uma coisa só, sem cartão                                                  |
-| título de página                       | `Pecas.cabecalho`                                                                              |
-| estado curto ao lado de um nome        | `Pecas.etiqueta`                                                                               |
-| ações de um item                       | `Pecas.menu`                                                                                   |
-| decidir antes de seguir                | `Pecas.janela`; se não tem volta, `Pecas.confirmar`                                            |
-| desfazer ou apagar o que tem volta     | faz na hora e oferece "Desfazer" ali mesmo, com o teclado nele                                 |
-| sim ou não na própria página           | `PerguntaOk.confirmar`: o teclado em "Cancelar", `Esc` desiste                                 |
-| o "não" que pede o que falta           | `PerguntaOk.campoNao`: o campo abre embaixo da pergunta                                        |
-| o que não abriu, até resolver          | a caixinha no pé da lateral (`falhas.ts`), com o motivo e o botão que resolve                  |
-| o que se consulta de relance na barra  | um `popover` preso ao botão, como `#avisos` e `#uso-quadro`: Esc, clique fora e foco de volta  |
-| sim ou ainda não a uma pausa           | `PerguntaOk.botoes` (`pergunta-ok.ts`), onde a pergunta já aparece                             |
-| copiar um texto                        | `copiarConferido` (`copiar.ts`): "copiado" só depois de reler a área                           |
-| recado que some                        | `avisar()` (`aviso.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro`    |
+| Precisa de                                           | Use                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| ação                                                 | `Pecas.botao`: `forte` na principal, uma por área; `perigo` na sem volta; `liso` para desistir    |
+| ação só com ícone                                    | `Pecas.botaoIcone`, que exige o nome; `.botao-icone` só na lateral e no cabeçalho do painel       |
+| ligar e desligar                                     | `Pecas.chave`; vale na hora, sem botão de salvar                                                  |
+| escolher 1 entre 2 a 4, com explicação               | `Pecas.escolha`                                                                                   |
+| escolher 1 numa lista                                | `Pecas.seletor`                                                                                   |
+| trocar a cara da mesma tela (2 ou 3)                 | `.lado-vistas` (`lado.css`): botões colados numa caixa, com `aria-pressed`                        |
+| abas dentro de uma tela                              | `.lado-abas` (`lado.css`): `role="tab"`, setas trocam; o escolhido é o de sempre, sem laranja     |
+| escrever                                             | `Pecas.campo`, com nome em cima, ajuda e erro embaixo                                             |
+| ajuste com nome e controle                           | `Pecas.linha`, dentro de `Pecas.cartao`                                                           |
+| agrupar por assunto                                  | `Pecas.cartao`; para uma coisa só, sem cartão                                                     |
+| título de página                                     | `Pecas.cabecalho`                                                                                 |
+| estado curto ao lado de um nome                      | `Pecas.etiqueta`                                                                                  |
+| ações de um item                                     | `Pecas.menu`                                                                                      |
+| decidir antes de seguir                              | `Pecas.janela`; se não tem volta, `Pecas.confirmar`                                               |
+| desfazer ou apagar o que tem volta                   | faz na hora e oferece "Desfazer" ali mesmo, com o teclado nele                                    |
+| sim ou não na própria página                         | `PerguntaOk.confirmar`: o teclado em "Cancelar", `Esc` desiste                                    |
+| o "não" que pede o que falta                         | `PerguntaOk.campoNao`: o campo abre embaixo da pergunta                                           |
+| o que não abriu, até resolver                        | a caixinha no pé da lateral (`falhas.ts`), com o motivo e o botão que resolve                     |
+| o que se consulta de relance na barra                | um `popover` preso ao botão, como `#avisos` e `#uso-quadro`: Esc, clique fora e foco de volta     |
+| confirmar o que não se desfaz num terminal           | `perguntas.perguntar` (`pergunta-painel.ts`): no pé dele, foco em ficar, some se a situação mudar |
+| campo, pergunta ou "Desfazer" numa missão da lateral | `LateralLugar` (`lateral-lugar.ts`): no lugar da linha ou embaixo dela                            |
+| sim ou ainda não a uma pausa                         | `PerguntaOk.botoes` (`pergunta-ok.ts`), onde a pergunta já aparece                                |
+| copiar um texto                                      | `copiarConferido` (`copiar.ts`): "copiado" só depois de reler a área                              |
+| recado que some                                      | `avisar()` (`aviso.ts`), `'erro'` na recusa; erro de um campo fica junto dele, em `.p-erro`       |
 
 - Não há peça para linha de lista, aba da barra, selo e abre-e-fecha. Siga `.agente` (`lateral.css`), `.aba` (`barra.css`), `.selo` (`lateral.css`) e o ícone `seta` que gira (`setinha`, em `lateral.ts`), e diga no PR que faltou a peça.
 - Peça nova vai em arquivo próprio, como o menu em `pecas-menu.ts`.
-- **Ainda não:** a janela de fechar ajudante foi feita à mão no `index.html`; há três desenhos de abre-e-fecha.
+- **Ainda não:** há três desenhos de abre-e-fecha.
 
 ## Estados
 
@@ -271,9 +273,15 @@ Peça ou tela nova só está pronta com os oito:
   - A largura muda pela borda (`role="separator"`), por cima dos terminais: eles recebem um tamanho só, ao soltar.
   - A missão fixada no topo leva o alfinete de 12, em `--texto-fraco`, ao lado do número; sem cor e sem rótulo à vista.
   - **Arquivadas** é uma linha recolhida no fim da lista, com a conta, em `--texto-fraco`; sem nenhuma, não existe. Aberta,
-    cada uma tem o nome e "Trazer de volta". Arquivar não apaga: confirma com uma frase, em janela, sem botão de perigo.
+    cada uma tem o nome e "Trazer de volta".
+  - **Renomear** é um campo no lugar da linha: `Enter` renomeia, `Esc` ou o × desiste.
+  - **Arquivar** não apaga: acontece na hora, e onde a missão estava fica "Arquivei X", com "Desfazer". Se o orquestrador
+    está aberto, antes a linha pergunta, dizendo o que fecha, com o teclado em "Manter na lista" e botões neutros.
 - **Histórico:** um `popover` preso ao botão do pé da lateral, ao lado dela. Lista longa mostra um tanto por vez, com "Mostrar
   mais", e fechada não deixa nada na página.
+- **Sem janela no dia a dia** (pedido do dono): fechar ajudante ou avulso e recomeçar a sessão perguntam no pé do próprio
+  terminal; o "Detalhes" do que não abriu abre na própria caixinha; "Informações" é um bloco no fim da aba Missão; o nome
+  de uma missão arquivada é recusado no próprio Início, com "Trazer de volta".
 - **O que não abriu** fica no pé da lateral, nunca sobre um terminal: ali não cobre a linha onde se digita nem tira coluna. Só
   o fio, o ícone e o título são em `--erro`: "precisa de você" continua mais forte. Recolhida, vira um selo com a conta.
 - **Painel:** cabeçalho de uma linha. Quando aperta, some o modelo e, ao lado de uma palavra como "precisa de você", a
@@ -309,6 +317,15 @@ Peça ou tela nova só está pronta com os oito:
   que muda "no computador inteiro". Nada abre janela: o que roda um comando leva ao terminal, no projeto, e a pergunta antes de
   desligar aparece na própria página, com o teclado em Cancelar e Esc para desistir. Diz "assinatura", nunca "OAuth". Sem saber da conta,
   diz que não deu para conferir, e "Entrar" fica sem destaque. Os limites são as barras do quadro da barra de cima. Modelo tirado da lista fica no lugar, em `--texto-suave`, com "Pôr de volta".
+- **Contas a mais** (`config-ia-contas.ts`, só no Claude e no Codex): com uma conta, a página não muda, e a entrada é um item no
+  "⋯". Com mais de uma, "Contas" toma o lugar de "Assinatura" e de "Limites da conta": uma linha por conta, com o nome, as marcas,
+  os limites, os tetos e o "⋯" dela. Adicionar, renomear e tirar abrem na própria página; tirar começa em Cancelar e diz os
+  projetos que mudam. "Entrar de novo" também: avisa, na linha, para sair da outra conta no navegador. "Levar o que eu já configurei" (`config-ia-levar.ts`) é uma caixa marcada ao adicionar e um item no "⋯" das
+  outras contas; o que iria, o que foi e o que não foi abrem na linha da conta, só com nomes, e trocar um arquivo pede marcar
+  aquele. Servidor que não sabe levar não mostra nada disso. "Falta entrar" e "mesmo login" (nas duas, sem apontar uma) são em `--erro`, com o motivo e o que fazer, iguais na conta, no projeto e no
+  Início (`ContasIa.problema`). O texto fala do assunto do
+  projeto, nunca de folga: **nada na tela sugere trocar de conta por causa do limite.** Na barra e no quadro, o nome da conta só
+  sai na IA com mais de uma: o da missão à vista ou, sem ela, o do projeto. Apertada, a barra tira o nome antes das barrinhas.
 - **Quem faz, no Início** (`inicio-time.ts`): só existe se há time que valha no projeto. Escolhido um, a placa vem recolhida, com quem
   vem e o gasto; o que muda só desta vez abre nela, uma linha por membro, sem janela. Com algo que impede de começar, ela já vem
   aberta, com o motivo no membro. O que se muda ali não grava no time, e a placa diz isso, com "Voltar ao time".

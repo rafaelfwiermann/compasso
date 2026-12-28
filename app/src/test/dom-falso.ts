@@ -144,6 +144,11 @@ export class El {
   contains(e: El | null) {
     return !!e && (e === this || this.todos().includes(e));
   }
+  /** Um por tipo, que é o que os testes usam. */
+  addEventListener(tipo: string, ouvinte: unknown) {
+    this[`on${tipo}`] = ouvinte;
+  }
+  select() {}
   scrollIntoView() {}
   focus() {
     if (!this.disabled && !this.hidden) focar(this);

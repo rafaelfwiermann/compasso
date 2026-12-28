@@ -44,8 +44,10 @@ func lerJSON(caminho string, v any) error {
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), v)
+	return json.Unmarshal(semBOM(b), v)
 }
+
+func semBOM(b []byte) []byte { return bytes.TrimPrefix(b, []byte("\ufeff")) }
 
 func gravarJSON(caminho string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
@@ -76,6 +78,31 @@ func gravarUmaVez(arq, texto string) error {
 	return gravarTrocando(arq, texto, func(trocar func() error) error { return trocar() })
 }
 
+var errMudou = errors.New("o arquivo mudou enquanto se gravava")
+
+// gravarSeNaoMudou troca o arquivo só se ele ainda é o que se leu (era; vazio, também o que não existe), olhando de novo a cada tentativa.
+// shortcut: entre olhar e trocar sobra um instante, porque o Windows não faz os dois juntos; usar a trava do programa dono do arquivo, se
+// ele disser qual é.
+func gravarSeNaoMudou(arq, texto string, era []byte) error {
+	mudou := false
+	err := gravarTrocando(arq, texto, func(trocar func() error) error {
+		return insistir(func() error {
+			agora, err := os.ReadFile(arq)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			if mudou = !bytes.Equal(semBOM(agora), era); mudou {
+				return nil
+			}
+			return trocar()
+		})
+	})
+	if mudou {
+		return errMudou
+	}
+	return err
+}
+
 func gravarTrocando(arq, texto string, tentar func(trocar func() error) error) error {
 	if err := os.MkdirAll(filepath.Dir(arq), 0o755); err != nil {
 		return err
@@ -103,17 +130,22 @@ func gravarGuardando(arq, texto string) error {
 	case string(velho) == texto:
 		return nil
 	default:
-		ext := filepath.Ext(arq)
-		copia := func(i int) string { return fmt.Sprintf("%s-%d%s", strings.TrimSuffix(arq, ext), i, ext) }
-		i := 1
-		for existe(copia(i)) {
-			i++
-		}
-		if err := gravarAtomico(copia(i), string(velho)); err != nil {
+		if err := guardarAoLado(arq, string(velho)); err != nil {
 			return err
 		}
 	}
 	return gravarAtomico(arq, texto)
+}
+
+// guardarAoLado grava o texto velho de arq no primeiro nome livre: task-1.md, task-2.md.
+func guardarAoLado(arq, velho string) error {
+	ext := filepath.Ext(arq)
+	copia := func(i int) string { return fmt.Sprintf("%s-%d%s", strings.TrimSuffix(arq, ext), i, ext) }
+	i := 1
+	for existe(copia(i)) {
+		i++
+	}
+	return gravarAtomico(copia(i), velho)
 }
 
 var semAcento = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c")

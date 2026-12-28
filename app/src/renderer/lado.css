@@ -164,19 +164,13 @@
 }
 
 /* em Informações (menu-missao.ts), acima dos números da missão */
+/* o menu "⋯" da missão traz o teclado até aqui: o contorno não encosta no texto */
 .lado-informacoes {
-  margin-bottom: var(--esp-16);
-  font-size: var(--letra-13);
+  border-radius: var(--p-raio);
 }
 
-.lado-informacoes h3 {
-  font-size: var(--letra-13);
-}
-
-.lado-informacoes > h3 {
-  margin-bottom: var(--esp-8);
-  font-size: var(--letra-14);
-  font-weight: var(--peso-forte);
+.lado-informacoes:focus-visible {
+  outline-offset: var(--esp-6);
 }
 
 #lado-missao h2 {

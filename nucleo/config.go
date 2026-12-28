@@ -123,7 +123,7 @@ type Config struct {
 	ContasDoPrograma map[string]string            `json:"contas_do_programa,omitempty"`
 	ContaPadrao      map[string]string            `json:"conta_padrao,omitempty"`
 	ContaDoProjeto   map[string]map[string]string `json:"conta_do_projeto,omitempty"`
-	VariasContas     map[string]bool              `json:"varias_contas,omitempty"`
+	VariasContas     map[string]bool              `json:"varias_contas"` // sempre vai: é por ela que a tela sabe que o servidor tem contas
 	cadastroPerdido  string                       // o config.json em que algum destes cinco não se leu, sem leitura boa antes; vazio = leu, ou só há a conta do programa
 	// ao delegar, um modelo de fora escolhe a linha da tabela "Quem faz cada tarefa" (decisor.go). Só roda com a chave de um
 	// serviço (decisor_chave.go) e com linhas na tabela. servico: o que é perguntado primeiro
@@ -175,7 +175,7 @@ var configPadrao = Config{BypassOrquestrador: true, PerguntaPrazoLigado: true, P
 	LimiteAvisar: true, PausadoVolta: true, FilaLimite5h: true, MemoriaLigada: true, ColarImagem: "arquivo", TerminalComum: "novo",
 	UsoLigado: true, UsoACadaMin: 5, UsoTeto5hPct: 90, UsoTetoSemanaPct: 90, AjudantePermissao: "recusar",
 	F5Reorganiza: true, ProjetoRetomar: true, PedirSituacao: true, NavegadorLigado: true, NavegadorAbas: true, NavegadorAgentes: true,
-	NavegadorSites: "todos", NavegadorSitesLista: []string{},
+	NavegadorSites: "todos", NavegadorSitesLista: []string{}, VariasContas: map[string]bool{},
 	ClaudeLigado: true, IasOrdem: iasConhecidas, ClaudeIdioma: opcoesIdioma[0], ClaudeCompactar: opcoesCompacta[0], ClaudeAssinar: true,
 	ClaudeBarra5h: true, ClaudeBarraSemana: true, ClaudeModelos: modelosPadrao,
 	CodexLigado: true, CodexPermissao: permissaoPadrao, CodexIdioma: opcoesIdioma[0], CodexCompactar: opcoesCompactaCodex[0],

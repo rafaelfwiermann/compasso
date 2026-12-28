@@ -21,7 +21,7 @@ const FrentesEstado = (() => {
     m: MissaoTela,
     abertos: Record<string, boolean>,
     guardar: (chave: string, aberto: boolean) => void,
-    escolher: AcoesMenu['escolher'],
+    escolher: AcoesLado['escolher'],
   ) {
     const { h, icone } = Pecas;
 

@@ -60,7 +60,7 @@
   const verTetos = () => {
     if (!barra.aVista()) return;
     avisos.arquivo();
-    avisos.uso(usoLido);
+    avisos.uso(uso.naTela());
     mostrarSino();
   };
   ponte.aoUso?.(u => {

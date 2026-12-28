@@ -64,6 +64,8 @@ export interface Arvore {
     }[];
     /** Alguém entregou pronto (nucleo/arvore.go). O servidor antigo não manda. */
     guardavel?: boolean;
+    /** As contas do orquestrador atual, se há mais de uma; '' é a do programa. O servidor antigo não manda. */
+    contas?: { claude: string; codex: string };
     /** Só na missão com time (nucleo/times_tela.go). O servidor antigo não manda. */
     time?: {
       nome?: string;
@@ -276,6 +278,7 @@ export function estadoTela(a: Arvore, missaoAtual: number, emUso: (id: string) =
           ...(x.membro && { membro: x.membro }),
         })),
         ...(m.guardavel && { guardavel: true }),
+        ...(m.contas && { contas: { claude: m.contas.claude || 'claude', codex: m.contas.codex || 'codex' } }),
         ...(m.time && {
           time: {
             nome: m.time.nome ?? '',

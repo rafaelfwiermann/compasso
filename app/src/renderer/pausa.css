@@ -4,7 +4,9 @@
   filter: grayscale(0.7);
   opacity: 0.6;
 }
-.pausa-placa {
+/* a mesma caixa do pé serve à pergunta antes de fechar e de recomeçar (pergunta-painel.ts) */
+.pausa-placa,
+.pergunta-placa {
   position: absolute;
   inset: auto var(--esp-12) var(--esp-12);
   z-index: var(--camada-painel);
@@ -19,6 +21,25 @@
   box-shadow: var(--sombra);
   color: var(--texto);
   font: var(--letra-13) / 1.4 var(--fonte-tela);
+}
+/* a pergunta cobre a placa da pausa enquanto está aberta, e num painel baixo rola em vez de passar do cabeçalho */
+.quadro:has(> .pergunta-placa) > .pausa-placa {
+  visibility: hidden;
+}
+.pergunta-placa {
+  max-height: calc(100% - var(--cabeca) - var(--esp-24));
+  overflow: auto;
+}
+.pergunta-placa > p {
+  flex: 1 1 180px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pergunta-placa > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-8);
+  margin-left: auto;
 }
 .pausa-placa > span {
   flex: 1 1 180px;

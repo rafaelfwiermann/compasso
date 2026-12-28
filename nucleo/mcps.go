@@ -38,9 +38,9 @@ type mcpAchado struct {
 // memoriaDoCompasso: o nome com que o compasso liga a dele (memoria_ligar.go), por --mcp-config.
 const memoriaDoCompasso = "ai-memory"
 
-// mcpsDaPasta: os MCPs de um agente do projeto que trabalha na pasta, em ordem de nome.
-func (n *Nucleo) mcpsDaPasta(projeto, pasta string) ([]mcpAchado, error) {
-	achados, err := n.LerMCPs(n.Casa, "", projeto, pasta)
+// mcpsDaPasta: os MCPs de um agente do projeto que trabalha na pasta, na conta (id) em que ele abre, em ordem de nome.
+func (n *Nucleo) mcpsDaPasta(conta, projeto, pasta string) ([]mcpAchado, error) {
+	achados, err := n.LerMCPs(n.Casa, n.pastaConfigClaude(conta), projeto, pasta)
 	escolhas := escolhasDoClaude(n.config(), projeto)
 	for i, a := range achados {
 		liga, fala := escolhas[extraMCP+":"+a.Nome]
@@ -283,7 +283,7 @@ func (n *Nucleo) mcpsNegados(e *espaco, a RegAgente) (negados []map[string]strin
 		n.semLeitura(e, err)
 		return nil
 	}
-	achados, err := n.mcpsDaPasta(e.Caminho, cmp.Or(g.Pasta, e.Caminho))
+	achados, err := n.mcpsDaPasta(claudeDe(a), e.Caminho, cmp.Or(g.Pasta, e.Caminho))
 	if err != nil {
 		n.semLeitura(e, err)
 		return nil
@@ -296,8 +296,8 @@ func (n *Nucleo) mcpsNegados(e *espaco, a RegAgente) (negados []map[string]strin
 	return negados
 }
 
-// pedirMCPs confere o campo mcps do c-delegate e devolve os nomes como o Claude Code os conhece.
-func (n *Nucleo) pedirMCPs(e *espaco, pasta string, pedidos []string) ([]string, error) {
+// pedirMCPs confere o campo mcps do c-delegate e devolve os nomes como o Claude Code os conhece. conta: o id da em que o ajudante abre.
+func (n *Nucleo) pedirMCPs(e *espaco, conta, pasta string, pedidos []string) ([]string, error) {
 	var limpos []string
 	for _, p := range pedidos {
 		if p = strings.TrimSpace(p); p != "" {
@@ -307,7 +307,7 @@ func (n *Nucleo) pedirMCPs(e *espaco, pasta string, pedidos []string) ([]string,
 	if len(limpos) == 0 {
 		return nil, nil
 	}
-	achados, err := n.mcpsDaPasta(e.Caminho, pasta)
+	achados, err := n.mcpsDaPasta(conta, e.Caminho, pasta)
 	if err != nil { // ele vai abrir com todos (mcpsNegados); o pedido fica para quando der para ler
 		n.semLeitura(e, err)
 		return limpos, nil
@@ -328,11 +328,11 @@ func (n *Nucleo) pedirMCPs(e *espaco, pasta string, pedidos []string) ([]string,
 }
 
 // textoMCPsPedidaveis é a linha do c-prepare-task; "" = nenhum a pedir, ou a opção desligada.
-func (n *Nucleo) textoMCPsPedidaveis(e *espaco) string {
+func (n *Nucleo) textoMCPsPedidaveis(e *espaco, conta string) string {
 	if !n.config().AjudanteMCPsEnxutos {
 		return ""
 	}
-	achados, err := n.mcpsDaPasta(e.Caminho, e.Caminho)
+	achados, err := n.mcpsDaPasta(conta, e.Caminho, e.Caminho)
 	if err != nil {
 		n.semLeitura(e, err)
 		return ""

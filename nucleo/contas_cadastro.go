@@ -544,8 +544,9 @@ type (
 		Conta string `json:"conta"`
 	}
 	pedidoContaNova struct {
-		IA   string `json:"ia"`
-		Nome string `json:"nome"`
+		IA    string `json:"ia"`
+		Nome  string `json:"nome"`
+		Levar bool   `json:"levar"` // o que a pessoa já configurou (contas_levar.go)
 	}
 	pedidoNomeDaConta struct {
 		Conta string `json:"conta"`
@@ -567,14 +568,14 @@ type (
 	}
 )
 
-// contaHTTP atende as rotas /api/contas/*. Todas respondem com a configuração inteira, como o POST /api/config. A conta nova é a última
-// da lista da IA.
-func contaHTTP[P any](mudar func(P) (Config, error)) http.HandlerFunc {
+// contaHTTP atende as rotas /api/contas/*. Todas respondem com a configuração inteira, como o POST /api/config, menos a de levar. A conta
+// nova é a última da lista da IA.
+func contaHTTP[P, R any](mudar func(P) (R, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var p P
 		if ler(w, r, &p) {
-			c, err := mudar(p)
-			responder(w, c, err)
+			v, err := mudar(p)
+			responder(w, v, err)
 		}
 	}
 }

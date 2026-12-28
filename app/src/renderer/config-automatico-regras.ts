@@ -20,6 +20,7 @@ interface FuncaoAutomatica {
   tem?: CampoAutomatico; // servidor sem esta opção é anterior à função
   ajusta?: CampoAutomatico; // sem chave, o que se ajusta na página dela: servidor sem isto não ganha o botão
   pagina?: [para: string, ajuste?: string]; // onde se ajusta
+  conta?: 'claude' | 'codex'; // só em varias_contas, que é uma por IA: aparece se há mais de uma conta nela
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa são a config-automatico.js e a config.js
@@ -219,6 +220,17 @@ const ConfigAutomaticoRegras = (() => {
       desligada: 'Os commits saem sem a linha dele.',
       pagina: ['ias/claude', 'Assinar commits (Co-Authored-By)'],
     },
+    ...(['claude', 'codex'] as const).map((ia): FuncaoAutomatica => ({
+      grupo: 'contas',
+      nome: `Mais de uma conta do ${NOME_IA[ia]}`,
+      frase: 'Cada projeto abre na conta que você escolheu para ele.',
+      quando: 'Ao começar uma conversa ou abrir um terminal. O limite nunca troca de conta.',
+      campo: 'varias_contas',
+      conta: ia,
+      leva: 'na página',
+      desligada: 'Tudo o que é novo abre na conta padrão. Conversas de outra conta continuam nela.',
+      pagina: [`ias/${ia}`, 'Mais de uma conta'],
+    })),
     ...IAS_DAQUI.map(ultimoModelo),
 
     {
@@ -396,11 +408,13 @@ const ConfigAutomaticoRegras = (() => {
   /** Servidor antigo: o que ele não tem não aparece. null: ainda não disse nada. */
   const existe = (f: FuncaoAutomatica, c: ConfigServidor | null) => {
     const campo = f.tem ?? f.campo;
+    if (f.conta && !ContasIa.usa(c, f.conta)) return false;
     return !!c && (!campo || c[campo] !== undefined);
   };
 
   /** Só das que têm campo. */
   function ligada(f: FuncaoAutomatica, c: ConfigServidor): boolean {
+    if (f.conta) return ContasIa.ligada(c, f.conta);
     const v = c[f.campo!];
     if (f.valores) return v === f.valores[0];
     if (typeof v === 'boolean') return v;

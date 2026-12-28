@@ -16,6 +16,8 @@ const CliDaIa = (() => {
     mudou(): void;
     /** Entrou na conta agora: já dá para ler os limites. */
     entrou(): void;
+    /** Com mais de uma conta, a deste projeto: é dela a pasta e o diagnóstico. */
+    daqui?(): { nome: string; pasta: string } | null | undefined;
   }
 
   /** A conta em título, frase e o texto do botão de entrar. null: conferindo. Pura. */
@@ -40,7 +42,7 @@ const CliDaIa = (() => {
     return `${aqui} ${nova}`;
   }
 
-  function criar(ia: PaginaIa, { pedir, levar, mudou, entrou }: Acoes) {
+  function criar(ia: PaginaIa, { pedir, levar, mudou, entrou, daqui }: Acoes) {
     const { h, icone, botao, cartao, linha } = Pecas;
     const { espera } = CamposIa;
     let instalada = ''; // a versão que a procura das IAs achou
@@ -50,6 +52,7 @@ const CliDaIa = (() => {
     let diagnostico: Diagnostico | null = null;
     const andando = new Set<Pedido>();
     const erros: Partial<Record<Pedido, string>> = {};
+    let lendoConta: Promise<void> | null = null;
     let aberto: '' | 'entrar' | 'atualizar' = ''; // o terminal dele pode ainda estar rodando
 
     const areaConta = h('div');
@@ -75,13 +78,22 @@ const CliDaIa = (() => {
       mudou();
     }
 
-    const lerConta = () =>
-      fazer({ tipo: 'conta' }, r => {
-        if (r.pedido !== 'conta') return;
-        if (conta && conta.situacao !== 'assinatura' && r.ok.situacao === 'assinatura') entrou();
-        conta = r.ok;
-        if (aberto === 'entrar' && conta.situacao === 'assinatura') aberto = '';
+    /** Com uma leitura no meio, lê outra vez depois dela: a que anda não sabe do que acabou de mudar. */
+    function lerConta(): Promise<void> {
+      const ler = () =>
+        fazer({ tipo: 'conta' }, r => {
+          if (r.pedido !== 'conta') return;
+          if (conta && conta.situacao !== 'assinatura' && r.ok.situacao === 'assinatura') entrou();
+          conta = r.ok;
+          if (aberto === 'entrar' && conta.situacao === 'assinatura') aberto = '';
+        });
+      const esta = lendoConta ? lendoConta.then(() => ler()) : ler();
+      lendoConta = esta.finally(() => {
+        if (lendoConta === fila) lendoConta = null;
       });
+      const fila = lendoConta;
+      return esta;
+    }
     const terminal = (tipo: 'entrar' | 'atualizar') => fazer({ tipo }, () => (aberto = tipo), levar);
     const checar = () => fazer({ tipo: 'versao', checar: true }, r => r.pedido === 'versao' && (versao = r.ok));
     const diagnosticar = () => {
@@ -153,6 +165,7 @@ const CliDaIa = (() => {
 
     function daAreaCli() {
       const emDia = versao?.emDia === true;
+      const dela = daqui?.();
       return cartao(
         'CLI',
         {},
@@ -181,13 +194,17 @@ const CliDaIa = (() => {
         ia.diagnostico &&
           linha(
             `Diagnóstico (${ia.diagnostico.comando})`,
-            [ia.diagnostico.ajuda, erro('diagnostico')],
+            [ia.diagnostico.ajuda, dela && ` Confere a conta ${dela.nome}.`, erro('diagnostico')],
             espera('diagnostico', ['Rodar', 'Rodando…'], andando.has('diagnostico'), diagnosticar),
           ),
         diagnostico && resultado(diagnostico),
       );
     }
 
+    function daPasta() {
+      const dela = daqui?.();
+      return dela?.pasta ? `Da conta ${dela.nome}: ${dela.pasta}` : conta?.pasta;
+    }
     function pintar() {
       const trocar = (area: HTMLElement, novo: () => HTMLElement) =>
         redesenhar(area, () => area.replaceChildren(novo()));
@@ -196,7 +213,7 @@ const CliDaIa = (() => {
       trocar(areaPasta, () =>
         linha(
           'Pasta da configuração',
-          [conta?.pasta, erro('pasta')],
+          [daPasta(), erro('pasta')],
           espera('pasta', ['Abrir pasta', 'Abrindo…'], andando.has('pasta'), () => fazer({ tipo: 'pasta' }, () => {})),
         ),
       );
@@ -207,6 +224,7 @@ const CliDaIa = (() => {
       areaConta,
       areaPasta,
       areaCli,
+      pintar,
       lerConta,
       conta: () => conta,
       /** O lado principal não conhece os pedidos desta página. */
