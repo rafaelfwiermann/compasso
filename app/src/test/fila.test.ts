@@ -140,22 +140,16 @@ class ResizeObserverMudo {
 }
 
 /**
- * fila.js e fechar.js com as peças de verdade sobre o DOM falso. `agora` diz o A1 da árvore; `janelas` conta cada janela
- * por cima que alguém tentar abrir.
+ * fila.js e fechar.js com as peças de verdade sobre o DOM falso. `agora` diz o A1 da árvore.
  */
 function comFila(agora: () => AgenteTela, ponte: object = {}) {
   focar(null);
   documento.body.replaceChildren();
-  const janelas: string[] = [];
-  const confirmacao = { open: false, showModal: () => janelas.push('fechar-ajudante'), close: () => {} };
-  const pagina = Object.assign(Object.create(documento) as typeof documento, {
-    getElementById: () => confirmacao,
-  });
   const tela = carregar(
     ['agentes', 'marcas', 'pecas-menu', 'pecas', 'terminal', 'fechar', 'fila'],
     '{ Fila, Fechar }',
     ['window', 'document', 'ResizeObserver', 'Lado'],
-  )({}, pagina, ResizeObserverMudo, { REABRIR: 'reabra' }) as { Fila: typeof Fila; Fechar: typeof Fechar };
+  )({}, documento, ResizeObserverMudo, { REABRIR: 'reabra' }) as { Fila: typeof Fila; Fechar: typeof Fechar };
 
   const abas = new Map<string, Aba>();
   const feito: string[] = [];
@@ -183,6 +177,7 @@ function comFila(agora: () => AgenteTela, ponte: object = {}) {
     avulsoDe: () => undefined,
     avisar: m => feito.push(m),
     naFila: id => fila.perguntar(id),
+    perguntas: { perguntar: () => assert.fail('quem espera na fila pergunta no lugar dele') },
   });
   const fila = tela.Fila.criar({ ...{ ponte: tudo, abas, paineis, estado, fechar }, avisar: m => feito.push(m) });
   /** O clique em quem espera, como no renderer.js: o lugar, e o teclado vai até ele. */
@@ -205,7 +200,7 @@ function comFila(agora: () => AgenteTela, ponte: object = {}) {
       .map(p => p.textContent)
       .join(' ');
   const comFoco = () => documento.activeElement?.textContent;
-  const semJanela = () => assert.deepEqual([janelas, documento.querySelectorAll('dialog')], [[], []]);
+  const semJanela = () => assert.deepEqual(documento.querySelectorAll('dialog'), []);
   return { fila, clicarNele, fechar, abas, feito, corpos, visiveis, botao, clicar, texto, comFoco, semJanela };
 }
 

@@ -44,8 +44,17 @@ class No {
   querySelectorAll() {
     return [];
   }
-  querySelector() {
+  /** Só ".classe". */
+  querySelector(seletor: string): No | null {
+    for (const f of this.filhos) {
+      if (!(f instanceof No)) continue;
+      const achado = f.classes.has(seletor.slice(1)) ? f : f.querySelector(seletor);
+      if (achado) return achado;
+    }
     return null;
+  }
+  hasChildNodes() {
+    return this.filhos.length > 0;
   }
   get textContent(): string {
     return this.filhos.map(f => (f instanceof No ? f.textContent : f)).join('');
@@ -86,6 +95,7 @@ const abrirTela = carregar(
   ],
   '{ Lado, porTempo }',
   ['window', 'document', 'sessionStorage', 'localStorage'],
+  { campos: true },
 ) as (janela: object, documento: object) => { Lado: typeof Lado };
 
 const missao = (codigo: string, extra: Partial<MissaoTela> = {}): MissaoTela => {
@@ -454,4 +464,19 @@ test('"Arquivos" do menu: dos terminais, leva à conversa na aba deles, com o te
     assert.deepEqual([j.nos.conversa.hidden, j.nos['lado-arquivos'].hidden], [false, false]);
     assert.equal((foco as unknown as { textContent: string }).textContent, 'Arquivos');
   }
+});
+
+test('"Informações" do menu: a conversa na aba Missão, com o teclado no bloco delas; sem janela, e a conta acompanha', () => {
+  const j = pronta({});
+  j.estado([missao('M1')]);
+  j.ver('M1');
+  foco = undefined;
+  j.lado.verMissao();
+  assert.equal(j.vista(), 'conversa missao');
+  const no = foco as unknown as { textContent: string };
+  assert.ok((foco as unknown as { classes: Set<string> }).classes.has('lado-informacoes'));
+  assert.match(no.textContent, /^InformaçõesCódigoM1SituaçãoabertaAgentes abertos2Ajudantes/);
+  j.estado([missao('M1', { aberta: false })]); // mudou no meio: o bloco diz o de agora
+  j.ver('M1');
+  assert.match(j.nos['lado-missao'].textContent, /Situaçãofechada/);
 });

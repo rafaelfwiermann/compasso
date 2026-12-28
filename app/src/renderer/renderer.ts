@@ -25,6 +25,7 @@ const telaMapa = document.getElementById('mapa')!;
 const botaoMapa = document.getElementById('ver-mapa')!;
 let inicioSozinho = false; // o Início abriu por falta do que mostrar: o primeiro terminal toma o lugar dele
 const pedirFechar = (id: string) => fechar.pedir(id); // o × do painel e o da lateral
+const trazerMissao = (codigo: string) => MissoesLista.trazer(ponte, codigo, avisar);
 const pedirWorkflows = PedidosWorkflows.criar(ponte);
 const pedirTimes = PedidosTimes.criar(ponte);
 const pedirComeco = PedidosTimes.comecar(ponte);
@@ -57,8 +58,10 @@ const citados = (id: string) => arquivos.citados(id);
 const ditar = (id: string) => ditado.itens(id);
 const gravando = (id: string) => ditado.gravando(id);
 const pausa = Pausa.criar({ ponte, abas, paineis, estado: () => ultimo, gravando });
+const daTela = { abas, paineis, avisar, avulsoDe, ver, estado: () => ultimo, config: () => config };
+const { perguntas, informacoes } = NoLugarLigado.ligar({ ...daTela, vista: () => vista, arquivos: () => arquivos });
 const opcoes = Opcoes.criar({
-  ...{ ponte, abas, paineis, avulsoDe, vivo, avisar, citados, ditar, pausa },
+  ...{ ponte, abas, paineis, avulsoDe, vivo, avisar, citados, ditar, pausa, perguntas },
   estado: () => ultimo,
 });
 const fechar = Fechar.criar({
@@ -68,7 +71,7 @@ const fechar = Fechar.criar({
   estado: () => ultimo,
   ehAvulso,
   avulsoDe,
-  ...{ vivo, avisar, naFila: (id: string) => fila.perguntar(id) },
+  ...{ vivo, avisar, perguntas, naFila: (id: string) => fila.perguntar(id) },
   largar: aba => {
     if (ativa === aba) ativa = undefined;
   },
@@ -84,9 +87,6 @@ const lateral = Lateral.criar(
   trazerMissao,
   m => menuMissao.itensTime(m),
 );
-function trazerMissao(codigo: string) {
-  MissoesLista.trazer(ponte, codigo, avisar);
-}
 
 const { barra, alternarLateral } = BarraDeCima.ligar({
   ponte,
@@ -165,8 +165,7 @@ const conversa = Conversa.criar(document.getElementById('conversa')!, ponte, {
   chegou: () => ladoArquivos.mudou(),
 });
 const menuMissao = MenuMissao.criar(ponte, {
-  vivo,
-  escolher,
+  ...{ vivo, ver, informacoes, lugar: lateral.lugar, aVista: paineis.aVista },
   mapa: codigo => {
     mostrar('mapa');
     mapa.desenhar(ultimo!);
@@ -262,6 +261,7 @@ const usarWorkflow = UsarWorkflow.criar({
 });
 
 const inicio = Inicio.criar(telaInicio, {
+  trazer: trazerMissao,
   criar: (nome, objetivo) => {
     querVer = nome;
     pedidos.pedir(nome, () => ponte.criarMissao(nome, objetivo));
@@ -358,6 +358,7 @@ mostrar(salvo.frente);
 // Depois de trocar de missão ou de estado: lateral, texto de missão fechada e o que volta após recarregar.
 function sincronizar() {
   arrumar();
+  perguntas.conferir();
   ditado.mudou();
   salvo.missao = paineis.aVista();
   desenharChamada();
@@ -435,7 +436,6 @@ const falhas = FalhasLigadas.ligar({
   missaoDe,
   escolher,
   avisar,
-  trazerMissao,
   focarMissao,
   soltarPedidos,
   verCriada: nome => (querVer = nome),
