@@ -55,10 +55,10 @@ const ConfigCofre = (() => {
   const SEM_NADA = 'Nada respondeu: feche e abra o compasso.';
   const PRAZO = 30000;
 
-  /** "Último uso: A3, na M2 de Loja, em https://loja.com, 27/12/2026, 10:12." */
+  /** "Último uso: A3, na M2 de “Loja”, em https://loja.com, 27/12/2026, 10:12." */
   function ultimoUso({ quando, agente, missao, projeto, site }: NonNullable<Item['ultimoUso']>): string {
     const hora = new Date(quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-    return `Último uso: ${agente}, na M${missao} de ${projeto}, em ${site}, ${hora}.`;
+    return `Último uso: ${agente}, na M${missao} de “${projeto}”, em ${site}, ${hora}.`;
   }
 
   function criar() {

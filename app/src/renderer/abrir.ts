@@ -228,7 +228,7 @@ const Abrir = (() => {
         valor: t,
         titulo: CATALOGO[t].nome,
         icone: t,
-        frase: t === 'terminal' ? 'PowerShell, sem IA' : 'instalada',
+        frase: t !== 'terminal' ? 'instalada' : terminal ? `${terminal}, sem IA` : 'sem IA',
       })),
       tipo,
       v => {

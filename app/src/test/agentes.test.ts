@@ -575,10 +575,10 @@ test('pausas de texto igual: o cartão diz a frente; sem ela (lado principal ant
   );
 });
 
-test('terminal de comando do Claude Code não se apresenta como PowerShell', () => {
+test('terminal de comando do Claude Code não se apresenta como terminal de comandos', () => {
   const de = (p: Partial<AvulsoTela>) => t.apoioAvulso({ ...avulso('v1'), ...p });
   assert.equal(de({ tipo: 'terminal', comando: true, titulo: 'Entrar na conta do Claude' }), 'Claude Code');
-  assert.equal(de({ tipo: 'terminal' }), 'PowerShell');
+  assert.equal(de({ tipo: 'terminal' }), 'Terminal de comandos');
   assert.equal(de({ modelo: 'opus' }), 'Opus');
   assert.equal(de({}), 'modelo padrão');
 });
