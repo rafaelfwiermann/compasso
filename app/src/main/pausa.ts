@@ -7,7 +7,7 @@ import type { AcaoPausa, RespostaPausa } from '../comum/pausa';
 import type { Conversa } from './conversa';
 import type { Arvore } from './estado';
 import { SEM_RESPOSTA, semSegredo } from './falhas';
-import { semResposta, servidorAntigo } from './pedido';
+import { noLog, semResposta, servidorAntigo } from './pedido';
 import type { Ptys } from './ptys';
 import { escrito, semUltima, teclas } from './rascunho';
 import type { Servidor } from './servidor';
@@ -156,7 +156,7 @@ export class Pausa {
       this.guardado.delete(id);
       this.o.terminais.digitar(id, `\x1b[200~${g.texto}\x1b[201~`);
     } catch (e) {
-      console.error(`[pausa] ${id}: o que foi digitado fica para a próxima: ${(e as Error).message}`);
+      console.error(`[pausa] ${id}: o que foi digitado fica para a próxima: ${noLog(e as Error)}`);
     } finally {
       g.indo = false;
     }

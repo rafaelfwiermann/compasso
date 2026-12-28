@@ -108,6 +108,7 @@ func exemplos() map[string]any {
 			responder(w, nil, erroDoMembro{"Somar", errors.New("o Codex está desligado")})
 		}),
 		"recusa-conta":         recusaDaConta(),
+		"recusa-tirar":         recusaDeTirar(),
 		"recusa":               corpoDe(func(w http.ResponseWriter) { responder(w, nil, erroCampo{"effort", "este modelo não tem esforço"}) }),
 		"recusa-workflow":      corpoDe(func(w http.ResponseWriter) { responderWorkflowHTTP(w, nil, erroWorkflow(problemas)) }),
 		"orquestrador":         respostaOrq{wsContrato, "loja", 7, "O2", 3, "loja-M3-O2", "Orquestrador", pastaContrato + `\.compasso`, comando, false},
@@ -133,6 +134,13 @@ func corpoDe(f func(http.ResponseWriter)) (v map[string]any) {
 func recusaDaConta() map[string]any {
 	w := httptest.NewRecorder()
 	responder(w, nil, Config{Contas: map[string][]ContaIA{usoClaude: {{ID: "claude-2-7f3a", Nome: "Pessoal"}}}}.loginNaoServe(usoClaude, "claude-2-7f3a", false))
+	return map[string]any{"status": w.Code, "corpo": json.RawMessage(w.Body.Bytes())}
+}
+
+// recusaDeTirar traz a lista que a tela mostra, com quem está aberto na conta.
+func recusaDeTirar() map[string]any {
+	w := httptest.NewRecorder()
+	responder(w, nil, recusaDeAbertos([]abertoNaConta{{qualAgente: qualAgente{wsContrato, 3}, Nome: "A1 da M3 (loja)", SemEntrega: true}}))
 	return map[string]any{"status": w.Code, "corpo": json.RawMessage(w.Body.Bytes())}
 }
 

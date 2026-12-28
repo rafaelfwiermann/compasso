@@ -23,6 +23,7 @@ import { Abas } from '../main/abas';
 import { arquivador } from '../main/arquivar';
 import { CERTIFICADOS, SO_ASSINATURA, type PedidoIa } from '../main/avulsos';
 import { ConfigServidor } from '../main/config';
+import { agentesAbertos } from '../main/contas';
 import { Conversa } from '../main/conversa';
 import { decisor } from '../main/decisor';
 import { extras } from '../main/extras';
@@ -35,7 +36,7 @@ import { paginaIas } from '../main/ias';
 import { memoria } from '../main/memoria';
 import { mensagens } from '../main/mensagens';
 import { Freio, PedidosNavegador, Recusa } from '../main/navegador-pedidos';
-import { ErroHttp, pedir as pedirHttp } from '../main/pedido';
+import { ErroHttp, noLog, pedir as pedirHttp } from '../main/pedido';
 import { Projeto } from '../main/projeto';
 import { COBRANCA } from '../main/ptys';
 import { Projetos } from '../main/projetos';
@@ -320,7 +321,19 @@ const LEITURAS: Leitura[] = [
     naoUsa: { erro: 'é a frase da recusa, igual em toda rota: o teste dela é o da "recusa"' },
   },
   { arquivo: 'recusa', ler: recusada },
-  { arquivo: 'recusa-conta', ler: claudeRecusado },
+  // o "erro_log" é o que vai ao app.log no lugar do "erro", que leva o nome da conta
+  {
+    arquivo: 'recusa-conta',
+    exige: ['corpo'], // toda resposta tem corpo
+    ler: async (v: RecusaDaConta) => [await claudeRecusado(v), noLog(new ErroHttp(v.status, v.corpo.erro, v.corpo))],
+  },
+  {
+    arquivo: 'recusa-tirar',
+    ler: (v: { status: number; corpo?: { erro?: string } }) => {
+      const e = new ErroHttp(v.status, v.corpo?.erro ?? '', v.corpo);
+      return [e.status, e.message, agentesAbertos(e.corpo)];
+    },
+  },
   {
     arquivo: 'orquestrador',
     ler: async (v: { ws?: string }) => {
@@ -647,7 +660,12 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   await Projeto.prototype['contarCodex'].call(comCodex as unknown as Projeto);
 
   const nada = async () => '';
-  const ias = paginaIas({ servidor, responder: () => {}, comando: async () => {}, abrirPasta: nada, buscar: nada });
+  // um avulso na conta: é por ele que o app pergunta o que mais há, antes de tirar
+  const avulso = { ws: WS, id: 'v1', nome: 'Claude 1', fechar: async () => {} };
+  const ias = paginaIas({
+    ...{ servidor, responder: () => {}, comando: async () => {}, abrirPasta: nada, buscar: nada },
+    abertosNaConta: () => [avulso],
+  });
   for (const ia of ['claude', 'codex', 'antigravity']) {
     const mudanca = { ordem: ['opus'], padrao: 'opus', modelo: 'opus', effort: 'high', fora: false };
     await ias(...validar('ia-claude', [1, { ia, tipo: 'modelos', mudanca }]));
@@ -660,6 +678,14 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
     { fazer: 'levar', conta, gravar: true, trocar: ['CLAUDE.md'] },
     { fazer: 'renomear', conta, nome: 'Casa' },
     { fazer: 'tirar', conta },
+    {
+      fazer: 'tirar',
+      conta,
+      fechar: [
+        { ws: WS, id: 'v1' },
+        { ws: WS, id: idPainel(WS, 3), agente: 3 },
+      ],
+    },
     { fazer: 'voltar', conta },
     { fazer: 'padrao', conta },
     { fazer: 'tetos', conta, teto_5h_pct: 50, teto_semana_pct: 0 },

@@ -299,30 +299,24 @@ func (n *Nucleo) renomearConta(conta, nome string) (Config, error) {
 }
 
 // tirarConta: ela fica guardada, com a pasta, e pode voltar. Os projetos dela passam à padrão; se a padrão era ela, volta a ser a do
-// programa. Os bancos dos projetos são olhados sem a travaConfig, porque um preso pararia o servidor. Quem abre no meio não escapa: ele se
-// põe no registro e depois confere a conta (podeUsarAgora); aqui se marca a conta e depois se olha o registro. Um dos dois vê o outro.
-func (n *Nucleo) tirarConta(conta string) (Config, error) {
+// programa. fechar: os agentes que o dono viu na recusa e mandou fechar junto. Os bancos dos projetos são olhados sem a travaConfig,
+// porque um preso pararia o servidor. Quem abre no meio não escapa: ele se põe no registro e depois confere a conta (podeUsarAgora);
+// aqui se marca a conta e depois se olha o registro. Um dos dois vê o outro.
+func (n *Nucleo) tirarConta(conta string, fechar ...qualAgente) (Config, error) {
 	c := n.config()
 	ia, id, err := c.contaDoPedido(conta)
 	switch {
 	case err != nil:
 		return Config{}, err
 	case id == "":
-		return Config{}, recusado("a conta que o %s já usa fora do compasso não pode ser tirada", programasUso[ia].nome)
+		return Config{}, recusado("A conta que o %s já usa fora do compasso não pode ser tirada.", programasUso[ia].nome)
 	}
 	if _, ja := n.tirando.LoadOrStore(id, true); ja {
-		return Config{}, recusado("esta conta já está sendo tirada")
+		return Config{}, recusado("Esta conta já está sendo tirada.")
 	}
 	defer n.tirando.Delete(id) // só depois de gravado
-	abertos, semResposta, err := n.abertosNaConta(id)
-	switch {
-	case err != nil:
-		return Config{}, fmt.Errorf("não consegui conferir se há terminal aberto nela: %w", err)
-	case len(abertos) > 0:
-		return Config{}, recusado("ainda há terminal aberto ou na fila nesta conta. Feche antes: %s", strings.Join(abertos, ", "))
-	case len(semResposta) > 0:
-		return Config{}, recusado("não consegui ver se há terminal aberto nesta conta em: %s. Confira se o disco ou a rede da pasta está ligado, "+
-			"ou tire o projeto da lista, e tente de novo", strings.Join(semResposta, ", "))
+	if err := n.liberarConta(id, fechar); err != nil {
+		return Config{}, err
 	}
 	return n.mudarContas(func(c *Config) error {
 		if _, _, err := c.contaDoPedido(conta); err != nil {
@@ -342,15 +336,100 @@ func (n *Nucleo) tirarConta(conta string) (Config, error) {
 	})
 }
 
+// qualAgente é um agente no pedido de fechar: o id só vale no projeto dele.
+type qualAgente struct {
+	WS     string `json:"ws"`
+	Agente int64  `json:"agente"`
+}
+
+// abertoNaConta é um agente de pé na conta, como a tela o lista.
+type abertoNaConta struct {
+	qualAgente
+	Nome       string `json:"nome"` // "O1 da M2 (loja-online)"
+	SemEntrega bool   `json:"sem_entrega,omitempty"`
+	ordem      int    // em que se fecha
+}
+
+// erroAbertos é a recusa de tirar, com quem está aberto, para a tela listar.
+type erroAbertos struct {
+	error
+	abertos []abertoNaConta
+}
+
+func (e erroAbertos) Unwrap() error { return e.error }
+
+func recusaDeAbertos(abertos []abertoNaConta) error {
+	nomes := make([]string, len(abertos))
+	for i, a := range abertos {
+		nomes[i] = a.Nome
+	}
+	return erroAbertos{recusado("Ainda há terminal aberto ou na fila nesta conta. Feche antes: %s.", strings.Join(nomes, ", ")), abertos}
+}
+
+// liberarConta deixa a conta sem agente de pé. Fecha só os que o dono viu (fechar): havendo um que ele não viu, recusa antes de
+// fechar qualquer um.
+func (n *Nucleo) liberarConta(id string, fechar []qualAgente) error {
+	abertos, err := n.abertosParaTirar(id)
+	if err != nil || len(abertos) == 0 {
+		return err
+	}
+	if slices.ContainsFunc(abertos, func(a abertoNaConta) bool { return !slices.Contains(fechar, a.qualAgente) }) {
+		return recusaDeAbertos(abertos)
+	}
+	// a fila primeiro, para ninguém dela abrir no lugar de quem fecha; o orquestrador antes dos ajudantes, para o aviso deles não o acordar
+	slices.SortStableFunc(abertos, func(a, b abertoNaConta) int { return a.ordem - b.ordem })
+	for _, a := range abertos {
+		e, err := n.espacoID(a.WS)
+		if err == nil {
+			err = n.fecharJa(e, a.Agente)
+		}
+		if err != nil {
+			return fmt.Errorf("Não consegui fechar o %s: %w", a.Nome, err)
+		}
+	}
+	if abertos, err = n.abertosParaTirar(id); err == nil && len(abertos) > 0 {
+		err = recusaDeAbertos(abertos)
+	}
+	return err
+}
+
+// abertosDaConta: o que a tela lista antes de tirar, sem mudar nada. É o caso de haver terminal avulso, que só o app conhece.
+func (n *Nucleo) abertosDaConta(conta string) (respostaAbertos, error) {
+	c := n.config()
+	_, id, err := c.contaDoPedido(conta)
+	var abertos []abertoNaConta
+	if err == nil && id != "" {
+		abertos, err = n.abertosParaTirar(id)
+	}
+	return respostaAbertos{append([]abertoNaConta{}, abertos...)}, err
+}
+
+type respostaAbertos struct {
+	Abertos []abertoNaConta `json:"abertos"`
+}
+
+// abertosParaTirar: sem saber de todos os projetos, a conta não sai.
+func (n *Nucleo) abertosParaTirar(id string) ([]abertoNaConta, error) {
+	abertos, semResposta, err := n.abertosNaConta(id)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("Não consegui conferir se há terminal aberto nela: %w", err)
+	case len(semResposta) > 0:
+		return nil, recusado("Não consegui ver se há terminal aberto nesta conta em: %s. Confira se o disco ou a rede da pasta está ligado, "+
+			"ou tire o projeto da lista, e tente de novo.", strings.Join(semResposta, ", "))
+	}
+	return abertos, nil
+}
+
 // abertosNaConta: os agentes de pé em cada projeto da lista, e os projetos que não deu para conferir. O terminal avulso quem conhece é
 // o app.
-func (n *Nucleo) abertosNaConta(id string) (quem, semResposta []string, err error) {
+func (n *Nucleo) abertosNaConta(id string) (quem []abertoNaConta, semResposta []string, err error) {
 	ws, err := n.global.Workspaces(time.Time{})
 	if err != nil {
 		return nil, nil, err
 	}
 	type visto struct {
-		quem []string
+		quem []abertoNaConta
 		err  error
 	}
 	vistos := make([]visto, len(ws))
@@ -375,7 +454,7 @@ func (n *Nucleo) abertosNaConta(id string) (quem, semResposta []string, err erro
 }
 
 // abertosNoProjeto não o carrega. No que não está carregado, o banco pode ter ficado para trás: vale quem ainda tem processo.
-func (n *Nucleo) abertosNoProjeto(w RegWorkspace, id string) (quem []string, err error) {
+func (n *Nucleo) abertosNoProjeto(w RegWorkspace, id string) (quem []abertoNaConta, err error) {
 	e := n.aberto(w.ID)
 	var reg *Registro
 	if e != nil {
@@ -414,7 +493,19 @@ func (n *Nucleo) abertosNoProjeto(w RegWorkspace, id string) (quem []string, err
 		if err != nil {
 			return nil, err
 		}
-		quem = append(quem, fmt.Sprintf("%s da %s (%s)", a.Codigo(), m.Codigo(), w.Nome))
+		x := abertoNaConta{qualAgente: qualAgente{w.ID, a.ID}, Nome: fmt.Sprintf("%s da %s (%s)", a.Codigo(), m.Codigo(), w.Nome), ordem: 2}
+		switch {
+		case a.NaFila():
+			x.ordem = 0
+		case a.Papel == "orquestrador":
+			x.ordem = 1
+		}
+		if a.Papel == "ajudante" {
+			if x.SemEntrega, err = reg.EsperaEntrega(a); err != nil {
+				return nil, err
+			}
+		}
+		quem = append(quem, x)
 	}
 	return quem, nil
 }
@@ -542,6 +633,10 @@ func (n *Nucleo) ligarVariasContas(ia string, ligado *bool) (Config, error) {
 type (
 	pedidoConta struct {
 		Conta string `json:"conta"`
+	}
+	pedidoTirar struct {
+		Conta  string       `json:"conta"`
+		Fechar []qualAgente `json:"fechar"`
 	}
 	pedidoContaNova struct {
 		IA    string `json:"ia"`

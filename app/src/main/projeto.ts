@@ -17,7 +17,7 @@ import { Janelas, type OpcoesJanelas } from './janelas';
 import type { NavegadorDoProjeto } from './navegador-pedidos';
 import type { Pagina } from './pagina';
 import { Pausa } from './pausa';
-import { servidorAntigo, type Destino } from './pedido';
+import { noLog, servidorAntigo, type Destino } from './pedido';
 import { Recomeco } from './recomeco';
 import { Servidor } from './servidor';
 import { Terminais } from './terminais';
@@ -136,8 +136,8 @@ export class Projeto {
       falhas,
       subir: o.subir,
       aba: (id, titulo, missao) => enviar('aba-abrir', id, titulo, missao),
-      erro: mensagem => {
-        console.error(`[servidor] ${mensagem}`);
+      erro: (mensagem, doLog = mensagem) => {
+        console.error(`[servidor] ${doLog}`);
         erro(mensagem);
       },
       aviso: (id, texto) => enviar('pty-dados', id, `\r\n[${texto}]\r\n`),
@@ -186,7 +186,11 @@ export class Projeto {
       servidor,
       config: c => escrevendo.config(c, x => enviar('config', x)),
       comandoIa: (...a) => avulsos.comandoIa(...a),
-      naConta: conta => avulsos.naConta(conta).map(titulo => `${titulo} (${o.nome})`),
+      naConta: conta =>
+        avulsos.naConta(conta).map(({ id, titulo }) => ({
+          ...{ ws: o.ws, id, nome: `${titulo} (${o.nome})` },
+          fechar: () => avulsos.fechar(id),
+        })),
     });
     terminais.abrirPty = (id, cols, rows) => void servidor.abrirPty(id, cols, rows);
     this.receberConversa(escrevendo, recomeco);
@@ -201,7 +205,7 @@ export class Projeto {
       await this.servidor.pedir('/api/ia/codex/abertos', { projeto: this.caminho, pids }, 10000);
     } catch (e) {
       // sem ele, vale a leitura de tempos em tempos; fora do ar, a lista vai de novo quando ele voltar
-      if (!servidorAntigo(e)) console.error(`[codex] limites: ${(e as Error).message}`);
+      if (!servidorAntigo(e)) console.error(`[codex] limites: ${noLog(e as Error)}`);
     }
   }
 
@@ -246,7 +250,7 @@ export class Projeto {
     receber('agente-fechar', id => void servidor.fechar(id));
     receber('agente-abrir-agora', id => void servidor.abrirAgora(id));
     receber('avulso-abrir', pedido => void avulsos.abrir(pedido));
-    receber('avulso-fechar', id => avulsos.fechar(id));
+    receber('avulso-fechar', id => void avulsos.fechar(id));
     const daCobranca = cobranca(servidor, this.caminho, c => enviar('cobranca', c));
     receber('cobranca-ler', () => void daCobranca());
   }

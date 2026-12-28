@@ -88,6 +88,18 @@ func (n *Nucleo) pedirFechamento(e *espaco, id int64, dono bool) (antes, depois 
 	return antes, depois, err
 }
 
+// fecharJa é o fechar do dono que só volta com o fim gravado, como o do orquestrador ao arquivar.
+func (n *Nucleo) fecharJa(e *espaco, id int64) error {
+	_, a, err := n.pedirFechamento(e, id, true)
+	if err != nil || a.Estado != estadoVivo {
+		return err
+	}
+	v := n.abertura(e, id)
+	n.matar(e, a, v)
+	n.fim(e, id, v, "saiu", nil)
+	return nil
+}
+
 // fecharPeloDono é o botão de fechar do app: só o ajudante clicado, mesmo que não seja o atual da task.
 func (n *Nucleo) fecharPeloDono(e *espaco, id int64) (RegAgente, error) {
 	a, err := e.reg.Agente(id)

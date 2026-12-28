@@ -6,7 +6,7 @@ import type { Config } from '../comum/ipc';
 import { type ModoAvulso, type PedidoIa, soPadrao } from './avulsos';
 import { contaDoServidor, haOutraConta } from './contas';
 import { SEM_RESPOSTA } from './falhas';
-import { ErroHttp, semResposta, servidorAntigo } from './pedido';
+import { ErroHttp, noLog, semResposta, servidorAntigo } from './pedido';
 import type { Servidor } from './servidor';
 
 interface Opcoes {
@@ -102,7 +102,7 @@ export class ConfigServidor {
       if (servidorAntigo(e)) return this.modoAntigo(p);
       if (e instanceof ErroHttp && e.status === 409) throw e;
       if (temContas) throw semResposta(e as Error) ? new Error(SEM_RESPOSTA) : e;
-      console.error(`[servidor] abrir o Claude: ${(e as Error).message}`);
+      console.error(`[servidor] abrir o Claude: ${noLog(e as Error)}`);
       return soPadrao(p);
     }
     const { permissao, arquivo_manda: arquivoManda, settings } = r;
@@ -120,7 +120,7 @@ export class ConfigServidor {
         arquivoManda: c.arquivo_manda?.[pasta] === true,
       };
     } catch (e) {
-      console.error(`[servidor] config: ${(e as Error).message}`);
+      console.error(`[servidor] config: ${noLog(e as Error)}`);
       return soPadrao(p);
     }
   }

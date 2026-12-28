@@ -99,6 +99,7 @@ async function montar(t: TestContext) {
   });
   const ptys = terminais();
   const erros: string[] = [];
+  const noLog: string[] = [];
   const abas: string[] = [];
   const rede = { fora: false };
   const servidor: Servidor = new Servidor({
@@ -114,7 +115,7 @@ async function montar(t: TestContext) {
     },
     aviso: () => {},
     estado: () => {},
-    erro: m => erros.push(m),
+    erro: (m, log = m) => (erros.push(m), noLog.push(log)),
     pausaMs: 5,
     firmeMs: 20,
     juntarMs: 1,
@@ -132,6 +133,7 @@ async function montar(t: TestContext) {
     falhas,
     ptys,
     erros,
+    noLog,
     abas,
     pedidos,
     rede,
@@ -262,6 +264,12 @@ test('conversa do orquestrador perdida: nada começa do zero sem o botão; a rec
   m.s.orquestrador = () => [409, { erro: 'a M1 já tem O1 vivo' }];
   await m.servidor.abrirMissao('M1');
   assert.deepEqual([m.itens(), m.erros], [[], ['a M1 já tem O1 vivo']]);
+
+  // a da conta: a tela lê o nome, e o app.log, o id
+  const da = (conta: string) => `a conversa do O1 é da conta ${conta}, que foi tirada`;
+  m.s.orquestrador = () => [409, { erro: da('Pessoal'), erro_log: da('claude-2-7f3a') }];
+  await m.servidor.abrirMissao('M1');
+  assert.deepEqual([m.erros.at(-1), m.noLog.at(-1)], [da('Pessoal'), da('claude-2-7f3a')]);
 });
 
 test('já abriu por outro caminho quando o dono tenta de novo: o item some, sem recado', async t => {

@@ -1,0 +1,14 @@
+{
+  "corpo": {
+    "abertos": [
+      {
+        "ws": "0f8f0000-0000-4000-8000-000000000001",
+        "agente": 3,
+        "nome": "A1 da M3 (loja)",
+        "sem_entrega": true
+      }
+    ],
+    "erro": "Ainda há terminal aberto ou na fila nesta conta. Feche antes: A1 da M3 (loja)."
+  },
+  "status": 409
+}

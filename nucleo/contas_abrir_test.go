@@ -348,11 +348,11 @@ func TestContaTirada(t *testing.T) {
 	_, aj, _, _ := c.delegar(usoClaude)
 	c.sessao(c.r.WS, aj.ID, "aj-1", "startup")
 
-	c.naoMudaConta("tirar", map[string]any{"conta": "claude"}, "a conta que o Claude Code já usa fora do compasso não pode ser tirada")
+	c.naoMudaConta("tirar", map[string]any{"conta": "claude"}, "A conta que o Claude Code já usa fora do compasso não pode ser tirada.")
 	nome := filepath.Base(c.projeto)
 	c.naoMudaConta("tirar", map[string]any{"conta": "claude-2-7f3a"}, "Feche antes: O1 da M1 ("+nome+"), A1 da M1 ("+nome+")")
 	c.encerrar(c.r.WS, aj.ID)
-	c.naoMudaConta("tirar", map[string]any{"conta": "claude-2-7f3a"}, "Feche antes: O1 da M1 ("+nome+")\"")
+	c.naoMudaConta("tirar", map[string]any{"conta": "claude-2-7f3a"}, "Feche antes: O1 da M1 ("+nome+").\"")
 	c.encerrar(c.r.WS, c.r.Agente)
 
 	v := c.mudaConta("tirar", map[string]any{"conta": "claude-2-7f3a"})

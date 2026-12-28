@@ -28,6 +28,8 @@ interface ListaDeContas {
   avisou(): boolean;
   recusa(onde: string): HTMLElement | false;
   recusaDoCampo(onde: string): string;
+  /** O que a recusa diz estar aberto na conta; vazio se ela não traz a lista. */
+  abertos(onde: string): import('../comum/contas').AbertoNaConta[];
   /** A tela mesma recusa, sem pedir nada. */
   recusar(onde: string, texto: string): void;
   mudar(
@@ -73,7 +75,7 @@ const ContasDaIa = (() => {
     let sabe = false; // o lado principal e o servidor têm contas
     let lidas: ContasLidas | null = null;
     let andando = ''; // o data-k do que espera resposta
-    let erro: { onde: string; texto: string } | null = null;
+    let erro: { onde: string; texto: string; abertos?: import('../comum/contas').AbertoNaConta[] } | null = null;
     let entrando: { conta: string; nova: boolean } | null = null; // o terminal do login pode ainda estar aberto
 
     const nome = (id: string) => ContasIa.nome(c, chave, id);
@@ -93,7 +95,7 @@ const ContasDaIa = (() => {
         if (r.ok.aviso) erro = { onde: 'geral', texto: r.ok.aviso };
         return r.ok;
       }
-      erro = { onde, texto: PedidosNumerados.recusa(r) };
+      erro = { onde, texto: PedidosNumerados.recusa(r), ...(r && 'erro' in r && { abertos: r.abertos }) };
       desenhar();
       return null;
     }
@@ -176,6 +178,7 @@ const ContasDaIa = (() => {
       avisou: () => !!erro,
       recusa: onde => erro?.onde === onde && h('p', { class: 'p-erro ia-erro', role: 'alert' }, erro.texto),
       recusaDoCampo: onde => (erro?.onde === onde ? erro.texto : ''),
+      abertos: onde => (erro?.onde === onde && erro.abertos) || [],
       recusar: (onde, texto) => {
         erro = { onde, texto };
         desenhar();

@@ -81,6 +81,7 @@ var donoDaRota = map[string]string{
 	"POST /api/contas/levar":            "app",
 	"POST /api/contas/renomear":         "app",
 	"POST /api/contas/tirar":            "app",
+	"POST /api/contas/abertos":          "app",
 	"POST /api/contas/voltar":           "app",
 	"POST /api/contas/tetos":            "app",
 	"POST /api/contas/padrao":           "app",

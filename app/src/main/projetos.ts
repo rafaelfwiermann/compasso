@@ -16,7 +16,7 @@ import type { Abas } from './abas';
 import type { Arvore } from './estado';
 import { motivoForaDoAr, SEM_RESPOSTA, semSegredo } from './falhas';
 import type { Mandar, Pagina } from './pagina';
-import { ErroHttp, semResposta, servidorAntigo } from './pedido';
+import { ErroHttp, noLog, semResposta, servidorAntigo } from './pedido';
 import type { Partida, Projeto } from './projeto';
 import { avisoFechar } from './saida';
 import type { Servidor } from './servidor';
@@ -81,7 +81,9 @@ export class Projetos {
       p.enviar('projetos', this.paraTela());
       this.mexeu();
     });
-    p.receber('projeto-ir', ws => void this.ir(ws, p));
+    p.receber('projeto-ir', (ws, terminal) => {
+      void this.ir(ws, p).then(() => terminal && this.abertos.get(ws)?.pagina.enviar('terminal-ver', terminal));
+    });
     p.receber('projeto-escolher', () => void this.escolher(p));
     p.receber('projeto-gravar', n => void this.gravar(n, p));
     p.receber('projeto-procurar', ws => void this.procurar(ws, p));
@@ -211,7 +213,7 @@ export class Projetos {
   /** ws: de que projeto era o pedido; '' se não é um da lista. */
   private recusar(de: PaginaProjetos, ws: string, antes: string, e: unknown): void {
     const erro = e as Error;
-    console.error(`[projetos] ${erro.message}`);
+    console.error(`[projetos] ${noLog(erro)}`);
     this.mexeu(); // a pasta pode ter mudado sem nada avisar: relida a lista, a linha ganha o "Procurar"
     if (servidorAntigo(e))
       return de.enviar('erro', `${antes}O servidor é de uma versão anterior. Feche e abra o compasso.`, ws);

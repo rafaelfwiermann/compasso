@@ -5,7 +5,7 @@ import type { ConfigNaTela, TerminalComum } from '../comum/config';
 import type { Config, IaTela } from '../comum/ipc';
 import { type ComandoIa, lerIas } from './avulsos';
 import type { Cofre } from './cofre';
-import type { ContaAberta } from './contas';
+import type { AvulsoNaConta, ContaAberta } from './contas';
 import { UsoDoCofre } from './cofre-uso';
 import { decisor } from './decisor';
 import { mensagens } from './mensagens';
@@ -48,7 +48,7 @@ interface Ligacao {
   /** Abre o terminal da atualização ou do login de uma IA; o erro diz por que não abriu. */
   comandoIa(ia: IaTela['chave'], qual: ComandoIa, acabou: () => void, conta?: ContaAberta): Promise<void>;
   /** Os terminais avulsos de pé nesta conta. */
-  naConta?(conta: string): string[];
+  naConta?(conta: string): AvulsoNaConta[];
 }
 
 export class Gerais {

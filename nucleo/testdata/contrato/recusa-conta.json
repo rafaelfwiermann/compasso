@@ -1,6 +1,7 @@
 {
   "corpo": {
-    "erro": "A conta Pessoal está sem login. Entre em Configurações, Suas IAs, Claude Code."
+    "erro": "A conta Pessoal está sem login. Entre em Configurações, Suas IAs, Claude Code.",
+    "erro_log": "A conta claude-2-7f3a está sem login. Entre em Configurações, Suas IAs, Claude Code."
   },
   "status": 409
 }

@@ -25,6 +25,9 @@
     "ws": "texto"
   },
   "/api/config": "campos livres",
+  "/api/contas/abertos": {
+    "conta": "texto"
+  },
   "/api/contas/adicionar": {
     "ia": "texto",
     "levar": "sim ou não",
@@ -59,7 +62,13 @@
     "teto_semana_pct": "número"
   },
   "/api/contas/tirar": {
-    "conta": "texto"
+    "conta": "texto",
+    "fechar": [
+      {
+        "agente": "número",
+        "ws": "texto"
+      }
+    ]
   },
   "/api/contas/voltar": {
     "conta": "texto"

@@ -134,6 +134,11 @@ test('abre na Home sem abrir projeto; o clique abre um, uma vez só, e a volta n
   m.home.tela('projeto-ir', '');
   await assentar();
   assert.deepEqual([m.vista, m.abas(), m.partidas.length], ['', ['loja', 'site'], 2]);
+
+  // "Ir até ele": a aba vem à frente, e a página dela mostra o terminal
+  m.home.tela('projeto-ir', LOJA, 'v1');
+  await assentar();
+  assert.deepEqual([m.vista, m.paginas[LOJA].de('terminal-ver')], ['loja', [['v1']]]);
 });
 
 test('servidor fora do ar na abertura: a Home diz uma vez o que fazer, insiste e abre quando ele volta', async t => {
