@@ -1,18 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
 // Scripts comuns, avaliados dentro de uma função: a grade de verdade diz onde fica cada terminal.
-const fonte = ['agentes', 'grade', 'arrastar', 'arranjo', 'paineis', 'bussola']
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
-const [apontar, grade, criarCom] = runInThisContext(
-  `(function (window) {${fonte}\nreturn [apontarAgulha, gradePaineis, (ResizeObserver, ...a) => {
+const [apontar, grade, criarCom] = carregar(
+  ['agentes', 'grade', 'arrastar', 'arranjo', 'paineis', 'bussola'],
+  `[apontarAgulha, gradePaineis, (ResizeObserver, ...a) => {
     globalThis.ResizeObserver = ResizeObserver;
     try { return Bussola.criar(...a); } finally { delete globalThis.ResizeObserver; }
-  }]; })`,
+  }]`,
+  ['window'],
 )({}) as [
   typeof apontarAgulha,
   typeof gradePaineis,

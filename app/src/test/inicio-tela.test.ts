@@ -1,26 +1,21 @@
 // O botão "Começar" do Início e a escolha do time, com um DOM e um servidor de mentira.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { beforeEach, mock, test } from 'node:test';
-import { runInThisContext } from 'node:vm';
 import type { ItemTime, ListaTimes, RespostaComeco, RespostaTimes, TimeDesta } from '../comum/times';
 import { comecarComTime } from '../main/time-comecar';
 import { ErroHttp } from '../main/pedido';
 import { documento, El, focar, guardado } from './dom-falso';
+import { carregar } from './carregar';
 
-const fonte = [
-  ...['agentes', 'marcas', 'pecas-menu', 'pecas', 'pedidos-numerados', 'times-pedidos', 'abrir', 'tabela-regras'],
-  ...['config-tabela-linha', 'times-regras', 'time-editor-membro', 'usar-time', 'inicio-time', 'inicio'],
-]
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
-const montar = runInThisContext(`(function (window, document) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${fonte}\nreturn { Inicio, InicioTime, UsarTime }; })`) as (
-  j: object,
-  d: object,
-) => { Inicio: typeof Inicio; InicioTime: typeof InicioTime; UsarTime: typeof UsarTime };
+const montar = carregar(
+  [
+    ...['agentes', 'marcas', 'pecas-menu', 'pecas', 'pedidos-numerados', 'times-pedidos', 'abrir', 'tabela-regras'],
+    ...['config-tabela-linha', 'times-regras', 'time-editor-membro', 'usar-time', 'inicio-time', 'inicio'],
+  ],
+  '{ Inicio, InicioTime, UsarTime }',
+  ['window', 'document'],
+  { campos: true },
+) as (j: object, d: object) => { Inicio: typeof Inicio; InicioTime: typeof InicioTime; UsarTime: typeof UsarTime };
 
 const sessao = new Map<string, string>();
 beforeEach(() => {

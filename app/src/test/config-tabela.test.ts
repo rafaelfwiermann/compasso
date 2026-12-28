@@ -1,32 +1,44 @@
 // A página "Quem faz cada tarefa" de ponta a ponta, com um DOM de mentira (só o que ela usa) e uma ponte de mentira.
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar } from '../comum/ipc';
 import { documento, El, focar, guardado } from './dom-falso';
 import type { LinhaTabela, PedidoTabela, RespostaTabela, TabelaTela } from '../comum/tabela';
+import { carregar } from './carregar';
 
 const local = new Map<string, string>();
 const sessao = new Map<string, string>();
 const janelas: { titulo: string; acoes: { texto: string; fazer: () => unknown }[]; open?: boolean }[] = [];
 let menu: { texto: string; fazer: () => void }[] = [];
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 /** Os scripts de verdade; só a janela e o menu, que são do navegador, viram listas. */
-const montar = runInThisContext(`(function (window, document, ponte, janelas, aoMenu, setTimeout, clearTimeout) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'abrir', 'tabela-regras', 'config-ajudantes', 'config-tabela-linha', 'config-tabela-teto', 'config-tabela'].map(ler).join('\n')}
-  const abrirJanela = (titulo, acoes) => {
+const montar = carregar(
+  [
+    'agentes',
+    'marcas',
+    'pecas-menu',
+    'pecas',
+    'abrir',
+    'tabela-regras',
+    'config-ajudantes',
+    'config-tabela-linha',
+    'config-tabela-teto',
+    'config-tabela',
+  ],
+  'ConfigTabela',
+  ['window', 'document', 'ponte', 'janelas', 'aoMenu', 'setTimeout', 'clearTimeout'],
+  {
+    campos: true,
+    depois: `const abrirJanela = (titulo, acoes) => {
     const j = { titulo, acoes, open: true, close: () => (j.open = false) };
     janelas.push(j);
     return j;
   };
   Pecas.janela = (titulo, corpo, acoes) => abrirJanela(titulo, acoes);
   Pecas.confirmar = (titulo, texto, acao, fazer) => abrirJanela(titulo, [{ texto: acao, fazer }]);
-  Pecas.menu = (ancora, itens) => aoMenu(itens);
-  return ConfigTabela; })`);
+  Pecas.menu = (ancora, itens) => aoMenu(itens);`,
+  },
+);
 
 const linha = (id: string, titulo: string, mais: Partial<LinhaTabela> = {}): LinhaTabela => ({
   id,

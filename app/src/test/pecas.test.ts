@@ -1,15 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { documento, El, focar } from './dom-falso';
+import { carregar } from './carregar';
 
 // agentes.js e pecas.js são scripts comuns; a conta da posição do menu não precisa de DOM.
-const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas']
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
-const { posicaoMenu } = runInThisContext(`(function () {${fonte}\nreturn Pecas; })`)() as typeof Pecas;
+const SCRIPTS = ['agentes', 'marcas', 'pecas-menu', 'pecas'];
+const { posicaoMenu } = carregar(SCRIPTS, 'Pecas')() as typeof Pecas;
 
 // a janela, com o DOM de mentira e o pouco do <dialog> que ela usa
 function montarJanela() {
@@ -22,7 +18,7 @@ function montarJanela() {
     el.close = () => fechou();
     return el;
   };
-  return runInThisContext(`(function (document) {${fonte}\nreturn Pecas; })`)(documentoJanela) as typeof Pecas;
+  return carregar(SCRIPTS, 'Pecas', ['document'])(documentoJanela) as typeof Pecas;
 }
 
 /** Abre uma janela pelo botão "b" de uma lista, muda a lista por trás e fecha: devolve onde o teclado ficou. */

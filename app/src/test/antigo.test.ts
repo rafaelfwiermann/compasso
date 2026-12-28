@@ -1,17 +1,14 @@
 // A tela recarrega antes do lado principal: estado sem os campos novos e ponte sem os métodos novos não podem quebrar.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { EstadoTela } from '../comum/ipc';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const carregar = (nomes: string[], devolve: string, ponte?: object): unknown =>
-  runInThisContext(`(function (window, ponte) {${nomes.map(ler).join('\n')}\nreturn ${devolve}; })`)({}, ponte);
+const abrirTela = (nomes: string[], devolve: string, ponte?: object): unknown =>
+  carregar(nomes, devolve, ['window', 'ponte'])({}, ponte);
 
 test('estado sem avulsos nem versão: contagem e mapa usam o padrão', () => {
-  const { contagem, grupos } = carregar(
+  const { contagem, grupos } = abrirTela(
     ['agentes', 'inicio', 'mapa'],
     '{ contagem: contagemInicio, grupos: gruposMapa }',
   ) as { contagem: typeof contagemInicio; grupos: typeof gruposMapa };
@@ -30,12 +27,6 @@ test('estado sem avulsos nem versão: contagem e mapa usam o padrão', () => {
   );
 });
 
-test('falha antes do estado, ou sem ele: vale o nome que o lado principal mandou', () => {
-  const nome = carregar(['agentes', 'falhas'], 'nomeFalha') as typeof nomeFalha;
-  assert.equal(nome({ chave: 'ab-1', nome: 'orq' }), 'orq');
-  assert.equal(nome({ chave: 'missao:M1', nome: 'Orquestrador', missao: 'M1' }), 'Orquestrador');
-});
-
 test('ponte sem os métodos novos: a janela de abrir carrega', () => {
-  assert.doesNotThrow(() => carregar(['abrir'], 'Abrir', {}));
+  assert.doesNotThrow(() => abrirTela(['abrir'], 'Abrir', {}));
 });

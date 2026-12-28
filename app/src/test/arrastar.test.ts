@@ -1,18 +1,14 @@
 // Mudar um terminal de lugar: onde cai o que se arrasta, a ordem escolhida e o que fica guardado dela.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'grade', 'arrastar', 'arranjo', 'paineis']
-  .map(ler)
-  .join('\n');
 const criar = (window: object, document: object) =>
-  runInThisContext(`(function (window, document) {${fonte}
-return { arranjarPaineis, reporArranjo, montarPaineis, gradePaineis, naOrdem, moverNaOrdem, semOrdem, ondeCai,
-  criarArraste, lerOrdens, guardarOrdem, Paineis }; })`)(window, document) as {
+  carregar(
+    ['agentes', 'marcas', 'pecas-menu', 'pecas', 'grade', 'arrastar', 'arranjo', 'paineis'],
+    '{ arranjarPaineis, reporArranjo, montarPaineis, gradePaineis, naOrdem, moverNaOrdem, semOrdem, ondeCai, criarArraste, lerOrdens, guardarOrdem, Paineis }',
+    ['window', 'document'],
+  )(window, document) as {
     arranjarPaineis: typeof arranjarPaineis;
     reporArranjo: typeof reporArranjo;
     montarPaineis: typeof montarPaineis;
@@ -142,10 +138,16 @@ test('ordem: quem estava fora da tela continua tomando o lugar de quem sai', () 
   assert.equal(tela(depois(b, ['vagas', 1], ['vagas', 4])), 'a4 a3 o a1 a2');
 });
 
-test('ordem: o orquestrador substituto fica no lugar do anterior', () => {
+test('ordem: o orquestrador substituto fica no lugar do anterior, e fixado fica na lateral', () => {
   const a = mover(com(2), 'o', null);
   const b = depois(a, ['adicionar', 'o2'], ['ajudante', 'o'], ['orquestrador', 'o2']);
   assert.deepEqual([b.orq, tela(b)], ['o2', 'a1 a2 o2 o']);
+  // fixado, o orquestrador vai para a lateral e os outros seguem a ordem
+  const area = { largura: 1728, altura: 990, letra: 13 };
+  const movido = mover(mover(com(4), 'o', null), 'a4', 'a1');
+  const m = t.montarPaineis(movido, area, true);
+  assert.deepEqual([m.fixado, m.ids], [true, ['o', 'a4', 'a1', 'a2', 'a3']], 'fixado');
+  assert.deepEqual(t.montarPaineis(movido, area).ids, ['a4', 'a1', 'a2', 'a3', 'o'], 'solto');
 });
 
 test('ordem: ao lado da conversa vale a mesma, e o que se troca lá volta na grade inteira', () => {
@@ -156,14 +158,6 @@ test('ordem: ao lado da conversa vale a mesma, e o que se troca lá volta na gra
   // sem ordem antes: mexer com parte à vista não bagunça o resto
   const c = mover(depois(com(4), ['semOrq', ''], ['vagas', 2]), 'a2', 'a1');
   assert.equal(tela(depois(c, ['comOrq', ''])), 'o a2 a1 a3 a4');
-});
-
-test('ordem: fixado, o orquestrador fica na lateral e os outros seguem a ordem', () => {
-  const area = { largura: 1728, altura: 990, letra: 13 };
-  const a = mover(mover(com(4), 'o', null), 'a4', 'a1');
-  const m = t.montarPaineis(a, area, true);
-  assert.deepEqual([m.fixado, m.ids], [true, ['o', 'a4', 'a1', 'a2', 'a3']]);
-  assert.deepEqual(t.montarPaineis(a, area).ids, ['a4', 'a1', 'a2', 'a3', 'o']);
 });
 
 test('ordem: a recarga repõe, e o guardado de antes desta versão, sem ordem, continua valendo', () => {
@@ -179,13 +173,11 @@ test('ordem: não cresce para sempre, e quem está na missão nunca perde o luga
   assert.equal(tela(a), 'a2 o a1');
 });
 
-test('guardado: estragado, velho ou de outra coisa vira a ordem padrão', () => {
+test('guardado: por missão e projeto, sem avulsos, só as mexidas por último; o estragado vira a ordem padrão', () => {
   for (const lixo of [null, '', '{', 'null', '7', '[]', '{"p|M1":7,"p|M2":["a",3],"p|M3":{"0":"a"}}'])
     assert.deepEqual(t.lerOrdens(lixo), {}, String(lixo));
   assert.deepEqual(t.lerOrdens('{"p|M1":["a1","a1","a2"],"p|M2":3}'), { 'p|M1': ['orq', 'a1', 'a2'] });
-});
-
-test('guardado: por missão e projeto, sem avulsos, e só as missões mexidas por último', () => {
+  // o que se grava
   let g = t.guardarOrdem({}, 'p|M1', ['v1', 'orq', 'a1']);
   assert.deepEqual(g, { 'p|M1': ['orq', 'a1'] });
   assert.deepEqual(t.guardarOrdem(g, 'p|M1'), {});
@@ -340,33 +332,39 @@ function arrastando() {
   return { arraste, moveis, el, linha, soltou, ouvintes, enviar, acabou: () => acabou };
 }
 
-test('arraste: soltar muda de lugar', () => {
-  const a = arrastando();
-  a.enviar('pointerup');
-  assert.deepEqual([a.soltou, a.acabou()], [[2], 1]);
-});
-
-test('arraste: o terminal que some no meio encerra o movimento sem mudar nada', () => {
-  const a = arrastando();
-  a.moveis.shift();
-  a.arraste.medir();
-  assert.deepEqual([a.el.classes.has('arrastando'), a.linha.hidden, a.acabou()], [false, true, 1]);
-  a.enviar('pointerup');
-  assert.deepEqual(a.soltou, []);
-});
-
-test('arraste: Esc cancela e não chega ao terminal', () => {
-  const a = arrastando();
-  assert.equal(a.ouvintes.get('keydown')!.capture, true); // antes do terminal
-  const parou: string[] = [];
-  const tecla = {
-    key: 'Escape',
-    preventDefault: () => parou.push('padrão'),
-    stopPropagation: () => parou.push('propagação'),
-  };
-  a.enviar('keydown', tecla);
-  assert.deepEqual(parou, ['padrão', 'propagação']);
-  assert.deepEqual([a.el.classes.has('arrastando'), a.linha.hidden, a.acabou()], [false, true, 1]);
-  a.enviar('pointerup');
-  assert.deepEqual(a.soltou, []);
+test('arraste: soltar muda de lugar; o terminal que some e o Esc encerram sem mudar nada', () => {
+  type Caso = [nome: string, agir: (a: ReturnType<typeof arrastando>) => void, soltou: number[]];
+  const casos: Caso[] = [
+    ['soltar muda de lugar', a => a.enviar('pointerup'), [2]],
+    [
+      'o terminal some no meio',
+      a => {
+        a.moveis.shift();
+        a.arraste.medir();
+      },
+      [],
+    ],
+    [
+      'Esc cancela e não chega ao terminal',
+      a => {
+        assert.equal(a.ouvintes.get('keydown')!.capture, true, 'Esc: antes do terminal');
+        const parou: string[] = [];
+        const tecla = {
+          key: 'Escape',
+          preventDefault: () => parou.push('padrão'),
+          stopPropagation: () => parou.push('propagação'),
+        };
+        a.enviar('keydown', tecla);
+        assert.deepEqual(parou, ['padrão', 'propagação'], 'Esc: o que ele barra');
+      },
+      [],
+    ],
+  ];
+  for (const [nome, agir, soltou] of casos) {
+    const a = arrastando();
+    agir(a);
+    assert.deepEqual([a.el.classes.has('arrastando'), a.linha.hidden, a.acabou()], [false, true, 1], nome);
+    a.enviar('pointerup'); // soltar o botão depois não muda mais nada
+    assert.deepEqual(a.soltou, soltou, nome);
+  }
 });

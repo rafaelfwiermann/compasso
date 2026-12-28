@@ -1,16 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
 // agentes.js, marcas.js e pecas.js são scripts comuns: avaliados dentro de uma função, com um document que só guarda.
-const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas']
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
 const documento = { createElement: () => ({ setAttribute() {}, append() {}, className: '', innerHTML: '' }) };
-const t = runInThisContext(
-  `(function (document) {${fonte}\nreturn { MARCAS, TRACOS, URGENCIA, iaDoTitulo, iaDoComando, icone: Pecas.icone, svg }; })`,
+const t = carregar(
+  ['agentes', 'marcas', 'pecas-menu', 'pecas'],
+  '{ MARCAS, TRACOS, URGENCIA, iaDoTitulo, iaDoComando, icone: Pecas.icone, svg }',
+  ['document'],
 )(documento) as {
   MARCAS: typeof MARCAS;
   TRACOS: Record<string, string>;
@@ -21,14 +18,11 @@ const t = runInThisContext(
   svg: (nome: string, lado: number) => string;
 };
 
-test('cada marca tem nome e desenho', () => {
+test('cada marca tem nome e desenho, sem script nem endereço externo', () => {
   for (const ia of ['claude', 'codex', 'antigravity'] as const) {
-    assert.ok(t.MARCAS[ia].nome, ia);
-    assert.match(t.icone(ia, 14).innerHTML, /<path [^>]*d="/, ia);
+    assert.ok(t.MARCAS[ia].nome, `${ia}: sem nome`);
+    assert.match(t.icone(ia, 14).innerHTML, /<path [^>]*d="/, `${ia}: sem desenho`);
   }
-});
-
-test('nenhuma marca traz script nem endereço externo', () => {
   for (const { nome, traco } of Object.values(t.MARCAS)) {
     assert.doesNotMatch(traco, /<script|<image|<foreignObject|\son\w+=|href=|https?:|data:/i, nome);
     assert.doesNotMatch(traco, /url\((?!#)/, nome);
@@ -48,11 +42,6 @@ test('dois ícones iguais na página não dividem id, e cada um aponta para os s
   }
 });
 
-test('o painel do avulso acha a IA pelo título', () => {
-  const achadas = ['Claude 1', 'Codex 2', 'Antigravity 3', 'Terminal 4', ''].map(t.iaDoTitulo);
-  assert.deepEqual(achadas, ['claude', 'codex', 'antigravity', null, null]);
-});
-
 test('IA que a tela não conhece ganha o desenho comum', () => {
   assert.equal(t.icone('outra', 14).innerHTML, t.icone('ia', 14).innerHTML);
   assert.notEqual(t.icone('codex', 14).innerHTML, t.icone('ia', 14).innerHTML);
@@ -67,7 +56,9 @@ test('nenhum desenho se repete, a não ser o ×; os de situação têm o traço 
   assert.match(t.svg('fechar', 14), /stroke-width="1.75"/);
 });
 
-test('o terminal que atualiza ou entra leva a marca da IA dele', () => {
+test('a IA sai do título: no painel do avulso e no terminal de um comando dela', () => {
+  const painel = ['Claude 1', 'Codex 2', 'Antigravity 3', 'Terminal 4', ''].map(t.iaDoTitulo);
+  assert.deepEqual(painel, ['claude', 'codex', 'antigravity', null, null], 'painel do avulso');
   const titulos = ['Atualizar o Codex', 'Entrar na conta do Antigravity', 'Atualizar o Claude Code', 'outro'];
-  assert.deepEqual(titulos.map(t.iaDoComando), ['codex', 'antigravity', 'claude', 'claude']);
+  assert.deepEqual(titulos.map(t.iaDoComando), ['codex', 'antigravity', 'claude', 'claude'], 'terminal de comando');
 });

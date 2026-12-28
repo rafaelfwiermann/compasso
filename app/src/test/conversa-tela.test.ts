@@ -2,9 +2,7 @@
 // da lista tem 50 px de altura, e a parte que rola, 400.
 import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 import { MAX_MENSAGEM, validar, type ItemConversa, type PaginaConversa, type ParteEnvio } from '../comum/ipc';
 
 const LINHA = 50;
@@ -171,10 +169,12 @@ const scripts = [
   'conversa-lista',
   'conversa',
 ];
-const fonte = scripts.map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
-const app = runInThisContext(
-  `(function (window, document, navigator, ResizeObserver) {${fonte}\nreturn { Conversa, CaixaDaConversa, LinhasDaConversa }; })`,
-)(
+const app = carregar(scripts, '{ Conversa, CaixaDaConversa, LinhasDaConversa }', [
+  'window',
+  'document',
+  'navigator',
+  'ResizeObserver',
+])(
   janela,
   documento,
   {

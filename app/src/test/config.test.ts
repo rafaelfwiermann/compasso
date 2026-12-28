@@ -2,27 +2,26 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
 // tema.js é script comum: avaliado dentro de uma função, com window e document de mentira.
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}`), 'utf8');
 const html = { dataset: {} as Record<string, string> };
 const guardado: Record<string, string> = { 'compasso.paleta': 'quente', 'compasso.letra': '15' };
-const [lerGuardado, temas, inicial, terminalDe] = runInThisContext(
-  `(function (window, document) {${ler('tema.js')}\nreturn [lerAparencia, TEMAS, aparencia, TERMINAL_DE]; })`,
-)({ localStorage: { getItem: (k: string) => guardado[k] ?? null } }, { documentElement: html }) as [
+const [lerGuardado, temas, inicial, terminalDe] = carregar(['tema'], '[lerAparencia, TEMAS, aparencia, TERMINAL_DE]', [
+  'window',
+  'document',
+])({ localStorage: { getItem: (k: string) => guardado[k] ?? null } }, { documentElement: html }) as [
   typeof lerAparencia,
   typeof TEMAS,
   Aparencia,
   typeof TERMINAL_DE,
 ];
 
-test('a paleta guardada vale já ao carregar o script, e quem tinha a Quente abre no Grafite', () => {
+test('a paleta guardada vale já ao carregar; a Quente abre no Grafite, e o estragado volta ao padrão', () => {
   assert.deepEqual(inicial, { paleta: 'grafite', letra: 15 });
   assert.equal(html.dataset.cores, 'grafite');
-});
 
-test('guardado vazio, estragado ou fora da faixa volta ao padrão', () => {
   const padrao = { paleta: 'preto', letra: 13 };
   for (const [p, l] of [
     [null, null],
@@ -46,36 +45,20 @@ const variaveis = (nome: string) => {
 };
 
 const canais = (cor: string) => [1, 3, 5].map(i => parseInt(cor.slice(i, i + 2), 16));
-const luzDe = (rgb: number[]) =>
+const luz = (rgb: number[]) =>
   rgb
     .map(c => c / 255)
     .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
     .reduce((soma, c, i) => soma + c * [0.2126, 0.7152, 0.0722][i], 0);
-const luz = (cor: string) => luzDe(canais(cor));
+const misturar = (de: number[], peso: number, para: number[]) => de.map((c, i) => c * peso + para[i] * (1 - peso));
 
-test('no quadro dos limites, o texto passa de 4,5:1 sobre a parte cheia, em toda paleta', () => {
-  const css = ler('tema.css');
-  for (const nome of ['medidor', 'medidor-perto', 'medidor-teto']) {
-    const [, cor, parte, base] = new RegExp(
-      `--${nome}: color-mix\\(in srgb, var\\(--([\\w-]+)\\) (\\d+)%, var\\(--([\\w-]+)\\)\\)`,
-    ).exec(css)!;
-    for (const paleta of Object.keys(temas)) {
-      const v = variaveis(paleta);
-      const [de, para, peso] = [canais(v[cor]), canais(v[base]), Number(parte) / 100];
-      const cheio = luzDe(de.map((c, i) => c * peso + para[i] * (1 - peso)));
-      const [a, b] = [luz(v.texto), cheio].sort((x, y) => y - x);
-      assert.ok((a + 0.05) / (b + 0.05) >= 4.5, `${paleta}: ${nome} dá ${((a + 0.05) / (b + 0.05)).toFixed(2)}`);
-      if (nome !== 'medidor-perto') continue; // a palavra em amarelo também fica em cima
-      const [c2, d] = [luz(v.perto), cheio].sort((x, y) => y - x);
-      assert.ok(
-        (c2 + 0.05) / (d + 0.05) >= 4.5,
-        `${paleta}: perto sobre ${nome} dá ${((c2 + 0.05) / (d + 0.05)).toFixed(2)}`,
-      );
-    }
-  }
-});
+type Cores = Record<string, string>;
+type Conta = [minimo: number, onde: string, frente: (v: Cores) => number[], fundo: (v: Cores) => number[]];
+const cor = (nome: string) => (v: Cores) => canais(v[nome]);
 
-test('contraste em toda paleta: 4,5:1 no que se lê, 3:1 no contorno de controle e no foco', () => {
+/** As cores que o CSS põe uma sobre a outra. */
+function contas(): Conta[] {
+  const lista: Conta[] = [];
   const FUNDOS = ['fundo', 'superficie', 'superficie-alta', 'moldura', 'placa-cor'];
   const pares: [minimo: number, frente: string[], fundos: string[]][] = [
     [4.5, ['texto', 'texto-suave', 'texto-fraco', 'ok', 'erro', 'aviso', 'perto'], FUNDOS],
@@ -84,61 +67,72 @@ test('contraste em toda paleta: 4,5:1 no que se lê, 3:1 no contorno de controle
     [4.5, ['aviso-letra'], ['aviso-cheio']],
     [3, ['borda-botao', 'borda-forte', 'borda-ativo', 'destaque'], FUNDOS],
   ];
-  for (const paleta of Object.keys(temas)) {
-    const v = variaveis(paleta);
-    for (const [minimo, frentes, fundos] of pares)
-      for (const frente of frentes)
-        for (const fundo of fundos) {
-          const [a, b] = [luz(v[frente]), luz(v[fundo])].sort((x, y) => y - x);
-          const razao = (a + 0.05) / (b + 0.05);
-          assert.ok(razao >= minimo, `${paleta}: ${frente} sobre ${fundo} dá ${razao.toFixed(2)}`);
-        }
-  }
-});
+  for (const [minimo, frentes, fundos] of pares)
+    for (const frente of frentes)
+      for (const fundo of fundos) lista.push([minimo, `${frente} sobre ${fundo}`, cor(frente), cor(fundo)]);
 
-test('sobre o fundo de quem está com o foco ou abrindo, a letra de apoio passa de 4,5:1 em toda paleta', () => {
-  const cor =
+  // no quadro dos limites, o texto em cima da parte cheia
+  const tema = ler('tema.css');
+  for (const nome of ['medidor', 'medidor-perto', 'medidor-teto']) {
+    const [, tinta, parte, base] = new RegExp(
+      `--${nome}: color-mix\\(in srgb, var\\(--([\\w-]+)\\) (\\d+)%, var\\(--([\\w-]+)\\)\\)`,
+    ).exec(tema)!;
+    const cheio = (v: Cores) => misturar(canais(v[tinta]), Number(parte) / 100, canais(v[base]));
+    lista.push([4.5, nome, cor('texto'), cheio]);
+    if (nome === 'medidor-perto') lista.push([4.5, `perto sobre ${nome}`, cor('perto'), cheio]); // a palavra em amarelo
+  }
+
+  // a letra de apoio sobre o fundo de quem está com o foco ou abrindo: a nota do menu e, na Home, a pasta e a data
+  const nota =
     /\.p-menu-item:focus > \.p-menu-nota \{\s*color: var\(--([\w-]+)\)/.exec(ler('pecas.css'))?.[1] ?? 'texto-fraco';
-  const parte =
-    Number(/--apertado: color-mix\(in srgb, var\(--texto\) (\d+)%, transparent\)/.exec(ler('tema.css'))![1]) / 100;
-  for (const paleta of Object.keys(temas)) {
-    const v = variaveis(paleta);
-    // a nota do menu e, na Home, a pasta e a data da linha
-    for (const [frente, fundo] of [
-      [cor, 'superficie-alta'],
-      ['texto-suave', 'placa-cor'],
-    ]) {
-      const atras = canais(v[fundo]).map((c, i) => c * (1 - parte) + canais(v.texto)[i] * parte);
-      const [a, b] = [luz(v[frente]), luzDe(atras)].sort((x, y) => y - x);
-      const razao = (a + 0.05) / (b + 0.05);
-      assert.ok(razao >= 4.5, `${paleta}: ${frente} sobre ${fundo} dá ${razao.toFixed(2)}`);
-    }
-  }
-});
+  const apertado = Number(/--apertado: color-mix\(in srgb, var\(--texto\) (\d+)%, transparent\)/.exec(tema)![1]) / 100;
+  for (const [frente, fundo] of [
+    [nota, 'superficie-alta'],
+    ['texto-suave', 'placa-cor'],
+  ])
+    lista.push([
+      4.5,
+      `${frente} sobre ${fundo} apertado`,
+      cor(frente),
+      v => misturar(canais(v.texto), apertado, canais(v[fundo])),
+    ]);
 
-test('contraste no foco do menu e no "⋯" do terminal ativo, com o fundo misturado: 4,5:1 em toda paleta', () => {
+  // no foco do menu e no "⋯" do terminal ativo, com o fundo misturado
   const corDe = (arquivo: string, seletor: string) => {
     const css = ler(arquivo);
     const i = css.indexOf(`\n${seletor} {`);
     assert.ok(i >= 0, `falta a regra ${seletor}`);
     return /[^-]color: var\(--([\w-]+)\)/.exec(css.slice(i, css.indexOf('}', i)))![1];
   };
-  const nota = corDe('pecas.css', '.p-menu-item:focus > .p-menu-nota');
   const opcoes = corDe('paineis.css', '.quadro.ativo .opcoes:not(:hover)');
-  const misturar = (de: string, peso: number, para: number[]) =>
-    canais(de).map((c, i) => c * peso + para[i] * (1 - peso));
+  lista.push([
+    4.5,
+    'atalho no item com foco',
+    cor(corDe('pecas.css', '.p-menu-item:focus > .p-menu-nota')),
+    v => misturar(canais(v.texto), 0.15, canais(v['superficie-alta'])), // --apertado
+  ]);
+  lista.push([
+    4.5,
+    '"⋯" do ativo',
+    cor(opcoes),
+    v => {
+      const alta = canais(v['superficie-alta']);
+      const cabeca = v['topo-ativo'][0] === '#' ? canais(v['topo-ativo']) : misturar(canais(v.texto), 0.05, alta); // --tecla
+      const brilho = canais(v.luz[0] === '#' ? v.luz : v.texto);
+      return misturar(brilho, 0.03 * Number(v['luz-forca']), cabeca); // --relevo, no alto
+    },
+  ]);
+  return lista;
+}
+
+test('contraste em toda paleta: 4,5:1 no que se lê, 3:1 no contorno e no foco, também sobre fundo misturado', () => {
+  const todas = contas();
   for (const paleta of Object.keys(temas)) {
     const v = variaveis(paleta);
-    const alta = canais(v['superficie-alta']);
-    const cabeca = v['topo-ativo'][0] === '#' ? canais(v['topo-ativo']) : misturar(v.texto, 0.05, alta); // --tecla
-    const brilho = v.luz[0] === '#' ? v.luz : v.texto;
-    for (const [onde, letra, fundo] of [
-      ['atalho no item com foco', nota, misturar(v.texto, 0.15, alta)], // --apertado
-      ['"⋯" do ativo', opcoes, misturar(brilho, 0.03 * Number(v['luz-forca']), cabeca)], // --relevo, no alto
-    ] as const) {
-      const [a, b] = [luz(v[letra]), luzDe(fundo)].sort((x, y) => y - x);
+    for (const [minimo, onde, frente, fundo] of todas) {
+      const [a, b] = [luz(frente(v)), luz(fundo(v))].sort((x, y) => y - x);
       const razao = (a + 0.05) / (b + 0.05);
-      assert.ok(razao >= 4.5, `${paleta}: ${onde} dá ${razao.toFixed(2)}`);
+      assert.ok(razao >= minimo, `${paleta}: ${onde} dá ${razao.toFixed(2)}`);
     }
   }
 });
@@ -185,9 +179,51 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
   }
 });
 
-const [c, p, limite, ajudantes, regras] = runInThisContext(
-  `(function (window) {${['avisos-cobranca.js', 'config-ia-campos.js', 'config-ia-comum.js', 'config-ia-claude.js', 'config-ia-codex.js', 'config-ia-antigravity.js', 'config-ia-modelos.js', 'config-ia-cli.js', 'config-ia.js', 'config-ias.js', 'config-cobranca.js', 'extras-regras.js', 'config-extras.js', 'config-automatico-ajudantes.js', 'config-automatico-regras.js', 'config-automatico.js', 'config-mensagens.js', 'config-prazo.js', 'config-orquestrador.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'config-shell.js', 'config-navegador.js', 'config-cofre.js', 'config-audio.js', 'config-ditado.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela-teto.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'times-regras.js', 'time-editor-membro.js', 'time-editor.js', 'config-times.js', 'config.js'].map(ler).join('\n')}
-return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes, ConfigAutomaticoRegras]; })`,
+const [c, p, limite, ajudantes, regras] = carregar(
+  [
+    'avisos-cobranca',
+    'config-ia-campos',
+    'config-ia-comum',
+    'config-ia-claude',
+    'config-ia-codex',
+    'config-ia-antigravity',
+    'config-ia-modelos',
+    'config-ia-cli',
+    'config-ia',
+    'config-ias',
+    'config-cobranca',
+    'extras-regras',
+    'config-extras',
+    'config-automatico-ajudantes',
+    'config-automatico-regras',
+    'config-automatico',
+    'config-mensagens',
+    'config-prazo',
+    'config-orquestrador',
+    'config-ajudantes',
+    'config-limite',
+    'config-memoria',
+    'config-imagem',
+    'config-shell',
+    'config-navegador',
+    'config-cofre',
+    'config-audio',
+    'config-ditado',
+    'tabela-regras',
+    'config-tabela-linha',
+    'config-tabela-teto',
+    'config-tabela',
+    'workflow-regras',
+    'workflows-lista',
+    'config-workflows',
+    'times-regras',
+    'time-editor-membro',
+    'time-editor',
+    'config-times',
+    'config',
+  ],
+  '[Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes, ConfigAutomaticoRegras]',
+  ['window'],
 )({}) as [
   typeof Configuracoes,
   typeof PrazoPergunta,
@@ -316,9 +352,7 @@ test('a busca acha categoria pelo nome e ajuste dentro dela, sem acento nem mai�
     ['extras', ''],
     ['ajudantes', 'Ajudante abre só com os MCPs que usa'],
   ]);
-});
-
-test('o que está na página do Claude leva até ela; o resto, à página da categoria', () => {
+  // o que está na página do Claude leva até ela; o resto, à página da categoria
   assert.deepEqual(
     c.buscar('auto-compact').map(a => [a.para, a.ajuste]),
     [['ias/claude', 'Auto-compact']],
@@ -353,7 +387,7 @@ test('minutos viram segundos só de 1 a 1440, inteiros', () => {
     assert.equal(p.segundos(ruim), null, ruim);
 });
 
-test('config com os campos do prazo', () => {
+test('o prazo da pergunta: ligado, gravado por fora, desligado e sem os campos (servidor antigo)', () => {
   const com = (s: number, ligado = true) =>
     p.prazo({ bypass_orquestrador: true, pergunta_prazo_ligado: ligado, pergunta_prazo_s: s });
   assert.deepEqual({ ...com(1800), frase: '' }, { disponivel: true, ligado: true, minutos: '30', frase: '' });
@@ -362,11 +396,12 @@ test('config com os campos do prazo', () => {
   assert.match(com(90).frase, /em 1 minuto e 30 segundos,/);
   assert.match(com(10).frase, /em 10 segundos,/);
   assert.match(com(1800, false).frase, /sem prazo/);
-});
-
-test('config sem os campos (servidor antigo) ou sem servidor desliga o prazo', () => {
   for (const config of [null, { bypass_orquestrador: true }])
-    assert.deepEqual(p.prazo(config), { disponivel: false, ligado: false, minutos: '', frase: '' });
+    assert.deepEqual(
+      p.prazo(config),
+      { disponivel: false, ligado: false, minutos: '', frase: '' },
+      JSON.stringify(config),
+    );
 });
 
 test('continuar quando o limite voltar: ligado, desligado e servidor antigo', () => {
@@ -394,28 +429,25 @@ const MEMORIA = 'Deixar livre na memória';
 const PROCESSADOR = 'Deixar livre no processador';
 const AVISO = 'Avisar se esperar mais de';
 
-test('o processador livre é gravado ao contrário, e 0% livre é não olhar', () => {
+test('o que se digita na fila vira o que se grava, e volta; fora dos limites ou que não é inteiro não vai', () => {
+  // o processador livre é gravado ao contrário, e 0% livre é não olhar
   for (const [livre, uso] of [
     [0, 100],
     [40, 60],
     [50, 50],
   ]) {
-    assert.deepEqual(ajudantes.digitado(PROCESSADOR, String(livre)), { fila_processador_pct: uso });
-    assert.equal(ajudantes.estado({ ...fila, fila_processador_pct: uso }).valores[1], String(livre));
+    assert.deepEqual(ajudantes.digitado(PROCESSADOR, String(livre)), { fila_processador_pct: uso }, `${livre}% livre`);
+    assert.equal(ajudantes.estado({ ...fila, fila_processador_pct: uso }).valores[1], String(livre), `${uso}% de uso`);
   }
   assert.match(ajudantes.estado({ ...fila, fila_processador_pct: 100 }).semProcessador, /só a memória/);
   assert.equal(ajudantes.estado(fila).semProcessador, '');
-});
-
-test('a espera é digitada em minutos e gravada em segundos', () => {
+  // a espera é digitada em minutos e gravada em segundos
   assert.deepEqual(ajudantes.digitado(AVISO, '1'), { fila_aviso_s: 60 });
   assert.deepEqual(ajudantes.digitado(AVISO, ' 1440 '), { fila_aviso_s: 86400 });
   assert.equal(ajudantes.estado(fila).valores[2], '15');
   assert.equal(ajudantes.estado({ ...fila, fila_aviso_s: 90 }).valores[2], '1.5'); // gravado por fora
   assert.equal(ajudantes.estado({ ...fila, fila_aviso_s: 100 }).valores[2], '1.67');
-});
-
-test('ajuste da fila fora dos limites ou que não é inteiro não vai ao servidor', () => {
+  // dentro e fora dos limites
   assert.deepEqual(ajudantes.digitado(MEMORIA, '5'), { fila_memoria_pct: 5 });
   assert.deepEqual(ajudantes.digitado(MEMORIA, '50'), { fila_memoria_pct: 50 });
   for (const [campo, ruins] of [
@@ -441,16 +473,13 @@ test('fila ligada, desligada e servidor antigo', () => {
     });
 });
 
-test('na janela estreita a aba das Configurações não perde o nome: a barra cede o resto, e a dica o traz inteiro', () => {
+test('na barra de cima o nome das abas não se perde: na janela estreita e com a pergunta, o resto cede antes', () => {
   const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}`), 'utf8');
   assert.match(ler('index.html'), /class="projeto" title="Configurações">Configurações</);
   const css = ler('config.css');
   for (const cede of ['.uso-barras', '#projetos', '.projeto', '#vista-missao', '.chamada-resto'])
     assert.ok(css.includes(`#aba-config:not([hidden])) ${cede}`) || css.includes(`[aria-current]) ${cede}`), cede);
-});
-
-test('na barra cheia o texto da pergunta cede antes do nome das abas', () => {
-  const css = readFileSync(join(__dirname, '../renderer/tema.css'), 'utf8');
+  // na barra cheia o texto da pergunta cede antes do nome das abas
   // base zero: qualquer flex-shrink tira das abas uma fração de ponto, e o nome ganha reticências
-  assert.match(/#chamada \{[^}]*/.exec(css)![0], /flex: 1 1 0;/);
+  assert.match(/#chamada \{[^}]*/.exec(ler('tema.css'))![0], /flex: 1 1 0;/);
 });

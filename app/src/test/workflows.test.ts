@@ -1,9 +1,6 @@
 // Os workflows sem desenhar: o contrato, os pedidos ao servidor, o que a árvore manda e as contas da tela.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar, type MissaoTela } from '../comum/ipc';
 import {
   copiasDoWorkflow,
@@ -17,11 +14,12 @@ import {
 import { estadoTela } from '../main/estado';
 import { ErroHttp } from '../main/pedido';
 import { workflows } from '../main/workflows';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const t = runInThisContext(
-  `(function (window) {${['agentes', 'marcas', 'abrir', 'workflow-regras'].map(ler).join('\n')}
-return { R: WorkflowRegras, montarLateral, perguntasDeBotao }; })`,
+const t = carregar(
+  ['agentes', 'marcas', 'abrir', 'workflow-regras'],
+  '{ R: WorkflowRegras, montarLateral, perguntasDeBotao }',
+  ['window'],
 )({}) as {
   R: typeof WorkflowRegras;
   montarLateral: typeof montarLateral;

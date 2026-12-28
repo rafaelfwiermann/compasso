@@ -2,21 +2,28 @@
 // fica na tela. Com um DOM e uma ponte de mentira.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { CredencialTela, PedidoCofre, PedidoPerguntas, PerguntaCofre, RespostaCofre } from '../comum/cofre';
 import { validar } from '../comum/ipc';
 import { documento, El, focar } from './dom-falso';
+import { carregar } from './carregar';
 
 const SEGREDO = 'senha-inventada-ZQ8#x1';
 const TOTP = 'JBSWY3DPEHPK3PXP';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const montar = runInThisContext(`(function (window, document, ponte, setTimeout, clearTimeout) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-automatico-ajudantes', 'config-automatico-regras', 'config-cofre'].map(ler).join('\n')}
-  return ConfigCofre; })`);
+const montar = carregar(
+  [
+    'agentes',
+    'marcas',
+    'pecas-menu',
+    'pecas',
+    'config-automatico-ajudantes',
+    'config-automatico-regras',
+    'config-cofre',
+  ],
+  'ConfigCofre',
+  ['window', 'document', 'ponte', 'setTimeout', 'clearTimeout'],
+  { campos: true },
+);
 
 const item = (mais: Partial<CredencialTela> = {}): CredencialTela => ({
   id: 'a1',
@@ -242,10 +249,12 @@ test('a escolha dos agentes vai junto, só em site, e só com o lado principal q
 
 test('a pergunta ao dono: nome, site, agente e missão; um clique responde, o segundo não, e o que é da página é texto', () => {
   const pedidos: PedidoPerguntas[] = [];
-  const Perguntas = runInThisContext(`(function (window, document, ponte) {
-    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-    ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'cofre-perguntas'].map(ler).join('\n')}
-    return CofrePerguntas; })`)({}, documento, {
+  const Perguntas = carregar(
+    ['agentes', 'marcas', 'pecas-menu', 'pecas', 'cofre-perguntas'],
+    'CofrePerguntas',
+    ['window', 'document', 'ponte'],
+    { campos: true },
+  )({}, documento, {
     perguntasCofre: (p: PedidoPerguntas) => pedidos.push(validar('cofre-perguntas', [p])[0]),
   }) as typeof CofrePerguntas;
   const p: PerguntaCofre = {

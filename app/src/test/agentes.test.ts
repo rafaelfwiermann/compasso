@@ -1,16 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { estadoTela, type Arvore } from '../main/estado';
+import { carregar } from './carregar';
 
 // agentes.js e avisos.js são scripts comuns: avaliados dentro de uma função, com um window de mentira.
-const fonte = ['agentes', 'marcas', 'avisos']
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
-const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { montarLateral, dicaAgente, resumoMissao, proximoQuePrecisa, comPergunta, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva, destinoDaAba, apoioAvulso }; })`,
+const t = carregar(
+  ['agentes', 'marcas', 'avisos'],
+  '{ montarLateral, dicaAgente, resumoMissao, proximoQuePrecisa, comPergunta, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva, destinoDaAba, apoioAvulso }',
+  ['window'],
 )({}) as {
   montarLateral: typeof montarLateral;
   apoioAvulso: typeof apoioAvulso;
@@ -189,6 +186,10 @@ test('dica: código, task, situação com o tempo, modelo e IA', () => {
     'qual?',
   ]);
   assert.equal(dica('A1', { situacao: 'encerrado', naoAbriu: 'dono' })[1], 'não abriu: tirado da fila por você');
+  assert.deepEqual(dica('A1', { situacao: 'interrompido' }).slice(1, 3), [
+    'interrompido há 47 min',
+    'Parou no meio quando o compasso fechou. Ainda não entregou. Clique para retomar.',
+  ]);
 });
 
 test('missão: contagem e selo', () => {
@@ -205,6 +206,8 @@ test('missão: contagem e selo', () => {
     '3 agentes abertos, 2 precisam de você, 1 falhou',
   ]);
   assert.deepEqual(resumo(agente('O1'), agente('A1', { situacao: 'falhou', fechado: true }))[1], '');
+  const interrompido = agente('A1', { situacao: 'interrompido' });
+  assert.deepEqual(resumo(interrompido), [1, '', '1 agente aberto, 1 interrompido']);
 });
 
 test('travou só pede atenção com precisa: reaberto conversando é trabalho, dispensado é encerrado', () => {
@@ -444,6 +447,7 @@ test('perguntas: uma linha do orquestrador, a que vence primeiro, e cada uma con
     [['O1', '3 perguntas', '2026-01-01T17:00:00Z']],
   );
   assert.deepEqual(dentro(v), ['O1', 'A1']);
+  assert.equal(v.missoes[0].dentro!.orq!.precisa, true);
   // a pergunta é do orquestrador: a missão, mesmo fechada, diz que ele chama
   assert.deepEqual([v.missoes[0].situacao, v.missoes[0].selo], ['4 precisam de você', 'precisa']);
 
@@ -577,20 +581,6 @@ test('terminal de comando do Claude Code não se apresenta como PowerShell', () 
   assert.equal(de({ tipo: 'terminal' }), 'PowerShell');
   assert.equal(de({ modelo: 'opus' }), 'Opus');
   assert.equal(de({}), 'modelo padrão');
-});
-
-test('pergunta aberta: o resumo da missão já conta, sem ninguém aplicar a regra por fora; 0, 1 e 2', () => {
-  const com = (...p: MissaoTela['perguntas']) => comPerguntas(missao('M1', agente('O1', { parado: true })), ...p);
-  const diz = (m: MissaoTela) => {
-    const r = t.resumoMissao(m, todosVivos);
-    return [r.situacao, r.selo, r.frase, t.proximoQuePrecisa([m], '')?.total ?? 0]; // o último é o da barra
-  };
-  assert.deepEqual(diz(com()), ['aberta', '', '1 agente aberto', 0]);
-  const uma = ['1 precisa de você', 'precisa', '1 agente aberto, 1 precisa de você', 1];
-  assert.deepEqual(diz(com(duvida('P1'))), uma);
-  const duas = ['2 precisam de você', 'precisa', '1 agente aberto, 2 precisam de você', 2];
-  assert.deepEqual(diz(com(duvida('P1'), duvida('P2'))), duas);
-  assert.equal(t.montarLateral([com(duvida('P1'))], 'M1', todosVivos).missoes[0].dentro!.orq!.precisa, true);
 });
 
 test('o sino diz por que o ajudante não abriu; quem só saiu sem entregar, e o lado principal antigo, ficam como antes', () => {

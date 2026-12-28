@@ -1,29 +1,25 @@
 // As abas Arquivos e Código ao lado da conversa (lado-arquivos.ts, lado-codigo.ts), com o DOM de mentira.
 import { afterEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { PedidoCodigo, RespostaCodigo } from '../comum/codigo';
 import type { ItemConversa, MissaoTela } from '../comum/ipc';
 import { documento, El, focar } from './dom-falso';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = [
-  'agentes',
-  'marcas',
-  'pecas-menu',
-  'pecas',
-  'pedidos-numerados',
-  'caminhos',
-  'leitor',
-  'lado-arquivos',
-  'lado-codigo',
-]
-  .map(ler)
-  .join('\n');
-const { LadoArquivos: Arquivos, LadoCodigo: Codigo } = runInThisContext(
-  `(function (window, document) {${fonte}\nreturn { LadoArquivos, LadoCodigo }; })`,
+const { LadoArquivos: Arquivos, LadoCodigo: Codigo } = carregar(
+  [
+    'agentes',
+    'marcas',
+    'pecas-menu',
+    'pecas',
+    'pedidos-numerados',
+    'caminhos',
+    'leitor',
+    'lado-arquivos',
+    'lado-codigo',
+  ],
+  '{ LadoArquivos, LadoCodigo }',
+  ['window', 'document'],
 )({}, documento) as { LadoArquivos: typeof LadoArquivos; LadoCodigo: typeof LadoCodigo };
 
 afterEach(() => mock.timers.reset());
@@ -167,14 +163,18 @@ test('aba Código: abrir um arquivo pede as mudanças pelo nome; o segredo só c
       ? lista(p)
       : p.arquivo === '.env' && !p.mostrar
         ? { tipo: 'mudancas', linhas: [], segredo: true }
-        : { tipo: 'mudancas', linhas: ['@@ -1,2 +7,3 @@ f()', '-velha', '+nova'] },
+        : // os cabeçalhos: com o nome do trecho, sem ele, e o de junção ('@@@')
+          {
+            tipo: 'mudancas',
+            linhas: ['@@ -1,2 +7,3 @@ f()', '-velha', '+nova', '@@ -0,0 +1 @@', '@@@ -1 -1 +4 @@@ x'],
+          },
   );
   aba.ver(missao(), true);
   await assentar();
   clicar(el, 'f src/a b.ts');
   await assentar();
   assert.equal(pedidos.at(-1)!.arquivo, 'src/a b.ts');
-  assert.match(el.textContent, /Ver o arquivoLinha 7 · f\(\)-velha\+nova/);
+  assert.match(el.textContent, /Ver o arquivoLinha 7 · f\(\)-velha\+novaLinha 1Linha 4 · x/);
   clicar(el, 'ver src/a b.ts');
   assert.deepEqual(abriu, ['C:\\p\\src\\a b.ts']);
   clicar(el, 'f .env');
@@ -209,9 +209,4 @@ test('aba Código: trocar de pasta, a cópia que some, e o lado principal que n�
   mock.timers.tick(60000);
   await assentar();
   assert.match(mudo.el.textContent, /feche e abra o compasso/);
-});
-
-test('o cabeçalho de um trecho vira "Linha N"', () => {
-  assert.equal(Codigo.onde('@@ -0,0 +1 @@'), 'Linha 1');
-  assert.equal(Codigo.onde('@@@ -1 -1 +4 @@@ x'), 'Linha 4 · x');
 });

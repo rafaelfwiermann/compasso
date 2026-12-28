@@ -843,6 +843,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/copiar.ts`   | copiar conferido, para a tela toda, e o copiar dos terminais                                   |
 | `src/renderer/emenda.ts`   | ao mudar a altura ou a largura, tira do histórico o que repetiria e repõe o que sumiria        |
 | `src/test/`                | testes em `node --test`: PTY com processo falso, validação do IPC, app contra servidor falso   |
+| `src/test/carregar.ts`     | carrega os scripts da tela num teste, na ordem pedida, com o que fizer as vezes do navegador   |
 
 ## Scripts
 

@@ -1,19 +1,16 @@
 // O bloco "Time" da aba Missão: o que cada membro diz em cada situação, o "Chamar" sem pedir em dobro, a recusa no membro, e o que
 // o lado principal lê da árvore, com e sem os campos do servidor novo.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { runInThisContext } from 'node:vm';
 import type { MembroNaMissao } from '../comum/estado';
 import { estadoTela, type Arvore } from '../main/estado';
 import { documento, El } from './dom-falso';
+import { carregar } from './carregar';
 
-const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'abrir', 'pedidos-numerados', 'lado-time']
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
-const t = runInThisContext(
-  `(function (window, document) {${fonte}\nreturn { LadoTime, nomeAgente, iaDoAgente, modeloEsforco }; })`,
+const t = carregar(
+  ['agentes', 'marcas', 'pecas-menu', 'pecas', 'abrir', 'pedidos-numerados', 'lado-time'],
+  '{ LadoTime, nomeAgente, iaDoAgente, modeloEsforco }',
+  ['window', 'document'],
 )({}, documento) as {
   LadoTime: typeof LadoTime;
   nomeAgente: typeof nomeAgente;

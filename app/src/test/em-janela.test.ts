@@ -1,17 +1,15 @@
 // O lugar, na grade, do terminal que está numa janela própria: os itens do menu, os botões e o que a tela faz com ele.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
-import { runInThisContext } from 'node:vm';
 import type { EstadoTela } from '../comum/ipc';
 import { documento, El, focar } from './dom-falso';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const criar = runInThisContext(
-  `(function (window, document, ResizeObserver) {${['agentes', 'marcas', 'pecas-menu', 'pecas', 'em-janela'].map(ler).join('\n')}
-return EmJanela.criar; })`,
-)({}, documento, class {}) as (typeof EmJanela)['criar'];
+const criar = carregar(['agentes', 'marcas', 'pecas-menu', 'pecas', 'em-janela'], 'EmJanela.criar', [
+  'window',
+  'document',
+  'ResizeObserver',
+])({}, documento, class {}) as (typeof EmJanela)['criar'];
 
 function montar(estado?: Partial<EstadoTela>) {
   const pedidos: string[] = [];

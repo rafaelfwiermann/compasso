@@ -1,11 +1,9 @@
 // As telas dos workflows com um DOM de mentira e um servidor de mentira, para os testes delas.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar, type AgenteTela, type MissaoTela, type PerguntaTela } from '../comum/ipc';
 import type { PassoTela, PedidoWorkflows, PropostaTela, RespostaWorkflows, WorkflowTela } from '../comum/workflows';
 import { documento, El, focar, guardado } from './dom-falso';
+import { carregar } from './carregar';
 
 export interface JanelaFalsa {
   titulo: string;
@@ -20,7 +18,6 @@ type ItemDeMenu = { texto: string; fazer: () => void };
 export const menus: ItemDeMenu[][] = [];
 export const avisos: string[] = [];
 export const prazos: { f: () => void; ms: number }[] = [];
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const SCRIPTS = [
   'agentes',
   'marcas',
@@ -45,13 +42,17 @@ const SCRIPTS = [
   'usar-workflow',
 ]);
 /** Os scripts de verdade; só a janela, que é do navegador, vira uma lista. */
-const montar = runInThisContext(`(function (window, document, ponte, novaJanela, novoMenu, setTimeout, clearTimeout) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${SCRIPTS.map(ler).join('\n')}
-  Pecas.janela = (titulo, corpo, acoes) => novaJanela(titulo, Pecas.h('dialog', null, corpo, Pecas.h('button', { type: 'submit' }, acoes[0]?.texto)), acoes);
+const montar = carregar(
+  SCRIPTS,
+  '{ ConfigWorkflows, PerguntaOk, PedidosWorkflows, UsarWorkflow, EditorRegras, WorkflowRegras }',
+  ['window', 'document', 'ponte', 'novaJanela', 'novoMenu', 'setTimeout', 'clearTimeout'],
+  {
+    campos: true,
+    depois: `Pecas.janela = (titulo, corpo, acoes) => novaJanela(titulo, Pecas.h('dialog', null, corpo, Pecas.h('button', { type: 'submit' }, acoes[0]?.texto)), acoes);
   Pecas.menu = (ancora, itens) => novoMenu(itens);
-  Pecas.confirmar = (titulo, texto, acao, fazer) => novaJanela(titulo, Pecas.h('dialog', null, texto), [{ texto: acao, fazer }]);
-  return { ConfigWorkflows, PerguntaOk, PedidosWorkflows, UsarWorkflow, EditorRegras, WorkflowRegras }; })`);
+  Pecas.confirmar = (titulo, texto, acao, fazer) => novaJanela(titulo, Pecas.h('dialog', null, texto), [{ texto: acao, fazer }]);`,
+  },
+);
 type Scripts = {
   ConfigWorkflows: typeof ConfigWorkflows;
   PerguntaOk: typeof PerguntaOk;

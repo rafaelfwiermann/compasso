@@ -2,19 +2,18 @@
 // que não valeu. Com um DOM e uma ponte de mentira.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { ItemExtra, PedidoExtras, RespostaExtras } from '../comum/extras';
 import { validar } from '../comum/ipc';
 import { extras } from '../main/extras';
 import { ErroHttp } from '../main/pedido';
 import { documento, El, focar } from './dom-falso';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const montar = runInThisContext(`(function (window, document, ponte, setTimeout, clearTimeout) {
-  ${['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-ajudantes', 'extras-regras', 'config-extras'].map(ler).join('\n')}
-  return { ConfigExtras, ExtrasRegras }; })`) as (...a: unknown[]) => {
+const montar = carregar(
+  ['agentes', 'marcas', 'pecas-menu', 'pecas', 'config-ajudantes', 'extras-regras', 'config-extras'],
+  '{ ConfigExtras, ExtrasRegras }',
+  ['window', 'document', 'ponte', 'setTimeout', 'clearTimeout'],
+) as (...a: unknown[]) => {
   ConfigExtras: typeof ConfigExtras;
   ExtrasRegras: typeof ExtrasRegras;
 };

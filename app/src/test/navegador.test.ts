@@ -1,8 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar } from '../comum/ipc';
 import {
   abasDoArquivo,
@@ -19,13 +16,12 @@ import {
   proibida,
   proximoZoom,
 } from '../main/navegador-regras';
+import { carregar } from './carregar';
 
 // navegador.js é script comum: avaliado dentro de uma função; o que se testa aqui não toca na tela.
-const Tela = runInThisContext(
-  `(function () {${readFileSync(join(__dirname, '../renderer/navegador.js'), 'utf8')}\nreturn NavegadorTela; })`,
-)() as typeof NavegadorTela;
+const Tela = carregar(['navegador'], 'NavegadorTela')() as typeof NavegadorTela;
 
-test('endereço sem protocolo: https, ou http quando é deste computador', () => {
+test('endereço digitado: sem protocolo vira https (http neste computador); o que não é endereço é recusado', () => {
   for (const [digitado, vira] of [
     ['example.com', 'https://example.com/'],
     ['  www.exemplo.com.br/a b?q=1 2 ', null],
@@ -46,9 +42,7 @@ test('endereço sem protocolo: https, ou http quando é deste computador', () =>
     if (vira === null) assert.ok('recusa' in r, digitado);
     else assert.deepEqual(r, { url: vira }, digitado);
   }
-});
-
-test('o que não parece endereço é recusado, sem ir a buscador; outro protocolo também', () => {
+  // o que não parece endereço não vai a buscador; outro protocolo também não passa
   for (const t of ['', 'como fazer bolo', 'bolo', '2024', '1.5', 'versão 1.0', 'ana@exemplo.com', 'http://a:b@x.com'])
     assert.ok('recusa' in endereco(t), t);
   for (const t of [

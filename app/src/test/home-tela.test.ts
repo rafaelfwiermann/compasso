@@ -2,14 +2,10 @@
 // ao lado principal, inclusive ao antigo. Medida, foco e contraste de verdade se conferem na página.
 import { mock, test, TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { AvisoFechar } from '../comum/projetos';
 import { documento, El, focar } from './dom-falso';
+import { carregar } from './carregar';
 
-const ler = (...nomes: string[]) =>
-  nomes.map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
 const recados: string[] = [];
 /** O que as telas ouvem na janela; mouse() avisa todas. */
 const naJanela: [tipo: string, f: (e: object) => void][] = [];
@@ -17,9 +13,10 @@ const janela = { addEventListener: (tipo: string, f: (e: object) => void) => voi
 const mouse = (tipo: string) => {
   for (const [qual, f] of naJanela) if (qual === tipo) f({ button: 0, target: { closest: () => ({}) } });
 };
-const { Home: H, Barra: B } = runInThisContext(
-  `(function (window, document, avisar, ResizeObserver, addEventListener) {${ler('agentes', 'marcas', 'pecas-menu', 'pecas', 'clique-inteiro', 'barra', 'home')}
-return { Home, Barra }; })`,
+const { Home: H, Barra: B } = carregar(
+  ['agentes', 'marcas', 'pecas-menu', 'pecas', 'clique-inteiro', 'barra', 'home'],
+  '{ Home, Barra }',
+  ['window', 'document', 'avisar', 'ResizeObserver', 'addEventListener'],
 )(
   janela,
   documento,
@@ -516,9 +513,11 @@ test('a pergunta de fechar: três respostas, muda com ela aberta e não responde
     e.append(texto);
     return e;
   };
-  const F = runInThisContext(
-    `(function (Pecas, document, window) {${ler('clique-inteiro', 'fechar-projeto')}\nreturn FecharProjeto; })`,
-  )({ janela: abrirJanela, h }, documento, janela) as typeof FecharProjeto;
+  const F = carregar(['clique-inteiro', 'fechar-projeto'], 'FecharProjeto', ['Pecas', 'document', 'window'])(
+    { janela: abrirJanela, h },
+    documento,
+    janela,
+  ) as typeof FecharProjeto;
   const respondeu = mock.fn();
   F.ouvir(ponte, { soltar() {}, respondeu });
   const aviso = (acao: string, n = 1): AvisoFechar => ({ ws: ws(n), titulo: 'Fechar loja?', texto: 'Dois.', acao });

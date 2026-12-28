@@ -1,15 +1,13 @@
 // O menu "⋯" de cada terminal: o que aparece em cada tipo, os detalhes e o que se diz antes de recomeçar.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'copiar', 'abrir', 'busca', 'opcoes'].map(ler).join('\n');
-const t = runInThisContext(
-  `(function (window, ponte) {${fonte}
-return { podeNoTerminal, itensDoTerminal, detalhesDoTerminal, avisoRecomecar, contaBusca, textoDoTerminal, Opcoes }; })`,
+const SCRIPTS = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'copiar', 'abrir', 'busca', 'opcoes'];
+const t = carregar(
+  SCRIPTS,
+  '{ podeNoTerminal, itensDoTerminal, detalhesDoTerminal, avisoRecomecar, contaBusca, textoDoTerminal, Opcoes }',
+  ['window', 'ponte'],
 )({}, {}) as {
   podeNoTerminal: typeof podeNoTerminal;
   itensDoTerminal: typeof itensDoTerminal;
@@ -145,8 +143,9 @@ test('recomeçar: um pedido por vez, e o terminal que volta é reposto uma vez s
   const feito: string[] = [];
   let confirmar = () => {};
   const janela = { confirmar: (_t: string, _x: string, _a: string, fazer: () => void) => (confirmar = fazer) };
-  const fonteComJanela = `(function (window, ponte, janela) {${fonte}\nObject.assign(Pecas, janela); return Opcoes; })`;
-  const opcoes = (runInThisContext(fonteComJanela)({}, {}, janela) as typeof Opcoes).criar({
+  const depois = 'Object.assign(Pecas, janela);';
+  const comJanela = carregar<typeof Opcoes>(SCRIPTS, 'Opcoes', ['window', 'ponte', 'janela'], { depois });
+  const opcoes = comJanela({}, {}, janela).criar({
     ponte: { recomecar: (id: string) => feito.push(`pediu ${id}`) },
     abas: new Map(),
     paineis: { mostrar: () => {}, quadro: () => null, guardarLugar: (id: string) => () => feito.push(`repôs ${id}`) },

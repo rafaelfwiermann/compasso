@@ -3,24 +3,24 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { beforeEach } from 'node:test';
-import { runInThisContext } from 'node:vm';
 import { validar, type MissaoTela } from '../comum/ipc';
 import { pedidoTimes, timesRecebidos, type PedidoTimes, type RespostaTimes, type TimeTela } from '../comum/times';
 import { ErroHttp } from '../main/pedido';
 import { times } from '../main/times';
 import { documento, El, focar, guardado } from './dom-falso';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const SCRIPTS = [
   ...['agentes', 'marcas', 'pecas-menu', 'pecas', 'pedidos-numerados', 'workflows-pedidos', 'times-pedidos'],
   ...['workflow-regras', 'pergunta-ok', 'abrir', 'tabela-regras', 'config-tabela-linha', 'workflow-editor-partes'],
   ...['times-regras', 'time-editor-membro', 'time-editor', 'config-times'],
 ];
-const montar = runInThisContext(`(function (window, document, ponte, novoMenu, setTimeout, clearTimeout) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${SCRIPTS.map(ler).join('\n')}
-  Pecas.menu = (ancora, itens) => novoMenu(itens);
-  return { ConfigTimes, PedidosTimes, TimesRegras }; })`);
+const montar = carregar(
+  SCRIPTS,
+  '{ ConfigTimes, PedidosTimes, TimesRegras }',
+  ['window', 'document', 'ponte', 'novoMenu', 'setTimeout', 'clearTimeout'],
+  { campos: true, depois: `Pecas.menu = (ancora, itens) => novoMenu(itens);` },
+);
 type Scripts = {
   ConfigTimes: typeof ConfigTimes;
   PedidosTimes: typeof PedidosTimes;
