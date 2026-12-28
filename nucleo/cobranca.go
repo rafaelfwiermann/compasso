@@ -12,14 +12,14 @@ import (
 	"strings"
 )
 
-// semCobranca: a mesma expressão do COBRANCA de app\src\main\ptys.ts (o ptys.test.ts compara as duas). Vale para o Go e
+// semCobranca: a mesma expressão do COBRANCA de app\src\main\ptys.ts (o contrato.test.ts compara as duas). Vale para o Go e
 // para o -match do PowerShell, então sem (?i): os dois lados ligam isso por fora.
 const semCobranca = `^(ANTHROPIC_([A-Z]+_)*(API_KEY|AUTH_TOKEN|BASE_URL)|ANTHROPIC_(CONFIG_DIR|CUSTOM_HEADERS|PROFILE|FEDERATION_RULE_ID|IDENTITY_TOKEN(_FILE)?)|AWS_BEARER_TOKEN_BEDROCK|OPENAI_(API_KEY|BASE_URL|FEDERATION_RULE_ID|IDENTITY_TOKEN_FILE)|CODEX_(API_KEY|ACCESS_TOKEN)|GEMINI_API_KEY|GOOGLE_(API_KEY|GEMINI_BASE_URL|VERTEX_BASE_URL|GENAI_USE_(VERTEXAI|ENTERPRISE))|AGY_(ADC_AUTH|LLM_GATEWAY_(API_KEY|URL)))$`
 
 var reCobranca = regexp.MustCompile(`(?i)` + semCobranca)
 
 // soAssinatura vai no --settings do Claude, que vence os arquivos da pessoa e do projeto sem mexer neles (a política da
-// empresa ainda vence). O mesmo texto do SO_ASSINATURA de app\src\main\avulsos.ts (o avulsos.test.ts compara os dois).
+// empresa ainda vence). O mesmo texto do SO_ASSINATURA de app\src\main\avulsos.ts (o contrato.test.ts compara os dois).
 // Vazio desliga; null faria o Claude pular o --settings inteiro, com os hooks. O perfil é um que não existe, porque vazio
 // seria o padrão da pessoa. O CLAUDE_CODE_OAUTH_TOKEN fica de fora: é a assinatura da pessoa (claude setup-token), e o Claude
 // não o aceita de um arquivo do projeto. Conferido na 2.1.357.
@@ -30,7 +30,7 @@ const soAssinatura = `{"apiKeyHelper":"","customHeadersHelper":"","forceLoginMet
 	`"CLAUDE_CODE_USE_FOUNDRY":"","CLAUDE_CODE_USE_GATEWAY":"","CLAUDE_CODE_USE_MANTLE":"","CLAUDE_CODE_USE_VERTEX":""}}`
 
 // certificados: as variáveis que dizem em que certificado o Claude confia. O projeto não escolhe: valem as da pessoa. As
-// mesmas do CERTIFICADOS de app\src\main\avulsos.ts (o avulsos.test.ts compara). As outras de certificado que o Claude
+// mesmas do CERTIFICADOS de app\src\main\avulsos.ts (o contrato.test.ts compara). As outras de certificado que o Claude
 // Code documenta não precisam disto (conferido na 2.1.357).
 var certificados = []string{"NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED"}
 

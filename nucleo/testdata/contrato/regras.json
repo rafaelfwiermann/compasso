@@ -1,14 +1,29 @@
 {
+  "cobranca": {
+    "certificados": [
+      "NODE_EXTRA_CA_CERTS",
+      "NODE_TLS_REJECT_UNAUTHORIZED"
+    ],
+    "so_assinatura": "{\"apiKeyHelper\":\"\",\"customHeadersHelper\":\"\",\"forceLoginMethod\":\"claudeai\",\"env\":{\"ANTHROPIC_API_KEY\":\"\",\"ANTHROPIC_AUTH_TOKEN\":\"\",\"ANTHROPIC_BASE_URL\":\"\",\"ANTHROPIC_CUSTOM_HEADERS\":\"\",\"ANTHROPIC_FEDERATION_RULE_ID\":\"\",\"ANTHROPIC_IDENTITY_TOKEN\":\"\",\"ANTHROPIC_IDENTITY_TOKEN_FILE\":\"\",\"ANTHROPIC_PROFILE\":\"compasso-sem-perfil\",\"CLAUDE_CODE_USE_ANTHROPIC_AWS\":\"\",\"CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD\":\"\",\"CLAUDE_CODE_USE_BEDROCK\":\"\",\"CLAUDE_CODE_USE_FOUNDRY\":\"\",\"CLAUDE_CODE_USE_GATEWAY\":\"\",\"CLAUDE_CODE_USE_MANTLE\":\"\",\"CLAUDE_CODE_USE_VERTEX\":\"\"}}",
+    "variaveis": "^(ANTHROPIC_([A-Z]+_)*(API_KEY|AUTH_TOKEN|BASE_URL)|ANTHROPIC_(CONFIG_DIR|CUSTOM_HEADERS|PROFILE|FEDERATION_RULE_ID|IDENTITY_TOKEN(_FILE)?)|AWS_BEARER_TOKEN_BEDROCK|OPENAI_(API_KEY|BASE_URL|FEDERATION_RULE_ID|IDENTITY_TOKEN_FILE)|CODEX_(API_KEY|ACCESS_TOKEN)|GEMINI_API_KEY|GOOGLE_(API_KEY|GEMINI_BASE_URL|VERTEX_BASE_URL|GENAI_USE_(VERTEXAI|ENTERPRISE))|AGY_(ADC_AUTH|LLM_GATEWAY_(API_KEY|URL)))$"
+  },
   "config": {
     "abrir_missao_em": [
       "terminais",
       "conversa",
       "ultima"
     ],
+    "ajudante_codex": "sim ou não",
+    "ajudante_codex_no_teto": "sim ou não",
+    "ajudante_enxuto": "sim ou não",
+    "ajudante_mcps_enxutos": "sim ou não",
     "ajudante_permissao": [
       "recusar",
       "esperar"
     ],
+    "antigravity_barra_5h": "sim ou não",
+    "antigravity_barra_semana": "sim ou não",
+    "antigravity_ligado": "sim ou não",
     "antigravity_permissao": [
       "padrao",
       "bypass",
@@ -23,6 +38,43 @@
       "ate": 100,
       "de": 50
     },
+    "antigravity_ultimo_padrao": "sim ou não",
+    "antigravity_verbose": "sim ou não",
+    "arquivo_manda": {
+      "aceita": [
+        {
+          "c:\\joão e cia\\p": true
+        }
+      ],
+      "recusa": [
+        null,
+        true,
+        [],
+        [
+          "C:\\um"
+        ],
+        {
+          "um": true
+        },
+        {
+          "": true
+        },
+        {
+          "C:\\um": null
+        },
+        {
+          "C:\\um": "true"
+        },
+        {
+          "C:\\um": 1
+        }
+      ]
+    },
+    "bypass_orquestrador": "sim ou não",
+    "claude_assinar": "sim ou não",
+    "claude_barra_5h": "sim ou não",
+    "claude_barra_fable": "sim ou não",
+    "claude_barra_semana": "sim ou não",
     "claude_compactar": [
       "automatico",
       "400k",
@@ -35,11 +87,16 @@
       "en",
       "es"
     ],
+    "claude_ligado": "sim ou não",
     "claude_permissao": [
       "bypass",
       "edicoes",
       "perguntar"
     ],
+    "claude_ultimo_padrao": "sim ou não",
+    "claude_verbose": "sim ou não",
+    "codex_barra_5h": "sim ou não",
+    "codex_barra_semana": "sim ou não",
     "codex_compactar": [
       "automatico",
       "200k",
@@ -51,11 +108,14 @@
       "en",
       "es"
     ],
+    "codex_ligado": "sim ou não",
     "codex_permissao": [
       "padrao",
       "bypass",
       "perguntar"
     ],
+    "codex_rapido": "sim ou não",
+    "codex_so_se_couber": "sim ou não",
     "codex_teto_5h_pct": {
       "ate": 100,
       "de": 50
@@ -64,18 +124,24 @@
       "ate": 100,
       "de": 50
     },
+    "codex_ultimo_padrao": "sim ou não",
+    "codex_verbose": "sim ou não",
     "colar_imagem": [
       "arquivo",
       "area"
     ],
+    "decisor_ligado": "sim ou não",
     "decisor_servico": [
       "typesafe",
       "openrouter"
     ],
+    "f5_reorganiza": "sim ou não",
     "fila_aviso_s": {
       "ate": 86400,
       "de": 60
     },
+    "fila_ligada": "sim ou não",
+    "fila_limite_5h": "sim ou não",
     "fila_memoria_pct": {
       "ate": 50,
       "de": 5
@@ -84,29 +150,108 @@
       "ate": 100,
       "de": 50
     },
+    "ias_ordem": {
+      "aceita": [
+        [
+          "antigravity",
+          "claude",
+          "codex"
+        ]
+      ],
+      "recusa": [
+        null,
+        "claude",
+        [],
+        [
+          "gemini"
+        ],
+        [
+          "claude",
+          "claude"
+        ]
+      ]
+    },
+    "limite_avisar": "sim ou não",
+    "limite_continuar": "sim ou não",
+    "memoria_ligada": "sim ou não",
+    "navegador_abas": "sim ou não",
+    "navegador_agentes": "sim ou não",
+    "navegador_ligado": "sim ou não",
+    "navegador_rede": "sim ou não",
     "navegador_sites": [
       "todos",
       "lista",
       "nenhum"
     ],
+    "navegador_sites_lista": {
+      "aceita": [
+        [
+          "exemplo.com.br",
+          "xn--ao-zja.com"
+        ]
+      ],
+      "recusa": [
+        null,
+        "x.com",
+        [
+          "ok.com",
+          "https://x.com"
+        ],
+        [
+          "x.com:8080"
+        ],
+        [
+          "X.com"
+        ],
+        [
+          "x.com."
+        ],
+        [
+          "com"
+        ],
+        [
+          "10.0.0.1"
+        ],
+        [
+          "ação.com"
+        ]
+      ]
+    },
+    "orquestrador_pausado_volta": "sim ou não",
     "parado_aviso_min": {
       "ate": 30,
       "de": 1
     },
+    "pedir_situacao": "sim ou não",
+    "pergunta_prazo_ligado": "sim ou não",
     "pergunta_prazo_s": {
       "ate": 86400,
       "de": 10
     },
+    "projeto_retomar": "sim ou não",
     "terminal_comum": [
       "novo",
       "windows",
       "gitbash",
       "cmd"
     ],
+    "texto_entrega": {
+      "letras": 2000
+    },
+    "texto_instrucoes": {
+      "letras": 2000
+    },
+    "texto_modelo_task": {
+      "letras": 2000
+    },
+    "texto_protocolo": {
+      "letras": 2000
+    },
     "uso_a_cada_min": {
       "ate": 60,
       "de": 5
     },
+    "uso_ligado": "sim ou não",
     "uso_teto_5h_pct": {
       "ate": 100,
       "de": 50
@@ -134,7 +279,10 @@
       "F7",
       "F8",
       "F9"
-    ]
+    ],
+    "voz_vocabulario": {
+      "letras": 600
+    }
   },
   "esforcos": {
     "antigravity": [
@@ -161,11 +309,6 @@
       "persistent"
     ]
   },
-  "ias": [
-    "claude",
-    "codex",
-    "antigravity"
-  ],
   "id_de_conta": "^(claude|codex)-([2-9]|[1-9][0-9]{1,3})-[0-9a-f]{4}$",
   "ids_de_modelo": {
     "-x": false,
@@ -179,7 +322,6 @@
   },
   "letras_da_pergunta": 4000,
   "letras_da_resposta": 2000,
-  "letras_do_vocabulario": 600,
   "queda_ao_abrir_ms": 15000,
   "times": {
     "caminhos": 10,

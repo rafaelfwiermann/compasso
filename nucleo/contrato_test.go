@@ -264,7 +264,7 @@ func TestContratoComATela(t *testing.T) {
 	arquivos := exemplos()
 	fonte := lerFonte()
 	arquivos["pedidos"], arquivos["eventos"] = pedidosDoApp(t, fonte), tiposDeEvento(fonte)
-	arquivos["regras"] = regrasRepetidas(t)
+	arquivos["regras"] = regrasRepetidas()
 	arquivos["precisa"] = quemPrecisa(t)
 	pasta := filepath.Join("testdata", "contrato")
 	for nome, v := range arquivos {
@@ -644,30 +644,47 @@ func (f fonteGo) formato(e ast.Expr) any {
 
 // ---------- as regras que os dois lados repetem ----------
 
-func regrasRepetidas(t *testing.T) map[string]any {
-	config := map[string]any{}
-	faixa, opcoes := regexp.MustCompile(`, de (\d+) a (\d+)$`), regexp.MustCompile(`^\w+: esperava (\S+(?:, \S+)*) ou (\S+)$`)
-	for nome, valor := range camposDe(exemploConfig(ModelosIA{})) {
-		// texto livre: o limite dos textos do dono vai na resposta de /api/mensagens (max_texto)
-		if nome == "voz_vocabulario" || strings.HasPrefix(nome, "texto_") || !strings.HasPrefix(string(valor), `"`) && !regexp.MustCompile(`^\d+$`).Match(valor) {
+var (
+	reLetras = regexp.MustCompile(`: esperava um texto de até (\d+) letras$`)
+	reFaixa  = regexp.MustCompile(`, de (\d+) a (\d+)$`)
+	reOpcoes = regexp.MustCompile(`^\w+: esperava (\S+(?:, \S+)*) ou (\S+)$`)
+)
+
+// regraDe: o que o campo da configuração aceita, tirado do que o servidor diz ao recusar. nil = é de outro tipo, e quem diz é a
+// linha dele em camposDaConfig (config_test.go).
+func regraDe(nome string) any {
+	err := new(Config).aplicar(nome, json.RawMessage(`7.5`)) // nenhum campo aceita
+	if err == nil {
+		return nil
+	}
+	texto := err.Error()
+	if strings.HasSuffix(texto, ": esperava true ou false") {
+		return "sim ou não"
+	}
+	if m := reLetras.FindStringSubmatch(texto); m != nil {
+		letras, _ := strconv.Atoi(m[1])
+		return map[string]int{"letras": letras}
+	}
+	if m := reFaixa.FindStringSubmatch(texto); m != nil {
+		de, _ := strconv.Atoi(m[1])
+		ate, _ := strconv.Atoi(m[2])
+		return map[string]int{"de": de, "ate": ate}
+	}
+	if m := reOpcoes.FindStringSubmatch(texto); m != nil {
+		return append(strings.Split(m[1], ", "), m[2])
+	}
+	return nil
+}
+
+func regrasRepetidas() map[string]any {
+	config := map[string]any{} // só o que a tela muda por POST /api/config: o resto, ela tem de recusar
+	for _, nome := range nomesDaConfig() {
+		p := camposDaConfig[nome]
+		if p.rota != "" {
 			continue
 		}
-		var c Config
-		err := c.aplicar(nome, json.RawMessage(`"valor que não existe"`))
-		if errors.Is(err, errCampo) { // só na resposta
-			continue
-		}
-		if err == nil {
-			t.Fatalf("%s aceitou qualquer texto", nome)
-		}
-		if m := faixa.FindStringSubmatch(err.Error()); m != nil {
-			de, _ := strconv.Atoi(m[1])
-			ate, _ := strconv.Atoi(m[2])
-			config[nome] = map[string]int{"de": de, "ate": ate}
-		} else if m := opcoes.FindStringSubmatch(err.Error()); m != nil {
-			config[nome] = append(strings.Split(m[1], ", "), m[2])
-		} else {
-			t.Fatalf("%s: não achei a faixa nem as opções em %q", nome, err)
+		if config[nome] = regraDe(nome); config[nome] == nil {
+			config[nome] = map[string][]json.RawMessage{"aceita": crus(p.aceita), "recusa": crus(p.recusa)}
 		}
 	}
 	esforcosPorIA, ids := map[string][]string{}, map[string]bool{}
@@ -679,8 +696,16 @@ func regrasRepetidas(t *testing.T) map[string]any {
 	}
 	times := map[string]any{"membros_min": minMembros, "membros_max": maxMembros, "letras_do_membro": maxNomeMembro, "letras_da_parte": maxFazTime,
 		"caminhos": maxMuda, "letras_do_nome": maxTitulo, "letras_do_serve": maxTexto, "skills": maxSkill}
-	return map[string]any{"times": times, "config": config, "ias": iasConhecidas, "esforcos": esforcosPorIA, "ids_de_modelo": ids, "id_de_conta": reConta.String(),
-		"queda_ao_abrir_ms": cedoDemais.Milliseconds(), "letras_da_pergunta": maxPergunta, "letras_do_vocabulario": maxVocabulario, "letras_da_resposta": maxTextoPergunta}
+	return map[string]any{"times": times, "config": config, "esforcos": esforcosPorIA, "ids_de_modelo": ids, "id_de_conta": reConta.String(),
+		"queda_ao_abrir_ms": cedoDemais.Milliseconds(), "letras_da_pergunta": maxPergunta, "letras_da_resposta": maxTextoPergunta,
+		"cobranca": map[string]any{"variaveis": semCobranca, "so_assinatura": soAssinatura, "certificados": certificados}}
+}
+
+func crus(valores []string) (v []json.RawMessage) {
+	for _, x := range valores {
+		v = append(v, json.RawMessage(x))
+	}
+	return v
 }
 
 // quemPrecisa: uma missão por caso, a árvore que a tela recebe e quantos o servidor diz, na Home, que precisam do dono.
