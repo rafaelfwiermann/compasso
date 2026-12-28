@@ -19,7 +19,7 @@ function montar(ias: Ia[] | undefined, modelos?: Parameters<typeof Abr.itens>[4]
     ias,
     () => feito.push('nova'),
     e => feito.push(e),
-    () => feito.push('mais'),
+    e => feito.push({ semMissao: e }),
     modelos,
   );
   return { itens, feito };
@@ -29,7 +29,7 @@ const achar = (l: Item[], texto: string) => l.find(i => textos([i])[0] === texto
 const filhos = (i: Entrada) => i.filhos as Item[];
 const pedido = (tipo: string, modelo = '', effort = '') => ({ tipo, modelo, effort });
 
-const FIM = ['Mais opções…', 'divisa', 'Abrir', 'Terminal de comandos'];
+const FIM = ['Mais opções', 'divisa', 'Abrir', 'Terminal de comandos'];
 const INICIO = ['Nova missão', 'divisa', 'Abrir um terminal'];
 
 test('menu com 0, 1 e 3 IAs: só as instaladas', () => {
@@ -109,7 +109,7 @@ test('Arquivos, Terminal de comandos e Navegador ficam juntos, fora das IAs; sem
       TRES,
       () => {},
       () => {},
-      () => {},
+      undefined,
       {},
       lugares,
     );
@@ -138,7 +138,11 @@ test('cada caminho do menu gera o pedido dele', () => {
   achar(itens, 'Antigravity').fazer!();
   achar(itens, 'Terminal de comandos').fazer!();
   achar(itens, 'Nova missão').fazer!();
-  achar(itens, 'Mais opções…').fazer!();
+  // "Mais opções" é um submenu com o que abre fora da missão à vista, com os mesmos modelos e esforços
+  const fora = () => (achar(itens, 'Mais opções').filhos as () => Item[])();
+  assert.deepEqual(textos(fora()), ['Sem missão', 'Claude', 'Codex', 'Antigravity', 'Terminal de comandos']);
+  achar(filhos(achar(fora(), 'Claude')), 'Haiku').fazer!();
+  achar(fora(), 'Terminal de comandos').fazer!();
   assert.deepEqual(feito, [
     pedido('claude', 'opus'),
     pedido('claude', 'opus', 'xhigh'),
@@ -146,8 +150,28 @@ test('cada caminho do menu gera o pedido dele', () => {
     pedido('antigravity'),
     pedido('terminal'),
     'nova',
-    'mais',
+    { semMissao: pedido('claude', 'haiku') },
+    { semMissao: pedido('terminal') },
   ]);
+});
+
+test('sem missão à vista não há "Mais opções"; o menu de uma missão abre nela, sem janela', () => {
+  const sem = Abr.itens(
+    TRES,
+    () => {},
+    () => {},
+  );
+  assert.ok(!textos(sem).includes('Mais opções'));
+  const pedidos: unknown[] = [];
+  Object.assign(globalThis, { ponte: {} }); // lado principal antigo: não há o que procurar
+  const guardado: Record<string, string> = {};
+  const janela = { localStorage: { setItem: (k: string, v: string) => (guardado[k] = v), getItem: () => null } };
+  const Com = carregar(['abrir'], 'Abrir', ['window'])(janela) as typeof Abrir;
+  const itens = Com.naMissao(p => pedidos.push(p), 'M2');
+  assert.deepEqual(textos(itens), ['Abrir na missão M2', 'Terminal de comandos']);
+  achar(itens, 'Terminal de comandos').fazer!();
+  assert.deepEqual(pedidos, [{ ...pedido('terminal'), missao: 'M2' }]);
+  assert.equal(textos(Com.naMissao(() => {}, ''))[0], 'Abrir um terminal');
 });
 
 test('o uso da conta só vai ao lado das IAs, no nível de cima', () => {

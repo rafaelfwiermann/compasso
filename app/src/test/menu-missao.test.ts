@@ -1,5 +1,5 @@
-// O menu "⋯" da missão (menu-missao.ts): os itens, o F5 e o que cada um pede. A janela de Informações e a de renomear são
-// conferidas na tela de verdade.
+// O menu "⋯" da missão (menu-missao.ts): os itens, o F5 e o que cada um pede. Renomear e arquivar, na própria linha da
+// lateral, estão em lateral-lugar.test.ts; o bloco de Informações, em lado.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Config, MissaoTela } from '../comum/ipc';
@@ -42,9 +42,12 @@ function montar(antigo = false, area: object = {}) {
     },
     {
       vivo: () => true,
-      escolher: anotar('escolher'),
+      informacoes: anotar('informacoes'),
+      lugar: {} as AcoesMenu['lugar'],
+      ver: anotar('ver'),
+      aVista: () => '',
       mapa: anotar('mapa'),
-      abrirTerminal: anotar('terminal'),
+      abrirTerminal: m => [{ texto: 'Claude', fazer: () => anotar('terminal')(m) }],
       redesenhar: anotar('redesenhar'),
       guardarTime: anotar('time'),
       avisar: (m, _ms, tom) => void passos.push(`${tom}: ${m.slice(0, 16)}`),
@@ -71,9 +74,12 @@ test('os itens valem para a missão do menu, não para a que está à vista', ()
   assert.deepEqual(nomes(), [...antes, 'Fixar no topo', 'Reorganizar a tela']);
   m.estado({ arquiva: true });
   assert.deepEqual(nomes(), [...antes, 'Fixar no topo', 'Arquivar', 'Reorganizar a tela']);
+  m.fazer('Informações');
   m.fazer('Ver no Mapa');
-  m.fazer('Abrir terminal nesta missão');
-  assert.deepEqual(m.passos, ['mapa M2', 'terminal M2']);
+  // um submenu, e não uma janela: o que abre vem de quem sabe as IAs (abrir.ts)
+  const dentro = m.itens().find(i => i.texto === 'Abrir terminal nesta missão')!.filhos as () => ItemMenu[];
+  (dentro()[0] as Extract<ItemMenu, { texto: string }>).fazer!();
+  assert.deepEqual(m.passos, ['informacoes M2', 'mapa M2', 'terminal M2']);
   assert.equal(m.itens()[4].nota, 'M2');
 });
 

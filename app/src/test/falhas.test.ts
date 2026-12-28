@@ -20,6 +20,7 @@ import {
 import { ErroHttp } from '../main/pedido';
 import { Tela } from '../main/recarga';
 import { carregar } from './carregar';
+import { documento, focar } from './dom-falso';
 
 function montar(t: TestContext) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -248,10 +249,6 @@ test('o "Copiar" dos detalhes não diz "copiado" quando o Windows recusa calado'
     h: no,
     icone: no,
     botao: (nome: string, fazer: () => unknown) => (botoes.set(nome, fazer), no()),
-    janela: (_t: string, _c: unknown, acoes: { texto: string; fazer: () => unknown }[]) => (
-      botoes.set(acoes[0].texto, acoes[0].fazer),
-      no()
-    ),
   };
   const F = carregar(SCRIPTS, 'Falhas', ['window', 'document', 'navigator', 'Pecas'])(
     { innerHeight: 900, addEventListener: () => {} },
@@ -274,4 +271,41 @@ test('o "Copiar" dos detalhes não diz "copiado" quando o Windows recusa calado'
   assert.deepEqual(await copiar(), ['copiado', 1500]);
   recusa = true;
   assert.deepEqual(await copiar(), ['Não consegui copiar. Selecione o texto e use Ctrl+C.', 8000, 'erro']);
+});
+
+test('"Detalhes" abre na própria caixa, sem janela: Esc fecha, o teclado fica no botão, e o que se resolve leva o detalhe', () => {
+  focar(null);
+  documento.body.replaceChildren();
+  const F = carregar(
+    ['agentes', 'marcas', 'pecas-menu', 'pecas', 'copiar', 'falhas'],
+    'Falhas',
+    ['window', 'document'],
+    { campos: true },
+  )({ innerHeight: 900, addEventListener() {} }, documento) as {
+    criar(a: HTMLElement, t: TelaFalhas): { mostrar(f: FalhasTela): boolean };
+  };
+  const lateral = documento.createElement('nav');
+  documento.body.append(lateral);
+  const tela = { estado: () => undefined, coberta: () => false, avisar() {}, largarFoco() {} };
+  const falhas = F.criar(lateral as unknown as HTMLElement, tela as unknown as TelaFalhas);
+  const item = { chave: 'ab-1', nome: 'A1', motivo: 'não abriu', detalhe: 'saiu com 1', acao: 'tentar', missao: '' };
+  falhas.mostrar({ itens: [{ ...item, vez: 1 }], andamento: null } as unknown as FalhasTela);
+
+  const botao = () => documento.querySelectorAll('button').find(b => b.textContent === 'Detalhes')!;
+  const aberto = () => documento.querySelectorAll('.falhas-detalhe').map(p => p.textContent);
+  const clicar = () => (botao().onclick as () => void)();
+  assert.deepEqual([aberto(), botao().getAttribute('aria-expanded')], [[], 'false']);
+  clicar();
+  assert.deepEqual([aberto(), botao().getAttribute('aria-expanded')], [['saiu com 1'], 'true']);
+  assert.equal(documento.activeElement, botao());
+  assert.deepEqual(documento.querySelectorAll('dialog'), []);
+
+  const raiz = lateral.querySelector('.falhas')!;
+  const texto = documento.querySelector('.falhas-detalhe')!;
+  (raiz.onkeydown as (e: object) => void)({ key: 'Escape', target: texto, stopPropagation() {} });
+  assert.deepEqual([aberto(), documento.activeElement], [[], botao()]);
+  clicar();
+  falhas.mostrar({ itens: [], andamento: null });
+  falhas.mostrar({ itens: [{ ...item, vez: 2 }], andamento: null } as unknown as FalhasTela);
+  assert.deepEqual(aberto(), [], 'a falha nova começa fechada');
 });

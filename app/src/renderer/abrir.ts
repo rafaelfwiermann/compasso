@@ -1,5 +1,5 @@
-// Botão "Nova missão" e o + da barra, com o menu que abre um painel avulso, e a janela "Abrir um terminal". Script
-// comum (sem import), depois de agentes.js e pecas.js, antes de renderer.js.
+// Botão "Nova missão" e o + da barra, com o menu que abre um painel avulso, e os itens de abrir um terminal para os
+// outros menus. Script comum (sem import), depois de agentes.js e pecas.js, antes de renderer.js.
 const Abrir = (() => {
   type Tipo = import('../comum/ipc').TipoAvulso;
   type Pedido = import('../comum/ipc').PedidoAvulso;
@@ -120,19 +120,13 @@ const Abrir = (() => {
     pedir({ tipo, modelo, effort, missao });
   }
 
-  /**
-   * Os itens do menu da seta e do +. lista undefined: ainda procurando. Pura: só chama o que recebeu quando um item é
-   * escolhido.
-   */
-  function itens(
+  /** O que abre um terminal: as IAs instaladas, cada uma com modelo e esforço, e o terminal de comandos. Pura. */
+  function terminais(
     lista: Ia[] | undefined,
-    novaMissao: () => void,
     escolher: (e: Escolhido) => void,
-    maisOpcoes: () => void,
     m = modelos,
-    { arquivos, navegador }: Lugares = {},
     nota = terminal,
-  ): ItemMenu[] {
+  ): { ias: ItemMenu[]; comandos: Entrada } {
     const item = (tipo: Tipo, texto: string, modelo = '', effort = ''): Entrada => ({
       texto,
       fazer: () => escolher({ tipo, modelo, effort }),
@@ -160,114 +154,60 @@ const Abrir = (() => {
       const filhos = esforcos(tipo, '');
       return filhos ? { texto: c.nome, icone: tipo, filhos } : { ...item(tipo, c.nome), icone: tipo };
     };
+    return {
+      // o uso da conta só aqui, no nível de cima
+      ias: [
+        ...(lista ? [] : [{ titulo: 'Procurando as IAs…' }]),
+        ...instaladas(lista ?? []).map(t => ({ ...ia(t), nota: () => usoNoMenu(t) })),
+      ],
+      comandos: { ...item('terminal', CATALOGO.terminal.nome), icone: 'terminal', nota: nota || undefined },
+    };
+  }
+
+  /**
+   * Os itens do menu da seta e do +. lista undefined: ainda procurando. semMissao: com uma missão à vista, o que abre fora
+   * dela. Pura: só chama o que recebeu quando um item é escolhido.
+   */
+  function itens(
+    lista: Ia[] | undefined,
+    novaMissao: () => void,
+    escolher: (e: Escolhido) => void,
+    semMissao?: (e: Escolhido) => void,
+    m = modelos,
+    { arquivos, navegador }: Lugares = {},
+    nota = terminal,
+  ): ItemMenu[] {
+    const { ias: dasIas, comandos } = terminais(lista, escolher, m, nota);
+    const fora = (): ItemMenu[] => {
+      const t = terminais(lista, semMissao!, m, nota);
+      return [{ titulo: 'Sem missão' }, ...t.ias, t.comandos];
+    };
     return [
       { texto: 'Nova missão', icone: 'mais', fazer: novaMissao },
       'divisa',
       { titulo: 'Abrir um terminal' },
-      // o uso da conta só aqui, no nível de cima
-      ...(lista ? [] : [{ titulo: 'Procurando as IAs…' }]),
-      ...instaladas(lista ?? []).map(t => ({ ...ia(t), nota: () => usoNoMenu(t) })),
-      { texto: 'Mais opções…', icone: 'ajustes', dica: 'IA, modelo, esforço e onde abrir', fazer: maisOpcoes },
+      ...dasIas,
+      ...(semMissao
+        ? [{ texto: 'Mais opções', icone: 'ajustes' as const, dica: 'Abrir sem missão', filhos: fora }]
+        : []),
       'divisa',
       { titulo: 'Abrir' },
       ...(arquivos ? [arquivos] : []),
-      { ...item('terminal', CATALOGO.terminal.nome), icone: 'terminal', nota: nota || undefined },
+      comandos,
       ...(navegador ? [navegador] : []),
     ];
   }
 
-  /** A janela completa. missao: a que está à vista ('' se nenhuma). */
-  function janela(pedir: Pedir, missao: string) {
+  /** As que abrem agora; lado principal antigo nunca manda a lista. */
+  function iasAgora(): Ia[] | undefined {
     ponte.lerIas?.(); // para a próxima: a resposta é assíncrona
-    let { tipo, modelo, effort } = lerUltima();
-    let onde = missao;
-    const tipos: Tipo[] = [...instaladas(ias ?? []), 'terminal'];
-    if (!tipos.includes(tipo)) [tipo, modelo, effort] = [tipos[0], '', ''];
+    return ias ?? (ponte.lerIas ? undefined : []);
+  }
 
-    const detalhes = Pecas.h('details', { class: 'abrir-detalhes' });
-    function desenharDetalhes() {
-      const c = doTipo(tipo, modelos);
-      const esforcos = esforcosDe(tipo, modelo, modelos);
-      if (!esforcos.includes(effort)) effort = '';
-      const lista = modelos[tipo];
-      const linhas: HTMLElement[] = [];
-      if (c.modelos.length > 1)
-        linhas.push(
-          Pecas.linha(
-            'Modelo',
-            '',
-            Pecas.seletor(
-              c.modelos.map(([id, nome]) => [id, id || !lista ? nome : `Padrão: ${nomePadrao(tipo, lista)}`]),
-              modelo,
-              e => {
-                modelo = valor(e);
-                desenharDetalhes(); // outro modelo pode aceitar outros esforços
-                detalhes.querySelector('select')?.focus();
-              },
-            ),
-          ),
-        );
-      if (esforcos.length > 1) {
-        const opcoes = esforcos.map((e): [string, string] => [e, ESFORCO[e]]);
-        linhas.push(
-          Pecas.linha(
-            'Esforço',
-            'Quanto a IA pensa antes de responder. Mais esforço gasta mais do limite.',
-            Pecas.seletor(opcoes, effort, e => (effort = valor(e))),
-          ),
-        );
-      }
-      detalhes.hidden = !linhas.length;
-      const quais = [c.modelos.length > 1 && 'modelo', esforcos.length > 1 && 'esforço'].filter(Boolean).join(' e ');
-      detalhes.replaceChildren(Pecas.h('summary', null, `Detalhes: ${quais}`), Pecas.cartao('', {}, ...linhas));
-    }
-    const valor = (e: Event) => (e.target as HTMLSelectElement).value;
-
-    const cartoes = Pecas.escolha(
-      tipos.map(t => ({
-        valor: t,
-        titulo: CATALOGO[t].nome,
-        icone: t,
-        frase: t !== 'terminal' ? 'instalada' : terminal ? `${terminal}, sem IA` : 'sem IA',
-      })),
-      tipo,
-      v => {
-        [tipo, modelo, effort] = [v as Tipo, '', ''];
-        desenharDetalhes();
-      },
-      'IA',
-    );
-    desenharDetalhes();
-
-    const corpo = [
-      Pecas.h('p', { class: 'p-ajuda' }, 'Escolha a IA. O painel abre ao lado dos que já estão na tela.'),
-      cartoes,
-      missao &&
-        Pecas.cartao(
-          '',
-          {},
-          Pecas.linha(
-            'Onde abrir',
-            'Na missão à vista, o painel entra na grade dela.',
-            Pecas.seletor(
-              [
-                [missao, `Na missão ${missao}`],
-                ['', 'Sem missão'],
-              ],
-              missao,
-              e => (onde = valor(e)),
-            ),
-          ),
-        ),
-      detalhes,
-      Pecas.h('p', { class: 'p-ajuda' }, 'Da próxima vez, ', Pecas.h('kbd', null, ATALHO), ' abre na hora.'),
-    ];
-    Pecas.janela(
-      'Abrir um terminal',
-      corpo,
-      [{ texto: 'Abrir terminal', fazer: () => abrir(pedir, { tipo, modelo, effort }, onde) }],
-      { class: 'larga abrir-janela' },
-    );
+  /** O menu "Abrir um terminal" de uma missão ('': nenhuma), para quem o põe noutro lugar. */
+  function naMissao(pedir: Pedir, missao: string): ItemMenu[] {
+    const t = terminais(iasAgora(), e => abrir(pedir, e, missao));
+    return [{ titulo: missao ? `Abrir na missão ${missao}` : 'Abrir um terminal' }, ...t.ias, t.comandos];
   }
 
   let soltarAtalho: (() => void) | undefined;
@@ -285,14 +225,14 @@ const Abrir = (() => {
     lugares: () => Lugares = () => ({}),
   ): HTMLElement {
     const menu = (ancora: HTMLElement) => {
-      ponte.lerIas?.();
+      const aVista = missao();
       Pecas.menu(
         ancora,
         itens(
-          ias ?? (ponte.lerIas ? undefined : []), // lado principal antigo: a lista nunca chega
+          iasAgora(),
           aoNovaMissao,
           e => abrir(pedir, e, missao()),
-          () => janela(pedir, missao()),
+          aVista ? e => abrir(pedir, e, '') : undefined,
           modelos,
           lugares(),
         ),
@@ -309,7 +249,7 @@ const Abrir = (() => {
     );
     const seta: HTMLButtonElement = Pecas.botao(Pecas.icone('abaixo'), () => menu(seta), 'forte', {
       class: 'abrir-seta',
-      title: 'Abrir um terminal',
+      title: `Abrir um terminal (${ATALHO} repete o último)`,
       'aria-label': 'Abrir um terminal',
       'aria-haspopup': 'menu',
     });
@@ -331,7 +271,7 @@ const Abrir = (() => {
 
   return {
     botaoNova,
-    janela,
+    naMissao,
     itens,
     ultima,
     ESFORCO,

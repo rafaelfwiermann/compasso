@@ -1,6 +1,6 @@
 // A página "Times" das Configurações (config.ts): a lista, a proposta de um agente e apagar. Criar e editar é do
-// time-editor.ts; as contas, do times-regras.ts. Quem confere e guarda é o servidor. Nada aqui abre janela, fora a de dizer
-// não a uma proposta, que é a mesma das outras. Script comum (sem import), depois deles e de pergunta-ok.js.
+// time-editor.ts; as contas, do times-regras.ts. Quem confere e guarda é o servidor. Nada aqui abre janela: o campo de dizer
+// não a uma proposta é o mesmo das outras. Script comum (sem import), depois deles e de pergunta-ok.js.
 
 type PropostaTime = import('../comum/times').PropostaTime;
 interface AcoesTimes {
@@ -177,25 +177,33 @@ const ConfigTimes = (() => {
       const { chave, versao, versaoAtual } = p;
       const recusa = await fazer({ tipo: 'proposta', chave, versao, versaoAtual, ok, resposta });
       if (recusa) return recusa;
-      // depois que a janela do não fechar: atrás dela, nada recebe o teclado
-      setTimeout(() => {
-        irPara({ tela: 'lista' });
-        recado = { texto: ok ? `"${p.time.nome}" aprovado. Já vale.` : 'Proposta recusada.' };
-        void ler();
-      });
+      irPara({ tela: 'lista' });
+      recado = { texto: ok ? `"${p.time.nome}" aprovado. Já vale.` : 'Proposta recusada.' };
+      void ler();
       return '';
     }
-    const recusar = (p: PropostaTime) =>
-      !ocupado &&
-      PerguntaOk.dizerNao(
-        'Recusar a proposta?',
-        h('p', null, `"${p.time.nome}" sai daqui e não passa a valer.`),
+    const ondeNao = (p: PropostaTime) => `time ${p.chave}`;
+    const deNao = (p: PropostaTime) => ({ missao: p.missao, codigo: p.pergunta });
+    function recusar(p: PropostaTime) {
+      if (ocupado) return;
+      PerguntaOk.campoNao(
+        ondeNao(p),
+        deNao(p),
         {
           acao: 'Recusar',
-          ajuda: 'Se você escrever, o orquestrador lê e pode propor de novo. Em branco, o assunto termina aqui.',
+          ajuda:
+            `"${p.time.nome}" sai daqui e não passa a valer. Se você escrever, o orquestrador lê e pode propor de ` +
+            'novo. Em branco, o assunto termina aqui.',
         },
         resposta => decidir(p, false, resposta),
+        () => {
+          desenhar();
+          pagina.querySelector<HTMLElement>('[data-k="recusar"]')?.focus();
+        },
       );
+      desenhar();
+      pagina.querySelector<HTMLElement>('textarea')?.focus();
+    }
 
     // ---------- o que se desenha
     const voltar = () => irPara({ tela: 'lista' });
@@ -381,6 +389,7 @@ const ConfigTimes = (() => {
         : `${agente} propôs, em outro projeto ou missão`;
       const muda = atual && p.versaoAtual ? R.mudancas(atual.time, t) : [];
       const props = (k: string) => ({ 'data-k': k, 'aria-disabled': ocupado === 'proposta' && 'true' });
+      const nao = PerguntaOk.campoAberto(ondeNao(p), deNao(p));
       const membro = (m: MembroTela) =>
         h(
           'li',
@@ -427,21 +436,23 @@ const ConfigTimes = (() => {
         h(
           'div',
           { class: 'wf-barra' },
-          erro
-            ? h('p', { class: 'p-erro wf-texto', role: 'alert' }, `Não valeu: ${erro}`)
-            : h('p', null, p.versaoAtual ? 'O de hoje vai para o histórico.' : 'Só vale se você aprovar.'),
-          h(
-            'div',
-            { class: 'p-acoes' },
-            botao('Recusar', () => recusar(p), 'liso', props('recusar')),
-            !p.erro &&
-              botao(
-                ocupado === 'proposta' ? 'Enviando…' : 'Aprovar',
-                () => void (ocupado || decidir(p, true)),
-                'forte',
-                props('aprovar'),
-              ),
-          ),
+          nao ?? [
+            erro
+              ? h('p', { class: 'p-erro wf-texto', role: 'alert' }, `Não valeu: ${erro}`)
+              : h('p', null, p.versaoAtual ? 'O de hoje vai para o histórico.' : 'Só vale se você aprovar.'),
+            h(
+              'div',
+              { class: 'p-acoes' },
+              botao('Recusar', () => recusar(p), 'liso', props('recusar')),
+              !p.erro &&
+                botao(
+                  ocupado === 'proposta' ? 'Enviando…' : 'Aprovar',
+                  () => void (ocupado || decidir(p, true)),
+                  'forte',
+                  props('aprovar'),
+                ),
+            ),
+          ],
         ),
       ];
     }

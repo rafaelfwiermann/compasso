@@ -260,6 +260,11 @@
   overflow-wrap: anywhere;
 }
 
+.nav-recados > .p-pergunta {
+  padding: var(--esp-6) var(--esp-10);
+  border-bottom: 1px solid var(--borda-suave);
+}
+
 .nav-recados > p {
   padding: var(--esp-4) var(--esp-10);
   border-bottom: 1px solid var(--borda-suave);

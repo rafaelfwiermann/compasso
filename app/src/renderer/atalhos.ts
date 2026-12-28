@@ -24,9 +24,10 @@ const Atalhos = {
   // F6 leva o teclado do terminal (ou do Início e do Mapa) à lateral e de volta (nas Configurações, do menu ao conteúdo; na
   // conversa, da caixa ao painel e à lateral). Ctrl+Shift+B é do navegador (navegador.ts). O Claude Code não usa nenhum. Na captura, para o xterm não os mandar ao processo.
   ligar(o: TelaDosAtalhos) {
-    // a placa do pausado (pausa.ts) conta como o terminal: sem isto, o F6 não sairia dela
+    // a caixa do pé (pausa.ts, pergunta-painel.ts) conta como o terminal: sem isto, o F6 não sairia dela
     const noAtivo = () =>
-      !!o.ativa()?.term.element?.contains(document.activeElement) || !!document.activeElement?.closest('.pausa-placa');
+      !!o.ativa()?.term.element?.contains(document.activeElement) ||
+      !!document.activeElement?.closest('.pausa-placa, .pergunta-placa');
     document.addEventListener(
       'keydown',
       e => {

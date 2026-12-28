@@ -14,7 +14,6 @@ interface TelaDasFalhas {
   missaoDe(codigo: string): MissaoTela | undefined;
   escolher(codigo: string, id: string | null): void;
   avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
-  trazerMissao(codigo: string): void;
   focarMissao(): void;
   soltarPedidos(): void;
   /** Ir à missão com este nome quando ela aparecer. */
@@ -34,8 +33,7 @@ const FalhasLigadas = {
       o.fechar.soltarTodos();
       o.opcoes.erro(mensagem);
       o.soltarPedidos();
-      if (!MissoesLista.oferecer(mensagem, o.estado()?.arquivadas ?? [], o.trazerMissao))
-        o.avisar(mensagem, 8000, 'erro');
+      o.avisar(mensagem, 8000, 'erro');
     });
 
     const falhas = Falhas.criar(document.getElementById('lateral')!, {

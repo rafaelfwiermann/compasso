@@ -6,8 +6,8 @@
 type PropostaTela = import('../comum/workflows').PropostaTela;
 interface AcoesWorkflows {
   pedir: PedirWorkflows;
-  /** O botão "Usar" (usar-workflow.ts). */
-  usar(w: WorkflowTela): void;
+  /** O formulário do "Usar" (usar-workflow.ts); undefined: não dá agora, e já se disse. */
+  usar(w: WorkflowTela, fechar: () => void): HTMLElement | undefined;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
@@ -53,6 +53,9 @@ const ConfigWorkflows = (() => {
     let erro = '';
     let recado: { texto: string; acao?: HTMLElement } | null = null;
     let copias: Copia[] | null = null; // null: o histórico está fechado
+    let verCopia = ''; // a do histórico com o texto à vista
+    let apagando = ''; // o com erro, que espera o sim na página (idVersao)
+    let usando: { de: string; nome: string; el: HTMLElement } | null = null; // o formulário do "Usar" aberto
     let verArquivo = false;
     let procurada: { missao: string; p: PerguntaTela } | null = null; // de verPergunta, até a leitura chegar
 
@@ -81,6 +84,12 @@ const ConfigWorkflows = (() => {
     const item = () => (vista.tela === 'item' ? lista?.itens.find(mesmo) : undefined);
     const proposta = () => (vista.tela === 'proposta' ? lista?.propostas.find(mesmo) : undefined);
     const alvoDe = (w: WorkflowTela) => ({ origem: w.origem, nome: w.nome }) as Alvo;
+    const idVersao = (w: WorkflowTela) => `${w.origem}:${w.nome}:${w.versao}`;
+    /** O formulário aberto, se é o dele. */
+    const formulario = (w: WorkflowTela) => (usando?.de === idVersao(w) ? usando.el : undefined);
+    /** O teclado vai ao botão daquele data-k. */
+    const focar = (...ks: string[]) =>
+      [...pagina.querySelectorAll<HTMLElement>('[data-k]')].find(e => ks.includes(e.dataset.k!))?.focus();
     const doDono = (w: WorkflowTela) => w.origem !== 'compasso';
 
     function lerVista(): Vista {
@@ -96,7 +105,10 @@ const ConfigWorkflows = (() => {
     function irPara(v: Vista, focar = true) {
       vista = v;
       copias = null;
+      verCopia = '';
       verArquivo = false;
+      apagando = '';
+      usando = null; // o que foi escrito nele fica guardado
       erro = '';
       recado = null;
       window.sessionStorage.setItem(CHAVE, JSON.stringify(v));
@@ -131,6 +143,7 @@ const ConfigWorkflows = (() => {
         // o editor se desenhou sem a lista, que diz se há "Editar o texto"; e só agora ele vai para a tela
         if (primeira) editor.desenhar();
         achar();
+        conferir();
       } else if (r && 'erro' in r) erro = r.erro;
       const mudou = categoria.oculta !== some;
       categoria.oculta = some;
@@ -158,6 +171,20 @@ const ConfigWorkflows = (() => {
           };
       }
     }
+    /** O que estava sendo pedido na página pode ter mudado por fora. */
+    function conferir() {
+      const vale = (de: string) => lista!.itens.find(w => idVersao(w) === de);
+      if (apagando && !vale(apagando)) {
+        apagando = '';
+        avisar('O workflow mudou: confira antes de apagar.');
+      }
+      if (!usando) return;
+      const { de, nome } = usando;
+      const w = vale(de);
+      if (w && !w.erros.length && !w.encoberto) return;
+      usando = null;
+      avisar(`"${nome}" mudou ou saiu: use de novo. O que você escreveu fica guardado.`);
+    }
     /** Faz o pedido com o botão esperando. Devolve por que não valeu; '' se valeu. O que mudou por fora é lido de novo. */
     async function fazer(p: PedidoWorkflows): Promise<string> {
       ocupado = p.tipo;
@@ -181,39 +208,54 @@ const ConfigWorkflows = (() => {
       recado = { texto: `Aprovado. Já dá para usar, e está em "${R.ONDE[p.origem]}".` };
       await ler();
     }
+    const ondeNao = (p: PropostaTela) => `workflow ${p.origem} ${p.nome}`;
+    const deNao = (p: PropostaTela) => ({ missao: p.missao, codigo: p.pergunta });
     function recusar(p: PropostaTela) {
       if (ocupado) return;
       const { versao, versaoAtual } = p;
-      PerguntaOk.dizerNao(
-        'Recusar a proposta?',
-        h('p', null, `"${p.nome}" sai daqui e não passa a valer.`),
+      PerguntaOk.campoNao(
+        ondeNao(p),
+        deNao(p),
         {
           acao: 'Recusar',
-          ajuda: 'Se você escrever, o orquestrador lê e pode propor de novo. Em branco, o assunto termina aqui.',
+          ajuda:
+            `"${p.nome}" sai daqui e não passa a valer. Se você escrever, o orquestrador lê e pode propor de novo. ` +
+            'Em branco, o assunto termina aqui.',
         },
         async resposta => {
           const recusa = await fazer({ tipo: 'proposta', ...alvoDe(p), versao, versaoAtual, ok: false, resposta });
           if (recusa) return recusa;
-          // depois que a janela fechar: atrás dela, nada recebe o teclado
-          setTimeout(() => {
-            irPara({ tela: 'lista' });
-            recado = { texto: 'Proposta recusada.' };
-            void ler();
-          });
+          irPara({ tela: 'lista' });
+          recado = { texto: 'Proposta recusada.' };
+          void ler();
           return '';
         },
+        () => {
+          desenhar();
+          focar('recusar');
+        },
       );
+      desenhar();
+      pagina.querySelector<HTMLElement>('textarea')?.focus();
     }
+    /** O válido sai na hora, com "Desfazer". O com erro o servidor não traz de volta: a página pergunta antes. */
     function apagar(w: WorkflowTela) {
-      const onde = w.origem === 'projeto' ? 'O arquivo sai da pasta do projeto' : 'Ele sai da sua lista';
-      Pecas.confirmar(`Apagar "${w.nome}"?`, `${onde}, e o que já está andando continua.`, 'Apagar', async () => {
-        if (ocupado || (await fazer({ tipo: 'apagar', ...alvoDe(w), versao: w.versao }))) return;
-        irPara({ tela: 'lista' });
-        const acao = botao('Desfazer', () => void trazerDeVolta(alvoDe(w)), '', { 'data-k': 'desapagar' });
-        recado = { texto: `"${w.nome}" apagado.`, acao };
-        await ler();
-        acao.focus();
-      });
+      if (ocupado) return;
+      if (!w.erros.length) return void tirar(w);
+      apagando = idVersao(w);
+      desenhar();
+      focar('pergunta-nao');
+    }
+    async function tirar(w: WorkflowTela) {
+      if (ocupado || (await fazer({ tipo: 'apagar', ...alvoDe(w), versao: w.versao }))) return;
+      irPara({ tela: 'lista' });
+      const acao = !w.erros.length
+        ? botao('Desfazer', () => void trazerDeVolta(alvoDe(w)), '', { 'data-k': 'desapagar' })
+        : undefined;
+      recado = { texto: `"${w.nome}" apagado. O que já está andando continua.`, acao };
+      await ler();
+      if (acao) acao.focus();
+      else pagina.querySelector<HTMLElement>('h1')?.focus();
     }
     async function trazerDeVolta(alvo: Alvo) {
       if (ocupado) return;
@@ -226,6 +268,7 @@ const ConfigWorkflows = (() => {
       await voltarPara(alvo, '', ultima.id);
     }
     async function voltarPara(alvo: Alvo, versao: string, id: string) {
+      if (ocupado) return;
       if (await fazer({ tipo: 'desfazer', ...alvo, versao, id })) return;
       irPara({ tela: 'item', ...alvo });
       recado = { texto: 'Voltou. Para refazer, abra o histórico e volte à outra.' };
@@ -240,6 +283,22 @@ const ConfigWorkflows = (() => {
         else erro = PedidosWorkflows.recusa(r);
       }
       desenhar();
+    }
+
+    // ---------- usar
+    function fecharUso(w: WorkflowTela) {
+      usando = null;
+      desenhar();
+      focar('usar', `usar item:${w.origem}:${w.nome}`);
+    }
+    /** Abre o formulário embaixo do botão; o mesmo botão o fecha. */
+    function usarAqui(w: WorkflowTela) {
+      if (formulario(w)) return fecharUso(w);
+      const el = usar(w, () => fecharUso(w));
+      if (!el) return;
+      usando = { de: idVersao(w), nome: w.nome, el };
+      desenhar();
+      el.querySelector<HTMLElement>('textarea')?.focus();
     }
 
     // ---------- um aberto
@@ -285,8 +344,17 @@ const ConfigWorkflows = (() => {
           w.nome,
           `${R.ONDE[w.origem]}${ruim ? '' : ` · ${R.resumo(w)}`}`,
           lista!.editor && editar(w),
-          !ruim && !w.encoberto && botao('Usar', () => usar(w), 'forte', { 'data-k': 'usar' }, 'usar'),
+          !ruim &&
+            !w.encoberto &&
+            botao(
+              'Usar',
+              () => usarAqui(w),
+              'forte',
+              { 'data-k': 'usar', 'aria-expanded': String(!!formulario(w)) },
+              'usar',
+            ),
         ),
+        formulario(w),
         avisos(),
         problemas(w.erros, 'p-erro'),
         problemas(w.avisos, 'p-ajuda'),
@@ -306,6 +374,17 @@ const ConfigWorkflows = (() => {
           // sem versão, o servidor não conseguiu ler o arquivo, e não teria como guardar a cópia
           doDono(w) && w.versao && botao('Apagar', () => apagar(w), '', { 'data-k': 'apagar' }, 'apagar'),
         ),
+        apagando === idVersao(w) &&
+          PerguntaOk.confirmar(
+            `Apagar "${w.nome}"? Com erro, o compasso não consegue trazê-lo de volta.`,
+            'Apagar',
+            () => void tirar(w),
+            () => {
+              apagando = '';
+              desenhar();
+              focar('apagar');
+            },
+          ),
         arquivo(w)[1],
         copias && telaHistorico(w, copias),
       ];
@@ -327,24 +406,30 @@ const ConfigWorkflows = (() => {
         { frase: cs.length ? 'Voltar também se desfaz.' : 'Ainda não mudou.' },
         cs.map(c => {
           const quando = TabelaRegras.quando(c.quando);
-          const voltar = () =>
-            Pecas.janela(
-              'Voltar a esta versão?',
-              [
-                h('p', null, 'A de agora vai para o histórico.'),
-                h('pre', { class: 'wf-arquivo', tabindex: '0' }, c.texto),
-              ],
-              [{ texto: 'Voltar a esta', fazer: () => void voltarPara(alvoDe(w), w.versao, c.id) }],
-              { class: 'larga' },
-            );
-          return Pecas.linha(
-            `Valeu até ${quando}`,
-            '',
-            botao('Voltar a esta', voltar, '', {
-              'data-k': `copia ${c.id}`,
-              'aria-label': `Voltar à que valeu até ${quando}`,
-            }),
-          );
+          const aberta = verCopia === c.id;
+          const ver = () => {
+            verCopia = aberta ? '' : c.id;
+            desenhar();
+          };
+          return [
+            Pecas.linha(`Valeu até ${quando}`, '', [
+              botao(aberta ? 'Esconder o texto' : 'Ver o texto', ver, 'liso', {
+                'data-k': `texto ${c.id}`,
+                'aria-expanded': String(aberta),
+                'aria-label': `${aberta ? 'Esconder' : 'Ver'} o texto da que valeu até ${quando}`,
+              }),
+              botao('Voltar a esta', () => void voltarPara(alvoDe(w), w.versao, c.id), '', {
+                'data-k': `copia ${c.id}`,
+                'aria-label': `Voltar à que valeu até ${quando}`,
+              }),
+            ]),
+            aberta &&
+              h(
+                'pre',
+                { class: 'wf-arquivo', tabindex: '0', 'aria-label': `Texto da que valeu até ${quando}` },
+                c.texto,
+              ),
+          ];
         }),
       );
 
@@ -357,6 +442,7 @@ const ConfigWorkflows = (() => {
         : `${agente} propôs, em outro projeto ou missão`;
       const muda = antes && WorkflowPassos.mudancas(R.mudancas(antes, p));
       const props = (k: string) => ({ 'data-k': k, 'aria-disabled': ocupado === 'proposta' && 'true' });
+      const nao = PerguntaOk.campoAberto(ondeNao(p), deNao(p));
       return [
         caminho(p.nome),
         cabecalho(p.nome, `${quem}${p.versaoAtual ? ' uma mudança' : ''} · ainda não vale · ${R.resumo(p)}`),
@@ -389,22 +475,29 @@ const ConfigWorkflows = (() => {
         h(
           'div',
           { class: 'wf-barra' },
-          erro
-            ? h('p', { class: 'p-erro wf-texto', role: 'alert' }, `Não valeu: ${erro}`)
-            : h(
-                'p',
-                null,
-                p.versaoAtual
-                  ? 'Aprovar troca o de hoje, que vai para o histórico.'
-                  : 'Só depois de aprovado ele pode ser usado.',
-              ),
-          h(
-            'div',
-            { class: 'p-acoes' },
-            botao('Recusar', () => recusar(p), 'liso', props('recusar')),
-            !p.erros.length &&
-              botao(ocupado === 'proposta' ? 'Enviando…' : 'Aprovar', () => void aprovar(p), 'forte', props('aprovar')),
-          ),
+          nao ?? [
+            erro
+              ? h('p', { class: 'p-erro wf-texto', role: 'alert' }, `Não valeu: ${erro}`)
+              : h(
+                  'p',
+                  null,
+                  p.versaoAtual
+                    ? 'Aprovar troca o de hoje, que vai para o histórico.'
+                    : 'Só depois de aprovado ele pode ser usado.',
+                ),
+            h(
+              'div',
+              { class: 'p-acoes' },
+              botao('Recusar', () => recusar(p), 'liso', props('recusar')),
+              !p.erros.length &&
+                botao(
+                  ocupado === 'proposta' ? 'Enviando…' : 'Aprovar',
+                  () => void aprovar(p),
+                  'forte',
+                  props('aprovar'),
+                ),
+            ),
+          ],
         ),
       ];
     }
@@ -426,7 +519,7 @@ const ConfigWorkflows = (() => {
       if (p) return telaProposta(p);
       const recados = [avisos(lista.falha), lista.editor && editor.aviso(desenhar)];
       return WorkflowsLista.desenho(lista, [categoria.nome, categoria.frase], recados, {
-        ...{ usar, novo: editor.novo },
+        ...{ usar: usarAqui, formulario, novo: editor.novo },
         abrir(x, tela) {
           abrir(x, tela);
           verArquivo = x.erros.length > 0; // do com erro, só há o arquivo para ver

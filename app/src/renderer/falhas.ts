@@ -45,6 +45,7 @@ const Falhas = {
     let agora: FalhasTela = { itens: [], andamento: null };
     let todas = false;
     let desenhado = '';
+    const abertos = new Set<string>(); // os itens com o detalhe à vista
     const ditas = new Map<string, number>(); // chave → a última vez anunciada
 
     const fala = h('p', { class: 'oculto', role: 'status' });
@@ -66,26 +67,37 @@ const Falhas = {
       if (aberta) caixa.querySelector('button')?.focus();
     }
     raiz.addEventListener('keydown', e => {
-      if (e.key !== 'Escape' || !raiz.hasAttribute('data-aberta')) return;
+      if (e.key !== 'Escape') return;
+      const chave = (e.target as HTMLElement).closest<HTMLElement>('[data-detalhe]')?.dataset.detalhe;
+      if (chave) {
+        e.stopPropagation();
+        return detalhar(chave);
+      }
+      if (!raiz.hasAttribute('data-aberta')) return;
       e.stopPropagation();
       abrir(false);
       selo.focus();
     });
 
-    function detalhes(f: FalhaTela, nome: string) {
-      const copiar = () => {
+    /** Abre ou fecha o detalhe na própria caixa; o teclado fica no botão dele. */
+    function detalhar(chave: string) {
+      if (!abertos.delete(chave)) abertos.add(chave);
+      desenhar();
+      [...caixa.querySelectorAll<HTMLElement>('[data-k]')].find(e => e.dataset.k === `detalhes ${chave}`)?.focus();
+    }
+
+    function detalhe(f: FalhaTela, nome: string) {
+      const copiar = () =>
         void copiarConferido(`${nome}\n${f.motivo}\n${f.detalhe}`).then(copiou =>
           copiou
             ? tela.avisar('copiado', 1500)
             : tela.avisar('Não consegui copiar. Selecione o texto e use Ctrl+C.', 8000, 'erro'),
         );
-        return false; // a janela continua aberta
-      };
-      Pecas.janela(
-        nome,
-        [h('p', null, f.motivo), h('p', { class: 'p-ajuda falhas-detalhe' }, f.detalhe)],
-        [{ texto: 'Copiar', fazer: copiar }],
-        { 'data-cancelar': 'Fechar' },
+      return h(
+        'div',
+        { class: 'falha-aberta', id: `falha-detalhe-${f.chave}`, 'data-detalhe': f.chave },
+        h('p', { class: 'p-ajuda falhas-detalhe', tabindex: '0', 'data-k': `texto ${f.chave}` }, f.detalhe),
+        Pecas.botao('Copiar', copiar, 'liso', { 'data-k': `copiar ${f.chave}`, 'aria-label': `Copiar: ${nome}` }),
       );
     }
 
@@ -120,19 +132,23 @@ const Falhas = {
           'aria-disabled': f.tentando && 'true',
         }),
         f.detalhe &&
-          Pecas.botao('Detalhes', () => detalhes(f, nome), 'liso', {
+          Pecas.botao('Detalhes', () => detalhar(f.chave), 'liso', {
             'data-k': `detalhes ${f.chave}`,
             'aria-label': `Detalhes: ${nome}`,
+            'aria-expanded': String(abertos.has(f.chave)),
+            'data-detalhe': f.chave,
           }),
+        !!f.detalhe && abertos.has(f.chave) && detalhe(f, nome),
       );
     }
 
     function desenhar() {
       const { itens, andamento } = agora;
       const cabem = aVista();
-      const sinal = JSON.stringify([agora, todas, cabem, itens.map(f => nomeFalha(f, tela.estado()))]);
+      const sinal = JSON.stringify([agora, todas, cabem, [...abertos], itens.map(f => nomeFalha(f, tela.estado()))]);
       if (sinal === desenhado) return;
       desenhado = sinal;
+      for (const chave of abertos) if (!itens.some(f => f.chave === chave)) abertos.delete(chave);
       const n = itens.length;
       const titulo = n === 1 ? 'Não abriu' : `${n} não abriram`;
       const passo = andamento

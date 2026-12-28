@@ -79,8 +79,14 @@
   white-space: nowrap;
 }
 
-.falha > :is(p, .p-botao) {
+.falha > :is(p, .p-botao, .falha-aberta) {
   grid-column: 1 / -1;
+}
+
+.falha-aberta {
+  display: grid;
+  gap: var(--esp-4);
+  min-width: 0;
 }
 
 .falha > p {

@@ -17,6 +17,8 @@ export const janelas: JanelaFalsa[] = [];
 type ItemDeMenu = { texto: string; fazer: () => void };
 export const menus: ItemDeMenu[][] = [];
 export const avisos: string[] = [];
+/** O que foi para a caixa da Conversa: missão e texto. */
+export const deixados: string[][] = [];
 export const prazos: { f: () => void; ms: number }[] = [];
 const SCRIPTS = [
   'agentes',
@@ -98,7 +100,7 @@ export const passar = () => new Promise(r => setImmediate(r)); // as promessas j
 export function limpar() {
   sessao.clear();
   local.clear();
-  janelas.length = menus.length = avisos.length = prazos.length = 0;
+  janelas.length = menus.length = avisos.length = deixados.length = prazos.length = 0;
   documento.body.replaceChildren();
   focar(null);
 }
@@ -106,16 +108,20 @@ export function limpar() {
 /** servidor: a resposta a cada pedido; o que a tela manda passa pela validação de verdade. */
 export function abrir(
   servidor: (p: PedidoWorkflows) => RespostaWorkflows | undefined,
-  { ponteAntiga = false, naFrente = (): boolean => true } = {},
+  {
+    ponteAntiga = false,
+    naFrente = (): boolean => true,
+    usar = undefined as Parameters<typeof ConfigWorkflows.criar>[0]['usar'] | undefined,
+  } = {},
 ) {
   const pedidos: PedidoWorkflows[] = [];
   const numeros: number[] = [];
   const usados: string[] = [];
   const sumiu: boolean[] = [];
   let responder: (n: number, r: RespostaWorkflows) => void = () => {};
-  let aoEstado: (e: { missoes: MissaoTela[]; caminho?: string }) => void = () => {};
+  const ouvem: ((e: { missoes: MissaoTela[]; caminho?: string }) => void)[] = [];
   const ponte = {
-    aoEstado: (f: typeof aoEstado) => void (aoEstado = f),
+    aoEstado: (f: (typeof ouvem)[number]) => void ouvem.push(f),
     ...(!ponteAntiga && {
       workflows: (n: number, p: PedidoWorkflows) => {
         const [, valido] = validar('workflows', [n, JSON.parse(JSON.stringify(p))]);
@@ -139,9 +145,14 @@ export function abrir(
     () => {},
   ) as Scripts;
   const pedir = s.PedidosWorkflows.criar(ponte as never);
-  s.PerguntaOk.ligar({ pedir, avisar: m => void avisos.push(m), verPassos: () => {} });
+  s.PerguntaOk.ligar({
+    pedir,
+    avisar: m => void avisos.push(m),
+    verPassos: () => {},
+    deixar: (...a) => void deixados.push(a),
+  });
   const pagina = s.ConfigWorkflows.criar(
-    { pedir, usar: w => void usados.push(w.nome) },
+    { pedir, usar: usar ?? (w => void usados.push(w.nome)) },
     x => sumiu.push(x),
     x => void avisos.push(x),
     naFrente,
@@ -154,7 +165,7 @@ export function abrir(
     ...{ s, pagina, raiz, pedidos, usados, sumiu, botao, categoria: s.ConfigWorkflows.categoria },
     /** A resposta que o servidor segurou (devolvendo undefined). */
     responder: (r: RespostaWorkflows) => responder(numeros.at(-1)!, r),
-    estado: (m: MissaoTela, caminho = 'C:\\exemplo\\horta') => aoEstado({ missoes: [m], caminho }),
+    estado: (m: MissaoTela, caminho = 'C:\\exemplo\\horta') => ouvem.forEach(f => f({ missoes: [m], caminho })),
     clicar: async (nome: string, de = raiz, detail = 1) => {
       const b = botao(nome, de);
       assert.ok(b, `sem o botão ${nome}: ${de.textContent}`);
