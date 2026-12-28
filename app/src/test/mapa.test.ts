@@ -2,12 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { El, guardado } from './dom-falso';
+import { carregar } from './carregar';
 
 // scripts comuns, como no agentes.test.ts
-const fonte = ['agentes', 'mapa'].map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8')).join('\n');
-const t = runInThisContext(`(function (window) {${fonte}\nreturn { gruposMapa, arrumarMapa, vizinhoMapa }; })`)({}) as {
+const t = carregar(['agentes', 'mapa'], '{ gruposMapa, arrumarMapa, vizinhoMapa }', ['window'])({}) as {
   gruposMapa: typeof gruposMapa;
   arrumarMapa: typeof arrumarMapa;
   vizinhoMapa: typeof vizinhoMapa;
@@ -145,10 +144,11 @@ function telaDoMapa() {
     return el;
   };
   const sessionStorage = guardado(new Map([['compasso.mapa', JSON.stringify({ camera: { x: 0, y: 0, z: 1 } })]]));
-  const fontes = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'mapa'].map(n =>
-    readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'),
-  );
-  const Tela = runInThisContext(`(function (window, document, ResizeObserver) {${fontes.join('\n')}\nreturn Mapa; })`)(
+  const Tela = carregar(['agentes', 'marcas', 'pecas-menu', 'pecas', 'mapa'], 'Mapa', [
+    'window',
+    'document',
+    'ResizeObserver',
+  ])(
     { sessionStorage },
     { createElement },
     class {

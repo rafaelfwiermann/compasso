@@ -1,15 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar } from '../comum/ipc';
 import { memoria, pastaValida } from '../main/memoria';
 import { ErroHttp } from '../main/pedido';
+import { carregar } from './carregar';
 
-const fonte = readFileSync(join(__dirname, '../renderer/config-memoria.js'), 'utf8');
-const tela = runInThisContext(`(function () {${fonte}\nreturn ConfigMemoria; })`)() as typeof ConfigMemoria;
+const tela = carregar(['config-memoria'], 'ConfigMemoria')() as typeof ConfigMemoria;
 const ligada = { bypass_orquestrador: true, memoria_ligada: true };
 const desligada = { ...ligada, memoria_ligada: false };
 const de = (modo: string, motivo = '') => ({ modo, motivo });

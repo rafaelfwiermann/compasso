@@ -119,11 +119,12 @@ type Config struct {
 	// as contas a mais de cada IA (contas_limites.go). Não muda pelo POST /api/config
 	Contas map[string][]ContaIA `json:"contas,omitempty"`
 	// o resto do cadastro (contas_cadastro.go), por IA e só pelas rotas dele: o nome da conta do programa; em qual abre o projeto sem
-	// escolha; a de cada projeto (chavePasta); e a função ligada, que é o padrão. Conta é "claude", a do programa, ou "claude-2"
+	// escolha; a de cada projeto (chavePasta); e a função ligada, que é o padrão. Conta é "claude", a do programa, ou "claude-2-7f3a"
 	ContasDoPrograma map[string]string            `json:"contas_do_programa,omitempty"`
 	ContaPadrao      map[string]string            `json:"conta_padrao,omitempty"`
 	ContaDoProjeto   map[string]map[string]string `json:"conta_do_projeto,omitempty"`
 	VariasContas     map[string]bool              `json:"varias_contas"` // sempre vai: é por ela que a tela sabe que o servidor tem contas
+	cadastroPerdido  string                       // o config.json em que algum destes cinco não se leu, sem leitura boa antes; vazio = leu, ou só há a conta do programa
 	// ao delegar, um modelo de fora escolhe a linha da tabela "Quem faz cada tarefa" (decisor.go). Só roda com a chave de um
 	// serviço (decisor_chave.go) e com linhas na tabela. servico: o que é perguntado primeiro
 	DecisorLigado  bool   `json:"decisor_ligado"`
@@ -530,6 +531,7 @@ func camposDe(c Config) (m map[string]json.RawMessage) {
 // segura; com o arquivo ilegível (err), ela inteira. Só com a travaConfig na mão.
 func (n *Nucleo) montarConfig(campos map[string]json.RawMessage, err error) (Config, string) {
 	c, reserva, problema := configPadrao, configSegura(), ""
+	reserva.cadastroPerdido = n.arqConfig()
 	if n.configBoa != nil {
 		reserva = *n.configBoa
 	}
@@ -544,6 +546,9 @@ func (n *Nucleo) montarConfig(campos map[string]json.RawMessage, err error) (Con
 				ruins = append(ruins, err.Error())
 				if !errors.Is(err, errEmParte) {
 					_ = c.aplicar(nome, daReserva[nome]) // vazio na reserva: fica o padrão dele, que é o seguro
+					if slices.Contains(camposDasContas, nome) {
+						c.cadastroPerdido = reserva.cadastroPerdido
+					}
 				}
 			}
 		}
@@ -552,6 +557,9 @@ func (n *Nucleo) montarConfig(campos map[string]json.RawMessage, err error) (Con
 	if err == nil {
 		boa := c // antes da herança: o que ninguém escolheu segue o valor de agora do outro campo
 		n.configBoa = &boa
+	}
+	if c.cadastroPerdido != "" && !n.haOutraConta() {
+		c.cadastroPerdido = ""
 	}
 	c.herdar()
 	if problema != "" {
@@ -586,6 +594,9 @@ func (n *Nucleo) mudarConfigCom(f func(Config) (map[string]json.RawMessage, erro
 		return Config{}, recusa
 	}
 	if errors.Is(err, errConfigEstragado) {
+		if atual.cadastroPerdido != "" { // o arquivo novo sairia sem as contas, e sem aviso
+			return Config{}, atual.semCadastro()
+		}
 		guardado := n.arqConfig() + ".estragado-" + time.Now().Format("20060102-150405.000")
 		texto, erro := os.ReadFile(n.arqConfig())
 		if erro == nil {
@@ -655,6 +666,10 @@ func (n *Nucleo) mudarConfigHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	c, err := n.mudarConfig(mudancas)
+	if ehRecusaConta(err) {
+		responder(w, nil, err)
+		return
+	}
 	if err != nil {
 		http.Error(w, "não gravei a configuração: "+err.Error(), http.StatusInternalServerError)
 		return

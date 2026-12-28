@@ -4,6 +4,7 @@ package main
 // pasta de uma conta, nem entra ou sai do login dela: isso é do próprio programa, num terminal.
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // ---------- o que o config.json diz ----------
@@ -120,13 +123,36 @@ func (c Config) variasContas(ia string) bool {
 
 // ---------- mudar ----------
 
+// cadastro: os campos do config.json que são das contas.
+func (c Config) cadastro() map[string]any {
+	return map[string]any{"contas": c.Contas, "contas_do_programa": c.ContasDoPrograma, "conta_padrao": c.ContaPadrao,
+		"conta_do_projeto": c.ContaDoProjeto, "varias_contas": c.VariasContas}
+}
+
 // camposDasContas: só mudam pelas rotas daqui. A tela que mandasse o mapa inteiro desfaria o que mudou no meio, e a conta que
 // sumisse levaria os projetos e as conversas dela.
-var camposDasContas = []string{"contas", "contas_do_programa", "conta_padrao", "conta_do_projeto", "varias_contas"}
+var camposDasContas = slices.Sorted(maps.Keys(Config{}.cadastro()))
+
+// haOutraConta: há pasta de conta neste computador, ou não deu para ver. Quem nunca teve outra não perde nada com o cadastro que não se lê.
+func (n *Nucleo) haOutraConta() bool {
+	pastas, err := os.ReadDir(n.pastaDasContas())
+	return err != nil && !errors.Is(err, os.ErrNotExist) ||
+		slices.ContainsFunc(pastas, func(p os.DirEntry) bool { _, id := separarConta(strings.ToLower(p.Name())); return id != "" })
+}
+
+// semCadastro: não se sabe em que conta cada projeto abre. Abrir na do programa, ou gravar por cima, trocaria de conta sem ninguém ver.
+func (c Config) semCadastro() error {
+	s := fmt.Sprintf("Não consegui ler em que conta cada projeto abre (%s): nada novo abre, e nada se grava por cima. Conserte o arquivo, "+
+		"ou apague-o para começar as configurações do zero: aí tudo abre na conta do programa, e as pastas das outras ficam.", c.cadastroPerdido)
+	return recusaConta{s, s}
+}
 
 // mudarContas aplica uma mudança no cadastro, sem ninguém gravar no meio, e faz os limites serem lidos de acordo.
 func (n *Nucleo) mudarContas(mudar func(*Config) error) (Config, error) {
 	depois, err := n.mudarConfigCom(func(c Config) (map[string]json.RawMessage, error) {
+		if c.cadastroPerdido != "" {
+			return nil, c.semCadastro()
+		}
 		if campos, err := n.camposConfig(); err == nil && campos["contas"] != nil {
 			var lidas map[string][]ContaIA
 			if err := contasDoArquivo(&lidas, "contas", campos["contas"]); err != nil && (errors.Is(err, errContaFora) || !errors.Is(err, errEmParte)) {
@@ -147,12 +173,12 @@ func (n *Nucleo) mudarContas(mudar func(*Config) error) (Config, error) {
 			return nil, err
 		}
 		mudancas := map[string]json.RawMessage{}
-		for i, v := range []any{c.Contas, c.ContasDoPrograma, c.ContaPadrao, c.ContaDoProjeto, c.VariasContas} {
+		for campo, v := range c.cadastro() {
 			b, err := json.Marshal(v)
 			if err != nil {
 				return nil, err
 			}
-			mudancas[camposDasContas[i]] = b
+			mudancas[campo] = b
 		}
 		return mudancas, nil
 	})
@@ -193,13 +219,14 @@ func (c *Config) nomeNovo(ia, id, nome string) (string, error) {
 	return nome, nil
 }
 
-// idNovo: o seguinte ao maior já usado, no cadastro (as tiradas ficam nele) ou numa pasta que tenha sobrado de um config.json perdido.
+// idNovo: o número seguinte ao maior já usado, no cadastro (as tiradas ficam nele) ou numa pasta que tenha sobrado de um config.json
+// perdido, e um pedaço sorteado (reConta).
 func (n *Nucleo) idNovo(c *Config, ia string) (string, error) {
 	usados := []string{}
 	for _, x := range c.Contas[ia] {
 		usados = append(usados, x.ID)
 	}
-	pastas, err := os.ReadDir(filepath.Dir(n.pastaDaConta(ia, "x")))
+	pastas, err := os.ReadDir(n.pastaDasContas())
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
@@ -209,11 +236,13 @@ func (n *Nucleo) idNovo(c *Config, ia string) (string, error) {
 	maior := 1
 	for _, id := range usados {
 		if da, certo := separarConta(id); da == ia && certo != "" {
-			num, _ := strconv.Atoi(strings.TrimPrefix(certo, ia+"-"))
+			num, _ := strconv.Atoi(strings.Split(certo, "-")[1])
 			maior = max(maior, num)
 		}
 	}
-	id := fmt.Sprintf("%s-%d", ia, maior+1)
+	sorteio := make([]byte, 2)
+	_, _ = rand.Read(sorteio) // nunca devolve erro
+	id := fmt.Sprintf("%s-%d-%x", ia, maior+1, sorteio)
 	if da, _ := separarConta(id); da != ia {
 		return "", recusado("não há mais números para contas novas")
 	}
@@ -270,22 +299,34 @@ func (n *Nucleo) renomearConta(conta, nome string) (Config, error) {
 }
 
 // tirarConta: ela fica guardada, com a pasta, e pode voltar. Os projetos dela passam à padrão; se a padrão era ela, volta a ser a do
-// programa. O registro é olhado com a configuração travada: quem abre no meio a acha tirada (envParaAbrir).
+// programa. Os bancos dos projetos são olhados sem a travaConfig, porque um preso pararia o servidor. Quem abre no meio não escapa: ele se
+// põe no registro e depois confere a conta (podeUsarAgora); aqui se marca a conta e depois se olha o registro. Um dos dois vê o outro.
 func (n *Nucleo) tirarConta(conta string) (Config, error) {
+	c := n.config()
+	ia, id, err := c.contaDoPedido(conta)
+	switch {
+	case err != nil:
+		return Config{}, err
+	case id == "":
+		return Config{}, recusado("a conta que o %s já usa fora do compasso não pode ser tirada", programasUso[ia].nome)
+	}
+	if _, ja := n.tirando.LoadOrStore(id, true); ja {
+		return Config{}, recusado("esta conta já está sendo tirada")
+	}
+	defer n.tirando.Delete(id) // só depois de gravado
+	abertos, semResposta, err := n.abertosNaConta(id)
+	switch {
+	case err != nil:
+		return Config{}, fmt.Errorf("não consegui conferir se há terminal aberto nela: %w", err)
+	case len(abertos) > 0:
+		return Config{}, recusado("ainda há terminal aberto ou na fila nesta conta. Feche antes: %s", strings.Join(abertos, ", "))
+	case len(semResposta) > 0:
+		return Config{}, recusado("não consegui ver se há terminal aberto nesta conta em: %s. Confira se o disco ou a rede da pasta está ligado, "+
+			"ou tire o projeto da lista, e tente de novo", strings.Join(semResposta, ", "))
+	}
 	return n.mudarContas(func(c *Config) error {
-		ia, id, err := c.contaDoPedido(conta)
-		if err != nil {
+		if _, _, err := c.contaDoPedido(conta); err != nil {
 			return err
-		}
-		if id == "" {
-			return recusado("a conta que o %s já usa fora do compasso não pode ser tirada", programasUso[ia].nome)
-		}
-		abertos, err := n.abertosNaConta(id)
-		if err != nil {
-			return fmt.Errorf("não consegui conferir se há terminal aberto nela: %w", err)
-		}
-		if len(abertos) > 0 {
-			return recusado("ainda há terminal aberto ou na fila nesta conta. Feche antes: %s", strings.Join(abertos, ", "))
 		}
 		n.logins.Delete(id)
 		c.Contas[ia][c.indiceConta(ia, id)].Tirada = true
@@ -301,23 +342,79 @@ func (n *Nucleo) tirarConta(conta string) (Config, error) {
 	})
 }
 
-// abertosNaConta: os agentes de pé, em todos os projetos. O terminal avulso quem conhece é o app.
-func (n *Nucleo) abertosNaConta(id string) (quem []string, err error) {
-	for _, e := range n.projetos() {
-		as, err := e.reg.AgentesVivos()
+// abertosNaConta: os agentes de pé em cada projeto da lista, e os projetos que não deu para conferir. O terminal avulso quem conhece é
+// o app.
+func (n *Nucleo) abertosNaConta(id string) (quem, semResposta []string, err error) {
+	ws, err := n.global.Workspaces(time.Time{})
+	if err != nil {
+		return nil, nil, err
+	}
+	type visto struct {
+		quem []string
+		err  error
+	}
+	vistos := make([]visto, len(ws))
+	var olhando sync.WaitGroup
+	for i, w := range ws {
+		olhando.Go(func() {
+			vistos[i] = noPrazo(n, w.Caminho, oDono, visto{err: errors.New("não respondeu a tempo")}, func() (v visto) {
+				v.quem, v.err = n.abertosNoProjeto(w, id)
+				return v
+			})
+		})
+	}
+	olhando.Wait()
+	for i, v := range vistos {
+		quem = append(quem, v.quem...)
+		if v.err != nil {
+			semResposta = append(semResposta, ws[i].Nome)
+			n.evento(n.Casa, map[string]any{"ev": "contas", "acao": "tirar", "conta": id, "projeto": ws[i].Caminho, "erro": v.err.Error()})
+		}
+	}
+	return quem, semResposta, nil
+}
+
+// abertosNoProjeto não o carrega. No que não está carregado, o banco pode ter ficado para trás: vale quem ainda tem processo.
+func (n *Nucleo) abertosNoProjeto(w RegWorkspace, id string) (quem []string, err error) {
+	e := n.aberto(w.ID)
+	var reg *Registro
+	if e != nil {
+		reg = e.reg
+	} else {
+		switch motivo := n.VerPasta(w.Caminho); motivo {
+		case "":
+		case pastaSumiu:
+			return nil, nil
+		default:
+			return nil, errors.New(fraseDaPasta(motivo))
+		}
+		lido, fechar, err := lerRegistro(n.bancoDe(w.Caminho))
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		defer fechar()
+		// shortcut: o banco de outra versão é dado como sem ninguém, porque o de antes das contas não tem nenhuma; trocar quando houver
+		// migração depois delas
+		if atual, err := lido.VersaoAtual(); err != nil || !atual {
+			return nil, err
+		}
+		reg = lido
+	}
+	as, err := reg.AgentesVivos()
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range as {
+		if a.Conta != id || e == nil && !a.temProcesso() {
+			continue
+		}
+		m, err := reg.Missao(a.MissaoID)
 		if err != nil {
 			return nil, err
 		}
-		for _, a := range as {
-			if a.Conta != id {
-				continue
-			}
-			m, err := e.reg.Missao(a.MissaoID)
-			if err != nil {
-				return nil, err
-			}
-			quem = append(quem, fmt.Sprintf("%s da %s (%s)", a.Codigo(), m.Codigo(), e.Nome))
-		}
+		quem = append(quem, fmt.Sprintf("%s da %s (%s)", a.Codigo(), m.Codigo(), w.Nome))
 	}
 	return quem, nil
 }
@@ -412,7 +509,7 @@ func (c *Config) porNoProjeto(pasta, ia, conta string) {
 // tirar: já mudou, e o lugar antigo não precisa mais dela.
 func (n *Nucleo) levarContaDoProjeto(de, para string, tirar bool) error {
 	de, para = chavePasta(de), chavePasta(para)
-	if de == para || n.config().ContaDoProjeto[de] == nil {
+	if c := n.config(); de == para || c.ContaDoProjeto[de] == nil && c.cadastroPerdido == "" {
 		return nil
 	}
 	_, err := n.mudarContas(func(c *Config) error {
@@ -442,91 +539,42 @@ func (n *Nucleo) ligarVariasContas(ia string, ligado *bool) (Config, error) {
 
 // ---------- HTTP ----------
 
-// Todas respondem com a configuração inteira, como o POST /api/config. A conta nova é a última da lista da IA.
-
-func (n *Nucleo) adicionarContaHTTP(w http.ResponseWriter, r *http.Request) {
-	var p struct {
+type (
+	pedidoConta struct {
+		Conta string `json:"conta"`
+	}
+	pedidoContaNova struct {
 		IA   string `json:"ia"`
 		Nome string `json:"nome"`
 	}
-	if ler(w, r, &p) {
-		c, err := n.adicionarConta(p.IA, p.Nome)
-		responder(w, c, err)
-	}
-}
-
-func (n *Nucleo) renomearContaHTTP(w http.ResponseWriter, r *http.Request) {
-	var p struct {
+	pedidoNomeDaConta struct {
 		Conta string `json:"conta"`
 		Nome  string `json:"nome"`
 	}
-	if ler(w, r, &p) {
-		c, err := n.renomearConta(p.Conta, p.Nome)
-		responder(w, c, err)
-	}
-}
-
-func (n *Nucleo) tirarContaHTTP(w http.ResponseWriter, r *http.Request) {
-	var p struct {
-		Conta string `json:"conta"`
-	}
-	if ler(w, r, &p) {
-		c, err := n.tirarConta(p.Conta)
-		responder(w, c, err)
-	}
-}
-
-func (n *Nucleo) voltarContaHTTP(w http.ResponseWriter, r *http.Request) {
-	var p struct {
-		Conta string `json:"conta"`
-	}
-	if ler(w, r, &p) {
-		c, err := n.voltarConta(p.Conta)
-		responder(w, c, err)
-	}
-}
-
-func (n *Nucleo) tetosDaContaHTTP(w http.ResponseWriter, r *http.Request) {
-	var p struct {
+	pedidoTetos struct {
 		Conta         string `json:"conta"`
 		Teto5hPct     int    `json:"teto_5h_pct"`
 		TetoSemanaPct int    `json:"teto_semana_pct"`
 	}
-	if ler(w, r, &p) {
-		c, err := n.tetosDaConta(p.Conta, p.Teto5hPct, p.TetoSemanaPct)
-		responder(w, c, err)
-	}
-}
-
-func (n *Nucleo) contaPadraoHTTP(w http.ResponseWriter, r *http.Request) {
-	var p struct {
-		Conta string `json:"conta"`
-	}
-	if ler(w, r, &p) {
-		c, err := n.contaPadrao(p.Conta)
-		responder(w, c, err)
-	}
-}
-
-func (n *Nucleo) contaDoProjetoHTTP(w http.ResponseWriter, r *http.Request) {
-	var p struct {
+	pedidoContaDoProjeto struct {
 		Projeto string `json:"projeto"`
 		IA      string `json:"ia"`
 		Conta   string `json:"conta"`
 	}
-	if ler(w, r, &p) {
-		c, err := n.contaDoProjeto(p.Projeto, p.IA, p.Conta)
-		responder(w, c, err)
-	}
-}
-
-func (n *Nucleo) ligarVariasContasHTTP(w http.ResponseWriter, r *http.Request) {
-	var p struct {
+	pedidoVariasContas struct {
 		IA     string `json:"ia"`
 		Ligado *bool  `json:"ligado"`
 	}
-	if ler(w, r, &p) {
-		c, err := n.ligarVariasContas(p.IA, p.Ligado)
-		responder(w, c, err)
+)
+
+// contaHTTP atende as rotas /api/contas/*. Todas respondem com a configuração inteira, como o POST /api/config. A conta nova é a última
+// da lista da IA.
+func contaHTTP[P any](mudar func(P) (Config, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var p P
+		if ler(w, r, &p) {
+			c, err := mudar(p)
+			responder(w, c, err)
+		}
 	}
 }

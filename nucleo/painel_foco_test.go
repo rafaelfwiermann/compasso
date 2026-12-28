@@ -311,7 +311,7 @@ func TestScriptPS1(t *testing.T) {
 
 			ps1 := filepath.Join(dir, "run.ps1")
 			c := Comando{Exe: os.Args[0], Args: append([]string{"-test.run=^TestPainelCLI$", "--"}, args...), Cwd: dir,
-				Env: []string{"COMPASSO_URL=" + srv.URL, "COMPASSO_AGENTE=3", `CLAUDE_CONFIG_DIR=C:\it's\claude-2`}}
+				Env: []string{"COMPASSO_URL=" + srv.URL, "COMPASSO_AGENTE=3", `CLAUDE_CONFIG_DIR=C:\it's\claude-2-7f3a`}}
 			escrever(t, filepath.Join(dir, "servidor.chave"), "a-do-servidor")
 			s := scriptPS1(c, Abertura{Agente: RegAgente{ID: 3}, WS: "w-1", URL: srv.URL}, falso, "7778", filepath.Join(dir, "servidor.chave"))
 			if err := os.WriteFile(ps1, []byte(s), 0o644); err != nil {
@@ -344,7 +344,7 @@ func TestScriptPS1(t *testing.T) {
 				t.Errorf("args: %q", got["args"])
 			}
 			// o proxy da empresa continua; a chave e o endereço que cobrariam saem; a conta é a do comando, e não a do Windows
-			if env := []string{`CLAUDE_CONFIG_DIR=C:\it's\claude-2`, "COMPASSO_AGENTE=3", "COMPASSO_CHAVE=a-do-agente", "COMPASSO_URL=" + srv.URL, "HTTPS_PROXY=http://proxy.da.empresa"}; !slices.Equal(got["env"], env) {
+			if env := []string{`CLAUDE_CONFIG_DIR=C:\it's\claude-2-7f3a`, "COMPASSO_AGENTE=3", "COMPASSO_CHAVE=a-do-agente", "COMPASSO_URL=" + srv.URL, "HTTPS_PROXY=http://proxy.da.empresa"}; !slices.Equal(got["env"], env) {
 				t.Errorf("env: %q", got["env"])
 			}
 		})

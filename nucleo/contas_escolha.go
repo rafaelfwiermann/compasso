@@ -61,6 +61,9 @@ func idDaConta(ia, conta string) string {
 // escolherConta: em que conta abre o que é novo neste projeto. Com a função desligada, na padrão. No erro, a conta vem mesmo assim.
 func (c Config) escolherConta(ia, projeto string) (conta string, err error) {
 	conta = cmp.Or(c.ContaPadrao[ia], ia)
+	if c.cadastroPerdido != "" {
+		return conta, c.semCadastro()
+	}
 	if c.variasContas(ia) {
 		conta = cmp.Or(c.ContaDoProjeto[chavePasta(projeto)][ia], conta)
 	}
@@ -81,6 +84,8 @@ func (c Config) podeUsar(ia, id, conversaDe string) error {
 			s = "O compasso não reconhece a conta gravada para o " + conversaDe + ", e não abre nada no lugar dela."
 		}
 		return recusaConta{s, s}
+	case i < 0 && c.cadastroPerdido != "":
+		return c.semCadastro()
 	case i < 0:
 		return c.recusarConta(ia, id, "A conta %[1]s não está no cadastro deste computador, e nada abre no lugar dela.")
 	case c.Contas[ia][i].Tirada && conversaDe != "":
@@ -99,21 +104,49 @@ const (
 	valeLogin = time.Minute
 )
 
+// podeUsarAgora: o podeUsar com a conta que está sendo tirada. A marca é olhada antes da configuração: quando ela sai, a conta já está
+// gravada como tirada.
+func (n *Nucleo) podeUsarAgora(ia, id, conversaDe string) error {
+	_, saindo := n.tirando.Load(id)
+	c := n.config()
+	if saindo {
+		return c.recusarConta(ia, id, "A conta %[1]s está sendo tirada agora, e nada abre nela. Tente de novo em um minuto.")
+	}
+	return c.podeUsar(ia, id, conversaDe)
+}
+
 // contaComPasta: o cadastro e a pasta, sem abrir programa nenhum.
 func (n *Nucleo) contaComPasta(ia, id, conversaDe string) error {
-	c := n.config()
-	if err := c.podeUsar(ia, id, conversaDe); err != nil || id == "" {
+	if err := n.podeUsarAgora(ia, id, conversaDe); err != nil || id == "" {
 		return err
 	}
 	if st, err := os.Stat(n.pastaDaConta(ia, id)); err != nil || !st.IsDir() {
-		return c.recusarConta(ia, id, "A pasta da conta %[1]s sumiu deste computador, e nada abre no lugar dela. Em Configurações, Suas IAs, %[2]s, "+
+		return n.config().recusarConta(ia, id, "A pasta da conta %[1]s sumiu deste computador, e nada abre no lugar dela. Em Configurações, Suas IAs, %[2]s, "+
 			"tire a conta e ponha de volta: a pasta nasce de novo, e você entra outra vez.", programasUso[ia].nome)
 	}
 	return nil
 }
 
-func (c Config) contaSemLogin(ia, id string) error {
+// loginNaoServe: entrou = há um login, mas não é o da assinatura.
+func (c Config) loginNaoServe(ia, id string, entrou bool) error {
+	if entrou {
+		return c.recusarConta(ia, id, "A conta %[1]s está com um login que cobra por uso, e não com o da assinatura. Saia dele e entre com a "+
+			"assinatura em Configurações, Suas IAs, %[2]s.", programasUso[ia].nome)
+	}
 	return c.recusarConta(ia, id, "A conta %[1]s está sem login. Entre em Configurações, Suas IAs, %[2]s.", programasUso[ia].nome)
+}
+
+// semSaberDoLogin: por que o programa não disse se há login, no meio de uma frase.
+func semSaberDoLogin(nome string, err error) string {
+	switch {
+	case errors.Is(err, errSemPrograma):
+		return "não achei o " + nome + " neste computador"
+	case errors.Is(err, errFormato):
+		return "o " + nome + " respondeu de um jeito que o compasso não entende, e pode ser preciso atualizar um dos dois"
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, errSemConsulta):
+		return "o " + nome + " demorou demais para responder"
+	}
+	return "o " + nome + " " + err.Error()
 }
 
 // contaPronta confere também o login, com o próprio programa e sem gastar mensagem. A do programa não é conferida aqui.
@@ -126,51 +159,54 @@ func (n *Nucleo) contaPronta(ia, id, conversaDe string) error {
 	}
 	ctx, parar := context.WithTimeout(n.ctx, prazoLogin)
 	defer parar()
-	entrou, err := temLogin(ctx, ia, n.envDaConta(ia, id))
+	entrou, assinatura, err := temLogin(ctx, ia, n.envDaConta(ia, id))
 	switch {
 	case err != nil:
-		return n.config().recusarConta(ia, id, "Não consegui conferir se a conta %[1]s está com login: %[2]s. Tente de novo.", fraseSemLeitura(programasUso[ia].nome, err))
-	case !entrou:
-		return n.config().contaSemLogin(ia, id)
+		return n.config().recusarConta(ia, id, "Não consegui conferir se a conta %[1]s está com login: %[2]s. Tente de novo.", semSaberDoLogin(programasUso[ia].nome, err))
+	case !assinatura:
+		return n.config().loginNaoServe(ia, id, entrou)
 	}
 	n.logins.Store(id, time.Now())
 	return nil
 }
 
-// temLogin pergunta ao programa, na conta deste ambiente. A resposta traz o e-mail: daqui só sai o sim ou o não.
-func temLogin(ctx context.Context, ia string, env []string) (entrou bool, err error) {
+// temLogin pergunta ao programa, na conta deste ambiente. A resposta traz o e-mail: daqui só sai se
+// há login e se é o da assinatura, o único que não cobra por uso. A regra do Claude é a mesma do lerConta (app\src\main\ia-claude.ts).
+func temLogin(ctx context.Context, ia string, env []string) (entrou, assinatura bool, err error) {
 	if ia == usoCodex {
 		var conta contaCodex
 		err = conversarCodex(ctx, env, argsUsoCodex, func(f *falaCodex) error { return f.resultado("account/read", map[string]any{}, &conta) })
 		if errors.Is(err, errSemLogin) {
-			return false, nil
+			return false, false, nil
 		}
-		return conta.Account.Tipo != "", err
+		return conta.Account.Tipo != "", conta.daAssinatura(), err
 	}
 	exe := acharClaudeUso()
 	if exe == "" {
-		return false, errSemPrograma
+		return false, false, errSemPrograma
 	}
 	_, err = conversar(ctx, exe, []string{"auth", "status"}, append(envLeitura(os.Environ()), env...), os.TempDir(), soLer(func(saida io.Reader) (dadosUso, error) {
 		var r struct {
-			Entrou *bool `json:"loggedIn"`
+			Entrou   *bool  `json:"loggedIn"`
+			Metodo   string `json:"authMethod"`
+			Guardado bool   `json:"storedClaudeAiLogin"` // há uma chave em vigor, que o compasso deixa de fora, e o da assinatura vale
 		}
 		b, err := io.ReadAll(io.LimitReader(saida, 64<<10))
 		if err == nil && (json.Unmarshal(b, &r) != nil || r.Entrou == nil) {
 			err = errFormato // sem o texto dele, que tem o e-mail
 		}
 		if err == nil {
-			entrou = *r.Entrou
+			entrou, assinatura = *r.Entrou, *r.Entrou && (r.Metodo == "claude.ai" || r.Guardado)
 		}
 		return dadosUso{}, err
 	}))
-	return entrou, err
+	return entrou, assinatura, err
 }
 
 // envParaAbrir: o ambiente da conta do agente, com o cadastro conferido de novo. Sempre depois de ele estar "abrindo" no registro:
-// quem tira a conta olha o registro e depois grava, e um dos dois vê o outro.
+// quem tira a conta a marca e depois olha o registro, e um dos dois vê o outro.
 func (n *Nucleo) envParaAbrir(ia string, a RegAgente) ([]string, error) {
-	if err := n.config().podeUsar(ia, a.Conta, a.Codigo()); err != nil {
+	if err := n.podeUsarAgora(ia, a.Conta, a.Codigo()); err != nil {
 		return nil, err
 	}
 	return n.envDaConta(ia, a.Conta), nil
@@ -186,7 +222,8 @@ func iaDoExe(exe string) string {
 
 // ---------- as contas da missão ----------
 
-// contasDaMissao é o contas.json da pasta do orquestrador: os ids, vazios na conta do programa.
+// contasDaMissao é o contas.json da pasta do orquestrador: os ids, vazios na conta do programa. O registro dele guarda as mesmas, para o
+// arquivo que sumiu ou se estragou não virar "as dos programas".
 type contasDaMissao struct {
 	Claude string `json:"claude"`
 	Codex  string `json:"codex"`
@@ -214,20 +251,44 @@ func (n *Nucleo) contasNovas(projeto string) (contasDaMissao, error) {
 	return r, err
 }
 
-// contasDoOrq: as da missão deste orquestrador. Sem o arquivo, são as dos programas: a missão é de antes de haver contas. O que não bate
-// com o registro dele não se usa, porque os ajudantes abririam noutra conta calados.
+// contasDoOrq: as da missão deste orquestrador. Sem o arquivo nem o registro delas, são as dos programas: a missão é de antes de haver
+// contas. Só sem o arquivo, ou sem bater com a conta dele, nada se usa: os ajudantes abririam noutra conta calados.
 func (n *Nucleo) contasDoOrq(e *espaco, orq RegAgente) (c contasDaMissao, err error) {
 	dir, err := e.dirAgente(orq)
 	if err != nil {
 		return c, err
 	}
 	err = lerJSON(filepath.Join(dir, arqContas), &c)
-	if err != nil && !errors.Is(err, os.ErrNotExist) || c.Claude != orq.Conta {
-		s := fmt.Sprintf("As contas desta missão não se leem, ou não são as do %s (%s). Nada abre até o orquestrador recomeçar do zero.",
+	if errors.Is(err, os.ErrNotExist) {
+		gravadas, erro := e.reg.ContasDaMissao(orq.ID)
+		if erro != nil {
+			return c, erro
+		}
+		if gravadas == "" {
+			err = nil
+		}
+	}
+	if err != nil || c.Claude != orq.Conta {
+		s := fmt.Sprintf("As contas desta missão não se leem, ou não são as do %s (%s). Nada abre até o dono fechar o orquestrador e abrir de novo, o que refaz o arquivo.",
 			orq.Codigo(), filepath.Join(dir, arqContas))
 		return c, recusaConta{s, s}
 	}
 	return c, nil
+}
+
+// gravarContas põe o contas.json na pasta do orquestrador que está abrindo. Na conversa que continua, refaz o arquivo pelo registro; a de
+// antes de haver contas segue sem ele.
+func (e *espaco) gravarContas(orq RegAgente, dir string, c contasDaMissao, nova bool) error {
+	if !nova {
+		gravadas, err := e.reg.ContasDaMissao(orq.ID)
+		if err != nil || gravadas == "" {
+			return err
+		}
+		if json.Unmarshal([]byte(gravadas), &c) != nil || c.Claude != orq.Conta {
+			return nil // banco mexido: fica o arquivo que há, e quem delega confere
+		}
+	}
+	return gravarJSON(filepath.Join(dir, arqContas), c)
 }
 
 // ---------- continuar uma conversa ----------
@@ -243,18 +304,15 @@ func (n *Nucleo) paraRetomar(e *espaco, a RegAgente) (retomada, error) {
 		return retomada{}, err
 	}
 	if n.contaDoArquivo(s.Transcricao) != a.Conta {
-		s := fmt.Sprintf("A última conversa do %s está guardada numa conta, e o registro dele diz outra: ela não continua.", a.Codigo())
-		if a.Papel == "orquestrador" {
-			s += " Para começar uma nova, abra a missão do zero."
-		}
-		return retomada{}, recusaConta{s, s}
+		// o começo é o do sessaoParaRetomar: é por ele que a tela oferece "Começar do zero" (motivoDaRecusa, em falhas.ts)
+		return retomada{}, recusado("a conversa do %s não existe mais na conta dele: a última que há nasceu noutra conta, e não continua nesta", a.Codigo())
 	}
 	return e.sessaoParaRetomar(a)
 }
 
 // contaDoArquivo: o id da conta em cuja pasta o arquivo está; vazio fora da pasta das contas, que é onde ficam os da do programa.
 func (n *Nucleo) contaDoArquivo(arq string) string {
-	rel, err := filepath.Rel(chavePasta(filepath.Dir(n.pastaDaConta(usoClaude, "x"))), chavePasta(arq))
+	rel, err := filepath.Rel(chavePasta(n.pastaDasContas()), chavePasta(arq))
 	if err != nil || !filepath.IsLocal(rel) {
 		return ""
 	}
@@ -271,10 +329,10 @@ func (n *Nucleo) contaDoAvulso(ia string, p pedidoAbrir) (conta string, env []st
 		return conta, nil, err
 	}
 	id := idDaConta(ia, conta)
-	if err = n.contaPronta(ia, id, ""); err == nil && id != "" && !p.Contas {
-		err = recusado("esta janela do compasso é de antes de haver mais de uma conta, e abriria na conta errada. Feche e abra o compasso")
+	if id != "" && !p.Contas { // antes do login, que pode demorar mais que os 5 s dela: sem resposta, ela abre na do programa
+		return conta, nil, recusado("esta janela do compasso é de antes de haver mais de uma conta, e abriria na conta errada. Feche e abra o compasso")
 	}
-	return conta, n.envDaConta(ia, id), err
+	return conta, n.envDaConta(ia, id), n.contaPronta(ia, id, "")
 }
 
 // ---------- o recibo ----------

@@ -2,20 +2,17 @@
 // do teto, um por janela. O relógio é o dos testes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar } from '../comum/ipc';
 import { usoTela, type UsoTela } from '../comum/uso';
 import { ErroHttp } from '../main/pedido';
 import { limites } from '../main/uso';
 import { documento, El } from './dom-falso';
+import { carregar } from './carregar';
 
-const fonte = ['agentes', 'marcas', 'uso', 'avisos-limite', 'avisos', 'config-limite']
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
-const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { tempoAteRenovar, usoNaBarra, usoDaIa, fraseUso, resumoDaBarra, juntarTeto, ConfigLimite }; })`,
+const t = carregar(
+  ['agentes', 'marcas', 'uso', 'avisos-limite', 'avisos', 'config-limite'],
+  '{ tempoAteRenovar, usoNaBarra, usoDaIa, fraseUso, resumoDaBarra, juntarTeto, ConfigLimite }',
+  ['window'],
 )({}) as {
   tempoAteRenovar: typeof tempoAteRenovar;
   usoNaBarra: typeof usoNaBarra;
@@ -139,14 +136,18 @@ test('o servidor antigo não manda contas, e nada delas aparece na resposta', ()
   const antigo = recebe([claude(semana(75))]);
   assert.deepEqual(['contas' in antigo, 'conta' in antigo.ias[0]], [false, false]);
   // com elas, a linha da IA é a mesma, e a conta de uma IA que não se conhece fica de fora
-  const contas = [claude(semana(75)), { ...claude(semana(10)), conta: 'claude-2' }, { ia: 'outra', conta: 'outra-2' }];
+  const contas = [
+    claude(semana(75)),
+    { ...claude(semana(10)), conta: 'claude-2-7f3a' },
+    { ia: 'outra', conta: 'outra-2' },
+  ];
   const novo = recebe([claude(semana(75))], { contas });
   assert.deepEqual(novo.ias, antigo.ias);
   assert.deepEqual(
     novo.contas!.map(c => [c.conta, c.janelas[0].usado, c.tetoSemana]),
     [
       [undefined, 75, 90],
-      ['claude-2', 10, 90],
+      ['claude-2-7f3a', 10, 90],
     ],
   );
   assert.equal(recebe([], { contas: 'x' }).contas, undefined);
@@ -407,12 +408,8 @@ test('o sino do teto avisa uma vez por janela, também depois de reabrir o app',
 });
 
 test('abrir o quadro pede uma leitura, e reabrir em seguida não vira recado', () => {
-  const scripts = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'uso'].map(n =>
-    readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'),
-  );
-  const Uso = runInThisContext(`(function (window, document) {
-    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-    ${scripts.join('\n')}\nreturn Uso; })`)({}, documento) as {
+  const scripts = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'uso'];
+  const Uso = carregar(scripts, 'Uso', ['window', 'document'], { campos: true })({}, documento) as {
     criar(b: El, q: El, a: { atualizar(): void; ajustar(): void }): { mostrar(u: UsoTela): void };
   };
   let toggle: (e: object) => void = () => {};

@@ -176,6 +176,8 @@ func (n *Nucleo) acordarCodex(e *espaco, aj RegAgente, t RegTask, v *aberturaAge
 	switch r := (recusaCodex{}); {
 	case errors.As(err, &r):
 		return limite, fmt.Errorf("%s não foi acordado: %s. Nada foi enviado", cod, r.motivo)
+	case ehRecusaConta(err): // a frase dela já acaba em ponto
+		return limite, fmt.Errorf("%s não foi acordado: %w Nada foi enviado", cod, err)
 	case err != nil:
 		return limite, fmt.Errorf("%s: não deu para saber se o recado chegou (%w). Veja no c-status se ele voltou a trabalhar antes de mandar de novo", cod, err)
 	case comecou && lido:
@@ -213,8 +215,8 @@ func (n *Nucleo) contaDeixaAcordar(f *falaCodex, modelo string) error {
 	return recusaCodex{"o limite da conta do Codex está cheio" + quando}
 }
 
-// mandarPelaFila confere a conta e entrega o recado, numa conversa só com o app-server. O erro que é uma recusaCodex é de
-// antes de o recado sair.
+// mandarPelaFila confere a conta e entrega o recado, numa conversa só com o app-server. O erro que é uma recusaCodex, ou
+// uma recusaConta, é de antes de o recado sair.
 func (n *Nucleo) mandarPelaFila(e *espaco, aj RegAgente, ch *pedidoContinuar) (comecou, lido bool, err error) {
 	s, err := e.reg.UltimaSessao(aj.ID)
 	if err != nil {
@@ -264,7 +266,7 @@ func (n *Nucleo) mandarPelaFila(e *espaco, aj RegAgente, ch *pedidoContinuar) (c
 		return nil
 	})
 	if !posto {
-		return false, false, recusaDe(err)
+		return false, false, n.recusaDe(conta, err)
 	}
 	if err != nil {
 		n.fundo(func() { n.limparFilaCodex(e, conta, map[string]string{id: s.SessionID}, 0) })

@@ -250,8 +250,11 @@ type contaCodex struct {
 	} `json:"account"`
 }
 
+// daAssinatura: a do ChatGPT; qualquer outra cobra por uso.
+func (c contaCodex) daAssinatura() bool { return c.Account.Tipo == "chatgpt" }
+
 func (c contaCodex) plano() string {
-	if c.Account.Tipo != "chatgpt" {
+	if !c.daAssinatura() {
 		return ""
 	}
 	return nomeDeFora(c.Account.Plano)

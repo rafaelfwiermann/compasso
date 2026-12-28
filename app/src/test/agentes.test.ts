@@ -1,16 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { estadoTela, type Arvore } from '../main/estado';
+import { carregar } from './carregar';
 
 // agentes.js e avisos.js são scripts comuns: avaliados dentro de uma função, com um window de mentira.
-const fonte = ['agentes', 'marcas', 'avisos']
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
-const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { montarLateral, dicaAgente, resumoMissao, proximoQuePrecisa, comPergunta, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva, destinoDaAba, apoioAvulso }; })`,
+const t = carregar(
+  ['agentes', 'marcas', 'avisos'],
+  '{ montarLateral, dicaAgente, resumoMissao, proximoQuePrecisa, comPergunta, tempo, nomeAgente, visual, atualizarAvisos, fechaSemPerguntar, montarFrentes, falta, textoProva, destinoDaAba, apoioAvulso }',
+  ['window'],
 )({}) as {
   montarLateral: typeof montarLateral;
   apoioAvulso: typeof apoioAvulso;

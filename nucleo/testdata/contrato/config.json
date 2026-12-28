@@ -134,7 +134,7 @@
   "contas": {
     "claude": [
       {
-        "id": "claude-2",
+        "id": "claude-2-7f3a",
         "nome": "Pessoal",
         "teto_5h_pct": 50,
         "teto_semana_pct": 55,
@@ -146,7 +146,7 @@
     "claude": "Empresa"
   },
   "conta_padrao": {
-    "claude": "claude-2"
+    "claude": "claude-2-7f3a"
   },
   "conta_do_projeto": {
     "c:\\projetos\\loja": {

@@ -171,7 +171,7 @@ func (n *Nucleo) usoHTTP(w http.ResponseWriter, _ *http.Request) {
 	responder(w, r, nil)
 }
 
-// lerUsoHTTP: POST /api/uso/ler, o botão de atualizar. Com ?conta=claude-2, só aquela, mesmo sem agente nela. Responde na hora,
+// lerUsoHTTP: POST /api/uso/ler, o botão de atualizar. Com ?conta=claude-2-7f3a, só aquela, mesmo sem agente nela. Responde na hora,
 // com lendo ligado se algo vai ser lido.
 func (n *Nucleo) lerUsoHTTP(w http.ResponseWriter, r *http.Request) {
 	contas := n.uso.leitor.deSempre()

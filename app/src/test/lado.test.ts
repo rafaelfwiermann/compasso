@@ -1,10 +1,8 @@
 // A vista da missão (conversa ou terminais) e o painel ao lado, com um DOM de mentira que tem só o que lado.ts usa.
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { Config, EstadoTela, FrenteTela, MissaoTela } from '../comum/ipc';
+import { carregar } from './carregar';
 
 class No {
   attrs: Record<string, string> = {};
@@ -73,23 +71,21 @@ beforeEach(() => {
   guardado = deposito();
 });
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const fonte = [
-  'agentes',
-  'marcas',
-  'pecas-menu',
-  'pecas',
-  'abrir',
-  'menu-missao',
-  'frentes-estado',
-  'pedidos-numerados',
-  'lado-time',
-  'lado',
-]
-  .map(ler)
-  .join('\n');
-const carregar = runInThisContext(
-  `(function (window, document, sessionStorage, localStorage) {${fonte}\nreturn { Lado, porTempo }; })`,
+const abrirTela = carregar(
+  [
+    'agentes',
+    'marcas',
+    'pecas-menu',
+    'pecas',
+    'abrir',
+    'menu-missao',
+    'frentes-estado',
+    'pedidos-numerados',
+    'lado-time',
+    'lado',
+  ],
+  '{ Lado, porTempo }',
+  ['window', 'document', 'sessionStorage', 'localStorage'],
 ) as (janela: object, documento: object) => { Lado: typeof Lado };
 
 const missao = (codigo: string, extra: Partial<MissaoTela> = {}): MissaoTela => {
@@ -129,7 +125,7 @@ function janela({ largura = 1280 } = {}) {
     },
     querySelectorAll: () => [],
   };
-  const { Lado: L } = carregar({ innerWidth: largura, sessionStorage: sessao, localStorage: guardado }, documento);
+  const { Lado: L } = abrirTela({ innerWidth: largura, sessionStorage: sessao, localStorage: guardado }, documento);
   const passos: string[] = [];
   let ampliados: string[] = [];
   let aoConfig: (c: Config | null) => void = () => {};

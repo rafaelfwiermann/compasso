@@ -1,23 +1,22 @@
 // Emenda do histórico: o terminal que muda de tamanho não perde nem repete linhas. Com o xterm do app, sem janela.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
 Object.assign(globalThis, { self: globalThis }); // o xterm.js é feito para a página
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- depois do self
 const { Terminal } = require('@xterm/xterm') as typeof import('@xterm/xterm');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- idem
 const { Unicode11Addon } = require('@xterm/addon-unicode11') as typeof import('@xterm/addon-unicode11');
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}`), 'utf8');
-const base = runInThisContext(`(function (window, document) {${ler('tema.js')}\nreturn TERMINAL_BASE; })`)(
+const base = carregar(['tema'], 'TERMINAL_BASE', ['window', 'document'])(
   { localStorage: { getItem: () => null } },
   { documentElement: { dataset: {} } },
 ) as typeof TERMINAL_BASE;
-const [planejar, planejarLarg, criar] = runInThisContext(
-  `(function () {${ler('emenda.js')}\nreturn [planejarEmenda, planejarLargura, criarEmenda]; })`,
-)() as [typeof planejarEmenda, typeof planejarLargura, typeof criarEmenda];
+const [planejar, planejarLarg, criar] = carregar(['emenda'], '[planejarEmenda, planejarLargura, criarEmenda]')() as [
+  typeof planejarEmenda,
+  typeof planejarLargura,
+  typeof criarEmenda,
+];
 
 type Term = import('@xterm/xterm').Terminal;
 const novoTerm = (rows: number) =>

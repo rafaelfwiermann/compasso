@@ -2,15 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
+import { carregar } from './carregar';
 
 // tema.js é script comum: avaliado dentro de uma função, com window e document de mentira.
 const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}`), 'utf8');
 const html = { dataset: {} as Record<string, string> };
 const guardado: Record<string, string> = { 'compasso.paleta': 'quente', 'compasso.letra': '15' };
-const [lerGuardado, temas, inicial, terminalDe] = runInThisContext(
-  `(function (window, document) {${ler('tema.js')}\nreturn [lerAparencia, TEMAS, aparencia, TERMINAL_DE]; })`,
-)({ localStorage: { getItem: (k: string) => guardado[k] ?? null } }, { documentElement: html }) as [
+const [lerGuardado, temas, inicial, terminalDe] = carregar(['tema'], '[lerAparencia, TEMAS, aparencia, TERMINAL_DE]', [
+  'window',
+  'document',
+])({ localStorage: { getItem: (k: string) => guardado[k] ?? null } }, { documentElement: html }) as [
   typeof lerAparencia,
   typeof TEMAS,
   Aparencia,
@@ -178,9 +179,54 @@ test('as 3 paletas têm todas as variáveis e o mesmo fundo do terminal', () => 
   }
 });
 
-const [c, p, limite, ajudantes, regras] = runInThisContext(
-  `(function (window) {${['avisos-cobranca.js', 'config-ia-campos.js', 'config-ia-comum.js', 'config-ia-claude.js', 'config-ia-codex.js', 'config-ia-antigravity.js', 'config-ia-modelos.js', 'config-ia-cli.js', 'contas-regras.js', 'config-ia-contas-projetos.js', 'config-ia-contas.js', 'config-ia.js', 'config-ias.js', 'config-cobranca.js', 'extras-regras.js', 'config-extras.js', 'config-automatico-ajudantes.js', 'config-automatico-regras.js', 'config-automatico.js', 'config-mensagens.js', 'config-prazo.js', 'config-orquestrador.js', 'config-ajudantes.js', 'config-limite.js', 'config-memoria.js', 'config-imagem.js', 'config-shell.js', 'config-navegador.js', 'config-cofre.js', 'config-audio.js', 'config-ditado.js', 'tabela-regras.js', 'config-tabela-linha.js', 'config-tabela-teto.js', 'config-tabela.js', 'workflow-regras.js', 'workflows-lista.js', 'config-workflows.js', 'times-regras.js', 'time-editor-membro.js', 'time-editor.js', 'config-times.js', 'config.js'].map(ler).join('\n')}
-return [Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes, ConfigAutomaticoRegras]; })`,
+const [c, p, limite, ajudantes, regras] = carregar(
+  [
+    'avisos-cobranca',
+    'config-ia-campos',
+    'config-ia-comum',
+    'config-ia-claude',
+    'config-ia-codex',
+    'config-ia-antigravity',
+    'config-ia-modelos',
+    'config-ia-cli',
+    'contas-regras',
+    'config-ia-contas-projetos',
+    'config-ia-contas',
+    'config-ia',
+    'config-ias',
+    'config-cobranca',
+    'extras-regras',
+    'config-extras',
+    'config-automatico-ajudantes',
+    'config-automatico-regras',
+    'config-automatico',
+    'config-mensagens',
+    'config-prazo',
+    'config-orquestrador',
+    'config-ajudantes',
+    'config-limite',
+    'config-memoria',
+    'config-imagem',
+    'config-shell',
+    'config-navegador',
+    'config-cofre',
+    'config-audio',
+    'config-ditado',
+    'tabela-regras',
+    'config-tabela-linha',
+    'config-tabela-teto',
+    'config-tabela',
+    'workflow-regras',
+    'workflows-lista',
+    'config-workflows',
+    'times-regras',
+    'time-editor-membro',
+    'time-editor',
+    'config-times',
+    'config',
+  ],
+  '[Configuracoes, PrazoPergunta, ConfigLimite, ConfigAjudantes, ConfigAutomaticoRegras]',
+  ['window'],
 )({}) as [
   typeof Configuracoes,
   typeof PrazoPergunta,

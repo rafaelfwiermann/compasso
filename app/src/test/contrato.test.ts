@@ -8,7 +8,6 @@ import type { AddressInfo } from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { after, test, type TestContext } from 'node:test';
-import { runInThisContext } from 'node:vm';
 import { arquivosCobranca } from '../comum/cobranca';
 import { mudancas } from '../comum/config';
 import { servicosRecebidos } from '../comum/decisor';
@@ -30,12 +29,12 @@ import { transcrever, voz } from '../main/voz';
 import { chaveRecebida } from '../comum/voz';
 import { Escrevendo } from '../main/escrevendo';
 import { type Arvore, estadoTela, idPainel } from '../main/estado';
-import { Falhas, saiuNaHora } from '../main/falhas';
+import { Falhas, motivoDaRecusa, saiuNaHora } from '../main/falhas';
 import { paginaIas } from '../main/ias';
 import { memoria } from '../main/memoria';
 import { mensagens } from '../main/mensagens';
 import { Freio, PedidosNavegador, Recusa } from '../main/navegador-pedidos';
-import { pedir as pedirHttp } from '../main/pedido';
+import { ErroHttp, pedir as pedirHttp } from '../main/pedido';
 import { Projeto } from '../main/projeto';
 import { Projetos } from '../main/projetos';
 import { Recomeco } from '../main/recomeco';
@@ -46,6 +45,7 @@ import { chamarMembro, comecarComTime } from '../main/time-comecar';
 import { times } from '../main/times';
 import { workflows } from '../main/workflows';
 import { paginaFalsa } from './pagina-falsa';
+import { carregar } from './carregar';
 
 const NUCLEO = path.join(__dirname, '../../../nucleo');
 const FONTE = path.join(__dirname, '../../src');
@@ -317,6 +317,7 @@ const LEITURAS: Leitura[] = [
     naoUsa: { erro: 'é a frase da recusa, igual em toda rota: o teste dela é o da "recusa"' },
   },
   { arquivo: 'recusa', ler: recusada },
+  { arquivo: 'recusa-conta', ler: claudeRecusado },
   {
     arquivo: 'orquestrador',
     ler: async (v: { ws?: string }) => {
@@ -382,6 +383,33 @@ async function recusada(v: object) {
     await new Promise(ok => srv.close(ok));
   }
 }
+
+interface RecusaDaConta {
+  status: number;
+  corpo: { erro: string };
+}
+/** O Claude avulso quando a conta do projeto não serve: como abriria, ou por que não abre. */
+async function claudeRecusado({ status, corpo }: RecusaDaConta) {
+  const c = new ConfigServidor({
+    pedir: () => Promise.reject(new ErroHttp(status, corpo.erro)),
+    projeto: () => 'C:\\Projetos\\loja',
+    chegou: () => {},
+    erro: () => {},
+  });
+  return c.modoAvulso({ tipo: 'claude', modelo: '', effort: '' }, true).then(
+    abre => ({ abre }),
+    (e: Error) => ({ naoAbre: e.message }),
+  );
+}
+
+test('contrato: com a conta do projeto recusada, o Claude avulso não abre na do programa, e o orquestrador diz o motivo', async () => {
+  const recusa = contrato<RecusaDaConta>('recusa-conta');
+  const { erro } = recusa.corpo;
+  assert.match(erro, /^A conta Pessoal está sem login\. Entre em /);
+  assert.deepEqual(await claudeRecusado(recusa), { naoAbre: erro });
+  const { motivo } = motivoDaRecusa(new ErroHttp(recusa.status, erro), true);
+  assert.ok(motivo.includes(erro), motivo);
+});
 
 for (const l of LEITURAS)
   test(`contrato: a tela lê cada campo de ${l.arquivo}.json`, async t => {
@@ -494,7 +522,10 @@ test('contrato: os valores chegam ao lugar certo da tela', () => {
   assert.deepEqual([claude.usoPago, claude.velha, claude.teto5h, claude.tetoSemana], [true, true, 70, 75]);
   assert.deepEqual([codex.ausente, codex.semLeitura], [true, 'não está conectado']);
   const [outra] = usoTela(contrato('uso')).contas!;
-  assert.deepEqual([outra.ia, outra.conta, outra.janelas[0].usado, outra.teto5h], ['claude', 'claude-2', 12.5, 50]);
+  assert.deepEqual(
+    [outra.ia, outra.conta, outra.janelas[0].usado, outra.teto5h],
+    ['claude', 'claude-2-7f3a', 12.5, 50],
+  );
 
   const [loja, site] = projetosDoServidor(contrato('projetos'));
   assert.deepEqual([loja.pasta, loja.contas], ['', { vivos: 4, trabalham: 2, precisam: 1, parados: 1 }]);
@@ -950,10 +981,7 @@ test('regras: a queda ao abrir e os tamanhos são os do servidor', () => {
 test('regras: quem precisa do dono é o mesmo na Home, pelo servidor, e dentro do projeto', () => {
   const { arvore, precisam } = contrato<{ arvore: Arvore; precisam: Record<string, number> }>('precisa');
   // agentes.js e missoes-lista.js são scripts comuns, avaliados dentro de uma função
-  const fonte = ['agentes', 'marcas', 'missoes-lista']
-    .map(n => fs.readFileSync(path.join(__dirname, `../renderer/${n}.js`), 'utf8'))
-    .join('\n');
-  const t = runInThisContext(`(function (window) {${fonte}\nreturn { proximoQuePrecisa, MissoesLista }; })`)({}) as {
+  const t = carregar(['agentes', 'marcas', 'missoes-lista'], '{ proximoQuePrecisa, MissoesLista }', ['window'])({}) as {
     proximoQuePrecisa(m: MissaoTela[], ativo: string): { total: number } | null;
     MissoesLista: { separar(e: EstadoTela): EstadoTela };
   };

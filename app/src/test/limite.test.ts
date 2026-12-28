@@ -2,16 +2,13 @@
 // acontecimento. Com e sem o campo `limite`, que o servidor antigo não manda. O relógio é o dos testes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { estadoTela, type Arvore } from '../main/estado';
+import { carregar } from './carregar';
 
-const fonte = ['agentes', 'avisos-limite', 'avisos']
-  .map(n => readFileSync(join(__dirname, `../renderer/${n}.js`), 'utf8'))
-  .join('\n');
-const t = runInThisContext(
-  `(function (window) {${fonte}\nreturn { visual, situacaoAgente, textoVolta, resumoMissao, avisosDoEstado }; })`,
+const t = carregar(
+  ['agentes', 'avisos-limite', 'avisos'],
+  '{ visual, situacaoAgente, textoVolta, resumoMissao, avisosDoEstado }',
+  ['window'],
 )({}) as {
   visual: typeof visual;
   situacaoAgente: typeof situacaoAgente;

@@ -5,11 +5,11 @@ import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { runInThisContext } from 'node:vm';
 import { TERMINAIS, type TerminalComum } from '../comum/config';
 import { Avulsos, soPadrao } from '../main/avulsos';
 import { Falhas } from '../main/falhas';
 import { acharShells, terminalComum } from '../main/shells';
+import { carregar } from './carregar';
 import { documento, El } from './dom-falso';
 
 const ARQUIVOS = {
@@ -108,14 +108,8 @@ test('o terminal comum abre no escolhido; o comando de uma IA não muda', async 
 });
 
 test('a opção some com servidor ou lado principal antigo, e mostra só os instalados', () => {
-  const fonte = fs.readFileSync(path.join(__dirname, '../renderer/config-shell.js'), 'utf8');
-  const pecas = ['pecas-menu', 'pecas']
-    .map(n => fs.readFileSync(path.join(__dirname, `../renderer/${n}.js`), 'utf8'))
-    .join('\n');
-  const agentes = fs.readFileSync(path.join(__dirname, '../renderer/agentes.js'), 'utf8');
-  const ConfigShell = runInThisContext(`(function (window, document) {
-    class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-    ${agentes}\n${pecas}\n${fonte}\nreturn ConfigShell; })`)({}, documento) as {
+  const scripts = ['agentes', 'pecas-menu', 'pecas', 'config-shell'];
+  const ConfigShell = carregar(scripts, 'ConfigShell', ['window', 'document'], { campos: true })({}, documento) as {
     criar(g: () => void): { opcao: El; pintar(c: object | null): void };
   };
   const { opcao, pintar } = ConfigShell.criar(() => {});

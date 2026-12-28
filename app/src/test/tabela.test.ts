@@ -2,16 +2,13 @@
 // página (tabela-regras.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar } from '../comum/ipc';
 import type { LinhaTabela, PedidoTabela, RespostaTabela, Tabela } from '../comum/tabela';
 import { ErroHttp } from '../main/pedido';
 import { tabela } from '../main/tabela';
+import { carregar } from './carregar';
 
-const fonte = readFileSync(join(__dirname, '../renderer/tabela-regras.js'), 'utf8');
-const R = runInThisContext(`(function () {${fonte}\nreturn TabelaRegras; })`)() as typeof TabelaRegras;
+const R = carregar(['tabela-regras'], 'TabelaRegras')() as typeof TabelaRegras;
 
 const linha = (id: string, titulo: string, mais: Partial<LinhaTabela> = {}): LinhaTabela => ({
   id,

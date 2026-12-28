@@ -2,14 +2,13 @@
 // conferidas na tela de verdade.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import type { Config, MissaoTela } from '../comum/ipc';
+import { carregar } from './carregar';
 
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
-const carregar = runInThisContext(
-  `(function (document, Lado, window, navigator) {${['agentes', 'marcas', 'copiar', 'pecas-menu', 'pecas', 'lateral', 'missoes-lista', 'menu-missao'].map(ler).join('\n')}\nreturn MenuMissao; })`,
+const abrirTela = carregar(
+  ['agentes', 'marcas', 'copiar', 'pecas-menu', 'pecas', 'lateral', 'missoes-lista', 'menu-missao'],
+  'MenuMissao',
+  ['document', 'Lado', 'window', 'navigator'],
 ) as (documento: object, lado: object, janela: object, navegador: object) => typeof MenuMissao;
 
 const missao = (codigo: string) => ({ codigo, nome: `Missão ${codigo}` }) as MissaoTela;
@@ -28,7 +27,7 @@ function montar(antigo = false, area: object = {}) {
     (nome: string) =>
     (...a: unknown[]) =>
       void passos.push([nome, ...a].join(' '));
-  const menu = carregar(
+  const menu = abrirTela(
     { querySelector: () => (janelaAberta ? {} : null) },
     { REABRIR: 'reabra' },
     { localStorage },

@@ -14,7 +14,7 @@ export interface JanelaUso {
 }
 export interface UsoIa {
   ia: IaTela['chave'];
-  /** O id da conta ("claude-2"); sem ele, é a do programa. */
+  /** O id da conta ("claude-2-7f3a"); sem ele, é a do programa. */
   conta?: string;
   janelas: JanelaUso[];
   usoPago: boolean; // uso extra pago ligado; false também quando não se sabe

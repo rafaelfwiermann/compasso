@@ -2,21 +2,29 @@
 // e sempre fecha, o que aparece em cada serviço, e a chave e o vocabulário.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInThisContext } from 'node:vm';
 import { validar } from '../comum/ipc';
 import type { PedidoVoz, RespostaVoz } from '../comum/voz';
 import { documento, El, focar, guardado } from './dom-falso';
+import { carregar } from './carregar';
 
 const CHAVE = 'gsk_de-mentira-0123456789';
-const ler = (nome: string) => readFileSync(join(__dirname, `../renderer/${nome}.js`), 'utf8');
 const SCRIPTS = ['agentes', 'marcas', 'pecas-menu', 'pecas', 'chave-linha', 'config-audio', 'config-ditado'];
-const carregar = runInThisContext(
-  `(function (window, document, ponte, navigator, AudioContext, MediaRecorder, setTimeout, clearTimeout, setInterval, clearInterval) {
-  class HTMLInputElement {} class HTMLSelectElement {} class HTMLTextAreaElement {}
-  ${SCRIPTS.map(ler).join('\n')}
-  return [ConfigAudio, ConfigDitado]; })`,
+const abrirTela = carregar(
+  SCRIPTS,
+  '[ConfigAudio, ConfigDitado]',
+  [
+    'window',
+    'document',
+    'ponte',
+    'navigator',
+    'AudioContext',
+    'MediaRecorder',
+    'setTimeout',
+    'clearTimeout',
+    'setInterval',
+    'clearInterval',
+  ],
+  { campos: true },
 );
 
 const assentar = () => new Promise(ok => setImmediate(ok));
@@ -86,7 +94,7 @@ function abrir(guardar = new Map<string, string>(), aparelhos = ['mic:Fone', 'fa
   const janela = { localStorage: guardado(guardar), sessionStorage: guardado(new Map()) };
   const relogio = (f: () => void) => relogios.push(f);
   const nada = () => {};
-  const [Audio, Ditado] = carregar(
+  const [Audio, Ditado] = abrirTela(
     janela,
     documento,
     ponte,

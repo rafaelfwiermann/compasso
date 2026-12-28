@@ -9,6 +9,6 @@
     "verbose": true
   },
   "env": [
-    "CLAUDE_CONFIG_DIR=C:\\contas\\claude-2"
+    "CLAUDE_CONFIG_DIR=C:\\contas\\claude-2-7f3a"
   ]
 }
