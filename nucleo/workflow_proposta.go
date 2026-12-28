@@ -33,7 +33,7 @@ type argsWorkflow struct {
 
 // workflow é o c-workflow.
 func (n *Nucleo) workflow(c chamador, a argsWorkflow) (string, error) {
-	m, err := n.maquina(c.e)
+	m, err := n.maquina(c.e, claudeDe(c.a))
 	if err != nil {
 		return "", err
 	}

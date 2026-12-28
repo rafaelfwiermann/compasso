@@ -195,7 +195,7 @@ func (c *cenaMemoria) escutando() int {
 
 func (c *cenaMemoria) quer(modo, trecho string) {
 	c.t.Helper()
-	if e := c.m.Estado(c.projeto); e.Modo != modo || !strings.Contains(e.Motivo, trecho) {
+	if e := c.m.Estado("", c.projeto); e.Modo != modo || !strings.Contains(e.Motivo, trecho) {
 		c.t.Fatalf("estado %+v, quero %s com %q", e, modo, trecho)
 	}
 }
@@ -203,7 +203,7 @@ func (c *cenaMemoria) quer(modo, trecho string) {
 // pronta liga e leva até "nossa".
 func (c *cenaMemoria) pronta() int {
 	c.t.Helper()
-	c.m.Ligar(c.projeto)
+	c.m.Ligar("", c.projeto)
 	pid := c.escutando()
 	c.passar(memoriaOlhaACada)
 	c.quer("nossa", "")
@@ -240,7 +240,7 @@ func TestMemoriaAbreEFecha(t *testing.T) {
 		!strings.HasSuffix(cfg, "[auth]\nbearer_token_file = \"auth-tokens/default\"\n") {
 		t.Fatal(cfg)
 	}
-	c.m.Ligar(c.projeto) // de novo não abre outra
+	c.m.Ligar("", c.projeto) // de novo não abre outra
 	c.m.Parar(false)
 	c.quer("desligada", "")
 	if inicioProc(pid) != 0 {
@@ -289,7 +289,7 @@ func TestMemoriaPortaECanal(t *testing.T) {
 func TestMemoriaDemoraASubir(t *testing.T) {
 	c := novaCenaMemoria(t)
 	escrever(t, filepath.Join(c.m.dados, "mudo"), "")
-	c.m.Ligar(c.projeto)
+	c.m.Ligar("", c.projeto)
 	pid := c.escutando()
 	c.passar(memoriaOlhaACada)
 	c.quer("parada", "está abrindo")
@@ -342,11 +342,11 @@ func TestMemoriaCaiReabreEDesiste(t *testing.T) {
 	}
 	c.quer("parada", "parei de tentar")
 	c.quer("parada", c.m.arqSaida())
-	if strings.Contains(c.m.Estado(c.projeto).Motivo, tokenFalso) {
+	if strings.Contains(c.m.Estado("", c.projeto).Motivo, tokenFalso) {
 		t.Fatal("token no motivo")
 	}
 	c.passar(time.Hour)
-	c.m.Ligar(c.projeto) // abrir outro agente não recomeça
+	c.m.Ligar("", c.projeto) // abrir outro agente não recomeça
 	if n := strings.Count(c.ler("chamadas.txt"), " serve "); n != 2+memoriaReaberturas {
 		t.Fatal("aberturas:", n)
 	}
@@ -389,7 +389,7 @@ func TestMemoriaRecargaReadota(t *testing.T) {
 	}
 	c.m = c.servidor()
 	c.m.porta = portaLivre(t) // a em uso vem do registro
-	c.m.Ligar(c.projeto)
+	c.m.Ligar("", c.projeto)
 	if p := c.evento("readotou")["pid"]; p != pid {
 		t.Fatal(p, pid)
 	}
@@ -407,7 +407,7 @@ func TestMemoriaRecargaReadota(t *testing.T) {
 	c.m.Parar(true)
 	c.m = c.servidor()
 	c.m.versao.Versao = "9.9.9"
-	c.m.Ligar(c.projeto)
+	c.m.Ligar("", c.projeto)
 	if novo := c.escutando(); novo == pid || inicioProc(pid) != 0 {
 		t.Fatal("a versão velha continuou:", pid, novo)
 	}
@@ -443,7 +443,7 @@ func TestMemoriaSemExeOuTrocado(t *testing.T) {
 		t.Fatal(err)
 	}
 	escrever(t, c.m.exe, "outro programa")
-	if e := c.m.Ligar(c.projeto); e.Modo != "parada" || !strings.Contains(e.Motivo, "sha256 diferente") {
+	if e := c.m.Ligar("", c.projeto); e.Modo != "parada" || !strings.Contains(e.Motivo, "sha256 diferente") {
 		t.Fatal(e)
 	}
 	if err := os.Remove(c.m.exe); err != nil {
@@ -451,7 +451,7 @@ func TestMemoriaSemExeOuTrocado(t *testing.T) {
 	}
 	c.m.TentarDeNovo()
 	c.quer("parada", "falta o programa da memória")
-	if pasta, e := c.m.Preparar(context.Background(), c.projeto, "proj"); pasta != "" || e.Modo != "parada" {
+	if pasta, e := c.m.Preparar(context.Background(), "", c.projeto, "proj"); pasta != "" || e.Modo != "parada" {
 		t.Fatal(pasta, e)
 	}
 	if _, err := os.Stat(c.m.dados); err == nil {
@@ -467,12 +467,12 @@ func TestMemoriaDaPessoa(t *testing.T) {
 	c := novaCenaMemoria(t)
 	arq := filepath.Join(c.n.Casa, ".claude", "settings.json")
 	escrever(t, arq, `{"enabledPlugins":{"ai-memory@ai-memory":true}}`)
-	if pasta, e := c.m.Preparar(context.Background(), c.projeto, "proj"); pasta != "" || e.Modo != "do_dono" || e.Motivo == "" {
+	if pasta, e := c.m.Preparar(context.Background(), "", c.projeto, "proj"); pasta != "" || e.Modo != "do_dono" || e.Motivo == "" {
 		t.Fatal(pasta, e)
 	}
 	c.quer("do_dono", "plugin")
 	escrever(t, arq, `{estragado`)
-	if e := c.m.Ligar(c.projeto); e.Modo != "parada" || !strings.Contains(e.Motivo, "settings.json") {
+	if e := c.m.Ligar("", c.projeto); e.Modo != "parada" || !strings.Contains(e.Motivo, "settings.json") {
 		t.Fatal(e)
 	}
 	if _, err := os.Stat(c.m.dados); err == nil {
@@ -488,7 +488,7 @@ func TestMemoriaPreparar(t *testing.T) {
 	}
 	r := make(chan resposta, 1)
 	go func() { // espera a abertura
-		pasta, e := c.m.Preparar(context.Background(), c.projeto, "meu-proj")
+		pasta, e := c.m.Preparar(context.Background(), "", c.projeto, "meu-proj")
 		r <- resposta{pasta, e}
 	}()
 	c.escutando()
@@ -500,14 +500,14 @@ func TestMemoriaPreparar(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(x.pasta, ".ai-memory.toml")); string(b) != "workspace = \"default\"\nproject = \"meu-proj\"\n" {
 		t.Fatal(string(b))
 	}
-	if _, e := c.m.Preparar(context.Background(), c.projeto, "meu-proj"); e.Modo != "nossa" {
+	if _, e := c.m.Preparar(context.Background(), "", c.projeto, "meu-proj"); e.Modo != "nossa" {
 		t.Fatal(e)
 	}
 	if n := strings.Count(c.ler("chamadas.txt"), " write-page "); n != 1 {
 		t.Fatal("o projeto foi criado", n, "vezes")
 	}
 	for _, s := range []string{"", "..", `a\b`, "a b", "a\"b", "-a"} {
-		if pasta, e := c.m.Preparar(context.Background(), c.projeto, s); pasta != "" || e.Modo != "parada" {
+		if pasta, e := c.m.Preparar(context.Background(), "", c.projeto, s); pasta != "" || e.Modo != "parada" {
 			t.Fatal(s, pasta, e)
 		}
 	}
@@ -517,7 +517,7 @@ func TestMemoriaPreparar(t *testing.T) {
 	c.m.Parar(false)
 	ctx, cancelar := context.WithCancel(context.Background())
 	cancelar()
-	if pasta, e := c.m.Preparar(ctx, c.projeto, "meu-proj"); pasta != "" || e.Modo != "parada" {
+	if pasta, e := c.m.Preparar(ctx, "", c.projeto, "meu-proj"); pasta != "" || e.Modo != "parada" {
 		t.Fatal(pasta, e)
 	}
 }

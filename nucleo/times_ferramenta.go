@@ -118,7 +118,8 @@ func (n *Nucleo) lerTimePara(c chamador, nome string) (string, error) {
 // ---------- propor ----------
 
 func (n *Nucleo) proporTime(c chamador, veio map[string]any) (string, error) {
-	m, err := n.maquina(c.e)
+	conta := claudeDe(c.a)
+	m, err := n.maquina(c.e, conta)
 	if err != nil {
 		return "", err
 	}
@@ -131,12 +132,12 @@ func (n *Nucleo) proporTime(c chamador, veio map[string]any) (string, error) {
 	for i := range t.Membros {
 		x := &t.Membros[i]
 		if err == nil {
-			if x.MCPs, err = n.pedirMCPs(c.e, c.e.Caminho, x.MCPs); err != nil {
+			if x.MCPs, err = n.pedirMCPs(c.e, conta, c.e.Caminho, x.MCPs); err != nil {
 				err = fmt.Errorf("membro %d (%s): %w", i+1, curto(x.Nome), err)
 			}
 		}
 		if err == nil && x.Agente != "" {
-			a, falha := n.conferirAgente(cmp.Or(t.Projeto, c.e.Caminho), x.Agente, x.Skills, x.MCPs)
+			a, falha := n.conferirAgente(conta, cmp.Or(t.Projeto, c.e.Caminho), x.Agente, x.Skills, x.MCPs)
 			if falha != nil {
 				err = fmt.Errorf("membro %d (%s): %w", i+1, curto(x.Nome), falha)
 			} else {

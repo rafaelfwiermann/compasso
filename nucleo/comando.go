@@ -138,7 +138,7 @@ func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []str
 	if err != nil {
 		return Comando{}, err
 	}
-	agente, err := n.agenteDoAjudante(e.Caminho, ab.Dir)
+	agente, err := n.agenteDoAjudante(claudeDe(aj), e.Caminho, ab.Dir)
 	if err != nil {
 		return Comando{}, err
 	}
@@ -282,7 +282,7 @@ func (n *Nucleo) settings(e *espaco, a RegAgente, calado bool) map[string]any {
 	s := map[string]any{"hooks": hooks, "enabledMcpjsonServers": []string{n.nomeMCP()},
 		"autoContinueAtUsageLimit": n.config().LimiteContinuar} // vence a configuração da pessoa, ligada ou desligada
 	if !n.arquivoManda(e.Caminho) {
-		forcarAssinatura(s, n.pastaDaConta(separarConta(contaDo(usoClaude, a))))
+		forcarAssinatura(s, n.pastaDaConta(usoClaude, claudeDe(a)))
 	}
 	maps.Copy(s, opcoesClaude(n.config()))
 	n.porStatusLine(s, e.Caminho, "/interno/uso"+quem)

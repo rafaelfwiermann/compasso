@@ -61,7 +61,7 @@ func TestMemoriaReal(t *testing.T) {
 			t.Fatal(err)
 		}
 		t0 := time.Now()
-		casa, e := m.Preparar(ctx, pastas[s], s)
+		casa, e := m.Preparar(ctx, "", pastas[s], s)
 		if e.Modo != "nossa" {
 			t.Fatal(s, e)
 		}
@@ -187,7 +187,7 @@ func TestMemoriaReal(t *testing.T) {
 	}
 	<-quedas
 	t0 := time.Now()
-	ate(t, "reabrir", func() bool { return m.Estado(pastas[slugs[0]]).Modo == "nossa" })
+	ate(t, "reabrir", func() bool { return m.Estado("", pastas[slugs[0]]).Modo == "nossa" })
 	t.Log("voltou em", time.Since(t0).Round(time.Millisecond))
 	if !esta(slugs[0], "decisions/a.md") || m.vista.Load().porta != porta {
 		t.Fatal("voltou sem a página ou em outra porta")
@@ -243,7 +243,7 @@ func TestMemoriaRealNovidades(t *testing.T) {
 	m.porta = portaLivre(t)
 	m.evento = func(ev map[string]any) { t.Log(ev) }
 	defer m.Parar(false)
-	casa, e := m.Preparar(ctx, home, "novidades")
+	casa, e := m.Preparar(ctx, "", home, "novidades")
 	if e.Modo != "nossa" {
 		t.Fatal(e)
 	}

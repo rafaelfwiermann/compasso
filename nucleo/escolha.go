@@ -57,9 +57,10 @@ func temSkill(pastaClaude, projeto, nome string) bool {
 		projeto != "" && acha(filepath.Join(projeto, ".claude"), proprias...)
 }
 
-// maquina: e nil = fora de um projeto, onde não há clis.json para conferir a CLI. O agente não é conferido aqui: quem o usa é o time (conferirAgente).
-func (n *Nucleo) maquina(e *espaco) (Maquina, error) {
-	pasta, projeto := n.pastaDaConta(usoClaude, ""), ""
+// maquina: conta é o id da do Claude, de onde vêm as skills da pessoa. e nil = fora de um projeto, onde não há clis.json para conferir
+// a CLI. O agente não é conferido aqui: quem o usa é o time (conferirAgente).
+func (n *Nucleo) maquina(e *espaco, conta string) (Maquina, error) {
+	pasta, projeto := n.pastaDaConta(usoClaude, conta), ""
 	var m Maquina
 	if e != nil {
 		projeto = e.Caminho
@@ -139,13 +140,13 @@ func doPasso(passo PassoWorkflow, pedido *Escolha) (e Escolha, avisos []string) 
 
 // escolher, sem o decisor, tira do pedido com o que o ajudante nasce. Sem linha, é o que veio, conferido por quem chama; o que
 // o orquestrador diz sai como "troca". O que o passo do workflow manda vale mais que os dois.
-func (n *Nucleo) escolher(e *espaco, t Tabela, a argsDelegar, passo PassoWorkflow) (Resolvido, error) {
+func (n *Nucleo) escolher(e *espaco, conta string, t Tabela, a argsDelegar, passo PassoWorkflow) (Resolvido, error) {
 	pedido := Escolha{CLI: a.CLI, Modelo: a.Modelo, Effort: a.Effort, Skills: a.Skills}
 	r := Resolvido{Escolha: pedido, De: map[string]string{}}
 	if campo, msg := conferirEscolha("", Escolha{Skills: a.Skills}); campo != "" {
 		return r, errado("%s: %s", campo, msg)
 	}
-	m, err := n.maquina(e)
+	m, err := n.maquina(e, conta)
 	if err != nil {
 		return r, err
 	}
@@ -213,7 +214,7 @@ func (n *Nucleo) quemFaz(c chamador, t RegTask, a argsDelegar, passo PassoWorkfl
 	servicos := n.servicosDoDecisor(tab)
 	frase := strings.TrimSpace(a.Dono)
 	if len(servicos) == 0 {
-		r, err := n.escolher(c.e, tab, a, passo)
+		r, err := n.escolher(c.e, claudeDe(c.a), tab, a, passo)
 		if frase != "" {
 			r.Avisos = append(r.Avisos, "a frase do dono não foi conferida: o Jev está desligado, sem chave ou sem tabela, e linha, cli, modelo e effort valem como você mandou")
 		}
@@ -230,7 +231,7 @@ func (n *Nucleo) quemFaz(c chamador, t RegTask, a argsDelegar, passo PassoWorkfl
 		}
 	}
 	if falha != nil && frase == "" {
-		r, err := n.escolher(c.e, tab, a, passo)
+		r, err := n.escolher(c.e, claudeDe(c.a), tab, a, passo)
 		r.Decisor = falha
 		return r, tab, err
 	}
@@ -267,7 +268,7 @@ func (n *Nucleo) quemFaz(c chamador, t RegTask, a argsDelegar, passo PassoWorkfl
 			return Resolvido{}, tab, err
 		}
 	}
-	m, err := n.maquina(c.e)
+	m, err := n.maquina(c.e, claudeDe(c.a))
 	if err != nil {
 		return Resolvido{}, tab, err
 	}

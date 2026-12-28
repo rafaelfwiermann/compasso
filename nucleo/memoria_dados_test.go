@@ -122,7 +122,7 @@ func (c *cenaMemoria) trocando(f func() error) error {
 
 func (c *cenaMemoria) nossa() {
 	c.t.Helper()
-	c.ate("abrir de novo", func() bool { c.passar(memoriaOlhaACada); return c.m.Estado(c.projeto).Modo == "nossa" })
+	c.ate("abrir de novo", func() bool { c.passar(memoriaOlhaACada); return c.m.Estado("", c.projeto).Modo == "nossa" })
 }
 
 func (c *cenaMemoria) nomesCopias() (ns []string) {
@@ -442,7 +442,7 @@ func TestMemoriaTrocaRecusa(t *testing.T) {
 	if err := errors.Join(c.m.Copiar(false)); !errors.Is(err, errMemoriaOcupada) {
 		t.Fatal(err)
 	}
-	if err := c.m.FimDeSessao(context.Background(), c.projeto, "alfa", "s", 1); !errors.Is(err, errMemoriaOcupada) {
+	if err := c.m.FimDeSessao(context.Background(), "", c.projeto, "alfa", "s", 1); !errors.Is(err, errMemoriaOcupada) {
 		t.Fatal(err)
 	}
 	c.m.uso.Unlock()
@@ -670,7 +670,7 @@ func TestMemoriaRealDados(t *testing.T) {
 	casas := map[string]string{}
 	preparar := func(slug string) {
 		t.Helper()
-		casa, e := m.Preparar(ctx, home, slug)
+		casa, e := m.Preparar(ctx, "", home, slug)
 		if e.Modo != "nossa" {
 			t.Fatal(slug, e)
 		}
@@ -855,7 +855,7 @@ func TestMemoriaRealInterrompida(t *testing.T) {
 		}
 	}
 	for slug, palavra := range map[string]string{"alfa": palavraAlfa, "beta": palavraBeta} {
-		if _, e := m.Preparar(ctx, home, slug); e.Modo != "nossa" {
+		if _, e := m.Preparar(ctx, "", home, slug); e.Modo != "nossa" {
 			t.Fatal(e)
 		}
 		for i := range 8 {
@@ -898,7 +898,7 @@ func TestMemoriaRealInterrompida(t *testing.T) {
 		m := memoriaReal(casa, func(map[string]any) {})
 		defer m.Parar(false)
 		m.Retomar()
-		if _, e := m.Preparar(ctx, home, "beta"); e.Modo != "nossa" {
+		if _, e := m.Preparar(ctx, "", home, "beta"); e.Modo != "nossa" {
 			t.Error(oque, espera, "não abriu:", e)
 			return
 		}

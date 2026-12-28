@@ -70,6 +70,19 @@ func (c Config) escolherConta(ia, projeto string) (conta string, err error) {
 	return conta, c.podeUsar(ia, idDaConta(ia, conta), "")
 }
 
+// claudeDo: a conta (id) do Claude em que algo novo abriria neste projeto, "" = sem projeto. É de onde a tela lê skills, agentes, MCPs e
+// memória. A que não serve vem assim mesmo: mostrar as da conta do programa no lugar enganaria.
+func (n *Nucleo) claudeDo(projeto string) string {
+	conta, _ := n.config().escolherConta(usoClaude, projeto)
+	return idDaConta(usoClaude, conta)
+}
+
+// claudeDe: a conta (id) do Claude deste agente. A de quem abriu no Codex é de lá, e aqui vale a do programa.
+func claudeDe(a RegAgente) string {
+	_, id := separarConta(contaDo(usoClaude, a))
+	return id
+}
+
 // podeUsar confere o cadastro. id vem do banco, do contas.json ou do escolha.json, que ficam na pasta do projeto: pode ter qualquer
 // coisa, e o que não é um id não se repete. conversaDe: o código do agente, se é para continuar a conversa dele.
 func (c Config) podeUsar(ia, id, conversaDe string) error {

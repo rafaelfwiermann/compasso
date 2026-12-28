@@ -608,6 +608,7 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
   '/api/contas/adicionar': DAS_CONTAS,
+  '/api/contas/levar': DAS_CONTAS,
   '/api/contas/renomear': DAS_CONTAS,
   '/api/contas/tirar': DAS_CONTAS,
   '/api/contas/voltar': DAS_CONTAS,
