@@ -358,7 +358,7 @@ func (n *Nucleo) contas(reg *Registro, e *espaco) (c contasProjeto, err error) {
 	}
 	for _, a := range vivos {
 		if e == nil {
-			if a.PID != 0 && inicioProc(a.PID) == uint64(a.InicioProc) {
+			if a.temProcesso() {
 				c.Vivos++
 				c.Parados++
 			}
@@ -588,7 +588,20 @@ func (n *Nucleo) procurarProjeto(p pedidoProjeto) (v projetoAberto, err error) {
 
 // mudarDePasta: carregado, o servidor ainda usa o banco pelo caminho antigo (uma unidade de rede que trocou de letra).
 func (n *Nucleo) mudarDePasta(ws, pasta string) error {
-	mover := func() error { return n.global.MoverWorkspace(ws, pasta) }
+	w, err := n.workspace(ws)
+	if err != nil {
+		return err
+	}
+	mover := func() error {
+		// a escolha é copiada antes e tirada do lugar antigo depois: se algo falhar no meio, o projeto não fica sem ela
+		if err := n.levarContaDoProjeto(w.Caminho, pasta, false); err != nil {
+			return err
+		}
+		if err := n.global.MoverWorkspace(ws, pasta); err != nil {
+			return err
+		}
+		return n.levarContaDoProjeto(w.Caminho, pasta, true)
+	}
 	if e := n.aberto(ws); e != nil {
 		return n.descarregar(e, mover)
 	}

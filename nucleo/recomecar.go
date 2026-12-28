@@ -28,7 +28,7 @@ func (n *Nucleo) recomecar(e *espaco, id int64) (RegAgente, error) {
 		return a, err
 	}
 	// tudo é conferido antes de matar: sem conversa para retomar, ele fica como está
-	volta, err := e.conversaDoAberto(a)
+	volta, err := n.conversaDoAberto(e, a)
 	if err != nil {
 		return a, err
 	}
@@ -47,9 +47,9 @@ func (n *Nucleo) recomecar(e *espaco, id int64) (RegAgente, error) {
 	return n.recomecarAjudante(e, a, volta)
 }
 
-// conversaDoAberto: a sessaoParaRetomar de quem está aberto e vai ser fechado.
-func (e *espaco) conversaDoAberto(a RegAgente) (retomada, error) {
-	volta, err := e.sessaoParaRetomar(a)
+// conversaDoAberto: a paraRetomar de quem está aberto e vai ser fechado.
+func (n *Nucleo) conversaDoAberto(e *espaco, a RegAgente) (retomada, error) {
+	volta, err := n.paraRetomar(e, a)
 	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, ErrRegTransicao) {
 		err = recusado("%s ainda não tem conversa para retomar: nada foi fechado", a.Codigo())
 	}

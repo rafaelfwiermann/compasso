@@ -48,7 +48,7 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) (erros error) {
 				erros = errors.Join(erros, err)
 				continue
 			}
-			origem = n.transcricaoPadrao(pasta, s.SessionID)
+			origem = n.transcricaoPadrao(contaDo(usoClaude, a), pasta, s.SessionID)
 		}
 		if _, err := os.Stat(origem); errors.Is(err, os.ErrNotExist) {
 			continue // sessão que não chegou a escrever, ou que o Claude Code já apagou
@@ -70,9 +70,9 @@ func (n *Nucleo) copiar(e *espaco, a RegAgente) (erros error) {
 	return erros
 }
 
-// transcricaoPadrao: onde o Claude Code grava a conversa de uma sessão aberta nesta pasta.
-func (n *Nucleo) transcricaoPadrao(pasta, sessao string) string {
-	return filepath.Join(n.pastaDaConta(usoClaude, ""), "projects", reNaoAlfa.ReplaceAllString(pasta, "-"), sessao+".jsonl")
+// transcricaoPadrao: onde o Claude Code grava a conversa de uma sessão aberta nesta conta e nesta pasta.
+func (n *Nucleo) transcricaoPadrao(conta, pasta, sessao string) string {
+	return filepath.Join(n.pastaDaConta(separarConta(conta)), "projects", reNaoAlfa.ReplaceAllString(pasta, "-"), sessao+".jsonl")
 }
 
 // arqSemFala guarda, na pasta do orquestrador, a sessão aberta sem pergunta inicial: sem ninguém falar, o Claude Code não

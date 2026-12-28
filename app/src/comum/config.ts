@@ -13,7 +13,7 @@ export interface ConfigNaTela extends Config {
 
 /** Uma conta além da do programa. */
 export interface ContaIa {
-  /** "claude-2": não muda nem se repete. */
+  /** "claude-2-7f3a": não muda nem se repete. */
   id: string;
   nome: string;
   /** De 50 a 100; sem eles, valem os da IA. */
@@ -107,6 +107,14 @@ export interface Config {
   claude_extras?: Record<string, Record<string, boolean>>;
   /** As contas além da do programa, por IA. Só para ler: não muda por POST /api/config. Opcional como os de cima. */
   contas?: Record<string, ContaIa[]>;
+  /** O resto do cadastro, por IA. Só para ler, como o de cima: muda pelas rotas /api/contas. Aqui, o nome da conta do programa. */
+  contas_do_programa?: Record<string, string>;
+  /** A do projeto que não escolheu: "claude" é a do programa, e "claude-2-7f3a", uma das outras. Sem ela, a do programa. */
+  conta_padrao?: Record<string, string>;
+  /** A que o dono escolheu para cada projeto, pelo caminho em minúsculas e pela IA. */
+  conta_do_projeto?: Record<string, Record<string, string>>;
+  /** false: o que é novo abre na padrão. Sem dizer, está ligada. */
+  varias_contas?: Record<string, boolean>;
   /** Desligado, nada novo abre com o Claude; os abertos continuam. Opcional como os de cima, e todos os seguintes. */
   claude_ligado?: boolean;
   /** A ordem das IAs no menu de abrir e na barra dos limites. */
@@ -241,6 +249,10 @@ const camposConfig: { [C in keyof Config]-?: (v: unknown) => boolean } = {
     Object.entries(v).every(([pasta, liga]) => /^([a-z]:[\\/]|\\\\)/i.test(pasta) && typeof liga === 'boolean'),
   claude_extras: () => false,
   contas: () => false,
+  contas_do_programa: () => false,
+  conta_padrao: () => false,
+  conta_do_projeto: () => false,
+  varias_contas: () => false,
   claude_ligado: ligaDesliga,
   ias_ordem: v =>
     Array.isArray(v) &&
@@ -314,6 +326,10 @@ const erroConfig: { [C in keyof Config]?: string } = {
   navegador_sites_lista: 'a lista de sites vai até 200 nomes, como exemplo.com.br',
   claude_extras: 'as skills e os MCPs mudam pela página deles',
   contas: 'as contas não mudam por aqui',
+  contas_do_programa: 'as contas não mudam por aqui',
+  conta_padrao: 'as contas não mudam por aqui',
+  conta_do_projeto: 'as contas não mudam por aqui',
+  varias_contas: 'as contas não mudam por aqui',
   claude_modelos: 'a lista de modelos muda pela página do Claude',
   codex_modelos: 'a lista de modelos muda pela página do Codex',
   antigravity_modelos: 'a lista de modelos muda pela página do Antigravity',

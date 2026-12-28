@@ -203,7 +203,7 @@ func TestVoltaParaACopia(t *testing.T) {
 
 	// a conversa mora na pasta que o Claude dá à cópia; com o SessionStart perdido, é lá que o compasso a procura
 	sessao := c.args[slices.Index(c.args, "--session-id")+1]
-	arq := c.n.transcricaoPadrao(c.copia, sessao)
+	arq := c.n.transcricaoPadrao(usoClaude, c.copia, sessao)
 	escrever(t, arq, regUser("human", "na cópia")+"\n")
 	c.n.copiar(c.reg(c.r.WS), c.agente())
 	if ss, err := c.reg(c.r.WS).reg.Sessoes(c.id); err != nil || len(ss) != 1 || ss[0].Copia == "" {

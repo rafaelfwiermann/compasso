@@ -25,6 +25,37 @@
     "ws": "texto"
   },
   "/api/config": "campos livres",
+  "/api/contas/adicionar": {
+    "ia": "texto",
+    "nome": "texto"
+  },
+  "/api/contas/ligar": {
+    "ia": "texto",
+    "ligado": "sim ou não"
+  },
+  "/api/contas/padrao": {
+    "conta": "texto"
+  },
+  "/api/contas/projeto": {
+    "conta": "texto",
+    "ia": "texto",
+    "projeto": "texto"
+  },
+  "/api/contas/renomear": {
+    "conta": "texto",
+    "nome": "texto"
+  },
+  "/api/contas/tetos": {
+    "conta": "texto",
+    "teto_5h_pct": "número",
+    "teto_semana_pct": "número"
+  },
+  "/api/contas/tirar": {
+    "conta": "texto"
+  },
+  "/api/contas/voltar": {
+    "conta": "texto"
+  },
   "/api/decisor/chave": {
     "chave": "texto",
     "servico": "texto"
@@ -43,6 +74,7 @@
     "ws": "texto"
   },
   "/api/ia/antigravity/abrir": {
+    "contas": "sim ou não",
     "do_menu": "sim ou não",
     "effort": "texto",
     "modelo": "texto",
@@ -59,6 +91,7 @@
   },
   "/api/ia/antigravity/modelos/atualizar": "nada",
   "/api/ia/claude/abrir": {
+    "contas": "sim ou não",
     "do_menu": "sim ou não",
     "effort": "texto",
     "modelo": "texto",
@@ -84,6 +117,7 @@
     "projeto": "texto"
   },
   "/api/ia/codex/abrir": {
+    "contas": "sim ou não",
     "do_menu": "sim ou não",
     "effort": "texto",
     "modelo": "texto",

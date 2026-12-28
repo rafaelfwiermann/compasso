@@ -195,8 +195,17 @@ func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err e
 	case !reToken.MatchString(r.Modelo) || !reToken.MatchString(r.Effort):
 		return "", "", fmt.Errorf("modelo %q ou effort %q inválido", r.Modelo, r.Effort)
 	}
+	contas, err := n.contasDoOrq(c.e, c.a) // o ajudante segue as da missão, mude o dono o que mudar no projeto
+	if err != nil {
+		return "", "", err
+	}
 	if ehCodex(partes[0]) {
-		if err := n.examinar(pedidoExame{c.e, c.a.Terminal, contaDo(usoCodex, c.a), cmp.Or(pasta, c.e.Caminho), r.Modelo, r.Effort}); err != nil {
+		if err := n.examinar(pedidoExame{c.e, c.a.Terminal, contas.conta(usoCodex), cmp.Or(pasta, c.e.Caminho), r.Modelo, r.Effort}); err != nil {
+			return "", "", err
+		}
+	}
+	if ehClaude(partes[0]) {
+		if err := n.contaPronta(usoClaude, contas.Claude, ""); err != nil {
 			return "", "", err
 		}
 	}
@@ -207,8 +216,7 @@ func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err e
 		return "", "", err
 	}
 	cfg, semCodex := n.config(), ""
-	// o ajudante segue a conta do orquestrador da missão
-	teto := ehClaude(partes[0]) && n.tetoAgora(cfg, contaDo(usoClaude, c.a)).cheio()
+	teto := ehClaude(partes[0]) && n.tetoAgora(cfg, contas.conta(usoClaude)).cheio()
 	if ehClaude(partes[0]) { // a marca vai com ele mesmo com folga: o teto pode chegar enquanto ele espera a memória
 		r.NoTeto, semCodex = d.marca, d.semMarca
 	}
@@ -216,11 +224,11 @@ func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err e
 	case !teto || !cfg.passaParaCodex():
 		semCodex = ""
 	case r.NoTeto != nil: // perguntado já, para a fila decidir na hora; a recusa é ela que conta
-		_ = n.examinar(pedidoExame{c.e, c.a.Terminal, contaDo(usoCodex, c.a), cmp.Or(pasta, c.e.Caminho), r.NoTeto.Modelo, r.NoTeto.Effort})
+		_ = n.examinar(pedidoExame{c.e, c.a.Terminal, contas.conta(usoCodex), cmp.Or(pasta, c.e.Caminho), r.NoTeto.Modelo, r.NoTeto.Effort})
 	case semCodex != "":
 		semCodex = " O dono marcou o Codex para essa hora, mas este não troca: " + semCodex + "."
 	}
-	novo := RegNovoAgente{Slug: c.e.Slug, Terminal: c.a.Terminal, CLI: r.CLI, Modelo: r.Modelo, Effort: r.Effort}
+	novo := RegNovoAgente{Slug: c.e.Slug, Terminal: c.a.Terminal, CLI: r.CLI, Modelo: r.Modelo, Effort: r.Effort, Conta: contas.id(iaDoExe(partes[0]))}
 	gravar := func(aj RegAgente) error { // só com a delegação aceita: recusada, a task fica onde estava
 		if d.et.ID != t.EtapaID {
 			if err := c.e.reg.LigarTask(t.ID, d.et.ID); err != nil {
@@ -230,7 +238,7 @@ func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err e
 		if err := gravarGuardando(filepath.Join(c.e.dirTask(c.m, t), "task.md"), d.texto); err != nil {
 			return err
 		}
-		return n.guardarEscolha(c, t, aj, r, pasta, d.mcps)
+		return n.guardarEscolha(c, t, aj, r, pasta, contas.Codex, d.mcps)
 	}
 	fim = d.recibo + n.ignorados(c.e.Caminho, cmp.Or(pasta, c.e.Caminho), partes[0]) + d.lembrete
 	if ehCodex(partes[0]) && len(r.Skills)+len(d.mcps) > 0 {
@@ -256,12 +264,12 @@ func (n *Nucleo) abrirEscolhido(c chamador, d delegacao) (txt, fim string, err e
 	if err := n.lancar(c.e, c.m, t, aj, v, partes); err != nil {
 		return "", "", err
 	}
-	return textoAbrindo(aj, t), fim, nil
+	return n.textoAbrindo(c.e, aj, t), fim, nil
 }
 
-func textoAbrindo(aj RegAgente, t RegTask) string {
-	return fmt.Sprintf("%s abrindo para %s (%s/%s/%s). O aviso da entrega chega sozinho: não fique consultando.",
-		aj.Codigo(), t.Codigo, aj.CLI, aj.Modelo, aj.Effort)
+func (n *Nucleo) textoAbrindo(e *espaco, aj RegAgente, t RegTask) string {
+	return fmt.Sprintf("%s abrindo para %s (%s). O aviso da entrega chega sozinho: não fique consultando.",
+		aj.Codigo(), t.Codigo, n.comQue(e, aj))
 }
 
 // lancar monta o comando do ajudante que acabou de virar "abrindo" e manda abrir o terminal, sem esperar por ele. No erro
@@ -272,7 +280,14 @@ func (n *Nucleo) lancar(e *espaco, m RegMissao, t RegTask, aj RegAgente, v *aber
 		abrir = n.Abridor.Abrir
 	}
 	ab := n.aberturaDe(e, m, aj, filepath.Join(e.dirTask(m, t), aj.Codigo()))
-	cmd, err := n.comandoAjudante(e, t, ab, partes, retomada{})
+	var cmd Comando
+	var err error
+	if ehClaude(partes[0]) { // de novo, porque pode ter esperado na fila; no Codex, quem confere é o sessaoCodex
+		err = n.contaPronta(usoClaude, aj.Conta, "")
+	}
+	if err == nil {
+		cmd, err = n.comandoAjudante(e, t, ab, partes, retomada{})
+	}
 	if err != nil {
 		n.falhou(e, aj.ID, v, motivoDeNaoAbrir(err))
 		return err
@@ -341,7 +356,7 @@ func (n *Nucleo) voltarAjudante(e *espaco, id int64, seguir bool) (RegAgente, er
 	if err := n.cliBarrada(partes[0]); err != nil {
 		return aj, err
 	}
-	volta, err := e.sessaoParaRetomar(aj)
+	volta, err := n.paraRetomar(e, aj)
 	if errors.Is(err, sql.ErrNoRows) {
 		return aj, recusado("%s não tem conversa gravada para continuar", aj.Codigo())
 	} else if err != nil {

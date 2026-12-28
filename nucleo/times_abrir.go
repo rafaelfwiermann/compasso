@@ -80,8 +80,8 @@ func postosDe(td *timeDaMissao, ts []RegTask, as []RegAgente) (ps []posto) {
 }
 
 // conferirMembros: tudo o que impediria um deles de abrir, visto antes de nascer qualquer coisa. Devolve os MCPs de cada um, com o
-// nome certo, e de onde vem o agente de quem tem um.
-func (n *Nucleo) conferirMembros(c chamador, ms []MembroTime) (mcps map[string][]string, agentes []string, err error) {
+// nome certo, e de onde vem o agente de quem tem um. contas: as da missão, em que eles abrem.
+func (n *Nucleo) conferirMembros(c chamador, contas contasDaMissao, ms []MembroTime) (mcps map[string][]string, agentes []string, err error) {
 	maquina, err := n.maquina(c.e)
 	if err != nil {
 		return nil, nil, err
@@ -99,8 +99,13 @@ func (n *Nucleo) conferirMembros(c chamador, ms []MembroTime) (mcps map[string][
 		if campo, msg := conferirMaquina(x.escolha(), maquina); campo != "" {
 			return nil, nil, naoAbre(errado("%s: %s", campo, msg))
 		}
+		if ehClaude(partes[0]) {
+			if err := n.contaPronta(usoClaude, contas.Claude, ""); err != nil {
+				return nil, nil, naoAbre(err)
+			}
+		}
 		if com := [2]string{x.Modelo, x.Effort}; ehCodex(partes[0]) && !noCodex[com] {
-			if _, err := n.codexServe(c.e, c.a.Terminal, contaDo(usoCodex, c.a), c.e.Caminho, x.Modelo, x.Effort); err != nil {
+			if _, err := n.codexServe(c.e, c.a.Terminal, contas.conta(usoCodex), c.e.Caminho, x.Modelo, x.Effort); err != nil {
 				return nil, nil, naoAbre(err)
 			}
 			noCodex[com] = true
@@ -160,7 +165,11 @@ func (n *Nucleo) abrirTime(c chamador, a argsTime) (string, error) {
 	if err := c.e.timeLivre(c.m); err != nil {
 		return "", err
 	}
-	mcps, agentes, err := n.conferirMembros(c, membros)
+	contas, err := n.contasDoOrq(c.e, c.a)
+	if err != nil {
+		return "", err
+	}
+	mcps, agentes, err := n.conferirMembros(c, contas, membros)
 	if err != nil {
 		return "", err
 	}
@@ -266,7 +275,11 @@ func (n *Nucleo) chamarDoTime(c chamador, nome, recado string) (*timeDaMissao, [
 				fmt.Sprintf("%s mexe em %s, onde %s (%s) ainda trabalha. Chame quando %s entregar.", eu.Nome, lugar, p.Nome, p.a.Codigo(), p.Nome)}
 		}
 	}
-	mcps, notas, err := n.conferirMembros(c, []MembroTime{eu.MembroTime})
+	contas, err := n.contasDoOrq(c.e, c.a)
+	if err != nil {
+		return nil, nil, err
+	}
+	mcps, notas, err := n.conferirMembros(c, contas, []MembroTime{eu.MembroTime})
 	if err != nil {
 		return nil, nil, err
 	}

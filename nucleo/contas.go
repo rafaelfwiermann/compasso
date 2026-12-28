@@ -13,7 +13,7 @@ import (
 // isso ela não vale aqui; a CODEX_HOME eles levam.
 func (n *Nucleo) pastaDaConta(ia, id string) string {
 	if id != "" {
-		return filepath.Join(n.dados(n.Casa), "contas", id)
+		return filepath.Join(n.pastaDasContas(), id)
 	}
 	switch ia {
 	case usoCodex:
@@ -24,6 +24,9 @@ func (n *Nucleo) pastaDaConta(ia, id string) string {
 	pasta, _ := arquivosDoClaude(n.Casa, "")
 	return pasta
 }
+
+// pastaDasContas: onde ficam as que não são a do programa.
+func (n *Nucleo) pastaDasContas() string { return filepath.Join(n.dados(n.Casa), "contas") }
 
 // envDaConta: o que somar ao ambiente para a IA abrir nesta conta. Nada na do programa: com a CLAUDE_CONFIG_DIR escrita, mesmo
 // com o caminho de sempre, o Claude Code troca o ~\.claude.json pelo de dentro da pasta, e os MCPs da pessoa somem.

@@ -45,7 +45,7 @@ type exameCodex struct {
 	porque string // por que não abre nele; "" = serve. O limite não entra: a conta dele muda a cada resposta
 }
 
-// arqTetoClaude: teto-claude.json, o da conta do programa, ou teto-claude-2.json.
+// arqTetoClaude: teto-claude.json, o da conta do programa, ou teto-claude-2-7f3a.json.
 func (n *Nucleo) arqTetoClaude(conta string) string {
 	return filepath.Join(n.dados(n.Casa), "teto-"+conta+".json")
 }
@@ -85,6 +85,7 @@ func (n *Nucleo) tetoAgora(c Config, conta string) tetoClaude {
 type destino struct {
 	motivo string  // por que espera; "" = pode abrir
 	troca  *NoTeto // abre no Codex com isto, em vez do Claude
+	conta  string  // a do Codex, de quem abre nele
 	frase  string  // por que espera; de quem abre no Codex, ou não pôde ir para ele, o recibo
 	volta  time.Time
 	// o que os abertos no Codex ainda deviam quando se fez a conta dele, para o log
@@ -99,13 +100,15 @@ func (n *Nucleo) noTeto(x naFila, k pesagem) destino {
 			g, _ = lerEscolha(dir) // ilegível: fica sem a marca, e quem abre é que diz
 		}
 	}
-	marcado, v := g.NoTeto != nil, vagaCodex{}
+	// como está escrita, sem trocar a estragada pela do programa: quem a recusa é o exame
+	marcado, v, conta := g.NoTeto != nil, vagaCodex{}, cmp.Or(g.ContaCodex, usoCodex)
 	if marcado {
-		v = n.vagaNoCodex(pedidoExame{x.e, x.a.Terminal, contaDo(usoCodex, x.a), cmp.Or(g.Pasta, x.e.Caminho), g.NoTeto.Modelo, g.NoTeto.Effort}, usoCodex, k)
+		k = n.comCodex(k, conta)
+		v = n.vagaNoCodex(pedidoExame{x.e, x.a.Terminal, conta, cmp.Or(g.Pasta, x.e.Caminho), g.NoTeto.Modelo, g.NoTeto.Effort}, usoCodex, k)
 	}
 	switch codex, espera := regraTeto(k.teto, k.c, marcado, v.sabe, v.porque == ""); {
 	case codex:
-		return destino{troca: g.NoTeto, frase: strings.TrimSuffix(fmt.Sprintf(foiParaCodex, k.teto.recibo())+". "+v.recibo, ". "), prometido: k.prometido}
+		return destino{troca: g.NoTeto, conta: conta, frase: strings.TrimSuffix(fmt.Sprintf(foiParaCodex, k.teto.recibo())+". "+v.recibo, ". "), prometido: k.prometido}
 	case espera:
 		d := destino{motivo: motivoTeto, volta: k.teto.volta, frase: k.teto.frase(n.horaLimite())}
 		if marcado && v.porque != "" {
@@ -125,10 +128,11 @@ func (n *Nucleo) doCodex(x naFila, k pesagem) destino {
 		g, _ := lerEscolha(dir) // idem
 		pasta = cmp.Or(g.Pasta, pasta)
 	}
-	v := n.vagaNoCodex(pedidoExame{x.e, x.a.Terminal, contaDo(usoCodex, x.a), pasta, x.a.Modelo, x.a.Effort}, x.a.CLI, k)
+	conta := cmp.Or(x.a.Conta, usoCodex) // como está escrita: quem recusa a estragada é o exame
+	v := n.vagaNoCodex(pedidoExame{x.e, x.a.Terminal, conta, pasta, x.a.Modelo, x.a.Effort}, x.a.CLI, k)
 	switch {
 	case v.sabe && v.porque == "":
-		return destino{frase: v.recibo, prometido: k.prometido}
+		return destino{conta: conta, frase: v.recibo, prometido: k.prometido}
 	case v.limite:
 		return destino{motivo: motivoLimiteCodex, volta: v.volta, frase: fmt.Sprintf(naoCabeNoCodex, v.porque)}
 	case v.sabe:
@@ -259,7 +263,7 @@ func (n *Nucleo) examinar(p pedidoExame) error {
 	if recusa := (recusaCodex{}); errors.As(err, &recusa) {
 		r.porque = recusa.motivo
 	} else if err != nil {
-		r.porque = textoRecusa(err)
+		r.porque = strings.TrimSuffix(textoRecusa(err), ".") // vai no meio de uma frase
 	}
 	f := &n.tetoFila
 	f.mu.Lock()

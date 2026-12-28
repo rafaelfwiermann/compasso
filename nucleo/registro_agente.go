@@ -71,9 +71,9 @@ func regNovo(tx *sql.Tx, missaoID, paiID, taskID int64, papel string, n RegNovoA
 	if papel == "ajudante" {
 		prefixo, letra = "aj", "A"
 	}
-	res, err := tx.Exec("INSERT INTO agente (missao_id, papel, num, pai_id, task_id, sessao_nome, terminal, cli, modelo, effort, estado, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?,'abrindo',?)",
+	res, err := tx.Exec("INSERT INTO agente (missao_id, papel, num, pai_id, task_id, sessao_nome, terminal, cli, modelo, effort, conta, estado, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,'abrindo',?)",
 		missaoID, papel, num, regNulo(paiID), regNulo(taskID), fmt.Sprintf("%s-%s-M%d-%s%d", prefixo, n.Slug, missao, letra, num),
-		n.Terminal, regNulo(n.CLI), regNulo(n.Modelo), regNulo(n.Effort), agora())
+		n.Terminal, regNulo(n.CLI), regNulo(n.Modelo), regNulo(n.Effort), n.Conta, agora())
 	if err != nil {
 		// os índices um_orq_vivo / um_aj_vivo recusam; aqui só se diz quem está no lugar
 		vivo, e := regVivo(tx, missaoID, taskID)
@@ -214,24 +214,33 @@ func regVoltarAAbrir(tx *sql.Tx, id int64) error {
 }
 
 // AbrirOrquestrador reabre o orquestrador da missão (o de maior num) ou, se não há nenhum, cria o O1.
-// Reaberto, mantém cli, modelo e effort da linha: de n só vale o Terminal.
+// Reaberto, mantém cli, modelo e effort da linha: de n só vale o Terminal e, se a conversa é do zero, a Conta e as Contas.
 func (r *Registro) AbrirOrquestrador(missaoID int64, n RegNovoAgente) (a RegAgente, err error) {
 	err = regTx(r.db, func(tx *sql.Tx) error {
 		var id int64
-		switch err := tx.QueryRow("SELECT id FROM agente WHERE missao_id = ? AND papel = 'orquestrador' ORDER BY num DESC LIMIT 1", missaoID).Scan(&id); {
+		err := tx.QueryRow("SELECT id FROM agente WHERE missao_id = ? AND papel = 'orquestrador' ORDER BY num DESC LIMIT 1", missaoID).Scan(&id)
+		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			a, err = regNovo(tx, missaoID, 0, 0, "orquestrador", n)
-			return err
-		case err != nil:
+		case err == nil:
+			a, err = regReabrir(tx, id, n.Terminal)
+		}
+		if err != nil || !n.DoZero {
 			return err
 		}
-		a, err = regReabrir(tx, id, n.Terminal)
+		a.Conta = n.Conta
+		_, err = tx.Exec("UPDATE agente SET conta = ?, escolha = ? WHERE id = ?", n.Conta, regNulo(n.Contas), a.ID)
 		return err
 	})
 	if err != nil {
 		a = RegAgente{}
 	}
 	return a, err
+}
+
+// ContasDaMissao: as que o AbrirOrquestrador gravou quando a conversa deste começou do zero, em JSON; "" = ela é de antes de haver contas.
+func (r *Registro) ContasDaMissao(orqID int64) (string, error) {
+	return regUma(r.db, func(c *string) []any { return []any{c} }, "SELECT COALESCE(escolha, '') FROM agente WHERE id = ?", orqID)
 }
 
 // regSuperado: já nasceu outro agente para o mesmo lugar (mesma task, ou orquestrador da mesma missão).

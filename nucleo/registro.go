@@ -95,7 +95,12 @@ func (a RegAgente) Codigo() string {
 }
 
 // RegNovoAgente é o que quem abre o processo escolhe; Slug é o do workspace (vai no sessao_nome).
-type RegNovoAgente struct{ Slug, Terminal, CLI, Modelo, Effort string }
+type RegNovoAgente struct {
+	Slug, Terminal, CLI, Modelo, Effort string
+	Conta                               string // o id; vazio = a do programa
+	Contas                              string // só do orquestrador: as da missão (contasDaMissao, em JSON)
+	DoZero                              bool   // no orquestrador: a conversa é nova, e fica nesta Conta e com estas Contas
+}
 
 type RegSessao struct {
 	ID, AgenteID                   int64
