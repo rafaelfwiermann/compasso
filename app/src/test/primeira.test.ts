@@ -12,6 +12,8 @@ import { nodeFalso } from './node-falso';
 import { carregar } from './carregar';
 import { apagarPasta } from './apagar-pasta';
 
+type Conectar = ConstructorParameters<typeof Primeira>[0]['conectar'];
+
 // o .cmd repassa %* como o do npm; quem responde é o node
 const FALSO = `const { existsSync, readFileSync } = require('fs');
 const ha = nome => existsSync(__dirname + '/' + nome);
@@ -20,7 +22,10 @@ if (args === '--version') console.log(readFileSync(__dirname + '/versao.txt', 'u
 else process.exit(args !== 'auth status' ? 7 : ha('conta-ok') ? 0 : ha('conta-muda') ? 9 : 1);
 `;
 
-function preparar(t: TestContext, { projeto = '', semPasta = false, env = {} as NodeJS.ProcessEnv, sumida = '' } = {}) {
+function preparar(
+  t: TestContext,
+  { projeto = '', semPasta = false, env = {} as NodeJS.ProcessEnv, sumida = '', conectar = undefined as Conectar } = {},
+) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'primeira-'));
   t.after(() => apagarPasta(base));
   const casa = path.join(base, 'João da Silva');
@@ -35,6 +40,7 @@ function preparar(t: TestContext, { projeto = '', semPasta = false, env = {} as 
       projeto,
       semPasta,
       sumida,
+      conectar,
       arquivo: path.join(casa, 'primeira.json'),
       ptys: {
         abrir: (_id, exe, args, _cwd, _c, _r, e) => abertos.push({ exe, args, env: e! }),
@@ -160,6 +166,25 @@ test('instalação que falha: diz se foi a internet, e deixa tentar de novo ou c
   await tela.fazer('cancelar');
   await c.ate(e => e.claude.situacao === 'falta');
   assert.equal(c.abertos.length, 3);
+});
+
+// um computador ocupado passa do prazo numa tentativa: quem decide é a segunda
+test('uma conexão que falha é tentada de novo antes de o app dizer que não conectou', async t => {
+  for (const [respostas, motivo] of [
+    [[true], 'saida'],
+    [[false, true], 'saida'],
+    [[false, false], 'rede'],
+  ] as const) {
+    let tentativas = 0;
+    const c = preparar(t, { conectar: async () => respostas[tentativas++] });
+    const tela = c.criar();
+    void tela.esperar();
+    await c.ate(e => e.claude.situacao === 'falta');
+    await tela.fazer('instalar');
+    tela.abrirPty(ID, 80, 12);
+    await tela.saiu(ID);
+    assert.deepEqual([c.agora().claude.motivo, tentativas], [motivo, respostas.length], String(respostas));
+  }
 });
 
 test('o endereço de teste só vale neste computador', async t => {

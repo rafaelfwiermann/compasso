@@ -1,10 +1,10 @@
-// O cartão "Terminal comum" da página Terminal das Configurações (config.ts): com que programa abre o terminal sem IA.
+// O cartão "Terminal de comandos" da página Terminal das Configurações (config.ts): com que programa abre o terminal sem IA.
 // Script comum (sem import), depois de pecas.js e antes de config.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
 const ConfigShell = (() => {
   type Shell = import('../comum/config').TerminalComum;
-  const AJUSTE = 'Terminal comum abre com';
+  const AJUSTE = 'Terminal de comandos abre com';
   const NOMES: [Shell, string][] = [
     ['novo', 'PowerShell mais novo (Padrão)'],
     ['windows', 'Windows PowerShell'],
@@ -16,9 +16,9 @@ const ConfigShell = (() => {
     const { h, cartao, linha, seletor } = Pecas;
     const lista = seletor([], '', () => gravar({ terminal_comum: lista.value as Shell }));
     const sumiu = h('p', { class: 'config-estado', role: 'status' });
-    const ajuste = linha(AJUSTE, 'Vale no próximo terminal comum que você abrir; os abertos não mudam.', lista);
+    const ajuste = linha(AJUSTE, 'Vale no próximo terminal de comandos que você abrir; os abertos não mudam.', lista);
     ajuste.dataset.ajuste = AJUSTE;
-    const opcao = cartao('Terminal comum', {}, ajuste, sumiu);
+    const opcao = cartao('Terminal de comandos', {}, ajuste, sumiu);
     let desenhados = '';
 
     function pintar(c: ConfigServidor | null) {
