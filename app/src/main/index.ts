@@ -26,6 +26,7 @@ import { Abas } from './abas';
 import { argsNucleo, chamarNucleo } from './atalho';
 import { exigirClaude } from './claude';
 import { Cofre, esperarChave } from './cofre';
+import { pastaDasContas } from './contas';
 import { Falhas } from './falhas';
 import { Gerais } from './gerais';
 import { aplicarIcone } from './icone';
@@ -393,6 +394,7 @@ function ligarProjetos(): Projetos {
     abrirPasta: pasta => shell.openPath(pasta),
     abrirPagina: endereco => void shell.openExternal(endereco),
     cofre: criarCofre(),
+    dasContas: pastaDasContas(opcao('--chave')),
     aoConfigurar: c => {
       if (c.navegador_agentes === false || c.navegador_ligado === false) dosAgentes.forEach(a => a.desligar());
       alcance = alcanceDe(c);

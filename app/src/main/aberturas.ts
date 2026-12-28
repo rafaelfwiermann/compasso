@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import { acharExe } from './claude';
 import type { Arvore } from './estado';
 import { saiuNaHora } from './falhas';
-import { envLimpo, type Ptys } from './ptys';
+import { comMais, envLimpo, type Ptys } from './ptys';
 import { teclas } from './rascunho';
 import type { Servidor } from './servidor';
 
@@ -46,10 +46,11 @@ export interface Abertura {
 /** Abre o processo do agente e devolve o pid. */
 export function abrirProcesso(ptys: Ptys, id: string, a: Abertura, cols: number, rows: number): number {
   const { exe, args, env: extras, cwd } = a.agente.comando;
-  const env = envLimpo();
-  for (const kv of extras ?? []) env[kv.slice(0, kv.indexOf('='))] = kv.slice(kv.indexOf('=') + 1);
+  const mais = Object.fromEntries(
+    (extras ?? []).map(kv => [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)]),
+  );
   a.exe = acharExe(exe);
-  return ptys.abrir(id, a.exe, args ?? [], cwd, cols, rows, env);
+  return ptys.abrir(id, a.exe, args ?? [], cwd, cols, rows, comMais(envLimpo(), mais));
 }
 
 /** Resposta automática do terminal não é o dono. */

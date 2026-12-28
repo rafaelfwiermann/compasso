@@ -16,7 +16,7 @@ import (
 // chaveDoAgente desliga ou religa o agente como a página Skills e MCPs.
 func (b *bancada) chaveDoAgente(nome string, ligado bool) {
 	b.t.Helper()
-	b.n.LerExtras = func(context.Context, string, map[string]any) doClaude {
+	b.n.LerExtras = func(context.Context, []string, string, map[string]any) doClaude {
 		return doClaude{agents: []itemClaude{{Nome: nome, Fonte: "userSettings"}}}
 	}
 	if cod, corpo := b.post("/api/extras", map[string]any{"ws": "", "tipo": extraAgent, "nome": nome, "ligado": ligado}); cod != 200 {
@@ -85,7 +85,7 @@ func TestConferirAgente(t *testing.T) {
 	b := novaBancada(t, casa, projeto, nil)
 	vale := func(nome, origem, arquivo string) agenteClaude {
 		t.Helper()
-		a, err := b.n.conferirAgente(projeto, nome, nil, nil)
+		a, err := b.n.conferirAgente("", projeto, nome, nil, nil)
 		if err != nil || a.origem != origem || a.arquivo != arquivo {
 			t.Fatalf("%s: %v %q %q", nome, err, a.origem, a.arquivo)
 		}
@@ -93,7 +93,7 @@ func TestConferirAgente(t *testing.T) {
 	}
 	nao := func(nome string, contem ...string) {
 		t.Helper()
-		_, err := b.n.conferirAgente(projeto, nome, nil, nil)
+		_, err := b.n.conferirAgente("", projeto, nome, nil, nil)
 		if err == nil {
 			t.Fatal(nome, ": aceito")
 		}
@@ -149,7 +149,7 @@ func TestConferirAgenteDePlugin(t *testing.T) {
 	casa, projeto, plugin := t.TempDir(), t.TempDir(), t.TempDir()
 	b := novaBancada(t, casa, projeto, nil)
 	ligado := true
-	b.n.LerExtras = func(context.Context, string, map[string]any) doClaude {
+	b.n.LerExtras = func(context.Context, []string, string, map[string]any) doClaude {
 		d := doClaude{plugins: []pluginClaude{{ID: "t-ajuda@t-loja", Scope: "user", Enabled: ligado, ReadFromFolder: plugin}}}
 		for _, nome := range []string{"revisor", "sub:fundo", "de-fora", "sumiu"} {
 			d.agents = append(d.agents, itemClaude{Nome: "t-ajuda:" + nome, Fonte: "plugin", Plugin: "t-ajuda@t-loja"})
@@ -168,7 +168,7 @@ func TestConferirAgenteDePlugin(t *testing.T) {
 	escrever(t, filepath.Join(plugin, ".claude-plugin", "plugin.json"), `{"name":"t-ajuda","agents":["./outros/f.md","../fora.md"]}`)
 
 	for _, nome := range []string{"t-ajuda:revisor", "t-ajuda:de-fora"} {
-		a, err := b.n.conferirAgente(projeto, nome, nil, nil)
+		a, err := b.n.conferirAgente("", projeto, nome, nil, nil)
 		if err != nil || a.origem != "do plugin t-ajuda" || a.hooks || len(a.mcps) > 0 {
 			t.Fatalf("%s: %v %+v", nome, err, a)
 		}
@@ -178,13 +178,13 @@ func TestConferirAgenteDePlugin(t *testing.T) {
 		"t-ajuda:sumiu":     "não achei o arquivo dele no plugin t-ajuda",
 		"t-ajuda:outro":     "o Claude não tem o agente",
 	} {
-		if _, err := b.n.conferirAgente(projeto, nome, nil, nil); err == nil || !strings.Contains(err.Error(), contem) {
+		if _, err := b.n.conferirAgente("", projeto, nome, nil, nil); err == nil || !strings.Contains(err.Error(), contem) {
 			t.Fatalf("%s: %v", nome, err)
 		}
 	}
 	ligado = false
 	deNovo()
-	if _, err := b.n.conferirAgente(projeto, "t-ajuda:revisor", nil, nil); err == nil || !strings.Contains(err.Error(), "está desligado") {
+	if _, err := b.n.conferirAgente("", projeto, "t-ajuda:revisor", nil, nil); err == nil || !strings.Contains(err.Error(), "está desligado") {
 		t.Fatal(err)
 	}
 }

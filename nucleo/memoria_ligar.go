@@ -81,7 +81,7 @@ func (n *Nucleo) ligarMemoria(e *espaco, ab Abertura) (l ligacao, s situacaoMemo
 		}
 		defer n.mem.uso.RUnlock()
 		var p pronta
-		if p.casa, p.s = n.mem.Preparar(ctx, e.Caminho, e.Slug); p.s.Modo == "nossa" {
+		if p.casa, p.s = n.mem.Preparar(ctx, n.pastaConfigClaude(claudeDe(ab.Agente)), e.Caminho, e.Slug); p.s.Modo == "nossa" {
 			var err error
 			if p.plugin, err = n.mem.plugin(ctx, ab.Agente.Papel); err != nil {
 				p.s = situacaoMemoria{"parada", err.Error()}
@@ -271,7 +271,7 @@ func (n *Nucleo) fimNaMemoria(e *espaco, id int64, sessao string) (avisar func(p
 		ctx, cancelar := context.WithTimeout(n.ctx, prazo)
 		defer cancelar()
 		n.noPrazo(ctx, func() {
-			if err := n.mem.FimDeSessao(ctx, e.Caminho, e.Slug, sessao, m.Num); err != nil {
+			if err := n.mem.FimDeSessao(ctx, n.pastaConfigClaude(claudeDe(a)), e.Caminho, e.Slug, sessao, m.Num); err != nil {
 				n.eventoAgente(e, a, "fim_na_memoria", err)
 			}
 		})
@@ -279,12 +279,12 @@ func (n *Nucleo) fimNaMemoria(e *espaco, id int64, sessao string) (avisar func(p
 }
 
 // FimDeSessao: com a memória fora do ar, o programa guarda o aviso na fila dele e o entrega quando ela voltar.
-func (m *memoria) FimDeSessao(ctx context.Context, projeto, slug, sessao string, missao int) error {
+func (m *memoria) FimDeSessao(ctx context.Context, pastaConfig, projeto, slug, sessao string, missao int) error {
 	if !m.uso.TryRLock() {
 		return errMemoriaOcupada
 	}
 	defer m.uso.RUnlock()
-	if s := m.Ligar(projeto); s.Modo == "desligada" || s.Modo == "do_dono" {
+	if s := m.Ligar(pastaConfig, projeto); s.Modo == "desligada" || s.Modo == "do_dono" {
 		return nil
 	}
 	m.esperar(ctx)
@@ -307,7 +307,7 @@ func (n *Nucleo) acertarMemoria() {
 		n.mem.Retomar()
 		n.mem.Desligar()
 		if ws, err := n.global.Workspaces(time.Now().AddDate(0, 0, -30)); err == nil && len(ws) > 0 {
-			n.mem.Ligar(ws[0].Caminho)
+			n.mem.Ligar(n.pastaConfigClaude(n.claudeDo(ws[0].Caminho)), ws[0].Caminho)
 			n.copiaDoDia()
 		}
 	})
@@ -330,7 +330,7 @@ func (n *Nucleo) memoriaHTTP(w http.ResponseWriter, r *http.Request) {
 		ctx, cancelar := context.WithTimeout(n.ctx, n.EsperaMemoria)
 		defer cancelar()
 		n.noPrazo(ctx, func() {
-			n.mem.Ligar(projeto)
+			n.mem.Ligar(n.pastaConfigClaude(n.claudeDo(projeto)), projeto)
 			n.mem.TentarDeNovo()
 			n.mem.esperar(ctx)
 		})
@@ -348,7 +348,7 @@ func (n *Nucleo) memoriaHTTP(w http.ResponseWriter, r *http.Request) {
 
 // estadoMemoria: o Estado, com a diferença entre a que o dono desligou e a que só não abriu ainda.
 func (n *Nucleo) estadoMemoria(projeto string) situacaoMemoria {
-	s := n.mem.Estado(projeto)
+	s := n.mem.Estado(n.pastaConfigClaude(n.claudeDo(projeto)), projeto)
 	if s.Modo == "desligada" && n.config().MemoriaLigada {
 		return situacaoMemoria{"parada", "a memória ainda não foi aberta: ela abre junto com o próximo agente"}
 	}

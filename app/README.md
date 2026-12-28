@@ -650,6 +650,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/ia-claude.ts`    | o que é só do Claude: a conta, de onde vem a versão nova e o `claude doctor`                   |
 | `src/main/ia-codex.ts`     | o mesmo do Codex, com o `codex doctor`                                                         |
 | `…/ia-antigravity.ts`      | o mesmo do Antigravity, que não tem diagnóstico                                                |
+| `src/main/contas.ts`       | as contas a mais: a pasta de cada uma (regra única), a repetida, tirar com o logout            |
+| `…/ia-codex-conta.ts`      | de quem é o login do Codex e o plano, pelo `codex app-server`                                  |
 | `src/main/diagnostico.ts`  | a saída do `claude doctor` em lista; o que não se reconhece vira aviso, com o texto dele       |
 | `src/main/config.ts`       | as configurações do servidor: lê e muda, em fila, e como abrir uma IA avulsa                   |
 | `src/main/aberturas.ts`    | a abertura de um agente: conta a queda ao servidor e espera o programa em troca                |
@@ -718,6 +720,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/janela-terminal.ts`     | as mensagens que levam o terminal a uma janela própria e o trazem                              |
 | `src/comum/config.ts`      | as configurações do dono: campos e validação                                                   |
 | `src/comum/ia-claude.ts`   | a página de cada IA: tipos dos modelos, pedidos e respostas, e a conferência do pedido         |
+| `src/comum/contas.ts`      | as contas a mais: o que a tela pede, como cada uma está e o que é um id de conta               |
 | `src/comum/conversa.ts`    | a conversa em balões: tipos e conferência do que a tela envia                                  |
 | `src/comum/imagens.ts`     | o que a tela manda de uma imagem colada, e os limites                                          |
 | `src/comum/arquivos.ts`    | o contrato dos arquivos abertos: tipos, limites e conferência                                  |
@@ -791,6 +794,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/abrir.*`     | botão "Nova missão", o + da barra, o menu dos dois e a janela "Abrir um terminal"              |
 | `src/renderer/inicio.*`    | o Início do projeto                                                                            |
 | `…/inicio-time.*`          | "Quem faz", no Início: o time, quem vem, o gasto e o que muda só desta vez                     |
+| `…/inicio-contas.ts`       | "Contas deste projeto", no Início, e o login que falta ou se repete; só com mais de uma        |
 | `src/renderer/mapa.*`      | o Mapa                                                                                         |
 | `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega e o que se envia; estilos em `conversa.css`         |
 | `…/conversa-lista.ts`      | a lista de balões, a rolagem e o recado de lista vazia                                         |
@@ -808,6 +812,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-automatico-*`    | a lista dela (função nova entra aqui ou em `-ajudantes`: ajudantes e limite) e as regras puras |
 | `…/config-mensagens.*`     | a página "Mensagens automáticas": os textos, o exemplo e o texto do dono no fim                |
 | `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`            |
+| `…/config-ia-contas*`      | as contas a mais na página da IA; `-linha`, `-form`, `-tirar` e, por projeto, `-projetos`      |
+| `…/config-ia-levar.ts`     | levar o configurado para uma conta: a caixa, o que iria, o que foi e o que não foi             |
 | `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                       |
 | `…/config-orquestrador.ts` | a página "Orquestrador": permissão, prazo das perguntas, como a missão abre e a volta da pausa |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": fila, permissão, aviso de parado e o que o ajudante leva                 |
@@ -837,6 +843,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/pergunta-ok.*`          | "Pode seguir" e "Ainda não": a pausa e a proposta                                              |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                       |
 | `…/config-prazo.ts`        | o cartão "Perguntas" da página Orquestrador: o prazo                                           |
+| `…/contas-regras.ts`       | as contas a mais como a tela as lê da configuração: quais há, o nome e a do projeto            |
 | `src/renderer/uso.*`       | os limites das contas: o botão da barra, o quadro e as contas (tempo, janela, perto do teto)   |
 | `src/renderer/avisos.*`    | caixa de avisos                                                                                |
 | `…/cofre-perguntas.*`      | o cartão "A3 quer entrar com…", no sino e na lateral                                           |

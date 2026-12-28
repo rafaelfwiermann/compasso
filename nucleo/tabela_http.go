@@ -19,13 +19,13 @@ type tabelaHTTP struct {
 func (n *Nucleo) maquinaHTTP(r *http.Request) (Maquina, error) {
 	ws := r.URL.Query().Get("ws")
 	if ws == "" {
-		return n.maquina(nil)
+		return n.maquina(nil, n.claudeDo(""))
 	}
 	e, err := n.espacoID(ws)
 	if err != nil {
 		return Maquina{}, err
 	}
-	return n.maquina(e)
+	return n.maquina(e, n.claudeDo(e.Caminho))
 }
 
 // responderTabela: 400 diz a linha e o campo, 409 pede para reler, 500 é o disco.

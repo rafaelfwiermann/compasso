@@ -5,6 +5,7 @@ import type { ConfigNaTela, TerminalComum } from '../comum/config';
 import type { Config, IaTela } from '../comum/ipc';
 import { type ComandoIa, lerIas } from './avulsos';
 import type { Cofre } from './cofre';
+import type { ContaAberta } from './contas';
 import { UsoDoCofre } from './cofre-uso';
 import { decisor } from './decisor';
 import { mensagens } from './mensagens';
@@ -34,6 +35,8 @@ interface Opcoes {
   abrirPagina(endereco: string): void;
   /** Chegou uma configuração do servidor. */
   aoConfigurar?(c: Config): void;
+  /** A pasta das contas a mais do Claude e do Codex; sem ela, nada abre numa. */
+  dasContas?: string;
   /** Um só para todos os projetos; ausente nos testes. */
   cofre?: Cofre;
 }
@@ -43,7 +46,9 @@ interface Ligacao {
   /** Põe a configuração na página, e resolve quando ela chegou; sem ela, vai como veio. */
   config?(c: Config | null): Promise<void>;
   /** Abre o terminal da atualização ou do login de uma IA; o erro diz por que não abriu. */
-  comandoIa(ia: IaTela['chave'], qual: ComandoIa, acabou: () => void): Promise<void>;
+  comandoIa(ia: IaTela['chave'], qual: ComandoIa, acabou: () => void, conta?: ContaAberta): Promise<void>;
+  /** Os terminais avulsos de pé nesta conta. */
+  naConta?(conta: string): string[];
 }
 
 export class Gerais {
@@ -83,6 +88,11 @@ export class Gerais {
     return this.config?.terminal_comum;
   }
 
+  /** O que se sabe das contas a mais, na hora. */
+  get contas(): { config: Config | null; dasContas: string } {
+    return { config: this.config, dasContas: this.o.dasContas ?? '' };
+  }
+
   /** O navegador volta às abas ao reabrir o projeto: o padrão, até o servidor dizer. */
   get voltarAbas(): boolean {
     return this.config?.navegador_abas !== false;
@@ -107,7 +117,7 @@ export class Gerais {
     const ias = arrumarIas(this.achadas, this.config);
     this.aTodas(
       'ias',
-      ias.map(i => ({ ...i, pagina: true })),
+      ias.map(i => ({ ...i, pagina: true, contas: true })),
     );
   }
 
@@ -176,7 +186,10 @@ export class Gerais {
     p.receber('times', (n, pedido) => void dosTimes(n, pedido));
     const dasIas = paginaIas({
       servidor,
-      comando: (ia, qual) => l.comandoIa(ia, qual, this.procurarIas), // acabou: a versão ou a conta pode ser outra
+      contas: () => this.contas,
+      // em todos os projetos, também os que ficaram trabalhando sem aba
+      abertosNaConta: conta => [...this.paginas.values()].flatMap(x => x.naConta?.(conta) ?? []),
+      comando: (ia, qual, conta) => l.comandoIa(ia, qual, this.procurarIas, conta), // acabou: a versão ou a conta pode ser outra
       abrirPasta: pasta => this.o.abrirPasta(pasta),
       buscar: endereco => this.o.buscar(endereco),
       // a tela conta com a config, que traz a lista de modelos, antes da resposta

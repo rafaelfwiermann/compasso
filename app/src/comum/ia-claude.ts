@@ -2,6 +2,7 @@
 // diagnóstico. As escolhas simples (idioma, permissão...) vão por 'config-mudar'. A lista de modelos chega pela 'config'
 // (<ia>_modelos) e só muda por aqui: a tela manda a mudança, e não a lista (nucleo/ia_modelos.go). Os nomes ficaram os do
 // Claude, que veio primeiro; valem para as três.
+import { ehConta, mudancaContas, type Levado, type MudancaContas, type SituacaoDaConta } from './contas';
 import { IAS } from './ias';
 import type { IaTela } from './ipc';
 
@@ -38,8 +39,8 @@ export interface MudancaModelos {
   fora?: boolean;
 }
 
-/** ia ausente: o Claude. */
-export type PedidoIaClaude = { ia?: IaTela['chave'] } & (
+/** ia ausente: o Claude. conta: só em 'entrar', 'pasta' e 'diagnostico'; ausente, a do programa. */
+export type PedidoIaClaude = { ia?: IaTela['chave']; conta?: string } & (
   | { tipo: 'modelos'; mudanca: MudancaModelos }
   | { tipo: 'atualizar-modelos' }
   /** Só no Claude. */
@@ -56,6 +57,8 @@ export type PedidoIaClaude = { ia?: IaTela['chave'] } & (
   | { tipo: 'pasta' }
   /** Não há no Antigravity. */
   | { tipo: 'diagnostico' }
+  /** As contas a mais; também não há no Antigravity. */
+  | { tipo: 'contas'; mudanca: MudancaContas }
 );
 
 export interface VersaoClaude {
@@ -70,6 +73,12 @@ export interface ContaClaude {
   situacao: 'assinatura' | 'outra' | 'fora' | 'duvida';
   plano: string; // "max", "pro"...; '': não se sabe (o Antigravity nunca diz)
   pasta: string; // onde o programa guarda a configuração
+  /** Só com mais de uma conta: como estão as outras. O lado principal antigo não manda. */
+  outras?: SituacaoDaConta[];
+  /** O mesmo de SituacaoDaConta, para a conta do programa. */
+  mesmo?: string[];
+  /** O servidor sabe levar o configurado para uma conta; ausente: não sabe, ou o lado principal é antigo. */
+  leva?: true;
 }
 export interface ItemDiagnostico {
   nivel: 'ok' | 'aviso' | 'erro';
@@ -85,6 +94,9 @@ export type RespostaIaClaude =
   | { pedido: 'atualizar' | 'entrar' | 'pasta'; ok: true }
   | { pedido: 'conta'; ok: ContaClaude }
   | { pedido: 'diagnostico'; ok: { itens: ItemDiagnostico[]; saida: string } }
+  /** conta: a que mudou, ou a que nasceu; '' se não é de uma. aviso: o que não deu certo depois de a mudança valer.
+   *  levado: ao levar, ou ao adicionar levando. */
+  | { pedido: 'contas'; ok: { conta: string; aviso: string; levado?: Levado } }
   /** campo: o da mudança que está errado; '' se não é de um campo. */
   | { pedido: PedidoIaClaude['tipo']; erro: string; campo: string };
 
@@ -105,18 +117,23 @@ type SemMaisNada = (typeof SEM_MAIS_NADA)[number];
 const SO_DE: { [T in PedidoIaClaude['tipo']]?: IaTela['chave'][] } = {
   'adicionar-modelo': ['claude'],
   diagnostico: ['claude', 'codex'],
+  contas: ['claude', 'codex'],
 };
+const DE_UMA_CONTA: readonly unknown[] = ['entrar', 'pasta', 'diagnostico'];
 
 /** O pedido da tela. Se o id existe e o effort serve, quem diz é o servidor. */
 export function pedidoIaClaude(v: unknown): PedidoIaClaude {
   if (objeto(v) && (v.ia === undefined || (IAS as readonly unknown[]).includes(v.ia))) {
     const { tipo, mudanca } = v;
     const ia = v.ia as IaTela['chave'] | undefined;
-    const de = ia && { ia };
+    if (v.conta !== undefined && !(DE_UMA_CONTA.includes(tipo) && ehConta(ia ?? 'claude', v.conta)))
+      throw new Error('conta invalida no pedido da pagina de uma IA');
+    const de = { ...(ia && { ia }), ...(v.conta !== undefined && { conta: v.conta as string }) };
     if (SO_DE[tipo as PedidoIaClaude['tipo']]?.includes(ia ?? 'claude') === false)
       throw new Error(`${String(tipo)}: não há no ${ia}`);
     if (SEM_MAIS_NADA.includes(tipo as SemMaisNada)) return { ...de, tipo: tipo as SemMaisNada };
     if (tipo === 'versao' && typeof v.checar === 'boolean') return { ...de, tipo, checar: v.checar };
+    if (tipo === 'contas') return { ...de, tipo, mudanca: mudancaContas(ia ?? 'claude', mudanca) };
     if (tipo === 'adicionar-modelo' && texto(v.id)) return { ...de, tipo, id: v.id };
     if (
       tipo === 'modelos' &&

@@ -27,6 +27,9 @@ interface PaginaIa {
   niveis?: string[];
   porId?: { exemplo: string; ajuda: string };
   diagnostico?: { comando: string; ajuda: string };
+  /** Só na IA que separa as contas por pasta. regra: o que a empresa diz de trocar de conta por causa do limite. */
+  /** leva: o que vai para a conta nova ao levar o que já se configurou. */
+  maisContas?: { empresa: string; regra: string; leva: string };
 }
 
 /** O que a página faz fora dela. */
@@ -100,12 +103,35 @@ const ConfigIa = (() => {
     const campos = CamposIa.criar(p, gravar);
     // o do Claude vai como sempre foi: o lado principal antigo só conhece ele
     const daIa = (p: PedidoIaClaude): PedidoIaClaude => (chave === 'claude' ? p : { ...p, ia: chave });
-    const pedir: PedirIaClaude = p => acoes.pedir(daIa(p));
+    const contas =
+      chave !== 'antigravity' && p.maisContas
+        ? ContasDaIa.criar(chave, p, {
+            pedir: x => acoes.pedir(daIa(x)),
+            levar: x => acoes.levar(daIa(x)),
+            gravar,
+            reler: () => cli.lerConta(),
+            mudou: () => {
+              pintar();
+              cli.pintar();
+              aoMudar();
+            },
+            focar: k => achar(k)?.focus(),
+          })
+        : null;
+    /** A pasta e o diagnóstico são os da conta deste projeto. */
+    const naConta = (p: PedidoIaClaude): PedidoIaClaude => {
+      const conta = (p.tipo === 'pasta' || p.tipo === 'diagnostico') && contas?.daqui()?.id;
+      return conta ? { ...p, conta } : p;
+    };
+    const pedir: PedirIaClaude = p => acoes.pedir(daIa(naConta(p)));
     const modelos = ModelosDaIa.criar(p, pedir, campos.ultimoPadrao);
     const cli = CliDaIa.criar(p, {
       pedir,
       levar: p => acoes.levar(daIa(p)),
+      daqui: () => contas?.daqui(),
       mudou: () => {
+        contas?.situacoes(cli.conta());
+        if (contas?.varias()) cli.pintar(); // a pasta e o diagnóstico dizem de que conta são
         pintar();
         aoMudar();
       },
@@ -150,8 +176,29 @@ const ConfigIa = (() => {
       topo,
       recado,
       sozinho,
-      ...[cli.areaConta, soAqui, limites, barra, modelos.bloco, jeito, avancado, computador, cli.areaCli],
+      ...[
+        cli.areaConta,
+        contas?.area ?? '',
+        soAqui,
+        limites,
+        barra,
+        modelos.bloco,
+        jeito,
+        avancado,
+        computador,
+        cli.areaCli,
+      ],
     );
+
+    const achar = (k: string) =>
+      [...raiz.querySelectorAll<HTMLButtonElement>('[data-k]')].find(b => b.dataset.k === k && !b.disabled);
+    /** A conta que o alto da página mostra: a deste projeto. */
+    const contaDaqui = () => {
+      const daqui = contas?.daqui();
+      if (!daqui) return cli.conta();
+      const { situacao, plano, pasta } = daqui;
+      return situacao ? { situacao, plano, pasta } : null;
+    };
 
     // ---------- o alto
     function menu(ancora: HTMLElement) {
@@ -161,11 +208,19 @@ const ConfigIa = (() => {
         const dica = 'A ordem do menu de abrir terminal e da barra de cima.';
         return [{ texto, dica, icone: passo < 0 ? 'cima' : 'baixo', fazer: () => gravar({ ias_ordem }) }];
       };
+      const outra: ItemMenu[] = contas?.podeAdicionar()
+        ? [{ texto: 'Adicionar outra conta…', icone: 'mais', fazer: () => contas.abrirForm() }, 'divisa']
+        : [];
       const ordem = [...mover(-1, 'Subir na ordem das IAs'), ...mover(1, 'Descer na ordem das IAs')];
       const item: ItemMenu = c?.[LIGADO]
         ? { texto: `Desligar o ${nome}`, icone: 'interrompido', fazer: () => perguntar(true) }
         : { texto: `Ligar o ${nome}`, icone: 'interrompido', fazer: () => ligar(true) };
-      Pecas.menu(ancora, [...ordem, ...(ordem.length ? (['divisa'] as const) : []), item]);
+      Pecas.menu(ancora, [
+        ...(c?.[LIGADO] ? outra : []),
+        ...ordem,
+        ...(ordem.length ? (['divisa'] as const) : []),
+        item,
+      ]);
     }
     function ligar(sim: boolean) {
       perguntando = false;
@@ -202,8 +257,9 @@ const ConfigIa = (() => {
       );
     };
     function doTopo() {
-      const s = situacao(chave, ia, cli.conta(), c);
+      const s = situacao(chave, ia, contaDaqui(), c);
       const falta = s.palavra === 'falta entrar' ? 'Entre na sua conta antes' : '';
+      const daqui = contas?.daqui();
       return [
         h(
           'header',
@@ -216,7 +272,7 @@ const ConfigIa = (() => {
             etiqueta(s.palavra, s.classe),
             ia?.instalada !== false &&
               botao(
-                'Abrir terminal agora',
+                daqui?.ligada ? `Abrir terminal em ${daqui.nome}` : 'Abrir terminal agora',
                 () => acoes.abrirTerminal(chave),
                 'forte',
                 { 'data-k': 'abrir', disabled: !s.abre, title: falta },
@@ -233,6 +289,7 @@ const ConfigIa = (() => {
                   'aria-label': `Mais opções do ${nome}`,
                   'aria-haspopup': 'menu',
                   'data-k': 'mais',
+                  'data-ajuste': contas?.podeAdicionar() && ContasDaIa.CONTAS,
                   onclick: (e: MouseEvent) => menu(e.currentTarget as HTMLElement),
                 },
                 h('span', { 'aria-hidden': 'true' }, '⋯'),
@@ -304,17 +361,20 @@ const ConfigIa = (() => {
       recado.textContent =
         aviso || (incompleto ? 'Faltam opções nesta página: feche e abra o compasso para usar todas.' : '');
       soAqui.hidden = !!fora;
-      cli.areaConta.hidden = cli.areaCli.hidden = computador.hidden = avancado.hidden = !!fora || antigo;
+      cli.areaCli.hidden = computador.hidden = avancado.hidden = !!fora || antigo;
+      const comContas = !fora && !antigo && !!contas?.varias();
+      cli.areaConta.hidden = !!fora || antigo || comContas;
+      if (contas) contas.area.hidden = !!fora || antigo;
       campos.pintar(c);
       // desligada, quem está aberto ainda gasta; e o teto do Claude é o das outras que não têm escolha, mesmo sem ele aqui
       const ausente = ia?.instalada === false && !p.principal;
-      limites.hidden = ausente || c?.[Object.keys(p.tetos)[0] as CampoIa] === undefined;
+      limites.hidden = comContas || ausente || c?.[Object.keys(p.tetos)[0] as CampoIa] === undefined;
       modelos.mostrar(fora || antigo ? undefined : c?.[`${chave}_modelos` as const]);
       barra.hidden = !!fora || c?.[`${chave}_barra_5h` as const] === undefined;
       jeito.hidden = !!fora || c?.[`${chave}_permissao` as const] === undefined;
       const solto = !document.activeElement || document.activeElement === document.body;
-      const alvo = foco && [...raiz.querySelectorAll<HTMLButtonElement>('[data-k]')].find(b => b.dataset.k === foco);
-      if (alvo && !alvo.disabled) {
+      const alvo = foco && achar(foco);
+      if (alvo) {
         foco = '';
         if (solto || topo.contains(document.activeElement)) alvo.focus();
       }
@@ -323,6 +383,7 @@ const ConfigIa = (() => {
     ponte.aoUso?.(u => {
       uso = u;
       pintarLimites();
+      contas?.uso(u);
     });
     pintar();
     pintarLimites();
@@ -334,14 +395,17 @@ const ConfigIa = (() => {
       config(nova: Config | null, porQueNao: string) {
         c = nova;
         aviso = porQueNao;
+        contas?.config(nova, ia?.contas === true);
         pintar();
       },
       achou(nova: IaTela | undefined) {
         ia = nova;
+        contas?.config(c, nova?.contas === true);
         cli.achou(nova?.versao ?? '');
+        if (contas?.entrando()) void cli.lerConta().then(contas.contarLogin);
         pintar();
       },
-      situacao: () => situacao(chave, ia, cli.conta(), c),
+      situacao: () => situacao(chave, ia, contaDaqui(), c),
       /** Com que modelo abre; '' se o servidor não diz. */
       abreCom() {
         const m = c?.[`${chave}_modelos` as const];
@@ -349,7 +413,11 @@ const ConfigIa = (() => {
         return `abre com ${m.padrao ? ModelosDaIa.padraoPorExtenso(m, curto) : `o modelo do seu ${curto}`}`;
       },
       desenhar: pintar,
-      passarTempo: pintarLimites,
+      sabeDeContas: () => contas?.sabe() === true,
+      passarTempo() {
+        pintarLimites();
+        contas?.pintarLimites();
+      },
     };
   }
   /** O que a busca acha, e a página em que está. */
@@ -358,6 +426,7 @@ const ConfigIa = (() => {
       ...Object.values({ ...p.tetos, ...p.ultimoPadrao, ...p.jeito }).map(d => [d.titulo, d.palavras]),
       [ModelosDaIa.TITULO, p.busca.modelos],
       [BARRA, p.busca.barra],
+      ...(p.maisContas ? [[ContasDaIa.CONTAS, 'adicionar outra segunda pessoal empresa trabalho trocar projeto']] : []),
     ].map(([titulo, palavras]): [string, string, string] => [titulo, palavras, `ias/${chave}`]),
   );
 

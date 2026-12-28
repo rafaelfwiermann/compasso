@@ -47,8 +47,9 @@ type doClaude struct {
 
 var errExtrasMudo = errors.New("o Claude Code não respondeu. Atualize o Claude Code e tente de novo")
 
-// lerExtrasDoClaude abre o Claude Code na pasta, duas vezes ao mesmo tempo. ajustes vai no --settings da primeira.
-func lerExtrasDoClaude(ctx context.Context, pasta string, ajustes map[string]any) (d doClaude) {
+// lerExtrasDoClaude abre o Claude Code na pasta, duas vezes ao mesmo tempo. daConta é o ambiente dela (envDaConta); ajustes vai no
+// --settings da primeira.
+func lerExtrasDoClaude(ctx context.Context, daConta []string, pasta string, ajustes map[string]any) (d doClaude) {
 	exe := acharClaudeUso()
 	b, err := json.Marshal(ajustes)
 	if exe == "" {
@@ -57,7 +58,7 @@ func lerExtrasDoClaude(ctx context.Context, pasta string, ajustes map[string]any
 	if err != nil {
 		return doClaude{erroSkills: err, erroPlugins: err}
 	}
-	env := envLeitura(os.Environ())
+	env := append(envLeitura(os.Environ()), daConta...)
 	ctx, cancelar := context.WithTimeout(ctx, prazoExtras)
 	defer cancelar()
 	var espera sync.WaitGroup

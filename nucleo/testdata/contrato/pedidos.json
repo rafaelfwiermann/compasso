@@ -27,7 +27,15 @@
   "/api/config": "campos livres",
   "/api/contas/adicionar": {
     "ia": "texto",
+    "levar": "sim ou não",
     "nome": "texto"
+  },
+  "/api/contas/levar": {
+    "conta": "texto",
+    "fazer": "sim ou não",
+    "trocar": [
+      "texto"
+    ]
   },
   "/api/contas/ligar": {
     "ia": "texto",

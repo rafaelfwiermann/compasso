@@ -165,7 +165,7 @@ function juntarTeto(
   for (const r of usoNaBarra(uso, agora) ?? []) {
     if (!r.vale) continue; // número velho não avisa nem encerra
     for (const j of r.conta) {
-      const chave = `${r.ia} ${j.nome}`;
+      const chave = `${r.idConta ?? r.ia} ${j.nome}`; // por conta: trocar de missão não repete o aviso
       const teto = tetoDaJanela(j, r.tetos);
       const era = tetos[chave];
       if (j.usado < teto) {
@@ -179,7 +179,7 @@ function juntarTeto(
       const volta = textoVolta(j.volta, agora);
       saida.push({
         ...{ chave: `teto ${chave} ${j.volta || agora}`, id: '', missao: '', codigo: '', nome: '', tipo: 'limite' },
-        titulo: `${MARCAS[r.ia].nome} no teto ${daJanela(j.nome)}`,
+        titulo: `${MARCAS[r.ia].nome}${r.nomeConta ? ` (${r.nomeConta})` : ''} no teto ${daJanela(j.nome)}`,
         texto:
           `${porcento(j.usado)} usado, com o teto em ${teto}%. ${volta && `O limite ${volta}. `}` +
           (r.ia === 'claude' && j.nome === '5 horas' && (esperam || noCodex)

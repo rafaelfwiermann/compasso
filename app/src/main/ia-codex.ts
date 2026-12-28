@@ -5,11 +5,15 @@ import * as path from 'path';
 import type { ContaClaude, ItemDiagnostico } from '../comum/ia-claude';
 import { rodar } from './avulsos';
 import { semSegredo } from './falhas';
+import type { ContaComDono, ProgramaComContas } from './contas';
+import { perguntarAoCodex } from './ia-codex-conta';
 import type { ProgramaIa } from './ias';
 import { envLimpo } from './ptys';
 
 const PRAZO_DOCTOR = 60000;
 const PRAZO_CONTA = 15000;
+/** Planos de uma pessoa só: há um por e-mail. Nos de empresa, o mesmo e-mail pode estar em várias, e o Codex não diz qual. */
+const PLANOS_PESSOAIS = ['free', 'go', 'plus', 'pro'];
 
 /** O "codex login status" responde sem internet. Frase que não se conhece é dúvida, e não "fora da conta". */
 export function lerContaCodex(codigo: number | null, texto: string): Omit<ContaClaude, 'pasta'> {
@@ -46,6 +50,18 @@ export function lerDoctorCodex(saida: string): { itens: ItemDiagnostico[]; saida
   }
 }
 
+async function ler(exe: string, env: NodeJS.ProcessEnv, naConta: Record<string, string> = {}): Promise<ContaComDono> {
+  const doPrograma = { ...envLimpo(env), ...naConta };
+  const { codigo, saida, erros } = await rodar(exe, ['login', 'status'], doPrograma, PRAZO_CONTA);
+  const { situacao } = lerContaCodex(codigo, saida + erros);
+  if (situacao !== 'assinatura') return { situacao, plano: '', dono: '' };
+  const { email, plano } = await perguntarAoCodex(exe, doPrograma);
+  // o plano separa a conta pessoal da do trabalho, que podem ter o mesmo e-mail
+  const dono = email && PLANOS_PESSOAIS.includes(plano) ? JSON.stringify([email.toLowerCase(), plano]) : '';
+  return { situacao, plano, dono };
+}
+export const contasDoCodex: ProgramaComContas = { ler, sair: ['logout'] };
+
 export const codex: ProgramaIa = {
   enderecoDaVersao: () => 'https://registry.npmjs.org/@openai/codex/latest',
   async conta(exe, env) {
@@ -54,9 +70,9 @@ export const codex: ProgramaIa = {
   },
   rotaDoPlano: '/api/ia/codex/plano',
   pasta: env => env.CODEX_HOME || path.join(env.USERPROFILE ?? os.homedir(), '.codex'),
-  async diagnosticar(exe, env) {
+  async diagnosticar(exe, env, naConta) {
     // com um item em falta ele sai com 1, e a resposta vale do mesmo jeito
-    const { codigo, saida } = await rodar(exe, ['doctor', '--json'], envLimpo(env), PRAZO_DOCTOR);
+    const { codigo, saida } = await rodar(exe, ['doctor', '--json'], { ...envLimpo(env), ...naConta }, PRAZO_DOCTOR);
     if (codigo === null) throw new Error('O codex doctor não abriu ou demorou mais de um minuto. Tente de novo.');
     const lido = lerDoctorCodex(saida);
     if (!lido)

@@ -215,7 +215,7 @@ func (n *Nucleo) prepararPausa(e *espaco, a RegAgente, texto string) (p pausa, e
 		if err != nil {
 			return p, err
 		}
-		if _, err := n.agenteDoAjudante(e.Caminho, dir); err != nil {
+		if _, err := n.agenteDoAjudante(claudeDe(a), e.Caminho, dir); err != nil {
 			return p, err
 		}
 	}

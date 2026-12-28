@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-func semClaude(context.Context, string, map[string]any) doClaude { return doClaude{} }
+func semClaude(context.Context, []string, string, map[string]any) doClaude { return doClaude{} }
 
 // extrasDeMentira: um item de cada tipo e origem, como o Claude conta.
 func extrasDeMentira(plugin string) doClaude {
@@ -76,7 +76,7 @@ func novaCenaExtras(t *testing.T) *cenaExtras {
 	servidores["t-do-projeto"] = umMCP()
 	porJSON(t, mcp, map[string]any{"mcpServers": servidores})
 	c.do = extrasDeMentira(plugin)
-	c.n.LerExtras = func(_ context.Context, pasta string, ajustes map[string]any) doClaude {
+	c.n.LerExtras = func(_ context.Context, _ []string, pasta string, ajustes map[string]any) doClaude {
 		c.leu, c.pasta, c.ajuste = c.leu+1, pasta, ajustes
 		return c.do
 	}
@@ -475,7 +475,7 @@ func TestFalarExtras(t *testing.T) {
 
 func TestLerExtrasSemClaudeOuLento(t *testing.T) {
 	t.Setenv("COMPASSO_APP_CLAUDE", filepath.Join(t.TempDir(), "nao-ha.exe"))
-	d := lerExtrasDoClaude(t.Context(), t.TempDir(), nil)
+	d := lerExtrasDoClaude(t.Context(), nil, t.TempDir(), nil)
 	if d.erroSkills == nil || d.erroPlugins == nil || !strings.Contains(d.erroSkills.Error(), "não achei o Claude Code") {
 		t.Fatal(d.erroSkills, d.erroPlugins)
 	}
@@ -484,7 +484,7 @@ func TestLerExtrasSemClaudeOuLento(t *testing.T) {
 	t.Setenv("NUCLEO_TESTE_DORME", "1")
 	ctx, cancelar := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancelar()
-	d = lerExtrasDoClaude(ctx, t.TempDir(), nil)
+	d = lerExtrasDoClaude(ctx, nil, t.TempDir(), nil)
 	for _, err := range []error{d.erroSkills, d.erroPlugins} {
 		if err == nil || !strings.Contains(err.Error(), "demorou demais") {
 			t.Fatal(err)

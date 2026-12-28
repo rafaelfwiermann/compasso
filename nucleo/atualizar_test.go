@@ -236,3 +236,38 @@ func TestAtualizadorVersaoNovaNaoEntra(t *testing.T) {
 		t.Fatal("ficou na versão", i.versao())
 	}
 }
+
+// O login e as conversas das contas não entram na cópia: ela sobreviveria a quem tira a conta. E voltar não mexe nas de agora.
+func TestAtualizadorNaoGuardaAsContas(t *testing.T) {
+	t.Parallel()
+	i := novaInstalacao(t)
+	i.espera("Pronto", true, true, "")
+	const login = "LOGIN-DA-CONTA"
+	contas := filepath.Join(i.usuario, "contas")
+	escrever(t, filepath.Join(contas, "claude-2-7f3a", ".credentials.json"), login)
+	escrever(t, filepath.Join(contas, "claude-2-7f3a", "projects", "p", "c.jsonl"), login)
+	escrever(t, filepath.Join(i.usuario, "config.json"), "{}")
+	i.usuario += `\` // como o dono pode escrever
+	i.publicar("2")
+	gitEm(t, i.pasta, "reset", "-q", "--hard", "HEAD~1")
+	i.espera("atualizado e aberto", true, true, "")
+	c := i.copias()
+	if len(c) != 1 || !existe(filepath.Join(c[0], "usuario", "config.json")) {
+		t.Fatalf("a cópia perdeu o resto: %v", c)
+	}
+	if err := os.RemoveAll(filepath.Join(contas, "claude-2-7f3a")); err != nil {
+		t.Fatal(err)
+	}
+	for arq, texto := range fotografar(t, i.caminho(".compasso")) {
+		if strings.Contains(texto, login) {
+			t.Error("a conta saiu, e o login dela ficou em", arq)
+		}
+	}
+
+	escrever(t, filepath.Join(contas, "codex-2-7f3a", "auth.json"), "de agora")
+	antes := fotografar(t, contas)
+	i.espera("Versao anterior reposta", true, true, "", "-Voltar")
+	if depois := fotografar(t, contas); i.versao() != "1" || fmt.Sprint(depois) != fmt.Sprint(antes) {
+		t.Fatalf("voltar mexeu nas contas: %v", depois)
+	}
+}

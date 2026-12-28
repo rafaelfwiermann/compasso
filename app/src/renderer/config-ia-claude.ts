@@ -63,5 +63,10 @@ const IA_CLAUDE: PaginaIa = (() => {
         'Para usar um mais antigo, que não está na lista. Conferir faz um pedido mínimo à Anthropic, com a sua conta.',
     },
     diagnostico: { comando: 'claude doctor', ajuda: C.DIAGNOSTICO },
+    maisContas: {
+      empresa: 'Anthropic',
+      leva: 'Vão o CLAUDE.md, as regras, skills, agentes, comandos, configurações e MCPs.',
+      regra: 'A Anthropic trata trocar de conta para fugir do limite como abuso, e você pode perder as contas.',
+    },
   };
 })();

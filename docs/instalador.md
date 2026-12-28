@@ -215,8 +215,8 @@ Compress-Archive -Path $logs -DestinationPath "$([Environment]::GetFolderPath('D
 | `%USERPROFILE%\.compasso\memoria\saida.log` | a memória entre conversas |
 
 Mande também o `eventos-*.jsonl` de `<projeto>\.compasso`, se a falha foi depois de abrir o projeto. Olhe antes de mandar:
-eles podem citar o texto dos seus pedidos. **Não mande** a pasta `%USERPROFILE%\.claude` (guarda o login), o `compasso.db`
-nem a pasta `memoria` inteira.
+eles podem citar o texto dos seus pedidos. **Não mande** as pastas `%USERPROFILE%\.claude` e
+`%USERPROFILE%\.compasso\contas` (guardam logins), o `compasso.db` nem a pasta `memoria` inteira.
 
 ## Provar no Windows Sandbox
 
