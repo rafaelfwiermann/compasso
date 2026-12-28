@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInThisContext } from 'node:vm';
+import { levadoDoServidor } from '../comum/contas';
 import type { ContaClaude, PedidoIaClaude, RespostaIaClaude } from '../comum/ia-claude';
 import type { Config, IaTela } from '../comum/ipc';
 import { usoTela, type UsoTela } from '../comum/uso';
@@ -378,7 +379,7 @@ test('adicionar: a caixa vem marcada, o que foi e o que não foi aparecem, e a l
   );
   assert.doesNotMatch(t.texto(), /apiKeyHelper/);
   await t.apertar('levar-tudo');
-  assert.match(t.texto(), /Leva: theme\..*Fica de fora: apiKeyHelper\. É de login\./);
+  assert.match(t.texto(), /Leva: +theme +\..*Fica de fora: apiKeyHelper\. É de login\./);
   await t.apertar('levar-fechar');
   assert.doesNotMatch(t.texto(), /O que foi para/);
 
@@ -466,6 +467,65 @@ test('levar de novo: sem nada novo não há o que mandar, e a recusa aparece no 
   assert.match(t.texto(), /A pasta desta conta sumiu\./);
   assert.doesNotMatch(t.texto(), /Conferindo o que iria/);
   assert.ok(t.k('levar-fechar'));
+});
+
+test('pode ter senha: a marca no item e no campo, o aviso do servidor uma vez no lugar da frase, e valor nenhum', async () => {
+  const t = await comLevar();
+  const AVISO = 'Login nunca vai. A senha que você escreveu vai junto, neste computador.';
+  const bruto = (estado: string) => ({
+    aviso: AVISO,
+    valor: 'SEGREDO-0',
+    itens: [
+      item('settings.json', estado, {
+        leva: ['env', 'hooks', 'theme'],
+        pode_ter_senha: ['env.HTTPS_PROXY', 'hooks'],
+        valores: { hooks: 'SEGREDO-1', 'env.HTTPS_PROXY': 'http://eu:SEGREDO-2@proxy' },
+      }),
+      item('.claude.json', estado, { leva: ['correio'], pode_ter_senha: ['correio'], env: 'SEGREDO-3' }),
+      item('CLAUDE.md', estado),
+    ],
+  });
+  const responder = (estado: string, mais: object = {}) =>
+    ({
+      pedido: 'contas',
+      ok: { conta: 'claude-2-7f3a', aviso: '', levado: levadoDoServidor({ ...bruto(estado), ...mais }) },
+    }) as RespostaIaClaude;
+  const vezes = (re: RegExp) => t.texto().match(re)?.length ?? 0;
+  const fixa = /Senha que você escreveu dentro de hook/g;
+  const conferir = async () => {
+    assert.equal(vezes(/Login nunca vai\. A senha/g), 1);
+    assert.equal(vezes(fixa), 0);
+    if (t.k('levar-tudo')!.getAttribute('aria-expanded') === 'false') {
+      assert.equal(vezes(/pode ter senha/g), 0); // a marca é da lista inteira
+      await t.apertar('levar-tudo');
+    }
+    const texto = t.texto().replace(/ +/g, ' ');
+    assert.match(texto, /settings\.json pode ter senha · /);
+    assert.match(texto, /Leva: env \( HTTPS_PROXY pode ter senha \) , hooks pode ter senha , theme \./);
+    assert.match(texto, /\.claude\.json pode ter senha · .*Leva: correio pode ter senha \./);
+    assert.match(texto, /CLAUDE\.md · /);
+    assert.equal(vezes(/pode ter senha/g), 5);
+    assert.doesNotMatch(texto, /SEGREDO/);
+  };
+  const abrirPainel = async () => {
+    await t.apertar('conta-mais:claude-2-7f3a');
+    t.menu('Levar o que eu já configurei…')!.fazer!();
+    await assentar();
+  };
+
+  t.respostas.contas = responder('levaria');
+  await abrirPainel();
+  await conferir();
+  t.respostas.contas = responder('levado');
+  await t.apertar('levar-fazer');
+  await conferir();
+  await t.apertar('levar-fechar');
+  await adicionar(t); // ao adicionar, o aviso vem junto do que foi
+  await conferir();
+  // servidor que não manda o aviso: a frase de sempre
+  t.respostas.contas = responder('levaria', { aviso: undefined });
+  await abrirPainel();
+  assert.equal(vezes(fixa), 1);
 });
 
 // ---------- a barra, o quadro e o sino

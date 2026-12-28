@@ -27,35 +27,43 @@ export interface ItemLevado {
   /** Os campos e os MCPs que vão. */
   leva: string[];
   fora: { campo: string; motivo: string }[];
+  /** Os de "leva" em que a pessoa pode ter escrito uma senha; no env, "env.NOME". */
+  pode_ter_senha?: string[];
 }
 export interface Levado {
   itens: ItemLevado[];
   /** Só ao adicionar: a conta existe, e nada foi levado. */
   erro: string;
+  /** O que o servidor diz sobre senha, quando algum item pode ter uma. */
+  aviso?: string;
 }
 const ESTADOS_LEVADOS = ['levaria', 'levado', 'igual', 'diferente', 'nao_da', 'fica'] as const;
 
 const curto = (v: unknown) => (typeof v === 'string' ? v.slice(0, 500) : '');
 const ate200 = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, 200) : []);
+const curtos = (v: unknown) => ate200(v).map(curto).filter(Boolean);
 const campos = (v: unknown) => (v ?? {}) as Record<string, unknown>;
 
 /** A resposta do servidor; undefined: não é uma. Item de um estado que a tela não conhece fica de fora. */
 export function levadoDoServidor(v: unknown): Levado | undefined {
-  const { itens, erro } = campos(v);
+  const { itens, erro, aviso } = campos(v);
   if (!Array.isArray(itens)) return;
   return {
     erro: curto(erro),
+    ...(curto(aviso) !== '' && { aviso: curto(aviso) }),
     itens: ate200(itens).flatMap(x => {
-      const { nome, tipo, estado, motivo, leva, fora } = campos(x);
+      const { nome, tipo, estado, motivo, leva, fora, pode_ter_senha } = campos(x);
       if (!curto(nome) || !ESTADOS_LEVADOS.includes(estado as ItemLevado['estado'])) return [];
+      const senha = curtos(pode_ter_senha);
       return [
         {
           nome: curto(nome),
           tipo: tipo === 'pasta' ? 'pasta' : 'arquivo',
           estado: estado as ItemLevado['estado'],
           motivo: curto(motivo),
-          leva: ate200(leva).map(curto).filter(Boolean),
+          leva: curtos(leva),
           fora: ate200(fora).map(f => ({ campo: curto(campos(f).campo), motivo: curto(campos(f).motivo) })),
+          ...(senha.length > 0 && { pode_ter_senha: senha }),
         },
       ];
     }),

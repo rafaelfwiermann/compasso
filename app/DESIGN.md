@@ -310,7 +310,7 @@ Peça ou tela nova só está pronta com os oito:
   os limites, os tetos e o "⋯" dela. Adicionar, renomear e tirar abrem na própria página; tirar começa em Cancelar e diz os
   projetos que mudam. "Entrar de novo" também: avisa, na linha, para sair da outra conta no navegador. "Levar o que eu já configurei" (`config-ia-levar.ts`) é uma caixa marcada ao adicionar e um item no "⋯" das
   outras contas; o que iria, o que foi e o que não foi abrem na linha da conta, só com nomes, e trocar um arquivo pede marcar
-  aquele. Servidor que não sabe levar não mostra nada disso. "Falta entrar" e "mesmo login" (nas duas, sem apontar uma) são em `--erro`, com o motivo e o que fazer, iguais na conta, no projeto e no
+  aquele. Na lista inteira, o item e o campo que podem ter uma senha levam a etiqueta "pode ter senha"; o aviso sobre senha sai uma vez só (o do servidor, quando vem). Servidor que não sabe levar não mostra nada disso. "Falta entrar" e "mesmo login" (nas duas, sem apontar uma) são em `--erro`, com o motivo e o que fazer, iguais na conta, no projeto e no
   Início (`ContasIa.problema`). O texto fala do assunto do
   projeto, nunca de folga: **nada na tela sugere trocar de conta por causa do limite.** Na barra e no quadro, o nome da conta só
   sai na IA com mais de uma: o da missão à vista ou, sem ela, o do projeto. Apertada, a barra tira o nome antes das barrinhas.
