@@ -16,6 +16,7 @@ import {
 } from '../comum/contas';
 import type { ChaveIa } from '../comum/ias';
 import { rodar } from './avulsos';
+import { semResposta } from './pedido';
 import { envLimpo } from './ptys';
 
 type Env = NodeJS.ProcessEnv;
@@ -91,7 +92,7 @@ export function contaDoServidor(ia: ChaveIa, env: unknown, dasContas: string): P
   throw new Error('Não abri: o servidor mandou usar uma pasta que não é de uma conta daqui. Feche e abra o compasso.');
 }
 
-/** Como estão todas, a do programa primeiro. A repetida é a que vem depois na lista. */
+/** Como estão todas, a do programa primeiro. A repetida, que fica sem uso, é a que vem depois na lista. */
 export async function lerContas(
   programa: ProgramaComContas,
   onde: { ia: ChaveIa; exe: string; env: Env; config: Config | null; dasContas: string },
@@ -106,16 +107,15 @@ export async function lerContas(
         : Promise.resolve({ situacao: 'fora', plano: '', dono: '' });
     }),
   );
-  const donos = new Set<string>();
   return lidas.map(({ situacao, plano, dono }, i) => {
-    const repetida = !!dono && donos.has(dono);
-    if (dono) donos.add(dono);
+    const mesmo = dono ? ids.filter((_, j) => j !== i && lidas[j].dono === dono) : [];
     return {
       conta: ids[i],
       situacao,
       plano,
       pasta: Object.values(envDaConta(ia, ids[i], dasContas))[0] ?? '',
-      repetida,
+      repetida: !!dono && lidas.findIndex(x => x.dono === dono) < i,
+      ...(mesmo.length > 0 && { mesmo }),
     };
   });
 }
@@ -123,8 +123,8 @@ export async function lerContas(
 interface Mudar {
   ia: ChaveIa;
   programa: ProgramaComContas;
-  /** Grava no servidor e devolve a config nova, que a tela já recebeu. */
-  gravar(rota: string, corpo: object): Promise<Config>;
+  /** Grava no servidor (sem corpo, só lê) e devolve a config, que a tela já recebeu. */
+  gravar(rota: string, corpo?: object): Promise<Config>;
   /** Os terminais avulsos de pé nesta conta, em todos os projetos. O servidor não os conhece. */
   abertos(conta: string): string[];
   exe(): Promise<string>;
@@ -150,7 +150,21 @@ export async function mudarContas(
     if (abertos.length) throw new Error(`Ainda há terminal aberto nesta conta. Feche antes: ${abertos.join(', ')}.`);
   }
   const comIa = fazer === 'adicionar' || fazer === 'projeto' || fazer === 'ligar';
-  const config = await o.gravar(`/api/contas/${fazer}`, comIa ? { ia, ...resto } : resto);
+  let config: Config;
+  try {
+    config = await o.gravar(`/api/contas/${fazer}`, comIa ? { ia, ...resto } : resto);
+  } catch (e) {
+    // passado o prazo, o servidor pode ter tirado assim mesmo: quem diz é o cadastro
+    if (m.fazer !== 'tirar' || !semResposta(e as Error)) throw e;
+    config = await o.gravar('/api/config').catch(() => {
+      throw e;
+    });
+    if (!config.contas?.[ia]?.find(x => x.id === m.conta)?.tirada)
+      throw new Error(
+        `O servidor do compasso demorou demais, e ${nomeDaConta(config, ia, m.conta)} ainda está na lista. Espere um pouco e tire de novo.`,
+        { cause: e },
+      );
+  }
   if (m.fazer === 'adicionar') {
     const levado = levadoDoServidor((config as Config & { levado?: unknown }).levado);
     return { conta: config.contas?.[ia]?.at(-1)?.id ?? '', aviso: '', ...(levado && { levado }) };
@@ -162,7 +176,7 @@ export async function mudarContas(
     conta,
     aviso:
       `Tirei ${nome}, mas o programa não confirmou que saiu do login dela, que pode continuar neste computador. ` +
-      'Para tentar de novo, ponha a conta de volta e tire outra vez.',
+      'Para tentar de novo, ponha a conta de volta, em Adicionar conta, e tire outra vez.',
   };
 }
 

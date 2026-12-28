@@ -31,7 +31,7 @@ const ContasDosProjetos = (() => {
       const daqui = igual(x.caminho, aqui?.caminho);
       const id = ContasIa.doProjeto(c, ia, x.caminho);
       const escolhida = ContasIa.escolhida(c, ia, x.caminho);
-      const problema = ContasIa.problema(lidas?.get(id));
+      const problema = ContasIa.problema(c, ia, lidas?.get(id));
       const k = `conta-projeto:${x.caminho}`;
       const seguem = daqui && ContasIa.seguemNoutra(c, missoes, ia, id);
       const frases = [problema?.frase, seguem, seguem && 'A nova vale na próxima missão, ou ao recomeçar do zero.'];
@@ -81,7 +81,7 @@ const ContasDosProjetos = (() => {
         const todos = [...(aqui ? [aqui] : []), ...lista.filter(x => !igual(x.caminho, aqui?.caminho))];
         if (!todos.length) return null;
         const frase =
-          'Escolha pelo assunto do projeto, não pelo limite. Orquestrador, ajudantes e terminais seguem a do projeto.';
+          'Escolha pelo assunto do projeto, não pelo limite. Orquestrador, ajudantes e terminais do Claude e do Codex seguem a do projeto; o terminal de comandos, não.';
         const el = cartao(TITULO, { frase }, ...todos.map(x => linhaDe(x, c, lidas)));
         el.dataset.ajuste = TITULO;
         return el;

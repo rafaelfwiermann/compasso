@@ -185,6 +185,7 @@ function cena(t: TestContext) {
   const terminais: (ContaAberta | undefined)[] = [];
   let abertos: string[] = [];
   let recusa: Error | undefined;
+  let soNa = '';
   let resposta: unknown = CONFIG;
   let ultima: RespostaIaClaude | null | undefined;
   const atender = paginaIas({
@@ -192,7 +193,7 @@ function cena(t: TestContext) {
       pedir: async <T>(rota: string, corpo?: object, prazoMs = 0) => {
         prazos.set(rota, prazoMs);
         pedidos.push(`${rota} ${JSON.stringify(corpo)}`);
-        if (recusa) throw recusa;
+        if (recusa && rota.startsWith(soNa)) throw recusa;
         return resposta as T;
       },
       lerConfig: async () => void pedidos.push('config'),
@@ -213,7 +214,7 @@ function cena(t: TestContext) {
   return {
     ...{ dir, env, dasContas, onde, entrar, pedidos, prazos, terminais, rodou },
     comAbertos: (l: string[]) => (abertos = l),
-    recusar: (e?: Error) => (recusa = e),
+    recusar: (e?: Error, rota = '') => ([recusa, soNa] = [e, rota]),
     devolver: (r: unknown) => (resposta = r),
     mandar: async (p: PedidoIaClaude) => {
       await atender(...validar('ia-claude', [1, p]));
@@ -231,9 +232,9 @@ test('Claude: lê todas as contas, acusa a repetida, e nem o e-mail nem a organi
   assert.ok(r && 'ok' in r && r.pedido === 'conta');
   const conta = (id: string, mais: object) => ({ conta: id, pasta: path.join(c.dasContas, id), plano: '', ...mais });
   assert.deepEqual(r.ok, {
-    ...{ situacao: 'assinatura', plano: 'max', pasta: path.join(c.dir, '.claude') },
+    ...{ situacao: 'assinatura', plano: 'max', pasta: path.join(c.dir, '.claude'), mesmo: ['claude-2-7f3a'] },
     outras: [
-      conta('claude-2-7f3a', { situacao: 'assinatura', plano: 'max', repetida: true }),
+      conta('claude-2-7f3a', { situacao: 'assinatura', plano: 'max', repetida: true, mesmo: ['claude'] }),
       conta('claude-4-7f3a', { situacao: 'fora', repetida: false }), // a pasta não existe
     ],
   });
@@ -333,6 +334,28 @@ test('tirar: com terminal aberto não tira; tirada, sai do login; o logout que n
   assert.ok(c.prazos.get('/api/contas/tirar')! >= 20000, 'o servidor espera 5 s por projeto que não responde');
   assert.deepEqual(c.pedidos.slice(-2), ['/api/contas/tirar {"conta":"claude-2-7f3a"}', 'config']);
   assert.ok(!/pessoal|example/i.test(log.join('\n')), log.join('\n'));
+});
+
+test('tirar que passa do prazo: lê o cadastro de novo, e só se a conta saiu faz o logout', async t => {
+  const c = cena(t);
+  c.entrar('claude-2-7f3a', { email: EMAIL, orgId: 'o' });
+  const arq = path.join(c.onde('claude-2-7f3a'), 'login.json');
+  const tirar = () => c.mandar({ tipo: 'contas', mudanca: { fazer: 'tirar', conta: 'claude-2-7f3a' } });
+  c.recusar(Object.assign(new Error('prazo'), { name: 'TimeoutError' }), '/api/contas/tirar');
+
+  const ainda = await tirar(); // o cadastro lido de novo ainda tem a conta
+  assert.ok(ainda && 'erro' in ainda && /Pessoal ainda está na lista.*tire de novo/.test(ainda.erro), 'ainda');
+  assert.deepEqual([c.rodou(), fs.existsSync(arq)], [[], true]);
+  assert.deepEqual(c.pedidos.slice(-2), ['/api/config undefined', 'config']);
+
+  const [primeira, ...resto] = CONFIG.contas!.claude!;
+  c.devolver({ ...CONFIG, contas: { claude: [{ ...primeira, tirada: true }, ...resto] } });
+  assert.deepEqual(await tirar(), { pedido: 'contas', ok: { conta: 'claude-2-7f3a', aviso: '' } });
+  assert.ok(!fs.existsSync(arq), 'saiu do login');
+
+  c.recusar(Object.assign(new Error('prazo'), { name: 'TimeoutError' })); // nem o cadastro se lê
+  const mudo = await tirar();
+  assert.ok(mudo && 'erro' in mudo && /não respondeu/.test(mudo.erro));
 });
 
 test('adicionar devolve o id que nasceu; servidor sem contas responde null', async t => {

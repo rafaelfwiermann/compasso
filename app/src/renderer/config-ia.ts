@@ -109,7 +109,7 @@ const ConfigIa = (() => {
             pedir: x => acoes.pedir(daIa(x)),
             levar: x => acoes.levar(daIa(x)),
             gravar,
-            reler: () => void cli.lerConta(),
+            reler: () => cli.lerConta(),
             mudou: () => {
               pintar();
               cli.pintar();

@@ -71,6 +71,8 @@ export interface SituacaoDaConta {
   pasta: string;
   /** Entrou com o mesmo login de outra da lista: fica sem uso. */
   repetida: boolean;
+  /** Os ids das outras com este mesmo login, em todas elas. O lado principal antigo não manda. */
+  mesmo?: string[];
 }
 
 /** A reConta do servidor (nucleo/contas_limites.go), letra por letra: o contrato.test.ts compara as duas. */

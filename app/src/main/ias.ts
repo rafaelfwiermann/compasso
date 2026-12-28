@@ -118,7 +118,8 @@ async function lerConta(o: Opcoes, ia: Ia): Promise<ContaClaude> {
   if (varias) {
     const [primeira, ...outras] = await lerContas(varias, { ia, exe, env, config, dasContas });
     pedirLimites(o, ia, [primeira, ...outras]);
-    return { situacao: primeira.situacao, plano: primeira.plano, pasta: programa.pasta(env), outras };
+    const { situacao, plano, mesmo } = primeira;
+    return { situacao, plano, pasta: programa.pasta(env), outras, ...(mesmo && { mesmo }) };
   }
   const conta = { ...(await programa.conta(exe, env)), pasta: programa.pasta(env) };
   if (programa.rotaDoPlano && conta.situacao === 'assinatura')

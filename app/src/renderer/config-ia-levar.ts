@@ -29,6 +29,10 @@ const LevarDaIa = (() => {
     andando: '' | 'ver' | 'levar';
   }
 
+  /** Vai nas duas caixas de levar: o que se copia leva o que a pessoa escreveu dentro. */
+  const SENHA =
+    'Senha que você escreveu dentro de hook, plugin, linha de status, MCP ou proxy vai junto, neste computador; o login nunca vai.';
+
   const PALAVRAS: Record<Item['estado'], string> = {
     levaria: 'vai',
     levado: 'foi',
@@ -180,6 +184,7 @@ const LevarDaIa = (() => {
         h('b', null, titulo),
         l ? resumo(dele, l) : !dele.erro && h('p', { class: 'p-ajuda', role: 'status' }, 'Conferindo o que iria…'),
         l && l.itens.length > 0 && dele.tudo && inteira(l),
+        pode && h('p', { class: 'p-ajuda' }, SENHA),
         dele.erro && h('p', { class: 'p-erro', role: 'alert' }, dele.erro),
         h(
           'div',
@@ -232,5 +237,5 @@ const LevarDaIa = (() => {
     };
   }
 
-  return { criar, caixa };
+  return { criar, caixa, SENHA };
 })();

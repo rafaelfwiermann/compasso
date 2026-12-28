@@ -75,6 +75,8 @@ export interface ContaClaude {
   pasta: string; // onde o programa guarda a configuração
   /** Só com mais de uma conta: como estão as outras. O lado principal antigo não manda. */
   outras?: SituacaoDaConta[];
+  /** O mesmo de SituacaoDaConta, para a conta do programa. */
+  mesmo?: string[];
   /** O servidor sabe levar o configurado para uma conta; ausente: não sabe, ou o lado principal é antigo. */
   leva?: true;
 }

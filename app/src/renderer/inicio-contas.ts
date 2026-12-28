@@ -14,22 +14,21 @@ const InicioContas = {
     const conferidas = new Map<string, { id: string; situacao?: import('../comum/contas').SituacaoDaConta }>();
     const bloco = h('div', { hidden: true });
 
-    /** Pergunta uma vez por conta, e de novo depois de um login. A do programa não se confere: é a primeira da lista. */
+    /** Pergunta uma vez por conta, e de novo depois de um login. A do programa também: outra pode estar com o login dela. */
     async function conferir(ia: 'claude' | 'codex') {
       const id = ContasIa.doProjeto(config, ia, onde.caminho);
       if (conferidas.get(ia)?.id === id) return;
       const esta: { id: string; situacao?: import('../comum/contas').SituacaoDaConta } = { id };
       conferidas.set(ia, esta);
-      if (id === ia) return;
       const r = await pedir({ ia, tipo: 'conta' });
       if (r?.pedido !== 'conta' || !('ok' in r) || conferidas.get(ia) !== esta) return;
-      esta.situacao = r.ok.outras?.find(x => x.conta === id);
+      esta.situacao = id === ia ? { ...r.ok, conta: ia, repetida: false } : r.ok.outras?.find(x => x.conta === id);
       desenhar();
     }
     function daIa(ia: 'claude' | 'codex') {
       const id = ContasIa.doProjeto(config, ia, onde.caminho);
       const conferida = conferidas.get(ia);
-      const problema = conferida?.id === id ? ContasIa.problema(conferida.situacao) : null;
+      const problema = conferida?.id === id ? ContasIa.problema(config, ia, conferida.situacao) : null;
       return linha(
         [
           icone(ia, 16),
@@ -37,7 +36,7 @@ const InicioContas = {
           problema && etiqueta(problema.palavra, 'erro'),
         ],
         [
-          problema && `${problema.frase} O botão Entrar fica em Mudar.`,
+          problema && `${problema.frase} O botão ${problema.botao} fica em Mudar.`,
           ContasIa.seguemNoutra(config, onde.missoes, ia, id),
         ]
           .filter(Boolean)

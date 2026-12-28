@@ -35,22 +35,38 @@ const ContasIa = (() => {
   const junto = (itens: string[]) =>
     itens.length < 2 ? itens.join('') : `${itens.slice(0, -1).join(', ')} e ${itens.at(-1)}`;
 
-  /** O que há de errado com o login da conta, e o que fazer; null: nada, ou não se sabe. */
-  function problema(
-    s: import('../comum/contas').SituacaoDaConta | undefined,
-  ): { palavra: string; frase: string } | null {
+  type Situacao = import('../comum/contas').SituacaoDaConta | undefined;
+
+  /** "Empresa e Pessoal estão com o mesmo login", na ordem da lista e sem apontar uma; '' sem isso. */
+  function mesmoLogin(c: Config, ia: Ia, s: Situacao): string {
+    const quais = s?.mesmo ? lista(c, ia).filter(i => i === s.conta || s.mesmo!.includes(i)) : [];
+    // uma conta recém-tirada ainda pode estar na última leitura
+    return quais.length > 1 ? `${junto(quais.map(i => nome(c, ia, i)))} estão com o mesmo login` : '';
+  }
+
+  /** O que há de errado com o login da conta, e o que fazer; null: nada, ou não se sabe. botao: o que resolve. */
+  function problema(c: Config, ia: Ia, s: Situacao): { palavra: string; frase: string; botao: string } | null {
+    const iguais = mesmoLogin(c, ia, s);
+    if (iguais)
+      return {
+        palavra: 'mesmo login',
+        frase: `${iguais}, e é nele que elas abrem. Entre de novo na que estiver errada, saindo antes da outra no navegador.`,
+        botao: 'Entrar de novo',
+      };
+    // o lado principal antigo não diz com qual se repete
     if (s?.repetida)
       return {
         palavra: 'repetida',
         frase: 'O login desta conta é o de outra da lista, e é nele que tudo abre. Entre de novo, com a conta certa.',
+        botao: 'Entrar',
       };
     return s?.situacao === 'fora' || s?.situacao === 'outra'
-      ? { palavra: 'falta entrar', frase: 'Falta entrar nesta conta: nada novo abre com ela.' }
+      ? { palavra: 'falta entrar', frase: 'Falta entrar nesta conta: nada novo abre com ela.', botao: 'Entrar' }
       : null;
   }
 
   return {
-    ...{ junto, problema, sabe, lista, varias, ligada, nome, padrao, escolhida, doProjeto },
+    ...{ junto, mesmoLogin, problema, sabe, lista, varias, ligada, nome, padrao, escolhida, doProjeto },
     /** As que o dono tirou e pode pôr de volta. */
     tiradas: (c: Config, ia: Ia) => outras(c, ia, true),
     /** Há o que ligar ou desligar: mais de uma conta, ou a opção já desligada. */

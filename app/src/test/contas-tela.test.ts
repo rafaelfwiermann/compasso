@@ -225,12 +225,86 @@ test('tirar: pergunta na página, diz quais projetos passam à padrão, Esc desi
   assert.match(t.texto(), /Tirei Pessoal, mas o login ficou/);
   assert.doesNotMatch(t.texto(), /saiu do compasso e do login/);
   delete t.gancho.aoPedir;
-  await t.apertar('mais');
-  t.menu('Adicionar outra conta…')!.fazer!();
-  await t.apertar('conta-volta:claude-2-7f3a');
+  t.respostas.contas = { pedido: 'contas', ok: { conta: 'claude-2-7f3a', aviso: '' } };
+  const porDeVolta = async () => {
+    t.pedidos.length = 0;
+    await t.apertar('mais');
+    t.menu('Adicionar outra conta…')!.fazer!();
+    await t.apertar('conta-volta:claude-2-7f3a');
+    for (let i = 0; i < 5; i++) await assentar();
+    assert.deepEqual(contas(t), [{ fazer: 'voltar', conta: 'claude-2-7f3a' }]);
+    return t.pedidos.filter(p => p.tipo === 'entrar');
+  };
+  // o logout falhou: ela volta com o login, e nenhum terminal se abre para impedir de tirar outra vez
+  assert.deepEqual(await porDeVolta(), []);
+  t.respostas.conta = conta({ situacao: 'fora' }); // saiu do login: volta abrindo o login
+  assert.deepEqual(await porDeVolta(), [{ tipo: 'entrar', conta: 'claude-2-7f3a' }]);
+});
+
+test('o mesmo login em duas contas: as duas linhas, o projeto e o Início dizem com os dois nomes, sem apontar uma', async () => {
+  const iguais = (): RespostaIaClaude => {
+    const r = conta({ repetida: true, mesmo: ['claude'] }) as { pedido: 'conta'; ok: ContaClaude };
+    return { ...r, ok: { ...r.ok, mesmo: ['claude-2-7f3a'] } };
+  };
+  const t = await comDuas();
+  t.respostas.conta = iguais();
+  t.p.procurar();
   await assentar();
-  assert.deepEqual(contas(t).at(-1), { fazer: 'voltar', conta: 'claude-2-7f3a' });
-  assert.deepEqual(t.pedidos.at(-1), { tipo: 'entrar', conta: 'claude-2-7f3a' });
+  const tela = t.texto();
+  const frase = /Empresa e Pessoal estão com o mesmo login/g;
+  assert.equal(tela.match(frase)!.length, 4); // as duas linhas e os dois projetos
+  assert.match(tela, /Empresa +Plano Max +mesmo login.*Pessoal +mesmo login/); // a marca, nas duas
+  assert.doesNotMatch(tela, /repetida|de outra conta da lista/);
+  assert.match(tela, /Ainda abrem nele: site-novo\./); // só a que não é a do programa fica fora de uso
+  assert.match(tela, /saia da outra no navegador/);
+  await t.apertar('conta-mais:claude');
+  assert.ok(t.menus().includes('Entrar de novo'));
+
+  const pedidos: PedidoIaClaude[] = [];
+  const i = daBarra.InicioContas.criar(
+    () => {},
+    async p => (pedidos.push(p), iguais()),
+  );
+  i.config(duas);
+  i.estado({ caminho: LOJA, missoes: [] }); // a Loja abre na do programa
+  await assentar();
+  assert.match(
+    (i.bloco as unknown as El).textContent,
+    /Claude Code: Empresamesmo loginEmpresa e Pessoal estão com o mesmo login.*Entrar de novo fica em Mudar/,
+  );
+});
+
+test('"Entrar de novo" avisa antes de abrir: saia da outra conta no navegador; Esc desiste', async () => {
+  const t = await comDuas();
+  const pedir = async () => {
+    await t.apertar('conta-mais:claude');
+    t.menu('Entrar de novo')!.fazer!();
+  };
+  await pedir();
+  assert.deepEqual(t.pedidos, []);
+  assert.match(t.texto(), /Entrar de novo em Empresa\?.*Se ela já estiver com a outra conta, saia dela antes/);
+  const caixa = t.k('reentrar:claude')!.closest('.conta-inteira')!;
+  (caixa.onkeydown as (e: object) => void)({ key: 'Escape', preventDefault: () => {} });
+  assert.equal(t.k('reentrar:claude'), undefined);
+  await pedir();
+  await t.apertar('reentrar:claude');
+  assert.deepEqual(t.pedidos, [{ tipo: 'entrar', conta: 'claude' }]);
+  assert.equal(t.k('reentrar:claude'), undefined);
+  // o login novo caiu no da outra: a frase de quando o terminal fecha também diz as duas
+  const login = (vivo: boolean) =>
+    t.estado({ projeto: 'Loja', caminho: LOJA, missoes: [], avulsos: [{ vivo, comando: true, conta: 'claude' }] });
+  login(true);
+  const r = conta({ repetida: true, mesmo: ['claude'] }) as { pedido: 'conta'; ok: ContaClaude };
+  t.respostas.conta = { ...r, ok: { ...r.ok, mesmo: ['claude-2-7f3a'] } };
+  login(false);
+  t.ias(COM);
+  for (let n = 0; n < 5; n++) await assentar();
+  assert.match(t.texto(), /O login de Empresa terminou: Empresa e Pessoal estão com o mesmo login\./);
+});
+
+test('a frase da conta de cada projeto: os terminais do Claude e do Codex seguem; o de comandos não', async () => {
+  const t = await comDuas();
+  assert.match(t.texto(), /terminais do Claude e do Codex seguem a do projeto; o terminal de comandos, não\./);
 });
 
 test('a pasta e o diagnóstico são os da conta do projeto', async () => {
@@ -293,7 +367,8 @@ test('adicionar: a caixa vem marcada, o que foi e o que não foi aparecem, e a l
   );
   await t.apertar('conta-abrir-form');
   assert.equal(t.k('conta-levar')!.getAttribute('checked'), '');
-  assert.match(t.texto(), /Levar o que eu já configurei.*O login nunca vai/);
+  const senha = /hook, plugin, linha de status, MCP ou proxy vai junto, neste computador; o login nunca vai/;
+  assert.match(t.texto(), senha);
   escrever(t, 'conta-nova', 'Casa');
   await enviar(t, 'conta-nova');
   assert.deepEqual(contas(t), [{ fazer: 'adicionar', nome: 'Casa', levar: true }]);
@@ -350,6 +425,7 @@ test('levar de novo: diz antes o que iria, só troca o arquivo marcado, e Esc de
   await abrirPainel();
   assert.match(t.texto(), /Levar para +Pessoal.*Vai: +CLAUDE\.md\./);
   assert.match(t.texto(), /Trocar o settings\.json da conta.*guardado ao lado, como settings-1\.json/);
+  assert.match(t.texto(), /MCP ou proxy vai junto, neste computador; o login nunca vai/);
   assert.match(t.texto(), /Trocar o \.claude\.json da conta.*não fica guardado, porque tem o e-mail/);
   const painel = t.k('levar-fechar')!.closest('.conta-levar')!;
   (painel.onkeydown as (e: object) => void)({ key: 'Escape', preventDefault: () => {} });
@@ -513,8 +589,8 @@ test('Início: a conta repetida ou sem login aparece com o que fazer; confere um
   await assentar();
   assert.equal(pedidos.length, 2);
   assert.match(texto(), /falta entrarFalta entrar nesta conta: nada novo abre com ela/);
-  estado([], LOJA); // este segue a do programa: nada a conferir, nem a dizer
+  estado([], LOJA); // este segue a do programa, que também se confere, e está bem
   await assentar();
-  assert.equal(pedidos.length, 2);
+  assert.equal(pedidos.length, 3);
   assert.doesNotMatch(texto(), /falta entrar|repetida/);
 });

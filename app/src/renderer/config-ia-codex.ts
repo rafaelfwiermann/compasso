@@ -50,7 +50,7 @@ const IA_CODEX: PaginaIa = (() => {
     busca: { modelos: 'gpt openai esforço effort padrão atualizar lista', barra: 'barra de cima 5 horas semana' },
     maisContas: {
       empresa: 'OpenAI',
-      leva: 'Vão o AGENTS.md, o config.toml e as skills. O login nunca vai.',
+      leva: 'Vão o AGENTS.md, o config.toml e as skills.',
       regra: 'Os termos da OpenAI proíbem contornar o limite, e você pode perder as contas.',
     },
     diagnostico: { comando: 'codex doctor', ajuda: `${C.DIAGNOSTICO} O Codex responde em inglês.` },
