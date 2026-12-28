@@ -42,8 +42,11 @@ Um projeto tem quantas missões quiser, cada uma com um orquestrador e seus ajud
 o normal e não pede passo a mais. Pelo `nucleo app`, `-missao "<nome>"` abre ou cria a missão.
 
 Com a fila de ajudantes ligada (Configurações, Ajudantes), quem espera para abrir aparece na missão dele com o lugar e o
-motivo (na dica e com o foco do teclado), e a missão diz "2 na fila" se ninguém nela trabalha. O clique não abre painel: mostra a espera, com "Abrir agora" e "Tirar da fila"
-(que pergunta antes). No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera, no lugar do modelo.
+motivo (na dica e com o foco do teclado), e a missão diz "2 na fila" se ninguém nela trabalha. O clique põe, na grade, o lugar
+do terminal dele com a espera: a task, o lugar e o motivo, "Abrir agora", "Tirar da fila" (que pergunta ali mesmo, com o
+teclado em "Manter na fila"; o × do cabeçalho faz a mesma pergunta) e "Esconder", que só tira o lugar. Nada abre por cima.
+Quando ele abre, o terminal entra no mesmo lugar, e o teclado só vai para ele se já estava ali; na conversa, o lugar aparece na
+aba Agentes. No Mapa, o cartão dele diz "na fila". Passado o tempo do aviso, a lateral diz há quanto ele espera, no lugar do modelo.
 Quem sai da fila sem abrir (você ou o orquestrador tirou, o app foi fechado) vai para o Histórico como "não abriu",
 sem aviso de falha; o título e o Mapa dizem o motivo.
 
@@ -371,7 +374,7 @@ pedido pela ligação dos eventos, o app faz na aba daquele agente e responde (`
   Com um time salvo que valha no projeto, "Quem faz" escolhe com quem a missão começa (`inicio-time.ts`). O servidor confere tudo
   antes de criar a missão, e a recusa volta para o Início, com o pedido e o time no lugar, também depois de um F5.
 - **Terminais avulsos** (o **+** da barra, a seta ao lado de "Nova missão", ou "Eu abro os terminais" no Início): Claude, Codex, Antigravity
-  (só as instaladas) ou o terminal comum (Configurações, Terminal), sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
+  (só as instaladas) ou o terminal de comandos (Configurações, Terminal), sem orquestrador, na missão à vista ou em "Sem missão". O × fecha, perguntando se
   estiver vivo. Sobrevivem à recarga da tela, não a fechar o app. No Claude, quem diz como abrir (modelo padrão, permissão,
   idioma e o resto) é o servidor, em `POST /api/ia/claude/abrir`; com servidor antigo, vale a permissão do orquestrador. O
   "claude update" e o login da conta abrem num painel desses, mas rodam na pasta do usuário (os Detalhes dizem qual): na do
@@ -474,8 +477,8 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workfl
 - **Tamanho da letra dos terminais**: de 12 a 18 (padrão 13).
 - **Ao colar imagem** (página Terminal): guardar na missão e escrever o caminho (padrão), ou deixar o programa ler a área de
   transferência (`Alt+V`, como era). Vale na hora; arrastar guarda sempre. Com servidor antigo, a opção não aparece e vale o `Alt+V`.
-- **Terminal comum abre com** (página Terminal): o PowerShell mais novo (padrão), o Windows PowerShell, o Git Bash ou o
-  Prompt de comando; só os instalados aparecem. Vale no próximo terminal comum; os abertos não mudam. Se o escolhido sumir
+- **Terminal de comandos abre com** (página Terminal): o PowerShell mais novo (padrão), o Windows PowerShell, o Git Bash ou o
+  Prompt de comando; só os instalados aparecem. Vale no próximo terminal de comandos; os abertos não mudam. Se o escolhido sumir
   da máquina, abre no padrão e avisa. Com servidor antigo, a opção não aparece.
 - **F5 reorganiza a tela** (página Terminal): ligado por padrão. Desligado, o `F5` vai para o programa de dentro do
   terminal, e o item do menu "⋯" continua. Vale na hora. Com servidor antigo, a opção não aparece e o `F5` fica ligado.
@@ -506,7 +509,7 @@ menu de categorias e busca (`Ctrl+F`): Suas IAs, Cobrança, Orquestrador, Workfl
   aparece com "Ajudantes em Codex" ligada, como a marca por linha em "Quem faz cada tarefa". Com servidor antigo, nada disso aparece.
 - **No Codex, só abrir a task que cabe** (página "Ajudantes", só com "Ajudantes em Codex" ligada): ligado por padrão. Quem espera um
   limite, do Codex ou do Claude, troca o modelo na lateral pelo motivo e pela hora da volta; a frase inteira está no Mapa e na
-  janela de quem espera. Com servidor antigo, a opção não aparece e a lateral mostra o modelo.
+  lugar de quem espera. Com servidor antigo, a opção não aparece e a lateral mostra o modelo.
 
 Quem parou pelo limite e continua sozinho diz "esperando o limite" e a hora da volta, sem amarelo. Vale também para
 quem o compasso vai acordar na volta. Quem ninguém faz continuar (espera cancelada, opção desligada, sem a hora da volta, ou meia
@@ -676,7 +679,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/main/escrevendo.ts`   | avisa o servidor de que há texto por enviar ao orquestrador, para a pergunta não vencer        |
 | `src/main/rascunho.ts`     | o que pode haver na caixa do terminal, pelas teclas: a conversa não escreve por cima           |
 | `src/main/avulsos.ts`      | terminais avulsos e quais IAs a máquina tem                                                    |
-| `src/main/shells.ts`       | o programa do terminal comum: quais há na máquina e como abrir o escolhido                     |
+| `src/main/shells.ts`       | o programa do terminal de comandos: quais há na máquina e como abrir o escolhido               |
 | `src/main/sessaoClaude.ts` | qual conversa um Claude avulso tem aberta, para copiar e recomeçar                             |
 | `src/main/pausa.ts`        | pausar e continuar: as teclas presas, a saída esperada e a conversa que traz o orquestrador    |
 | `src/main/recomeco.ts`     | "Recomeçar a sessão": a saída do processo velho não é queda; reabre o orquestrador             |
@@ -759,13 +762,13 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/fechar.ts`   | o × de ajudante e avulso (confirmação e prazo) e a retirada do terminal                        |
 | `src/renderer/config-*`    | uma página das Configurações cada; `config-memoria.ts` é a da memória                          |
 | `…/config-imagem.ts`       | os cartões "Ao colar imagem" e "Teclado" (F5), da página Terminal                              |
-| `…/config-shell.ts`        | o cartão "Terminal comum", da página Terminal                                                  |
+| `…/config-shell.ts`        | o cartão "Terminal de comandos", da página Terminal                                            |
 | `src/renderer/navegador.*` | o painel do navegador: abas, endereço, largura e onde a página do site fica                    |
 | `…/navegador-agentes.ts`   | a faixa das abas dos agentes no painel: assumir, devolver e o "Parar agentes"                  |
 | `…/navegador-agentes.ts`   | em `src/comum`: o que essa faixa e o lado principal dizem um ao outro                          |
 | `src/comum/navegador.ts`   | o que o painel e o lado principal dizem um ao outro, com a conferência                         |
 | `…/config-navegador.ts`    | a página "Navegador" das Configurações                                                         |
-| `src/renderer/fila.ts`     | a janela de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"                     |
+| `src/renderer/fila.ts`     | o lugar, na grade, de quem espera na fila: a espera, "Abrir agora" e "Tirar da fila"           |
 | `src/renderer/saida.ts`    | mostra o aviso de fechar o app e devolve a resposta                                            |
 | `src/renderer/falhas.*`    | a caixinha do que não abriu, no pé da lateral                                                  |
 | `src/renderer/agentes.ts`  | nome, situação, tempo e ordem de cada agente; todos os ícones                                  |

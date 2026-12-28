@@ -4,6 +4,7 @@ package main
 // dono, o que sai do computador e a chave, que não pode aparecer em lugar nenhum.
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -228,6 +229,21 @@ func TestDecisorEscolhe(t *testing.T) {
 
 // Cada tipo de falha, nos dois serviços: quantas perguntas saem, o que o orquestrador lê, e que só então a linha dele vale.
 func TestDecisorFalha(t *testing.T) {
+	cortes := make(chan context.CancelFunc, decisorTentativas)
+	demora := func(_ http.ResponseWriter, r *http.Request, _ string, _ int) {
+		select {
+		case vencer := <-cortes:
+			vencer()
+			<-r.Context().Done()
+		default: // ninguém marcou prazo: responde vazio, e o teste acusa
+		}
+	}
+	// o prazo da "demora" vence quando o pedido chega, e não pelo relógio: a máquina cheia não muda o resultado
+	noPedido := func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
+		ctx, cancelar := context.WithCancel(ctx)
+		cortes <- cancelar
+		return ctx, cancelar
+	}
 	casos := []struct {
 		nome     string
 		responde func(http.ResponseWriter, *http.Request, string, int)
@@ -244,7 +260,7 @@ func TestDecisorFalha(t *testing.T) {
 		{"pedido recusado", sempre(422, chaveFalsa), 0, 1, "o serviço não aceitou o pedido (código 422)"},
 		{"não se entende", sempre(200, "<html>"), 0, 3, "a resposta não deu para entender"},
 		{"enorme", sempre(200, `{"answers":"`+strings.Repeat("a", decisorMaxResposta)+`"}`), 0, 3, "a resposta não deu para entender"},
-		{"demora", func(_ http.ResponseWriter, r *http.Request, _ string, _ int) { <-r.Context().Done() }, 20 * time.Millisecond, 3, "não respondeu em 0,02 s"},
+		{"demora", demora, 20 * time.Millisecond, 3, "não respondeu em 0,02 s"},
 		{"cai no meio", func(w http.ResponseWriter, _ *http.Request, _ string, _ int) {
 			w.Header().Set("Content-Length", "999")
 			_, _ = io.WriteString(w, "{")
@@ -260,8 +276,9 @@ func TestDecisorFalha(t *testing.T) {
 				c.jev.mu.Lock()
 				c.jev.pedidos, c.jev.responde = nil, caso.responde
 				c.jev.mu.Unlock()
-				if c.n.decisor.prazo = paciencia; caso.prazo > 0 {
-					c.n.decisor.prazo = caso.prazo
+				c.n.decisor.prazo, c.n.decisor.comPrazo = paciencia, context.WithTimeout
+				if caso.prazo > 0 {
+					c.n.decisor.prazo, c.n.decisor.comPrazo = caso.prazo, noPedido
 				}
 				args := c.comTask(map[string]any{"linha": "Procurar"}) // antes de o decisor falhar, não vale
 				txt := c.falha(args)

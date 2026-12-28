@@ -150,16 +150,7 @@ const Pausa = {
     function criarLugar(a: AgenteTela, m: MissaoTela): void {
       const corpo = paineis.adicionar(a.id, `${a.codigo} ${nomeAgente(a)}`, m.codigo);
       corpo.tabIndex = -1;
-      const term = { element: corpo, options: {}, focus: () => corpo.focus(), dispose() {}, scrollToBottom() {} };
-      const aba = {
-        term,
-        saiu: 0,
-        pausado: true,
-        semTerminal: true,
-        tamanho: new ResizeObserver(() => {}),
-        ajustar() {},
-      };
-      abas.set(a.id, aba as Partial<Record<keyof Aba, unknown>> as Aba);
+      Terminais.semTerminal(abas, a.id, corpo, () => corpo.focus()).pausado = true;
       paineis.agente(comPergunta(m, a), m.codigo, m.nome);
     }
 

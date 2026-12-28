@@ -43,6 +43,7 @@ type decisor struct {
 	servicos []servicoDecisor
 	prazo    time.Duration // de cada tentativa
 	pausa    time.Duration // antes de repetir no mesmo serviço
+	comPrazo func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 // A versão do modelo é fixa, e só aqui: as certezas mudam de uma para outra, e trocar pede medir de novo.
@@ -51,7 +52,7 @@ type decisor struct {
 //   - OpenRouter: https://openrouter.ai/docs/api/api-reference/decisions/submit-a-decisions-request, o zdr em
 //     https://openrouter.ai/docs/guides/features/zdr e a chave em https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key
 func decisorPadrao() decisor {
-	return decisor{prazo: 3 * time.Second, pausa: 500 * time.Millisecond, servicos: []servicoDecisor{
+	return decisor{prazo: 3 * time.Second, pausa: 500 * time.Millisecond, comPrazo: context.WithTimeout, servicos: []servicoDecisor{
 		{id: "typesafe", nome: "TypeSafe", modelo: "jev-1.16.0",
 			perguntar: "https://api.typesafe.ai/v1/systemone", testar: "https://api.typesafe.ai/v1/models"},
 		{id: "openrouter", nome: "OpenRouter", modelo: "typesafe/jev-1.16", semGuardar: true,
@@ -238,7 +239,7 @@ func (d decisor) chamar(ctx context.Context, s servicoDecisor, metodo, endereco 
 	if s.erroChave != nil {
 		return nil, &falhaDecisor{s.erroChave.Error(), true}
 	}
-	ctx, cancelar := context.WithTimeout(ctx, d.prazo)
+	ctx, cancelar := d.comPrazo(ctx, d.prazo)
 	defer cancelar()
 	req, err := http.NewRequestWithContext(ctx, metodo, endereco, bytes.NewReader(corpo))
 	if err != nil {

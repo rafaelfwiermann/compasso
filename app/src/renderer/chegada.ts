@@ -37,8 +37,9 @@ const Chegada = {
       const missao = conhecida?.codigo ?? `M${numero}`;
       const pedida = [o.pedidos.aba(ID), o.pedidos.aba(missao)].includes(true);
       // ao ir para uma janela e ao voltar, o lugar na grade é o mesmo
-      // o pausado que volta entra no lugar em que estava
-      const mudou = !!o.abas.get(ID)?.pausado || (o.vivo(ID) && (fora || o.emJanela.tem(ID)));
+      // o pausado que volta e quem saiu da fila entram no lugar em que estavam
+      const antes = o.abas.get(ID);
+      const mudou = !!(antes?.pausado || antes?.semTerminal) || (o.vivo(ID) && (fora || o.emJanela.tem(ID)));
       const comTeclado = !!o.paineis.quadro(ID)?.contains(document.activeElement);
       const repor = o.opcoes.trocando(ID) ?? (mudou ? o.paineis.guardarLugar(ID) : undefined);
       o.fechar.remover(ID); // reaberto: o terminal antigo sai antes do novo entrar

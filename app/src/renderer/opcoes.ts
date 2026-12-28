@@ -93,7 +93,7 @@ function detalhesDoTerminal({ agente, avulso }: DonoTerminal, pasta: string, ago
         ? MARCAS[ia].nome
         : avulso?.comando
           ? MARCAS[iaDoComando(avulso.titulo)].nome
-          : 'nenhuma: terminal de comandos (PowerShell)',
+          : 'nenhuma: terminal de comandos',
     ],
     ['Modelo', ia ? (modelo.startsWith('gpt') ? modelo : comMaiuscula(modelo)) || 'Padrão' : ''],
     ['Esforço', ia ? comMaiuscula(effort ? (Abrir.ESFORCO[effort] ?? effort) : 'padrão') : ''],

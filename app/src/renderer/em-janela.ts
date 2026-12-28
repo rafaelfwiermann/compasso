@@ -50,6 +50,8 @@ const EmJanela = {
       },
       /** O menu. janela: os itens de paineis.ts. inteiro: põe os outros grupos, que são do terminal e vão com ele. */
       itens(id: string, janela: ItemMenu[], inteiro: (janela: ItemMenu[]) => ItemMenu[]): ItemMenu[] {
+        const aba = abas.get(id);
+        if (aba?.semTerminal && !aba.pausado) return janela; // quem espera na fila: não há conversa nem texto
         if (tem(id))
           return [
             { texto: 'Mostrar a janela', icone: 'novaJanela', fazer: () => pedir(id, 'mostrar') },

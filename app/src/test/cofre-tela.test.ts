@@ -219,7 +219,7 @@ test('a escolha dos agentes vai junto, só em site, e só com o lado principal q
   const t = abrir([item({ agentes: 'liberada', subdominios: true, ultimoUso: usado })]);
   assert.match(
     t.raiz.textContent,
-    /Agentes: liberada\.Último uso: A3, na M2 de Vendas, em https:\/\/erp\.exemplo\.com, /,
+    /Agentes: liberada\.Último uso: A3, na M2 de “Vendas”, em https:\/\/erp\.exemplo\.com, /,
   );
   const casa = t.form.querySelectorAll('.cofre-vale').at(-1)!;
   const dados = () => {

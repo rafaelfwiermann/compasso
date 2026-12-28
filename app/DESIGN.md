@@ -281,6 +281,10 @@ Peça ou tela nova só está pronta com os oito:
   outra em cima. Tem a situação, o "⋯" e "Trazer de volta", com palavra; fixar, ampliar, ↵ e o × de fechar são da grade e não
   aparecem. O lugar dele na grade (`em-janela.ts`) é uma página em `--fundo` com uma frase e dois botões neutros; o teclado cai
   em "Mostrar a janela". Quem chama acende nos dois: na janela é onde se responde, e na grade é o caminho até ela.
+- **Quem espera na fila** (`fila.ts`): o clique dá a ele um lugar na grade, com a mesma página do terminal em janela própria: a
+  task, o lugar, o motivo e os botões neutros "Abrir agora", "Tirar da fila" e "Esconder". A pergunta de tirar fica na própria
+  página, com o teclado em "Manter na fila" e `Esc` para desistir; sem janela por cima (pedido do dono). O "⋯" só tem o que é da
+  grade. Quando ele abre, o terminal entra no mesmo lugar.
 - **Fechar o app** (`saida.ts`): a janela de confirmar de sempre. O corpo diz os tipos e quem para no meio; o total vai no botão
   de perigo ("Encerrar 6 processos"), e os dois mudam com o aviso aberto. Sem nada aberto, não aparece.
 - **Busca no terminal** (`busca.ts`): flutua no canto do painel e não tira linha dele. As achadas têm contorno cinza e a da vez,

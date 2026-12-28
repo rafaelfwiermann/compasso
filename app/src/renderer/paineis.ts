@@ -373,6 +373,10 @@ const Paineis = {
         q.el.dataset.papel = a.papel;
         q.codigo.textContent = a.codigo;
         nomearBotoes(q, a.codigo);
+        if (v === 'fila') {
+          q.fechar.title = `Tirar ${a.codigo} da fila`;
+          q.fechar.setAttribute('aria-label', q.fechar.title);
+        }
         q.nome.textContent = a.task ? nomeAgente(a) : nomeMissao || a.papel;
         const quem = a.membro ?? a.task ?? a.papel;
         q.cabeca.title = [quem, MARCAS[iaDoAgente(a)].nome, a.modelo, a.effort].filter(Boolean).join(', ');

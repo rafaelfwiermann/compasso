@@ -316,3 +316,20 @@ test('com um ditado gravando para o terminal, o item fica desligado e nada é pe
   assert.deepEqual(pedidos, ['ver']);
   assert.deepEqual(pausa.itens('v1', true), [], 'o app não sabe se um avulso está trabalhando');
 });
+
+test('o pausado que não tem terminal ganha um lugar sem processo, e o resto da tela o trata como um que saiu', () => {
+  const t = carregar(['agentes', 'terminal', 'pausa'], 'Pausa', ['window', 'document', 'ResizeObserver', 'Pecas'])(
+    {},
+    { addEventListener: () => {} },
+    class {},
+    {},
+  ) as { criar(o: object): { estado(e: EstadoTela): void } };
+  const abas = new Map<string, Aba>();
+  const corpo = {} as HTMLElement;
+  const paineis = { adicionar: () => corpo, agente: () => {}, quadro: () => null, pausado: () => {} };
+  const agentes = [agente()];
+  const e = { missoes: [{ codigo: 'M1', nome: 'm', agentes, perguntas: [] }] } as unknown as EstadoTela;
+  t.criar({ ponte: {}, abas, paineis, estado: () => e, gravando: () => false }).estado(e);
+  const aba = abas.get(ID)!;
+  assert.deepEqual([aba.pausado, aba.semTerminal, aba.saiu, aba.term.element === corpo], [true, true, 0, true]);
+});

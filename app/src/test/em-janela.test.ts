@@ -81,3 +81,11 @@ test('a tela trata o lugar como um terminal: teclado, aparência, descarte e a s
   m.saidas.get('a-1')!(3);
   assert.deepEqual([aba.saiu, m.sairam], [3, ['a-1', 'sincronizou']]);
 });
+
+test('o lugar de quem espera na fila só tem o que é da grade: nem janela própria, nem texto', () => {
+  const m = montar({ janelas: true });
+  m.abas.set('a-2', { saiu: 0, semTerminal: true } as Aba);
+  assert.equal(nomes(m.e.itens('a-2', DA_GRADE, inteiro)), 'Ampliar');
+  m.abas.set('a-3', { saiu: 0, semTerminal: true, pausado: true } as Aba); // o pausado segue como antes
+  assert.equal(nomes(m.e.itens('a-3', DA_GRADE, inteiro)), 'Buscar neste terminal | Abrir em nova janela | Ampliar');
+});
