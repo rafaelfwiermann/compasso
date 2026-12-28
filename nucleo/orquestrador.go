@@ -4,6 +4,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -147,7 +148,11 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 		if contas, err = novas(); err != nil {
 			return r, err
 		}
-		novo.Conta, novo.DoZero = contas.Claude, true
+		b, err := json.Marshal(contas)
+		if err != nil {
+			return r, err
+		}
+		novo.Conta, novo.Contas, novo.DoZero = contas.Claude, string(b), true
 	}
 	a, v, err := n.abrirAgente(e, func() (RegAgente, error) { return e.reg.AbrirOrquestrador(m.ID, novo) })
 	if err != nil {
@@ -172,10 +177,8 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err != nil {
 		return r, err
 	}
-	if novo.DoZero {
-		if err := gravarJSON(filepath.Join(ab.Dir, arqContas), contas); err != nil {
-			return r, err
-		}
+	if err := e.gravarContas(a, ab.Dir, contas, novo.DoZero); err != nil {
+		return r, err
 	}
 	var notas []string
 	if comeco != nil { // antes das instruções, que dizem com quem está cada parte

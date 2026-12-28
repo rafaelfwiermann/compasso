@@ -45,7 +45,7 @@ type exameCodex struct {
 	porque string // por que não abre nele; "" = serve. O limite não entra: a conta dele muda a cada resposta
 }
 
-// arqTetoClaude: teto-claude.json, o da conta do programa, ou teto-claude-2.json.
+// arqTetoClaude: teto-claude.json, o da conta do programa, ou teto-claude-2-7f3a.json.
 func (n *Nucleo) arqTetoClaude(conta string) string {
 	return filepath.Join(n.dados(n.Casa), "teto-"+conta+".json")
 }

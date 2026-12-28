@@ -13,7 +13,7 @@ export interface ConfigNaTela extends Config {
 
 /** Uma conta além da do programa. */
 export interface ContaIa {
-  /** "claude-2": não muda nem se repete. */
+  /** "claude-2-7f3a": não muda nem se repete. */
   id: string;
   nome: string;
   /** De 50 a 100; sem eles, valem os da IA. */
@@ -109,7 +109,7 @@ export interface Config {
   contas?: Record<string, ContaIa[]>;
   /** O resto do cadastro, por IA. Só para ler, como o de cima: muda pelas rotas /api/contas. Aqui, o nome da conta do programa. */
   contas_do_programa?: Record<string, string>;
-  /** A do projeto que não escolheu: "claude" é a do programa, e "claude-2", uma das outras. Sem ela, a do programa. */
+  /** A do projeto que não escolheu: "claude" é a do programa, e "claude-2-7f3a", uma das outras. Sem ela, a do programa. */
   conta_padrao?: Record<string, string>;
   /** A que o dono escolheu para cada projeto, pelo caminho em minúsculas e pela IA. */
   conta_do_projeto?: Record<string, Record<string, string>>;

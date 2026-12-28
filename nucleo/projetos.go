@@ -358,7 +358,7 @@ func (n *Nucleo) contas(reg *Registro, e *espaco) (c contasProjeto, err error) {
 	}
 	for _, a := range vivos {
 		if e == nil {
-			if a.PID != 0 && inicioProc(a.PID) == uint64(a.InicioProc) {
+			if a.temProcesso() {
 				c.Vivos++
 				c.Parados++
 			}

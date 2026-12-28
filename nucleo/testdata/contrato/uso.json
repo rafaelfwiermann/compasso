@@ -22,7 +22,7 @@
     },
     {
       "ia": "codex",
-      "conta": "codex-2",
+      "conta": "codex-2-7f3a",
       "semLeitura": "não está conectado",
       "ausente": true,
       "teto5h": 60,
@@ -32,7 +32,7 @@
   "contas": [
     {
       "ia": "claude",
-      "conta": "claude-2",
+      "conta": "claude-2-7f3a",
       "janelas": [
         {
           "nome": "5 horas",

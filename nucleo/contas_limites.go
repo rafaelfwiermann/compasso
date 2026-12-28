@@ -1,7 +1,7 @@
 package main
 
 // As contas a mais de cada IA, como estão na configuração, e de qual delas é o limite de cada agente. Aqui e em tudo que trata de
-// limite, "conta" é um texto só: o nome da IA ("claude") é a conta do programa, e o id ("claude-2"), uma das outras.
+// limite, "conta" é um texto só: o nome da IA ("claude") é a conta do programa, e o id ("claude-2-7f3a"), uma das outras.
 // O compasso nunca escolhe conta pelo limite, nem diz que outra tem espaço.
 
 import (
@@ -26,8 +26,9 @@ type ContaIA struct {
 	Tirada        bool   `json:"tirada,omitempty"`
 }
 
-// reConta: o id vira nome de pasta e de arquivo; nada além disto passa.
-var reConta = regexp.MustCompile(`^(claude|codex)-([2-9]|[1-9][0-9]{1,3})$`)
+// reConta: o id vira nome de pasta e de arquivo; nada além disto passa. O fim é sorteado (idNovo): só o número seria o mesmo em dois
+// computadores, e a conversa que viesse do outro abriria numa conta daqui.
+var reConta = regexp.MustCompile(`^(claude|codex)-([2-9]|[1-9][0-9]{1,3})-[0-9a-f]{4}$`)
 
 // separarConta: de que IA é a conta, e o id dela, vazio na do programa. ia vazia = não é uma conta.
 func separarConta(conta string) (ia, id string) {
@@ -79,7 +80,7 @@ func contasDoArquivo(destino *map[string][]ContaIA, nome string, valor json.RawM
 				continue
 			}
 			if da, id := separarConta(c.ID); da != ia || id == "" || slices.ContainsFunc(boas[ia], func(x ContaIA) bool { return x.ID == id }) {
-				ruim("ficou de fora: esperava um id como %s-2, sem repetir", ia)
+				ruim("ficou de fora: esperava um id como %s-2-7f3a, sem repetir", ia)
 				marca = errContaFora
 				continue
 			}

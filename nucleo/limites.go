@@ -88,7 +88,7 @@ func nomeDeFora(s string) string {
 
 // ---------- o que se sabe e quando ler ----------
 
-// LeitorLimites guarda a última leitura de cada conta (contas_limites.go: "claude" é a do programa, "claude-2" uma das outras) e
+// LeitorLimites guarda a última leitura de cada conta (contas_limites.go: "claude" é a do programa, "claude-2-7f3a" uma das outras) e
 // sabe quais venceram. Não lê sozinho: quem chama Ler é limites_ligar.go.
 type LeitorLimites struct {
 	agora     func() time.Time

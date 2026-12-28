@@ -45,7 +45,8 @@ type Abridor interface {
 // As que fecham qualquer linha, porque com elas na mão não se pega outra além da do log: travaConfig, travaAssinantes, muMCP,
 // muPlugin, travaTabela, travaWorkflow, travaTimes, tetoFila.mu, navegador.mu, a da Vida, a do medidor e a de cada processo. Por isso n.config() e n.publicar() não
 // prendem ninguém, seja qual for a trava na mão. Mesmo assim, com a trava não se lê nem grava nada, nem o config.json: ela
-// para o servidor inteiro.
+// para o servidor inteiro. A travaConfig só cobre o config.json e a pasta das contas, que são deste computador: quem precisa de um banco
+// de projeto para mudar a configuração olha antes de pegá-la (tirarConta).
 //
 // A gravarAtomico e a lerArquivo podem esperar 2 s por um arquivo preso, e seguram quem quer a mesma trava: config.json (travaConfig), task.md
 // e escolha.json de quem entra na fila ou sai dela para abrir (travaFila), acesso.json de quem abre de novo (e.transicao e guarda), dialogos.json
@@ -82,6 +83,7 @@ type Nucleo struct {
 	configAvisado string     // o último problema do config.json que foi para o log
 	configBoa     *Config    // a última que deu para ler; nil = nenhuma desde que o servidor subiu
 	logins        sync.Map   // id da conta -> quando o programa disse que ela está com login (contas_escolha.go)
+	tirando       sync.Map   // id da conta que está sendo tirada: nada abre nela enquanto se olha quem está aberto (tirarConta)
 
 	// LerModelos pergunta os modelos ao programa da IA ou, no Claude, confere um id (o teste troca)
 	LerModelos   func(ctx context.Context, ia, id string) (leituraModelos, error)
