@@ -1,7 +1,5 @@
 // A página Times: as contas, a conferência do que chega, o lado principal e a tela com um DOM e um servidor de mentira.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import test, { beforeEach } from 'node:test';
 import { validar, type MissaoTela } from '../comum/ipc';
 import { pedidoTimes, timesRecebidos, type PedidoTimes, type RespostaTimes, type TimeTela } from '../comum/times';
@@ -147,17 +145,6 @@ test('o gasto é o de quem entra já em Claude, e a proposta diz o que muda', as
   assert.equal(R.gasto([{ cli: 'codex', depois: false }], 33000), '1 abre já · o gasto do Codex ainda não foi medido');
   const novo = site({ membros: [membro('Visual', { agente: 'revisor', modelo: 'opus' }), membro('Fotos')] });
   assert.deepEqual(R.mudancas(site(), novo), ['Visual: muda o modelo.', 'Entra Fotos.', 'Sai Textos.']);
-});
-
-test('os limites da tela são os do servidor', async () => {
-  const { s } = await abrir(() => lista());
-  const regras = JSON.parse(readFileSync(join(__dirname, '../../../nucleo/testdata/contrato/regras.json'), 'utf8'));
-  const M = s.TimesRegras.MAX;
-  assert.deepEqual(regras.times, {
-    ...{ membros_min: M.membrosMin, membros_max: M.membrosMax, letras_do_membro: M.letrasDoMembro },
-    ...{ letras_da_parte: M.letrasDaParte, caminhos: M.caminhos, letras_do_nome: M.letrasDoNome },
-    ...{ letras_do_serve: M.letrasDoServe, skills: M.skills },
-  });
 });
 
 test('o que vem da tela e do servidor é conferido; o servidor antigo responde null, e o 409 diz que mudou', async () => {

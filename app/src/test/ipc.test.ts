@@ -19,31 +19,11 @@ test('aceita mensagens bem formadas', () => {
   assert.deepEqual(validar('falha-fechar', [`nova:${'x'.repeat(200)}`]), [`nova:${'x'.repeat(200)}`]);
   assert.deepEqual(validar('config-ler', []), []);
   assert.deepEqual(validar('config-mudar', [{ bypass_orquestrador: false }]), [{ bypass_orquestrador: false }]);
-  for (const s of [10, 1800, 86400])
-    assert.deepEqual(validar('config-mudar', [{ pergunta_prazo_ligado: false, pergunta_prazo_s: s }]), [
-      { pergunta_prazo_ligado: false, pergunta_prazo_s: s },
-    ]);
-  for (const v of ['terminais', 'conversa', 'ultima'])
-    assert.deepEqual(validar('config-mudar', [{ abrir_missao_em: v }]), [{ abrir_missao_em: v }]);
-  assert.deepEqual(validar('config-mudar', [{ limite_continuar: false }]), [{ limite_continuar: false }]);
-  assert.deepEqual(validar('config-mudar', [{ limite_avisar: false }]), [{ limite_avisar: false }]);
   const porPasta = { arquivo_manda: { 'C:\\João e cia\\p': true, '\\\\servidor\\p': false } };
   assert.deepEqual(validar('config-mudar', [porPasta]), [porPasta]);
-  for (const v of ['arquivo', 'area'] as const)
-    assert.deepEqual(validar('config-mudar', [{ colar_imagem: v }]), [{ colar_imagem: v }]);
-  for (const v of ['recusar', 'esperar'] as const)
-    assert.deepEqual(validar('config-mudar', [{ ajudante_permissao: v }]), [{ ajudante_permissao: v }]);
-  assert.deepEqual(validar('config-mudar', [{ f5_reorganiza: false }]), [{ f5_reorganiza: false }]);
   assert.deepEqual(validar('tela-reorganizar', []), []);
   const imagem = { nome: 'a.png', dados: new Uint8Array(1) };
   assert.deepEqual(validar('imagens-guardar', ['v1', [imagem]]), ['v1', [imagem]]);
-  for (const [memoria, processador, aviso] of [
-    [5, 50, 60],
-    [50, 100, 86400],
-  ]) {
-    const m = { fila_ligada: true, fila_memoria_pct: memoria, fila_processador_pct: processador, fila_aviso_s: aviso };
-    assert.deepEqual(validar('config-mudar', [m]), [m]);
-  }
   assert.deepEqual(validar('janela-cores', ['#000000', '#A3a3a3']), ['#000000', '#A3a3a3']);
 });
 
@@ -107,52 +87,6 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['config-mudar', [{ bypass_orquestrador: 'sim' }], /configuracao invalida: bypass_orquestrador/],
     ['config-mudar', [{ outro: true }], /configuracao invalida: outro/],
     ['config-mudar', [{ constructor: true }], /configuracao invalida: constructor/],
-    ['config-mudar', [{ pergunta_prazo_ligado: 1 }], /configuracao invalida: pergunta_prazo_ligado/],
-    ['config-mudar', [{ limite_continuar: 'sim' }], /configuracao invalida: limite_continuar/],
-    ['config-mudar', [{ limite_avisar: 0 }], /configuracao invalida: limite_avisar/],
-    ['config-mudar', [{ colar_imagem: 'sim' }], /configuracao invalida: colar_imagem/],
-    ['config-mudar', [{ ajudante_permissao: true }], /configuracao invalida: ajudante_permissao/],
-    ['config-mudar', [{ f5_reorganiza: 'sim' }], /configuracao invalida: f5_reorganiza/],
-    ...Object.entries({
-      claude_ligado: 1,
-      ias_ordem: ['claude', 'claude'],
-      claude_permissao: 'auto',
-      claude_verbose: null,
-      claude_idioma: 'fr',
-      claude_compactar: '50k',
-      claude_assinar: 'nao',
-      claude_barra_5h: 0,
-      claude_barra_semana: 0,
-      claude_barra_fable: 0,
-      claude_ultimo_padrao: 'opus',
-    }).map(([nome, v]): [Parameters<typeof validar>[0], unknown[], RegExp] => [
-      'config-mudar',
-      [{ [nome]: v }],
-      new RegExp(`configuracao invalida: ${nome}`),
-    ]),
-    ...Object.entries({
-      codex_ligado: 1,
-      codex_permissao: 'edicoes', // o Codex não tem
-      codex_verbose: null,
-      codex_idioma: 'fr',
-      codex_compactar: '400k', // passa da janela dele
-      codex_rapido: 'sim',
-      ajudante_codex: 'sim',
-      codex_barra_5h: 0,
-      codex_barra_semana: 0,
-      codex_ultimo_padrao: 'x',
-      antigravity_ligado: 1,
-      antigravity_permissao: 'auto',
-      antigravity_verbose: null,
-      antigravity_barra_5h: 0,
-      antigravity_barra_semana: 0,
-      antigravity_ultimo_padrao: 'x',
-      antigravity_idioma: 'pt', // nem o Antigravity
-    }).map(([nome, v]): [Parameters<typeof validar>[0], unknown[], RegExp] => [
-      'config-mudar',
-      [{ [nome]: v }],
-      new RegExp(`configuracao invalida: ${nome}`),
-    ]),
     ...['codex', 'antigravity'].flatMap((ia): [Parameters<typeof validar>[0], unknown[], RegExp][] => [
       ['config-mudar', [{ [`${ia}_teto_5h_pct`]: 49 }], /o teto das 5 horas vai de 50%/],
       ['config-mudar', [{ [`${ia}_teto_semana_pct`]: 101 }], /o teto da semana vai de 50%/],
@@ -162,7 +96,6 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
     ['ia-claude', [1, { ia: 'antigravity', tipo: 'diagnostico' }], /não há no antigravity/],
     ['ia-claude', [1, { ia: 'gemini', tipo: 'conta' }], /invalido/],
     ['ia-claude', [1, { ia: null, tipo: 'conta' }], /invalido/],
-    ['config-mudar', [{ ias_ordem: ['gemini'] }], /ias_ordem/],
     ['config-mudar', [{ claude_modelos: { lista: [] } }], /muda pela página do Claude/],
     ['ia-claude', [{ tipo: 'atualizar' }], /esperava 2 argumentos/],
     ['ia-claude', [0, { tipo: 'atualizar' }], /n invalido/],
@@ -182,36 +115,15 @@ test('recusa id, tamanho, dados e quantidade de argumentos invalidos', () => {
       [1, v],
       /pagina de uma IA invalido/,
     ]),
-    ...[true, null, ['C:\\p'], { p: true }, { 'C:\\p': 1 }].map(
-      (v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
-        'config-mudar',
-        [{ arquivo_manda: v }],
-        /configuracao invalida: a escolha por projeto/,
-      ],
-    ),
     ['tela-reorganizar', [1], /tela-reorganizar/],
     ['imagens-guardar', ['../x', [{ nome: 'a', dados: new Uint8Array(1) }]], /id de sessao invalido/],
     ['imagens-guardar', ['v1', [{ nome: 'a', dados: 'C:\\x.png' }]], /imagens invalidas/],
-    ...['mapa', '', null, ['conversa']].map((v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
-      'config-mudar',
-      [{ abrir_missao_em: v }],
-      /configuracao invalida: abrir_missao_em/,
-    ]),
-    ...[9, 86401, 10.5, '60', null].map((v): [Parameters<typeof validar>[0], unknown[], RegExp] => [
-      'config-mudar',
-      [{ pergunta_prazo_s: v }],
-      /de 10 segundos a 24 horas/,
-    ]),
-    ['config-mudar', [{ fila_ligada: 'sim' }], /configuracao invalida: fila_ligada/],
-    ...(
-      [
-        ['fila_memoria_pct', [4, 51, 10.5, '10'], /vai de 5% a 50%/],
-        ['fila_processador_pct', [49, 101, null], /vai de 50% a 100%/],
-        ['fila_aviso_s', [59, 86401, 60.5], /de 1 minuto a 24 horas/],
-      ] as const
-    ).flatMap(([nome, ruins, erro]) =>
-      ruins.map((v): [Parameters<typeof validar>[0], unknown[], RegExp] => ['config-mudar', [{ [nome]: v }], erro]),
-    ),
+    // a frase que o dono lê; o que cada configuração aceita é do contrato.test.ts
+    ['config-mudar', [{ arquivo_manda: { p: true } }], /configuracao invalida: a escolha por projeto/],
+    ['config-mudar', [{ pergunta_prazo_s: 9 }], /de 10 segundos a 24 horas/],
+    ['config-mudar', [{ fila_memoria_pct: 4 }], /vai de 5% a 50%/],
+    ['config-mudar', [{ fila_processador_pct: 49 }], /vai de 50% a 100%/],
+    ['config-mudar', [{ fila_aviso_s: 59 }], /de 1 minuto a 24 horas/],
     ['janela-cores', ['#000000'], /esperava 2 argumentos/],
     ['janela-cores', ['#000', '#000000'], /cor invalida/],
     ['janela-cores', ['#000000', 'red'], /cor invalida/],

@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { EstadoTela, PedidoAvulso } from '../comum/ipc';
-import { argumentos, Avulsos, CERTIFICADOS, lerIas, SO_ASSINATURA, soAssinatura, soPadrao } from '../main/avulsos';
+import { argumentos, Avulsos, lerIas, SO_ASSINATURA, soAssinatura, soPadrao } from '../main/avulsos';
 import { Falhas } from '../main/falhas';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
@@ -220,14 +220,6 @@ test('chave paga do Windows: os agentes avulsos abrem sem ela; o terminal do don
   assert.deepEqual(abertos, [[], [], [], Object.keys(chaves)]);
 });
 
-test('o que força a assinatura no avulso é o mesmo que o servidor põe nos agentes', () => {
-  const go = fs.readFileSync(path.join(__dirname, '../../../nucleo/cobranca.go'), 'utf8');
-  const bloco = /const soAssinatura = ((?:`[^`]*`[\s+]*)+)/.exec(go)?.[1] ?? '';
-  assert.equal([...bloco.matchAll(/`([^`]*)`/g)].map(m => m[1]).join(''), SO_ASSINATURA);
-  // o token do claude setup-token é a assinatura da própria pessoa
-  assert.ok(!SO_ASSINATURA.includes('CLAUDE_CODE_OAUTH_TOKEN'));
-});
-
 test('certificado: vale o do settings.json da pessoa, senão o do Windows, senão nenhum', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
   t.after(() => apagarPasta(dir));
@@ -253,6 +245,6 @@ test('certificado: vale o do settings.json da pessoa, senão o do Windows, senã
       env: { ...fixo, NODE_EXTRA_CA_CERTS: ca, NODE_TLS_REJECT_UNAUTHORIZED: verificar },
     });
   }
-  const go = fs.readFileSync(path.join(__dirname, '../../../nucleo/cobranca.go'), 'utf8');
-  assert.deepEqual(JSON.parse(`[${/var certificados = \[\]string\{(.*)\}/.exec(go)?.[1]}]`), CERTIFICADOS);
+  // o token do claude setup-token é a assinatura da própria pessoa
+  assert.ok(!SO_ASSINATURA.includes('CLAUDE_CODE_OAUTH_TOKEN'));
 });

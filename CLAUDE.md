@@ -36,6 +36,7 @@ Pedido do dono: toda função que age sozinha ou muda o jeito de trabalhar pode 
 - O valor mora no servidor (`nucleo\config.go`), validado dos dois lados. Só aparência fica na tela.
 - A opção só aparece quando funciona, e vale na hora ou diz quando passa a valer.
 - Task que cria função assim entrega junto a configuração dela.
+- Opção nova não ganha teste de faixa nem de "grava e volta": ganha a linha dela em `camposDaConfig` (`nucleo\config_test.go`); o `TestCadaCampoGravaEVolta` e o contrato conferem o resto.
 
 ## O que nunca pode quebrar
 - **Banco:** `esquema*.sql` publicado não se edita. Mudança é migração nova, testada numa cópia, que preserva os dados.
