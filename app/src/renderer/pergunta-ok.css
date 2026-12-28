@@ -50,6 +50,10 @@
   justify-content: flex-end;
 }
 
+.p-pergunta .p-acoes {
+  margin-left: auto; /* à direita também quando os botões descem para a linha deles */
+}
+
 .p-pergunta {
   display: flex;
   flex-wrap: wrap;

@@ -253,7 +253,7 @@ const Pecas = (() => {
 
   /**
    * Janela por cima da tela. A primeira ação é a principal e recebe o Enter; "Cancelar" entra sozinho.
-   * props vai no <dialog>; class: 'larga' abre com 760 px; data-cancelar troca o texto de "Cancelar".
+   * props vai no <dialog>; data-cancelar troca o texto de "Cancelar".
    */
   function janela(titulo: string, corpo: FilhoPeca, acoes: AcaoJanela[], props: Record<string, unknown> = {}) {
     const volta = document.activeElement as HTMLElement | null;
@@ -314,10 +314,8 @@ const Pecas = (() => {
   }
 
   /** Pergunta antes de algo que não tem volta: o foco começa no botão que não faz nada. */
-  function confirmar(titulo: string, texto: string, acao: string, fazer: () => unknown, cancelar?: string) {
-    const d = janela(titulo, h('p', null, texto), [{ texto: acao, classe: 'perigo', fazer }], {
-      'data-cancelar': cancelar,
-    });
+  function confirmar(titulo: string, texto: string, acao: string, fazer: () => unknown) {
+    const d = janela(titulo, h('p', null, texto), [{ texto: acao, classe: 'perigo', fazer }]);
     d.querySelector<HTMLElement>('[data-cancela]')!.focus();
     return d;
   }

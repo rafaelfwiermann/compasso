@@ -390,3 +390,17 @@ test('estilo escrito pelo TypeScript entra na conta; o que é calculado não', (
     m.style.transform = \`translate(\${x}px, \${y}px) scale(\${z})\`; const id = '#add'; // el.style.color = 'red'`;
   assert.deepEqual(acrescentado('novo.ts', bom), []);
 });
+
+// Pedido do dono: nada de janela por cima. Ficam sair do app e fechar projeto, que não têm outro lugar, e duas de consulta.
+test('só abre janela por cima quem já podia', () => {
+  const pasta = join(__dirname, '../../src/renderer');
+  const abrem = readdirSync(pasta).filter(
+    n =>
+      /\.(ts|html)$/.test(n) &&
+      n !== 'pecas.ts' &&
+      /Pecas\.(janela|confirmar)\b|<dialog|createElement\('dialog'|\{[^{}]*\b(janela|confirmar)\b[^{}]*\} = Pecas/.test(
+        readFileSync(join(pasta, n), 'utf8'),
+      ),
+  );
+  assert.deepEqual(abrem.sort(), ['arquivos.ts', 'fechar-projeto.ts', 'opcoes.ts', 'saida.ts']);
+});
