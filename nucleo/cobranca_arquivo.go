@@ -66,14 +66,21 @@ const (
 
 var reNuvem = regexp.MustCompile(`(?i)^CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY|ANTHROPIC_AWS|ANTHROPIC_GOOGLE_CLOUD|GATEWAY|MANTLE)$`)
 
-// cobrancaHTTP: GET /api/cobranca?projeto=<pasta>. Sem projeto, só os arquivos da pessoa e do computador.
+// cobrancaHTTP: GET /api/cobranca?projeto=<pasta>. Sem projeto, só os arquivos da pessoa, em todas as contas dela, e do computador.
 func (n *Nucleo) cobrancaHTTP(w http.ResponseWriter, r *http.Request) {
 	p := n.pastasCobranca(r.URL.Query().Get("projeto"))
 	if p.projeto != "" && !filepath.IsAbs(p.projeto) {
 		responder(w, nil, errors.New("projeto: mande o caminho completo da pasta"))
 		return
 	}
-	responder(w, arquivosQueCobram(p), nil)
+	v, c := arquivosQueCobram(p), n.config()
+	for _, id := range c.outrasContas(usoClaude) { // qualquer conta pode ter terminal neste projeto
+		v.claude("pessoa", filepath.Join(n.pastaDaConta(usoClaude, id), "settings.json"))
+	}
+	for _, id := range c.outrasContas(usoCodex) {
+		v.codex(pastasCobranca{codex: n.pastaDaConta(usoCodex, id)})
+	}
+	responder(w, v, nil)
 }
 
 func arquivosQueCobram(p pastasCobranca) respostaCobranca {

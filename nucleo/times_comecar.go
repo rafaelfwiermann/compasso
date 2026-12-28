@@ -80,8 +80,8 @@ type comecoDoTime struct {
 	agentes []string // de onde vem o agente do Claude de quem tem um
 }
 
-// conferirComeco vê tudo o que impediria o time de abrir, sem criar nada.
-func (n *Nucleo) conferirComeco(e *espaco, p pedidoOrq) (*comecoDoTime, error) {
+// conferirComeco vê tudo o que impediria o time de abrir, sem criar nada. contas: as com que a missão vai nascer.
+func (n *Nucleo) conferirComeco(e *espaco, p pedidoOrq, contas contasDaMissao) (*comecoDoTime, error) {
 	if strings.TrimSpace(p.Missao) == "" || strings.TrimSpace(p.Objetivo) == "" {
 		return nil, errors.New("para começar com um time, faltam o nome da missão e o pedido")
 	}
@@ -102,7 +102,7 @@ func (n *Nucleo) conferirComeco(e *espaco, p pedidoOrq) (*comecoDoTime, error) {
 	if err != nil {
 		return nil, err
 	}
-	mcps, agentes, err := n.conferirMembros(chamador{e: e, a: RegAgente{Terminal: p.Terminal}}, t.Membros)
+	mcps, agentes, err := n.conferirMembros(chamador{e: e, a: RegAgente{Terminal: p.Terminal}}, contas, t.Membros)
 	if err != nil {
 		return nil, err
 	}

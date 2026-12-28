@@ -8,6 +8,7 @@ package main
 // nos nossos: o resumo de cada um quem dá é o app-server. Nada é gravado no ~\.codex.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -97,8 +98,8 @@ func (f *falaCodex) contaDaAssinatura() (uso dadosUso, err error) {
 	if err := f.resultado("account/read", map[string]any{}, &conta); err != nil {
 		return uso, err
 	}
-	if conta.Account.Tipo != "chatgpt" { // sem ela, a pergunta do limite só daria erro
-		return uso, contaNaoServe(conta.Account.Tipo)
+	if !conta.daAssinatura() { // sem ela, a pergunta do limite só daria erro
+		return uso, loginCodex(conta.Account.Tipo)
 	}
 	linha, err := f.perguntar("account/rateLimits/read", nil)
 	if err == nil {
@@ -115,11 +116,22 @@ func (f *falaCodex) contaDaAssinatura() (uso dadosUso, err error) {
 	return uso, nil
 }
 
-// recusaDe: o que deu errado na conversa com o app-server, como recusa.
-func recusaDe(err error) error {
+// loginCodex: a conta não está com o login da assinatura, e sim com o deste tipo; vazio, com nenhum.
+type loginCodex string
+
+func (l loginCodex) Error() string { return contaNaoServe(string(l)).Error() }
+
+// recusaDe: o que deu errado na conversa com o app-server desta conta, como recusa.
+func (n *Nucleo) recusaDe(conta string, err error) error {
+	login := loginCodex("")
+	if id := idDaConta(usoCodex, conta); id != "" && (errors.As(err, &login) || errors.Is(err, errSemLogin)) {
+		return n.config().loginNaoServe(usoCodex, id, login != "")
+	}
 	switch r := (recusaCodex{}); {
 	case errors.As(err, &r):
 		return r
+	case errors.As(err, &login):
+		return contaNaoServe(string(login))
 	case errors.Is(err, errSemPrograma):
 		return naoAbreCodex("não achei o Codex neste computador")
 	case errors.Is(err, errSemLogin):
@@ -138,6 +150,9 @@ func recusaDe(err error) error {
 // examinarCodex pergunta ao Codex desta conta, sem gastar mensagem, se este ajudante pode abrir, e devolve o -c que confia nos hooks dele
 // e quanto já se usou da conta.
 func (n *Nucleo) examinarCodex(e *espaco, conta, pasta, modelo, effort string) (confianca string, uso dadosUso, err error) {
+	if err := n.contaComPasta(usoCodex, idDaConta(usoCodex, conta), ""); err != nil {
+		return "", uso, err
+	}
 	assinatura, err := n.assinaturaParaAjudante(e, conta, pasta)
 	if err != nil {
 		return "", uso, err
@@ -159,7 +174,7 @@ func (n *Nucleo) examinarCodex(e *espaco, conta, pasta, modelo, effort string) (
 		return f.resultado("hooks/list", map[string]any{"cwds": []string{pasta}}, &hooks)
 	})
 	if err != nil {
-		return "", uso, recusaDe(err)
+		return "", uso, n.recusaDe(conta, err)
 	}
 	if err := modelos.serve(modelo, effort); err != nil {
 		return "", uso, err
@@ -266,7 +281,7 @@ func (n *Nucleo) sessaoCodex(e *espaco, ab Abertura, pasta string) (exe string, 
 		return "", nil, nil, recusaCodex{textoRecusa(err)}
 	}
 	aj := ab.Agente
-	conta := contaDo(usoCodex, aj)
+	conta := cmp.Or(aj.Conta, usoCodex) // a estragada, o exame recusa
 	confianca, _, err := n.examinarCodex(e, conta, pasta, aj.Modelo, aj.Effort)
 	if err != nil {
 		return "", nil, nil, err
@@ -275,7 +290,7 @@ func (n *Nucleo) sessaoCodex(e *espaco, ab Abertura, pasta string) (exe string, 
 	if err != nil {
 		return "", nil, nil, err
 	}
-	doDono, aviso := n.opcoesCodex(pasta, permissaoBypass)
+	doDono, aviso := n.opcoesCodex(conta, pasta, permissaoBypass)
 	if aviso != "" {
 		n.eventoAgente(e, aj, "codex", errors.New(aviso))
 	}

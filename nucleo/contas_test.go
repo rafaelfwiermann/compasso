@@ -27,8 +27,8 @@ func TestPastaEAmbienteDaConta(t *testing.T) {
 		{usoCodex, "", "", doCodex, ""},
 		{usoCodex, "", `D:\cx`, `D:\cx`, ""},
 		{usoAntigravity, "", "", doAgy, ""},
-		{usoClaude, "claude-2", "", filepath.Join(contas, "claude-2"), "CLAUDE_CONFIG_DIR=" + filepath.Join(contas, "claude-2")},
-		{usoCodex, "codex-2", `D:\cx`, filepath.Join(contas, "codex-2"), "CODEX_HOME=" + filepath.Join(contas, "codex-2")},
+		{usoClaude, "claude-2-7f3a", "", filepath.Join(contas, "claude-2-7f3a"), "CLAUDE_CONFIG_DIR=" + filepath.Join(contas, "claude-2-7f3a")},
+		{usoCodex, "codex-2-7f3a", `D:\cx`, filepath.Join(contas, "codex-2-7f3a"), "CODEX_HOME=" + filepath.Join(contas, "codex-2-7f3a")},
 	} {
 		t.Setenv("CLAUDE_CONFIG_DIR", `D:\outra`)
 		t.Setenv("CODEX_HOME", c.codexHome)

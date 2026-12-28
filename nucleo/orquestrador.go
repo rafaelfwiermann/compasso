@@ -4,12 +4,14 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -80,14 +82,20 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if _, err := n.global.AbrirWorkspace(e.Caminho, e.reg); err != nil { // renova o usado_em
 		return r, err
 	}
+	// as contas de uma conversa nova: conferidas uma vez, e antes de a missão nascer
+	novas := sync.OnceValues(func() (contasDaMissao, error) { return n.contasNovas(e.Caminho) })
 	var comeco *comecoDoTime
 	if p.Time != nil { // antes de criar a missão: recusado, o pedido volta para a tela e nada nasceu
-		if comeco, err = n.conferirComeco(e, p); err != nil {
+		contas, err := novas()
+		if err != nil {
+			return r, err
+		}
+		if comeco, err = n.conferirComeco(e, p, contas); err != nil {
 			return r, err
 		}
 		p.Modelo, p.Effort = comeco.td.Orquestrador.Modelo, comeco.td.Orquestrador.Effort
 	}
-	m, err := n.missaoPara(e, p)
+	m, err := n.missaoPara(e, p, func() error { _, err := novas(); return err })
 	if err != nil {
 		return r, err
 	}
@@ -124,7 +132,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	case velho.DePe():
 		return r, recusado("a M%d já tem %s vivo", m.Num, velho.Codigo())
 	case velho.ID != 0 && !p.DoZero:
-		if volta, err = e.sessaoParaRetomar(velho); errors.Is(err, ErrRegTransicao) {
+		if volta, err = n.paraRetomar(e, velho); errors.Is(err, ErrRegTransicao) {
 			return r, fmt.Errorf("%w; para começar outra com o mesmo %s, abra com -do-zero", err, velho.Codigo())
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) { // sem sessão nenhuma, abre do zero
 			return r, err
@@ -135,9 +143,18 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 			}
 		}
 	}
-	a, v, err := n.abrirAgente(e, func() (RegAgente, error) {
-		return e.reg.AbrirOrquestrador(m.ID, RegNovoAgente{Slug: e.Slug, Terminal: p.Terminal, CLI: "claude", Modelo: p.Modelo, Effort: p.Effort})
-	})
+	novo, contas := RegNovoAgente{Slug: e.Slug, Terminal: p.Terminal, CLI: "claude", Modelo: p.Modelo, Effort: p.Effort}, contasDaMissao{}
+	if volta.sessao == "" { // a conversa que continua fica na conta em que nasceu
+		if contas, err = novas(); err != nil {
+			return r, err
+		}
+		b, err := json.Marshal(contas)
+		if err != nil {
+			return r, err
+		}
+		novo.Conta, novo.Contas, novo.DoZero = contas.Claude, string(b), true
+	}
+	a, v, err := n.abrirAgente(e, func() (RegAgente, error) { return e.reg.AbrirOrquestrador(m.ID, novo) })
 	if err != nil {
 		return r, err
 	}
@@ -154,6 +171,13 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	}
 	ab := n.aberturaDe(e, m, a, filepath.Join(e.dirMissao(m), a.Codigo()))
 	if err := os.MkdirAll(ab.Dir, 0o755); err != nil {
+		return r, err
+	}
+	env, err := n.envParaAbrir(usoClaude, a)
+	if err != nil {
+		return r, err
+	}
+	if err := e.gravarContas(a, ab.Dir, contas, novo.DoZero); err != nil {
 		return r, err
 	}
 	var notas []string
@@ -217,6 +241,7 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 		return r, err
 	}
 	cmd := liga.no(n.comando(e, a, exe, args))
+	cmd.Env = append(cmd.Env, env...)
 	if p.Terminal == "app" { // no wt, quem recebe a chave é o abrir.ps1, na resposta do olá
 		// é daqui que o "abrir" sai, se ele cair ao abrir (de_novo.go); sem a chave, que não vai para disco
 		if err := gravarJSON(filepath.Join(ab.Dir, "comando.json"), comandoJSON(cmd)); err != nil {
@@ -331,7 +356,8 @@ func (e *espaco) ultimaUsada(ms []RegMissao) (ultima RegMissao, err error) {
 	return ultima, nil
 }
 
-func (n *Nucleo) missaoPara(e *espaco, p pedidoOrq) (RegMissao, error) {
+// missaoPara: a missão do pedido. antesDeCriar pode recusar a que ainda não existe.
+func (n *Nucleo) missaoPara(e *espaco, p pedidoOrq, antesDeCriar func() error) (RegMissao, error) {
 	nome := strings.Join(strings.Fields(p.Missao), " ")
 	e.nomes.Lock()
 	defer e.nomes.Unlock()
@@ -365,6 +391,9 @@ func (n *Nucleo) missaoPara(e *espaco, p pedidoOrq) (RegMissao, error) {
 	if nome == "" {
 		nome = "Primeira missão"
 	}
+	if err := antesDeCriar(); err != nil {
+		return RegMissao{}, err
+	}
 	m, err := e.reg.CriarMissao(nome, p.Objetivo)
 	if err != nil {
 		return m, err
@@ -392,7 +421,8 @@ func (n *Nucleo) briefing(e *espaco, m RegMissao, a RegAgente, antes []RegAgente
 		return "", err
 	}
 	var b strings.Builder
-	b.WriteString(textoOrq(n.Exe, n.config().FilaLigada, n.decisorRoda(e), n.recusaNavegador(e, a) == nil, memoria, e.Slug))
+	c := n.config()
+	b.WriteString(textoOrq(n.Exe, c.FilaLigada, n.decisorRoda(e), n.recusaNavegador(e, a) == nil, c.maisDeUmaConta(), memoria, e.Slug))
 	fmt.Fprintf(&b, briefingOnde, a.Codigo(), m.Num, m.Nome, e.Caminho, n.nomeMCP())
 	b.WriteString(briefingAviso)
 	if retomada != "" {

@@ -296,6 +296,11 @@ func (a RegAgente) sumiu() bool {
 	return a.Estado == estadoVivo && a.PID != 0 && inicioProc(a.PID) != uint64(a.InicioProc)
 }
 
+// temProcesso: o processo dele existe agora, diga o registro o que disser.
+func (a RegAgente) temProcesso() bool {
+	return a.PID != 0 && inicioProc(a.PID) == uint64(a.InicioProc)
+}
+
 var errDuplicado = errors.New("o lugar deste agente já foi ocupado, ou ele foi fechado: o processo será morto")
 
 // ola: o agente está vivo no processo pid. O handle é aberto e conferido antes de o registro mudar.

@@ -64,9 +64,19 @@ func (k pesagem) para(a RegAgente) pesagem {
 	return k
 }
 
-// prometer troca o que se deve gastar na conta do Codex deste ajudante.
-func (k pesagem) prometer(a RegAgente, prometido float64) {
-	conta := contaDo(usoCodex, a)
+// comCodex: a pesagem com a conta do Codex em que ele abriria, saindo do Claude.
+func (n *Nucleo) comCodex(k pesagem, conta string) pesagem {
+	p, ja := k.contas[conta]
+	if !ja { // ninguém dela está aberto
+		p = pesoConta{codex: n.janelasDoCodex(conta)}
+		k.contas[conta] = p
+	}
+	k.c, k.codex, k.prometido = k.c.naConta(conta), p.codex, p.prometido
+	return k
+}
+
+// prometer troca o que se deve gastar nesta conta do Codex.
+func (k pesagem) prometer(conta string, prometido float64) {
 	p := k.contas[conta]
 	p.prometido = prometido
 	k.contas[conta] = p
@@ -149,8 +159,8 @@ func (n *Nucleo) acertarFila() (saem []saindo) {
 				if d.troca != nil {
 					porTeto = motivoTeto
 				}
-				x.a.CLI, x.a.Effort = s.a.CLI, s.a.Effort
-				k.prometer(x.a, d.prometido)
+				x.a.CLI, x.a.Effort, x.a.Conta = s.a.CLI, s.a.Effort, s.a.Conta
+				k.prometer(contaDo(usoCodex, x.a), d.prometido)
 				n.eventoFila("abriu", x, porTeto, k)
 				continue
 			}
@@ -197,7 +207,7 @@ func (n *Nucleo) impedidos(fila []naFila, k pesagem) []destino {
 			}
 		}
 		if vaiGastar != "" {
-			k.prometer(x.a, k.prometido+gastoCodex(vaiGastar))
+			k.prometer(ds[i].conta, ds[i].prometido+gastoCodex(vaiGastar))
 		}
 	}
 	return ds
@@ -335,7 +345,7 @@ func (n *Nucleo) retirar(x naFila, d destino) (saindo, error) {
 	defer n.vida.Sair(chave)
 	a, v, err := n.abrirAgente(x.e, func() (RegAgente, error) {
 		if d.troca != nil {
-			return x.e.reg.AbrirDaFilaCom(x.a.ID, usoCodex, d.troca.Modelo, d.troca.Effort)
+			return x.e.reg.AbrirDaFilaCom(x.a.ID, usoCodex, d.troca.Modelo, d.troca.Effort, idDaConta(usoCodex, d.conta))
 		}
 		return x.e.reg.AbrirDaFila(x.a.ID)
 	})
@@ -451,7 +461,7 @@ func (n *Nucleo) delegarNaFila(c chamador, t RegTask, novo RegNovoAgente, gravar
 		if aj, err = c.e.reg.Agente(aj.ID); err != nil {
 			return "", err
 		}
-		txt := textoAbrindo(aj, t)
+		txt := n.textoAbrindo(c.e, aj, t)
 		if dir, err := c.e.dirAgente(aj); err == nil {
 			if g, _ := lerEscolha(dir); g.Abriu != "" {
 				txt += "\n" + g.Abriu + "."
@@ -466,8 +476,8 @@ func (n *Nucleo) delegarNaFila(c chamador, t RegTask, novo RegNovoAgente, gravar
 	if l.motivo != motivoTeto {
 		semCodex = ""
 	}
-	return fmt.Sprintf("%s na fila para %s (%s/%s/%s), %dº de %d: %s. Ele abre sozinho: não delegue de novo nem fique consultando.%s%s",
-		aj.Codigo(), t.Codigo, aj.CLI, aj.Modelo, aj.Effort, l.posicao, l.total, k.porque(l), semCodex, n.quemFechar(c.e, c.m.ID, l.motivo)), nil
+	return fmt.Sprintf("%s na fila para %s (%s), %dº de %d: %s. Ele abre sozinho: não delegue de novo nem fique consultando.%s%s",
+		aj.Codigo(), t.Codigo, n.comQue(c.e, aj), l.posicao, l.total, k.porque(l), semCodex, n.quemFechar(c.e, c.m.ID, l.motivo)), nil
 }
 
 // jaNaFila: a recusa do c-delegate repetido. nil = a task não tem ninguém esperando.

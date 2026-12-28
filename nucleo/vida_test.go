@@ -24,6 +24,10 @@ func TestMain(m *testing.M) {
 		mcpDeMentira(nome)
 		return
 	}
+	if len(os.Args) == 3 && os.Args[1] == "auth" && os.Args[2] == "status" { // contas_abrir_test.go
+		statusDoClaudeFalso()
+		return
+	}
 	if pasta := os.Getenv(envAmbiente); pasta != "" { // contas_test.go
 		anotarAmbiente(pasta)
 		return

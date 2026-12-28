@@ -253,23 +253,24 @@ func TestResolverQuemManda(t *testing.T) {
 	arrumarTabela(&tab)
 	de := func(quem string) Escolha {
 		modelo := map[string]string{"dono": "fable", "passo": "best", "troca": "opus"}[quem]
-		return Escolha{Conta: "do-" + quem, Modelo: modelo, Effort: "max", Agente: "do-" + quem, Skills: []string{"s-" + quem, "comum"}}
+		return Escolha{Modelo: modelo, Effort: "max", Agente: "do-" + quem, Skills: []string{"s-" + quem, "comum"}}
 	}
 	p := PedidoTabela{Linha: "construir", Dono: de("dono"), Passo: de("passo"), Troca: de("troca"), Porque: "o dono pediu"}
 
 	// tira o mais forte um a um: cada campo cai no seguinte
 	for _, c := range []struct {
-		vence, conta, modelo string
-		tira                 func()
+		vence, modelo string
+		tira          func()
 	}{
-		{"dono", "do-dono", "fable", func() { p.Dono = Escolha{} }},
-		{"passo", "do-passo", "best", func() { p.Passo = Escolha{} }},
-		{"troca", "do-troca", "opus", func() { p.Troca = Escolha{} }},
-		{"linha", "da-linha", "sonnet", func() { p.Linha = "" }},
-		{"padrão", "do-padrao", "haiku", func() {}},
+		{"dono", "fable", func() { p.Dono = Escolha{} }},
+		{"passo", "best", func() { p.Passo = Escolha{} }},
+		{"troca", "opus", func() { p.Troca = Escolha{} }},
+		{"linha", "sonnet", func() { p.Linha = "" }},
+		{"padrão", "haiku", func() {}},
 	} {
 		r, err := resolver(tab, p, Maquina{})
-		if err != nil || r.Conta != c.conta || r.Modelo != c.modelo || r.De["conta"] != c.vence || r.De["modelo"] != c.vence ||
+		if err != nil || r.Conta != "" || r.De["conta"] != "" || r.Modelo != c.modelo || r.De["modelo"] != c.vence ||
+			!strings.HasSuffix(strings.Join(r.Avisos, "|"), "foi ignorada: a conta é a do projeto") ||
 			r.De["effort"] != c.vence || r.De["agente"] != c.vence || r.CLI != "claude" || r.De["cli"] != "padrão" {
 			t.Fatal(c.vence, r, err)
 		}
@@ -326,7 +327,7 @@ func TestResolverQuemManda(t *testing.T) {
 		t.Fatal(err)
 	}
 	// linha que não existe nunca recusa: vai o padrão
-	if r, err = resolver(tab, PedidoTabela{Linha: "nao-ha"}, Maquina{}); err != nil || r.Linha != "" || r.Modelo != "haiku" || len(r.Avisos) != 1 {
+	if r, err = resolver(tab, PedidoTabela{Linha: "nao-ha"}, Maquina{}); err != nil || r.Linha != "" || r.Modelo != "haiku" || len(r.Avisos) != 2 { // a linha, e a conta do padrão
 		t.Fatal(r, err)
 	}
 }

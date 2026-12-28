@@ -29,12 +29,12 @@ import { transcrever, voz } from '../main/voz';
 import { chaveRecebida } from '../comum/voz';
 import { Escrevendo } from '../main/escrevendo';
 import { type Arvore, estadoTela, idPainel } from '../main/estado';
-import { Falhas, saiuNaHora } from '../main/falhas';
+import { Falhas, motivoDaRecusa, saiuNaHora } from '../main/falhas';
 import { paginaIas } from '../main/ias';
 import { memoria } from '../main/memoria';
 import { mensagens } from '../main/mensagens';
 import { Freio, PedidosNavegador, Recusa } from '../main/navegador-pedidos';
-import { pedir as pedirHttp } from '../main/pedido';
+import { ErroHttp, pedir as pedirHttp } from '../main/pedido';
 import { Projeto } from '../main/projeto';
 import { Projetos } from '../main/projetos';
 import { Recomeco } from '../main/recomeco';
@@ -184,6 +184,7 @@ const lerLista = (respostas: Json) =>
     ok => void workflows({ pedir: montar(respostas).pedir, ws: () => WS }, (_n, r) => ok(r))(1, { tipo: 'ler' }),
   );
 
+const DAS_CONTAS = 'a tela das contas ainda não existe: é a parte seguinte da issue #23';
 const SO_COMANDOS = 'a tela mostra o código; isto é do missao.md e dos comandos do nucleo';
 const naLista = { formato: 'o formato do arquivo é assunto do servidor' };
 const prefixar = (p: string, o: Record<string, string>) =>
@@ -252,8 +253,8 @@ const LEITURAS: Leitura[] = [
     },
     naoUsa: { ws: 'o servidor só o manda à ligação do projeto, e o servidor.ts confere' },
   },
-  { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v) },
-  { arquivo: 'abrir-outra', ler: v => abrirIa('codex', v) },
+  { arquivo: 'abrir-claude', ler: v => abrirIa('claude', v), naoUsa: { env: DAS_CONTAS } },
+  { arquivo: 'abrir-outra', ler: v => abrirIa('codex', v), naoUsa: { env: DAS_CONTAS } },
   {
     arquivo: 'modelos',
     ler: async v => {
@@ -315,6 +316,7 @@ const LEITURAS: Leitura[] = [
     naoUsa: { erro: 'é a frase da recusa, igual em toda rota: o teste dela é o da "recusa"' },
   },
   { arquivo: 'recusa', ler: recusada },
+  { arquivo: 'recusa-conta', ler: claudeRecusado },
   {
     arquivo: 'orquestrador',
     ler: async (v: { ws?: string }) => {
@@ -380,6 +382,33 @@ async function recusada(v: object) {
     await new Promise(ok => srv.close(ok));
   }
 }
+
+interface RecusaDaConta {
+  status: number;
+  corpo: { erro: string };
+}
+/** O Claude avulso quando a conta do projeto não serve: como abriria, ou por que não abre. */
+async function claudeRecusado({ status, corpo }: RecusaDaConta) {
+  const c = new ConfigServidor({
+    pedir: () => Promise.reject(new ErroHttp(status, corpo.erro)),
+    projeto: () => 'C:\\Projetos\\loja',
+    chegou: () => {},
+    erro: () => {},
+  });
+  return c.modoAvulso({ tipo: 'claude', modelo: '', effort: '' }, true).then(
+    abre => ({ abre }),
+    (e: Error) => ({ naoAbre: e.message }),
+  );
+}
+
+test('contrato: com a conta do projeto recusada, o Claude avulso não abre na do programa, e o orquestrador diz o motivo', async () => {
+  const recusa = contrato<RecusaDaConta>('recusa-conta');
+  const { erro } = recusa.corpo;
+  assert.match(erro, /^A conta Pessoal está sem login\. Entre em /);
+  assert.deepEqual(await claudeRecusado(recusa), { naoAbre: erro });
+  const { motivo } = motivoDaRecusa(new ErroHttp(recusa.status, erro), true);
+  assert.ok(motivo.includes(erro), motivo);
+});
 
 for (const l of LEITURAS)
   test(`contrato: a tela lê cada campo de ${l.arquivo}.json`, async t => {
@@ -492,7 +521,10 @@ test('contrato: os valores chegam ao lugar certo da tela', () => {
   assert.deepEqual([claude.usoPago, claude.velha, claude.teto5h, claude.tetoSemana], [true, true, 70, 75]);
   assert.deepEqual([codex.ausente, codex.semLeitura], [true, 'não está conectado']);
   const [outra] = usoTela(contrato('uso')).contas!;
-  assert.deepEqual([outra.ia, outra.conta, outra.janelas[0].usado, outra.teto5h], ['claude', 'claude-2', 12.5, 50]);
+  assert.deepEqual(
+    [outra.ia, outra.conta, outra.janelas[0].usado, outra.teto5h],
+    ['claude', 'claude-2-7f3a', 12.5, 50],
+  );
 
   const [loja, site] = projetosDoServidor(contrato('projetos'));
   assert.deepEqual([loja.pasta, loja.contas], ['', { vivos: 4, trabalham: 2, precisam: 1, parados: 1 }]);
@@ -565,6 +597,7 @@ const NAO_MANDA: Record<string, string> = {
   '/api/workflows workflow.formato': 'o servidor o escreve',
   '/api/voz/transcrever vocabulario': 'vale o das Configurações',
   '/api/times time.formato': 'o servidor o escreve',
+  '/api/ia/antigravity/abrir contas': DAS_CONTAS, // as três leem o mesmo corpo
 };
 const NAO_CHAMA: Record<string, string> = {
   '/api/uso/vivo': 'quem chama é o comando nucleo, na linha de estado do Claude',
@@ -574,6 +607,14 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
+  '/api/contas/adicionar': DAS_CONTAS,
+  '/api/contas/renomear': DAS_CONTAS,
+  '/api/contas/tirar': DAS_CONTAS,
+  '/api/contas/voltar': DAS_CONTAS,
+  '/api/contas/tetos': DAS_CONTAS,
+  '/api/contas/padrao': DAS_CONTAS,
+  '/api/contas/projeto': DAS_CONTAS,
+  '/api/contas/ligar': DAS_CONTAS,
 };
 
 /** Faz o app mandar tudo o que ele manda, pelas funções de verdade. */
@@ -875,9 +916,13 @@ test('regras: o app aceita em cada configuração o mesmo que o servidor', () =>
       );
     }
   }
-  const soLeitura = ['claude_modelos', 'codex_modelos', 'antigravity_modelos', 'claude_extras', 'contas', 'estragado'];
+  const soLeitura = ['claude_modelos', 'codex_modelos', 'antigravity_modelos', 'claude_extras', 'estragado'];
   for (const [nome, valor] of Object.entries(contrato('config')))
-    assert.equal(aceita(nome, valor), !soLeitura.includes(nome), `${nome}: o valor do servidor não passa no app`);
+    assert.equal(
+      aceita(nome, valor),
+      !soLeitura.includes(nome) && !/^contas?_|^contas$|^varias_contas$/.test(nome),
+      `${nome}: o valor do servidor não passa no app`,
+    );
   assert.ok(aceita('ias_ordem', ias), 'ias_ordem: o app não conhece todas as IAs do servidor');
   const { letras_do_vocabulario: letras } = contrato<{ letras_do_vocabulario: number }>('regras');
   assert.deepEqual(

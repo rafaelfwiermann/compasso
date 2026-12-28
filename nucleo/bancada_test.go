@@ -127,7 +127,7 @@ func novaBancada(t *testing.T, casa, projeto string, ajustar func(*Nucleo)) *ban
 	b.n.LerExtras = semClaude // o Claude desta máquina nunca é aberto
 	// como num computador sem as IAs; o teste que quer resposta põe a dele
 	b.n.LerModelos = func(context.Context, string, string) (leituraModelos, error) { return leituraModelos{}, errSemPrograma }
-	b.n.InstrucoesCodex = func(context.Context, string) (string, error) { return "", errSemPrograma }
+	b.n.InstrucoesCodex = func(context.Context, []string, string) (string, error) { return "", errSemPrograma }
 	vigiarIAs(t) // antes das outras limpezas, para conferir depois delas
 	if ajustar != nil {
 		ajustar(b.n)
@@ -268,7 +268,8 @@ func (b *bancada) orq(p pedidoOrq) (respostaOrq, *mcp.ClientSession) {
 // sessao faz o SessionStart do Claude Code e devolve o caminho da transcrição, gravada.
 func (b *bancada) sessao(ws string, agente int64, id, source string) string {
 	b.t.Helper()
-	trans := filepath.Join(b.n.Casa, ".claude", "projects", "p", id+".jsonl")
+	dele := regOk(b.reg(ws).reg.Agente(agente))(b.t)
+	trans := filepath.Join(b.n.pastaDaConta(usoClaude, dele.Conta), "projects", "p", id+".jsonl")
 	if _, err := os.Stat(trans); err != nil {
 		escrever(b.t, trans, "conversa "+id+"\n")
 	}

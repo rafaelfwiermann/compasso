@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -190,8 +191,12 @@ func (n *Nucleo) comandoAjudante(e *espaco, t RegTask, ab Abertura, partes []str
 		}
 		args = append(opcoes, args...)
 	}
+	daConta, err := n.envParaAbrir(iaDoExe(exe), aj)
+	if err != nil {
+		return Comando{}, err
+	}
 	cmd := n.comando(e, aj, exe, args)
-	cmd.Cwd, cmd.Env = pasta, append(cmd.Env, env...)
+	cmd.Cwd, cmd.Env = pasta, slices.Concat(cmd.Env, daConta, env)
 	if n.appNoProjeto(e) != "" {
 		cmd.Env = append(cmd.Env, voltaParaCasa)
 	}

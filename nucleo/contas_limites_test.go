@@ -22,14 +22,14 @@ import (
 	"time"
 )
 
-const duasDeCada = `{"claude":[{"id":"claude-2","nome":"Pessoal"}],"codex":[{"id":"codex-2","nome":"Pessoal"}]}`
+const duasDeCada = `{"claude":[{"id":"claude-2-7f3a","nome":"Pessoal"}],"codex":[{"id":"codex-2-7f3a","nome":"Pessoal"}]}`
 
 func porContas(t *testing.T, n *Nucleo, contas string) {
 	t.Helper()
 	regOk(n.mudarConfig(map[string]json.RawMessage{"contas": json.RawMessage(contas)}))(t)
 }
 
-// naConta: como a abertura vai gravar; por enquanto, só o teste escreve a coluna.
+// naConta põe o agente noutra conta sem passar pela abertura.
 func (b *bancada) naConta(ws string, id int64, conta string) {
 	b.t.Helper()
 	regOk(b.reg(ws).reg.db.Exec("UPDATE agente SET conta = ? WHERE id = ?", conta, id))(b.t)
@@ -42,18 +42,18 @@ func janela5hEm(pct float64, volta time.Time) []JanelaUso {
 // ---------- a configuração ----------
 
 func TestContasNaConfiguracao(t *testing.T) {
-	const boa = `{"id":"claude-3","nome":"Empresa","teto_5h_pct":60}`
+	const boa = `{"id":"claude-3-7f3a","nome":"Empresa","teto_5h_pct":60}`
 	for _, x := range []struct{ nome, contas, ficam, diz string }{
-		{"boas", `{"claude":[{"id":"claude-2","nome":"Pessoal"},` + boa + `],"codex":[{"id":"codex-2","nome":"X","tirada":true}]}`, "claude-2 claude-3 codex-2t", ""},
-		{"id com caminho", `{"claude":[{"id":"..\\claude-2","nome":"P"},` + boa + `]}`, "claude-3", "a 1ª conta do claude ficou de fora"},
-		{"id de outra IA", `{"claude":[{"id":"codex-2","nome":"P"},` + boa + `]}`, "claude-3", "esperava um id como claude-2"},
-		{"o da conta do programa", `{"claude":[{"id":"claude","nome":"P"},{"id":"claude-1","nome":"P"},` + boa + `]}`, "claude-3", "a 2ª conta"},
-		{"repetido", `{"claude":[` + boa + `,` + boa + `]}`, "claude-3", "a 2ª conta do claude ficou de fora"},
-		{"id que não é texto", `{"claude":[{"id":7},` + boa + `]}`, "claude-3", "não dá para entender"},
-		{"nome com e-mail", `{"claude":[{"id":"claude-2","nome":"` + usoEmail + `"},` + boa + `]}`, "claude-2 claude-3", "está sem nome"},
-		{"teto fora da faixa", `{"claude":[{"id":"claude-2","nome":"P","teto_5h_pct":10},` + boa + `]}`, "claude-2 claude-3", "segue o teto da IA"},
-		{"IA que só tem uma", `{"antigravity":[{"id":"antigravity-2","nome":"P"}],"claude":[` + boa + `]}`, "claude-3", "só claude e codex"},
-		{"lista que não é lista", `{"codex":"` + usoEmail + `","claude":[` + boa + `]}`, "claude-3", "só claude e codex"},
+		{"boas", `{"claude":[{"id":"claude-2-7f3a","nome":"Pessoal"},` + boa + `],"codex":[{"id":"codex-2-7f3a","nome":"X","tirada":true}]}`, "claude-2-7f3a claude-3-7f3a codex-2-7f3at", ""},
+		{"id com caminho", `{"claude":[{"id":"..\\claude-2-7f3a","nome":"P"},` + boa + `]}`, "claude-3-7f3a", "a 1ª conta do claude ficou de fora"},
+		{"id de outra IA", `{"claude":[{"id":"codex-2-7f3a","nome":"P"},` + boa + `]}`, "claude-3-7f3a", "esperava um id como claude-2-7f3a"},
+		{"o da conta do programa", `{"claude":[{"id":"claude","nome":"P"},{"id":"claude-1-7f3a","nome":"P"},` + boa + `]}`, "claude-3-7f3a", "a 2ª conta"},
+		{"repetido", `{"claude":[` + boa + `,` + boa + `]}`, "claude-3-7f3a", "a 2ª conta do claude ficou de fora"},
+		{"id que não é texto", `{"claude":[{"id":7},` + boa + `]}`, "claude-3-7f3a", "não dá para entender"},
+		{"nome com e-mail", `{"claude":[{"id":"claude-2-7f3a","nome":"` + usoEmail + `"},` + boa + `]}`, "claude-2-7f3a claude-3-7f3a", "está sem nome"},
+		{"teto fora da faixa", `{"claude":[{"id":"claude-2-7f3a","nome":"P","teto_5h_pct":10},` + boa + `]}`, "claude-2-7f3a claude-3-7f3a", "segue o teto da IA"},
+		{"IA que só tem uma", `{"antigravity":[{"id":"antigravity-2","nome":"P"}],"claude":[` + boa + `]}`, "claude-3-7f3a", "só claude e codex"},
+		{"lista que não é lista", `{"codex":"` + usoEmail + `","claude":[` + boa + `]}`, "claude-3-7f3a", "só claude e codex"},
 		{"nada que sirva", `"` + usoEmail + `"`, "", "esperava um objeto"},
 	} {
 		n := NovoNucleo()
@@ -90,8 +90,8 @@ func TestContasNaConfiguracao(t *testing.T) {
 
 func TestContaDoAgente(t *testing.T) {
 	for _, x := range []struct{ gravada, claude, codex string }{
-		{"", "claude", "codex"}, {"claude-2", "claude-2", "codex"}, {"codex-12", "claude", "codex-12"},
-		{`..\..\x`, "claude", "codex"}, {"claude-2\n", "claude", "codex"}, {"claude-0", "claude", "codex"}, {"antigravity-2", "claude", "codex"},
+		{"", "claude", "codex"}, {"claude-2-7f3a", "claude-2-7f3a", "codex"}, {"codex-12-7f3a", "claude", "codex-12-7f3a"},
+		{`..\..\x`, "claude", "codex"}, {"claude-2-7f3a\n", "claude", "codex"}, {"claude-0-7f3a", "claude", "codex"}, {"antigravity-2", "claude", "codex"},
 	} {
 		a := RegAgente{Conta: x.gravada}
 		if c, o := contaDo(usoClaude, a), contaDo(usoCodex, a); c != x.claude || o != x.codex {
@@ -104,35 +104,35 @@ func TestContaDoAgente(t *testing.T) {
 
 func TestLeituraPorConta(t *testing.T) {
 	c := cenaComApp(t)
-	porContas(t, c.n, `{"claude":[{"id":"claude-2","nome":"P","teto_5h_pct":60},{"id":"claude-3","nome":"T","tirada":true}],"codex":[{"id":"codex-2","nome":"P"}]}`)
+	porContas(t, c.n, `{"claude":[{"id":"claude-2-7f3a","nome":"P","teto_5h_pct":60},{"id":"claude-3-7f3a","nome":"T","tirada":true}],"codex":[{"id":"codex-2-7f3a","nome":"P"}]}`)
 	emUso := []string{}
 	c.n.uso.leitor.emUso = func() []string { return emUso }
 	c.leu("sem agente nas outras", iasConhecidas...)
-	emUso = []string{"claude-2", "claude-3", "claude-9"} // a tirada e a que não existe não se leem
-	c.leu("com agente na segunda", "claude-2")
+	emUso = []string{"claude-2-7f3a", "claude-3-7f3a", "claude-9-7f3a"} // a tirada e a que não existe não se leem
+	c.leu("com agente na segunda", "claude-2-7f3a")
 
 	pedir := func(conta string) (int, string) {
 		w := httptest.NewRecorder()
 		c.n.lerUsoHTTP(w, httptest.NewRequest("POST", "/api/uso/ler?conta="+conta, nil))
 		return w.Code, w.Body.String()
 	}
-	if cod, corpo := pedir("codex-2"); cod != 200 || !strings.Contains(corpo, `"lendo":true`) {
+	if cod, corpo := pedir("codex-2-7f3a"); cod != 200 || !strings.Contains(corpo, `"lendo":true`) {
 		t.Fatal(cod, corpo)
 	}
-	c.leu("a que a página pediu", "codex-2")
-	for _, conta := range []string{"claude-3", "claude-9", "..%5Cx"} {
+	c.leu("a que a página pediu", "codex-2-7f3a")
+	for _, conta := range []string{"claude-3-7f3a", "claude-9-7f3a", "..%5Cx"} {
 		if cod, corpo := pedir(conta); cod != 400 {
 			t.Error(conta, cod, corpo)
 		}
 	}
 	c.passar(usoPiso)
 	c.atualizar()
-	c.leu("o botão da barra", "claude", "codex", "antigravity", "claude-2")
+	c.leu("o botão da barra", "claude", "codex", "antigravity", "claude-2-7f3a")
 
 	// a falha de uma não segura as outras
-	c.falha["claude-2"] = errSemPasta
+	c.falha["claude-2-7f3a"] = errSemPasta
 	c.passar(usoSemAgente)
-	c.leu("todas venceram", "claude", "codex", "antigravity", "claude-2")
+	c.leu("todas venceram", "claude", "codex", "antigravity", "claude-2-7f3a")
 	r := c.uso()
 	if len(r.IAs) != 3 || r.IAs[0].Conta != "" || r.IAs[0].SemLeitura != "" || r.IAs[0].Velha {
 		t.Fatalf("a linha da IA mudou: %+v", r.IAs)
@@ -141,7 +141,7 @@ func TestLeituraPorConta(t *testing.T) {
 	for _, u := range r.Contas {
 		linhas = append(linhas, fmt.Sprintf("%s/%s/%d/%s", u.IA, u.Conta, u.Teto5h, u.SemLeitura))
 	}
-	if s := strings.Join(linhas, " | "); s != "claude//90/ | claude/claude-2/60/Claude Code não achou a pasta desta conta | codex//90/ | codex/codex-2/90/" {
+	if s := strings.Join(linhas, " | "); s != "claude//90/ | claude/claude-2-7f3a/60/Claude Code não achou a pasta desta conta | codex//90/ | codex/codex-2-7f3a/90/" {
 		t.Fatal(s)
 	}
 }
@@ -155,13 +155,13 @@ func TestNumeroVivoPorConta(t *testing.T) {
 	for i, x := range []struct {
 		conta             string
 		programa, segunda float64
-	}{{"", 20, 0}, {"claude-2", 20, 21}, {"claude-7", 20, 21}, {"", 23, 21}} { // a que não está na configuração não conta em nenhuma
+	}{{"", 20, 0}, {"claude-2-7f3a", 20, 21}, {"claude-7-7f3a", 20, 21}, {"", 23, 21}} { // a que não está na configuração não conta em nenhuma
 		b.naConta(r.WS, r.Agente, x.conta)
 		corpo := map[string]any{"five_hour": map[string]any{"used_percentage": 20 + i, "resets_at": time.Now().Add(time.Hour).Unix()}}
 		if cod, txt := b.post(fmt.Sprintf("/interno/uso?ws=%s&agente=%d", r.WS, r.Agente), corpo); cod != 204 {
 			t.Fatal(cod, txt)
 		}
-		if p, s := usado(usoClaude), usado("claude-2"); p != x.programa || s != x.segunda {
+		if p, s := usado(usoClaude), usado("claude-2-7f3a"); p != x.programa || s != x.segunda {
 			t.Errorf("%d, na conta %q: %v e %v", i, x.conta, p, s)
 		}
 	}
@@ -175,13 +175,13 @@ func TestCodexVivoPorConta(t *testing.T) {
 	volta := c.hora.Add(2 * time.Hour)
 	um.manda("abrir " + filepath.Join(sessoes, `2030\01\01\rollout-a.jsonl`))
 	um.manda(linhaCodex(c.hora, 20, volta))
-	dois.manda("abrir " + filepath.Join(c.n.pastaDaConta(usoCodex, "codex-2"), `sessions\2030\01\01\rollout-b.jsonl`))
+	dois.manda("abrir " + filepath.Join(c.n.pastaDaConta(usoCodex, "codex-2-7f3a"), `sessions\2030\01\01\rollout-b.jsonl`))
 	dois.manda(linhaCodex(c.hora, 80, volta))
 	usado := func(conta string) float64 {
 		j, _ := c.n.uso.leitor.Ultima(conta).daConta(janela5h)
 		return j.Usado
 	}
-	ate(t, "cada número na sua conta", func() bool { return usado(usoCodex) == 20 && usado("codex-2") == 80 })
+	ate(t, "cada número na sua conta", func() bool { return usado(usoCodex) == 20 && usado("codex-2-7f3a") == 80 })
 }
 
 // O programa abre na pasta da conta, e sem a pasta não abre: o Claude criaria uma vazia.
@@ -191,17 +191,17 @@ func TestLeituraAbreNaPastaDaConta(t *testing.T) {
 	t.Setenv("COMPASSO_APP_CLAUDE", os.Args[0])
 	t.Setenv(envAmbiente, notas)
 	t.Setenv("CLAUDE_CONFIG_DIR", `D:\outra`)
-	if _, err := n.lerDaConta(t.Context(), "claude-2"); !errors.Is(err, errSemPasta) {
+	if _, err := n.lerDaConta(t.Context(), "claude-2-7f3a"); !errors.Is(err, errSemPasta) {
 		t.Fatal(err)
 	}
 	if abertos := regOk(os.ReadDir(notas))(t); len(abertos) != 0 {
 		t.Fatal("abriu sem a pasta")
 	}
-	pasta := n.pastaDaConta(usoClaude, "claude-2")
+	pasta := n.pastaDaConta(usoClaude, "claude-2-7f3a")
 	if err := os.MkdirAll(pasta, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = n.lerDaConta(t.Context(), "claude-2") // o de mentira só anota o ambiente
+	_, _ = n.lerDaConta(t.Context(), "claude-2-7f3a") // o de mentira só anota o ambiente
 	abertos := regOk(os.ReadDir(notas))(t)
 	if len(abertos) != 1 {
 		t.Fatal("abriu", len(abertos))
@@ -218,16 +218,16 @@ func TestCobrancaNaOutraConta(t *testing.T) {
 	b := novaBancada(t, t.TempDir(), t.TempDir(), nil)
 	e := regOk(b.n.espaco(b.projeto))(t)
 	escrever(t, filepath.Join(b.n.Casa, ".claude", "settings.json"), `{"env":{"NODE_EXTRA_CA_CERTS":"do-programa"}}`)
-	escrever(t, filepath.Join(b.n.pastaDaConta(usoClaude, "claude-2"), "settings.json"), `{"env":{"NODE_EXTRA_CA_CERTS":"da-segunda"}}`)
-	escrever(t, filepath.Join(b.n.pastaDaConta(usoCodex, "codex-2"), "config.toml"), "model_provider = \"outro\"\n")
-	for conta, ca := range map[string]string{"": "do-programa", "claude-2": "da-segunda"} {
+	escrever(t, filepath.Join(b.n.pastaDaConta(usoClaude, "claude-2-7f3a"), "settings.json"), `{"env":{"NODE_EXTRA_CA_CERTS":"da-segunda"}}`)
+	escrever(t, filepath.Join(b.n.pastaDaConta(usoCodex, "codex-2-7f3a"), "config.toml"), "model_provider = \"outro\"\n")
+	for conta, ca := range map[string]string{"": "do-programa", "claude-2-7f3a": "da-segunda"} {
 		s := b.n.settings(e, RegAgente{ID: 1, Papel: "ajudante", Conta: conta}, false)
 		env, _ := s["env"].(map[string]any)
 		if env["NODE_EXTRA_CA_CERTS"] != ca || env["ANTHROPIC_API_KEY"] != "" || s["forceLoginMethod"] != "claudeai" || s["apiKeyHelper"] != "" {
 			t.Errorf("%q: %v", conta, env)
 		}
 	}
-	for conta, quer := range map[string]string{usoCodex: "", "codex-2": `-c model_provider="openai"`} {
+	for conta, quer := range map[string]string{usoCodex: "", "codex-2-7f3a": `-c model_provider="openai"`} {
 		if args := strings.Join(regOk(b.n.assinaturaDoCodex(conta, b.projeto))(t), " "); args != quer {
 			t.Errorf("%s: %q", conta, args)
 		}
@@ -243,25 +243,26 @@ func (c *cenaTeto) conta(codigo, conta string) {
 
 func TestTetoSeguraSoAConta(t *testing.T) {
 	c := novaCenaTeto(t)
-	porContas(t, c.n, `{"claude":[{"id":"claude-2","nome":"Pessoal","teto_5h_pct":50}]}`)
+	porContas(t, c.n, `{"claude":[{"id":"claude-2-7f3a","nome":"Pessoal","teto_5h_pct":50}]}`)
+	c.entrarNoClaude("claude-2-7f3a")
 	c.usou(92, 2*time.Hour)
 	c.delegar("Comum", nil)
 	c.delegar("Comum", nil)
 	c.quer("A1 1 limite, A2 2 limite")
 
 	// a segunda tem espaço: quem é dela abre, e o da outra segue esperando
-	c.conta("A2", "claude-2")
+	c.conta("A2", "claude-2-7f3a")
 	c.n.conferirFila()
 	c.abre("A2")
 	c.quer("A1 1 limite")
-	if x := c.agente("A2"); x.Conta != "claude-2" {
+	if x := c.agente("A2"); x.Conta != "claude-2-7f3a" {
 		t.Fatalf("%+v", x)
 	}
 
 	// o teto próprio dela, de 50%, vence o de 90% da IA, e volta mais tarde que o da outra
 	c.delegar("Comum", nil)
-	c.conta("A3", "claude-2")
-	c.n.chegaramVivos("claude-2", janela5hEm(60, horaTeto.Add(4*time.Hour)))
+	c.conta("A3", "claude-2-7f3a")
+	c.n.chegaramVivos("claude-2-7f3a", janela5hEm(60, horaTeto.Add(4*time.Hour)))
 	c.n.conferirFila()
 	c.quer("A1 1 limite, A3 2 limite")
 	if f := c.fila("A3"); f.Porque != "as 5 horas do Claude estão em 60%, e o teto é 50%; volta às 16h" {
@@ -270,14 +271,14 @@ func TestTetoSeguraSoAConta(t *testing.T) {
 	if f := c.fila("A1"); f.Porque != noTeto92 {
 		t.Fatalf("%+v", f)
 	}
-	for conta, usado := range map[string]float64{usoClaude: 92, "claude-2": 60} { // um arquivo por conta, para o servidor seguinte
+	for conta, usado := range map[string]float64{usoClaude: 92, "claude-2-7f3a": 60} { // um arquivo por conta, para o servidor seguinte
 		var g leituraGuardada
 		if err := lerJSON(c.n.arqTetoClaude(conta), &g); err != nil || g.Usado != usado {
 			t.Errorf("%s: %+v %v", conta, g, err)
 		}
 	}
 	c.andar(2 * time.Hour)
-	c.n.chegaramVivos("claude-2", janela5hEm(61, horaTeto.Add(4*time.Hour))) // número velho não segura ninguém
+	c.n.chegaramVivos("claude-2-7f3a", janela5hEm(61, horaTeto.Add(4*time.Hour))) // número velho não segura ninguém
 	c.n.conferirFila()
 	c.abre("A1")
 	c.quer("A3 1 limite")
@@ -287,7 +288,7 @@ func TestTetoSeguraSoAConta(t *testing.T) {
 
 	// no log, o id, e nunca o nome
 	log := lerArq(t, arqLog(c.projeto, time.Now()))
-	if !strings.Contains(log, `"conta":"claude-2"`) || strings.Contains(log, "Pessoal") {
+	if !strings.Contains(log, `"conta":"claude-2-7f3a"`) || strings.Contains(log, "Pessoal") {
 		t.Error(log)
 	}
 }
@@ -297,36 +298,36 @@ func TestTetoGuardadoPorConta(t *testing.T) {
 	c := cenaComApp(t)
 	porContas(t, c.n, duasDeCada)
 	volta := c.hora.Add(time.Hour)
-	if err := gravarJSON(c.n.arqTetoClaude("claude-2"), leituraGuardada{95, volta, c.hora}); err != nil {
+	if err := gravarJSON(c.n.arqTetoClaude("claude-2-7f3a"), leituraGuardada{95, volta, c.hora}); err != nil {
 		t.Fatal(err)
 	}
 	cfg := c.n.config()
-	if a, b := c.n.tetoAgora(cfg, usoClaude), c.n.tetoAgora(cfg, "claude-2"); a.cheio() || b.usado != 95 {
+	if a, b := c.n.tetoAgora(cfg, usoClaude), c.n.tetoAgora(cfg, "claude-2-7f3a"); a.cheio() || b.usado != 95 {
 		t.Fatalf("%+v %+v", a, b)
 	}
 	// tirada, ou fora da configuração: não segura ninguém, nem derruba nada
-	porContas(t, c.n, `{"claude":[{"id":"claude-2","nome":"P","tirada":true}]}`)
-	if x := c.n.tetoAgora(c.n.config(), "claude-2"); x.cheio() || len(c.uso().Contas) != 0 {
+	porContas(t, c.n, `{"claude":[{"id":"claude-2-7f3a","nome":"P","tirada":true}]}`)
+	if x := c.n.tetoAgora(c.n.config(), "claude-2-7f3a"); x.cheio() || len(c.uso().Contas) != 0 {
 		t.Fatalf("%+v", x)
 	}
 }
 
 func TestCodexCabeNaConta(t *testing.T) {
 	c := novaCenaCabe(t, codexCom(72, 10))
-	porContas(t, c.n, `{"codex":[{"id":"codex-2","nome":"P"}]}`)
+	porContas(t, c.n, `{"codex":[{"id":"codex-2-7f3a","nome":"P"}]}`)
 	// na segunda, o Codex responde outro número: a pergunta tem de ir à pasta dela
-	if err := os.MkdirAll(c.n.pastaDaConta(usoCodex, "codex-2"), 0o700); err != nil {
+	if err := os.MkdirAll(c.n.pastaDaConta(usoCodex, "codex-2-7f3a"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := gravarJSON(filepath.Join(c.n.pastaDaConta(usoCodex, "codex-2"), "feito.json"), codexCom(40, 10)); err != nil {
+	if err := gravarJSON(filepath.Join(c.n.pastaDaConta(usoCodex, "codex-2-7f3a"), "feito.json"), codexCom(40, 10)); err != nil {
 		t.Fatal(err)
 	}
 	for range 3 {
 		c.delegar("Alta", nil)
 	}
 	c.quer("A1 1 limite_codex, A2 2 limite_codex, A3 3 limite_codex")
-	c.conta("A2", "codex-2")
-	c.conta("A3", "codex-2")
+	c.conta("A2", "codex-2-7f3a")
+	c.conta("A3", "codex-2-7f3a")
 	c.conferir()
 	c.abre("A2", "A3") // 40 mais duas de 25 vai até 90, o teto
 	c.quer("A1 1 limite_codex")
@@ -341,9 +342,9 @@ func TestCodexCabeNaConta(t *testing.T) {
 
 func TestVoltaDeUmaContaNaoAcordaADaOutra(t *testing.T) {
 	c := novaCenaVolta(t)
-	porContas(t, c.b.n, `{"claude":[{"id":"claude-2","nome":"Pessoal"}]}`)
+	porContas(t, c.b.n, `{"claude":[{"id":"claude-2-7f3a","nome":"Pessoal"}]}`)
 	a2 := c.outro("Somar linhas")
-	c.b.naConta(c.r.WS, a2.a.ID, "claude-2")
+	c.b.naConta(c.r.WS, a2.a.ID, "claude-2-7f3a")
 	por := map[string][]JanelaUso{}
 	c.b.n.uso.leitor.rodar = func(_ context.Context, conta string) (dadosUso, error) {
 		c.u.mu.Lock()
@@ -353,9 +354,9 @@ func TestVoltaDeUmaContaNaoAcordaADaOutra(t *testing.T) {
 	ler := func(programa, segunda []JanelaUso) {
 		t.Helper()
 		c.u.mu.Lock()
-		por[usoClaude], por["claude-2"] = programa, segunda
+		por[usoClaude], por["claude-2-7f3a"] = programa, segunda
 		c.u.mu.Unlock()
-		for _, conta := range []string{usoClaude, "claude-2"} {
+		for _, conta := range []string{usoClaude, "claude-2-7f3a"} {
 			e := c.b.n.uso.leitor.estado(conta)
 			e.mu.Lock()
 			e.pedida = true
@@ -369,7 +370,7 @@ func TestVoltaDeUmaContaNaoAcordaADaOutra(t *testing.T) {
 	hora2 := c.u.agora().Add(5 * dias).Truncate(time.Second)
 	c.avisos()
 	veio, veio2 := c.espera(), a2.espera()
-	if usadas := c.b.n.contasEmUso(); !slices.Contains(usadas, "claude-2") {
+	if usadas := c.b.n.contasEmUso(); !slices.Contains(usadas, "claude-2-7f3a") {
 		t.Fatal(usadas)
 	}
 
@@ -398,7 +399,7 @@ func TestVoltaDeUmaContaNaoAcordaADaOutra(t *testing.T) {
 var reTrocaDeConta = regexp.MustCompile(`(?i)\b(outra|segunda|demais|outras) contas?\b|\b(tro(que|car?)|mud(e|ar?)|altern(e|ar?)) (de|a|para a|sua) (sua )?conta\b|\bconta\b[^.;]{0,30}\b(folga|livre|sobrando|com espaço)\b`)
 
 func TestNenhumTextoSugereTrocarDeConta(t *testing.T) {
-	for _, s := range []string{"use a outra conta", "Troque de conta", "mude a conta do projeto", "a conta Pessoal tem folga", "a conta claude-2 está livre"} {
+	for _, s := range []string{"use a outra conta", "Troque de conta", "mude a conta do projeto", "a conta Pessoal tem folga", "a conta claude-2-7f3a está livre"} {
 		if !reTrocaDeConta.MatchString(s) {
 			t.Errorf("a busca não pega %q", s)
 		}

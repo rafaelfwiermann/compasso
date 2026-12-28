@@ -23,7 +23,9 @@ type escolhaGuardada struct {
 	Quem  string   `json:"quem"`            // quem escolheu a linha: orquestrador, decisor ou dono; no membro de um time, time
 	Pasta string   `json:"pasta,omitempty"` // onde ele trabalha, se não é a pasta do projeto (pasta_ajudante.go)
 	MCPs  []string `json:"mcps,omitempty"`  // os pedidos em mcps, só os nomes (mcps.go)
-	Abriu string   `json:"abriu,omitempty"` // por que abriu na IA em que abriu, escrito ao sair da fila (fila_teto_ligar.go)
+	// só com a marca do teto: o id da conta do Codex da missão, em que ele abriria. Fica aqui porque o orquestrador pode recomeçar noutra
+	ContaCodex string `json:"conta_codex,omitempty"`
+	Abriu      string `json:"abriu,omitempty"` // por que abriu na IA em que abriu, escrito ao sair da fila (fila_teto_ligar.go)
 }
 
 func arqEscolha(dirAjudante string) string { return filepath.Join(dirAjudante, "escolha.json") }
@@ -619,15 +621,18 @@ func recibo(r Resolvido, t Tabela) string {
 
 // ---------- guardar e ler de volta ----------
 
-// guardarEscolha põe a escolha na pasta do ajudante e no log. Sem linha, skills, MCPs, pedido do dono, pasta, marca do teto nem time não há o
-// que guardar: o resto está no registro.
-func (n *Nucleo) guardarEscolha(c chamador, t RegTask, aj RegAgente, r Resolvido, pasta string, mcps []string) error {
+// guardarEscolha põe a escolha na pasta do ajudante e no log. contaCodex: a da missão, para quem pode ir para o Codex.
+// Sem linha, skills, MCPs, pedido do dono, pasta, marca do teto nem time não há o que guardar: o resto está no registro.
+func (n *Nucleo) guardarEscolha(c chamador, t RegTask, aj RegAgente, r Resolvido, pasta, contaCodex string, mcps []string) error {
 	if r.Linha == "" && len(r.Skills) == 0 && r.Dono == "" && pasta == "" && len(mcps) == 0 && r.NoTeto == nil && r.Time == "" {
 		return nil
 	}
 	g := escolhaGuardada{Resolvido: r, Quem: cmp.Or(r.De["linha"], c.a.Papel), Pasta: pasta, MCPs: mcps}
 	if r.Time != "" {
 		g.Quem = "time"
+	}
+	if r.NoTeto != nil {
+		g.ContaCodex = contaCodex
 	}
 	if err := gravarJSON(arqEscolha(filepath.Join(c.e.dirTask(c.m, t), aj.Codigo())), g); err != nil {
 		return err

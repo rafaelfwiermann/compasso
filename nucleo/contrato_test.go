@@ -87,13 +87,13 @@ func exemplos() map[string]any {
 		"voz": chaveVozTela{TemChave: true, Erro: errChaveFechada.Error()},
 		"uso": respostaUso{Ligado: true, Lendo: true, Teto5h: 80, TetoSemana: 85, IAs: []usoNaTela{
 			{UsoIA{IA: usoClaude, Janelas: []JanelaUso{{janela5h, "Opus", 42.5, horaContrato(30)}}, UsoPago: &sim, Quando: horaContrato(0), Velha: true}, 70, 75},
-			{UsoIA{IA: usoCodex, Conta: "codex-2", SemLeitura: "não está conectado", Ausente: true}, 60, 65}},
-			Contas: []usoNaTela{{UsoIA{IA: usoClaude, Conta: "claude-2", Janelas: []JanelaUso{{janela5h, "Opus", 12.5, horaContrato(40)}}, UsoPago: &sim,
+			{UsoIA{IA: usoCodex, Conta: "codex-2-7f3a", SemLeitura: "não está conectado", Ausente: true}, 60, 65}},
+			Contas: []usoNaTela{{UsoIA{IA: usoClaude, Conta: "claude-2-7f3a", Janelas: []JanelaUso{{janela5h, "Opus", 12.5, horaContrato(40)}}, UsoPago: &sim,
 				Quando: horaContrato(1), Velha: true, SemLeitura: "Sem leitura", Ausente: true}, 50, 55}}},
 		"cobranca": respostaCobranca{[]campoPago{{fonte, "env.ANTHROPIC_API_KEY", cobraChave, true}}, []naoLido{{outra, "está na rede: não li"}}},
 		"abrir-claude": aberturaClaude{escolha, modosPermissao[permissaoEdicoes], true,
-			opcoesClaude(Config{ClaudeVerbose: true, ClaudeAssinar: true})},
-		"abrir-outra":     aberturaIA{escolha, []string{"-m", "x"}, "abriu sem o idioma"},
+			opcoesClaude(Config{ClaudeVerbose: true, ClaudeAssinar: true}), []string{`CLAUDE_CONFIG_DIR=C:\contas\claude-2-7f3a`}},
+		"abrir-outra":     aberturaIA{escolha, []string{"-m", "x"}, []string{`CODEX_HOME=C:\contas\codex-2-7f3a`}, "abriu sem o idioma"},
 		"modelos":         respostaModelos{modelos, []string{"Opus"}, true, "a lista pode ser velha"},
 		"workflows":       listaWorkflows{[]ItemWorkflow{item}, []WorkflowApagado{{"Compras", origemDono, "20260102", horaContrato(0)}}, true, "não li uma pasta"},
 		"propostas":       listaPropostas{[]propostaHTTP{{ItemProposta{item, "def456"}, "M1", "P12", "A3"}}, "não li outra pasta"},
@@ -107,6 +107,7 @@ func exemplos() map[string]any {
 		"recusa-membro": corpoDe(func(w http.ResponseWriter) {
 			responder(w, nil, erroDoMembro{"Somar", errors.New("o Codex está desligado")})
 		}),
+		"recusa-conta":         recusaDaConta(),
 		"recusa":               corpoDe(func(w http.ResponseWriter) { responder(w, nil, erroCampo{"effort", "este modelo não tem esforço"}) }),
 		"recusa-workflow":      corpoDe(func(w http.ResponseWriter) { responderWorkflowHTTP(w, nil, erroWorkflow(problemas)) }),
 		"orquestrador":         respostaOrq{wsContrato, "loja", 7, "O2", 3, "loja-M3-O2", "Orquestrador", pastaContrato + `\.compasso`, comando, false},
@@ -126,6 +127,13 @@ func corpoDe(f func(http.ResponseWriter)) (v map[string]any) {
 		panic(err)
 	}
 	return v
+}
+
+// recusaDaConta leva também o código HTTP: é por ele que a tela sabe que não deve abrir o Claude avulso assim mesmo.
+func recusaDaConta() map[string]any {
+	w := httptest.NewRecorder()
+	responder(w, nil, Config{Contas: map[string][]ContaIA{usoClaude: {{ID: "claude-2-7f3a", Nome: "Pessoal"}}}}.loginNaoServe(usoClaude, "claude-2-7f3a", false))
+	return map[string]any{"status": w.Code, "corpo": json.RawMessage(w.Body.Bytes())}
 }
 
 func exemploArvore() arvore {
@@ -191,7 +199,9 @@ func exemploConfig(m ModelosIA) Config {
 		CodexBarra5h: true, CodexBarraSemana: true, CodexUltimoPadrao: true, CodexModelos: m, CodexTeto5hPct: 60, CodexTetoSemanaPct: 65,
 		AntigravityLigado: true, AntigravityPermissao: permissaoBypass, AntigravityVerbose: true, AntigravityBarra5h: true,
 		AntigravityBarraSemana: true, AntigravityUltimoPadrao: true, AntigravityModelos: m, AntigravityTeto5hPct: 70, AntigravityTetoSemanaPct: 75,
-		Contas:        map[string][]ContaIA{usoClaude: {{ID: "claude-2", Nome: "Pessoal", Teto5hPct: 50, TetoSemanaPct: 55, Tirada: true}}},
+		Contas:           map[string][]ContaIA{usoClaude: {{ID: "claude-2-7f3a", Nome: "Pessoal", Teto5hPct: 50, TetoSemanaPct: 55, Tirada: true}}},
+		ContasDoPrograma: map[string]string{usoClaude: "Empresa"}, ContaPadrao: map[string]string{usoClaude: "claude-2-7f3a"},
+		ContaDoProjeto: map[string]map[string]string{chavePasta(pastaContrato): {usoCodex: "codex"}}, VariasContas: map[string]bool{usoCodex: true},
 		DecisorLigado: true, DecisorServico: "typesafe", AjudanteMCPsEnxutos: true, AjudanteCodex: true, AjudanteCodexNoTeto: true, CodexSoSeCouber: true, FilaLimite5h: true,
 		AjudanteEnxuto: true, ParadoAvisoMin: 5,
 		VozServico: vozGroq, VozTecla: "F8", VozModo: "alternar", VozVocabulario: "compasso", VozModelo: modeloVozRapido,
@@ -565,6 +575,10 @@ func recebePedido(d *ast.FuncDecl) (achou bool) {
 }
 
 func lidoAqui(no ast.Node) (tipo ast.Expr) {
+	// contaHTTP(func(p pedidoConta) ...): ela lê o corpo no tipo do parâmetro
+	if c, ok := no.(*ast.CallExpr); ok && fmt.Sprint(c.Fun) == "contaHTTP" {
+		return c.Args[0].(*ast.FuncLit).Type.Params.List[0].Type
+	}
 	nome := ""
 	ast.Inspect(no, func(x ast.Node) bool {
 		c, ok := x.(*ast.CallExpr)

@@ -62,7 +62,7 @@ func (n *Nucleo) mensagensDoOrquestrador(c Config) []mensagemAuto {
 	if c.MemoriaLigada {
 		memoria = "nossa"
 	}
-	instrucoes := textoOrq(parteQueMuda("caminho do compasso", n.Exe), c.FilaLigada, c.DecisorLigado, c.navegadorDosAgentes(), memoria, mqProjeto) +
+	instrucoes := textoOrq(parteQueMuda("caminho do compasso", n.Exe), c.FilaLigada, c.DecisorLigado, c.navegadorDosAgentes(), c.maisDeUmaConta(), memoria, mqProjeto) +
 		fmt.Sprintf(briefingOnde, mqCodigoO, mqMissao, parteQueMuda("nome da missão", "Loja nova"), parteQueMuda("pasta do projeto", `C:\Projetos\loja`), n.nomeMCP()) +
 		briefingAviso + "\n" + parteQueMuda("objetivo, frentes, time, tasks e entregas por ler da missão, e os workflows e times que há", "## Tasks\nNenhuma ainda.")
 	pedido := fmt.Sprintf(quemOrquestrador, mqCodigoO, mqMissao)
