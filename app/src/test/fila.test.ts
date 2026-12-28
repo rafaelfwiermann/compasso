@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { carregar } from './carregar';
+import { documento, focar, type El } from './dom-falso';
 
 const abrirTela = (document: object) =>
   carregar(
@@ -134,101 +135,176 @@ test('não abriu: palavra e motivo próprios, sai da lateral, não conta como fa
   assert.equal(t.decidirClique(agente('A2', { situacao: 'falhou' }), null), 'reabrir'); // servidor antigo
 });
 
-/** O fechar.js com um <dialog> de mentira e, na árvore, o agente que `agora` devolver. */
-function comFechar(agora: () => AgenteTela) {
-  const titulo = { textContent: '' };
-  const texto = { textContent: '' };
-  const botao = { textContent: '' };
-  const dialogo = {
-    open: false,
-    returnValue: '',
-    onclose: () => {},
-    querySelector: (s: string) => (s === 'h2' ? titulo : botao),
-    showModal: () => (dialogo.open = true),
-    close: () => (dialogo.open = false),
-  };
-  const fechados: string[] = [];
-  const avisos: string[] = [];
-  const fechar = abrirTela({
-    getElementById: (id: string) => (id === 'fechar-ajudante' ? dialogo : texto),
-  }).Fechar.criar({
-    ponte: { fechar: (id: string) => fechados.push(id) } as unknown as import('../comum/ipc').Ponte,
-    abas: new Map(),
-    paineis: { remover: () => {} },
-    estado: () => ({ projeto: 'p', caminho: 'c', missoes: [missao(agora())] }),
-    ehAvulso: () => false,
-    avulsoDe: () => undefined,
-    vivo: () => false,
-    avisar: m => avisos.push(m),
-    largar: () => {},
-  });
-  const confirmar = () => {
-    dialogo.returnValue = 'fechar';
-    dialogo.onclose();
-  };
-  return { fechar, dialogo, titulo, texto, botao, fechados, avisos, confirmar };
+class ResizeObserverMudo {
+  disconnect() {}
 }
 
-test('tirar da fila: o texto certo, o pedido sai sem terminal e a confirmação fecha com quem sumiu', () => {
-  const m = comFechar(() => agente('A2', naFila(1)));
-  m.fechar.pedir('a2');
-  assert.deepEqual(
-    [m.titulo.textContent, m.texto.textContent, m.botao.textContent],
-    ['Tirar A2 da fila?', 'Ele ainda não começou.', 'Tirar da fila'],
-  );
-  m.confirmar();
-  assert.deepEqual(m.fechados, ['a2']);
-  m.fechar.remover('a2'); // a árvore o marcou fechado: sem terminal, o prazo de "nada aconteceu" tem de soltar
-  m.fechar.pedir('a2');
-  assert.ok(m.dialogo.open);
-  m.fechar.remover('a2');
-  assert.ok(!m.dialogo.open);
-});
+/**
+ * fila.js e fechar.js com as peças de verdade sobre o DOM falso. `agora` diz o A1 da árvore; `janelas` conta cada janela
+ * por cima que alguém tentar abrir.
+ */
+function comFila(agora: () => AgenteTela, ponte: object = {}) {
+  focar(null);
+  documento.body.replaceChildren();
+  const janelas: string[] = [];
+  const confirmacao = { open: false, showModal: () => janelas.push('fechar-ajudante'), close: () => {} };
+  const pagina = Object.assign(Object.create(documento) as typeof documento, {
+    getElementById: () => confirmacao,
+  });
+  const tela = carregar(
+    ['agentes', 'marcas', 'pecas-menu', 'pecas', 'terminal', 'fechar', 'fila'],
+    '{ Fila, Fechar }',
+    ['window', 'document', 'ResizeObserver', 'Lado'],
+  )({}, pagina, ResizeObserverMudo, { REABRIR: 'reabra' }) as { Fila: typeof Fila; Fechar: typeof Fechar };
 
-test('tirar da fila de quem já saiu dela enquanto a pergunta estava na tela: nada é fechado', () => {
-  let a = agente('A2', naFila(1));
-  const m = comFechar(() => a);
-  m.fechar.pedir('a2');
-  a = agente('A2');
-  m.confirmar();
-  assert.deepEqual([m.fechados, m.avisos], [[], ['A2 já saiu da fila: nada foi feito.']]);
-});
-
-test('a janela de quem espera: com o Claude desligado não oferece "Abrir agora", que seria recusado', () => {
-  const abertas: { acoes: { texto: string }[]; textos: string[] }[] = [];
-  const nos: { textContent: string; dataset: object; replaceChildren: () => void }[] = [];
-  const FilaDela = carregar(['agentes', 'fila'], 'Fila', ['Pecas'])({
-    h: (_: string, __: object, texto = '') => {
-      const no = { textContent: texto, dataset: {}, replaceChildren: () => {} };
-      nos.push(no);
-      return no;
+  const abas = new Map<string, Aba>();
+  const feito: string[] = [];
+  const corpos = new Map<string, El>();
+  const paineis = {
+    adicionar(id: string) {
+      const corpo = documento.createElement('div');
+      documento.body.append(corpo);
+      corpos.set(id, corpo);
+      return corpo as unknown as HTMLElement;
     },
-    janela: (_: string, __: unknown, acoes: { texto: string }[]) => {
-      abertas.push({ acoes, textos: nos.splice(0).map(n => n.textContent) });
-      return { addEventListener: () => {}, open: true };
-    },
-  }) as typeof Fila;
-  const mostrar = (motivo: string, porque?: string) => {
-    const fila = { ...naFila(1, motivo).fila, porque };
-    const missoes = [missao(agente('A1', { fila, task: null }))];
-    const estado = () => ({ missoes }) as unknown as import('../comum/ipc').EstadoTela;
-    FilaDela.criar({ ponte: {}, estado, tirar: () => {}, avisar: () => {} }).mostrar('a1');
-    const { acoes, textos } = abertas.at(-1)!;
-    return { acoes: acoes.map(a => a.texto), texto: textos.join(' ') };
+    agente: () => {},
+    remover: (id: string) => corpos.get(id)!.remove(),
   };
-  assert.deepEqual(mostrar('memoria').acoes, ['Abrir agora', 'Tirar da fila']);
-  const limite = mostrar('limite');
-  assert.deepEqual(limite.acoes, ['Abrir agora', 'Tirar da fila']);
-  assert.match(limite.texto, /quando as 5 horas do Claude voltarem.*abre no Claude e pode parar no meio/);
-  const codex = mostrar('limite_codex', 'não cabe no Codex agora: sobram 18% até o teto');
-  assert.deepEqual(codex.acoes, ['Abrir agora', 'Tirar da fila']);
+  const estado = () => ({ projeto: 'p', caminho: 'c', missoes: [missao(agora())] });
+  const tudo = {
+    fechar: (id: string) => void feito.push(`fechar ${id}`),
+    soltar: () => {},
+    abrirAgora: (id: string) => void feito.push(`abrir ${id}`),
+    ...ponte,
+  } as unknown as import('../comum/ipc').Ponte;
+  const fechar = tela.Fechar.criar({
+    ...{ ponte: tudo, abas, paineis, estado, vivo: () => false, largar: () => {} },
+    ehAvulso: () => false,
+    avulsoDe: () => undefined,
+    avisar: m => feito.push(m),
+    naFila: id => fila.perguntar(id),
+  });
+  const fila = tela.Fila.criar({ ...{ ponte: tudo, abas, paineis, estado, fechar }, avisar: m => feito.push(m) });
+  /** O clique em quem espera, como no renderer.js: o lugar, e o teclado vai até ele. */
+  const clicarNele = () => {
+    fila.lugar('a1');
+    abas.get('a1')!.term.focus();
+  };
+  const visiveis = () =>
+    documento
+      .querySelectorAll('button')
+      .filter(b => !b.closest('[hidden]'))
+      .map(b => b.textContent);
+  const botao = (texto: string) =>
+    documento.querySelectorAll('button').find(b => b.textContent === texto && !b.closest('[hidden]'))!;
+  const clicar = (texto: string) => (botao(texto).onclick as () => void)();
+  const texto = () =>
+    documento
+      .querySelectorAll('p')
+      .filter(p => !p.closest('[hidden]'))
+      .map(p => p.textContent)
+      .join(' ');
+  const comFoco = () => documento.activeElement?.textContent;
+  const semJanela = () => assert.deepEqual([janelas, documento.querySelectorAll('dialog')], [[], []]);
+  return { fila, clicarNele, fechar, abas, feito, corpos, visiveis, botao, clicar, texto, comFoco, semJanela };
+}
+
+const esperando = (motivo = 'memoria', porque?: string) =>
+  agente('A1', { fila: { ...naFila(1, motivo).fila, porque }, task: null });
+
+test('quem espera: o motivo no lugar do terminal, e com o Claude desligado não oferece "Abrir agora"', () => {
+  let a = esperando();
+  const m = comFila(() => a);
+  m.clicarNele();
+  assert.match(m.texto(), /^A1 na fila ajudante 1º na fila, esperando memória · .*quando chegar a vez/);
+  assert.deepEqual(m.visiveis(), ['Abrir agora', 'Tirar da fila', 'Esconder']);
+  assert.equal(m.comFoco(), 'Abrir agora');
+  m.clicar('Abrir agora');
+  assert.deepEqual(m.feito, ['abrir a1', 'Abrindo A1…']);
+
+  const mudar = (motivo: string, porque?: string) => {
+    a = esperando(motivo, porque);
+    m.fila.atualizar();
+    return m.texto();
+  };
+  assert.match(mudar('limite'), /quando as 5 horas do Claude voltarem.*abre no Claude e pode parar no meio/);
+  assert.doesNotMatch(m.texto(), /Motivo:/); // servidor antigo
   assert.match(
-    codex.texto,
+    mudar('limite_codex', 'não cabe no Codex agora: sobram 18% até o teto'),
     /Motivo: não cabe no Codex agora: sobram 18% até o teto\. Ele .* quando couber no limite do Codex/,
   );
-  assert.match(mostrar('codex').texto, /abre sozinho quando o Codex puder/);
-  assert.doesNotMatch(limite.texto, /Motivo:/); // servidor antigo
-  const desligado = mostrar('desligado');
-  assert.deepEqual(desligado.acoes, ['Tirar da fila']);
-  assert.match(desligado.texto, /quando você ligar o Claude de novo: Configurações, Suas IAs, Claude Code/);
+  assert.match(mudar('codex'), /abre sozinho quando o Codex puder/);
+  // o botão com o teclado some: o teclado fica no lugar, e não solto
+  assert.match(mudar('desligado'), /quando você ligar o Claude de novo: Configurações, Suas IAs, Claude Code/);
+  assert.deepEqual(m.visiveis(), ['Tirar da fila', 'Esconder']);
+  assert.equal(documento.activeElement, m.abas.get('a1')!.term.element);
+
+  m.clicarNele(); // o segundo clique não cria outro lugar
+  assert.equal(documento.querySelectorAll('.na-fila').length, 1);
+  m.semJanela();
+});
+
+test('o × e "Tirar da fila" perguntam no próprio lugar, com o teclado em "Manter na fila"', () => {
+  let a = esperando();
+  const m = comFila(() => a);
+  m.clicarNele();
+  m.fechar.pedir('a1'); // o × do cabeçalho do lugar
+  assert.equal(m.comFoco(), 'Manter na fila');
+  assert.deepEqual(m.visiveis(), ['Manter na fila', 'Tirar da fila']);
+  assert.match(m.texto(), /^A1 na fila Tirar A1 da fila\? Ele ainda não começou\.$/);
+
+  const lugar = m.corpos.get('a1')!.children[0];
+  const esc = { key: 'Escape', preventDefault: () => {} };
+  (lugar.onkeydown as (e: typeof esc) => void)(esc);
+  assert.equal(m.comFoco(), 'Tirar da fila');
+  assert.deepEqual(m.visiveis(), ['Abrir agora', 'Tirar da fila', 'Esconder']);
+
+  m.clicar('Tirar da fila');
+  m.clicar('Manter na fila');
+  assert.ok(!m.feito.includes('fechar a1'));
+  m.clicar('Tirar da fila');
+  m.clicar('Tirar da fila');
+  assert.deepEqual(m.feito.slice(-2), ['fechar a1', 'Tirando A1 da fila…']);
+  a = agente('A1', { situacao: 'encerrado', fechado: true, naoAbriu: 'dono' });
+  m.fechar.remover('a1'); // o renderer, ao ver o fechado
+  m.fila.atualizar();
+  assert.equal(m.feito.at(-1), 'A1 saiu da fila.');
+  assert.deepEqual([m.abas.size, documento.querySelectorAll('.na-fila')], [0, []]);
+  m.semJanela();
+});
+
+test('saiu da fila: "abrindo" no mesmo lugar até o terminal chegar; quem não vai abrir leva o lugar junto', () => {
+  let a = esperando();
+  const m = comFila(() => a);
+  m.clicarNele();
+  m.fechar.pedir('a1');
+  a = agente('A1');
+  m.fila.atualizar();
+  assert.equal(m.feito.at(-1), 'A1 já saiu da fila: nada foi feito.');
+  assert.match(m.texto(), /Saiu da fila e está abrindo…/);
+  assert.deepEqual(m.visiveis(), ['Esconder']);
+  assert.equal(documento.activeElement, m.abas.get('a1')!.term.element); // para o terminal dele receber o teclado
+  const terminal = {} as Aba;
+  m.abas.set('a1', terminal); // chegada.ts
+  a = agente('A1', { situacao: 'entregou' });
+  m.fila.atualizar();
+  assert.equal(m.abas.get('a1'), terminal);
+
+  a = esperando();
+  const n = comFila(() => a);
+  n.clicarNele();
+  a = agente('A1', { situacao: 'falhou' });
+  n.fila.atualizar();
+  assert.deepEqual([n.abas.size, n.feito.at(-1)], [0, 'A1 saiu da fila.']);
+});
+
+test('"Esconder" larga o lugar sem pedir nada ao servidor, e o clique seguinte o traz de volta', () => {
+  const m = comFila(() => esperando());
+  m.clicarNele();
+  m.clicar('Esconder');
+  m.fila.atualizar();
+  assert.deepEqual([m.abas.size, m.feito], [0, []]);
+  m.clicarNele();
+  assert.equal(m.abas.size, 1);
+  m.semJanela();
 });

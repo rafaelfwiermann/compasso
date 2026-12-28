@@ -68,13 +68,12 @@ const fechar = Fechar.criar({
   estado: () => ultimo,
   ehAvulso,
   avulsoDe,
-  vivo,
-  avisar,
+  ...{ vivo, avisar, naFila: (id: string) => fila.perguntar(id) },
   largar: aba => {
     if (ativa === aba) ativa = undefined;
   },
 });
-const fila = Fila.criar({ ponte, estado: () => ultimo, tirar: pedirFechar, avisar });
+const fila = Fila.criar({ ponte, abas, paineis, estado: () => ultimo, fechar, avisar });
 const lateral = Lateral.criar(
   document.getElementById('lateral')!,
   vivo,
@@ -390,11 +389,11 @@ function escolher(codigo: string, id: string | null) {
   if (id !== null && ehAvulso(id)) return verAvulso(id);
   const agente = id === null ? null : missaoDe(codigo)?.agentes.find(a => a.id === id);
   if (agente === undefined) return;
+  if (id) fila.lugar(id); // quem espera na fila ganha um lugar na grade antes de o dono ir até ele
   const aba = id === null ? undefined : abas.get(id);
-  const acao = decidirClique(agente, aba ? (aba.saiu === null ? 'vivo' : 'saiu') : null);
+  const acao = decidirClique(agente, aba && !aba.semTerminal ? (aba.saiu === null ? 'vivo' : 'saiu') : null);
   if (acao === 'historico')
     return avisar(`${agente!.codigo} é um orquestrador anterior: fica na lista só como histórico.`);
-  if (acao === 'fila') return fila.mostrar(id!); // não há terminal: nada muda na tela
   if (acao === 'nao-abriu')
     return avisar(`${agente!.codigo} não chegou a abrir: ${motivoSaida(agente!)}. Não há conversa para reabrir.`);
   ver(codigo);

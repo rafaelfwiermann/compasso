@@ -11,7 +11,7 @@ interface Aba {
   saiu: number | null;
   /** Está numa janela própria: aqui há só o lugar dele (em-janela.ts). */
   fora?: true;
-  /** O dono pausou (pausa.ts): a saída do processo é esperada. semTerminal: aqui há só a placa. */
+  /** O dono pausou (pausa.ts): a saída do processo é esperada. semTerminal: aqui há só a placa, ou quem espera (fila.ts). */
   pausado?: boolean;
   semTerminal?: boolean;
   copiar: ReturnType<typeof ligarCopia>;
@@ -138,6 +138,14 @@ const Terminais = {
         ponte.abrir(ID, term.cols, term.rows);
       });
     };
+  },
+
+  /** O lugar na grade de quem não tem terminal (o pausado, quem espera na fila): o resto da tela o trata como um que saiu. */
+  semTerminal(abas: Map<string, Aba>, id: string, lugar: HTMLElement, focar: () => void): Aba {
+    const term = { element: lugar, options: {}, focus: focar, dispose() {}, scrollToBottom() {} };
+    const aba = { term, saiu: 0, semTerminal: true, tamanho: new ResizeObserver(() => {}), ajustar() {} };
+    abas.set(id, aba as Partial<Record<keyof Aba, unknown>> as Aba);
+    return abas.get(id)!;
   },
 
   /** A paleta e a letra de agora, em todos. */
