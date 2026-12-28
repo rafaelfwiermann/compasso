@@ -29,7 +29,7 @@
     texto => avisar(texto, 8000, 'erro'),
     {
       pedir: PedidosWorkflows.criar(ponte),
-      usar: () => avisar('Abra um projeto primeiro: o workflow roda numa missão dele.', 8000, 'erro'),
+      usar: () => void avisar('Abra um projeto primeiro: o workflow roda numa missão dele.', 8000, 'erro'),
     },
     {
       pedir: pedirIaClaude,

@@ -227,8 +227,9 @@ sessão: trocar não reinicia nada, e nenhum terminal muda de lugar na página.
   levam ao orquestrador ampliado, e "Voltar à conversa" toma o lugar de "Conversa" na barra. Ajudante que chama aparece na aba
   Agentes.
 - **A pausa de um workflow e a proposta** têm botões onde a pergunta já aparece (lateral, painel Missão e Mapa):
-  "Pode seguir" e "Ainda não", com espaço para dizer o que falta; na proposta, também "Ver os passos". Respondida em outro
-  lugar, a tela diz, e o que você escreveu continua na janela. Também dá para responder na conversa.
+  "Pode seguir" e "Ainda não"; na proposta, também "Ver os passos". "Ainda não" abre o campo do que falta embaixo da
+  pergunta, ali mesmo (`Esc` desiste). Se a pergunta deixa de esperar com o campo aberto, a tela diz, e o que você escreveu
+  vai para a caixa da Conversa, sem enviar. Também dá para responder na conversa.
 - **Orquestrador pausado**: a caixa diz isso antes, e enviar o traz de volta e entrega a mensagem. Se ele não voltar, ela
   continua na caixa.
 - **Quando a caixa não envia**: com texto, menu ou pergunta aberta no terminal, ou quando não dá para saber. Tecla que não
@@ -268,7 +269,7 @@ e no Mapa. A que venceu vira um aviso no sino, "Decidido sem você", até você 
 
 O botão da barra, `Ctrl+Shift+B` ou "Navegador" no menu do **+** abrem um painel à direita (`renderer/navegador.ts`). Cada aba
 é uma `WebContentsView` própria, por cima da página do projeto (`main/navegador.ts`): o painel diz onde ela fica, e quando um
-menu, uma janela, as Configurações, o Mapa ou o leitor estão na frente ela some. Fechar o painel ou o projeto encerra os
+menu, uma janela, as Configurações, o Mapa ou o leitor estão na frente ela some. "Limpar dados deste navegador" pergunta numa faixa do próprio painel. Fechar o painel ou o projeto encerra os
 processos; os endereços ficam no `navegador.json` do app, e a aba só carrega quando é olhada.
 
 - **Endereço:** sem protocolo vira `https`, ou `http` se for deste computador. O que não parece endereço é recusado: nada vai
@@ -530,7 +531,7 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
 
 - **Quem faz cada tarefa**: a tabela que diz com que modelo, esforço e skills nasce o ajudante de cada tipo de tarefa. Vem vazia,
   e "Usar um exemplo" preenche 3 linhas sem salvar. Ao contrário das outras páginas, nada vale na hora: a barra de baixo diz o que
-  falta salvar, e sair com algo por salvar pergunta (com o Salvar a caminho, não: se ele for recusado, aparece um aviso). O que falta salvar fica num rascunho na tela (`localStorage`), um por projeto
+  falta salvar. Sair não pergunta nada (com o Salvar a caminho, se ele for recusado, aparece um aviso); "Descartar" vale na hora e a barra oferece "Desfazer". O que falta salvar fica num rascunho na tela (`localStorage`), um por projeto
   (o da Home é à parte), e volta depois do `F5` ou de fechar o app.
   - A recusa do servidor abre a linha e aparece no campo. Skill se digita pelo nome: o servidor não lista as que existem.
   - Se outra janela salvou antes, "Recarregar" traz a dela e mantém o que você mudou, campo a campo; a tela diz em quais linhas os
@@ -546,12 +547,12 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
   frase e sem "Usar". Com servidor antigo, a categoria não aparece.
   - Aberto, mostra as perguntas, os passos em ordem (os que andam juntos, lado a lado), as pausas e o que você recebe no fim. O
     texto fica em "Ver o arquivo".
-  - "Usar" pergunta o que você quer e manda ao orquestrador da missão à vista, pelo mesmo caminho da caixa da Conversa. Do
+  - "Usar" abre embaixo do botão o formulário (o que você quer e as perguntas dele) e, em "Começar", manda ao orquestrador da missão à vista, pelo mesmo caminho da caixa da Conversa. Do
     workflow vai só o nome: o resto pode ser texto de fora. Com ele fechado, abre a missão, e o pedido espera até 3 minutos
     (também na recarga da tela). O que não for enviado fica na caixa da Conversa.
   - A proposta mostra o que muda, e a pausa que sai vem primeiro. Se algo mudou depois da leitura, nada é gravado, e a tela lê
     de novo.
-  - Seus e os do projeto têm Histórico e Apagar. Os últimos 20 apagados, e os nomes trocados, ficam no fim da lista, com "Trazer
+  - Seus e os do projeto têm Histórico e Apagar. No Histórico, cada versão mostra o texto na própria linha e "Voltar a esta" vale na hora. Apagar também, com "Desfazer"; o que está com erro o servidor não aceita de volta, e por isso a página pergunta antes. Os últimos 20 apagados, e os nomes trocados, ficam no fim da lista, com "Trazer
     de volta".
   - "Novo workflow", "Duplicar" e "Editar" abrem o formulário; o do compasso só se duplica. Novo e cópia vão para Seus. O
     servidor gera o YAML e confere com o mesmo validador; cada erro aparece no campo dele, com o passo aberto. Os passos sobem,
@@ -802,7 +803,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/tema.*`      | as três paletas (página e terminais), a barra de cima e a aparência guardada                   |
 | `src/renderer/pecas.*`     | botões, cartões, janela e menu                                                                 |
 | `…/pecas-menu.ts`          | o menu em cascata, entregue como `Pecas.menu`                                                  |
-| `src/renderer/abrir.*`     | botão "Nova missão", o + da barra, o menu dos dois e a janela "Abrir um terminal"              |
+| `src/renderer/abrir.*`     | botão "Nova missão", o + da barra, o menu dos dois e o de abrir um terminal numa missão        |
 | `src/renderer/inicio.*`    | o Início do projeto                                                                            |
 | `…/inicio-time.*`          | "Quem faz", no Início: o time, quem vem, o gasto e o que muda só desta vez                     |
 | `…/inicio-contas.ts`       | "Contas deste projeto", no Início, e o login que falta ou se repete; só com mais de uma        |
@@ -850,8 +851,8 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-times.*`         | a página Times: a lista, a proposta de um agente e apagar                                      |
 | `…/time*`                  | o editor de time, o cartão de um membro, as contas e os pedidos ao lado principal              |
 | `…/usar-time.ts`           | o "Usar" de um time na Home: o projeto, e o recado à página dele                               |
-| `…/usar-workflow.ts`       | o "Usar": a janela e a entrega ao orquestrador, aberto ou fechado                              |
-| `…/pergunta-ok.*`          | "Pode seguir" e "Ainda não": a pausa e a proposta                                              |
+| `…/usar-workflow.ts`       | o "Usar": o formulário e a entrega ao orquestrador, aberto ou fechado                          |
+| `…/pergunta-ok.*`          | a pausa e a proposta ("Pode seguir" e "Ainda não") e o sim ou não dito na própria página       |
 | `…/config-limite.ts`       | a página "Limite de uso"                                                                       |
 | `…/config-prazo.ts`        | o cartão "Perguntas" da página Orquestrador: o prazo                                           |
 | `…/contas-regras.ts`       | as contas a mais como a tela as lê da configuração: quais há, o nome e a do projeto            |

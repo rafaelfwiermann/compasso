@@ -1,4 +1,4 @@
-/* Os botões da pausa e da proposta (pergunta-ok.ts). Neutros: o amarelo é de quem chama. */
+/* Os botões da pausa e da proposta, o campo do "não" e a pergunta na página (pergunta-ok.ts). Neutros: o amarelo é de quem chama. */
 .decisao {
   display: flex;
   flex-wrap: wrap;
@@ -26,4 +26,41 @@
 
 .recolhida .decisao {
   display: none;
+}
+
+/* o campo do "não" toma o lugar dos botões, na largura da pergunta */
+.decisao-nao {
+  display: grid;
+  flex: 1 1 100%;
+  gap: var(--esp-6);
+  min-width: 0;
+  white-space: normal;
+}
+
+.decisao-nao :is(.p-campo, p) {
+  margin: 0;
+}
+
+.decisao-nao textarea {
+  width: 100%;
+}
+
+.decisao-nao .p-acoes,
+.p-pergunta .p-acoes {
+  justify-content: flex-end;
+}
+
+.p-pergunta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-8) var(--esp-16);
+}
+
+.p-pergunta > p {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
 }

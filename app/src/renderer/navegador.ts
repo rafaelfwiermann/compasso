@@ -1,6 +1,6 @@
 // O painel do navegador, à direita: abas, barra de endereço e o lugar da página do site. A página é uma view do lado principal
 // (main/navegador.ts), por cima desta tela; aqui se diz onde ela fica, e quando algo do compasso está na frente ela some.
-// Script comum (sem import), depois de pecas.js e aviso.js; os estilos estão em navegador.css.
+// Script comum (sem import), depois de pecas.js, pergunta-ok.js e aviso.js; os estilos estão em navegador.css.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o renderer.js
 const NavegadorTela = (() => {
@@ -53,6 +53,7 @@ const NavegadorTela = (() => {
     let daAba = 0;
     let mandado = false; // o Enter já foi, e a resposta ainda não chegou
     let recusa = '';
+    let limpando = false; // a pergunta de limpar os dados está na faixa
 
     const borda = h('div', {
       class: 'nav-borda',
@@ -112,7 +113,7 @@ const NavegadorTela = (() => {
           { texto: 'Voltar a 100%', fazer: () => mandar({ acao: 'zoom', passo: 0 }) },
           'divisa',
           { texto: 'Abrir no navegador do Windows', icone: 'novaJanela', fazer: () => mandar({ acao: 'externo' }) },
-          { texto: 'Limpar dados deste navegador…', fazer: limpar },
+          { texto: 'Limpar dados deste navegador', fazer: () => perguntarLimpar(true) },
         ]),
       { 'aria-haspopup': 'menu' },
     );
@@ -135,12 +136,23 @@ const NavegadorTela = (() => {
     const quadro = h('div', { class: 'nav-quadro' }, topo, agentes.faixa, linha, recados, pagina);
     secao.replaceChildren(borda, quadro);
 
-    const limpar = () =>
-      Pecas.confirmar(
-        'Limpar dados deste navegador?',
-        'Os cookies, os logins e os dados que os sites guardaram neste projeto são apagados. As abas continuam.',
+    /** A pergunta entra ou sai da faixa. Ao entrar, o teclado vai a "Cancelar"; ao sair, volta ao botão do menu. */
+    function perguntarLimpar(sim: boolean) {
+      limpando = sim;
+      redesenhar(recados, desenharRecados);
+      if (sim) recados.querySelector<HTMLElement>('[data-k="pergunta-nao"]')?.focus();
+      else mais.focus();
+    }
+    const daLimpeza = () =>
+      PerguntaOk.confirmar(
+        'Limpar dados deste navegador? Os cookies, os logins e os dados que os sites guardaram neste projeto são ' +
+          'apagados. As abas continuam.',
         'Limpar',
-        () => mandar({ acao: 'limpar' }),
+        () => {
+          mandar({ acao: 'limpar' });
+          perguntarLimpar(false);
+        },
+        () => perguntarLimpar(false),
       );
 
     const atual = () => estado?.abas.find(a => a.id === estado!.ativa);
@@ -243,6 +255,8 @@ const NavegadorTela = (() => {
       if (comigo.length)
         avisar(`${comigo.join(', ')} continua esperando: a aba está com você. Abra o navegador para devolver.`, 8000);
       secao.hidden = true;
+      limpando = false;
+      recados.querySelector('.p-pergunta')?.remove();
       ampliado(false);
       enviado = '';
       mandar({ acao: 'fechar' });
@@ -382,7 +396,7 @@ const NavegadorTela = (() => {
       desenharAbas(e);
       // muitas abas rolam; a escolhida fica à vista
       abas.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-      redesenhar(recados, () => desenharRecados(e));
+      redesenhar(recados, desenharRecados);
       pagina.replaceChildren(...semPagina(e));
     }
 
@@ -394,21 +408,23 @@ const NavegadorTela = (() => {
       };
       return NavegadorAgentesTela.pergunta(p, sim => responder(sim)());
     }
-    function desenharRecados(e: Estado) {
+    function desenharRecados() {
+      const e = estado;
       recados.replaceChildren(
         ...[
-          e.pergunta && daPergunta(e.pergunta),
+          limpando && daLimpeza(),
+          e?.pergunta && daPergunta(e.pergunta),
           recusa && h('p', { class: 'p-erro' }, recusa),
-          e.falha === 'travou' &&
+          e?.falha === 'travou' &&
             h(
               'p',
               { class: 'p-erro' },
               'A página não está respondendo. ',
               Pecas.botao('Recarregar', () => mandar({ acao: 'recarregar' }), 'liso'),
             ),
-          ...e.avisos.map(a => h('p', null, a)),
-          ...e.baixando.map(b => h('p', null, `Download de ${b}`)),
-        ].filter((n): n is HTMLParagraphElement => !!n),
+          ...(e?.avisos ?? []).map(a => h('p', null, a)),
+          ...(e?.baixando ?? []).map(b => h('p', null, `Download de ${b}`)),
+        ].filter((n): n is HTMLElement => !!n),
       );
     }
 

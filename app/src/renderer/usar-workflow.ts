@@ -1,4 +1,4 @@
-// O "Usar" de um workflow: a janela com o pedido e as perguntas dele, e a entrega ao orquestrador da missão à vista pelo
+// O "Usar" de um workflow: o formulário com o pedido e as perguntas dele, e a entrega ao orquestrador da missão à vista pelo
 // mesmo caminho da caixa da conversa (main/conversa.ts). Com ele fechado, abre a missão, e o pedido espera. Script comum
 // (sem import), depois de pecas.js, workflow-regras.js e conversa-caixa.js.
 
@@ -74,15 +74,21 @@ const UsarWorkflow = {
       tentar();
     }
 
-    function abrir(w: WorkflowTela) {
-      const { h, campo } = Pecas;
+    /** O formulário, para a página pôr onde quiser; undefined: não há missão, e já se disse. fechar o tira de lá. */
+    function formulario(w: WorkflowTela, fechar: () => void): HTMLElement | undefined {
+      const { h, campo, botao } = Pecas;
       const m = tela.missao();
-      if (!m)
-        return tela.avisar('Abra ou crie uma missão antes: é o orquestrador dela que usa o workflow.', 8000, 'erro');
-      const quer = h('textarea', { rows: 3, maxlength: WorkflowRegras.MAX_PEDIDO });
-      const respostas = w.perguntas.map(() => h('input', { type: 'text', maxlength: WorkflowRegras.MAX_RESPOSTA }));
+      if (!m) {
+        tela.avisar('Abra ou crie uma missão antes: é o orquestrador dela que usa o workflow.', 8000, 'erro');
+        return;
+      }
+      const k = (i: number) => ({ 'data-k': `usar-campo ${i}` });
+      const quer = h('textarea', { rows: 3, maxlength: WorkflowRegras.MAX_PEDIDO, ...k(0) });
+      const respostas = w.perguntas.map((_, i) =>
+        h('input', { type: 'text', maxlength: WorkflowRegras.MAX_RESPOSTA, ...k(i + 1) }),
+      );
       const erro = h('p', { class: 'p-erro', role: 'alert' });
-      // o que foi escrito volta ao reabrir a janela. O sessionStorage é da página, e cada projeto é uma.
+      // o que foi escrito volta ao reabrir o formulário. O sessionStorage é da página, e cada projeto é uma.
       // Cada resposta vai pela pergunta dela ('' é o pedido): o workflow pode mudar no meio
       const escrito = `compasso.workflow.usar:${w.origem}:${w.nome}`;
       const antes: Record<string, string> = JSON.parse(window.sessionStorage.getItem(escrito) ?? '{}');
@@ -109,32 +115,49 @@ const UsarWorkflow = {
             : precisa
               ? 'O orquestrador espera uma resposta sua no terminal. Responda a ela antes.'
               : '';
-        if (erro.textContent) return false;
+        if (erro.textContent) return;
         window.sessionStorage.removeItem(escrito);
-        // depois que a janela fechar: ela devolve o foco para onde estava
         const texto = WorkflowRegras.pedido(
           w,
           quer.value,
           respostas.map(r => r.value),
         );
-        setTimeout(() => comecar(agora!, texto));
+        fechar(); // antes de sair daqui: o formulário não fica para um segundo envio
+        comecar(agora!, texto);
       };
-      Pecas.janela(
-        `Usar "${w.nome}"`,
-        [
-          campo('O que você quer?', quer, { opcional: true, ajuda: `Vai para o orquestrador de "${m.nome}".` }),
-          w.perguntas.map((q, i) =>
-            campo(q.pergunta, respostas[i], {
-              ajuda: q.padrao ? `Em branco, vale: ${q.padrao}` : 'Em branco, o orquestrador pergunta a você.',
-            }),
-          ),
-          erro,
-        ],
-        [{ texto: 'Começar', fazer }],
+      return h(
+        'form',
+        {
+          class: 'wf-usar',
+          novalidate: true,
+          'aria-label': `Usar "${w.nome}"`,
+          onsubmit: (e: Event) => {
+            e.preventDefault();
+            fazer();
+          },
+          onkeydown: (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            fechar();
+          },
+        },
+        campo('O que você quer?', quer, { opcional: true, ajuda: `Vai para o orquestrador de "${m.nome}".` }),
+        w.perguntas.map((q, i) =>
+          campo(q.pergunta, respostas[i], {
+            ajuda: q.padrao ? `Em branco, vale: ${q.padrao}` : 'Em branco, o orquestrador pergunta a você.',
+          }),
+        ),
+        erro,
+        h(
+          'div',
+          { class: 'p-acoes' },
+          botao('Cancelar', fechar, 'liso', { 'data-k': 'usar-cancelar' }),
+          h('button', { type: 'submit', class: 'p-botao forte', 'data-k': 'usar-comecar' }, 'Começar'),
+        ),
       );
     }
 
     if (espera) guardar(espera);
-    return { abrir, tentar };
+    return { formulario, tentar };
   },
 };

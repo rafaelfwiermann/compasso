@@ -53,7 +53,7 @@ function montar(missoes = [missao('M1'), missao('M2')]) {
       arquivarMissao: (m, sim) => void feito.push(`arquivar ${m} ${sim}`),
     },
     {
-      ...{ lugar, vivo: () => agora.vivo, informacoes() {}, mapa() {}, abrirTerminal() {}, guardarTime() {} },
+      ...{ lugar, vivo: () => agora.vivo, informacoes() {}, mapa() {}, abrirTerminal: () => [], guardarTime() {} },
       ...{ redesenhar() {}, aVista: () => 'M1', ver: (m: string) => void feito.push(`ver ${m}`) },
       avisar: m => void feito.push(m),
     },

@@ -1,5 +1,6 @@
 // A página "Quem faz cada tarefa" das Configurações (config.ts): com que modelo, esforço e skills nasce o ajudante de cada
-// tipo de tarefa. O que se digita fica só na tela, guardado num rascunho, até o Salvar; quem confere e guarda é o servidor.
+// tipo de tarefa. O que se digita fica só na tela, guardado num rascunho, até o Salvar: sair não o perde, e por isso nada
+// pergunta ao sair. Quem confere e guarda é o servidor.
 // As contas estão em tabela-regras.ts, e a linha aberta em config-tabela-linha.ts. Script comum (sem import), depois deles.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a config.js
@@ -14,6 +15,7 @@ const ConfigTabela = (() => {
   const HISTORICO = 'Histórico da tabela';
   const SEM_NADA = 'Nada respondeu: feche e abra o compasso.';
   const SEM_ERRO = { id: '', campo: '', texto: '' };
+  const DESCARTADAS = 'Mudanças descartadas.';
   const R = TabelaRegras;
   const categoria: CategoriaConfig = {
     id: ID,
@@ -49,10 +51,8 @@ const ConfigTabela = (() => {
     let ocupado: Pedido['tipo'] | '' = '';
     let erro = SEM_ERRO; // a última recusa
     let recado = ''; // o que acabou de acontecer
-    let seguir: (() => void) | null = null; // o que o dono ia fazer quando pediu para salvar
+    let descartado: { base: Tabela; atual: Tabela } | null = null; // o que o "Desfazer" traz de volta
     let verHistorico = false;
-    // a janela aberta sobre o que falta salvar; depois: para onde o dono ia
-    let pergunta: { janela: HTMLDialogElement; depois?: () => void } | null = null;
     let config: ConfigServidor | null = null; // se há a marca do teto, e os modelos do Codex
     const abertas = new Set<string>();
     let semResposta: ReturnType<typeof setTimeout>;
@@ -72,9 +72,9 @@ const ConfigTabela = (() => {
     function ler() {
       if (ponte.tabela && !ocupado) pedir({ tipo: 'ler' });
     }
-    /** Ao abrir as Configurações: o recado e a recusa de antes já não contam. */
+    /** Ao abrir as Configurações: o recado e a recusa de antes já não contam, fora o que ainda dá para desfazer. */
     function reler() {
-      recado = '';
+      if (recado !== DESCARTADAS) recado = '';
       if (!erro.id) erro = SEM_ERRO;
       ler();
     }
@@ -99,10 +99,8 @@ const ConfigTabela = (() => {
       clearTimeout(semResposta);
       ocupado = '';
       const some = !r;
-      if (!r) {
-        base = null;
-        seguir = null;
-      } else if ('erro' in r) recusou(r);
+      if (!r) base = null;
+      else if ('erro' in r) recusou(r);
       else if (r.pedido === 'ler') leu(r.ok);
       else {
         recado =
@@ -117,18 +115,6 @@ const ConfigTabela = (() => {
       if (erro.id) focar(`${erro.campo || 'abre'}:${erro.id}`);
       if (mudou || some) aoAparecer(some);
       if (r && 'erro' in r && r.pedido === 'salvar') aoFalhar(`A tabela não foi salva: ${r.erro}`);
-      // sem nada por salvar, a pergunta perdeu o sentido
-      if (pergunta?.janela.open && !falta().length) {
-        const { janela, depois } = pergunta;
-        pergunta = null;
-        janela.close();
-        if (depois) setTimeout(depois); // depois que ela devolver o foco
-      }
-      if (r && 'ok' in r && r.pedido === 'salvar') {
-        const depois = seguir;
-        seguir = null;
-        depois?.();
-      }
     }
     /** A tabela do servidor passa a ser a da tela, sem nada por salvar. */
     function usar(t: TabelaTela) {
@@ -155,7 +141,6 @@ const ConfigTabela = (() => {
       outra = mesma ? null : t;
     }
     function recusou(r: { pedido: Pedido['tipo']; erro: string; mudou: boolean }) {
-      seguir = null;
       if (r.mudou) {
         // com mudanças por salvar, quem explica é o recado de "outra janela", depois da leitura
         erro = {
@@ -183,10 +168,23 @@ const ConfigTabela = (() => {
       desenhar();
     }
     function descartar() {
-      if (!base) return;
+      if (!base || gravando()) return;
+      descartado = { base, atual };
       usar(outra ?? { ...vista!, tabela: base });
-      recado = 'Mudanças descartadas.';
+      recado = DESCARTADAS;
       desenhar();
+      botaoVoltar.focus({ preventScroll: true });
+    }
+    /** Traz de volta o que se descartou. Se a do servidor não é mais a de antes, vale o caminho do "Recarregar". */
+    function desfazerDescarte() {
+      if (!descartado || !vista) return;
+      ({ base, atual } = descartado);
+      descartado = null;
+      outra = base!.versao === vista.tabela.versao && !R.mudancas(base!, vista.tabela).length ? null : vista;
+      recado = '';
+      guardar();
+      desenhar();
+      botaoSalvar.focus({ preventScroll: true });
     }
 
     // ---------- mudar a tabela
@@ -433,26 +431,14 @@ const ConfigTabela = (() => {
     // ---------- a barra do que falta salvar
     const falhou = h('p', { class: 'p-erro', role: 'alert' });
     const situacao = h('p', { role: 'status' });
-    const botaoDescartar = botao(
-      'Descartar',
-      () => {
-        if (gravando()) return;
-        const janela = Pecas.confirmar(
-          'Descartar as mudanças?',
-          'O que falta salvar se perde, e a tabela fica como estava.',
-          'Descartar',
-          descartar,
-        );
-        pergunta = { janela };
-      },
-      'liso',
-    );
+    const botaoDescartar = botao('Descartar', descartar, 'liso');
+    const botaoVoltar = botao('Desfazer', desfazerDescarte, '', { 'data-k': 'desdescartar' });
     const botaoSalvar = botao('Salvar', () => (outra ? recarregar() : salvar()), 'forte');
     const barra = h(
       'div',
       { class: 'tabela-barra' },
       h('div', null, falhou, situacao),
-      h('div', { class: 'p-acoes' }, botaoDescartar, botaoSalvar),
+      h('div', { class: 'p-acoes' }, botaoDescartar, botaoSalvar, botaoVoltar),
     );
     const escreverEm = (el: HTMLElement, texto: string) => {
       if (el.textContent !== texto) el.textContent = texto; // o leitor de tela não repete o que não mudou
@@ -473,6 +459,8 @@ const ConfigTabela = (() => {
       // o botão que some com o foco nele o entrega à página
       if (!porSalvar && barra.contains(document.activeElement)) botaoNova.focus({ preventScroll: true });
       botaoDescartar.hidden = botaoSalvar.hidden = !porSalvar;
+      // com mudança nova por salvar ou outro recado, o que se descartou já não volta
+      botaoVoltar.hidden = porSalvar || recado !== DESCARTADAS;
       escreverEm(botaoSalvar, outra ? 'Recarregar' : salvando ? 'Salvando…' : 'Salvar');
       if (salvando) botaoSalvar.setAttribute('aria-disabled', 'true');
       else botaoSalvar.removeAttribute('aria-disabled');
@@ -539,56 +527,12 @@ const ConfigTabela = (() => {
     );
     const pagina = h('div', { class: 'tabela' }, ordem, estragada, lista, cheia, acoesTabela, padrao, historico, barra);
 
-    /** Com algo por salvar, pergunta antes de sair e devolve true; depois da resposta, faz `ir`. */
-    function segurar(ir: () => void): boolean {
-      const mudancas = falta();
-      // o que está indo já foi pedido: não se pergunta, e quem saiu não é levado de volta quando a resposta chega
-      if (ocupado === 'salvar') seguir = null;
-      if (!mudancas.length || ocupado === 'salvar') return false;
-      const janela = Pecas.janela(
-        'Salvar as mudanças da tabela?',
-        [
-          h(
-            'ul',
-            { class: 'tabela-mudancas' },
-            mudancas.map(m => h('li', null, m)),
-          ),
-          outra && h('p', { class: 'p-ajuda' }, 'Outra janela salvou a tabela: para salvar as suas, recarregue antes.'),
-        ],
-        [
-          ...(outra
-            ? []
-            : [
-                {
-                  texto: 'Salvar',
-                  fazer: () => {
-                    seguir = ir;
-                    salvar();
-                  },
-                },
-              ]),
-          {
-            texto: 'Descartar',
-            classe: 'perigo',
-            fazer: () => {
-              descartar();
-              // depois que a janela fechar: ela devolve o foco para onde estava
-              setTimeout(ir);
-            },
-          },
-        ],
-        { 'data-cancelar': 'Continuar aqui' },
-      );
-      pergunta = { janela, depois: ir };
-      return true;
-    }
-
     // a página que estava aberta antes da recarga não some enquanto o servidor não responde
     categoria.oculta = window.sessionStorage.getItem('compasso.config.categoria') !== ID;
     ponte.aoTabela?.(receber);
     if (!ponte.aoTabela) categoria.oculta = true; // preload antigo
     desenhar();
-    return { pagina: [pagina], ler: reler, segurar, projeto: abrirProjeto, pintar, ordem };
+    return { pagina: [pagina], ler: reler, projeto: abrirProjeto, pintar, ordem };
   }
 
   return { categoria, criar };

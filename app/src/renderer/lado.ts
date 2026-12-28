@@ -329,7 +329,7 @@ const Lado = (() => {
         'div',
         { class: 'lado-pergunta' },
         h('p', null, h('b', null, p.frente ? `${p.codigo} · ${p.frente}` : p.codigo), ` ${p.texto} `, vence),
-        p.tipo && PerguntaOk.botoes(m, p),
+        p.tipo && PerguntaOk.botoes(m, p, 'missao'),
       );
     }
 

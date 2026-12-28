@@ -35,7 +35,6 @@ const montar = carregar(
     return j;
   };
   Pecas.janela = (titulo, corpo, acoes) => abrirJanela(titulo, acoes);
-  Pecas.confirmar = (titulo, texto, acao, fazer) => abrirJanela(titulo, [{ texto: acao, fazer }]);
   Pecas.menu = (ancora, itens) => aoMenu(itens);`,
   },
 );
@@ -263,31 +262,44 @@ test('409: relê sozinha, não perde o que foi digitado e junta com a da outra j
   assert.deepEqual([tabela.versao, tabela.linhas.map(l => l.titulo)], [5, ['A minha', 'B dela']]);
 });
 
-test('sair com algo por salvar pergunta: salvar, descartar ou ficar', () => {
+test('descartar vale na hora, sem janela, e "Desfazer" devolve tudo, com o teclado nele', () => {
+  const t = comTabela(linha('a', 'A'), linha('b', 'B'));
+  t.apertar(t.k('abre:a'));
+  t.digitar('titulo:a', 'A minha');
+  t.menuDe('b', 'Duplicar');
+  const rascunho = [...local];
+  t.apertar(t.botao('Descartar'));
+  assert.equal(janelas.length, 0);
+  assert.deepEqual([t.nomes(), local.size], [['A', 'B'], 0]);
+  assert.match(t.situacao(), /^Mudanças descartadas\.$/);
+  assert.equal(documento.activeElement?.textContent, 'Desfazer');
+  t.apertar(t.botao('Desfazer'));
+  assert.deepEqual(t.nomes(), ['A minha', 'B', 'B (cópia)']);
+  assert.deepEqual([...local], rascunho);
+  assert.equal(documento.activeElement?.textContent, 'Salvar');
+  assert.equal(t.botao('Desfazer'), undefined);
+});
+
+test('depois de mexer de novo, o "Desfazer" do descarte sai: ele apagaria o que é novo', () => {
   const t = comTabela(linha('a', 'A'));
-  let saiu = 0;
-  const sair = () => t.p.segurar(() => saiu++);
-  assert.equal(sair(), false);
   t.menuDe('a', 'Duplicar');
-  assert.equal(sair(), true);
-  assert.equal(saiu, 0); // "Continuar aqui" não chama nada
-  const acao = (texto: string) =>
-    janelas
-      .at(-1)!
-      .acoes.find(a => a.texto === texto)!
-      .fazer();
-  acao('Salvar');
-  t.recusar('linha 2 (A (cópia)): título: ruim');
-  assert.equal(saiu, 0); // recusado: fica na página
-  sair();
-  acao('Salvar');
-  t.ok('salvar', vista(5, [linha('a', 'A'), linha('a-2', 'A (cópia)')]));
-  assert.equal(saiu, 1);
-  t.menuDe('a', 'Apagar a linha');
-  sair();
-  acao('Descartar');
-  t.prazos.at(-1)!();
-  assert.deepEqual([saiu, t.nomes()], [2, ['A', 'A (cópia)']]);
+  t.apertar(t.botao('Descartar'));
+  t.menuDe('a', 'Duplicar');
+  assert.equal(t.botao('Desfazer'), undefined);
+});
+
+test('outra janela salvou depois do descarte: desfazer traz o rascunho e oferece recarregar', () => {
+  const t = comTabela(linha('a', 'A'));
+  t.apertar(t.k('abre:a'));
+  t.digitar('titulo:a', 'A minha');
+  t.apertar(t.botao('Descartar'));
+  t.p.ler();
+  t.ok('ler', vista(5, [linha('a', 'A'), linha('b', 'B dela')]));
+  t.apertar(t.botao('Desfazer'));
+  assert.match(t.situacao(), /^Outra janela salvou/);
+  assert.deepEqual(t.nomes(), ['A minha']);
+  t.apertar(t.botao('Recarregar'));
+  assert.deepEqual(t.nomes(), ['A minha', 'B dela']);
 });
 
 test('o rascunho volta depois da recarga; se a tabela mudou nesse meio, avisa', () => {
@@ -300,7 +312,6 @@ test('o rascunho volta depois da recarga; se a tabela mudou nesse meio, avisa', 
   assert.match(outra.situacao(), /^Outra janela/);
   assert.deepEqual(outra.nomes(), ['A', 'A (cópia)']);
   outra.apertar(outra.botao('Descartar'));
-  janelas.at(-1)!.acoes[0].fazer();
   assert.deepEqual([outra.nomes(), local.size], [['A dela'], 0]);
 });
 
@@ -327,7 +338,6 @@ test('dois projetos abertos e a Home: nenhum grava nem apaga o rascunho do outro
   assert.deepEqual(home.nomes(), ['A']);
   renomear(home, 'Da Home');
   b.apertar(b.botao('Descartar'));
-  janelas.at(-1)!.acoes[0].fazer();
   assert.deepEqual(
     ['C:\\a', 'C:\\b', ''].map(p => paginaDe(p).nomes()[0]),
     ['Do A', 'A', 'Da Home'],
@@ -411,36 +421,14 @@ test('com 30 linhas não dá para criar mais, e a tela diz por quê', () => {
   );
 });
 
-test('sair com o Salvar a caminho não pergunta; recusado, avisa, volta a perguntar e nada se perde', () => {
+test('o Salvar recusado avisa quem saiu, e nada se perde', () => {
   const t = comTabela(linha('a', 'A'));
   t.menuDe('a', 'Duplicar');
   t.apertar(t.botao('Salvar'));
-  let saiu = 0;
-  assert.equal(
-    t.p.segurar(() => saiu++),
-    false,
-  );
-  assert.equal(janelas.length, 0);
   t.recusar('o disco está cheio');
   assert.deepEqual(t.falhas, ['A tabela não foi salva: o disco está cheio']);
   assert.deepEqual(t.nomes(), ['A', 'A (cópia)']);
-  assert.equal(
-    t.p.segurar(() => saiu++),
-    true,
-  );
-  assert.equal(saiu, 0);
-});
-
-test('a pergunta que perdeu o sentido se fecha sozinha e segue para onde se ia', () => {
-  const t = comTabela(linha('a', 'A'));
-  t.menuDe('a', 'Duplicar');
-  let saiu = 0;
-  t.p.segurar(() => saiu++);
-  t.p.ler();
-  t.responder(null); // o servidor voltou sem a tabela: não há mais o que salvar
-  assert.equal(janelas.at(-1)!.open, false);
-  t.prazos.at(-1)!();
-  assert.equal(saiu, 1);
+  assert.ok(t.botao('Salvar'));
 });
 
 // ---------- a marca do teto do Claude

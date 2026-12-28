@@ -17,6 +17,7 @@ import {
   proximoZoom,
 } from '../main/navegador-regras';
 import { carregar } from './carregar';
+import { documento, El, focar, guardado } from './dom-falso';
 
 // navegador.js é script comum: avaliado dentro de uma função; o que se testa aqui não toca na tela.
 const Tela = carregar(['navegador'], 'NavegadorTela')() as typeof NavegadorTela;
@@ -250,4 +251,98 @@ test('o lugar da página some com algo na frente, e encurta para o recado aparec
     height: 660,
   });
   assert.equal(Tela.lugarLivre({ left: 0, top: 0, right: 0, bottom: 0 }, []), null);
+});
+
+test('limpar os dados: a pergunta fica na faixa, sem janela, e o 2º de um duplo clique não apaga', () => {
+  documento.body.replaceChildren();
+  focar(null);
+  const menus: { texto?: string; fazer?: () => void }[][] = [];
+  const pedidos: { acao: string }[] = [];
+  const nos = new Map(
+    ['navegador', 'corpo', 'lateral', 'conversa', 'lado'].map(id => [id, Object.assign(new El('div'), { id })]),
+  );
+  documento.body.append(...nos.values());
+  for (const n of nos.values())
+    Object.assign(n, { addEventListener() {}, classList: { toggle() {}, contains: () => false } });
+  nos.get('navegador')!.hidden = true;
+  class Observa {
+    observe() {}
+  }
+  const doc = Object.assign(Object.create(documento) as typeof documento, {
+    getElementById: (id: string) => nos.get(id),
+    addEventListener() {},
+  });
+  const montarTela = carregar(
+    [
+      'agentes',
+      'marcas',
+      'pecas-menu',
+      'pecas',
+      'pedidos-numerados',
+      'workflows-pedidos',
+      'workflow-regras',
+      'pergunta-ok',
+      'navegador',
+    ],
+    'NavegadorTela',
+    [
+      'window',
+      'document',
+      'ResizeObserver',
+      'MutationObserver',
+      'requestAnimationFrame',
+      'NavegadorAgentesTela',
+      'menu',
+    ],
+    {
+      campos: true,
+      // o que o DOM de mentira não tem: ouvir eventos e a lista de classes
+      depois: `Pecas.menu = (_a, itens) => menu(itens);
+        const h = Pecas.h;
+        Pecas.h = (...a) => Object.assign(h(...a), { addEventListener() {}, classList: { toggle() {}, contains: () => false } });`,
+    },
+  );
+  const Painel = montarTela(
+    { sessionStorage: guardado(new Map()), localStorage: guardado(new Map()) },
+    doc,
+    Observa,
+    Observa,
+    () => 1,
+    { criar: () => ({ faixa: new El('div'), vendo: () => false, assumidas: () => [] }) },
+    (itens: (typeof menus)[0]) => menus.push(itens),
+  ) as typeof NavegadorTela;
+  const botaoBarra = new El('button');
+  Painel.criar({
+    ponte: { navegador: (p: { acao: string }) => pedidos.push(p), aoNavegador() {}, aoConfig() {} } as never,
+    botao: botaoBarra as never,
+    mostrar() {},
+    focarMissao() {},
+  });
+  const secao = nos.get('navegador')!;
+  const achar = (f: (e: El) => boolean) => secao.todos().find(f)!;
+  const mais = achar(e => e.getAttribute('aria-label') === 'Mais ações do navegador');
+  const pergunta = () => secao.querySelector('.p-pergunta');
+  const clicar = (el: El, detail = 1) => (el.onclick as (e: object) => void)({ detail });
+  const botao = (texto: string) =>
+    pergunta()!
+      .todos()
+      .find(e => e.tag === 'button' && e.textContent === texto)!;
+  const perguntar = () => {
+    clicar(mais);
+    menus.at(-1)!.find(i => i.texto === 'Limpar dados deste navegador')!.fazer!();
+  };
+  const limpou = () => pedidos.some(p => p.acao === 'limpar');
+
+  perguntar();
+  assert.match(pergunta()!.textContent, /cookies, os logins/);
+  assert.equal(pergunta()!.parentElement!.className, 'nav-recados');
+  assert.equal(documento.activeElement, botao('Cancelar'));
+  assert.equal(secao.todos().filter(e => e.tag === 'dialog').length, 0);
+  clicar(botao('Cancelar'));
+  assert.deepEqual([pergunta(), documento.activeElement, limpou()], [null, mais, false]);
+  perguntar();
+  clicar(botao('Limpar'), 2);
+  assert.equal(limpou(), false);
+  clicar(botao('Limpar'));
+  assert.deepEqual([pergunta(), documento.activeElement, limpou()], [null, mais, true]);
 });

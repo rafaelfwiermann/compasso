@@ -47,7 +47,7 @@ function montar(antigo = false, area: object = {}) {
       ver: anotar('ver'),
       aVista: () => '',
       mapa: anotar('mapa'),
-      abrirTerminal: anotar('terminal'),
+      abrirTerminal: m => [{ texto: 'Claude', fazer: () => anotar('terminal')(m) }],
       redesenhar: anotar('redesenhar'),
       guardarTime: anotar('time'),
       avisar: (m, _ms, tom) => void passos.push(`${tom}: ${m.slice(0, 16)}`),
@@ -76,7 +76,9 @@ test('os itens valem para a missão do menu, não para a que está à vista', ()
   assert.deepEqual(nomes(), [...antes, 'Fixar no topo', 'Arquivar', 'Reorganizar a tela']);
   m.fazer('Informações');
   m.fazer('Ver no Mapa');
-  m.fazer('Abrir terminal nesta missão');
+  // um submenu, e não uma janela: o que abre vem de quem sabe as IAs (abrir.ts)
+  const dentro = m.itens().find(i => i.texto === 'Abrir terminal nesta missão')!.filhos as () => ItemMenu[];
+  (dentro()[0] as Extract<ItemMenu, { texto: string }>).fazer!();
   assert.deepEqual(m.passos, ['informacoes M2', 'mapa M2', 'terminal M2']);
   assert.equal(m.itens()[4].nota, 'M2');
 });

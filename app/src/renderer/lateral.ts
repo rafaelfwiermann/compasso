@@ -297,7 +297,7 @@ const Lateral = {
       const b = linhaPerguntas(d, d.em);
       b.dataset.k = `p ${d.missao} ${d.p.codigo}`;
       b.append(novo('span', 'pergunta', d.p.texto));
-      return [b, PerguntaOk.botoes({ codigo: d.missao, aberta: d.aberta }, d.p)];
+      return [b, PerguntaOk.botoes({ codigo: d.missao, aberta: d.aberta }, d.p, 'lateral')];
     }
 
     function juntarPerguntas(b: HTMLElement, p: NonNullable<ReturnType<typeof perguntasAbertas>>) {
