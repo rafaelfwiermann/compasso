@@ -246,6 +246,10 @@ const ContasDaIa = (() => {
       return h('div', { class: 'conta-tetos' }, h('span', null, 'Teto'), um(0, 'das 5 horas'), um(1, 'da semana'));
     }
 
+    /** Os projetos que o dono pôs nesta conta. */
+    const quemUsa = (id: string) =>
+      Object.entries(c?.conta_do_projeto ?? {}).flatMap(([k, v]) => (v[chave] === id ? [projetos.nome(k)] : []));
+
     /** O meio da linha: os limites ou, sem o login, o que falta. */
     function meio(id: string) {
       const s = lidas?.get(id);
@@ -260,13 +264,19 @@ const ContasDaIa = (() => {
           'terminal',
         );
       if (!s) return [frase('Conferindo a conta…')];
-      if (s.repetida)
+      if (s.repetida) {
+        // quem já a usava segue nela: o servidor não sabe da repetição
+        const abrem = [
+          ...(ligada() ? quemUsa(id) : []),
+          ...(ContasIa.padrao(c, chave) === id ? ['os projetos sem conta escolhida'] : []),
+        ];
+        const efeito = abrem.length ? `Ainda abrem nele: ${lista(abrem)}.` : 'Por isso ela fica sem uso.';
         return [
-          frase(
-            'Este login já é o de outra conta da lista, e por isso ela fica sem uso. No navegador, saia dele e entre com a conta certa.',
-          ),
+          frase(`Este login já é o de outra conta da lista. ${efeito}`),
+          frase('No navegador, saia dele e entre com a conta certa.'),
           botaoEntrar(),
         ];
+      }
       if (s.situacao === 'fora')
         return [
           frase('Nada abre nesta conta até você entrar. O compasso não usa outra no lugar.'),
@@ -311,8 +321,7 @@ const ContasDaIa = (() => {
     }
 
     function perguntaTirar(id: string) {
-      const caminhos = Object.entries(c?.conta_do_projeto ?? {}).flatMap(([k, v]) => (v[chave] === id ? [k] : []));
-      const usam = caminhos.map(projetos.nome);
+      const usam = quemUsa(id);
       const padrao = ContasIa.padrao(c, chave);
       const herda = nome(padrao === id ? chave : padrao);
       const { pasta } = lidas?.get(id) ?? {};
@@ -349,6 +358,12 @@ const ContasDaIa = (() => {
               `As conversas ficam ${pasta ? `em ${pasta}` : 'na pasta dela'}, mas só continuam se você puser a conta de volta.`,
             ),
           ),
+          andando === 'conta-tirar' &&
+            h(
+              'p',
+              { class: 'p-ajuda', role: 'status' },
+              'Vendo se há terminal aberto nela em cada projeto e saindo do login. Pode levar um minuto.',
+            ),
           recusa(`tirar:${id}`),
         ),
         h(
@@ -362,8 +377,7 @@ const ContasDaIa = (() => {
 
     function linhaConta(id: string) {
       const s = lidas?.get(id);
-      const falta =
-        s && (s.repetida ? 'repetida' : s.situacao === 'fora' || s.situacao === 'outra' ? 'falta entrar' : '');
+      const falta = ContasIa.problema(s)?.palavra;
       const plano = s && pronta(id) && Object.hasOwn(p.planos, s.plano) ? `Plano ${p.planos[s.plano]}` : '';
       const rotulo = `Mais opções da conta ${nome(id)}`;
       return h(

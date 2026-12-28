@@ -120,8 +120,9 @@ function juntarConfig(avisado: string, lista: Aviso[], estragado: string, agora:
   const resto = lista.filter(v => v.tipo !== 'config');
   if (!estragado) return resto;
   const texto =
-    `${estragado}. Nada foi apagado. Até você corrigir, valem as últimas configurações sem erro. ` +
-    'Sem elas, o que dá permissão ou gasta sem você fica desligado.';
+    `${estragado}. Nada foi apagado. Até você corrigir, o que não se lê segue como estava. Se o compasso já reabriu com o ` +
+    'arquivo assim, isso volta ao padrão: o que dá permissão ou gasta sem você fica desligado e, se o erro é nas suas contas, ' +
+    'nada novo abre.';
   return [
     ...resto,
     {

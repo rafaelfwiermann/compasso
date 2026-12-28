@@ -446,8 +446,8 @@
       },
       "guardavel": true,
       "contas": {
-        "claude": "claude-2",
-        "codex": "codex-2"
+        "claude": "claude-2-7f3a",
+        "codex": "codex-2-7f3a"
       }
     }
   ]

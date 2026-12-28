@@ -10,6 +10,7 @@ import * as path from 'node:path';
 import { after, test, type TestContext } from 'node:test';
 import { arquivosCobranca } from '../comum/cobranca';
 import { mudancas } from '../comum/config';
+import { ID_DE_CONTA } from '../comum/contas';
 import { servicosRecebidos } from '../comum/decisor';
 import { extrasRecebidos } from '../comum/extras';
 import { mensagensRecebidas, type Mensagens } from '../comum/mensagens';
@@ -408,7 +409,7 @@ test('contrato: com a conta do projeto recusada, o Claude avulso não abre na do
   assert.match(erro, /^A conta Pessoal está sem login\. Entre em /);
   assert.deepEqual(await claudeRecusado(recusa), { naoAbre: erro });
   const { motivo } = motivoDaRecusa(new ErroHttp(recusa.status, erro), true);
-  assert.ok(motivo.includes(erro), motivo);
+  assert.equal(motivo, `O servidor recusou: ${erro}`); // sem dobrar o ponto
 });
 
 for (const l of LEITURAS)
@@ -651,7 +652,7 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
     await ias(...validar('ia-claude', [1, { ia, tipo: 'atualizar-modelos' }]));
   }
   await ias(...validar('ia-claude', [1, { tipo: 'adicionar-modelo', id: 'claude-x-1' }]));
-  const conta = 'claude-2';
+  const conta = 'claude-2-7f3a';
   for (const mudanca of [
     { fazer: 'adicionar', nome: 'Pessoal' },
     { fazer: 'renomear', conta, nome: 'Casa' },
@@ -936,6 +937,11 @@ test('regras: o app aceita em cada configuração o mesmo que o servidor', () =>
   );
 });
 
+test('regras: o que é um id de conta é o mesmo dos dois lados', () => {
+  const { id_de_conta: regra } = contrato<{ id_de_conta: string }>('regras');
+  assert.equal(ID_DE_CONTA.source, regra, 'ID_DE_CONTA, em comum\\contas.ts, e reConta, em contas_limites.go');
+});
+
 test('regras: modelo e esforço que o servidor aceita, a tela consegue pedir', () => {
   const { esforcos, ids_de_modelo: ids } = contrato<Regras>('regras');
   const aceita = (tipo: string, modelo: string, effort: string) =>
@@ -1023,8 +1029,23 @@ const FRASES: { app: string; trecho: string; servidor: Record<string, RegExp> }[
   },
   {
     app: 'main/falhas.ts',
-    trecho: '/^a conversa do \\S+ não existe mais|não tem conversa gravada/',
-    servidor: { 'sessao.go': /^a conversa do \S+ não existe mais/, 'delegar.go': /não tem conversa gravada/ },
+    trecho: '/^a conversa do \\S+ não existe mais na conta dele/',
+    servidor: { 'contas_escolha.go': /^a conversa do \S+ não existe mais na conta dele/ },
+  },
+  {
+    app: 'main/falhas.ts',
+    trecho: '/^a conversa do \\S+ não existe mais/',
+    servidor: { 'sessao.go': /^a conversa do \S+ não existe mais/ },
+  },
+  {
+    app: 'main/falhas.ts',
+    trecho: '/^As contas desta missão não se leem/',
+    servidor: { 'contas_escolha.go': /^As contas desta missão não se leem/ },
+  },
+  {
+    app: 'main/falhas.ts',
+    trecho: '/não tem conversa gravada/',
+    servidor: { 'delegar.go': /não tem conversa gravada/ },
   },
   {
     app: 'renderer/config-memoria.ts',

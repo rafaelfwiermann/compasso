@@ -11,7 +11,7 @@ import type { PedidoIaClaude, RespostaIaClaude } from '../comum/ia-claude';
 import { validar } from '../comum/ipc';
 import { Avulsos, type ModoAvulso, soPadrao } from '../main/avulsos';
 import { ConfigServidor } from '../main/config';
-import { type ContaAberta, contaDoServidor, envDaConta, pastaDasContas } from '../main/contas';
+import { type ContaAberta, contaDoServidor, envDaConta, haOutraConta, pastaDasContas } from '../main/contas';
 import { Falhas } from '../main/falhas';
 import { donoDoLogin } from '../main/ia-claude';
 import { paginaIas } from '../main/ias';
@@ -28,11 +28,11 @@ const CONFIG: Config = {
   bypass_orquestrador: true,
   contas: {
     claude: [
-      { id: 'claude-2', nome: 'Pessoal' },
-      { id: 'claude-3', nome: 'Velha', tirada: true },
-      { id: 'claude-4', nome: 'Extra' },
+      { id: 'claude-2-7f3a', nome: 'Pessoal' },
+      { id: 'claude-3-7f3a', nome: 'Velha', tirada: true },
+      { id: 'claude-4-7f3a', nome: 'Extra' },
     ],
-    codex: [{ id: 'codex-2', nome: 'Estudos' }],
+    codex: [{ id: 'codex-2-7f3a', nome: 'Estudos' }],
   },
   contas_do_programa: { claude: 'Empresa', codex: 'Trabalho' },
   varias_contas: {},
@@ -42,32 +42,46 @@ test('a pasta da conta: uma regra só, e o env do servidor só passa se for exat
   const contas = pastaDasContas('C:\\Users\\zé da silva\\.compasso\\dev\\servidor-1.chave');
   assert.equal(contas, 'C:\\Users\\zé da silva\\.compasso\\dev\\contas');
   assert.deepEqual(envDaConta('claude', 'claude', contas), {}); // a do programa nunca leva a variável
-  const certo = `${contas}\\claude-2`;
-  assert.deepEqual(envDaConta('claude', 'claude-2', contas), { CLAUDE_CONFIG_DIR: certo });
-  for (const conta of ['codex-2', 'claude-1', 'claude-02', 'claude-2\\..', '..', ''])
+  const certo = `${contas}\\claude-2-7f3a`;
+  assert.deepEqual(envDaConta('claude', 'claude-2-7f3a', contas), { CLAUDE_CONFIG_DIR: certo });
+  for (const conta of [
+    'codex-2-7f3a',
+    'claude-2',
+    'claude-2-7F3A',
+    'claude-2-7f3',
+    'claude-1-7f3a',
+    'claude-02-7f3a',
+    'claude-2-7f3a\\..',
+    '..',
+    '',
+  ])
     assert.throws(() => envDaConta('claude', conta, contas), /pasta desta conta/, conta);
-  assert.throws(() => envDaConta('claude', 'claude-2', ''));
+  assert.throws(() => envDaConta('claude', 'claude-2-7f3a', ''));
 
   for (const nada of [undefined, null, []])
     assert.deepEqual(contaDoServidor('claude', nada, contas), { id: 'claude', env: {} });
-  const bom = { id: 'claude-2', env: { CLAUDE_CONFIG_DIR: certo } };
+  const bom = { id: 'claude-2-7f3a', env: { CLAUDE_CONFIG_DIR: certo } };
   assert.deepEqual(
-    contaDoServidor('claude', [`CLAUDE_CONFIG_DIR=${certo.toUpperCase().replace('CLAUDE-2', 'claude-2')}`], contas),
+    contaDoServidor(
+      'claude',
+      [`CLAUDE_CONFIG_DIR=${certo.toUpperCase().replace('CLAUDE-2-7F3A', 'claude-2-7f3a')}`],
+      contas,
+    ),
     bom,
   );
-  assert.deepEqual(contaDoServidor('codex', [`CODEX_HOME=${contas}\\codex-2`], contas).env, {
-    CODEX_HOME: `${contas}\\codex-2`,
+  assert.deepEqual(contaDoServidor('codex', [`CODEX_HOME=${contas}\\codex-2-7f3a`], contas).env, {
+    CODEX_HOME: `${contas}\\codex-2-7f3a`,
   });
   for (const ruim of [
     [`CLAUDE_CONFIG_DIR=${certo}`, 'NODE_OPTIONS=--require C:\\x.js'], // variável a mais
     [`CLAUDE_CONFIG_DIR=${certo}`, `CLAUDE_CONFIG_DIR=${certo}`],
     ['PATH=C:\\x'],
-    ['ANTHROPIC_BASE_URL=http://x/claude-2'],
+    ['ANTHROPIC_BASE_URL=http://x/claude-2-7f3a'],
     [`CODEX_HOME=${certo}`], // a variável da outra IA
-    [`CLAUDE_CONFIG_DIR=${contas}\\codex-2`],
-    ['CLAUDE_CONFIG_DIR=C:\\outra\\claude-2'], // fora da pasta das contas
-    [`CLAUDE_CONFIG_DIR=${contas}\\..\\claude-2`],
-    [`CLAUDE_CONFIG_DIR=${contas}\\x\\claude-2`],
+    [`CLAUDE_CONFIG_DIR=${contas}\\codex-2-7f3a`],
+    ['CLAUDE_CONFIG_DIR=C:\\outra\\claude-2-7f3a'], // fora da pasta das contas
+    [`CLAUDE_CONFIG_DIR=${contas}\\..\\claude-2-7f3a`],
+    [`CLAUDE_CONFIG_DIR=${contas}\\x\\claude-2-7f3a`],
     [`CLAUDE_CONFIG_DIR=${contas}`],
     ['CLAUDE_CONFIG_DIR='],
     `CLAUDE_CONFIG_DIR=${certo}`,
@@ -83,19 +97,19 @@ test('o pedido da tela: só o que o cadastro aceita, sem repetir o que veio no e
   for (const bom of [
     { fazer: 'adicionar', nome: 'Pessoal' },
     { fazer: 'renomear', conta: 'claude', nome: 'Empresa' },
-    { fazer: 'tirar', conta: 'claude-2' },
-    { fazer: 'tetos', conta: 'claude-2', teto_5h_pct: 0, teto_semana_pct: 100 },
+    { fazer: 'tirar', conta: 'claude-2-7f3a' },
+    { fazer: 'tetos', conta: 'claude-2-7f3a', teto_5h_pct: 0, teto_semana_pct: 100 },
     { fazer: 'projeto', projeto: pasta, conta: '' },
     { fazer: 'ligar', ligado: false },
   ])
     assert.deepEqual(mudancaContas('claude', { ...bom, sobra: 1 }), bom);
   for (const ruim of [
     null,
-    { fazer: 'apagar', conta: 'claude-2' },
+    { fazer: 'apagar', conta: 'claude-2-7f3a' },
     { fazer: 'adicionar', nome: 7 },
-    { fazer: 'tirar', conta: 'codex-2' },
-    { fazer: 'tirar', conta: 'claude-2/..' },
-    { fazer: 'tetos', conta: 'claude-2', teto_5h_pct: 49, teto_semana_pct: 0 },
+    { fazer: 'tirar', conta: 'codex-2-7f3a' },
+    { fazer: 'tirar', conta: 'claude-2-7f3a/..' },
+    { fazer: 'tetos', conta: 'claude-2-7f3a', teto_5h_pct: 49, teto_semana_pct: 0 },
     { fazer: 'projeto', projeto: 'loja', conta: '' },
     { fazer: 'ligar', ligado: 'sim' },
     { fazer: 'renomear', conta: EMAIL, nome: 'x' },
@@ -106,11 +120,11 @@ test('o pedido da tela: só o que o cadastro aceita, sem repetir o que veio no e
       JSON.stringify(ruim),
     );
   const pedido = (p: object) => validar('ia-claude', [1, p])[1];
-  assert.deepEqual(pedido({ tipo: 'entrar', conta: 'claude-2' }), { tipo: 'entrar', conta: 'claude-2' });
+  assert.deepEqual(pedido({ tipo: 'entrar', conta: 'claude-2-7f3a' }), { tipo: 'entrar', conta: 'claude-2-7f3a' });
   for (const p of [
-    { tipo: 'entrar', conta: 'codex-2' },
-    { tipo: 'atualizar', conta: 'claude-2' },
-    { ia: 'antigravity', tipo: 'entrar', conta: 'claude-2' },
+    { tipo: 'entrar', conta: 'codex-2-7f3a' },
+    { tipo: 'atualizar', conta: 'claude-2-7f3a' },
+    { ia: 'antigravity', tipo: 'entrar', conta: 'claude-2-7f3a' },
     { ia: 'antigravity', tipo: 'contas', mudanca: { fazer: 'ligar', ligado: true } },
   ])
     assert.throws(() => pedido(p), Error, JSON.stringify(p));
@@ -151,19 +165,21 @@ function cena(t: TestContext) {
     NODE_OPTIONS: `--require "${path.join(dir, 'roteiro.cjs').replaceAll('\\', '/')}"`,
   };
   const dasContas = path.join(dir, 'contas');
-  const onde = (conta: string) => (/-\d+$/.test(conta) ? path.join(dasContas, conta) : path.join(dir, `.${conta}`));
+  const onde = (conta: string) => (/-\d/.test(conta) ? path.join(dasContas, conta) : path.join(dir, `.${conta}`));
   const entrar = (conta: string, login: object | null) => {
     fs.mkdirSync(onde(conta), { recursive: true });
     if (login) fs.writeFileSync(path.join(onde(conta), 'login.json'), JSON.stringify(login));
   };
   const pedidos: string[] = [];
+  const prazos = new Map<string, number>();
   const terminais: (ContaAberta | undefined)[] = [];
   let abertos: string[] = [];
   let recusa: Error | undefined;
   let ultima: RespostaIaClaude | null | undefined;
   const atender = paginaIas({
     servidor: {
-      pedir: async <T>(rota: string, corpo?: object) => {
+      pedir: async <T>(rota: string, corpo?: object, prazoMs = 0) => {
+        prazos.set(rota, prazoMs);
         pedidos.push(`${rota} ${JSON.stringify(corpo)}`);
         if (recusa) throw recusa;
         return CONFIG as T;
@@ -184,7 +200,7 @@ function cena(t: TestContext) {
       .filter(Boolean)
       .sort();
   return {
-    ...{ dir, env, dasContas, onde, entrar, pedidos, terminais, rodou },
+    ...{ dir, env, dasContas, onde, entrar, pedidos, prazos, terminais, rodou },
     comAbertos: (l: string[]) => (abertos = l),
     recusar: (e?: Error) => (recusa = e),
     mandar: async (p: PedidoIaClaude) => {
@@ -198,48 +214,62 @@ test('Claude: lê todas as contas, acusa a repetida, e nem o e-mail nem a organi
   const c = cena(t);
   const empresa = { email: EMAIL, orgId: 'org-secreta', subscriptionType: 'max' };
   c.entrar('claude', empresa);
-  c.entrar('claude-2', { ...empresa, email: EMAIL.toUpperCase() }); // entrou com o mesmo login
+  c.entrar('claude-2-7f3a', { ...empresa, email: EMAIL.toUpperCase() }); // entrou com o mesmo login
   const r = await c.mandar({ tipo: 'conta' });
   assert.ok(r && 'ok' in r && r.pedido === 'conta');
   const conta = (id: string, mais: object) => ({ conta: id, pasta: path.join(c.dasContas, id), plano: '', ...mais });
   assert.deepEqual(r.ok, {
     ...{ situacao: 'assinatura', plano: 'max', pasta: path.join(c.dir, '.claude') },
     outras: [
-      conta('claude-2', { situacao: 'assinatura', plano: 'max', repetida: true }),
-      conta('claude-4', { situacao: 'fora', repetida: false }), // a pasta não existe
+      conta('claude-2-7f3a', { situacao: 'assinatura', plano: 'max', repetida: true }),
+      conta('claude-4-7f3a', { situacao: 'fora', repetida: false }), // a pasta não existe
     ],
   });
   assert.ok(!/example|secreta/i.test(JSON.stringify(r)));
-  assert.ok(!fs.existsSync(path.join(c.dasContas, 'claude-4')), 'conferir não cria a pasta que sumiu');
-  assert.deepEqual(c.rodou(), ['claude|auth status|.claude', 'claude|auth status|claude-2']);
+  assert.ok(!fs.existsSync(path.join(c.dasContas, 'claude-4-7f3a')), 'conferir não cria a pasta que sumiu');
+  assert.deepEqual(c.rodou(), ['claude|auth status|.claude', 'claude|auth status|claude-2-7f3a']);
   assert.deepEqual(c.pedidos, ['/api/uso/ler?conta=claude {}']); // a repetida não é lida
 
-  c.entrar('claude-2', { ...empresa, orgId: 'outra' }); // a mesma pessoa em duas organizações são duas contas
+  c.entrar('claude-2-7f3a', { ...empresa, orgId: 'outra' }); // a mesma pessoa em duas organizações são duas contas
   const outra = await c.mandar({ tipo: 'conta' });
   assert.ok(outra && 'ok' in outra && outra.pedido === 'conta' && outra.ok.outras![0].repetida === false);
-  assert.ok(c.pedidos.includes('/api/uso/ler?conta=claude-2 {}'));
-  for (const sem of ['', '{}', 'null', '{"loggedIn":true}', '{"loggedIn":false,"email":"a@b"}'])
+  assert.ok(c.pedidos.includes('/api/uso/ler?conta=claude-2-7f3a {}'));
+  // sem a organização não dá para saber: na dúvida, não acusa
+  c.entrar('claude', { email: EMAIL });
+  c.entrar('claude-2-7f3a', { email: EMAIL });
+  const duvida = await c.mandar({ tipo: 'conta' });
+  assert.ok(duvida && 'ok' in duvida && duvida.pedido === 'conta' && duvida.ok.outras![0].repetida === false);
+  for (const sem of [
+    '',
+    '{}',
+    'null',
+    '{"loggedIn":true}',
+    '{"loggedIn":true,"orgId":"o"}',
+    '{"loggedIn":false,"email":"a@b"}',
+  ])
     assert.equal(donoDoLogin(sem), '', sem);
 });
 
-test('Codex: o plano e o dono vêm do app-server da conta; plano diferente é outra conta', async t => {
+test('Codex: o plano e o dono vêm do app-server da conta; plano diferente, ou de empresa, não é repetida', async t => {
   const c = cena(t);
   c.entrar('codex', { email: EMAIL, planType: 'plus' });
-  c.entrar('codex-2', { email: EMAIL, planType: 'plus' });
+  c.entrar('codex-2-7f3a', { email: EMAIL, planType: 'plus' });
   const ler = async () => {
     const r = await c.mandar({ ia: 'codex', tipo: 'conta' });
     assert.ok(r && 'ok' in r && r.pedido === 'conta' && !JSON.stringify(r).includes(EMAIL));
     return [r.ok.plano, r.ok.outras!.map(x => [x.situacao, x.plano, x.repetida])];
   };
   assert.deepEqual(await ler(), ['plus', [['assinatura', 'plus', true]]]);
-  c.entrar('codex-2', { email: EMAIL, planType: 'business' });
+  c.entrar('codex-2-7f3a', { email: EMAIL, planType: 'business' });
   assert.deepEqual(await ler(), ['plus', [['assinatura', 'business', false]]]);
+  c.entrar('codex', { email: EMAIL, planType: 'business' }); // podem ser duas empresas, e o Codex não diz
+  assert.deepEqual(await ler(), ['business', [['assinatura', 'business', false]]]);
 });
 
 test('entrar, pasta e diagnóstico na conta pedida; sem a pasta dela, nada roda', async t => {
   const c = cena(t);
-  c.entrar('claude-2', null);
-  const conta = 'claude-2';
+  c.entrar('claude-2-7f3a', null);
+  const conta = 'claude-2-7f3a';
   const env = { CLAUDE_CONFIG_DIR: path.join(c.dasContas, conta) };
   assert.deepEqual(await c.mandar({ tipo: 'entrar', conta }), { pedido: 'entrar', ok: true });
   await c.mandar({ tipo: 'entrar', conta: 'claude' });
@@ -252,9 +282,9 @@ test('entrar, pasta e diagnóstico na conta pedida; sem a pasta dela, nada roda'
   await c.mandar({ tipo: 'pasta', conta });
   assert.deepEqual(c.pedidos, [env.CLAUDE_CONFIG_DIR]);
   await c.mandar({ tipo: 'diagnostico', conta });
-  assert.deepEqual(c.rodou(), ['claude|doctor|claude-2']);
+  assert.deepEqual(c.rodou(), ['claude|doctor|claude-2-7f3a']);
   for (const tipo of ['entrar', 'pasta', 'diagnostico'] as const) {
-    const r = await c.mandar({ tipo, conta: 'claude-4' });
+    const r = await c.mandar({ tipo, conta: 'claude-4-7f3a' });
     assert.ok(r && 'erro' in r && /pasta desta conta sumiu/.test(r.erro), tipo);
   }
   assert.equal(c.terminais.length, 3);
@@ -265,9 +295,9 @@ test('tirar: com terminal aberto não tira; tirada, sai do login; o logout que n
   const log: string[] = [];
   t.mock.method(console, 'error', (...a: unknown[]) => void log.push(a.join(' ')));
   const login = { email: EMAIL, orgId: 'o' };
-  c.entrar('claude-2', login);
-  const tirar = () => c.mandar({ tipo: 'contas', mudanca: { fazer: 'tirar', conta: 'claude-2' } });
-  const arq = path.join(c.onde('claude-2'), 'login.json');
+  c.entrar('claude-2-7f3a', login);
+  const tirar = () => c.mandar({ tipo: 'contas', mudanca: { fazer: 'tirar', conta: 'claude-2-7f3a' } });
+  const arq = path.join(c.onde('claude-2-7f3a'), 'login.json');
 
   c.comAbertos(['Claude 1 · Pessoal (loja)']);
   const aberto = await tirar();
@@ -279,15 +309,16 @@ test('tirar: com terminal aberto não tira; tirada, sai do login; o logout que n
   assert.deepEqual([c.rodou(), fs.existsSync(arq)], [[], true]); // o login só sai depois de o servidor aceitar
   c.recusar();
 
-  fs.writeFileSync(path.join(c.onde('claude-2'), 'preso'), '');
+  fs.writeFileSync(path.join(c.onde('claude-2-7f3a'), 'preso'), '');
   const preso = await tirar();
   assert.ok(preso && 'ok' in preso && preso.pedido === 'contas' && /não confirmou que saiu/.test(preso.ok.aviso));
-  fs.rmSync(path.join(c.onde('claude-2'), 'preso'));
-  assert.deepEqual(await tirar(), { pedido: 'contas', ok: { conta: 'claude-2', aviso: '' } });
-  assert.ok(!fs.existsSync(arq) && fs.existsSync(c.onde('claude-2')), 'saiu do login, e a pasta fica');
-  assert.ok(c.rodou().includes('claude|auth logout|claude-2'));
+  fs.rmSync(path.join(c.onde('claude-2-7f3a'), 'preso'));
+  assert.deepEqual(await tirar(), { pedido: 'contas', ok: { conta: 'claude-2-7f3a', aviso: '' } });
+  assert.ok(!fs.existsSync(arq) && fs.existsSync(c.onde('claude-2-7f3a')), 'saiu do login, e a pasta fica');
+  assert.ok(c.rodou().includes('claude|auth logout|claude-2-7f3a'));
   assert.ok(!c.rodou().some(l => l.endsWith('|.claude')), 'a conta do programa não é tocada');
-  assert.deepEqual(c.pedidos.slice(-2), ['/api/contas/tirar {"conta":"claude-2"}', 'config']);
+  assert.ok(c.prazos.get('/api/contas/tirar')! >= 20000, 'o servidor espera 5 s por projeto que não responde');
+  assert.deepEqual(c.pedidos.slice(-2), ['/api/contas/tirar {"conta":"claude-2-7f3a"}', 'config']);
   assert.ok(!/pessoal|example/i.test(log.join('\n')), log.join('\n'));
 });
 
@@ -295,7 +326,7 @@ test('adicionar devolve o id que nasceu; servidor sem contas responde null', asy
   const c = cena(t);
   assert.deepEqual(await c.mandar({ ia: 'codex', tipo: 'contas', mudanca: { fazer: 'adicionar', nome: 'Estudos' } }), {
     pedido: 'contas',
-    ok: { conta: 'codex-2', aviso: '' },
+    ok: { conta: 'codex-2-7f3a', aviso: '' },
   });
   await c.mandar({ ia: 'codex', tipo: 'contas', mudanca: { fazer: 'ligar', ligado: false } });
   assert.deepEqual(c.pedidos, [
@@ -325,31 +356,57 @@ test('como abrir: a conta do projeto; ambiente estragado, recusa ou servidor mud
     s.modoAvulso({ tipo, modelo: '', effort: '' }, true, { config, dasContas });
   const claude = { modelo: '', effort: '', permissao: '', arquivo_manda: false, settings: {} };
   const env = (id: string) => [`CLAUDE_CONFIG_DIR=${dasContas}\\${id}`];
-  resposta = { ...claude, env: env('claude-2') };
+  resposta = { ...claude, env: env('claude-2-7f3a') };
   assert.deepEqual((await abrir('claude')).conta, {
-    ...{ id: 'claude-2', nome: 'Pessoal' },
-    env: { CLAUDE_CONFIG_DIR: `${dasContas}\\claude-2` },
+    ...{ id: 'claude-2-7f3a', nome: 'Pessoal' },
+    env: { CLAUDE_CONFIG_DIR: `${dasContas}\\claude-2-7f3a` },
   });
   resposta = claude;
   assert.deepEqual((await abrir('claude')).conta, { id: 'claude', nome: 'Empresa', env: {} });
   assert.equal((await abrir('claude', { bypass_orquestrador: true })).conta, undefined); // uma conta só: como antes
-  for (const ruim of [[...env('claude-2'), 'PATH=C:\\x'], ['CLAUDE_CONFIG_DIR=C:\\outra\\claude-2'], 'x']) {
+  for (const ruim of [[...env('claude-2-7f3a'), 'PATH=C:\\x'], ['CLAUDE_CONFIG_DIR=C:\\outra\\claude-2-7f3a'], 'x']) {
     resposta = { ...claude, args: [], env: ruim };
     await assert.rejects(abrir('claude'), /Não abri/);
     await assert.rejects(abrir('claude', null), /Não abri/); // nem sem saber das contas
     await assert.rejects(abrir('codex'), /Não abri/);
   }
-  resposta = new ErroHttp(400, 'A conta Pessoal está sem login.');
+  resposta = new ErroHttp(409, 'A conta Pessoal está sem login.');
   await assert.rejects(abrir('claude'), /sem login/);
   resposta = Object.assign(new Error('x'), { code: 'ECONNREFUSED' });
   await assert.rejects(abrir('claude'), /servidor do compasso não respondeu/);
   assert.deepEqual(await abrir('claude', null), soPadrao({ modelo: '', effort: '' }));
 });
 
+test('sem a configuração lida, é a pasta das contas que diz se o Claude pode abrir sem a resposta do servidor', async t => {
+  t.mock.method(console, 'error', () => {});
+  const dir = pasta(t);
+  const dasContas = path.join(dir, 'contas');
+  const prazos: number[] = [];
+  const s = new ConfigServidor({
+    pedir: async (_rota: string, _corpo?: object, prazoMs = 0) => {
+      prazos.push(prazoMs);
+      throw Object.assign(new Error('x'), { code: 'ECONNREFUSED' });
+    },
+    ...{ projeto: () => dir, chegou: () => {}, erro: () => {} },
+  });
+  const abrir = () => s.modoAvulso({ tipo: 'claude', modelo: '', effort: '' }, true, { config: null, dasContas });
+  const padrao = soPadrao({ modelo: '', effort: '' });
+  assert.deepEqual([haOutraConta(''), haOutraConta(dasContas)], [false, false]);
+  assert.deepEqual(await abrir(), padrao); // uma conta só: como sempre foi
+  fs.mkdirSync(path.join(dasContas, 'outra coisa'), { recursive: true });
+  assert.deepEqual(await abrir(), padrao);
+  fs.mkdirSync(path.join(dasContas, 'claude-2-7f3a'));
+  await assert.rejects(abrir(), /servidor do compasso não respondeu/);
+  assert.ok(prazos[2] > 20000 && prazos[0] === 5000, `${prazos}`); // o servidor pode estar conferindo o login
+  const arquivo = path.join(dir, 'arquivo');
+  fs.writeFileSync(arquivo, '');
+  assert.ok(haOutraConta(arquivo), 'a pasta que não se lê conta como se houvesse');
+});
+
 test('avulso: abre com a pasta, o certificado e a conversa da conta, e recomeça nela mesmo se o projeto mudou', async t => {
   const dir = pasta(t);
   fs.writeFileSync(path.join(dir, 'claude.exe'), '');
-  const daConta = path.join(dir, 'contas', 'claude-2');
+  const daConta = path.join(dir, 'contas', 'claude-2-7f3a');
   for (const [onde, ca] of [
     [path.join(dir, '.claude'), 'do programa'],
     [daConta, 'da conta'],
@@ -357,7 +414,7 @@ test('avulso: abre com a pasta, o certificado e a conversa da conta, e recomeça
     fs.mkdirSync(onde, { recursive: true });
     fs.writeFileSync(path.join(onde, 'settings.json'), JSON.stringify({ env: { NODE_EXTRA_CA_CERTS: ca } }));
   }
-  const pessoal: ContaAberta = { id: 'claude-2', nome: 'Pessoal', env: { CLAUDE_CONFIG_DIR: daConta } };
+  const pessoal: ContaAberta = { id: 'claude-2-7f3a', nome: 'Pessoal', env: { CLAUDE_CONFIG_DIR: daConta } };
   const empresa: ContaAberta = { id: 'claude', nome: 'Empresa', env: {} };
   const aberto: { args: string[]; pasta?: string }[] = [];
   let conta: ContaAberta | undefined = pessoal;
@@ -396,17 +453,17 @@ test('avulso: abre com a pasta, o certificado e a conversa da conta, e recomeça
   conta = empresa; // o dono mudou a conta do projeto
   await a.recomecar('v1');
   assert.deepEqual(aberto[1].args.slice(0, 2), ['--resume', 'abc']);
-  assert.deepEqual([aberto[1].pasta, settings(1).de], [daConta, 'claude-2']);
+  assert.deepEqual([aberto[1].pasta, settings(1).de], [daConta, 'claude-2-7f3a']);
 
   await a.abrir(p);
   assert.deepEqual([aberto[2].pasta, settings(2).env.NODE_EXTRA_CA_CERTS], [undefined, 'do programa']);
   await a.comandoIa('claude', 'entrar', () => {}, pessoal);
   assert.deepEqual(aberto[3], { args: ['auth', 'login'], pasta: daConta });
-  assert.deepEqual(a.naConta('claude-2'), ['Claude 1 · Pessoal', 'Entrar na conta Pessoal do Claude']);
+  assert.deepEqual(a.naConta('claude-2-7f3a'), ['Claude 1 · Pessoal', 'Entrar na conta Pessoal do Claude']);
   await assert.rejects(
     a.comandoIa('claude', 'entrar', () => {}, pessoal),
     /já está aberto/,
   );
   a.saiu('v1', 0);
-  assert.deepEqual(a.naConta('claude-2'), ['Entrar na conta Pessoal do Claude']);
+  assert.deepEqual(a.naConta('claude-2-7f3a'), ['Entrar na conta Pessoal do Claude']);
 });

@@ -40,6 +40,11 @@ test('o arquivo com erro avisa uma vez, diz qual é e que nada foi apagado; o cl
   assert.equal(resto.length, 0);
   assert.match(v, /O arquivo de configurações está com erro/);
   assert.ok(v.includes(`${ARQUIVO}: não é um objeto JSON. Nada foi apagado.`), v);
+  // depois de reiniciar não há "últimas sem erro": o servidor sobe com o padrão
+  assert.match(
+    v,
+    /segue como estava\. Se o compasso já reabriu .* volta ao padrão: .* nas suas contas, nada novo abre\./,
+  );
   (p.caixa.querySelector('.aviso')!.onclick as () => void)();
   assert.deepEqual(p.cliques, ['config']);
 });

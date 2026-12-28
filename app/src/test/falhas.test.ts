@@ -165,6 +165,22 @@ test('recusa do servidor: só a conversa perdida muda o botão, e cada papel tem
   // os textos do nucleo (sessao.go, delegar.go, orquestrador.go)
   const perdida = 'a conversa do O1 não existe mais: não achei x; para começar outra com o mesmo O1, abra com -do-zero';
   assert.equal(de(new ErroHttp(409, perdida)), 'do-zero');
+  const deOutra =
+    'a conversa do O1 não existe mais na conta dele: a última que há nasceu noutra conta, e não continua nesta; para começar ' +
+    'outra com o mesmo O1, abra com -do-zero';
+  const semContas =
+    'As contas desta missão não se leem, ou não são as do O1 (C:\\x\\contas.json). Nada abre até o dono...';
+  for (const [recusa, motivo] of [
+    [deOutra, /^A conversa anterior é de outra conta, e não continua nesta\. Começar do zero/],
+    [semContas, /^Não consegui ler em que conta .* Começar do zero/],
+  ] as const) {
+    assert.equal(de(new ErroHttp(409, recusa)), 'do-zero');
+    assert.match(motivoDaRecusa(new ErroHttp(409, recusa), true).motivo, motivo);
+  }
+  assert.equal(
+    motivoDaRecusa(new ErroHttp(409, 'a M1 já tem O1 vivo'), true).motivo,
+    'O servidor recusou: a M1 já tem O1 vivo.',
+  );
   assert.equal(de(new ErroHttp(409, 'a conversa do A3 não existe mais: não achei x'), false), 'orquestrador');
   assert.equal(de(new ErroHttp(409, 'A3 não tem conversa gravada para continuar'), false), 'orquestrador');
   assert.equal(de(new ErroHttp(409, 'a M1 já tem O1 vivo')), 'tentar recado');

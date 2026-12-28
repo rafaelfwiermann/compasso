@@ -12,6 +12,8 @@ import { envLimpo } from './ptys';
 
 const PRAZO_DOCTOR = 60000;
 const PRAZO_CONTA = 15000;
+/** Planos de uma pessoa só: há um por e-mail. Nos de empresa, o mesmo e-mail pode estar em várias, e o Codex não diz qual. */
+const PLANOS_PESSOAIS = ['free', 'go', 'plus', 'pro'];
 
 /** O "codex login status" responde sem internet. Frase que não se conhece é dúvida, e não "fora da conta". */
 export function lerContaCodex(codigo: number | null, texto: string): Omit<ContaClaude, 'pasta'> {
@@ -55,7 +57,8 @@ async function ler(exe: string, env: NodeJS.ProcessEnv, naConta: Record<string, 
   if (situacao !== 'assinatura') return { situacao, plano: '', dono: '' };
   const { email, plano } = await perguntarAoCodex(exe, doPrograma);
   // o plano separa a conta pessoal da do trabalho, que podem ter o mesmo e-mail
-  return { situacao, plano, dono: email && JSON.stringify([email.toLowerCase(), plano]) };
+  const dono = email && PLANOS_PESSOAIS.includes(plano) ? JSON.stringify([email.toLowerCase(), plano]) : '';
+  return { situacao, plano, dono };
 }
 export const contasDoCodex: ProgramaComContas = { ler, sair: ['logout'] };
 

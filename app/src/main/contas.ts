@@ -4,7 +4,14 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Config } from '../comum/config';
-import { ehConta, nomeDaConta, outrasContas, type MudancaContas, type SituacaoDaConta } from '../comum/contas';
+import {
+  ehConta,
+  ID_DE_CONTA,
+  nomeDaConta,
+  outrasContas,
+  type MudancaContas,
+  type SituacaoDaConta,
+} from '../comum/contas';
 import type { ChaveIa } from '../comum/ias';
 import { rodar } from './avulsos';
 import { envLimpo } from './ptys';
@@ -34,6 +41,19 @@ const VARIAVEL: Partial<Record<ChaveIa, string>> = { claude: 'CLAUDE_CONFIG_DIR'
 
 /** A pasta das contas fica ao lado do arquivo da chave, na pasta de dados do canal: a pastaDaConta do servidor (contas.go). */
 export const pastaDasContas = (chave = '') => chave && path.join(path.dirname(chave), 'contas');
+
+/**
+ * Há pasta de outra conta neste computador, ou não deu para ver: a haOutraConta do servidor (contas_cadastro.go). É o que se sabe
+ * das contas quando a configuração não veio.
+ */
+export function haOutraConta(dasContas: string): boolean {
+  if (!dasContas) return false;
+  try {
+    return fs.readdirSync(dasContas).some(nome => ID_DE_CONTA.test(nome.toLowerCase()));
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== 'ENOENT';
+  }
+}
 
 /** O que faz o programa abrir nesta conta. Na do programa, nada: com a variável escrita, o Claude trocaria o ~\.claude.json. */
 export function envDaConta(ia: ChaveIa, conta: string, dasContas: string): Record<string, string> {

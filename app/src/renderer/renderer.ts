@@ -262,7 +262,7 @@ const usarWorkflow = UsarWorkflow.criar({
   avisar,
 });
 
-const contasDoInicio = InicioContas.criar(ia => config.abrir(`ias/${ia}`, ContasDosProjetos.TITULO));
+const contasDoInicio = InicioContas.criar(ia => config.abrir(`ias/${ia}`, ContasDosProjetos.TITULO), pedirIaClaude);
 ponte.aoConfig(c => contasDoInicio.config(c));
 const inicio = Inicio.criar(telaInicio, {
   contas: contasDoInicio.bloco,

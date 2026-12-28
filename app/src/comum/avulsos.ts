@@ -21,7 +21,7 @@ export interface AvulsoTela {
   desde?: string; // ISO: quando o processo abriu
   pasta?: string; // onde ele roda, se não é a do projeto
   comando?: boolean; // roda um comando de uma IA (entrar, atualizar), e não o PowerShell
-  conta?: string; // em que conta abriu ("claude-2"), na IA com mais de uma; o lado principal antigo não manda
+  conta?: string; // em que conta abriu ("claude-2-7f3a"), na IA com mais de uma; o lado principal antigo não manda
 }
 export interface IaTela {
   chave: ChaveIa;

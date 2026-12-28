@@ -791,7 +791,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `src/renderer/abrir.*`     | botão "Nova missão", o + da barra, o menu dos dois e a janela "Abrir um terminal"              |
 | `src/renderer/inicio.*`    | o Início do projeto                                                                            |
 | `…/inicio-time.*`          | "Quem faz", no Início: o time, quem vem, o gasto e o que muda só desta vez                     |
-| `…/inicio-contas.ts`       | "Contas deste projeto", no Início; só na IA com mais de uma                                    |
+| `…/inicio-contas.ts`       | "Contas deste projeto", no Início, e o login que falta ou se repete; só com mais de uma        |
 | `src/renderer/mapa.*`      | o Mapa                                                                                         |
 | `src/renderer/conversa.ts` | a conversa com o orquestrador: o que chega e o que se envia; estilos em `conversa.css`         |
 | `…/conversa-lista.ts`      | a lista de balões, a rolagem e o recado de lista vazia                                         |

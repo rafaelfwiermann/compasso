@@ -417,7 +417,7 @@ func TestMissaoGuardaAsContas(t *testing.T) {
 	if x := c.n.contasEmUso(); !slices.Contains(x, "codex-2-7f3a") || !slices.Contains(x, usoCodex) { // a da missão e a do projeto
 		t.Fatal(x)
 	}
-	if x := c.arvore(c.r.WS).Missoes[0].Contas; x == nil || *x != (contasDaMissao{"claude-2", "codex-2"}) { // a tela mostra as da missão
+	if x := c.arvore(c.r.WS).Missoes[0].Contas; x == nil || *x != (contasDaMissao{"claude-2-7f3a", "codex-2-7f3a"}) { // a tela mostra as da missão
 		t.Fatalf("%+v", x)
 	}
 	_, a1, cmd, _ := c.delegar(usoClaude)

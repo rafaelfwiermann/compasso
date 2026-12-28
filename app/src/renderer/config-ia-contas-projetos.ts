@@ -31,16 +31,10 @@ const ContasDosProjetos = (() => {
       const daqui = igual(x.caminho, aqui?.caminho);
       const id = ContasIa.doProjeto(c, ia, x.caminho);
       const escolhida = ContasIa.escolhida(c, ia, x.caminho);
-      const lida = lidas?.get(id);
+      const problema = ContasIa.problema(lidas?.get(id));
       const k = `conta-projeto:${x.caminho}`;
       const seguem = daqui && ContasIa.seguemNoutra(c, missoes, ia, id);
-      const frases = [
-        lida?.repetida && 'O login desta conta é o de outra da lista: entre com o certo.',
-        (lida?.situacao === 'fora' || lida?.situacao === 'outra') &&
-          'Falta entrar nesta conta: nada novo abre com ela.',
-        seguem,
-        seguem && 'A nova vale na próxima missão, ou ao recomeçar do zero.',
-      ];
+      const frases = [problema?.frase, seguem, seguem && 'A nova vale na próxima missão, ou ao recomeçar do zero.'];
       // a repetida fica sem uso: só aparece onde já estava escolhida
       const ids = ContasIa.lista(c, ia).filter(i => i === escolhida || !lidas?.get(i)?.repetida);
       const opcoes: [string, string][] = [
@@ -53,7 +47,7 @@ const ContasDosProjetos = (() => {
         o.escolher(x.caminho, conta, k, () => `${x.nome} usa ${novo} a partir da próxima conversa.`);
       };
       return linha(
-        [x.nome, daqui && etiqueta('aberto agora', 'claro')],
+        [x.nome, daqui && etiqueta('aberto agora', 'claro'), problema && etiqueta(problema.palavra, 'erro')],
         frases.filter(Boolean).join(' '),
         seletor(opcoes, escolhida, escolheu, { 'data-k': k, 'aria-label': `Conta do ${curto} em ${x.nome}` }),
       );

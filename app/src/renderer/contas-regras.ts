@@ -31,8 +31,22 @@ const ContasIa = (() => {
   const doProjeto = (c: Config, ia: Ia, caminho: string): string =>
     (ligada(c, ia) && escolhida(c, ia, caminho)) || padrao(c, ia);
 
+  /** O que há de errado com o login da conta, e o que fazer; null: nada, ou não se sabe. */
+  function problema(
+    s: import('../comum/contas').SituacaoDaConta | undefined,
+  ): { palavra: string; frase: string } | null {
+    if (s?.repetida)
+      return {
+        palavra: 'repetida',
+        frase: 'O login desta conta é o de outra da lista, e é nele que tudo abre. Entre de novo, com a conta certa.',
+      };
+    return s?.situacao === 'fora' || s?.situacao === 'outra'
+      ? { palavra: 'falta entrar', frase: 'Falta entrar nesta conta: nada novo abre com ela.' }
+      : null;
+  }
+
   return {
-    ...{ sabe, lista, varias, ligada, nome, padrao, escolhida, doProjeto },
+    ...{ problema, sabe, lista, varias, ligada, nome, padrao, escolhida, doProjeto },
     /** As que o dono tirou e pode pôr de volta. */
     tiradas: (c: Config, ia: Ia) => outras(c, ia, true),
     /** Há o que ligar ou desligar: mais de uma conta, ou a opção já desligada. */

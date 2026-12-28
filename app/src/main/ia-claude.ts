@@ -32,12 +32,15 @@ export function lerConta(codigo: number | null, saida: string): Omit<ContaClaude
   }
 }
 
-/** De quem é o login: a organização e o e-mail. A mesma pessoa pode ter duas contas, uma em cada organização. */
+/**
+ * De quem é o login: a organização e o e-mail. A mesma pessoa pode ter duas contas, uma em cada organização: sem uma das duas
+ * informações não se sabe, e a tela não acusa repetição.
+ */
 export function donoDoLogin(saida: string): string {
   try {
     const c = JSON.parse(saida) as Record<string, unknown>;
     const de = [c.orgId ?? c.orgName, c.email].map(v => (typeof v === 'string' ? v.toLowerCase() : ''));
-    return c.loggedIn === true && de.some(Boolean) ? JSON.stringify(de) : '';
+    return c.loggedIn === true && de.every(Boolean) ? JSON.stringify(de) : '';
   } catch {
     return '';
   }

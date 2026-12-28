@@ -1,5 +1,6 @@
 // As contas a mais do Claude e do Codex entre a tela, o lado principal e o servidor (nucleo/contas_cadastro.go): o que a tela
-// pede e como cada conta está. "Conta" é um texto só, como no servidor: "claude" é a do programa, e "claude-2", uma das outras.
+// pede e como cada conta está. "Conta" é um texto só, como no servidor: "claude" é a do programa, e "claude-2-7f3a", uma das
+// outras.
 import type { Config, ContaIa } from './config';
 import type { ChaveIa } from './ias';
 
@@ -25,11 +26,12 @@ export interface SituacaoDaConta {
   repetida: boolean;
 }
 
-const ID = /^(claude|codex)-([2-9]|[1-9]\d{1,3})$/;
+/** A reConta do servidor (nucleo/contas_limites.go), letra por letra: o contrato.test.ts compara as duas. */
+export const ID_DE_CONTA = /^(claude|codex)-([2-9]|[1-9][0-9]{1,3})-[0-9a-f]{4}$/;
 
 /** O texto é uma conta desta IA? A mesma regra do separarConta do servidor: o id vira nome de pasta. */
 export const ehConta = (ia: ChaveIa, v: unknown): v is string =>
-  typeof v === 'string' && (v === ia || ID.exec(v)?.[1] === ia);
+  typeof v === 'string' && (v === ia || ID_DE_CONTA.exec(v)?.[1] === ia);
 
 /** As outras desta IA, sem as tiradas. */
 export const outrasContas = (c: Config | null, ia: ChaveIa): ContaIa[] =>

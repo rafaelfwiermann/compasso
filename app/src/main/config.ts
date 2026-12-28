@@ -4,7 +4,7 @@ import * as path from 'path';
 import { nomeDaConta, outrasContas } from '../comum/contas';
 import type { Config } from '../comum/ipc';
 import { type ModoAvulso, type PedidoIa, soPadrao } from './avulsos';
-import { contaDoServidor } from './contas';
+import { contaDoServidor, haOutraConta } from './contas';
 import { SEM_RESPOSTA } from './falhas';
 import { ErroHttp, semResposta, servidorAntigo } from './pedido';
 import type { Servidor } from './servidor';
@@ -64,7 +64,7 @@ export class ConfigServidor {
    * Como abrir uma IA avulsa. doMenu: escolhida pelo dono, e o modelo pode virar o padrão. Lança erro se o servidor recusou
    * (a IA está desligada). Sem resposta, o Claude abre com a permissão da pessoa e só pela assinatura; as outras não abrem,
    * porque só o servidor sabe se o arquivo da pessoa troca a assinatura. contas: a última configuração e a pasta das contas;
-   * com alguma no cadastro, sem a resposta não abre nada, porque o Claude iria para a do programa.
+   * com alguma no cadastro ou no disco, sem a resposta não abre nada, porque o Claude iria para a do programa.
    */
   async modoAvulso(
     p: PedidoIa,
@@ -73,7 +73,7 @@ export class ConfigServidor {
   ): Promise<ModoAvulso> {
     const { modelo, effort } = p;
     const corpo = { projeto: path.resolve(this.o.projeto()), modelo, effort, do_menu: doMenu, contas: true };
-    const temContas = !!(config?.contas ?? config?.conta_padrao ?? config?.conta_do_projeto);
+    const temContas = !!(config?.contas ?? config?.conta_padrao ?? config?.conta_do_projeto) || haOutraConta(dasContas);
     const login = temContas ? 20000 : 0; // o servidor confere antes o login da conta (prazoLogin)
     const naConta = (env: unknown): Pick<ModoAvulso, 'conta'> => {
       const { id, env: daConta } = contaDoServidor(p.tipo, env, dasContas);

@@ -23,6 +23,8 @@ import type { Servidor } from './servidor';
 
 type Ia = IaTela['chave'];
 type Env = NodeJS.ProcessEnv;
+/** Tirar uma conta espera até 5 s por projeto que não responde (o PrazoDono do servidor), e a fila de quem grava antes. */
+const PRAZO_CONTAS = 20000;
 
 /** O que cada programa responde do seu jeito. exe: o dele, já achado. */
 export interface ProgramaIa {
@@ -167,7 +169,7 @@ export function paginaIas(o: Opcoes) {
           exe: () => exigirPrograma(ia, env),
           abertos: conta => o.abertosNaConta?.(conta) ?? [],
           gravar: async (rota, corpo) => {
-            const nova = await o.servidor.pedir<Config>(rota, corpo, 10000);
+            const nova = await o.servidor.pedir<Config>(rota, corpo, PRAZO_CONTAS);
             await o.servidor.lerConfig();
             return nova;
           },
