@@ -9,6 +9,7 @@ import { ErroHttp } from '../main/pedido';
 import type { Partida, Projeto } from '../main/projeto';
 import { Projetos } from '../main/projetos';
 import { paginaFalsa } from './pagina-falsa';
+import { apagarPasta } from './apagar-pasta';
 
 const LOJA = '0f8f0000-0000-4000-8000-000000000001';
 const SITE = '0f8f0000-0000-4000-8000-000000000002';
@@ -29,7 +30,7 @@ type Corpo = { ws?: string; caminho?: string; gravar?: boolean };
 function montar(t: TestContext) {
   t.mock.method(console, 'error', () => {}); // as recusas também vão para o log
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'projetos-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => apagarPasta(dir));
   const arquivo = path.join(dir, 'abas.json');
   const home = paginaFalsa();
   const m = {

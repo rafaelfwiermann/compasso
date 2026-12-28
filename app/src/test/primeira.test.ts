@@ -10,6 +10,7 @@ import { EstadoPrimeira, validar } from '../comum/ipc';
 import { cuidadosPasta, Primeira, versaoMenor } from '../main/primeira';
 import { nodeFalso } from './node-falso';
 import { carregar } from './carregar';
+import { apagarPasta } from './apagar-pasta';
 
 // o .cmd repassa %* como o do npm; quem responde é o node
 const FALSO = `const { existsSync, readFileSync } = require('fs');
@@ -21,7 +22,7 @@ else process.exit(args !== 'auth status' ? 7 : ha('conta-ok') ? 0 : ha('conta-mu
 
 function preparar(t: TestContext, { projeto = '', semPasta = false, env = {} as NodeJS.ProcessEnv, sumida = '' } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'primeira-'));
-  t.after(() => fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  t.after(() => apagarPasta(base));
   const casa = path.join(base, 'João da Silva');
   const bin = path.join(casa, 'meus programas');
   fs.mkdirSync(bin, { recursive: true });

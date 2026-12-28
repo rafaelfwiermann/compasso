@@ -11,6 +11,7 @@ import { Falhas } from '../main/falhas';
 import { acharShells, terminalComum } from '../main/shells';
 import { carregar } from './carregar';
 import { documento, El } from './dom-falso';
+import { apagarPasta } from './apagar-pasta';
 
 const ARQUIVOS = {
   pwsh: 'P S/pwsh.exe',
@@ -23,7 +24,7 @@ const ARQUIVOS = {
 
 function maquina(t: TestContext, ...tem: (keyof typeof ARQUIVOS)[]) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shells João '));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  t.after(() => apagarPasta(dir));
   const em = (f: string) => path.join(dir, f);
   for (const nome of tem) {
     fs.mkdirSync(path.dirname(em(ARQUIVOS[nome])), { recursive: true });

@@ -9,13 +9,14 @@ import * as path from 'path';
 import { acharIa } from '../main/avulsos';
 import { acharExe } from '../main/claude';
 import { acharShell } from '../main/shells';
+import { apagarPasta } from './apagar-pasta';
 
 const DO_NPM =
   'node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe';
 
 function pasta(t: TestContext, ...arquivos: string[]) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'João Ação 文 Ж '));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  t.after(() => apagarPasta(dir));
   const em = (f: string) => path.join(dir, f);
   for (const f of arquivos) {
     fs.mkdirSync(path.dirname(em(f)), { recursive: true });

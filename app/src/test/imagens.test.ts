@@ -10,6 +10,7 @@ import type { Config } from '../comum/ipc';
 import { citar, colagens, guardar, imagens, nomeGuardado, tipoImagem } from '../main/imagens';
 import { ErroHttp } from '../main/pedido';
 import { carregar } from './carregar';
+import { apagarPasta } from './apagar-pasta';
 
 const bytes = (s: string) => new Uint8Array(Buffer.from(s, 'latin1'));
 const PNG = bytes('\x89PNG\r\n\x1a\nresto');
@@ -19,7 +20,7 @@ const WEBP = bytes('RIFF\x10\x00\x00\x00WEBPVP8 ');
 const agora = () => new Date(2026, 11, 23, 4, 5, 6);
 const pastaNova = (t: { after(f: () => void): void }) => {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso imagem ação-'));
-  t.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+  t.after(() => apagarPasta(raiz));
   return path.join(raiz, 'M1', 'prints');
 };
 
