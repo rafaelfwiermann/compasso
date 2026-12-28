@@ -169,3 +169,13 @@
   flex: 1 1 240px;
   min-width: 0;
 }
+
+/* o que mudou por fora, dentro da pergunta da barra */
+.wf-ed-diferenca {
+  display: grid;
+  flex: 1 1 100%;
+  gap: var(--esp-8);
+  min-width: 0;
+  max-height: 32vh;
+  overflow: auto;
+}

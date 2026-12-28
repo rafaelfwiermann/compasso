@@ -51,8 +51,7 @@ const montar = carregar(
   {
     campos: true,
     depois: `Pecas.janela = (titulo, corpo, acoes) => novaJanela(titulo, Pecas.h('dialog', null, corpo, Pecas.h('button', { type: 'submit' }, acoes[0]?.texto)), acoes);
-  Pecas.menu = (ancora, itens) => novoMenu(itens);
-  Pecas.confirmar = (titulo, texto, acao, fazer) => novaJanela(titulo, Pecas.h('dialog', null, texto), [{ texto: acao, fazer }]);`,
+  Pecas.menu = (ancora, itens) => novoMenu(itens);`,
   },
 );
 type Scripts = {

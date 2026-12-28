@@ -304,9 +304,6 @@ const Configuracoes = {
 
     let rota = window.sessionStorage.getItem(CHAVE_CATEGORIA) ?? '';
     const atual = () => rota.split('/')[0];
-    const nosWorkflows = () => atual() === 'workflows';
-    /** A página à vista tem algo por salvar: ela pergunta e, resolvido, faz `seguir`. */
-    const segurar = (seguir: () => void) => nosWorkflows() && workflows.segurar(seguir);
     const item = () => lista.querySelector<HTMLElement>('[aria-current]') ?? busca;
     function desenharMenu() {
       const achados = Configuracoes.buscar(busca.value);
@@ -340,9 +337,7 @@ const Configuracoes = {
     }
     /** ajuste: o que a busca achou, para onde vai o foco. */
     function ir(para: string, ajuste = '') {
-      // o clique no item dos workflows volta à lista deles
-      const fica = para === rota && !nosWorkflows();
-      if (!fica && segurar(() => ir(para, ajuste))) return;
+      // o clique no item deles volta à lista
       if (para === 'workflows') workflows.inicio();
       if (para === 'times') times.inicio();
       mostrarPagina(para, ajuste);
@@ -422,7 +417,6 @@ const Configuracoes = {
       else focar();
     }
     function sair() {
-      if (segurar(sair)) return;
       aba.hidden = true;
       mostrar(false);
     }
@@ -493,22 +487,22 @@ const Configuracoes = {
             : (['workflows', ConfigWorkflows.categoria, workflows] as const);
         categoria.oculta = false; // só um servidor que os tem faz esta pergunta
         abrir();
-        const ver = () => (mostrarPagina(id), pagina.verPergunta(missao, p));
-        if (!segurar(ver)) ver();
+        mostrarPagina(id);
+        pagina.verPergunta(missao, p);
       },
       /** O editor de um time ("Editar o time", no Início). */
       editarTime(chave: string) {
         ConfigTimes.categoria.oculta = false;
         abrir();
-        const ver = () => (mostrarPagina('times'), times.editar(chave));
-        if (!segurar(ver)) ver();
+        mostrarPagina('times');
+        times.editar(chave);
       },
       /** "Guardar como time", no "⋯" de uma missão: o editor preenchido. */
       guardarTime(missao: string) {
         ConfigTimes.categoria.oculta = false; // só um servidor que os tem oferece o item
         abrir();
-        const ver = () => (mostrarPagina('times'), times.guardar(missao));
-        if (!segurar(ver)) ver();
+        mostrarPagina('times');
+        times.guardar(missao);
       },
       /** F6: do menu para o conteúdo e de volta. */
       alternarFoco() {

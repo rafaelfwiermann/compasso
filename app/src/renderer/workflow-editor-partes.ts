@@ -1,5 +1,5 @@
-// Partes da página do editor de workflow (workflow-editor.ts): uma pergunta, a seção, o aviso do rascunho e a janela de quando
-// o arquivo mudou por fora. Nada aqui guarda estado. Script comum (sem import), depois de workflow-passos.js e
+// Partes da página do editor de workflow (workflow-editor.ts): uma pergunta, a seção, o aviso do rascunho e o que muda no
+// arquivo que mudou por fora. Nada aqui guarda estado. Script comum (sem import), depois de workflow-passos.js e
 // workflow-editor-regras.js.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é a workflow-editor.js
@@ -62,16 +62,9 @@ const EditorPartes = (() => {
     );
   };
 
-  /** Na lista: o que ficou sem salvar quando o app fechou. */
+  /** Na lista: o que ficou sem salvar. */
   function rascunho(titulo: string, continuar: () => void, descartar: () => void): HTMLElement {
     const { h, botao } = Pecas;
-    const perguntar = () =>
-      Pecas.confirmar(
-        'Descartar o rascunho?',
-        `O que você escreveu em "${titulo}" se perde.`,
-        'Descartar',
-        () => void setTimeout(descartar),
-      );
     return h(
       'div',
       { class: 'p-caixa wf-ed-rascunho' },
@@ -79,7 +72,7 @@ const EditorPartes = (() => {
       h(
         'div',
         { class: 'p-acoes' },
-        botao('Descartar', perguntar, 'liso', { 'data-k': 'descartar-rascunho' }),
+        botao('Descartar', descartar, 'liso', { 'data-k': 'descartar-rascunho' }),
         botao('Continuar', continuar, '', { 'data-k': 'continuar' }),
       ),
     );
@@ -102,36 +95,13 @@ const EditorPartes = (() => {
     );
   }
 
-  /** agora: o que está gravado; undefined: não está mais. gravar aplica a mudança no rascunho e salva. */
-  function mudouPorFora(
-    meu: RascunhoWorkflow,
-    agora: WorkflowTela | undefined,
-    nomeLivre: string,
-    gravar: (mudanca: Partial<RascunhoWorkflow>) => void,
-  ) {
-    const { h, janela } = Pecas;
-    const depois = (m: Partial<RascunhoWorkflow>) => () => void setTimeout(() => gravar(m));
-    if (!agora)
-      return janela(
-        'Este workflow não está mais aqui',
-        h('p', null, `"${meu.nome}" foi apagado ou trocou de nome enquanto você editava. Nada foi salvo ainda.`),
-        [{ texto: 'Salvar como novo', fazer: depois({ modo: 'novo', origem: 'dono', nome: '', versao: '' }) }],
-        { 'data-cancelar': 'Continuar editando' },
-      );
-    return janela(
-      'Este workflow mudou por fora',
-      [
-        h('p', null, 'O arquivo foi mudado depois que você abriu. Nada foi salvo ainda.'),
-        diferenca(meu, agora),
-        h('p', { class: 'p-ajuda' }, 'Se você gravar por cima, o que está lá agora vai para o histórico.'),
-      ],
-      [
-        { texto: 'Salvar como cópia', fazer: depois(EditorRegras.comoCopia(meu, nomeLivre)) },
-        { texto: 'Gravar por cima', fazer: depois({ nome: agora.nome, versao: agora.versao }) },
-      ],
-      { class: 'larga', 'data-cancelar': 'Continuar editando' },
+  /** O que se lê antes de gravar por cima: rola sozinho, para a barra não cobrir a página. */
+  const diferencas = (meu: RascunhoWorkflow, agora: WorkflowTela): HTMLElement =>
+    Pecas.h(
+      'div',
+      { class: 'wf-ed-diferenca', role: 'region', tabindex: '0', 'aria-label': 'O que mudou' },
+      diferenca(meu, agora),
     );
-  }
 
-  return { entrada, pergunta, secao, acrescentar, rascunho, mudouPorFora };
+  return { entrada, pergunta, secao, acrescentar, rascunho, diferencas };
 })();

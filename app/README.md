@@ -556,10 +556,11 @@ aviso por acontecimento, não por agente: o "voltou" espera 2 minutos para junta
     de volta".
   - "Novo workflow", "Duplicar" e "Editar" abrem o formulário; o do compasso só se duplica. Novo e cópia vão para Seus. O
     servidor gera o YAML e confere com o mesmo validador; cada erro aparece no campo dele, com o passo aberto. Os passos sobem,
-    descem, se duplicam e saem (até 12); tirar um com pausa avisa que ela sai junto.
+    descem, se duplicam e saem (até 12); tirar vale na hora, com "Desfazer", que devolve também a pausa dele.
   - O que não foi salvo é um rascunho só do app (`localStorage`), que volta na recarga e depois de fechar. Um por vez em cada
-    projeto, e um na Home: só aparece onde foi escrito, e um projeto não apaga o do outro. Sair com algo por salvar pergunta.
-  - Se o arquivo mudou por fora, nada é gravado: a janela mostra a diferença e oferece gravar por cima (a outra vai para o
+    projeto, e um na Home: só aparece onde foi escrito, e um projeto não apaga o do outro. Sair não pergunta nada:
+    a lista diz que há um por salvar, com "Continuar" e "Descartar" (com "Desfazer", até sair dali).
+  - Se o arquivo mudou por fora, nada é gravado: a barra do editor mostra a diferença e oferece gravar por cima (a outra vai para o
     histórico) ou salvar como cópia.
   - "Editar o texto" abre o YAML numa caixa, com a mesma conferência. É o que mantém os comentários escritos à mão: o formulário
     não os guarda, e avisa antes de salvar. Também é por ela que se conserta o que está com erro.

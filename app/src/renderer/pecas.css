@@ -518,9 +518,6 @@ select.p-seletor:disabled {
 :is(.p-janela, .p-caixa) .p-opcao:not(:hover, :has(:checked)) {
   background-color: var(--fundo);
 }
-.p-janela.larga {
-  width: min(760px, calc(100vw - 32px));
-}
 .p-janela[open] {
   display: flex;
   flex-direction: column;
