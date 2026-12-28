@@ -10,6 +10,7 @@ import { Falhas } from '../main/falhas';
 import { Ptys } from '../main/ptys';
 import { Tela } from '../main/recarga';
 import { nodeFalso } from './node-falso';
+import { apagarPasta } from './apagar-pasta';
 
 const pedido = (p: Partial<PedidoAvulso> = {}): PedidoAvulso => ({
   tipo: 'terminal',
@@ -34,7 +35,7 @@ async function esperar(f: () => boolean, ms = 30000) {
 
 test('CLI ausente: instalada false, sem erro', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ias-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => apagarPasta(dir));
   const ias = await lerIas(ambiente(dir));
   assert.deepEqual(
     ias.map(i => [i.chave, i.instalada, i.versao, i.caminho]),
@@ -48,14 +49,7 @@ test('CLI ausente: instalada false, sem erro', async t => {
 
 test('CLI no PATH mostra versao; a que nao responde no prazo fica sem versao e nao trava', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ias-'));
-  t.after(() =>
-    fs.rmSync(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: 10,
-      retryDelay: 200,
-    }),
-  );
+  t.after(() => apagarPasta(dir));
   const exe = path.join(dir, 'agy.exe');
   nodeFalso(exe); // um "agy" que responde a --version
   const agy = async (prazo?: number) => (await lerIas(ambiente(dir), prazo))[2];
@@ -77,7 +71,7 @@ test('CLI no PATH mostra versao; a que nao responde no prazo fica sem versao e n
 
 test('argumentos de cada CLI', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => apagarPasta(dir));
   const env = { USERPROFILE: dir };
   const de = (tipo: PedidoAvulso['tipo'], bypass = false) => {
     const p = pedido({ tipo, modelo: 'm', effort: 'high' });
@@ -200,7 +194,7 @@ test('ids v1, v2; estado junta missoes e avulsos; sair sozinho; fechar; recarga'
 
 test('chave paga do Windows: os agentes avulsos abrem sem ela; o terminal do dono, com ela', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ias-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => apagarPasta(dir));
   for (const exe of ['claude.exe', 'codex.exe', 'agy.exe']) fs.writeFileSync(path.join(dir, exe), '');
   const chaves = { ANTHROPIC_API_KEY: 'inventada', OPENAI_API_KEY: 'inventada', GEMINI_API_KEY: 'inventada' };
   const abertos: string[][] = [];
@@ -236,7 +230,7 @@ test('o que força a assinatura no avulso é o mesmo que o servidor põe nos age
 
 test('certificado: vale o do settings.json da pessoa, senão o do Windows, senão nenhum', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => apagarPasta(dir));
   fs.mkdirSync(path.join(dir, '.claude'));
   const casos: [arquivo: string | undefined, windows: NodeJS.ProcessEnv, ca: string, verificar: string][] = [
     [undefined, {}, '', ''],

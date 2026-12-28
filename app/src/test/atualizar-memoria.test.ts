@@ -2,11 +2,12 @@
 // o que ele aponta como mudança e o aviso da rotina de publicar. O GitHub, o download e o exe são de mentira.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { apagarPasta } from './apagar-pasta';
 
 const raizDoRepo = join(__dirname, '..', '..', '..');
 // o tsc (commonjs) trocaria o import() por require, que não abre um .mjs no Node 22.13
@@ -128,7 +129,7 @@ test('sha256 errado, internet caindo no meio ou DLL desconhecida: nada muda', as
     assert.equal(r.ler(), antes);
     assert.deepEqual(readdirSync(join(r.raiz, 'nucleo')), ['memoria-versao.json']);
   } finally {
-    rmSync(r.raiz, { recursive: true, force: true });
+    await apagarPasta(r.raiz);
   }
 });
 
@@ -149,7 +150,7 @@ test('a troca grava a versão nova inteira e não toca na DLL', async () => {
     });
     assert.deepEqual(readdirSync(join(r.raiz, 'nucleo')), ['memoria-versao.json']);
   } finally {
-    rmSync(r.raiz, { recursive: true, force: true });
+    await apagarPasta(r.raiz);
   }
 });
 
@@ -258,6 +259,6 @@ test('o aviso da publicação nunca reprova', async () => {
     assert.match(dito[2], /Não consegui ver/);
     assert.equal(dito.length, 3);
   } finally {
-    rmSync(r.raiz, { recursive: true, force: true });
+    await apagarPasta(r.raiz);
   }
 });

@@ -16,11 +16,12 @@ import { codex, lerContaCodex, lerDoctorCodex } from '../main/ia-codex';
 import { arrumarIas, paginaIas } from '../main/ias';
 import { ErroHttp } from '../main/pedido';
 import { nodeFalso } from './node-falso';
+import { apagarPasta } from './apagar-pasta';
 
 const EMAIL = 'pessoa@example.com';
 const pasta = (t: TestContext) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  t.after(() => apagarPasta(dir));
   return dir;
 };
 /** Um PATH só com esta pasta: nenhum programa da máquina é achado. */
