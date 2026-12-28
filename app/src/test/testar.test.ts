@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { apagarPasta } from './apagar-pasta';
 
 interface Escolha {
   tudo: string | null;
@@ -122,7 +123,7 @@ test('servidor: o atualizador só entra quando o script ou o teste dele mudaram'
 test('mudou: commits do ramo, não gravado, novo, apagado e renomeado, com acento, com e sem origin', async t => {
   const { mudados } = await testar();
   const raiz = mkdtempSync(join(tmpdir(), 'cópia de trabalho '));
-  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  t.after(() => apagarPasta(raiz));
   const git = (...a: string[]) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@exemplo.invalid', ...a], {
       cwd: raiz,

@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validadoresArquivos } from '../comum/arquivos';
 import { decodificar, ler, ligarArquivos, MAX_LEITURA, MAX_LINHAS, procurar, recusa, vigia } from '../main/arquivos';
+import { apagarPasta } from './apagar-pasta';
 
 function pasta(t: TestContext, arquivos: Record<string, string | Buffer>): string {
   const raiz = mkdtempSync(join(tmpdir(), 'compasso arquivos ç '));
-  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  t.after(() => apagarPasta(raiz));
   for (const [nome, conteudo] of Object.entries(arquivos)) {
     mkdirSync(join(raiz, nome, '..'), { recursive: true });
     writeFileSync(join(raiz, nome), conteudo);

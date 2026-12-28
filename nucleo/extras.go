@@ -71,10 +71,10 @@ type fatosExtras struct {
 
 // ajustesDaLista vai no --settings de quem lê: nenhum hook roda, e a cobrança é a mesma das sessões. O plugin que o dono
 // ligou aqui por cima do Claude entra, para as skills dele aparecerem.
-func (n *Nucleo) ajustesDaLista(projeto string) map[string]any {
+func (n *Nucleo) ajustesDaLista(conta, projeto string) map[string]any {
 	s := map[string]any{"disableAllHooks": true, "disableClaudeAiConnectors": true}
 	if !n.arquivoManda(projeto) {
-		forcarAssinatura(s, n.pastaDaConta(usoClaude, ""))
+		forcarAssinatura(s, n.pastaDaConta(usoClaude, conta))
 	}
 	ligados := map[string]bool{}
 	for chave, liga := range escolhasDoClaude(n.config(), projeto) {
@@ -89,7 +89,7 @@ func (n *Nucleo) ajustesDaLista(projeto string) map[string]any {
 }
 
 // lerFatos lê tudo de novo. O que falha numa parte vai em erros, e as outras seguem.
-func (n *Nucleo) lerFatos(projeto string) fatosExtras {
+func (n *Nucleo) lerFatos(conta, projeto string) fatosExtras {
 	f := fatosExtras{lido: time.Now(), projeto: projeto, erros: map[string]string{}, frases: map[string]string{}}
 	somarErro := func(parte, texto string) {
 		if f.erros[parte] != "" {
@@ -97,11 +97,11 @@ func (n *Nucleo) lerFatos(projeto string) fatosExtras {
 		}
 		f.erros[parte] = texto
 	}
-	pastaClaude, claudeJSON := arquivosDoClaude(n.Casa, "")
+	pastaClaude, claudeJSON := arquivosDoClaude(n.Casa, n.pastaConfigClaude(conta))
 
 	// sem projeto, o Claude é perguntado numa pasta neutra, e os MCPs são os da pasta da pessoa
 	pasta, dosMCPs := cmp.Or(projeto, os.TempDir()), cmp.Or(projeto, n.Casa)
-	mcps, err := n.LerMCPs(n.Casa, "", dosMCPs, dosMCPs)
+	mcps, err := n.LerMCPs(n.Casa, n.pastaConfigClaude(conta), dosMCPs, dosMCPs)
 	if err != nil {
 		somarErro(parteMCPs, err.Error())
 	}
@@ -109,7 +109,11 @@ func (n *Nucleo) lerFatos(projeto string) fatosExtras {
 
 	var pessoa claudeLido
 	_, ilegivel := lerDoClaude(".claude.json", claudeJSON, &pessoa)
+	semConta := n.contaComPasta(usoClaude, conta, "") // sem a pasta, o Claude criaria uma vazia
 	switch desligado := n.cliBarrada("claude"); {
+	case semConta != nil:
+		somarErro(parteSkills, textoRecusa(semConta))
+		somarErro(partePlugins, textoRecusa(semConta))
 	case desligado != nil:
 		somarErro(parteSkills, textoRecusa(desligado))
 		somarErro(partePlugins, textoRecusa(desligado))
@@ -128,7 +132,7 @@ func (n *Nucleo) lerFatos(projeto string) fatosExtras {
 				somarErro(partePlugins, err.Error())
 			}
 		}
-		f.do = n.LerExtras(n.ctx, pasta, n.ajustesDaLista(projeto))
+		f.do = n.LerExtras(n.ctx, n.envDaConta(usoClaude, conta), pasta, n.ajustesDaLista(conta, projeto))
 		if f.do.erroSkills != nil {
 			somarErro(parteSkills, semSegredo(f.do.erroSkills.Error()))
 		}
@@ -359,15 +363,18 @@ func nomeSemLoja(id string) string {
 	return nome
 }
 
+// chaveFatos: a lista é a do projeto na conta (id) em que ele abre.
+func chaveFatos(conta, projeto string) string { return conta + "|" + chavePasta(projeto) }
+
 // extras devolve a lista, lendo de novo se a guardada venceu, com deNovo (o botão atualizar) ou se não há.
 // shortcut: uma leitura por vez para todos os projetos; separar se dois abertos ao mesmo tempo incomodarem.
-func (n *Nucleo) extras(projeto string, deNovo bool, validade time.Duration) respostaExtras {
+func (n *Nucleo) extras(conta, projeto string, deNovo bool, validade time.Duration) respostaExtras {
 	n.travaExtras.Lock()
 	defer n.travaExtras.Unlock()
-	f, tem := n.fatos[chavePasta(projeto)]
+	f, tem := n.fatos[chaveFatos(conta, projeto)]
 	if !tem || deNovo || time.Since(f.lido) > validade {
-		f = n.lerFatos(projeto)
-		n.fatos[chavePasta(projeto)] = f
+		f = n.lerFatos(conta, projeto)
+		n.fatos[chaveFatos(conta, projeto)] = f
 	}
 	c := n.config()
 	itens := montarExtras(f, comoMontar{n.nomeMCP(), escolhasDoClaude(c, projeto), c.AjudanteMCPsEnxutos, c.MemoriaLigada, c.AjudanteEnxuto})
@@ -393,5 +400,5 @@ func (n *Nucleo) extrasHTTP(w http.ResponseWriter, r *http.Request) {
 		responder(w, nil, err)
 		return
 	}
-	responder(w, n.extras(projeto, q.Get("atualizar") != "", validadeExtras), nil)
+	responder(w, n.extras(n.claudeDo(projeto), projeto, q.Get("atualizar") != "", validadeExtras), nil)
 }

@@ -47,6 +47,7 @@ import { times } from '../main/times';
 import { workflows } from '../main/workflows';
 import { paginaFalsa } from './pagina-falsa';
 import { carregar } from './carregar';
+import { apagarPasta } from './apagar-pasta';
 
 const NUCLEO = path.join(__dirname, '../../../nucleo');
 const FONTE = path.join(__dirname, '../../src');
@@ -608,6 +609,7 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
+  '/api/contas/levar': 'a caixa na tela vem a seguir',
 };
 
 /** Faz o app mandar tudo o que ele manda, pelas funções de verdade. */
@@ -750,7 +752,7 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
 /** A Home: abrir, gravar numa pasta nova, procurar, tirar da lista e fechar. */
 async function pelosProjetos(t: TestContext, pedir: Servidor['pedir']) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contrato-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => apagarPasta(dir));
   const home = paginaFalsa();
   const p = new Projetos({
     servidor: { pedir, conectar: async () => {}, encerrar: async () => {}, parar: () => {} },

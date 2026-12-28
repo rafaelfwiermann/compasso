@@ -38,7 +38,7 @@ func (n *Nucleo) projetoHTTP(r *http.Request) (e *espaco, projeto string, m Maqu
 		}
 		projeto = e.Caminho
 	}
-	m, err = n.maquina(e)
+	m, err = n.maquina(e, n.claudeDo(projeto))
 	return e, projeto, m, err
 }
 

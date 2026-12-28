@@ -11,6 +11,7 @@ import { idPainel } from '../main/estado';
 import { Gerais } from '../main/gerais';
 import { Projeto } from '../main/projeto';
 import { paginaFalsa } from './pagina-falsa';
+import { apagarPasta } from './apagar-pasta';
 
 const A = 'aaaa0000-0000-4000-8000-000000000001';
 const B = 'bbbb0000-0000-4000-8000-000000000002';
@@ -100,7 +101,7 @@ async function montar(t: TestContext) {
     await Promise.all(abertos.map(({ p }) => p.encerrar()));
     srv.closeAllConnections();
     srv.close();
-    fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await apagarPasta(base);
   });
   const evento = (e: object) => ouvintes.forEach(o => o.write(`data: ${JSON.stringify(e)}\n\n`));
   return { pedidos, evento, gerais, deNovo, ligacoes, navegador, a: await criar(A), b: await criar(B), ouvintes };
@@ -163,7 +164,7 @@ test('o servidor sabe dos Codex abertos: quando um abre e quando ele volta, só 
   t.after(async () => {
     process.env.PATH = antes;
     await m.a.p.encerrar();
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await apagarPasta(dir);
   });
   const contados = () => m.pedidos.filter(p => p.rota === '/api/ia/codex/abertos').map(p => p.corpo);
   const pids = () => contados().map(c => c.pids as number[]);
@@ -190,10 +191,10 @@ test('o login do Claude abre só no projeto que pediu, na pasta do usuário; a r
   fs.writeFileSync(falso, '@echo [%CD%] %*\r\n');
   const antes = process.env.COMPASSO_APP_CLAUDE;
   process.env.COMPASSO_APP_CLAUDE = falso;
-  t.after(() => {
+  t.after(async () => {
     if (antes === undefined) delete process.env.COMPASSO_APP_CLAUDE;
     else process.env.COMPASSO_APP_CLAUDE = antes;
-    fs.rmSync(path.dirname(falso), { recursive: true, force: true });
+    await apagarPasta(path.dirname(falso));
   });
   m.b.pg.tela('ia-claude', 1, { tipo: 'entrar' });
   await esperar('o login em B', () => m.b.texto('v1').includes('"auth" "login"'));

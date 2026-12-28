@@ -132,7 +132,8 @@ func (n *Nucleo) mudarExtra(p pedidoExtra) (respostaExtras, error) {
 	if (p.Ligado == nil) == (p.TodoAjudante == nil) || p.TodoAjudante != nil && p.Tipo != extraMCP {
 		return nada, errors.New("diga ligado ou, num MCP, todo_ajudante")
 	}
-	antes := n.extras(projeto, false, math.MaxInt64) // para conferir o item basta a lista guardada, mesmo velha
+	conta := n.claudeDo(projeto)
+	antes := n.extras(conta, projeto, false, math.MaxInt64) // para conferir o item basta a lista guardada, mesmo velha
 	var item ItemExtra
 	i := slices.IndexFunc(antes.Itens, func(x ItemExtra) bool { return x.Tipo == p.Tipo && x.Nome == p.Nome })
 	if i >= 0 {
@@ -180,7 +181,7 @@ func (n *Nucleo) mudarExtra(p pedidoExtra) (respostaExtras, error) {
 		return nada, err
 	}
 	// o plugin ligado por cima do Claude traz skills que a leitura guardada não viu
-	return n.extras(projeto, p.Tipo == extraPlugin && item.DesligadoNoClaude, math.MaxInt64), nil
+	return n.extras(conta, projeto, p.Tipo == extraPlugin && item.DesligadoNoClaude, math.MaxInt64), nil
 }
 
 func (n *Nucleo) mudarExtraHTTP(w http.ResponseWriter, r *http.Request) {

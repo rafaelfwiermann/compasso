@@ -1,12 +1,13 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validar } from '../comum/ipc';
 import { memoria, pastaValida } from '../main/memoria';
 import { ErroHttp } from '../main/pedido';
 import { carregar } from './carregar';
+import { apagarPasta } from './apagar-pasta';
 
 const tela = carregar(['config-memoria'], 'ConfigMemoria')() as typeof ConfigMemoria;
 const ligada = { bypass_orquestrador: true, memoria_ligada: true };
@@ -77,7 +78,7 @@ test('a tela só pede ler, tentar ou abrir a pasta, sem mandar caminho', () => {
 const pasta = mkdtempSync(join(tmpdir(), 'compasso memória '));
 const arquivo = join(pasta, 'programa.exe');
 writeFileSync(arquivo, 'x');
-process.on('exit', () => rmSync(pasta, { recursive: true, force: true }));
+after(() => apagarPasta(pasta));
 const INVALIDAS = ['', 'memoria', '..\\memoria', '\\\\outro\\pasta', '//outro/pasta', arquivo, join(pasta, 'nao'), 7];
 
 test('só pasta que existe em disco local pode ser aberta', () => {

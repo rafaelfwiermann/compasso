@@ -42,8 +42,8 @@ type recusaAgente struct{ error }
 
 func (r recusaAgente) Unwrap() error { return r.error }
 
-// conferirAgente: o arquivo que o --agent vai usar neste projeto, se ele serve a um membro com estas skills e estes mcps.
-func (n *Nucleo) conferirAgente(projeto, nome string, skills, mcps []string) (a agenteClaude, err error) {
+// conferirAgente: o arquivo que o --agent vai usar neste projeto, na conta (id) em que ele abre, se ele serve a um membro com estas skills e estes mcps.
+func (n *Nucleo) conferirAgente(conta, projeto, nome string, skills, mcps []string) (a agenteClaude, err error) {
 	if !reAgente.MatchString(nome) {
 		return a, fmt.Errorf("agente %q: %s", curto(nome), comoSeEscreveOAgente)
 	}
@@ -51,9 +51,9 @@ func (n *Nucleo) conferirAgente(projeto, nome string, skills, mcps []string) (a 
 		return a, fmt.Errorf("o agente %q está desligado no compasso: ligue em Skills e MCPs, ou tire o agente do membro", nome)
 	}
 	if strings.Contains(nome, ":") { // o name de um arquivo seu ou do projeto não pode ter
-		a, err = n.agenteDePlugin(projeto, nome)
+		a, err = n.agenteDePlugin(conta, projeto, nome)
 	} else {
-		a, err = n.agenteDasPastas(projeto, nome)
+		a, err = n.agenteDasPastas(conta, projeto, nome)
 	}
 	if err != nil {
 		return a, err
@@ -122,9 +122,9 @@ func (a agenteClaude) falta(compasso string, mcps []string, skills bool) (por, t
 
 // agenteDasPastas procura na ordem em que o Claude Code prefere um nome repetido: a do projeto, a sua e as de cima do projeto,
 // até a raiz do git dele.
-func (n *Nucleo) agenteDasPastas(projeto, nome string) (agenteClaude, error) {
+func (n *Nucleo) agenteDasPastas(conta, projeto, nome string) (agenteClaude, error) {
 	dela := func(dir string) string { return filepath.Join(dir, ".claude", "agents") }
-	pessoa := filepath.Join(n.pastaDaConta(usoClaude, ""), "agents")
+	pessoa := filepath.Join(n.pastaDaConta(usoClaude, conta), "agents")
 	pastas := [][2]string{{dela(projeto), "do projeto"}, {pessoa, "seu"}}
 	for dir := projeto; ; {
 		acima := filepath.Dir(dir)
@@ -152,8 +152,8 @@ func (n *Nucleo) agenteDasPastas(projeto, nome string) (agenteClaude, error) {
 }
 
 // agenteDePlugin: quem diz se o plugin está ligado e onde ele está é o Claude (a lista de Skills e MCPs); o arquivo é lido aqui.
-func (n *Nucleo) agenteDePlugin(projeto, nome string) (agenteClaude, error) {
-	lista := n.extras(projeto, false, validadeExtras)
+func (n *Nucleo) agenteDePlugin(conta, projeto, nome string) (agenteClaude, error) {
+	lista := n.extras(conta, projeto, false, validadeExtras)
 	i := slices.IndexFunc(lista.Itens, func(it ItemExtra) bool { return it.Tipo == extraAgent && it.Nome == nome })
 	if i < 0 {
 		porque := cmp.Or(lista.Erros[parteSkills], lista.Erros[partePlugins])
@@ -167,7 +167,7 @@ func (n *Nucleo) agenteDePlugin(projeto, nome string) (agenteClaude, error) {
 		return agenteClaude{}, fmt.Errorf("o agente %q está desligado: %s Ligue em Skills e MCPs, ou tire o agente do membro", nome, it.Preso)
 	}
 	n.travaExtras.Lock()
-	plugins := n.fatos[chavePasta(projeto)].do.plugins
+	plugins := n.fatos[chaveFatos(conta, projeto)].do.plugins
 	n.travaExtras.Unlock()
 	for _, p := range plugins {
 		raiz := cmp.Or(p.ReadFromFolder, p.InstallPath) // o instalado de uma pasta é lido dela
@@ -371,7 +371,7 @@ func (a agenteClaude) paraODono() string {
 }
 
 // agenteDoAjudante: o --agent com que ele nasceu ("" = nenhum), conferido de novo, porque o arquivo pode ter mudado.
-func (n *Nucleo) agenteDoAjudante(projeto, dirAjudante string) (string, error) {
+func (n *Nucleo) agenteDoAjudante(conta, projeto, dirAjudante string) (string, error) {
 	g, err := lerEscolha(dirAjudante)
 	if err != nil {
 		return "", recusaAgente{fmt.Errorf("não consegui ler o escolha.json dele, que diz o agente: %w", err)}
@@ -379,7 +379,7 @@ func (n *Nucleo) agenteDoAjudante(projeto, dirAjudante string) (string, error) {
 	if g.Agente == "" {
 		return "", nil
 	}
-	if _, err := n.conferirAgente(projeto, g.Agente, g.Skills, g.MCPs); err != nil {
+	if _, err := n.conferirAgente(conta, projeto, g.Agente, g.Skills, g.MCPs); err != nil {
 		return "", recusaAgente{err}
 	}
 	return g.Agente, nil

@@ -83,6 +83,7 @@ type Nucleo struct {
 	configAvisado string     // o último problema do config.json que foi para o log
 	configBoa     *Config    // a última que deu para ler; nil = nenhuma desde que o servidor subiu
 	logins        sync.Map   // id da conta -> quando o programa disse que ela está com login (contas_escolha.go)
+	levando       sync.Mutex // uma leva por vez (contas_levar.go)
 	tirando       sync.Map   // id da conta que está sendo tirada: nada abre nela enquanto se olha quem está aberto (tirarConta)
 
 	// LerModelos pergunta os modelos ao programa da IA ou, no Claude, confere um id (o teste troca)
@@ -98,10 +99,10 @@ type Nucleo struct {
 	// LerMCPs: os MCPs que o Claude abriria numa pasta (mcps.go); o teste troca, para não ver os do computador
 	LerMCPs func(casa, pastaConfig, projeto, pasta string) ([]mcpAchado, error)
 
-	// LerExtras pergunta ao Claude as skills, os agents e os plugins de uma pasta (extras_claude.go); o teste troca
-	LerExtras   func(ctx context.Context, pasta string, ajustes map[string]any) doClaude
+	// LerExtras pergunta ao Claude as skills, os agents e os plugins de uma pasta, na conta do ambiente (extras_claude.go); o teste troca
+	LerExtras   func(ctx context.Context, daConta []string, pasta string, ajustes map[string]any) doClaude
 	travaExtras sync.Mutex             // uma leitura por vez
-	fatos       map[string]fatosExtras // com a travaExtras: por chavePasta do projeto
+	fatos       map[string]fatosExtras // com a travaExtras: por chaveFatos
 
 	travaFila sync.Mutex // decidir e gravar quem entra e quem sai da fila de ajudantes
 	erroFila  string     // com a travaFila: o último erro da conferência que foi para o log

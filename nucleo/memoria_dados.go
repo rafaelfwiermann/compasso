@@ -764,7 +764,7 @@ func (n *Nucleo) mudarMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (n *Nucleo) mudarMemoria(rota string, p pedidoMemoria) error {
-	if e, fora := n.mem.doDono(n.Casa); fora {
+	if e, fora := n.mem.doDono(n.pastaConfigClaude(n.claudeDo(n.Casa)), n.Casa); fora {
 		return recusado("isto só vale para a memória do compasso, e não mexi em nada: %s", e.Motivo)
 	}
 	alvo := p.Projeto

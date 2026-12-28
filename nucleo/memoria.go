@@ -114,10 +114,11 @@ func (m *memoria) mostrar(modo, motivo string, abrindo bool) {
 
 // ---------- o que as outras peças chamam ----------
 
-// Ligar abre a memória se ainda não está ligada. Não abre nada quando a pessoa já usa o ai-memory neste projeto ou a
-// desligou nas Configurações. Demora até uns segundos (confere o exe, prepara a pasta): chame no trabalho de fundo.
-func (m *memoria) Ligar(projeto string) situacaoMemoria {
-	if e, fora := m.doDono(projeto); fora {
+// Ligar abre a memória se ainda não está ligada. Não abre nada quando a pessoa já usa o ai-memory neste projeto ou a desligou nas
+// Configurações. pastaConfig, aqui e nas outras, é a pasta da conta do Claude ("" = a do programa): é nela que se vê se a pessoa já
+// usa o dela. Demora até uns segundos (confere o exe, prepara a pasta): chame no trabalho de fundo.
+func (m *memoria) Ligar(pastaConfig, projeto string) situacaoMemoria {
+	if e, fora := m.doDono(pastaConfig, projeto); fora {
 		return e
 	}
 	m.trava.Lock()
@@ -166,8 +167,8 @@ func (m *memoria) esperar(ctx context.Context) {
 
 // Estado para a tela e para decidir se liga um agente. "nossa" só sai com a memória respondendo agora: com ela muda, o
 // hook de início seguraria o agente por 5 s.
-func (m *memoria) Estado(projeto string) situacaoMemoria {
-	if e, fora := m.doDono(projeto); fora {
+func (m *memoria) Estado(pastaConfig, projeto string) situacaoMemoria {
+	if e, fora := m.doDono(pastaConfig, projeto); fora {
 		return e
 	}
 	v := m.vista.Load()
@@ -180,12 +181,12 @@ func (m *memoria) Estado(projeto string) situacaoMemoria {
 // Preparar deixa tudo pronto para abrir um agente do projeto: liga a memória, espera ela responder (até o ctx acabar) e
 // cria o projeto nela. pasta é o AI_MEMORY_HOME do agente. Só ligue a memória ao agente com Modo "nossa"; nos outros
 // casos o agente abre sem ela.
-func (m *memoria) Preparar(ctx context.Context, projeto, slug string) (pasta string, e situacaoMemoria) {
-	if e = m.Ligar(projeto); e.Modo == "do_dono" {
+func (m *memoria) Preparar(ctx context.Context, pastaConfig, projeto, slug string) (pasta string, e situacaoMemoria) {
+	if e = m.Ligar(pastaConfig, projeto); e.Modo == "do_dono" {
 		return "", e
 	}
 	m.esperar(ctx)
-	if e = m.Estado(projeto); e.Modo != "nossa" {
+	if e = m.Estado(pastaConfig, projeto); e.Modo != "nossa" {
 		return "", e
 	}
 	pasta, err := m.criarProjeto(ctx, slug)
@@ -244,8 +245,8 @@ func (m *memoria) parar(recarga bool) {
 }
 
 // doDono: com o ai-memory da pessoa, ou sem conseguir saber, a memória do compasso não entra neste projeto.
-func (m *memoria) doDono(projeto string) (e situacaoMemoria, fora bool) {
-	usa, motivo, err := memoriaDoDono(m.casa, "", projeto)
+func (m *memoria) doDono(pastaConfig, projeto string) (e situacaoMemoria, fora bool) {
+	usa, motivo, err := memoriaDoDono(m.casa, pastaConfig, projeto)
 	if err != nil {
 		return situacaoMemoria{"parada", err.Error()}, true
 	}

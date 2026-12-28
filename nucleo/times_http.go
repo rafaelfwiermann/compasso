@@ -99,9 +99,9 @@ func (n *Nucleo) listarTimesHTTP(w http.ResponseWriter, r *http.Request) {
 		responder(w, nil, err)
 		return
 	}
-	cfg := n.config()
+	cfg, daTela := n.config(), n.claudeDo(projeto)
 	v := listaTimes{Itens: []itemTimeHTTP{}, Propostas: []propostaTimeHTTP{}, Exemplo: exemploDeTime(), Projeto: projeto,
-		Tokens: tokensAbertura, Skills: skillsDaMaquina(n.pastaDaConta(usoClaude, ""), projeto), Fechadas: map[string]string{}, Comeca: true}
+		Tokens: tokensAbertura, Skills: skillsDaMaquina(n.pastaDaConta(usoClaude, daTela), projeto), Fechadas: map[string]string{}, Comeca: true}
 	if !cfg.AjudanteEnxuto {
 		v.Tokens = tokensAberturaCheio
 	}
@@ -135,7 +135,7 @@ func (n *Nucleo) listarTimesHTTP(w http.ResponseWriter, r *http.Request) {
 		v.Propostas = append(v.Propostas, x)
 	}
 	daPasta := cmp.Or(projeto, n.Casa)
-	mcps, err := n.mcpsDaPasta(daPasta, daPasta)
+	mcps, err := n.mcpsDaPasta(daTela, daPasta, daPasta)
 	if err != nil {
 		falha = errors.Join(falha, errors.New("não li os MCPs desta máquina: "+err.Error()))
 	}
@@ -217,14 +217,15 @@ func (n *Nucleo) salvarTimeDaTela(projeto, chave, versao string, t TimePronto) (
 	t.Formato = formatoTime
 	arrumarTime(&t)
 	daqui := cmp.Or(t.Projeto, projeto) // as skills e os MCPs são os do projeto em que ele vale
-	pastaClaude := n.pastaDaConta(usoClaude, "")
+	conta := n.claudeDo(daqui)
+	pastaClaude := n.pastaDaConta(usoClaude, conta)
 	m := Maquina{Skill: func(s string) bool { return temSkill(pastaClaude, daqui, s) }}
 	if err := validarTime(t, m); err != nil {
 		return "", noCampo(t, m, err)
 	}
 	pasta := cmp.Or(daqui, n.Casa)
 	for i, x := range t.Membros {
-		mcps, err := n.pedirMCPs(&espaco{RegWorkspace: RegWorkspace{Caminho: pasta}}, pasta, x.MCPs) // do espaço, ela só usa o caminho
+		mcps, err := n.pedirMCPs(&espaco{RegWorkspace: RegWorkspace{Caminho: pasta}}, conta, pasta, x.MCPs) // do espaço, ela só usa o caminho
 		if err != nil {
 			return "", erroNoCampo{i + 1, "mcps", strings.TrimPrefix(err.Error(), "mcps: ")}
 		}

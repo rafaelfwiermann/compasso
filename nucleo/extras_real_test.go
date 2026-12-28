@@ -26,6 +26,21 @@ import (
 	"time"
 )
 
+// mcpsDaMaquina: os dos .mcp.json deste computador, nas pastas acima da temporária. Vão como negados: nenhum teste os abre.
+func mcpsDaMaquina(t *testing.T, projeto string) (nomes []string) {
+	t.Helper()
+	for _, dir := range atePorCima(projeto)[1:] {
+		var l claudeLido
+		if _, err := lerDoClaude(".mcp.json", filepath.Join(dir, ".mcp.json"), &l); err != nil {
+			t.Fatal(err)
+		}
+		for nome := range l.MCPServers {
+			nomes = append(nomes, nome)
+		}
+	}
+	return nomes
+}
+
 func TestExtrasNoClaudeReal(t *testing.T) {
 	if os.Getenv("COMPASSO_CLAUDE_REAL") != "1" {
 		t.Skip("só com COMPASSO_CLAUDE_REAL=1")
@@ -60,19 +75,8 @@ func TestExtrasNoClaudeReal(t *testing.T) {
 	t.Setenv("HOME", casa)
 	projeto, _ := repositorio(t)
 
-	// os .mcp.json deste computador, das pastas acima da temporária: nunca são abertos por este teste
-	var daMaquina []string
-	for _, dir := range atePorCima(projeto)[1:] {
-		var l claudeLido
-		if _, err := lerDoClaude(".mcp.json", filepath.Join(dir, ".mcp.json"), &l); err != nil {
-			t.Fatal(err)
-		}
-		for nome := range l.MCPServers {
-			daMaquina = append(daMaquina, nome)
-		}
-	}
 	porJSON(t, filepath.Join(cfg, "settings.json"), map[string]any{"skipDangerousModePermissionPrompt": true,
-		"enableAllProjectMcpServers": true, "disabledMcpjsonServers": daMaquina,
+		"enableAllProjectMcpServers": true, "disabledMcpjsonServers": mcpsDaMaquina(t, projeto),
 		// pelo arquivo, e não pelo ambiente: é o que chega também a quem a lista abre, que limpa o ambiente
 		"env": map[string]string{"ANTHROPIC_BASE_URL": api.URL, "ANTHROPIC_AUTH_TOKEN": "prova",
 			"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1"}})

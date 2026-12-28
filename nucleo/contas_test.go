@@ -61,22 +61,22 @@ func TestServidorLeAPastaDosTerminais(t *testing.T) {
 	}
 
 	t.Run("agentes", func(t *testing.T) {
-		if a, err := b.n.agenteDasPastas(projeto, "da-casa"); err != nil || a.arquivo != daCasa {
+		if a, err := b.n.agenteDasPastas("", projeto, "da-casa"); err != nil || a.arquivo != daCasa {
 			t.Error(a.arquivo, err)
 		}
-		if a, err := b.n.agenteDasPastas(projeto, "de-fora"); err == nil {
+		if a, err := b.n.agenteDasPastas("", projeto, "de-fora"); err == nil {
 			t.Error("achou", a.arquivo)
 		}
 	})
-	t.Run("mcps", func(t *testing.T) { soODaCasa(t, regOk(b.n.mcpsDaPasta(projeto, projeto))(t)) })
+	t.Run("mcps", func(t *testing.T) { soODaCasa(t, regOk(b.n.mcpsDaPasta("", projeto, projeto))(t)) })
 	t.Run("memória", func(t *testing.T) {
-		if s, fora := b.n.novaMemoria().doDono(projeto); !fora || s.Modo != "do_dono" {
+		if s, fora := b.n.novaMemoria().doDono("", projeto); !fora || s.Modo != "do_dono" {
 			t.Error(s, fora)
 		}
 	})
 	t.Run("lista de skills e MCPs", func(t *testing.T) {
 		escrever(t, filepath.Join(outra, "settings.json"), `{`)
-		f := b.n.lerFatos(projeto)
+		f := b.n.lerFatos("", projeto)
 		if len(f.erros) != 0 {
 			t.Error("leu o settings.json estragado da outra pasta:", f.erros)
 		}
@@ -86,7 +86,7 @@ func TestServidorLeAPastaDosTerminais(t *testing.T) {
 		notas := t.TempDir()
 		t.Setenv("COMPASSO_APP_CLAUDE", os.Args[0])
 		t.Setenv(envAmbiente, notas)
-		lerExtrasDoClaude(t.Context(), projeto, nil)
+		lerExtrasDoClaude(t.Context(), nil, projeto, nil)
 		abertos := regOk(os.ReadDir(notas))(t)
 		if len(abertos) != 2 {
 			t.Fatal("abriu", len(abertos))

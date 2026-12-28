@@ -15,10 +15,11 @@ import { enderecoDaVersao, lerConta } from '../main/ia-claude';
 import { arrumarIas, paginaIas } from '../main/ias';
 import { ErroHttp } from '../main/pedido';
 import { nodeFalso } from './node-falso';
+import { apagarPasta } from './apagar-pasta';
 
 const pasta = (t: TestContext) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compasso é '));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  t.after(() => apagarPasta(dir));
   return dir;
 };
 

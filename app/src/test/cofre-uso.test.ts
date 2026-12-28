@@ -17,6 +17,7 @@ import { espiarSenhas } from '../main/navegador-assumido';
 import { type MesaDoLogin, porTrava, preencher, travar } from '../main/navegador-login';
 import { Recusa } from '../main/navegador-pedidos';
 import { type Instantaneo, Segredos } from '../main/navegador-segredos';
+import { apagarPasta } from './apagar-pasta';
 
 const SENHA = 'S3nh@ inventada&ZQ8';
 const TOTP = 'JBSWY3DPEHPK3PXP';
@@ -25,7 +26,7 @@ const LOJA = 'https://loja.exemplo';
 /** arquivo: o de outro cofre, para abrir de novo. */
 function montar(t: TestContext) {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'cofre João uso '));
-  t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+  t.after(() => apagarPasta(pasta));
   const arquivo = path.join(pasta, 'cofre.json');
   const cifra = {
     disponivel: async () => true,
