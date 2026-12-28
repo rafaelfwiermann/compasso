@@ -38,6 +38,9 @@ var camposMCPCodex = strings.Fields(`
 // doProvedor: com outro provedor escolhido, estes são dele, e na assinatura o Codex não acharia o modelo.
 var doProvedor = strings.Fields("model review_model model_context_window model_auto_compact_token_limit model_auto_compact_token_limit_scope")
 
+// comSenhaCodex: roda comando ou fala com um serviço, e a pessoa pode ter escrito uma senha ali.
+var comSenhaCodex = strings.Fields("hooks mcp_servers notify")
+
 var (
 	reLoginCodex = regexp.MustCompile(`^(forced_|cli_auth_|mcp_oauth_|openai_|chatgpt_|oss_provider|model_provider|model_catalog|otel)`)
 	// dentro das tabelas que vão, o que tem nome de chave ou de endereço de serviço não vai
@@ -93,13 +96,19 @@ func levarToml(orig, atual []byte) (a arquivoNovo, err error) {
 		switch {
 		case fora >= 0:
 			a.deixar(nomeToml(x.caminhos[fora]), motivoToml(x.caminhos[fora], provedor))
+			if fora > 0 {
+				a.deixar(nomeToml(x.caminhos[0]), "Está numa linha só, entre { }, com algo que não vai, e ficou inteira: o que ela proíbe ou esconde também não foi.")
+			}
 			continue
 		case x.tabela && b.Len() > 0:
 			b.WriteString("\n")
 		}
 		b.WriteString(x.texto + "\n")
-		if !x.tabela {
-			a.levar(nomeToml(x.caminhos[0]))
+		if nome := nomeToml(x.caminhos[0]); !x.tabela {
+			a.levar(nome)
+			if slices.Contains(comSenhaCodex, x.caminhos[0][0]) || reSenhaNoEndereco.MatchString(x.texto) {
+				a.marcarSenha(nome)
+			}
 		}
 	}
 	if len(a.leva) == 0 {
@@ -112,12 +121,13 @@ func levarToml(orig, atual []byte) (a arquivoNovo, err error) {
 
 // codexVai: c é o nome inteiro. Se o de uma tabela não vai, nada debaixo dela vai: sozinho, cairia na tabela de cima. provedor: o arquivo escolhe outro que não a OpenAI.
 func codexVai(c []string, provedor bool) bool {
+	nomesDaPessoa := c[0] == "projects" || c[0] == "permissions" // o nome é uma pasta, um arquivo ou um site, e pode ser o que ela proibiu
 	switch partes, tem := partesCodex[c[0]]; {
 	case c[0] == "mcp_servers" || c[0] == "profiles":
 		return true // já conferidos, cada um inteiro
 	case tem:
 		return len(c) == 1 || slices.Contains(partes, c[1])
-	case c[0] != "projects" && slices.ContainsFunc(c[1:], reChaveCodex.MatchString): // nos projetos, o nome é uma pasta
+	case !nomesDaPessoa && slices.ContainsFunc(c[1:], reChaveCodex.MatchString):
 		return false
 	}
 	return slices.Contains(camposCodex, c[0]) && !(provedor && slices.Contains(doProvedor, c[0]))
@@ -140,7 +150,9 @@ func motivoToml(c []string, provedor bool) string {
 	case c[0] == "mcp_servers":
 		return foraMCP
 	case c[0] == "profiles" || c[0] == "profile":
-		return "O perfil usa algo que não vai, e pela metade ele mudaria."
+		return "O perfil usa algo que não vai, e pela metade ele mudaria: o que ele proíbe também não foi."
+	case c[0] == "apps" || c[0] == "plugins":
+		return "Não está na lista do que o compasso leva: o que você desligou aí volta ligado na conta nova."
 	case slices.Contains(camposCodex, c[0]):
 		return "Tem dentro um campo com nome de chave ou de endereço."
 	}

@@ -84,6 +84,7 @@ type Nucleo struct {
 	configBoa     *Config    // a última que deu para ler; nil = nenhuma desde que o servidor subiu
 	logins        sync.Map   // id da conta -> quando o programa disse que ela está com login (contas_escolha.go)
 	levando       sync.Mutex // uma leva por vez (contas_levar.go)
+	levadas       sync.Map   // id da conta -> quando se levou por último: a lista de skills e MCPs de antes não vale
 	tirando       sync.Map   // id da conta que está sendo tirada: nada abre nela enquanto se olha quem está aberto (tirarConta)
 
 	// LerModelos pergunta os modelos ao programa da IA ou, no Claude, confere um id (o teste troca)

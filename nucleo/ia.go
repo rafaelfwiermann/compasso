@@ -135,6 +135,9 @@ func (n *Nucleo) abrirIAHTTP(ia string) http.HandlerFunc {
 				v.Args, v.Aviso, err = n.argsAntigravity(p.Projeto, v.escolhaModelo)
 			} else {
 				v.Args, v.Aviso, err = n.argsCodex(conta, p.Projeto, v.escolhaModelo)
+				if err == nil { // ler as instruções demora, e nesse meio a conta pode ter saído
+					err = n.podeUsarAgora(ia, idDaConta(ia, conta), "")
+				}
 			}
 			v.Args = append([]string{}, v.Args...) // [] e não null: sem args, o app entende que o servidor é antigo
 		}

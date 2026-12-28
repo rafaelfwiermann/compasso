@@ -25,6 +25,12 @@ export function envLimpo(base: NodeJS.ProcessEnv = process.env, comChaves = fals
   return e;
 }
 
+/** env com mais por cima. O Windows não separa maiúsculas: com Codex_Home e CODEX_HOME juntas, valeria a primeira. */
+export function comMais(env: Record<string, string>, mais: Record<string, string> = {}): Record<string, string> {
+  const trocadas = new Set(Object.keys(mais).map(k => k.toUpperCase()));
+  return { ...Object.fromEntries(Object.entries(env).filter(([k]) => !trocadas.has(k.toUpperCase()))), ...mais };
+}
+
 export class Ptys {
   private m = new Map<string, pty.IPty>();
   /** Último tamanho pedido a cada uma; o `cols` do node-pty só muda depois, quando o ConPTY está pronto. */

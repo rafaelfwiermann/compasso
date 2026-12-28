@@ -13,8 +13,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -36,6 +38,8 @@ type itemLevado struct {
 	Motivo string   `json:"motivo,omitempty"`
 	Leva   []string `json:"leva,omitempty"` // os nomes dos campos e dos MCPs, nunca os valores
 	Fora   []deFora `json:"fora,omitempty"`
+	// dos que vão, os que podem ter uma senha escrita pela pessoa. No env, com o nome da variável (env.HTTPS_PROXY)
+	PodeTerSenha []string `json:"pode_ter_senha,omitempty"`
 }
 
 type deFora struct {
@@ -46,7 +50,8 @@ type deFora struct {
 type levados struct {
 	Conta string       `json:"conta"`
 	Itens []itemLevado `json:"itens"`
-	Erro  string       `json:"erro,omitempty"` // só ao adicionar: a conta existe, e nada foi levado
+	Aviso string       `json:"aviso,omitempty"` // só se algum item pode ter senha
+	Erro  string       `json:"erro,omitempty"`  // só ao adicionar: a conta existe, e nada foi levado
 }
 
 // contaAdicionada: sem o pedido de levar, é a configuração de sempre.
@@ -60,6 +65,8 @@ const (
 	foraDesconhecido = "Não está na lista do que o compasso leva."
 	foraMCP          = "Este MCP tem um campo que o compasso não conhece, e pela metade ele poderia abrir com mais do que você deixou."
 	foraModelo       = "O modelo é de outro provedor, e a assinatura não o tem."
+
+	avisoSenha = "Login e chave de cobrança nunca vão. Mas a senha que você escreveu dentro de um hook, plugin, linha de status, MCP ou proxy vai junto, neste mesmo computador."
 )
 
 // ---------- as listas ----------
@@ -102,6 +109,10 @@ var (
 	camposOAuthClaude = strings.Fields("authServerMetadataUrl callbackPort clientId scopes")
 	// negadosNoProjeto: o que a pessoa desligou num projeto, no .claude.json. Sem isso, o MCP que vai abriria ligado lá
 	negadosNoProjeto = strings.Fields("disabledMcpServers disabledMcpjsonServers")
+
+	// comSenhaClaude: roda comando ou fala com um serviço, e a pessoa pode ter escrito uma senha ali. Nos outros campos, só dentro de um endereço
+	comSenhaClaude    = strings.Fields("fileSuggestion hooks pluginConfigs statusLine subagentStatusLine")
+	reSenhaNoEndereco = regexp.MustCompile(`://[^/\s"']*@|"headers"`)
 
 	pastasQueVao = map[string][]string{usoClaude: {"rules", "skills", "agents", "commands"}, usoCodex: {"skills"}}
 	trocaveis    = map[string][]string{usoClaude: {"CLAUDE.md", "settings.json", ".claude.json"}, usoCodex: {"AGENTS.md", "config.toml"}}
@@ -155,6 +166,9 @@ func (n *Nucleo) levarParaConta(conta string, fazer bool, trocar []string) (v le
 				programasUso[ia].nome)
 		}
 	}
+	if real, err := caminhoReal(l.para); err != nil || chavePasta(real) != chavePasta(filepath.Join(serve.contas, id)) {
+		return v, recusado("a pasta desta conta não se lê ou leva para outro lugar, e levar gravaria lá: em %s, troque a ligação por uma pasta comum", n.pastaDasContas())
+	}
 	if ia == usoClaude {
 		l.doClaude(n.Casa)
 	} else {
@@ -172,13 +186,18 @@ func (n *Nucleo) levarParaConta(conta string, fazer bool, trocar []string) (v le
 		}
 	}
 	if fazer {
+		n.levadas.Store(id, time.Now())
 		estados := map[string]string{} // só os nomes fixos daqui: campo, MCP e erro podem ter o que é da pessoa
 		for _, it := range l.itens {
 			estados[it.Nome] = it.Estado
 		}
 		n.evento(n.Casa, map[string]any{"ev": "contas", "acao": "levar", "conta": id, "itens": estados})
 	}
-	return levados{Conta: id, Itens: l.itens}, nil
+	v = levados{Conta: id, Itens: l.itens}
+	if slices.ContainsFunc(l.itens, func(it itemLevado) bool { return len(it.PodeTerSenha) > 0 }) {
+		v.Aviso = avisoSenha
+	}
+	return v, nil
 }
 
 func tipoDe(p string) string {
@@ -200,7 +219,7 @@ func (l *levada) doClaude(casa string) {
 	l.arquivo(".claude.json", claudeJSON, func(orig, atual []byte) (arquivoNovo, error) {
 		a, err := levarMCPs(orig, atual)
 		if err == nil && len(a.leva) > 0 && !serve {
-			err = errors.New("o settings.json não foi, e nele pode haver MCP que você negou: resolva o settings.json primeiro")
+			err = errors.New("o settings.json não foi, e nele pode haver MCP que você negou ou que só abre perguntando: resolva o settings.json primeiro")
 		}
 		return a, err
 	})
@@ -213,19 +232,30 @@ type arquivoNovo struct {
 	soma  bool // só acrescenta ao que há na conta, sem trocar nada
 	leva  []string
 	fora  []deFora
+	senha []string
 }
 
-func (a *arquivoNovo) levar(nome string) {
-	if !slices.Contains(a.leva, nome) {
-		a.leva = append(a.leva, nome)
+func (a *arquivoNovo) levar(nome string) { a.leva = juntarNome(a.leva, nome) }
+
+func (a *arquivoNovo) marcarSenha(nome string) { a.senha = juntarNome(a.senha, nome) }
+
+func juntarNome(lista []string, nome string) []string {
+	if nome = nomeQueSai(nome); slices.Contains(lista, nome) {
+		return lista
 	}
+	return append(lista, nome)
+}
+
+// nomeQueSai: o nome é da pessoa, e na resposta não pode sair um e-mail nem uma senha.
+func nomeQueSai(nome string) string {
+	if nome = umaLinha(nome, 100); dadoPessoal(nome) != "" {
+		return "um campo que parece ter senha ou dado pessoal no nome"
+	}
+	return nome
 }
 
 func (a *arquivoNovo) deixar(campo, motivo string) {
-	if campo = umaLinha(campo, 100); dadoPessoal(campo) != "" {
-		campo = "um campo que parece ter senha ou dado pessoal no nome"
-	}
-	if x := (deFora{campo, motivo}); !slices.Contains(a.fora, x) {
+	if x := (deFora{nomeQueSai(campo), motivo}); !slices.Contains(a.fora, x) {
 		a.fora = append(a.fora, x)
 	}
 }
@@ -259,7 +289,7 @@ func (l *levada) arquivo(nome, origem string, montar func(orig, atual []byte) (a
 		tem = nil
 	}
 	a, err := montar(orig, tem)
-	it.Leva, it.Fora = a.leva, a.fora
+	it.Leva, it.Fora, it.PodeTerSenha = a.leva, a.fora, a.senha
 	switch {
 	case err != nil:
 		return falhou("O " + nome + " não vai: " + err.Error() + ".")
@@ -273,20 +303,24 @@ func (l *levada) arquivo(nome, origem string, montar func(orig, atual []byte) (a
 		return atual, true
 	case tem != nil && !a.soma && !slices.Contains(l.trocar, nome):
 		it.Estado, it.Motivo = diferente, "A conta já tem um "+nome+" diferente, e ele não foi trocado."
+		if slices.Contains(a.leva, "permissions") {
+			it.Motivo += " O que você proíbe no seu (permissions) também não foi."
+		}
 		return atual, true
 	case !l.fazer:
 		it.Estado = levaria
 		return []byte(a.texto), true
 	}
-	gravar := gravarGuardando // o trocado fica ao lado, como settings-1.json
-	if nome == ".claude.json" {
-		gravar = gravarAtomico // tem o e-mail da conta: sem outra cópia dele
+	err = nil                                   // sem o "não existe" da leitura
+	if atual != nil && nome != ".claude.json" { // o trocado fica ao lado, como settings-1.json; o .claude.json tem o e-mail da conta
+		err = guardarAoLado(destino, string(atual))
 	}
-	agora, err := lerDaPessoa(destino) // o Claude aberto na conta grava nele
-	if err != nil && !errors.Is(err, os.ErrNotExist) || !bytes.Equal(agora, atual) {
+	if err == nil {
+		err = gravarSeNaoMudou(destino, a.texto, atual) // o programa aberto na conta grava nele
+	}
+	if errors.Is(err, errMudou) {
 		return falhou("O " + nome + " da conta mudou neste instante: tente de novo.")
-	}
-	if err := gravar(destino, a.texto); err != nil {
+	} else if err != nil {
 		return falhou("Não gravei o " + nome + ": " + porQueNaoDeu(err) + ". O que havia na conta continua lá.")
 	}
 	it.Estado = levado
@@ -304,7 +338,7 @@ func lerDaPessoa(arq string) ([]byte, error) {
 		return nil, fs.ErrInvalid
 	}
 	b, err := lerArquivo(arq)
-	return bytes.TrimPrefix(b, []byte("\ufeff")), err
+	return semBOM(b), err
 }
 
 // porQueNaoDeu: sem o caminho nem o texto do Windows, que vem na língua dele.
@@ -429,6 +463,8 @@ func levarAjustes(orig, atual []byte) (a arquivoNovo, err error) {
 				if motivo := envNaoVai(nome, env[nome]); motivo != "" {
 					a.deixar("env."+nome, motivo)
 					delete(env, nome)
+				} else if bytes.ContainsRune(env[nome], '@') {
+					a.marcarSenha("env." + nome)
 				}
 			}
 			if len(env) == 0 {
@@ -443,6 +479,9 @@ func levarAjustes(orig, atual []byte) (a arquivoNovo, err error) {
 		}
 		vai[campo] = s[campo]
 		a.levar(campo)
+		if comando := slices.Contains(comSenhaClaude, campo) && !mesmoJSON(s[campo], []byte("{}")); comando || campo != "env" && reSenhaNoEndereco.Match(s[campo]) {
+			a.marcarSenha(campo)
+		}
 	}
 	if len(vai) == 0 {
 		return a, nil
@@ -490,12 +529,12 @@ func mesmoJSON(a, b []byte) bool {
 	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
-// negacoesEm: o que o settings.json da pessoa nega de MCP também está no da conta.
+// negacoesEm: o que o settings.json da pessoa nega de MCP também está no da conta. O que só abre perguntando pode lá estar negado.
 func negacoesEm(pessoa, conta []byte) bool {
 	type ajustes struct {
 		AllowedMcpServers json.RawMessage
 		DeniedMcpServers  []any
-		Permissions       struct{ Deny []any }
+		Permissions       struct{ Deny, Ask []any }
 	}
 	var p, c ajustes
 	if json.Unmarshal(pessoa, &p) != nil || !vazio(conta) && json.Unmarshal(conta, &c) != nil {
@@ -509,8 +548,14 @@ func negacoesEm(pessoa, conta []byte) bool {
 			return false
 		}
 	}
+	deMCP := func(x any) bool { s, _ := x.(string); return strings.HasPrefix(s, "mcp__") }
 	for _, x := range p.Permissions.Deny {
-		if s, _ := x.(string); strings.HasPrefix(s, "mcp__") && !tem(c.Permissions.Deny, x) {
+		if deMCP(x) && !tem(c.Permissions.Deny, x) {
+			return false
+		}
+	}
+	for _, x := range p.Permissions.Ask {
+		if deMCP(x) && !tem(c.Permissions.Ask, x) && !tem(c.Permissions.Deny, x) {
 			return false
 		}
 	}
@@ -550,6 +595,7 @@ func levarMCPs(orig, atual []byte) (a arquivoNovo, err error) {
 			continue
 		}
 		a.levar(nome)
+		a.marcarSenha(nome)
 		if ja, tem := dela[nome]; !tem || !mesmoJSON(ja, seus[nome]) {
 			a.igual, a.soma = false, a.soma && !tem
 			dela[nome] = seus[nome]

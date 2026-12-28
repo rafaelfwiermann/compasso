@@ -10,7 +10,7 @@ import { acharClaude, exigirClaude, FaltaPrograma, linhaDeComando } from './clau
 import type { ContaAberta } from './contas';
 import { Falhas, motivoDaSaida, motivoDoErro, saiuNaHora, type Motivo } from './falhas';
 import { ehArquivo, noPath } from './noPath';
-import { envLimpo, Ptys } from './ptys';
+import { comMais, envLimpo, Ptys } from './ptys';
 import { conversaAberta } from './sessaoClaude';
 import { acharShell, terminalComum } from './shells';
 
@@ -382,8 +382,7 @@ export class Avulsos {
     // sem esperar o 'pty-abrir' da tela: ele só ajusta o tamanho
     try {
       const limpo = envLimpo(env, p.tipo === 'terminal' && !comando);
-      for (const k of Object.keys(limpo)) if (abertura.env?.[k.toUpperCase()]) delete limpo[k]; // o Windows não separa maiúsculas
-      abertura.pid = this.o.ptys.abrir(id, exe, args, pasta, 80, 24, { ...limpo, ...abertura.env });
+      abertura.pid = this.o.ptys.abrir(id, exe, args, pasta, 80, 24, comMais(limpo, abertura.env));
     } catch (e) {
       this.o.dados(id, `\r\n[falha ao abrir ${exe}: ${(e as Error).message}]\r\n`);
       this.o.saiu(id, -1);
