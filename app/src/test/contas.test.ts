@@ -6,12 +6,20 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { Config } from '../comum/config';
-import { levadoDoServidor, mudancaContas } from '../comum/contas';
+import { type AbertoNaConta, levadoDoServidor, mudancaContas } from '../comum/contas';
 import type { PedidoIaClaude, RespostaIaClaude } from '../comum/ia-claude';
 import { validar } from '../comum/ipc';
 import { Avulsos, type ModoAvulso, soPadrao } from '../main/avulsos';
 import { ConfigServidor } from '../main/config';
-import { type ContaAberta, contaDoServidor, envDaConta, haOutraConta, pastaDasContas } from '../main/contas';
+import {
+  type AvulsoNaConta,
+  type ContaAberta,
+  contaDoServidor,
+  envDaConta,
+  haOutraConta,
+  pastaDasContas,
+} from '../main/contas';
+import { idPainel } from '../main/estado';
 import { Falhas } from '../main/falhas';
 import { donoDoLogin } from '../main/ia-claude';
 import { paginaIas } from '../main/ias';
@@ -166,6 +174,7 @@ if (args.startsWith('app-server')) for (const b = Buffer.alloc(9999); ; ) { // s
 }
 process.exit(9);
 `;
+const WS = '3f2b9c1e-7a44-4d0b-9a51-2c6e8f1b0d23';
 function cena(t: TestContext) {
   const dir = pasta(t);
   for (const exe of ['claude.exe', 'codex.exe']) nodeFalso(path.join(dir, exe));
@@ -183,7 +192,8 @@ function cena(t: TestContext) {
   const pedidos: string[] = [];
   const prazos = new Map<string, number>();
   const terminais: (ContaAberta | undefined)[] = [];
-  let abertos: string[] = [];
+  let abertos: AvulsoNaConta[] = [];
+  const fechados: string[] = [];
   let recusa: Error | undefined;
   let soNa = '';
   let resposta: unknown = CONFIG;
@@ -212,8 +222,9 @@ function cena(t: TestContext) {
       .filter(Boolean)
       .sort();
   return {
-    ...{ dir, env, dasContas, onde, entrar, pedidos, prazos, terminais, rodou },
-    comAbertos: (l: string[]) => (abertos = l),
+    ...{ dir, env, dasContas, onde, entrar, pedidos, prazos, terminais, rodou, fechados },
+    comAbertos: (l: string[]) =>
+      (abertos = l.map((nome, i) => ({ ws: WS, id: `v${i + 1}`, nome, fechar: async () => void fechados.push(nome) }))),
     recusar: (e?: Error, rota = '') => ([recusa, soNa] = [e, rota]),
     devolver: (r: unknown) => (resposta = r),
     mandar: async (p: PedidoIaClaude) => {
@@ -334,6 +345,60 @@ test('tirar: com terminal aberto não tira; tirada, sai do login; o logout que n
   assert.ok(c.prazos.get('/api/contas/tirar')! >= 20000, 'o servidor espera 5 s por projeto que não responde');
   assert.deepEqual(c.pedidos.slice(-2), ['/api/contas/tirar {"conta":"claude-2-7f3a"}', 'config']);
   assert.ok(!/pessoal|example/i.test(log.join('\n')), log.join('\n'));
+});
+
+test('tirar com avulso e agente abertos: uma lista só; fecha o que o dono viu, e só depois de o servidor aceitar', async t => {
+  const c = cena(t);
+  const conta = 'claude-2-7f3a';
+  c.entrar(conta, { email: EMAIL, orgId: 'o' });
+  const tirar = async (fechar?: AbertoNaConta[]) => {
+    const r = await c.mandar({ tipo: 'contas', mudanca: { fazer: 'tirar', conta, ...(fechar && { fechar }) } });
+    assert.ok(r);
+    return 'erro' in r ? { erro: r.erro, abertos: r.abertos ?? [] } : { erro: '', abertos: [] };
+  };
+  c.comAbertos(['Claude 1 · Pessoal (loja)']);
+  const agentes = [
+    { ws: WS, agente: 3, nome: 'O1 da M1 (loja)' },
+    { ws: WS, agente: 4, nome: 'A1 da M1 (loja)', sem_entrega: true },
+  ];
+  c.devolver({ ...CONFIG, abertos: agentes });
+  const visto = await tirar();
+  assert.equal(
+    visto.erro,
+    'Ainda há terminal aberto nesta conta. Feche antes: O1 da M1 (loja), A1 da M1 (loja), Claude 1 · Pessoal (loja).',
+  );
+  assert.deepEqual(
+    visto.abertos.map(a => [a.id, a.agente, a.semEntrega]),
+    [
+      [idPainel(WS, 3), 3, undefined],
+      [idPainel(WS, 4), 4, true],
+      ['v1', undefined, undefined],
+    ],
+  );
+  const pediu = () => c.pedidos.filter(p => p.startsWith('/api/contas/tirar'));
+  assert.deepEqual([pediu(), c.fechados, c.rodou()], [[], [], []]);
+  // surgiu um agente que o dono não viu: o servidor recusa, e nada fecha
+  const novo = { abertos: [{ ws: WS, agente: 5, nome: 'A2 da M1 (loja)' }] };
+  c.recusar(new ErroHttp(409, 'x', novo), '/api/contas/tirar');
+  assert.deepEqual(
+    (await tirar(visto.abertos)).abertos.map(a => a.nome),
+    ['A2 da M1 (loja)', 'Claude 1 · Pessoal (loja)'],
+  );
+  assert.deepEqual([c.fechados, c.rodou()], [[], []]);
+  c.recusar();
+  c.pedidos.length = 0;
+  assert.equal((await tirar(visto.abertos)).erro, '');
+  const fechar = [3, 4].map(agente => ({ ws: WS, agente }));
+  assert.deepEqual(pediu(), [`/api/contas/tirar ${JSON.stringify({ conta, fechar })}`]);
+  assert.deepEqual(c.fechados, ['Claude 1 · Pessoal (loja)']);
+  assert.ok(c.rodou().includes(`claude|auth logout|${conta}`));
+  // o servidor de antes não lista: ficam os avulsos, e dá para fechar tudo do mesmo jeito
+  c.comAbertos(['Claude 2 · Pessoal (loja)']);
+  c.recusar(new ErroHttp(404, '404 page not found'), '/api/contas/abertos');
+  assert.deepEqual(
+    (await tirar()).abertos.map(a => a.nome),
+    ['Claude 2 · Pessoal (loja)'],
+  );
 });
 
 test('tirar que passa do prazo: lê o cadastro de novo, e só se a conta saiu faz o logout', async t => {
@@ -533,13 +598,14 @@ test('avulso: abre com a pasta, o certificado e a conversa da conta, e recomeça
   assert.deepEqual([aberto[2].pasta, settings(2).env.NODE_EXTRA_CA_CERTS], [undefined, 'do programa']);
   await a.comandoIa('claude', 'entrar', () => {}, pessoal);
   assert.deepEqual(aberto[3], { args: ['auth', 'login'], pasta: daConta });
-  assert.deepEqual(a.naConta('claude-2-7f3a'), ['Claude 1 · Pessoal', 'Entrar na conta Pessoal do Claude']);
+  const naConta = () => a.naConta('claude-2-7f3a').map(x => x.titulo);
+  assert.deepEqual(naConta(), ['Claude 1 · Pessoal', 'Entrar na conta Pessoal do Claude']);
   await assert.rejects(
     a.comandoIa('claude', 'entrar', () => {}, pessoal),
     /já está aberto/,
   );
   a.saiu('v1', 0);
-  assert.deepEqual(a.naConta('claude-2-7f3a'), ['Entrar na conta Pessoal do Claude']);
+  assert.deepEqual(naConta(), ['Entrar na conta Pessoal do Claude']);
 });
 
 test('levar: "pode_ter_senha" e "aviso" são opcionais, só entram nomes com a forma certa, e valor não passa', () => {

@@ -60,8 +60,8 @@ export type ComoFechar = 'perguntar' | 'cancelar' | 'manter' | 'encerrar';
 export interface ParaMainProjetos {
   /** As respostas vêm em 'projetos' e 'abas'. */
   'projetos-ler': [];
-  /** Vai à aba do projeto, abrindo-a se não há. '' é a Home. */
-  'projeto-ir': [ws: string];
+  /** Vai à aba do projeto, abrindo-a se não há. '' é a Home. terminal: o painel que ele deve mostrar lá. */
+  'projeto-ir': [ws: string, terminal?: string];
   /** Abre o seletor do Windows. Pasta conhecida abre direto; a nova volta em 'pasta-nova'. */
   'projeto-escolher': [];
   /** O ok do dono à 'pasta-nova' de mesmo n: grava e abre. */
@@ -78,6 +78,8 @@ export interface ParaRendererProjetos {
   projetos: [projetos: ProjetoTela[] | null];
   /** Só os projetos, na ordem da barra; a Home não vem. */
   abas: [abas: AbaProjeto[]];
+  /** À página do projeto, depois do 'projeto-ir' com terminal. */
+  'terminal-ver': [id: string];
   /** A pasta escolhida é de um projeto da lista, e ele está abrindo. Acaba com a aba dele ou com a recusa. */
   'projeto-abrindo': [ws: string];
   /** null: tirar da tela (abriu, ou o dono escolheu outra). */
@@ -95,6 +97,7 @@ export interface PonteProjetos {
   fecharProjeto?(...a: ParaMainProjetos['projeto-fechar']): void;
   esquecerProjeto?(...a: ParaMainProjetos['projeto-esquecer']): void;
   aoProjetos?(f: (...a: ParaRendererProjetos['projetos']) => void): void;
+  aoTerminal?(f: (...a: ParaRendererProjetos['terminal-ver']) => void): void;
   aoAbas?(f: (...a: ParaRendererProjetos['abas']) => void): void;
   aoAbrindo?(f: (...a: ParaRendererProjetos['projeto-abrindo']) => void): void;
   aoPastaNova?(f: (...a: ParaRendererProjetos['pasta-nova']) => void): void;
@@ -117,8 +120,11 @@ function qtd(a: unknown[], n: number, canal: string): unknown[] {
 export const validadoresProjetos: { [C in keyof ParaMainProjetos]: (a: unknown[]) => ParaMainProjetos[C] } = {
   'projetos-ler': a => qtd(a, 0, 'projetos-ler') as [],
   'projeto-ir': a => {
-    const [v] = qtd(a, 1, 'projeto-ir');
-    return [v === '' ? '' : ws(v)];
+    const [v, terminal] = qtd(a, a.length === 2 ? 2 : 1, 'projeto-ir');
+    const projeto = v === '' ? '' : ws(v);
+    if (terminal === undefined) return [projeto];
+    if (typeof terminal !== 'string' || !/^[\w-]{1,40}$/.test(terminal)) throw new Error('terminal invalido');
+    return [projeto, terminal];
   },
   'projeto-escolher': a => qtd(a, 0, 'projeto-escolher') as [],
   'projeto-gravar': a => {

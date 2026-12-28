@@ -12,7 +12,16 @@ import type {
   VersaoClaude,
 } from '../comum/ia-claude';
 import { acharIa, type ComandoIa, exigirPrograma, lerVersao } from './avulsos';
-import { type ContaAberta, envDaConta, exigirPasta, lerContas, mudarContas, type ProgramaComContas } from './contas';
+import {
+  type AvulsoNaConta,
+  type ContaAberta,
+  envDaConta,
+  exigirPasta,
+  lerContas,
+  mudarContas,
+  type ProgramaComContas,
+  RecusaDeAbertos,
+} from './contas';
 import { SEM_RESPOSTA, semSegredo } from './falhas';
 import { antigravity } from './ia-antigravity';
 import { claude, contasDoClaude } from './ia-claude';
@@ -58,7 +67,7 @@ interface Opcoes {
   responder(n: number, r: RespostaIaClaude | null): void;
   /** Só com mais de uma conta: a última configuração, a pasta delas e os terminais avulsos de pé em cada uma. */
   contas?(): { config: Config | null; dasContas: string };
-  abertosNaConta?(conta: string): string[];
+  abertosNaConta?(conta: string): AvulsoNaConta[];
   env?: Env;
 }
 
@@ -185,7 +194,8 @@ export function paginaIas(o: Opcoes) {
           exe: () => exigirPrograma(ia, env),
           abertos: conta => o.abertosNaConta?.(conta) ?? [],
           gravar: async (rota, corpo) => {
-            const nova = await o.servidor.pedir<Config>(rota, corpo, PRAZO_CONTAS);
+            // fechar os agentes junto leva mais que a conferência
+            const nova = await o.servidor.pedir<Config>(rota, corpo, corpo && 'fechar' in corpo ? 60000 : PRAZO_CONTAS);
             await o.servidor.lerConfig();
             return nova;
           },
@@ -218,6 +228,7 @@ export function paginaIas(o: Opcoes) {
         pedido: p.tipo,
         erro: semResposta(erro) ? SEM_RESPOSTA : semSegredo(erro.message),
         campo: typeof campo === 'string' ? campo : '',
+        ...(erro instanceof RecusaDeAbertos && { abertos: erro.abertos }),
       });
     }
   };

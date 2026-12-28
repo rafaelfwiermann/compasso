@@ -401,9 +401,11 @@ export class Avulsos {
   }
 
   /** Os terminais de pé nesta conta, com o login dela. */
-  naConta(conta: string): string[] {
+  naConta(conta: string): { id: string; titulo: string }[] {
     const da = ({ comando, modo }: Abertura) => (comando?.conta ?? modo.conta)?.id;
-    return this.lista.filter(a => a.vivo && da(this.aberturas.get(a.id)!) === conta).map(a => a.titulo);
+    return this.lista
+      .filter(a => a.vivo && da(this.aberturas.get(a.id)!) === conta)
+      .map(({ id, titulo }) => ({ id, titulo }));
   }
 
   /** A conversa do Claude no painel; '' se não há. undefined: o id não é de avulso. */
@@ -450,10 +452,12 @@ export class Avulsos {
     });
   }
 
-  fechar(id: string): void {
+  /** Resolve quando o processo saiu. */
+  async fechar(id: string): Promise<void> {
     const a = this.aberturas.get(id);
     this.tirar(id);
     if (a) this.o.falhas.resolver(a.chave);
+    await this.o.ptys.saida(id);
   }
 
   private tirar(id: string): void {

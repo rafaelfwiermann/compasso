@@ -242,6 +242,37 @@ test('tirar: pergunta na página, diz quais projetos passam à padrão, Esc desi
   assert.deepEqual(await porDeVolta(), [{ tipo: 'entrar', conta: 'claude-2-7f3a' }]);
 });
 
+test('tirar com terminais abertos: a lista na própria pergunta, ir até um deles, ou fechar tudo e tirar', async () => {
+  const t = await comDuas();
+  const abertos = [
+    { ws: 'ws-1', id: 'ws1-3', agente: 3, nome: 'A1 da M1 (loja)', semEntrega: true as const },
+    { ws: 'ws-2', id: 'v1', nome: 'Claude 1 · Pessoal (site)' },
+  ];
+  const perguntar = async () => {
+    await t.apertar('conta-mais:claude-2-7f3a');
+    t.menu('Tirar conta…')!.fazer!();
+    t.respostas.contas = { pedido: 'contas', erro: 'Ainda há terminal aberto. Feche antes: x.', campo: '', abertos };
+    await t.apertar('conta-tirar');
+  };
+  await perguntar();
+  assert.match(t.texto(), /Ainda está aberto nesta conta: ?A1 da M1 \(loja\) · ainda não entregou.*Claude 1/);
+  assert.match(t.texto(), /A conversa de cada um fica guardada.*Fechar tudo e tirar/);
+  assert.doesNotMatch(t.texto(), /Feche antes/); // a lista toma o lugar da frase
+  assert.deepEqual(contas(t), [{ fazer: 'tirar', conta: 'claude-2-7f3a' }]);
+  await t.apertar('conta-ir:ws-2 v1');
+  assert.deepEqual([t.irAte, t.k('conta-tirar')], [[['ws-2', 'v1']], undefined]);
+  await perguntar();
+  t.pedidos.length = 0;
+  t.respostas.contas = { pedido: 'contas', ok: { conta: 'claude-2-7f3a', aviso: '' } };
+  await t.apertar('conta-tirar');
+  const fechar = [
+    { ws: 'ws-1', id: 'ws1-3', agente: 3 },
+    { ws: 'ws-2', id: 'v1' },
+  ];
+  assert.deepEqual(contas(t), [{ fazer: 'tirar', conta: 'claude-2-7f3a', fechar }]);
+  assert.match(t.texto(), /saiu do compasso e do login/);
+});
+
 test('o mesmo login em duas contas: as duas linhas, o projeto e o Início dizem com os dois nomes, sem apontar uma', async () => {
   const iguais = (): RespostaIaClaude => {
     const r = conta({ repetida: true, mesmo: ['claude'] }) as { pedido: 'conta'; ok: ContaClaude };

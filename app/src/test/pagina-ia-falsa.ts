@@ -105,6 +105,7 @@ export function abrir({
   let mandarIas: (l: IaTela[]) => void = () => {};
   const ouvemUso: ((u: UsoTela | null) => void)[] = []; // uma por página
   let lidas = 0;
+  const irAte: string[][] = [];
   const pelaPonte: Record<string, ((...a: unknown[]) => void)[]> = { aoEstado: [], aoProjetos: [] };
   const m = montar(
     { localStorage: { getItem: () => null } },
@@ -115,6 +116,7 @@ export function abrir({
       atualizarUso: () => lidas++,
       aoEstado: (f: () => void) => pelaPonte.aoEstado.push(f),
       aoProjetos: (f: () => void) => pelaPonte.aoProjetos.push(f),
+      irProjeto: (...a: string[]) => irAte.push(a),
     },
     (i: ItemMenu[]) => (menu = i.filter((x): x is Item => typeof x === 'object' && 'texto' in x)),
     () => 0,
@@ -144,7 +146,7 @@ export function abrir({
   if (ias) mandarIas(ias);
   p.desenhar();
   return {
-    ...{ gancho, m, p, raiz, k, gravou, pedidos, idas, terminais, respostas },
+    ...{ gancho, m, p, raiz, k, gravou, pedidos, idas, terminais, respostas, irAte },
     lidas: () => lidas,
     ias: (l: IaTela[]) => mandarIas(l),
     uso: (u: UsoTela | null) => ouvemUso.forEach(f => f(u)),

@@ -61,6 +61,12 @@ function recusa(res: http.IncomingMessage, txt: string): ErroHttp {
   return new ErroHttp(res.statusCode ?? 0, msg, corpo);
 }
 
+/** O que um erro deixa no app.log: a recusa de uma conta vem do servidor também com o id no lugar do nome que o dono deu a ela. */
+export function noLog(e: Error): string {
+  const log = ((e as ErroHttp).corpo as { erro_log?: unknown } | undefined)?.erro_log;
+  return typeof log === 'string' ? log : e.message;
+}
+
 /** Ninguém respondeu: conexão recusada, prazo, outro programa na porta, ou o servidor saindo (503). */
 export const semResposta = (e: Error) =>
   e instanceof ErroHttp ? e.status === 503 : 'code' in e || /^(Timeout|Abort|Syntax)Error$/.test(e.name);

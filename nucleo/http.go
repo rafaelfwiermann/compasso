@@ -201,7 +201,8 @@ func (n *Nucleo) Handler() http.Handler {
 	api.HandleFunc("POST /api/contas/adicionar", contaHTTP(func(p pedidoContaNova) (contaAdicionada, error) { return n.adicionarELevar(p) }))
 	api.HandleFunc("POST /api/contas/levar", contaHTTP(func(p pedidoLevar) (levados, error) { return n.levarParaConta(p.Conta, p.Fazer, p.Trocar) }))
 	api.HandleFunc("POST /api/contas/renomear", contaHTTP(func(p pedidoNomeDaConta) (Config, error) { return n.renomearConta(p.Conta, p.Nome) }))
-	api.HandleFunc("POST /api/contas/tirar", contaHTTP(func(p pedidoConta) (Config, error) { return n.tirarConta(p.Conta) }))
+	api.HandleFunc("POST /api/contas/tirar", contaHTTP(func(p pedidoTirar) (Config, error) { return n.tirarConta(p.Conta, p.Fechar...) }))
+	api.HandleFunc("POST /api/contas/abertos", contaHTTP(func(p pedidoConta) (respostaAbertos, error) { return n.abertosDaConta(p.Conta) }))
 	api.HandleFunc("POST /api/contas/voltar", contaHTTP(func(p pedidoConta) (Config, error) { return n.voltarConta(p.Conta) }))
 	api.HandleFunc("POST /api/contas/tetos", contaHTTP(func(p pedidoTetos) (Config, error) { return n.tetosDaConta(p.Conta, p.Teto5hPct, p.TetoSemanaPct) }))
 	api.HandleFunc("POST /api/contas/padrao", contaHTTP(func(p pedidoConta) (Config, error) { return n.contaPadrao(p.Conta) }))
@@ -357,14 +358,19 @@ func recusado(formato string, args ...any) error {
 	return fmt.Errorf(formato+": %w", append(args, ErrRegTransicao)...)
 }
 
-// textoRecusa é o erro para quem lê, agente ou tela. ": transição inválida" é a marca do recusado para o código (errors.Is)
-// e para o log, que guardam o erro inteiro; o da conta traz o id no lugar do nome que o dono deu.
+// textoLog é o erro sem a marca ": transição inválida" do recusado, que só serve ao código (errors.Is). O da conta traz o id no
+// lugar do nome que o dono deu: é o que um registro grava.
+func textoLog(err error) string {
+	return strings.ReplaceAll(err.Error(), ": "+ErrRegTransicao.Error(), "")
+}
+
+// textoRecusa é o erro para quem lê, agente ou tela.
 func textoRecusa(err error) string {
-	s := err.Error()
+	s := textoLog(err)
 	if da := (recusaConta{}); errors.As(err, &da) {
 		s = strings.ReplaceAll(s, da.log, da.texto)
 	}
-	return strings.ReplaceAll(s, ": "+ErrRegTransicao.Error(), "")
+	return s
 }
 
 // responder: 401 sem a chave certa, 404 não achei, 410 duplicado (o processo será morto), 409 transição ou conta recusada, 400 o resto.
@@ -384,7 +390,15 @@ func responder(w http.ResponseWriter, v any, err error) {
 		cod = http.StatusBadRequest
 	}
 	if err != nil {
-		m := map[string]any{"erro": textoRecusa(err)} // o 409 já diz o que a marca diria
+		texto := textoRecusa(err) // o 409 já diz o que a marca diria
+		m := map[string]any{"erro": texto}
+		if log := textoLog(err); log != texto { // o app registra este
+			m["erro_log"] = log
+		}
+		var presos erroAbertos
+		if errors.As(err, &presos) {
+			m["abertos"] = presos.abertos
+		}
 		if campo := campoDoErro(err); campo != "" {
 			m["campo"] = campo
 		}

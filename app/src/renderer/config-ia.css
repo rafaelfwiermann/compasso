@@ -332,6 +332,21 @@
   overflow-wrap: anywhere;
 }
 
+.conta-inteira ul.conta-abertos {
+  padding-left: 0;
+  list-style: none;
+  color: var(--texto);
+}
+
+.conta-abertos li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-4) var(--esp-12);
+  padding: var(--esp-2) 0;
+}
+
 :is(.conta-inteira, .conta-form):not(.ia-confirmar) {
   display: grid;
   gap: var(--esp-12);

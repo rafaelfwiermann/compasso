@@ -10,13 +10,15 @@ import {
   levadoDoServidor,
   nomeDaConta,
   outrasContas,
+  type AbertoNaConta,
   type Levado,
   type MudancaContas,
   type SituacaoDaConta,
 } from '../comum/contas';
 import type { ChaveIa } from '../comum/ias';
 import { rodar } from './avulsos';
-import { semResposta } from './pedido';
+import { idPainel } from './estado';
+import { ErroHttp, semResposta, servidorAntigo } from './pedido';
 import { envLimpo } from './ptys';
 
 type Env = NodeJS.ProcessEnv;
@@ -126,10 +128,73 @@ interface Mudar {
   /** Grava no servidor (sem corpo, só lê) e devolve a config, que a tela já recebeu. */
   gravar(rota: string, corpo?: object): Promise<Config>;
   /** Os terminais avulsos de pé nesta conta, em todos os projetos. O servidor não os conhece. */
-  abertos(conta: string): string[];
+  abertos(conta: string): AvulsoNaConta[];
   exe(): Promise<string>;
   env: Env;
   dasContas: string;
+}
+
+/** Um avulso de pé numa conta, com o jeito de fechá-lo. */
+export interface AvulsoNaConta extends AbertoNaConta {
+  /** Resolve quando o processo saiu. */
+  fechar(): Promise<unknown>;
+}
+
+/** A recusa de tirar, com tudo o que está aberto na conta, para a tela listar de uma vez. */
+export class RecusaDeAbertos extends Error {
+  constructor(readonly abertos: AbertoNaConta[]) {
+    super(`Ainda há terminal aberto nesta conta. Feche antes: ${abertos.map(a => a.nome).join(', ')}.`);
+  }
+}
+
+/** Os agentes que o servidor lista ("abertos" de nucleo/contas_cadastro.go). undefined: a resposta não traz a lista. */
+export function agentesAbertos(v: unknown): AbertoNaConta[] | undefined {
+  const lista = (v as { abertos?: unknown } | undefined)?.abertos;
+  if (!Array.isArray(lista)) return;
+  return lista.flatMap(x => {
+    const { ws, agente, nome, sem_entrega } = (x ?? {}) as Record<string, unknown>;
+    if (typeof ws !== 'string' || !Number.isInteger(agente) || typeof nome !== 'string') return [];
+    const n = agente as number;
+    return [{ ws, id: idPainel(ws, n), agente: n, nome, ...(sem_entrega === true && { semEntrega: true as const }) }];
+  });
+}
+
+const semFechar = ({ ws, id, nome }: AvulsoNaConta): AbertoNaConta => ({ ws, id, nome });
+
+/**
+ * Tira a conta no servidor. Com avulso aberto que o dono não viu, só pergunta o que mais há, e recusa com a lista inteira. Os
+ * avulsos que ele mandou fechar fecham depois de o servidor aceitar, e os agentes, lá.
+ */
+async function tirar(m: Extract<MudancaContas, { fazer: 'tirar' }>, o: Mudar): Promise<Config> {
+  const avulsos = o.abertos(m.conta);
+  const lista = avulsos.map(semFechar);
+  if (avulsos.some(a => !m.fechar?.some(x => x.ws === a.ws && x.id === a.id))) {
+    const agentes = await o.gravar('/api/contas/abertos', { conta: m.conta }).then(agentesAbertos, e => {
+      if (servidorAntigo(e)) return []; // só os avulsos: o que mais houver, a recusa dele diz depois
+      throw e;
+    });
+    throw new RecusaDeAbertos([...(agentes ?? []), ...lista]);
+  }
+  const fechar = m.fechar?.flatMap(({ ws, agente }) => (agente === undefined ? [] : [{ ws, agente }])) ?? [];
+  let config: Config;
+  try {
+    config = await o.gravar('/api/contas/tirar', { conta: m.conta, ...(fechar.length > 0 && { fechar }) });
+  } catch (e) {
+    const agentes = agentesAbertos(e instanceof ErroHttp ? e.corpo : undefined);
+    if (agentes) throw new RecusaDeAbertos([...agentes, ...lista]);
+    // passado o prazo, o servidor pode ter tirado assim mesmo: quem diz é o cadastro
+    if (!semResposta(e as Error)) throw e;
+    config = await o.gravar('/api/config').catch(() => {
+      throw e;
+    });
+    if (!config.contas?.[o.ia]?.find(x => x.id === m.conta)?.tirada)
+      throw new Error(
+        `O servidor do compasso demorou demais, e ${nomeDaConta(config, o.ia, m.conta)} ainda está na lista. Espere um pouco e tire de novo.`,
+        { cause: e },
+      );
+  }
+  await Promise.all(avulsos.map(a => a.fechar())); // antes do logout: o programa aberto regravaria o login
+  return config;
 }
 
 /** Faz a mudança que a tela pediu. Ao tirar, também sai do login, depois de o servidor aceitar. */
@@ -145,26 +210,9 @@ export async function mudarContas(
     return { conta: m.conta, aviso: '', levado };
   }
   const { fazer, ...resto } = m;
-  if (m.fazer === 'tirar') {
-    const abertos = o.abertos(m.conta);
-    if (abertos.length) throw new Error(`Ainda há terminal aberto nesta conta. Feche antes: ${abertos.join(', ')}.`);
-  }
   const comIa = fazer === 'adicionar' || fazer === 'projeto' || fazer === 'ligar';
-  let config: Config;
-  try {
-    config = await o.gravar(`/api/contas/${fazer}`, comIa ? { ia, ...resto } : resto);
-  } catch (e) {
-    // passado o prazo, o servidor pode ter tirado assim mesmo: quem diz é o cadastro
-    if (m.fazer !== 'tirar' || !semResposta(e as Error)) throw e;
-    config = await o.gravar('/api/config').catch(() => {
-      throw e;
-    });
-    if (!config.contas?.[ia]?.find(x => x.id === m.conta)?.tirada)
-      throw new Error(
-        `O servidor do compasso demorou demais, e ${nomeDaConta(config, ia, m.conta)} ainda está na lista. Espere um pouco e tire de novo.`,
-        { cause: e },
-      );
-  }
+  const config =
+    m.fazer === 'tirar' ? await tirar(m, o) : await o.gravar(`/api/contas/${fazer}`, comIa ? { ia, ...resto } : resto);
   if (m.fazer === 'adicionar') {
     const levado = levadoDoServidor((config as Config & { levado?: unknown }).levado);
     return { conta: config.contas?.[ia]?.at(-1)?.id ?? '', aviso: '', ...(levado && { levado }) };

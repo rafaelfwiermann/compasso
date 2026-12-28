@@ -514,6 +514,8 @@ const receberEstado = semCortarClique((cru: import('../comum/ipc').EstadoTela) =
   if (primeiro && !salvo.frente && !config.avista()) focarMissao(); // antes dele a caixa da conversa está desligada
 });
 ponte.aoEstado(receberEstado);
+// "Ir até ele", ao tirar uma conta
+ponte.aoTerminal?.(id => escolher(ultimo?.missoes.find(m => m.agentes.some(a => a.id === id))?.codigo ?? '', id));
 
 Chegada.ligar({
   ponte,

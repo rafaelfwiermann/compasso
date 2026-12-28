@@ -2,7 +2,7 @@
 // atualizar. A tela só recebe. Sem Electron aqui.
 import { usoTela, type UsoTela } from '../comum/uso';
 import { SEM_RESPOSTA } from './falhas';
-import { ErroHttp, semResposta } from './pedido';
+import { ErroHttp, noLog, semResposta } from './pedido';
 import type { Servidor } from './servidor';
 
 interface Saida {
@@ -23,7 +23,7 @@ export function limites(servidor: Pick<Servidor, 'pedir'>, saida: Saida) {
       const erro = e as Error;
       if (erro instanceof ErroHttp && erro.status === 404) ultimo = null;
       else {
-        console.error(`[uso] ${erro.message}`);
+        console.error(`[uso] ${noLog(erro)}`);
         if (!atualizar) return; // fora do ar, a caixinha do servidor já diz; ao voltar, ele é lido de novo
         saida.erro(semResposta(erro) ? SEM_RESPOSTA : `Não atualizei os limites: ${erro.message}`);
       }

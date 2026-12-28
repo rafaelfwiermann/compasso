@@ -158,7 +158,7 @@ const ponte: Required<Ponte> = {
     ouvir('conversa-envio', f);
   },
   lerProjetos: () => enviar('projetos-ler'),
-  irProjeto: ws => enviar('projeto-ir', ws),
+  irProjeto: (...a) => enviar('projeto-ir', ...a),
   escolherProjeto: () => enviar('projeto-escolher'),
   gravarProjeto: n => enviar('projeto-gravar', n),
   procurarProjeto: ws => enviar('projeto-procurar', ws),
@@ -166,6 +166,9 @@ const ponte: Required<Ponte> = {
   esquecerProjeto: ws => enviar('projeto-esquecer', ws),
   aoProjetos: f => {
     ouvir('projetos', f);
+  },
+  aoTerminal: f => {
+    ouvir('terminal-ver', f);
   },
   aoAbas: f => {
     ouvir('abas', f);

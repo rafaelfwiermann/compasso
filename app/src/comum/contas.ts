@@ -11,12 +11,27 @@ export type MudancaContas =
   | { fazer: 'levar'; conta: string; gravar: boolean; trocar: string[] }
   /** Serve também à do programa. */
   | { fazer: 'renomear'; conta: string; nome: string }
-  | { fazer: 'tirar' | 'voltar' | 'padrao'; conta: string }
+  | { fazer: 'voltar' | 'padrao'; conta: string }
+  /** fechar: o que o dono viu aberto na recusa e mandou fechar junto. */
+  | { fazer: 'tirar'; conta: string; fechar?: QualAberto[] }
   /** 0: o da IA. */
   | { fazer: 'tetos'; conta: string; teto_5h_pct: number; teto_semana_pct: number }
   /** projeto: a pasta inteira. conta '': segue a padrão. */
   | { fazer: 'projeto'; projeto: string; conta: string }
   | { fazer: 'ligar'; ligado: boolean };
+
+/** Um terminal de um projeto. id: o do painel. agente: o número dele no servidor; o avulso, que só o app conhece, não tem. */
+export interface QualAberto {
+  ws: string;
+  id: string;
+  agente?: number;
+}
+/** O que está aberto numa conta e impede de tirá-la. */
+export interface AbertoNaConta extends QualAberto {
+  nome: string;
+  /** Ajudante que ainda não entregou a task. */
+  semEntrega?: true;
+}
 
 /** O que aconteceu, ou aconteceria, com um arquivo ou uma pasta (nucleo/contas_levar.go). Só nomes, nunca valores. */
 export interface ItemLevado {
@@ -100,6 +115,12 @@ export const nomeDaConta = (c: Config | null, ia: ChaveIa, conta: string): strin
 
 const teto = (v: unknown) => v === 0 || (Number.isInteger(v) && (v as number) >= 50 && (v as number) <= 100);
 
+function qualAberto(v: unknown): QualAberto | undefined {
+  const { ws, id, agente } = campos(v);
+  if (!curto(ws) || !curto(id)) return;
+  return { ws: curto(ws), id: curto(id), ...(Number.isInteger(agente) && { agente: agente as number }) };
+}
+
 /** O pedido da tela. Se a conta existe e o nome serve, quem diz é o servidor. */
 export function mudancaContas(ia: ChaveIa, v: unknown): MudancaContas {
   const { fazer, conta, nome, projeto, ligado, ...resto } = (v ?? {}) as Record<string, unknown>;
@@ -110,7 +131,13 @@ export function mudancaContas(ia: ChaveIa, v: unknown): MudancaContas {
   if (fazer === 'levar' && daqui && typeof gravar === 'boolean' && Array.isArray(trocar) && trocar.length <= 10)
     if (trocar.every(texto)) return { fazer, conta, gravar, trocar };
   if (fazer === 'renomear' && daqui && texto(nome)) return { fazer, conta, nome };
-  if ((fazer === 'tirar' || fazer === 'voltar' || fazer === 'padrao') && daqui) return { fazer, conta };
+  if ((fazer === 'voltar' || fazer === 'padrao') && daqui) return { fazer, conta };
+  const { fechar } = resto;
+  if (fazer === 'tirar' && daqui && fechar === undefined) return { fazer, conta };
+  if (fazer === 'tirar' && daqui && Array.isArray(fechar) && fechar.length <= 500) {
+    const quais = fechar.map(qualAberto);
+    if (quais.every(x => x !== undefined)) return { fazer, conta, fechar: quais };
+  }
   if (fazer === 'tetos' && daqui && teto(resto.teto_5h_pct) && teto(resto.teto_semana_pct))
     return {
       ...{ fazer, conta },

@@ -2,7 +2,14 @@
 // diagnóstico. As escolhas simples (idioma, permissão...) vão por 'config-mudar'. A lista de modelos chega pela 'config'
 // (<ia>_modelos) e só muda por aqui: a tela manda a mudança, e não a lista (nucleo/ia_modelos.go). Os nomes ficaram os do
 // Claude, que veio primeiro; valem para as três.
-import { ehConta, mudancaContas, type Levado, type MudancaContas, type SituacaoDaConta } from './contas';
+import {
+  ehConta,
+  mudancaContas,
+  type AbertoNaConta,
+  type Levado,
+  type MudancaContas,
+  type SituacaoDaConta,
+} from './contas';
 import { IAS } from './ias';
 import type { IaTela } from './ipc';
 
@@ -97,8 +104,8 @@ export type RespostaIaClaude =
   /** conta: a que mudou, ou a que nasceu; '' se não é de uma. aviso: o que não deu certo depois de a mudança valer.
    *  levado: ao levar, ou ao adicionar levando. */
   | { pedido: 'contas'; ok: { conta: string; aviso: string; levado?: Levado } }
-  /** campo: o da mudança que está errado; '' se não é de um campo. */
-  | { pedido: PedidoIaClaude['tipo']; erro: string; campo: string };
+  /** campo: o da mudança que está errado; '' se não é de um campo. abertos: o que impede de tirar a conta. */
+  | { pedido: PedidoIaClaude['tipo']; erro: string; campo: string; abertos?: AbertoNaConta[] };
 
 const objeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && !!v && !Array.isArray(v);
 const texto = (v: unknown): v is string => typeof v === 'string' && v.length <= 100;

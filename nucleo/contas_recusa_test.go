@@ -292,7 +292,7 @@ func TestTirarComBancoPreso(t *testing.T) {
 	}
 	c.naoMudaConta("tirar", map[string]any{"conta": "claude-2-7f3a"}, "já está sendo tirada")
 	c.rel.soltar(func(d time.Duration) bool { return d == c.n.PrazoDono })
-	if r := <-tirar; r.cod != 409 || !strings.Contains(r.x, "não consegui ver se há terminal aberto nesta conta em: "+filepath.Base(c.projeto)) {
+	if r := <-tirar; r.cod != 409 || !strings.Contains(r.x, "Não consegui ver se há terminal aberto nesta conta em: "+filepath.Base(c.projeto)) {
 		t.Fatal(r)
 	}
 	if err := preso.Close(); err != nil {
@@ -319,7 +319,7 @@ func TestTirarComProjetoNaoCarregado(t *testing.T) {
 		n.VerPasta, n.Depois = func(string) string { return motivo }, (&relogioFake{}).depois
 	})
 	tirar := map[string]any{"conta": "claude-2-7f3a"}
-	b.naoMudaConta("tirar", tirar, "não consegui ver se há terminal aberto nesta conta em: "+nome)
+	b.naoMudaConta("tirar", tirar, "Não consegui ver se há terminal aberto nesta conta em: "+nome)
 	motivo = "" // voltou, e ainda não foi carregado
 	b.naoMudaConta("tirar", tirar, "Feche antes: O1 da M1 ("+nome+")")
 	c.matar(c.r.Agente) // o registro ainda o diz vivo

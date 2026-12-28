@@ -321,7 +321,8 @@ Peça ou tela nova só está pronta com os oito:
 - **Contas a mais** (`config-ia-contas.ts`, só no Claude e no Codex): com uma conta, a página não muda, e a entrada é um item no
   "⋯". Com mais de uma, "Contas" toma o lugar de "Assinatura" e de "Limites da conta": uma linha por conta, com o nome, as marcas,
   os limites, os tetos e o "⋯" dela. Adicionar, renomear e tirar abrem na própria página; tirar começa em Cancelar e diz os
-  projetos que mudam. "Entrar de novo" também: avisa, na linha, para sair da outra conta no navegador. "Levar o que eu já configurei" (`config-ia-levar.ts`) é uma caixa marcada ao adicionar e um item no "⋯" das
+  projetos que mudam. Com terminal aberto na conta, a mesma pergunta lista todos, cada um com "Ir até ele", e o botão vira
+  "Fechar tudo e tirar". "Entrar de novo" também: avisa, na linha, para sair da outra conta no navegador. "Levar o que eu já configurei" (`config-ia-levar.ts`) é uma caixa marcada ao adicionar e um item no "⋯" das
   outras contas; o que iria, o que foi e o que não foi abrem na linha da conta, só com nomes, e trocar um arquivo pede marcar
   aquele. Na lista inteira, o item e o campo que podem ter uma senha levam a etiqueta "pode ter senha"; o aviso sobre senha sai uma vez só (o do servidor, quando vem). Servidor que não sabe levar não mostra nada disso. "Falta entrar" e "mesmo login" (nas duas, sem apontar uma) são em `--erro`, com o motivo e o que fazer, iguais na conta, no projeto e no
   Início (`ContasIa.problema`). O texto fala do assunto do

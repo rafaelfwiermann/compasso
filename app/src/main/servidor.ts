@@ -24,7 +24,7 @@ import {
   SERVIDOR,
   soArquivadas,
 } from './falhas';
-import { comChave, ErroHttp, escutar, pedir, semResposta } from './pedido';
+import { comChave, ErroHttp, escutar, noLog, pedir, semResposta } from './pedido';
 import type { Opcoes } from './opcoes';
 
 const PARTIDA = 'missao:'; // o orquestrador da missão que abre com o app: qual é, só o servidor sabe
@@ -213,7 +213,8 @@ export class Servidor {
   }
 
   private recado(e: Error): void {
-    this.o.erro(semResposta(e) ? SEM_RESPOSTA : e.message);
+    if (semResposta(e)) this.o.erro(SEM_RESPOSTA);
+    else this.o.erro(e.message, noLog(e));
   }
 
   async abrirOrquestrador(pedido: object): Promise<void> {
@@ -263,7 +264,7 @@ export class Servidor {
     // abriu por outro caminho no meio
     if (falhas.tentando(f.chave) && /tem O\d+ vivo|já está aberto/.test(e.message)) return falhas.resolver(f.chave);
     falhas.soltar(f.chave);
-    this.o.erro(e.message);
+    this.o.erro(e.message, noLog(e));
   }
 
   /** O agente do painel, no último estado mandado à tela; undefined: não está nele, ou o id não é de painel. */

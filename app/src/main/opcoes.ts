@@ -18,7 +18,8 @@ export interface Opcoes extends Destino {
   /** O que não abriu. */
   falhas: Falhas;
   /** Um pedido da tela que o servidor recusou ou que falhou, fora o que é de abrir (falhas). */
-  erro(mensagem: string): void;
+  /** doLog: o que vai ao app.log no lugar dela, quando ela leva o nome de uma conta (noLog, em pedido.ts). */
+  erro(mensagem: string, doLog?: string): void;
   /** Resposta a lerConfig e mudarConfig; null: o servidor não tem configurações. */
   config?(c: Config | null): void;
   /** Os limites das contas podem ter mudado. */
