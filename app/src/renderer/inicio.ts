@@ -11,7 +11,8 @@ interface AcoesInicio {
   avisar(mensagem: string): void;
   /** Vai à missão (código: M2) e reabre o orquestrador se ela está fechada. */
   continuar(missao: string): void;
-  abrirTerminais(): void;
+  /** O menu de abrir um terminal, preso ao botão. */
+  abrirTerminais(ancora: HTMLElement): void;
   mapa(): void;
   /** A tela tem o processo do agente de pé. */
   vivo(id: string): boolean;
@@ -149,7 +150,8 @@ const Inicio = {
     const daIa = (ia: Marca) => h('span', { class: 'marca-nome' }, marcaComNome(ia));
     const doOrquestrador = h('span', { class: 'marcas' }, daIa(iaDoAgente()));
     const dosTerminais = h('span', { class: 'marcas' });
-    const jeito = (nomeDoJeito: string, frase: string, ias: HTMLElement, onclick: () => void, atual = false) =>
+    type Clique = (e: MouseEvent) => void;
+    const jeito = (nomeDoJeito: string, frase: string, ias: HTMLElement, onclick: Clique, atual = false) =>
       h(
         'button',
         { type: 'button', class: 'inicio-jeito', onclick, 'aria-current': atual ? 'true' : null },
@@ -175,7 +177,9 @@ const Inicio = {
           () => texto.focus(),
           true,
         ),
-        jeito('Eu abro os terminais', 'Você abre e dirige cada um.', dosTerminais, () => acoes.abrirTerminais()),
+        jeito('Eu abro os terminais', 'Você abre e dirige cada um.', dosTerminais, e =>
+          acoes.abrirTerminais(e.currentTarget as HTMLElement),
+        ),
       ),
     );
     const lista = h('div', { class: 'inicio-lista' });

@@ -283,6 +283,38 @@ test('a proposta: ver o time e aprovar com a versão que se leu; o servidor anti
   assert.equal(antigo.categoria.oculta, true);
 });
 
+test('recusar a proposta: o campo abre na barra, sem janela, e a recusa leva o que falta', async () => {
+  const proposta = { chave: 'site', versao: 'c3', versaoAtual: 'a1', time: site({ serve: 'Outro.' }), erro: '' };
+  const t = await abrir(p =>
+    p.tipo === 'ler'
+      ? lista([['site', 'a1', site()]], { propostas: [{ ...proposta, missao: 'M1', pergunta: 'P2', quem: 'O1' }] })
+      : { feito: true },
+  );
+  const campo = () => t.raiz.todos().find(e => e.tag === 'textarea');
+  const barra = () => t.raiz.querySelector('.wf-barra')!;
+  await t.clicar('ver:site');
+  await t.clicar('recusar');
+  assert.deepEqual([t.achar('aprovar'), documento.activeElement], [undefined, campo()]);
+  (barra().querySelector('.decisao-nao')!.onkeydown as (e: object) => void)({
+    ...{ key: 'Escape', preventDefault() {}, stopPropagation() {} },
+  });
+  assert.deepEqual([campo(), t.foco()], [undefined, 'recusar']);
+  await t.clicar('recusar');
+  campo()!.value = 'falta quem revise';
+  const enviar = barra()
+    .todos()
+    .find(e => e.tag === 'button' && e.textContent === 'Recusar')!;
+  (enviar.onclick as (e: object) => void)({ detail: 1 });
+  await passar();
+  await passar();
+  assert.deepEqual(
+    t.pedidos.find(p => p.tipo === 'proposta'),
+    {
+      ...{ tipo: 'proposta', chave: 'site', versao: 'c3', versaoAtual: 'a1', ok: false, resposta: 'falta quem revise' },
+    },
+  );
+});
+
 test('Usar: só os que valem no projeto e não têm erro; servidor de antes não oferece', async () => {
   const itens: [string, string, TimeTela][] = [
     ['site', 'a1', site()],

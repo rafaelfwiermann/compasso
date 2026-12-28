@@ -256,3 +256,34 @@
 .wf-mudancas b {
   font-weight: var(--peso-forte);
 }
+
+/* o "Usar", embaixo do botão: na lista, a linha inteira; aberto, uma caixa como as outras */
+.wf-usar {
+  display: grid;
+  flex: 1 1 100%;
+  gap: var(--esp-12);
+  min-width: 0;
+}
+
+.wf-usar :is(.p-campo, p) {
+  margin: 0;
+}
+
+.wf-usar :is(input, textarea) {
+  width: 100%;
+}
+
+.wf-usar .p-acoes {
+  justify-content: flex-end;
+}
+
+.wf > .wf-usar {
+  padding: var(--esp-12) var(--esp-16);
+  border: 1px solid var(--borda);
+  border-radius: var(--p-raio-cartao);
+  background: var(--placa);
+}
+
+.wf-barra > .decisao-nao {
+  flex: 1 1 100%;
+}

@@ -210,6 +210,9 @@ Em `src/renderer/pecas.ts` (o menu, em `pecas-menu.ts`) e `pecas.css`. Tela nova
 | estado curto ao lado de um nome        | `Pecas.etiqueta`                                                                               |
 | ações de um item                       | `Pecas.menu`                                                                                   |
 | decidir antes de seguir                | `Pecas.janela`; se não tem volta, `Pecas.confirmar`                                            |
+| desfazer ou apagar o que tem volta     | faz na hora e oferece "Desfazer" ali mesmo, com o teclado nele                                 |
+| sim ou não na própria página           | `PerguntaOk.confirmar`: o teclado em "Cancelar", `Esc` desiste                                 |
+| o "não" que pede o que falta           | `PerguntaOk.campoNao`: o campo abre embaixo da pergunta                                        |
 | o que não abriu, até resolver          | a caixinha no pé da lateral (`falhas.ts`), com o motivo e o botão que resolve                  |
 | o que se consulta de relance na barra  | um `popover` preso ao botão, como `#avisos` e `#uso-quadro`: Esc, clique fora e foco de volta  |
 | sim ou ainda não a uma pausa           | `PerguntaOk.botoes` (`pergunta-ok.ts`), onde a pergunta já aparece                             |
@@ -295,8 +298,9 @@ Peça ou tela nova só está pronta com os oito:
 - **Página** (Início, Configurações): `Pecas.cabecalho` e uma coluna. **Lista com detalhe** (Mapa): o detalhe à direita, sem cobrir a lista.
 - **Página que se salva** (Quem faz cada tarefa): só quando um ajuste depende de outros e não dá para valer na hora. Uma barra
   no pé da página, que não some ao rolar, diz o que falta salvar, com Descartar e Salvar; sem isso nem um recado, ela não existe.
-  A linha nova ou mudada leva uma etiqueta neutra. A recusa abre a linha e fica no campo. Sair com algo por salvar pergunta;
-  com o Salvar a caminho, não, e a recusa que chega depois vira aviso.
+  A linha nova ou mudada leva uma etiqueta neutra. A recusa abre a linha e fica no campo. Sair não pergunta: o que falta
+  salvar fica de rascunho, e a barra diz ao voltar. "Descartar" vale na hora, com "Desfazer" na mesma barra. Com o Salvar a
+  caminho, a recusa que chega depois vira aviso. **Ainda não:** o editor de workflow pergunta ao sair.
 - **Liberar um projeto** (Cobrança): a pergunta abre dentro do cartão, no lugar do botão, com o foco em Cancelar; `Esc` desiste.
   Voltar à assinatura não pergunta. O aviso do sino leva a chave, sem cor: nada parou, e ninguém espera o dono.
 - **Página de uma IA** (`config-ia.ts`, igual para todas; o que cada uma tem vem da tabela dela, como `config-ia-claude.ts`,
@@ -312,14 +316,16 @@ Peça ou tela nova só está pronta com os oito:
   os que andam juntos, lado a lado, com um fio à esquerda; a pausa é uma linha própria entre eles, com `--borda-ativo`, sem
   amarelo, porque ali ninguém chama. O amarelo só entra no que o dono decide naquela tela: o aviso antes de aprovar. A decisão
   fica numa barra no pé, como na página que se salva, e a recusa do servidor aparece nela. A pausa que some numa proposta vem
-  primeiro, em `--erro`.
+  primeiro, em `--erro`. "Usar" abre o formulário embaixo do botão; apagar vale na hora, com "Desfazer" (só o que está com
+  erro, que não volta, pergunta antes); no histórico, o texto da versão abre na linha. O "não" de uma proposta abre na barra.
 - **Editor de workflow** (`workflow-editor.ts`): é uma página que se salva, com a barra sempre à vista. Cada passo é uma placa que
   abre e fecha; fechada, mostra o número, o nome e as etiquetas neutras "junto com o anterior" e "para e pergunta". As setas de
   subir e descer ficam à vista, porque se usam várias vezes seguidas; duplicar e tirar vão no "⋯". O que quase nunca muda fica
   em "Mais opções", que fechado resume o que há dentro. A recusa abre o passo e põe o teclado no primeiro campo errado. Nenhum
   YAML aparece ali; ele só existe em "Editar o texto" e "Ver o arquivo".
 - **Texto de fora** (workflow do projeto, proposta de agente): só como texto, com as quebras dele, sem link nem formatação.
-- **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral.
+- **Janela:** só para decidir algo curto. O que se consulta enquanto trabalha é página ou lateral. O dono não gosta de janela
+  por cima: antes de usar uma, veja se a ação cabe no lugar (menu, campo, pergunta na página) ou se dá para desfazer.
 - Cada tela tem um jeito visível de sair, mais o `Esc` em janela e menu.
 - Nome cortado tem o texto inteiro no `title`. Pergunta para o dono aparece inteira em algum lugar a um clique.
 - **Barra com a aba das Configurações:** o nome das abas não some. O texto da pergunta cede primeiro (em qualquer barra).

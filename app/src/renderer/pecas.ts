@@ -212,7 +212,7 @@ const Pecas = (() => {
     h(
       'header',
       { class: 'p-cabecalho' },
-      h('div', null, h('h1', { tabindex: '-1' }, titulo), frase ? h('p', null, frase) : null),
+      h('div', null, h('h1', { tabindex: '-1', 'data-k': 'titulo' }, titulo), frase ? h('p', null, frase) : null),
       acoes.length > 0 && h('div', { class: 'p-acoes' }, acoes),
     );
 

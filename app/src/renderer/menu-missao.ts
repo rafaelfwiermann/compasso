@@ -13,7 +13,8 @@ interface AcoesMenu {
   /** O clique num agente, como na lateral. */
   escolher(missao: string, id: string): void;
   mapa(missao: string): void;
-  abrirTerminal(missao: string): void;
+  /** Os itens que abrem um terminal nela (abrir.ts). */
+  abrirTerminal(missao: string): ItemMenu[];
   guardarTime(missao: string): void;
   avisar(mensagem: string, ms?: number, tom?: 'erro'): void;
   /** A ordem das missões mudou (fixar). */
@@ -204,7 +205,7 @@ const MenuMissao = (() => {
       itens: (m: MissaoTela): ItemMenu[] => [
         { texto: 'Informações', icone: 'info', fazer: () => informar(m) },
         { texto: 'Ver no Mapa', icone: 'mapa', fazer: () => acoes.mapa(m.codigo) },
-        { texto: 'Abrir terminal nesta missão', icone: 'terminal', fazer: () => acoes.abrirTerminal(m.codigo) },
+        { texto: 'Abrir terminal nesta missão', icone: 'terminal', filhos: () => acoes.abrirTerminal(m.codigo) },
         { texto: 'Renomear', icone: 'editar', fazer: () => renomear(m) },
         { texto: 'Copiar código', icone: 'duplicar', nota: m.codigo, fazer: () => copiar(m.codigo) },
         ...itensTime(m),

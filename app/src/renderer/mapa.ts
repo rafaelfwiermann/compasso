@@ -345,7 +345,7 @@ const Mapa = {
       const quando = h('span', { class: 'mapa-fraco' });
       porSituacao(quando, p);
       const frente = p.frente && h('b', null, `${p.frente} · `);
-      return h('div', { class: 'mapa-fala' }, frente, `${p.texto} `, quando, p.tipo && PerguntaOk.botoes(m, p));
+      return h('div', { class: 'mapa-fala' }, frente, `${p.texto} `, quando, p.tipo && PerguntaOk.botoes(m, p, 'mapa'));
     }
 
     function desenharDetalhe() {

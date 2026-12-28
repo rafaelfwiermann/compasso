@@ -30,7 +30,10 @@ const pedirTimes = PedidosTimes.criar(ponte);
 const pedirComeco = PedidosTimes.comecar(ponte);
 // o diagnóstico pode levar um minuto
 const pedirIaClaude: PedirIaClaude = PedidosNumerados.criar(ponte.iaClaude, ponte.aoIaClaude, 75000);
-PerguntaOk.ligar({ pedir: pedirWorkflows, avisar, verPassos: (missao, p) => config.verPergunta(missao, p) });
+PerguntaOk.ligar({
+  ...{ pedir: pedirWorkflows, avisar, verPassos: (missao, p) => config.verPergunta(missao, p) },
+  deixar: (missao, texto) => conversa.deixar(missao, texto, ''),
+});
 const paineis = Paineis.criar(
   document.getElementById('paineis')!,
   (id, pedido) => {
@@ -152,7 +155,7 @@ const config = ConfiguracoesLigadas.ligar({
   avisar,
   pedirWorkflows,
   dosTimes: { pedir: pedirTimes, usar: i => usarTime(i.chave) },
-  usarWorkflow: w => usarWorkflow.abrir(w),
+  usarWorkflow: (w, fechar) => usarWorkflow.formulario(w, fechar),
   pedirIaClaude,
   esperarAvulso: esperar => (avulsoPedido = esperar),
   abrirTerminal: tipo => pedirAvulso({ tipo, modelo: '', effort: '', missao: missaoAVista() }),
@@ -172,7 +175,7 @@ const menuMissao = MenuMissao.criar(ponte, {
     mapa.desenhar(ultimo!);
     telaMapa.querySelector<HTMLElement>(`[data-k="m:${codigo}"]`)?.focus();
   },
-  abrirTerminal: missao => Abrir.janela(pedirAvulso, missao),
+  abrirTerminal: missao => Abrir.naMissao(pedirAvulso, missao),
   guardarTime: missao => config.guardarTime(missao),
   avisar,
   redesenhar: () => sincronizar(),
@@ -275,7 +278,7 @@ const inicio = Inicio.criar(telaInicio, {
   times: { pedir: pedirTimes, sabe: !!ponte.criarMissaoTime, editar: chave => config.editarTime(chave) },
   avisar: mensagem => avisar(mensagem, 10000, 'erro'),
   continuar: codigo => retomarMissao(codigo),
-  abrirTerminais: () => Abrir.janela(pedirAvulso, missaoAVista()),
+  abrirTerminais: ancora => Pecas.menu(ancora, Abrir.naMissao(pedirAvulso, missaoAVista())),
   mapa: () => mostrar('mapa'),
   vivo,
 });

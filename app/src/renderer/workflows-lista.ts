@@ -6,6 +6,8 @@ const WorkflowsLista = (() => {
   type Lista = import('../comum/workflows').ListaWorkflows;
   interface Acoes {
     usar(w: WorkflowTela): void;
+    /** O formulário do "Usar" dele, se está aberto. */
+    formulario(w: WorkflowTela): HTMLElement | undefined;
     abrir(w: WorkflowTela, tela: 'item' | 'proposta'): void;
     novo(): void;
     /** Traz de volta um apagado, pela cópia do histórico. */
@@ -22,6 +24,7 @@ const WorkflowsLista = (() => {
     const k = `${tela}:${w.origem}:${w.nome}`;
     const ruim = w.erros.length > 0;
     const mudaUm = tela === 'proposta' && !!(w as PropostaTela).versaoAtual;
+    const formulario = tela === 'item' ? a.formulario(w) : undefined;
     return h(
       'li',
       { class: 'wf-linha' },
@@ -48,7 +51,13 @@ const WorkflowsLista = (() => {
         tela === 'item' &&
           !ruim &&
           !w.encoberto &&
-          botao('Usar', () => a.usar(w), '', { 'data-k': `usar ${k}`, 'aria-label': `Usar ${w.nome}` }, 'usar'),
+          botao(
+            'Usar',
+            () => a.usar(w),
+            '',
+            { 'data-k': `usar ${k}`, 'aria-label': `Usar ${w.nome}`, 'aria-expanded': String(!!formulario) },
+            'usar',
+          ),
         botao(
           tela === 'proposta' ? 'Ver a proposta' : ruim ? 'Ver o arquivo' : 'Ver os passos',
           () => a.abrir(w, tela),
@@ -56,6 +65,7 @@ const WorkflowsLista = (() => {
           { 'data-k': k, 'aria-label': `Ver ${w.nome}` },
         ),
       ),
+      formulario,
     );
   }
 
