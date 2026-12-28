@@ -180,7 +180,11 @@ func (n *Nucleo) contaPronta(ia, id, conversaDe string) error {
 		return n.config().loginNaoServe(ia, id, entrou)
 	}
 	n.logins.Store(id, time.Now())
-	return nil
+	// a resposta demora, e nesse meio a conta pode ter saído
+	if err = n.contaComPasta(ia, id, conversaDe); err != nil {
+		n.logins.Delete(id)
+	}
+	return err
 }
 
 // temLogin pergunta ao programa, na conta deste ambiente. A resposta traz o e-mail: daqui só sai se

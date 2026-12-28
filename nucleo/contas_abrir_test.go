@@ -25,9 +25,19 @@ import (
 // arqEntrou: na pasta da conta, diz que o Claude de mentira está com login nela. Vazio é o da assinatura; senão, é a resposta dele.
 const arqEntrou = "entrou"
 
+// arqEspere: com ele na pasta da conta, o Claude de mentira cria o arqChegou e só responde quando ele sai.
+const arqEspere, arqChegou = "espere", "chegou"
+
 // statusDoClaudeFalso responde como o "claude auth status", com o e-mail que não pode sair do servidor.
 func statusDoClaudeFalso() {
-	resposta, err := os.ReadFile(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), arqEntrou))
+	pasta := os.Getenv("CLAUDE_CONFIG_DIR")
+	if existe(filepath.Join(pasta, arqEspere)) { // o teste mexe em algo enquanto o servidor espera a resposta
+		_ = os.WriteFile(filepath.Join(pasta, arqChegou), nil, 0o600)
+		for fim := time.Now().Add(paciencia); existe(filepath.Join(pasta, arqEspere)) && time.Now().Before(fim); {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	resposta, err := os.ReadFile(filepath.Join(pasta, arqEntrou))
 	fmt.Print(cmp.Or(string(resposta), fmt.Sprintf(`{"loggedIn":%t,"authMethod":"claude.ai","email":%q}`, err == nil, usoEmail)))
 	if err != nil {
 		os.Exit(1)
@@ -847,6 +857,48 @@ func TestAvulsoNaContaDoProjeto(t *testing.T) {
 	do := func(conta string) float64 { j, _ := c.n.uso.leitor.Ultima(conta).daConta(janela5h); return j.Usado }
 	if do("claude-2-7f3a") != 33 || do(usoClaude) != 0 {
 		t.Fatal(do("claude-2-7f3a"), do(usoClaude))
+	}
+}
+
+// A conta que sai enquanto se confere o login dela: o terminal não recebe a pasta, e o login respondido não fica valendo.
+func TestTirarEnquantoOAvulsoConfere(t *testing.T) {
+	c := novaCenaContas(t)
+	id := "claude-2-7f3a"
+	c.projetoUsa(id, "")
+	pasta := c.n.pastaDaConta(usoClaude, id)
+	escrever(t, filepath.Join(pasta, arqEspere), "")
+	veio := make(chan string, 1)
+	go func() {
+		cod, x := c.post("/api/ia/claude/abrir", map[string]any{"projeto": c.projeto, "contas": true})
+		veio <- fmt.Sprint(cod, " ", x)
+	}()
+	for fim := time.Now().Add(paciencia); !existe(filepath.Join(pasta, arqChegou)); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(fim) {
+			t.Fatal("o programa não foi perguntado")
+		}
+	}
+	c.mudaConta("tirar", map[string]any{"conta": id})
+	regOk(0, os.Remove(filepath.Join(pasta, arqEspere)))(t)
+	if x := <-veio; !strings.HasPrefix(x, "409 ") || !strings.Contains(x, "A conta Pessoal foi tirada") {
+		t.Fatal(x)
+	}
+	if _, sabe := c.n.logins.Load(id); sabe {
+		t.Fatal("posta de volta, a conta abriria sem conferir o login")
+	}
+}
+
+// O mesmo no Codex, em que ler as instruções da pessoa demora depois do login.
+func TestTirarEnquantoOCodexLeAsInstrucoes(t *testing.T) {
+	c := novaCenaContas(t)
+	id := "codex-2-7f3a"
+	c.projetoUsa("", id)
+	c.config(`{"codex_idioma":"pt"}`)
+	c.n.InstrucoesCodex = func(context.Context, []string, string) (string, error) {
+		_, err := c.n.tirarConta(id)
+		return "", err
+	}
+	if cod, x := c.post("/api/ia/codex/abrir", map[string]any{"projeto": c.projeto, "contas": true}); cod != 409 || !strings.Contains(x, "A conta Trabalho foi tirada") {
+		t.Fatal(cod, x)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -247,6 +248,10 @@ func TestLevarNaoReligaMCPNegado(t *testing.T) {
 	for nome, prepara := range map[string]func(de, para string){
 		"settings.json estragado": func(de, _ string) { escrever(t, filepath.Join(de, "settings.json"), "{"+naoVai) },
 		"o da conta não nega":     func(_, para string) { escrever(t, filepath.Join(para, "settings.json"), `{"theme":"light"}`) },
+		"o da conta não pergunta": func(de, para string) {
+			escrever(t, filepath.Join(de, "settings.json"), `{"permissions":{"ask":["mcp__t-notas__apagar"]}}`)
+			escrever(t, filepath.Join(para, "settings.json"), `{"theme":"light"}`)
+		},
 		"o da conta nega um, e não a ferramenta": func(_, para string) {
 			escrever(t, filepath.Join(para, "settings.json"), `{"deniedMcpServers":[{"serverName":"t-negado"}]}`)
 		},
@@ -264,6 +269,11 @@ func TestLevarNaoReligaMCPNegado(t *testing.T) {
 				}
 			}
 		})
+	}
+	for conta, quer := range map[string]bool{`{"permissions":{"ask":["mcp__a"]}}`: true, `{"permissions":{"deny":["mcp__a"]}}`: true, `{"permissions":{"allow":["mcp__a"]}}`: false} {
+		if negacoesEm([]byte(`{"permissions":{"ask":["mcp__a","Bash(rm *)"]}}`), []byte(conta)) != quer {
+			t.Error("pergunta de MCP com a conta em", conta)
+		}
 	}
 	// religado num projeto da conta nova, continua ligado: a pessoa mudou de ideia lá
 	orig := []byte(`{"projects":{"C:/loja":{"disabledMcpServers":["a","b"]}}}`)
@@ -312,6 +322,49 @@ func TestLevarOCodex(t *testing.T) {
 	}
 }
 
+// proibicoesCodex: no formato da documentação do Codex, com nomes de pasta, arquivo e site que parecem de chave.
+const proibicoesCodex = `default_permissions = "trabalho"
+
+[permissions.trabalho]
+extends = ":workspace"
+
+[permissions.trabalho.filesystem]
+"~/.ssh" = "deny"
+"~/secrets" = "deny"
+"~/Documents/passwords.kdbx" = "deny"
+
+[permissions.trabalho.filesystem.":workspace_roots"]
+"." = "write"
+"**/*secret*" = "deny"
+
+[permissions.trabalho.network.domains]
+"passwords.example.com" = "deny"
+`
+
+// O que não vai e protegia: o motivo diz o que deixa de valer.
+func TestLevarTomlDizOQueDeixaDeProteger(t *testing.T) {
+	a := regOk(levarToml([]byte("apps._default.enabled = false\nshell_environment_policy = { exclude = [\"*K*\"], set = { K = \"v\" } }\nprofile = \"p\"\n"+
+		"[plugins.\"x@y\"]\nenabled = false\n[profiles.p]\nsandbox_mode = \"read-only\"\nmodel_provider = \"z\"\n"), nil))(t)
+	motivos := map[string]string{}
+	for _, x := range a.fora {
+		motivos[x.Campo] = x.Motivo
+	}
+	for campo, quer := range map[string]string{"apps": "volta ligado", "plugins": "volta ligado", "shell_environment_policy": "proíbe ou esconde também não foi", "profile": "o que ele proíbe também não foi"} {
+		if !strings.Contains(motivos[campo], quer) {
+			t.Errorf("%s: %q", campo, motivos[campo])
+		}
+	}
+	casa := t.TempDir()
+	t.Setenv("CODEX_HOME", "")
+	escrever(t, filepath.Join(casa, ".codex", "config.toml"), proibicoesCodex)
+	b := novaBancada(t, casa, t.TempDir(), nil)
+	id, para := novaConta(b, usoCodex)
+	escrever(t, filepath.Join(para, "config.toml"), "model = \"m\"\n")
+	if x := b.levar(map[string]any{"conta": id, "fazer": true}).item(t, "config.toml"); x.Estado != diferente || !strings.Contains(x.Motivo, "proíbe no seu (permissions) também não foi") {
+		t.Fatalf("%+v", x)
+	}
+}
+
 func TestLevarToml(t *testing.T) {
 	for nome, c := range map[string]struct{ veio, vai, fora string }{
 		"tabela inteira de fora": {"[model_providers.x]\nbase_url = \"u\"\nname = \"n\"\n[tui]\ntheme = \"a\"", "[tui]\ntheme = \"a\"\n", "model_providers"},
@@ -320,8 +373,11 @@ func TestLevarToml(t *testing.T) {
 		"com provedor, o modelo é dele": {"model_provider = \"azure\"\nmodel = \"m\"\nmodel_reasoning_effort = \"low\"", "model_reasoning_effort = \"low\"\n", "model_provider model"},
 		"o provedor de sempre":          {"model_provider = \"openai\"\nmodel = \"m\"", "model = \"m\"\n", "model_provider"},
 		"dentro de chaves": {"shell_environment_policy = { inherit = \"all\", set = { K = \"v\" } }\nfeatures = { a = true }",
-			"features = { a = true }\n", "shell_environment_policy.set"},
-		"a parte que não vai": {"[shell_environment_policy]\ninherit = \"all\"\n[shell_environment_policy.set]\nK = \"v\"", "[shell_environment_policy]\ninherit = \"all\"\n", "shell_environment_policy.set"},
+			"features = { a = true }\n", "shell_environment_policy.set shell_environment_policy"},
+		"proibições com nome de chave": {proibicoesCodex, proibicoesCodex, ""},
+		"proibições numa linha só":     {"permissions.p.filesystem = { \"~/secrets\" = \"deny\" }", "permissions.p.filesystem = { \"~/secrets\" = \"deny\" }\n", ""},
+		"proibições dentro do perfil":  {"[profiles.p.permissions.x.filesystem]\n\"~/secrets\" = \"deny\"", "[profiles.p.permissions.x.filesystem]\n\"~/secrets\" = \"deny\"\n", ""},
+		"a parte que não vai":          {"[shell_environment_policy]\ninherit = \"all\"\n[shell_environment_policy.set]\nK = \"v\"", "[shell_environment_policy]\ninherit = \"all\"\n", "shell_environment_policy.set"},
 		"texto de várias linhas não é tabela": {"developer_instructions = \"\"\"\n[model_providers]\n# fica \\\"\"\" aqui\n\"\"\"\"\nmodel = \"m\"",
 			"developer_instructions = \"\"\"\n[model_providers]\n# fica \\\"\"\" aqui\n\"\"\"\"\nmodel = \"m\"\n", ""},
 		"comentário não vai":  {"# chave: K\nmodel = \"m#1\" # K\nnotify = [\n  'a', # K\n  \"b\",\n]", "model = \"m#1\"\nnotify = [\n  'a', \n  \"b\",\n]\n", ""},
@@ -400,6 +456,96 @@ func TestLevarComArquivoPreso(t *testing.T) {
 	}
 	if v = b.levar(corpo); v.item(t, "CLAUDE.md").Estado != levado {
 		t.Fatalf("%+v", v)
+	}
+}
+
+// O Claude aberto na conta grava o .claude.json enquanto o servidor espera a vez de trocá-lo: vale o dele.
+func TestLevarNaoApagaOQueOClaudeGravou(t *testing.T) {
+	casa := t.TempDir()
+	claudeDaPessoa(t, casa)
+	b := novaBancada(t, casa, t.TempDir(), nil)
+	id, para := novaConta(b, usoClaude)
+	arq := filepath.Join(para, ".claude.json")
+	escrever(t, arq, `{"oauthAccount":"velho"}`)
+	f := regOk(os.OpenFile(arq, os.O_RDWR, 0))(t) // aberto assim, dá para ler e não para trocar
+	veio := make(chan levados, 1)
+	go func() { v, _ := b.n.levarParaConta(id, true, nil); veio <- v }()
+	for fim := time.Now().Add(paciencia); ; time.Sleep(time.Millisecond) {
+		if existe(filepath.Join(para, "settings.json")) { // antes: o temporário visto depois dele é o do .claude.json, já lido
+			if s, _ := filepath.Glob(filepath.Join(para, "*.tmp")); len(s) > 0 {
+				break
+			}
+		}
+		if time.Now().After(fim) {
+			t.Fatal("não tentou trocar")
+		}
+	}
+	regOk(f.WriteAt([]byte(`{"oauthAccount":"novo!"}`), 0))(t)
+	x := (<-veio).item(t, ".claude.json") // preso até aqui: nenhuma troca cabe entre a gravação e a conferência seguinte
+	regOk(0, f.Close())(t)
+	if x.Estado != naoDa || !strings.Contains(x.Motivo, "mudou neste instante") || lerArq(t, arq) != `{"oauthAccount":"novo!"}` {
+		t.Fatalf("%+v %s", x, lerArq(t, arq))
+	}
+	b.levar(map[string]any{"conta": id, "fazer": true})
+	if x := lerArq(t, arq); !strings.Contains(x, "novo!") || !strings.Contains(x, "t-notas") {
+		t.Fatal(x)
+	}
+	if sobra, _ := filepath.Glob(filepath.Join(para, "*.tmp")); sobra != nil {
+		t.Fatal(sobra)
+	}
+}
+
+// A pasta da conta que leva para a do programa: trocar gravaria por cima do original.
+func TestLevarRecusaContaQueLevaParaFora(t *testing.T) {
+	casa := t.TempDir()
+	de := claudeDaPessoa(t, casa)
+	b := novaBancada(t, casa, t.TempDir(), nil)
+	id, para := novaConta(b, usoClaude)
+	antes := fotografar(t, de)
+	regOk(0, os.Remove(para))(t)
+	regOk(0, criarJuncao(para, de))(t)
+	for _, fazer := range []bool{false, true} {
+		b.naoMudaConta("levar", map[string]any{"conta": id, "fazer": fazer, "trocar": []string{"CLAUDE.md", "settings.json"}}, "leva para outro lugar")
+	}
+	if fmt.Sprint(fotografar(t, de)) != fmt.Sprint(antes) {
+		t.Fatal("o original mudou")
+	}
+}
+
+// A senha que a pessoa escreveu num campo que vai: a resposta diz o campo, sem o valor. O nome de MCP com e-mail não sai.
+func TestLevarMarcaOQuePodeTerSenha(t *testing.T) {
+	casa := t.TempDir()
+	t.Setenv("CODEX_HOME", "")
+	porJSON(t, filepath.Join(casa, ".claude", "settings.json"), map[string]any{
+		"theme": "dark", "fileSuggestion": map[string]any{}, "statusLine": map[string]any{"type": "command", "command": "linha --key " + naoVai},
+		"hooks":                  map[string]any{"Stop": []any{map[string]any{"hooks": []any{map[string]any{"type": "http", "url": "https://x", "headers": map[string]string{"A": naoVai}}}}}},
+		"pluginConfigs":          map[string]any{"p@l": map[string]any{"options": map[string]string{"apiKey": naoVai}}},
+		"extraKnownMarketplaces": map[string]any{"l": map[string]any{"source": map[string]any{"source": "git", "url": "https://eu:" + naoVai + "@x/y.git"}}},
+		"env":                    map[string]string{"HTTPS_PROXY": "http://eu:" + naoVai + "@proxy", "HTTP_PROXY": "http://proxy"}})
+	porJSON(t, filepath.Join(casa, ".claude.json"), map[string]any{"mcpServers": map[string]any{"correio " + usoEmail: umMCP(), "t-notas": umMCP()}})
+	escrever(t, filepath.Join(casa, ".codex", "config.toml"), "model = \"m\"\nnotify = [\"x\", \""+naoVai+"\"]\n[permissions.p.network]\nproxy_url = \"http://eu:"+naoVai+"@p\"\n[mcp_servers.t-notas]\ncommand = \"x\"\n")
+	b := novaBancada(t, casa, t.TempDir(), nil)
+	id, _ := novaConta(b, usoClaude)
+	v := b.levar(map[string]any{"conta": id, "fazer": true}) // o levar confere que valor e e-mail não saem
+	const semNome = "um campo que parece ter senha ou dado pessoal no nome"
+	if x := v.item(t, "settings.json").PodeTerSenha; !slices.Equal(x, []string{"env.HTTPS_PROXY", "extraKnownMarketplaces", "hooks", "pluginConfigs", "statusLine"}) {
+		t.Errorf("%q", x)
+	}
+	if x := v.item(t, ".claude.json"); !slices.Equal(x.PodeTerSenha, []string{semNome, "t-notas"}) || !slices.Equal(x.Leva, x.PodeTerSenha) {
+		t.Errorf("%+v", x)
+	}
+	if v.Aviso != avisoSenha {
+		t.Errorf("%q", v.Aviso)
+	}
+	b.semSegredoEm("log", logDe(t, casa))
+	id, _ = novaConta(b, usoCodex)
+	if x := b.levar(map[string]any{"conta": id}).item(t, "config.toml").PodeTerSenha; !slices.Equal(x, []string{"notify", "permissions", "mcp_servers.t-notas"}) {
+		t.Errorf("%q", x)
+	}
+	regOk(0, os.Remove(filepath.Join(casa, ".codex", "config.toml")))(t)
+	escrever(t, filepath.Join(casa, ".codex", "AGENTS.md"), "x")
+	if v := b.levar(map[string]any{"conta": id}); v.Aviso != "" {
+		t.Error("avisou sem ter do quê:", v.Aviso)
 	}
 }
 
@@ -488,7 +634,14 @@ func TestAgenteUsaOQueHaNaContaDele(t *testing.T) {
 	if x := c.lerDe("/api/times"); !strings.Contains(x, `"t-ata"`) { // sem projeto, vale a padrão, que é a do programa
 		t.Fatal(x)
 	}
+	c.n.LerExtras = func(context.Context, []string, string, map[string]any) doClaude { return doClaude{} }
+	if x := c.lerDe("/api/extras?ws=" + c.wsDoProjeto()); strings.Contains(x, `"t-notas"`) {
+		t.Fatal(x)
+	}
 	c.levar(map[string]any{"conta": id, "fazer": true})
+	if x := c.lerDe("/api/extras?ws=" + c.wsDoProjeto()); !strings.Contains(x, `"t-notas"`) { // sem esperar o minuto da lista guardada
+		t.Fatal("a lista é a de antes de levar:", x)
+	}
 	regOk(0, mexerNoJSON(filepath.Join(para, ".claude.json"), func(m map[string]any) { m["mcpServers"].(map[string]any)["so-dela"] = umMCP() }))(t)
 
 	if !temSkill(id) {

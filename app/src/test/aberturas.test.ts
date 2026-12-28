@@ -5,7 +5,8 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { Abertura, digitou, esperarPrograma, sumiu, voltaSozinho } from '../main/aberturas';
+import { Abertura, abrirProcesso, digitou, esperarPrograma, sumiu, voltaSozinho } from '../main/aberturas';
+import type { Ptys } from '../main/ptys';
 import { nodeFalso } from './node-falso';
 import { apagarPasta } from './apagar-pasta';
 
@@ -74,4 +75,28 @@ test('o texto que o npm põe no lugar do claude.exe durante a troca não é o pr
   const cmd = path.join(dir, 'claude.cmd'); // esse é texto mesmo
   fs.writeFileSync(cmd, '@echo off');
   assert.equal(sumiu(cmd), false);
+});
+
+test('o agente abre na conta dele mesmo com a variável escrita de outro jeito no Windows', t => {
+  const antes = process.env.CODEX_HOME;
+  t.after(() => {
+    delete process.env.CODEX_HOME; // o Windows não separa maiúsculas: sai com qualquer grafia
+    if (antes !== undefined) process.env.CODEX_HOME = antes;
+  });
+  delete process.env.CODEX_HOME;
+  process.env.Codex_Home = 'C:\\do programa';
+  let veio: Record<string, string> = {};
+  const abrir: Ptys['abrir'] = (_i, _e, _a, _p, _c, _l, env = {}) => {
+    veio = env;
+    return 1;
+  };
+  const a = abertura();
+  a.agente.comando = { exe: process.execPath, args: [], env: ['CODEX_HOME=C:\\conta=2', 'COMPASSO_WS=w'], cwd: '.' };
+  abrirProcesso({ abrir } as Ptys, 'aj-1', a, 80, 24);
+  const nomes = Object.entries(veio).filter(([k]) => /^codex_home$/i.test(k));
+  assert.deepEqual(nomes, [['CODEX_HOME', 'C:\\conta=2']]);
+  assert.equal(veio.COMPASSO_WS, 'w');
+  a.agente.comando.env = null; // na conta do programa, vale a do Windows
+  abrirProcesso({ abrir } as Ptys, 'aj-2', a, 80, 24);
+  assert.equal(veio.Codex_Home, 'C:\\do programa');
 });

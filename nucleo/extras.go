@@ -372,7 +372,9 @@ func (n *Nucleo) extras(conta, projeto string, deNovo bool, validade time.Durati
 	n.travaExtras.Lock()
 	defer n.travaExtras.Unlock()
 	f, tem := n.fatos[chaveFatos(conta, projeto)]
-	if !tem || deNovo || time.Since(f.lido) > validade {
+	levada, _ := n.levadas.Load(conta)
+	em, _ := levada.(time.Time)
+	if !tem || deNovo || time.Since(f.lido) > validade || !f.lido.After(em) {
 		f = n.lerFatos(conta, projeto)
 		n.fatos[chaveFatos(conta, projeto)] = f
 	}

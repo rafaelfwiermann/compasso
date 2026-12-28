@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,6 +36,24 @@ func TestPastaEAmbienteDaConta(t *testing.T) {
 		if pasta, env := n.pastaDaConta(c.ia, c.id), strings.Join(n.envDaConta(c.ia, c.id), "|"); pasta != c.pasta || env != c.env {
 			t.Errorf("%s %q com CODEX_HOME %q: %q %q", c.ia, c.id, c.codexHome, pasta, env)
 		}
+	}
+}
+
+// O Windows não separa maiúsculas: a variável criada com outra grafia não pode vencer a da conta no programa que o servidor abre.
+func TestProgramaDoServidorAbreNaConta(t *testing.T) {
+	c := novaCenaContas(t)
+	notas := t.TempDir()
+	env := append(slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(strings.ToUpper(v), "CODEX_HOME=") }), `Codex_Home=D:\outra`, envAmbiente+"="+notas)
+	quer := c.n.envDaConta(usoCodex, "codex-2-7f3a")
+	_, err := conversar(t.Context(), os.Args[0], []string{"abrir"}, append(envLeitura(env), quer...), notas, soLer(func(saida io.Reader) (dadosUso, error) {
+		_, err := io.Copy(io.Discard, saida)
+		return dadosUso{}, err
+	}))
+	veio := slices.DeleteFunc(strings.Split(lerArq(t, filepath.Join(notas, regOk(os.ReadDir(notas))(t)[0].Name())), "\n"), func(v string) bool {
+		return !strings.HasPrefix(strings.ToUpper(v), "CODEX_HOME=")
+	})
+	if err != nil || !slices.Equal(veio, quer) {
+		t.Fatal(veio, err)
 	}
 }
 
