@@ -1,11 +1,12 @@
 // O que o publicar.mjs (raiz do repositório) recusa e o que ele pede ao gh, com um gh de mentira.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { apagarPasta } from './apagar-pasta';
 
 const raizDoRepo = join(__dirname, '..', '..', '..');
 // o tsc (commonjs) trocaria o import() por require, que não abre um .mjs no Node 22.13
@@ -55,7 +56,7 @@ test('recusa fora da main, sem o texto da versão e com etiqueta já usada', asy
     const comRascunho = ghDeMentira('', 'v0.2.0-beta.2\r\n').gh;
     assert.throws(() => conferir({ raiz, ramo, gh: comRascunho }), /já existe/);
   } finally {
-    for (const r of [raiz, semTexto, emBranco]) rmSync(r, { recursive: true, force: true });
+    for (const r of [raiz, semTexto, emBranco]) await apagarPasta(r);
   }
 });
 
@@ -82,7 +83,7 @@ test('o rascunho leva o mesmo arquivo da prova, com a versão no nome e o sha256
       assert.ok(criar.includes(opcao), `faltou ${opcao}`);
     assert.equal(readFileSync(`${novo}.sha256`, 'utf8'), `${sha256}  Compasso-Setup-0.2.0-beta.2.exe\n`);
   } finally {
-    rmSync(raiz, { recursive: true, force: true });
+    await apagarPasta(raiz);
   }
 });
 

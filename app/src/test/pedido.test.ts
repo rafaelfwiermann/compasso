@@ -12,6 +12,7 @@ import { Falhas, motivoDaRecusa, motivoForaDoAr } from '../main/falhas';
 import { ErroHttp, pedir } from '../main/pedido';
 import type { Ptys } from '../main/ptys';
 import { Servidor } from '../main/servidor';
+import { apagarPasta } from './apagar-pasta';
 
 const RECUSA = 'Pedido recusado. Feche e abra o compasso.';
 
@@ -29,10 +30,10 @@ async function montar(t: TestContext, gravada: string | null, { vale = 'nova', t
     res.end('{"ok":true}');
   });
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
-  t.after(() => {
+  t.after(async () => {
     srv.closeAllConnections();
     srv.close();
-    fs.rmSync(dir, { recursive: true });
+    await apagarPasta(dir);
   });
   return { destino: { porta: (srv.address() as AddressInfo).port, chave }, chave, vieram };
 }

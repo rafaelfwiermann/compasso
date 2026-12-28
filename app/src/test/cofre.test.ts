@@ -12,6 +12,7 @@ import type { DadosCredencial, PedidoCofre, RespostaCofre } from '../comum/cofre
 import { validar } from '../comum/ipc';
 import { type Cifra, Cofre, enderecoConferido, esperarChave } from '../main/cofre';
 import { codigoDaHora, lerDoisFatores } from '../main/dois-fatores';
+import { apagarPasta } from './apagar-pasta';
 
 const SEGREDO = 'senha-inventada-ZQ8#x1';
 const OUTRO = 'chave-inventada-KW3$y7';
@@ -36,7 +37,7 @@ function cifraDe(chave = randomBytes(32)): Cifra {
 function montar(t: TestContext, cifra = cifraDe(), escrever?: typeof fs.writeFileSync) {
   // pasta com espaço e acento, como as do Windows
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'cofre João e cia '));
-  t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+  t.after(() => apagarPasta(pasta));
   const arquivo = path.join(pasta, 'cofre', 'cofre.json');
   const log: unknown[] = [];
   for (const nivel of ['log', 'warn', 'error'] as const)
@@ -300,7 +301,7 @@ test('um item malformado num arquivo que abre: diz que está estragado, não val
 
 test('a chave da cifra: só segue com ela no disco, e desiste se não chegar', async t => {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'cofre chave '));
-  t.after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+  t.after(() => apagarPasta(pasta));
   const arquivo = path.join(pasta, 'Local State');
   const textos = ['', '{"os_cry', '{}', '{"os_crypt":{"audit_enabled":true}}', '{"os_crypt":{"encrypted_key":"QUFB"}}'];
   let pausas = 0;

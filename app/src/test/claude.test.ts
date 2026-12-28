@@ -9,6 +9,7 @@ import { acharClaude, faltaClaude, linhaDeComando } from '../main/claude';
 import { lerIas } from '../main/avulsos';
 import { envLimpo, Ptys } from '../main/ptys';
 import { nodeFalso } from './node-falso';
+import { apagarPasta } from './apagar-pasta';
 
 const DO_NPM = 'npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe';
 const OFICIAL = 'u/.local/bin/claude.exe';
@@ -18,7 +19,7 @@ const PACOTE = 'l/Microsoft/WinGet/Packages/Anthropic.ClaudeCode_Microsoft.Winge
 /** Pasta temporária com espaço e acento, como um usuário "João da Silva". */
 function pasta(t: TestContext, ...arquivos: string[]) {
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'João da Silva ')));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  t.after(() => apagarPasta(dir));
   const em = (f: string) => path.join(dir, f);
   const criar = (f: string, texto = '') => {
     fs.mkdirSync(path.dirname(em(f)), { recursive: true });
@@ -138,6 +139,10 @@ const vivo = (pid: number) => {
 
 for (const tipo of ['exe', 'cmd'] as const)
   test(`abre o claude.${tipo} de mentira: argumentos, colar, Ctrl+C e fechar sem sobra`, async t => {
+    // registrado antes da pasta: o programa que roda nela fecha antes de ela ser apagada
+    let saida = '';
+    const ptys = new Ptys({ dados: (_id, d) => void (saida += d), saiu: () => {} });
+    t.after(() => ptys.fecharTodos());
     const p = pasta(t);
     p.criar('falso.js', FALSO);
     const node = p.em('npm/claude.exe');
@@ -151,9 +156,6 @@ for (const tipo of ['exe', 'cmd'] as const)
       p.criar('npm/claude.cmd', '@ECHO off\r\nSETLOCAL\r\n"%~dp0claude.exe" "%~dp0..\\falso.js" "%~dp0.." %*\r\n');
       antes = [];
     }
-    let saida = '';
-    const ptys = new Ptys({ dados: (_id, d) => void (saida += d), saiu: () => {} });
-    t.after(() => ptys.fecharTodos());
     const pid = ptys.abrir('a', exe, [...antes, ...ARGS], p.em('.'), 80, 24, envLimpo());
     await esperar(() => fs.existsSync(p.em('args.json')));
     const lido = JSON.parse(fs.readFileSync(p.em('args.json'), 'utf8')) as { args: string[]; pid: number };

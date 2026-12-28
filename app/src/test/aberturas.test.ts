@@ -7,6 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { Abertura, digitou, esperarPrograma, sumiu, voltaSozinho } from '../main/aberturas';
 import { nodeFalso } from './node-falso';
+import { apagarPasta } from './apagar-pasta';
 
 const abertura = () => ({ agente: { ws: 'ab', agente: 2 }, exe: 'claude', desde: 0 }) as Abertura;
 
@@ -60,7 +61,7 @@ test('espera o programa que já esteve lá; o que nunca foi achado falta na hora
 
 test('o texto que o npm põe no lugar do claude.exe durante a troca não é o programa, nem na primeira abertura', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reserva é-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => apagarPasta(dir));
   const exe = path.join(dir, 'claude.exe');
   fs.writeFileSync(exe, 'echo "Error: claude native binary not installed." >&2');
   assert.equal(sumiu(exe), true);

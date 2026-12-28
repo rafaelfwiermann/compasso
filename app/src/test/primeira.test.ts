@@ -10,6 +10,7 @@ import { EstadoPrimeira, validar } from '../comum/ipc';
 import { cuidadosPasta, Primeira, versaoMenor } from '../main/primeira';
 import { nodeFalso } from './node-falso';
 import { carregar } from './carregar';
+import { apagarPasta } from './apagar-pasta';
 
 type Conectar = ConstructorParameters<typeof Primeira>[0]['conectar'];
 
@@ -26,7 +27,7 @@ function preparar(
   { projeto = '', semPasta = false, env = {} as NodeJS.ProcessEnv, sumida = '', conectar = undefined as Conectar } = {},
 ) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'primeira-'));
-  t.after(() => fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  t.after(() => apagarPasta(base));
   const casa = path.join(base, 'João da Silva');
   const bin = path.join(casa, 'meus programas');
   fs.mkdirSync(bin, { recursive: true });

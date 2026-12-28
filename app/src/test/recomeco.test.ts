@@ -12,6 +12,7 @@ import { ErroHttp } from '../main/pedido';
 import type { Ptys } from '../main/ptys';
 import { Recomeco } from '../main/recomeco';
 import { conversaAberta } from '../main/sessaoClaude';
+import { apagarPasta } from './apagar-pasta';
 
 const estado = {
   missoes: [
@@ -95,7 +96,7 @@ test('recusa: nada muda, e o dono sabe por quê; se o processo saiu no meio, é 
 /** Uma pasta de usuário com o registro que o Claude Code mantém do processo. */
 function casaCom(t: { after(f: () => void): void }, registro: object, conversa: string) {
   const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'casa ação-'));
-  t.after(() => fs.rmSync(casa, { recursive: true, force: true }));
+  t.after(() => apagarPasta(casa));
   const claude = path.join(casa, '.claude');
   fs.mkdirSync(path.join(claude, 'sessions'), { recursive: true });
   fs.mkdirSync(path.join(claude, 'projects', 'C--p'), { recursive: true });
