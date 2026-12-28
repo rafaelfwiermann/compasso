@@ -609,7 +609,6 @@ const NAO_CHAMA: Record<string, string> = {
   '/api/memoria/copiar': 'a tela ainda não tem',
   '/api/memoria/restaurar': 'a tela ainda não tem',
   '/api/memoria/apagar': 'a tela ainda não tem',
-  '/api/contas/levar': 'a caixa na tela vem a seguir',
 };
 
 /** Faz o app mandar tudo o que ele manda, pelas funções de verdade. */
@@ -656,7 +655,8 @@ async function todosOsPedidos(t: TestContext): Promise<Pedido[]> {
   await ias(...validar('ia-claude', [1, { tipo: 'adicionar-modelo', id: 'claude-x-1' }]));
   const conta = 'claude-2-7f3a';
   for (const mudanca of [
-    { fazer: 'adicionar', nome: 'Pessoal' },
+    { fazer: 'adicionar', nome: 'Pessoal', levar: true },
+    { fazer: 'levar', conta, gravar: true, trocar: ['CLAUDE.md'] },
     { fazer: 'renomear', conta, nome: 'Casa' },
     { fazer: 'tirar', conta },
     { fazer: 'voltar', conta },

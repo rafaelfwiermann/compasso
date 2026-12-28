@@ -810,6 +810,7 @@ tamanhos de terminal em que saíram. Com a janela minimizada, o terminal só rea
 | `…/config-mensagens.*`     | a página "Mensagens automáticas": os textos, o exemplo e o texto do dono no fim                |
 | `…/config-ia*`             | página de uma IA; o de cada uma em `-<ia>`, e o que as três dizem igual em `-comum`            |
 | `…/config-ia-contas*`      | as contas a mais na página da IA; a de cada projeto em `-projetos`                             |
+| `…/config-ia-levar.ts`     | levar o configurado para uma conta: a caixa, o que iria, o que foi e o que não foi             |
 | `…/pedidos-numerados.ts`   | pedidos com número e resposta: os dos workflows e os das páginas das IAs                       |
 | `…/config-orquestrador.ts` | a página "Orquestrador": permissão, prazo das perguntas, como a missão abre e a volta da pausa |
 | `…/config-ajudantes.ts`    | a página "Ajudantes": fila, permissão, aviso de parado e o que o ajudante leva                 |

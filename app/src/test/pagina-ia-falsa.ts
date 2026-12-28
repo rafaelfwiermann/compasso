@@ -25,6 +25,7 @@ const SCRIPTS = [
     'config-ia-modelos',
     'config-ia-cli',
     'config-ia-contas-projetos',
+    'config-ia-levar',
     'config-ia-contas',
     'config-ia',
     'config-ias',

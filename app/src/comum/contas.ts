@@ -5,7 +5,10 @@ import type { Config, ContaIa } from './config';
 import type { ChaveIa } from './ias';
 
 export type MudancaContas =
-  | { fazer: 'adicionar'; nome: string }
+  /** levar: a conta nasce com o que há na do programa, sem o login. */
+  | { fazer: 'adicionar'; nome: string; levar?: true }
+  /** Leva de novo. Sem gravar, só diz o que iria. trocar: os arquivos da conta que o dono mandou trocar. */
+  | { fazer: 'levar'; conta: string; gravar: boolean; trocar: string[] }
   /** Serve também à do programa. */
   | { fazer: 'renomear'; conta: string; nome: string }
   | { fazer: 'tirar' | 'voltar' | 'padrao'; conta: string }
@@ -14,6 +17,50 @@ export type MudancaContas =
   /** projeto: a pasta inteira. conta '': segue a padrão. */
   | { fazer: 'projeto'; projeto: string; conta: string }
   | { fazer: 'ligar'; ligado: boolean };
+
+/** O que aconteceu, ou aconteceria, com um arquivo ou uma pasta (nucleo/contas_levar.go). Só nomes, nunca valores. */
+export interface ItemLevado {
+  nome: string;
+  tipo: 'arquivo' | 'pasta';
+  estado: (typeof ESTADOS_LEVADOS)[number];
+  motivo: string;
+  /** Os campos e os MCPs que vão. */
+  leva: string[];
+  fora: { campo: string; motivo: string }[];
+}
+export interface Levado {
+  itens: ItemLevado[];
+  /** Só ao adicionar: a conta existe, e nada foi levado. */
+  erro: string;
+}
+const ESTADOS_LEVADOS = ['levaria', 'levado', 'igual', 'diferente', 'nao_da', 'fica'] as const;
+
+const curto = (v: unknown) => (typeof v === 'string' ? v.slice(0, 500) : '');
+const ate200 = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, 200) : []);
+const campos = (v: unknown) => (v ?? {}) as Record<string, unknown>;
+
+/** A resposta do servidor; undefined: não é uma. Item de um estado que a tela não conhece fica de fora. */
+export function levadoDoServidor(v: unknown): Levado | undefined {
+  const { itens, erro } = campos(v);
+  if (!Array.isArray(itens)) return;
+  return {
+    erro: curto(erro),
+    itens: ate200(itens).flatMap(x => {
+      const { nome, tipo, estado, motivo, leva, fora } = campos(x);
+      if (!curto(nome) || !ESTADOS_LEVADOS.includes(estado as ItemLevado['estado'])) return [];
+      return [
+        {
+          nome: curto(nome),
+          tipo: tipo === 'pasta' ? 'pasta' : 'arquivo',
+          estado: estado as ItemLevado['estado'],
+          motivo: curto(motivo),
+          leva: ate200(leva).map(curto).filter(Boolean),
+          fora: ate200(fora).map(f => ({ campo: curto(campos(f).campo), motivo: curto(campos(f).motivo) })),
+        },
+      ];
+    }),
+  };
+}
 
 /** Como está o login de uma conta. O e-mail e a organização não saem do lado principal. */
 export interface SituacaoDaConta {
@@ -48,7 +95,10 @@ export function mudancaContas(ia: ChaveIa, v: unknown): MudancaContas {
   const { fazer, conta, nome, projeto, ligado, ...resto } = (v ?? {}) as Record<string, unknown>;
   const daqui = ehConta(ia, conta);
   const texto = (x: unknown): x is string => typeof x === 'string' && x.length <= 200;
-  if (fazer === 'adicionar' && texto(nome)) return { fazer, nome };
+  if (fazer === 'adicionar' && texto(nome)) return { fazer, nome, ...(resto.levar === true && { levar: true }) };
+  const { gravar, trocar } = resto;
+  if (fazer === 'levar' && daqui && typeof gravar === 'boolean' && Array.isArray(trocar) && trocar.length <= 10)
+    if (trocar.every(texto)) return { fazer, conta, gravar, trocar };
   if (fazer === 'renomear' && daqui && texto(nome)) return { fazer, conta, nome };
   if ((fazer === 'tirar' || fazer === 'voltar' || fazer === 'padrao') && daqui) return { fazer, conta };
   if (fazer === 'tetos' && daqui && teto(resto.teto_5h_pct) && teto(resto.teto_semana_pct))

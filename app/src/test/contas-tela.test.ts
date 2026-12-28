@@ -43,9 +43,10 @@ const assentar = () => new Promise(ok => setImmediate(ok));
 const missao = (contas?: object) => ({ codigo: 'M3', aberta: true, contas });
 
 /** A página com duas contas, já conferidas, e dois projetos. */
-async function comDuas(outra = {}, config = duas) {
+async function comDuas(outra = {}, config = duas, leva = false) {
   const t = abrir({ ias: COM, config });
-  t.respostas.conta = conta(outra);
+  const lida = conta(outra) as { pedido: 'conta'; ok: ContaClaude };
+  t.respostas.conta = { pedido: 'conta', ok: { ...lida.ok, ...(leva && { leva }) } };
   t.respostas.contas = { pedido: 'contas', ok: { conta: 'claude-2-7f3a', aviso: '' } };
   t.respostas.entrar = { pedido: 'entrar', ok: true };
   t.estado({ projeto: 'Loja', caminho: LOJA, missoes: [] });
@@ -253,6 +254,142 @@ test('em lugar nenhum a tela sugere trocar de conta por causa do limite, nem fal
   assert.match(t.texto(), /no teto/);
   assert.match(t.texto(), /nunca troca de conta por causa do limite, nem sugere isso/);
   assert.doesNotMatch(t.texto(), /oauth|tem folga|use a outra|troque para/i);
+});
+
+// ---------- levar o que já se configurou
+const item = (nome: string, estado: string, mais: object = {}) => ({
+  ...{ nome, tipo: 'arquivo', estado, motivo: '', leva: [], fora: [] },
+  ...mais,
+});
+const levado = (...itens: object[]) =>
+  ({
+    pedido: 'contas',
+    ok: { conta: 'claude-2-7f3a', aviso: '', levado: { erro: '', itens } },
+  }) as RespostaIaClaude;
+/** Duas contas, num servidor que sabe levar. */
+const comLevar = () => comDuas({}, duas, true);
+const adicionar = async (t: Tela) => {
+  await t.apertar('conta-abrir-form');
+  escrever(t, 'conta-nova', 'Casa');
+  await enviar(t, 'conta-nova');
+};
+
+test('sem o servidor saber levar, não há caixa, nem item no "⋯", nem pedido com levar', async () => {
+  const t = await comDuas();
+  await t.apertar('conta-mais:claude-2-7f3a');
+  assert.ok(!t.menus().some(m => /Levar/.test(m)));
+  await adicionar(t);
+  assert.equal(t.k('conta-levar'), undefined);
+  assert.deepEqual(contas(t), [{ fazer: 'adicionar', nome: 'Casa' }]);
+  assert.doesNotMatch(t.texto(), /Levar o que|O que foi/);
+});
+
+test('adicionar: a caixa vem marcada, o que foi e o que não foi aparecem, e a lista inteira a um clique', async () => {
+  const t = await comLevar();
+  t.respostas.contas = levado(
+    item('CLAUDE.md', 'levado'),
+    item('settings.json', 'levado', { leva: ['theme'], fora: [{ campo: 'apiKeyHelper', motivo: 'É de login.' }] }),
+    item('keybindings.json', 'fica', { motivo: 'Não está na lista.' }),
+  );
+  await t.apertar('conta-abrir-form');
+  assert.equal(t.k('conta-levar')!.getAttribute('checked'), '');
+  assert.match(t.texto(), /Levar o que eu já configurei.*O login nunca vai/);
+  escrever(t, 'conta-nova', 'Casa');
+  await enviar(t, 'conta-nova');
+  assert.deepEqual(contas(t), [{ fazer: 'adicionar', nome: 'Casa', levar: true }]);
+  assert.match(
+    t.texto(),
+    /O que foi para +Pessoal.*Foi: +CLAUDE\.md e settings\.json\..*Não foi:.*keybindings\.json: Não está na lista\./,
+  );
+  assert.doesNotMatch(t.texto(), /apiKeyHelper/);
+  await t.apertar('levar-tudo');
+  assert.match(t.texto(), /Leva: theme\..*Fica de fora: apiKeyHelper\. É de login\./);
+  await t.apertar('levar-fechar');
+  assert.doesNotMatch(t.texto(), /O que foi para/);
+
+  await t.apertar('conta-abrir-form');
+  t.escolher('conta-levar', false);
+  t.respostas.contas = { pedido: 'contas', ok: { conta: 'claude-2-7f3a', aviso: '' } };
+  escrever(t, 'conta-nova', 'Outra');
+  await enviar(t, 'conta-nova');
+  assert.deepEqual(contas(t).at(-1), { fazer: 'adicionar', nome: 'Outra' });
+  assert.doesNotMatch(t.texto(), /O que foi para/);
+});
+
+test('adicionar sem nada levado: a conta segue, e a tela diz o que fazer', async () => {
+  const t = await comLevar();
+  const erro = { erro: 'o disco está cheio', itens: [] };
+  t.respostas.contas = { pedido: 'contas', ok: { conta: 'claude-2-7f3a', aviso: '', levado: erro } };
+  await adicionar(t);
+  assert.match(t.texto(), /nada foi levado: o disco está cheio.*Para tentar de novo.*no "⋯" desta conta/);
+  t.respostas.contas = levado(item('CLAUDE.md', 'nao_da', { motivo: 'Não li o seu.' }));
+  await adicionar(t);
+  assert.match(t.texto(), /Nada foi levado\. Resolva o motivo abaixo.*CLAUDE\.md: Não li o seu\./);
+});
+
+test('levar de novo: diz antes o que iria, só troca o arquivo marcado, e Esc desiste sem gravar', async () => {
+  const t = await comLevar();
+  const difere = (estado: string) => item('settings.json', estado, { motivo: 'A conta já tem um diferente.' });
+  const previa = (marcado: boolean) =>
+    levado(item('CLAUDE.md', 'levaria'), difere(marcado ? 'levaria' : 'diferente'), item('.claude.json', 'diferente'));
+  t.gancho.aoPedir = p => {
+    if (p.tipo === 'contas' && p.mudanca.fazer === 'levar' && p.mudanca.trocar.length && !p.mudanca.gravar)
+      assert.equal(t.k('levar-fazer')!.getAttribute('aria-disabled'), 'true'); // conferindo o que se marcou
+    if (p.tipo === 'contas' && p.mudanca.fazer === 'levar')
+      t.respostas.contas = p.mudanca.gravar
+        ? levado(item('CLAUDE.md', 'levado'), item('settings.json', 'levado'), difere('diferente'))
+        : previa(p.mudanca.trocar.includes('settings.json'));
+  };
+  const abrirPainel = async () => {
+    await t.apertar('conta-mais:claude-2-7f3a');
+    t.menu('Levar o que eu já configurei…')!.fazer!();
+    await assentar();
+  };
+  await t.apertar('conta-mais:claude');
+  assert.ok(!t.menus().some(m => /Levar/.test(m))); // é dela que as coisas vão
+  await abrirPainel();
+  assert.match(t.texto(), /Levar para +Pessoal.*Vai: +CLAUDE\.md\./);
+  assert.match(t.texto(), /Trocar o settings\.json da conta.*guardado ao lado, como settings-1\.json/);
+  assert.match(t.texto(), /Trocar o \.claude\.json da conta.*não fica guardado, porque tem o e-mail/);
+  const painel = t.k('levar-fechar')!.closest('.conta-levar')!;
+  (painel.onkeydown as (e: object) => void)({ key: 'Escape', preventDefault: () => {} });
+  assert.equal(t.k('levar-fazer'), undefined);
+  const pedido = { fazer: 'levar', conta: 'claude-2-7f3a', gravar: false, trocar: [] as string[] };
+  assert.deepEqual(contas(t), [pedido]);
+
+  await abrirPainel();
+  t.escolher('levar-trocar:settings.json', true);
+  await assentar();
+  assert.equal(t.k('levar-trocar:settings.json')!.getAttribute('checked'), ''); // marcado, segue na tela para desmarcar
+  await t.apertar('levar-fazer');
+  assert.deepEqual(contas(t).at(-1), { ...pedido, gravar: true, trocar: ['settings.json'] });
+  assert.match(t.texto(), /Levado para Pessoal\..*Foi: +CLAUDE\.md e settings\.json\./);
+  assert.equal(t.k('levar-fazer'), undefined);
+});
+
+test('levar de novo: sem nada novo não há o que mandar, e a recusa aparece no lugar', async () => {
+  const t = await comLevar();
+  const abrirPainel = async () => {
+    await t.apertar('conta-mais:claude-2-7f3a');
+    t.menu('Levar o que eu já configurei…')!.fazer!();
+    await assentar();
+  };
+  t.respostas.contas = levado(item('CLAUDE.md', 'igual'));
+  await abrirPainel();
+  assert.match(t.texto(), /Nada novo: a conta já tem o que dá para levar\..*Já está igual: +CLAUDE\.md\./);
+  assert.equal(t.k('levar-fazer'), undefined);
+  t.respostas.contas = levado(item('CLAUDE.md', 'diferente'), item('skills', 'igual'));
+  await abrirPainel();
+  assert.match(t.texto(), /Sem marcar um arquivo abaixo, nada muda na conta\./);
+  assert.equal(t.k('levar-fazer'), undefined);
+  t.respostas.contas = levado();
+  await abrirPainel();
+  assert.match(t.texto(), /Não há nada seu para levar\./);
+  t.respostas.contas = { pedido: 'contas', erro: 'A pasta desta conta sumiu.', campo: '' };
+  await abrirPainel();
+  assert.match(t.texto(), /A pasta desta conta sumiu\./);
+  assert.doesNotMatch(t.texto(), /Conferindo o que iria/);
+  assert.ok(t.k('levar-fechar'));
 });
 
 // ---------- a barra, o quadro e o sino

@@ -6,7 +6,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { Config } from '../comum/config';
-import { mudancaContas } from '../comum/contas';
+import { levadoDoServidor, mudancaContas } from '../comum/contas';
 import type { PedidoIaClaude, RespostaIaClaude } from '../comum/ia-claude';
 import { validar } from '../comum/ipc';
 import { Avulsos, type ModoAvulso, soPadrao } from '../main/avulsos';
@@ -101,6 +101,8 @@ test('o pedido da tela: só o que o cadastro aceita, sem repetir o que veio no e
     { fazer: 'tetos', conta: 'claude-2-7f3a', teto_5h_pct: 0, teto_semana_pct: 100 },
     { fazer: 'projeto', projeto: pasta, conta: '' },
     { fazer: 'ligar', ligado: false },
+    { fazer: 'adicionar', nome: 'Pessoal', levar: true },
+    { fazer: 'levar', conta: 'claude-2-7f3a', gravar: false, trocar: ['CLAUDE.md'] },
   ])
     assert.deepEqual(mudancaContas('claude', { ...bom, sobra: 1 }), bom);
   for (const ruim of [
@@ -113,12 +115,20 @@ test('o pedido da tela: só o que o cadastro aceita, sem repetir o que veio no e
     { fazer: 'projeto', projeto: 'loja', conta: '' },
     { fazer: 'ligar', ligado: 'sim' },
     { fazer: 'renomear', conta: EMAIL, nome: 'x' },
+    { fazer: 'levar', conta: 'claude-2-7f3a', gravar: 'sim', trocar: [] },
+    { fazer: 'levar', conta: 'claude-2-7f3a', gravar: true },
+    { fazer: 'levar', conta: 'claude-2-7f3a', gravar: true, trocar: [7] },
+    { fazer: 'levar', conta: 'codex-2-7f3a', gravar: true, trocar: [] },
   ])
     assert.throws(
       () => mudancaContas('claude', ruim),
       (e: Error) => !e.message.includes(EMAIL),
       JSON.stringify(ruim),
     );
+  assert.deepEqual(mudancaContas('claude', { fazer: 'adicionar', nome: 'x', levar: 'sim' }), {
+    fazer: 'adicionar',
+    nome: 'x',
+  });
   const pedido = (p: object) => validar('ia-claude', [1, p])[1];
   assert.deepEqual(pedido({ tipo: 'entrar', conta: 'claude-2-7f3a' }), { tipo: 'entrar', conta: 'claude-2-7f3a' });
   for (const p of [
@@ -175,6 +185,7 @@ function cena(t: TestContext) {
   const terminais: (ContaAberta | undefined)[] = [];
   let abertos: string[] = [];
   let recusa: Error | undefined;
+  let resposta: unknown = CONFIG;
   let ultima: RespostaIaClaude | null | undefined;
   const atender = paginaIas({
     servidor: {
@@ -182,7 +193,7 @@ function cena(t: TestContext) {
         prazos.set(rota, prazoMs);
         pedidos.push(`${rota} ${JSON.stringify(corpo)}`);
         if (recusa) throw recusa;
-        return CONFIG as T;
+        return resposta as T;
       },
       lerConfig: async () => void pedidos.push('config'),
     },
@@ -203,6 +214,7 @@ function cena(t: TestContext) {
     ...{ dir, env, dasContas, onde, entrar, pedidos, prazos, terminais, rodou },
     comAbertos: (l: string[]) => (abertos = l),
     recusar: (e?: Error) => (recusa = e),
+    devolver: (r: unknown) => (resposta = r),
     mandar: async (p: PedidoIaClaude) => {
       await atender(...validar('ia-claude', [1, p]));
       return ultima;
@@ -228,7 +240,8 @@ test('Claude: lê todas as contas, acusa a repetida, e nem o e-mail nem a organi
   assert.ok(!/example|secreta/i.test(JSON.stringify(r)));
   assert.ok(!fs.existsSync(path.join(c.dasContas, 'claude-4-7f3a')), 'conferir não cria a pasta que sumiu');
   assert.deepEqual(c.rodou(), ['claude|auth status|.claude', 'claude|auth status|claude-2-7f3a']);
-  assert.deepEqual(c.pedidos, ['/api/uso/ler?conta=claude {}']); // a repetida não é lida
+  // o levar só é perguntado, pela conta do programa; a repetida não é lida
+  assert.deepEqual(c.pedidos, ['/api/contas/levar {"conta":"claude"}', '/api/uso/ler?conta=claude {}']);
 
   c.entrar('claude-2-7f3a', { ...empresa, orgId: 'outra' }); // a mesma pessoa em duas organizações são duas contas
   const outra = await c.mandar({ tipo: 'conta' });
@@ -337,6 +350,44 @@ test('adicionar devolve o id que nasceu; servidor sem contas responde null', asy
   ]);
   c.recusar(new ErroHttp(404, '404 page not found'));
   assert.equal(await c.mandar({ tipo: 'contas', mudanca: { fazer: 'ligar', ligado: true } }), null);
+});
+
+test('levar: só o servidor que tem a rota diz que sabe; a resposta chega só com o que tem a forma certa', async t => {
+  const c = cena(t);
+  t.mock.method(console, 'error', () => {});
+  const leva = async () => {
+    const r = await c.mandar({ tipo: 'conta' });
+    assert.ok(r && 'ok' in r && r.pedido === 'conta');
+    return r.ok.leva;
+  };
+  c.recusar(new ErroHttp(400, 'conta: é da conta do programa que as coisas vão'));
+  assert.equal(await leva(), true);
+  c.recusar(new ErroHttp(404, '404 page not found'));
+  assert.equal(await leva(), undefined);
+  c.recusar();
+
+  const item = { nome: 'CLAUDE.md', tipo: 'arquivo', estado: 'levado' };
+  const limpo = { ...item, motivo: '', leva: [], fora: [] };
+  const conta = 'claude-2-7f3a';
+  const levar = () => c.mandar({ tipo: 'contas', mudanca: { fazer: 'levar', conta, gravar: true, trocar: ['x'] } });
+  c.devolver({ conta, itens: [item, { nome: 'x', estado: 'outro' }, null, 7] });
+  c.pedidos.length = 0;
+  const feito = { pedido: 'contas', ok: { conta, aviso: '', levado: { erro: '', itens: [limpo] } } };
+  assert.deepEqual(await levar(), feito);
+  assert.equal(c.pedidos[0], `/api/contas/levar {"conta":"${conta}","fazer":true,"trocar":["x"]}`);
+  c.devolver('<html>');
+  const estranha = await levar();
+  assert.ok(estranha && 'erro' in estranha && /Não entendi a resposta/.test(estranha.erro));
+
+  const nova = { ...CONFIG, levado: { conta, itens: [], erro: 'o disco está cheio' } };
+  c.devolver(nova);
+  const adicionar = () => c.mandar({ tipo: 'contas', mudanca: { fazer: 'adicionar', nome: 'Casa', levar: true } });
+  const r = await adicionar();
+  assert.ok(r && 'ok' in r && r.pedido === 'contas');
+  assert.deepEqual(r.ok.levado, { itens: [], erro: 'o disco está cheio' });
+  c.devolver(CONFIG); // servidor que não conhece o campo
+  assert.deepEqual(await adicionar(), { pedido: 'contas', ok: { conta: 'claude-4-7f3a', aviso: '' } });
+  for (const ruim of [null, 7, {}, { itens: 'x' }]) assert.equal(levadoDoServidor(ruim), undefined);
 });
 
 test('como abrir: a conta do projeto; ambiente estragado, recusa ou servidor mudo não abrem na conta do programa', async t => {

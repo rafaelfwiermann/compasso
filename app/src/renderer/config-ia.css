@@ -347,6 +347,23 @@
   padding-block: var(--esp-12);
 }
 
+.conta-caixa {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-8);
+  justify-self: start;
+}
+
+.conta-caixa b {
+  display: block;
+  font-weight: var(--peso-forte);
+}
+
+.conta-levar p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 1100px) {
   .ia-modelos > li {
     flex-wrap: wrap;

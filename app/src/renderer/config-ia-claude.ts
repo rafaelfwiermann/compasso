@@ -65,6 +65,7 @@ const IA_CLAUDE: PaginaIa = (() => {
     diagnostico: { comando: 'claude doctor', ajuda: C.DIAGNOSTICO },
     maisContas: {
       empresa: 'Anthropic',
+      leva: 'Vão o CLAUDE.md, as regras, skills, agentes, comandos, configurações e MCPs. O login nunca vai.',
       regra: 'A Anthropic trata trocar de conta para fugir do limite como abuso, e você pode perder as contas.',
     },
   };

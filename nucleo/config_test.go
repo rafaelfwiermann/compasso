@@ -435,7 +435,10 @@ func TestConfigEstragadoChamaATela(t *testing.T) {
 		texto string
 		quero int
 	}{{`{}`, 0}, {`{`, 1}, {`{}`, 1}} {
-		escrever(t, arq, x.texto)
+		// inteiro de uma vez: o servidor lê sozinho, e o arquivo pego vazio no meio da gravação conta como estragado
+		if err := gravarAtomico(arq, x.texto); err != nil {
+			t.Fatal(err)
+		}
 		b.n.config()
 		b.n.config()
 		n := 0

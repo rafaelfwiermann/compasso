@@ -191,6 +191,7 @@ const [c, p, limite, ajudantes, regras] = carregar(
     'config-ia-cli',
     'contas-regras',
     'config-ia-contas-projetos',
+    'config-ia-levar',
     'config-ia-contas',
     'config-ia',
     'config-ias',

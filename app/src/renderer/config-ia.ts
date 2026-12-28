@@ -28,7 +28,8 @@ interface PaginaIa {
   porId?: { exemplo: string; ajuda: string };
   diagnostico?: { comando: string; ajuda: string };
   /** Só na IA que separa as contas por pasta. regra: o que a empresa diz de trocar de conta por causa do limite. */
-  maisContas?: { empresa: string; regra: string };
+  /** leva: o que vai para a conta nova ao levar o que já se configurou. */
+  maisContas?: { empresa: string; regra: string; leva: string };
 }
 
 /** O que a página faz fora dela. */

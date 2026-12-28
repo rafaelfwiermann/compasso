@@ -95,6 +95,21 @@ async function verVersao(o: Opcoes, ia: Ia, checar: boolean): Promise<VersaoClau
 
 /** Com mais de uma conta, lê todas de uma vez, que é como se sabe qual é repetida. */
 async function verConta(o: Opcoes, ia: Ia): Promise<ContaClaude> {
+  const [conta, leva] = await Promise.all([lerConta(o, ia), sabeLevar(o, ia)]);
+  return { ...conta, ...(leva && { leva }) };
+}
+
+/** Perguntar pela conta do programa não grava nada: o servidor que tem a rota recusa o campo, e o antigo não a acha. */
+async function sabeLevar(o: Opcoes, ia: Ia): Promise<true | undefined> {
+  if (!COM_CONTAS[ia] || o.contas?.().config?.varias_contas === undefined) return;
+  try {
+    await o.servidor.pedir('/api/contas/levar', { conta: ia }, 5000);
+  } catch (e) {
+    if (e instanceof ErroHttp && e.status === 400) return true;
+  }
+}
+
+async function lerConta(o: Opcoes, ia: Ia): Promise<ContaClaude> {
   const env = o.env ?? process.env;
   const programa = PROGRAMAS[ia];
   const exe = await exigirPrograma(ia, env);

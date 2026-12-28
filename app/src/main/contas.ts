@@ -7,8 +7,10 @@ import type { Config } from '../comum/config';
 import {
   ehConta,
   ID_DE_CONTA,
+  levadoDoServidor,
   nomeDaConta,
   outrasContas,
+  type Levado,
   type MudancaContas,
   type SituacaoDaConta,
 } from '../comum/contas';
@@ -131,8 +133,17 @@ interface Mudar {
 }
 
 /** Faz a mudança que a tela pediu. Ao tirar, também sai do login, depois de o servidor aceitar. */
-export async function mudarContas(m: MudancaContas, o: Mudar): Promise<{ conta: string; aviso: string }> {
+export async function mudarContas(
+  m: MudancaContas,
+  o: Mudar,
+): Promise<{ conta: string; aviso: string; levado?: Levado }> {
   const { ia } = o;
+  if (m.fazer === 'levar') {
+    const corpo = { conta: m.conta, fazer: m.gravar, trocar: m.trocar };
+    const levado = levadoDoServidor(await o.gravar('/api/contas/levar', corpo));
+    if (!levado) throw new Error('Não entendi a resposta do servidor. Feche e abra o compasso.');
+    return { conta: m.conta, aviso: '', levado };
+  }
   const { fazer, ...resto } = m;
   if (m.fazer === 'tirar') {
     const abertos = o.abertos(m.conta);
@@ -140,7 +151,10 @@ export async function mudarContas(m: MudancaContas, o: Mudar): Promise<{ conta: 
   }
   const comIa = fazer === 'adicionar' || fazer === 'projeto' || fazer === 'ligar';
   const config = await o.gravar(`/api/contas/${fazer}`, comIa ? { ia, ...resto } : resto);
-  if (m.fazer === 'adicionar') return { conta: config.contas?.[ia]?.at(-1)?.id ?? '', aviso: '' };
+  if (m.fazer === 'adicionar') {
+    const levado = levadoDoServidor((config as Config & { levado?: unknown }).levado);
+    return { conta: config.contas?.[ia]?.at(-1)?.id ?? '', aviso: '', ...(levado && { levado }) };
+  }
   const conta = 'conta' in m ? m.conta : '';
   if (m.fazer !== 'tirar' || (await sairDoLogin(m.conta, o))) return { conta, aviso: '' };
   const nome = nomeDaConta(config, ia, conta);

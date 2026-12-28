@@ -31,6 +31,10 @@ const ContasIa = (() => {
   const doProjeto = (c: Config, ia: Ia, caminho: string): string =>
     (ligada(c, ia) && escolhida(c, ia, caminho)) || padrao(c, ia);
 
+  /** "a, b e c". */
+  const junto = (itens: string[]) =>
+    itens.length < 2 ? itens.join('') : `${itens.slice(0, -1).join(', ')} e ${itens.at(-1)}`;
+
   /** O que há de errado com o login da conta, e o que fazer; null: nada, ou não se sabe. */
   function problema(
     s: import('../comum/contas').SituacaoDaConta | undefined,
@@ -46,7 +50,7 @@ const ContasIa = (() => {
   }
 
   return {
-    ...{ problema, sabe, lista, varias, ligada, nome, padrao, escolhida, doProjeto },
+    ...{ junto, problema, sabe, lista, varias, ligada, nome, padrao, escolhida, doProjeto },
     /** As que o dono tirou e pode pôr de volta. */
     tiradas: (c: Config, ia: Ia) => outras(c, ia, true),
     /** Há o que ligar ou desligar: mais de uma conta, ou a opção já desligada. */
@@ -60,7 +64,7 @@ const ContasIa = (() => {
       return [...de]
         .map(([conta, ms]) =>
           ms.length > 1
-            ? `As ${ms.slice(0, -1).join(', ')} e ${ms.at(-1)} seguem na ${nome(c, ia, conta)}, onde a conversa delas começou.`
+            ? `As ${junto(ms)} seguem na ${nome(c, ia, conta)}, onde a conversa delas começou.`
             : `A ${ms[0]} segue na ${nome(c, ia, conta)}, onde a conversa dela começou.`,
         )
         .join(' ');

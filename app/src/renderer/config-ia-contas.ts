@@ -1,7 +1,7 @@
 // As contas a mais do Claude e do Codex na página da IA (config-ia.ts): a lista com os limites e os tetos de cada uma,
 // adicionar, entrar, renomear, tirar e pôr de volta. Com uma conta só, fica vazia até o dono pedir
 // outra. Nada abre janela, e nada aqui sugere trocar de conta por causa do limite. Script comum (sem import), depois de
-// config-ia-contas-projetos.js; os estilos estão em config-ia.css.
+// config-ia-contas-projetos.js e config-ia-levar.js; os estilos estão em config-ia.css.
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- quem usa é o config-ia.js
 const ContasDaIa = (() => {
@@ -26,14 +26,12 @@ const ContasDaIa = (() => {
   interface Formulario {
     atual: string;
     nova: string;
+    levar: boolean;
   }
-
-  const lista = (nomes: string[]) =>
-    nomes.length < 2 ? nomes.join('') : `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`;
 
   function criar(chave: 'claude' | 'codex', p: PaginaIa, o: Acoes) {
     const { h, botao, campo, cartao, chave: chaveLiga, etiqueta, seletor } = Pecas;
-    const { espera, PORCENTOS } = CamposIa;
+    const { espera, comEsc, PORCENTOS } = CamposIa;
     const { empresa, regra } = p.maisContas!;
     const area = h('div', { class: 'ia-contas' });
     const recado = h('p', { class: 'config-estado', role: 'status' });
@@ -61,7 +59,7 @@ const ContasDaIa = (() => {
 
     // ---------- os pedidos
     /** Um por vez. onde: junto de que fica a recusa. */
-    async function mudar(mudanca: Mudanca, k: string, onde = 'geral'): Promise<string | null> {
+    async function mudar(mudanca: Mudanca, k: string, onde = 'geral') {
       if (andando) return null;
       [andando, erro, recado.textContent] = [k, null, ''];
       desenhar();
@@ -69,7 +67,7 @@ const ContasDaIa = (() => {
       andando = '';
       if (r?.pedido === 'contas' && 'ok' in r) {
         if (r.ok.aviso) erro = { onde: 'geral', texto: r.ok.aviso };
-        return r.ok.conta;
+        return r.ok;
       }
       erro = { onde, texto: PedidosNumerados.recusa(r) };
       desenhar();
@@ -114,7 +112,7 @@ const ContasDaIa = (() => {
       ev.preventDefault();
       if (!form || andando) return;
       const primeira = !c?.contas_do_programa?.[chave];
-      const { atual, nova } = form;
+      const { atual, nova, levar } = form;
       const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
       if (primeira && atual.trim() && igual(atual, nova)) {
         erro = { onde: 'nova', texto: 'As duas precisam de nomes diferentes.' };
@@ -127,11 +125,13 @@ const ContasDaIa = (() => {
         (await mudar({ fazer: 'renomear', conta: chave, nome: atual }, 'conta-adicionar', 'atual')) === null
       )
         return o.focar('conta-atual');
-      const conta = await mudar({ fazer: 'adicionar', nome: nova }, 'conta-adicionar', 'nova');
-      if (!conta) return o.focar('conta-nova');
+      const pedido = { fazer: 'adicionar' as const, nome: nova, ...(levando.sabe() && levar && { levar }) };
+      const feito = await mudar(pedido, 'conta-adicionar', 'nova');
+      if (!feito) return o.focar('conta-nova');
       acabou('');
+      levando.chegou(feito.conta, feito.levado);
       o.reler();
-      await entrar(conta, true);
+      await entrar(feito.conta, true);
     }
     async function renomear(ev: Event, conta: string) {
       ev.preventDefault();
@@ -169,15 +169,13 @@ const ContasDaIa = (() => {
       },
     });
 
+    const dizer = (texto: string) => (recado.textContent = texto);
+    const levando = LevarDaIa.criar({ ...o, chave, nome, dizer, desenhar: () => desenhar() });
+
     // ---------- os pedaços
     const recusa = (onde: string) =>
       erro?.onde === onde && h('p', { class: 'p-erro ia-erro', role: 'alert' }, erro.texto);
     const recusaDoCampo = (onde: string) => (erro?.onde === onde ? erro.texto : '');
-    const comEsc = (fazer: () => void) => (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      fazer();
-    };
     const desistir = (k: string) => () => {
       if (andando) return;
       erro = null;
@@ -194,6 +192,7 @@ const ContasDaIa = (() => {
         [form, erro, recado.textContent] = [null, null, ''];
         [editando, tirando] = qual === 'editar' ? [id, ''] : ['', id];
         nomeEditado = nome(id);
+        levando.fechar();
         desenhar();
         o.focar(foco);
       };
@@ -216,6 +215,7 @@ const ContasDaIa = (() => {
             ]
           : []),
         { texto: pronta(id) ? 'Entrar de novo' : 'Entrar', icone: 'terminal', fazer: () => void entrar(id) },
+        ...levando.noMenu(id, () => ([form, editando, tirando, erro, recado.textContent] = [null, '', '', null, ''])),
         ...(id === chave
           ? []
           : (['divisa', { texto: 'Tirar conta…', icone: 'fechar', fazer: abrir('tirar', 'conta-cancelar') }] as const)),
@@ -270,7 +270,7 @@ const ContasDaIa = (() => {
           ...(ligada() ? quemUsa(id) : []),
           ...(ContasIa.padrao(c, chave) === id ? ['os projetos sem conta escolhida'] : []),
         ];
-        const efeito = abrem.length ? `Ainda abrem nele: ${lista(abrem)}.` : 'Por isso ela fica sem uso.';
+        const efeito = abrem.length ? `Ainda abrem nele: ${ContasIa.junto(abrem)}.` : 'Por isso ela fica sem uso.';
         return [
           frase(`Este login já é o de outra conta da lista. ${efeito}`),
           frase('No navegador, saia dele e entre com a conta certa.'),
@@ -349,7 +349,7 @@ const ContasDaIa = (() => {
               h(
                 'li',
                 null,
-                `${lista(usam)} ${usam.length > 1 ? 'passam' : 'passa'} para a padrão, ${herda}, na próxima conversa.`,
+                `${ContasIa.junto(usam)} ${usam.length > 1 ? 'passam' : 'passa'} para a padrão, ${herda}, na próxima conversa.`,
               ),
             padrao === id && h('li', null, `A padrão volta a ser ${herda}, também nos projetos sem conta escolhida.`),
             h(
@@ -413,6 +413,7 @@ const ContasDaIa = (() => {
         ),
         editando === id && editor(id),
         tirando === id && perguntaTirar(id),
+        levando.bloco(id),
       );
     }
 
@@ -433,7 +434,14 @@ const ContasDaIa = (() => {
           erro: recusaDoCampo('nova'),
           ajuda: 'É o que aparece na tela e nos recibos. Só contas suas: as empresas proíbem emprestar conta.',
         }),
-        // aqui entra "Levar o que eu já configurei", com o que o servidor souber levar (issue #23, parte 5)
+        levando.sabe() &&
+          LevarDaIa.caixa(
+            'conta-levar',
+            'Levar o que eu já configurei',
+            p.maisContas!.leva,
+            f.levar,
+            v => (f.levar = v),
+          ),
         h(
           'p',
           { class: 'p-ajuda' },
@@ -504,7 +512,8 @@ const ContasDaIa = (() => {
     }
 
     function abrirForm() {
-      [form, editando, tirando, erro, recado.textContent] = [{ atual: '', nova: '' }, '', '', null, ''];
+      [form, editando, tirando, erro, recado.textContent] = [{ atual: '', nova: '', levar: true }, '', '', null, ''];
+      levando.fechar();
       desenhar();
       o.focar(c?.contas_do_programa?.[chave] ? 'conta-nova' : 'conta-atual');
     }
@@ -560,6 +569,7 @@ const ContasDaIa = (() => {
       },
       /** Como estão as contas; null: ainda não se sabe. */
       situacoes(conta: import('../comum/ia-claude').ContaClaude | null) {
+        levando.servidor(conta?.leva === true);
         lidas =
           conta &&
           new Map([{ ...conta, conta: chave, repetida: false }, ...(conta.outras ?? [])].map(x => [x.conta, x]));

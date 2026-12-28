@@ -2,7 +2,7 @@
 // diagnóstico. As escolhas simples (idioma, permissão...) vão por 'config-mudar'. A lista de modelos chega pela 'config'
 // (<ia>_modelos) e só muda por aqui: a tela manda a mudança, e não a lista (nucleo/ia_modelos.go). Os nomes ficaram os do
 // Claude, que veio primeiro; valem para as três.
-import { ehConta, mudancaContas, type MudancaContas, type SituacaoDaConta } from './contas';
+import { ehConta, mudancaContas, type Levado, type MudancaContas, type SituacaoDaConta } from './contas';
 import { IAS } from './ias';
 import type { IaTela } from './ipc';
 
@@ -75,6 +75,8 @@ export interface ContaClaude {
   pasta: string; // onde o programa guarda a configuração
   /** Só com mais de uma conta: como estão as outras. O lado principal antigo não manda. */
   outras?: SituacaoDaConta[];
+  /** O servidor sabe levar o configurado para uma conta; ausente: não sabe, ou o lado principal é antigo. */
+  leva?: true;
 }
 export interface ItemDiagnostico {
   nivel: 'ok' | 'aviso' | 'erro';
@@ -90,8 +92,9 @@ export type RespostaIaClaude =
   | { pedido: 'atualizar' | 'entrar' | 'pasta'; ok: true }
   | { pedido: 'conta'; ok: ContaClaude }
   | { pedido: 'diagnostico'; ok: { itens: ItemDiagnostico[]; saida: string } }
-  /** conta: a que mudou, ou a que nasceu; '' se não é de uma. aviso: o que não deu certo depois de a mudança valer. */
-  | { pedido: 'contas'; ok: { conta: string; aviso: string } }
+  /** conta: a que mudou, ou a que nasceu; '' se não é de uma. aviso: o que não deu certo depois de a mudança valer.
+   *  levado: ao levar, ou ao adicionar levando. */
+  | { pedido: 'contas'; ok: { conta: string; aviso: string; levado?: Levado } }
   /** campo: o da mudança que está errado; '' se não é de um campo. */
   | { pedido: PedidoIaClaude['tipo']; erro: string; campo: string };
 
