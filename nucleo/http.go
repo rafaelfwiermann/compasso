@@ -165,9 +165,10 @@ func (n *Nucleo) Handler() http.Handler {
 			if !ler(w, r, &p) {
 				return
 			}
-			e, err := n.espacoID(p.WS)
+			e, devolver, err := n.usar(func() (*espaco, error) { return n.espacoID(p.WS) })
 			var a RegAgente
 			if err == nil {
+				defer devolver()
 				a, err = f(e, p.Agente)
 			}
 			responder(w, map[string]any{"agente": a.ID, "estado": a.Estado}, err)

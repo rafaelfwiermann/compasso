@@ -32,6 +32,7 @@ type espaco struct {
 	filaCodex filaCodex    // os recados que o compasso pôs na fila do Codex (fila_codex.go)
 	perguntas relogioPerguntas
 	doDono    bool     // com a trava do Nucleo: aberto na tela; senão, sai da memória quando ninguém está de pé (soltar.go)
+	pedidos   int      // com a trava do Nucleo: quantos o usam agora e podem abrir agente (usar, em soltar.go)
 	solto     bool     // com a trava do Nucleo: já saiu
 	fechando  bool     // com a trava do Nucleo: o app está fechando os terminais dele; vale até um app se conectar ou o dono abrir o projeto
 	chamados  sync.Map // orquestrador pausado, por id: o último aviso pelo qual o compasso já tentou trazê-lo de volta

@@ -77,8 +77,9 @@ func (n *Nucleo) chamarMembroHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ler(w, r, &p) {
 		return
 	}
-	e, err := n.espacoID(p.WS)
+	e, devolver, err := n.usar(func() (*espaco, error) { return n.espacoID(p.WS) })
 	if err == nil {
+		defer devolver()
 		err = n.chamarPeloDono(e, p.Missao, p.Membro)
 	}
 	var recusa recusaDeChamar

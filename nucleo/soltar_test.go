@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -211,6 +212,80 @@ func TestPedidoNoMeioDoFechar(t *testing.T) {
 	}
 	if a := b.reg1(v.WS, r.Agente); a.Estado == "abrindo" {
 		t.Fatalf("%+v", a)
+	}
+}
+
+// Sem aba aberta (o modo terminal, ou o servidor que reiniciou), a rodada da medida solta o projeto entre um pedido e outro. No
+// meio de um que abre agente ela o soltava também, outro pedido o carregava de novo, e o dono recebia "tente outra vez".
+func TestProjetoNaoSaiNoMeioDeQuemAbreAgente(t *testing.T) {
+	for _, c := range []struct {
+		nome, rota string
+		corpo      func(ws, projeto string, ajudante int64) any
+		para       func(*Nucleo, *espaco) sync.Locker // o que segura o pedido depois de ele pegar o projeto e antes de o agente nascer
+	}{
+		{"orquestrador", "/api/orquestrador", func(_, projeto string, _ int64) any { return pedidoOrq{Projeto: projeto, Terminal: "app"} },
+			func(_ *Nucleo, e *espaco) sync.Locker { return &e.nomes }},
+		{"reabrir ajudante", "/api/ajudante/reabrir", func(ws, _ string, aj int64) any { return map[string]any{"ws": ws, "agente": aj} },
+			func(n *Nucleo, _ *espaco) sync.Locker { return &n.travaConfig }},
+		{"chamar do time", "/api/time/chamar", func(ws, _ string, _ int64) any {
+			return map[string]any{"ws": ws, "missao": "M1", "membro": "Conferência"}
+		}, func(_ *Nucleo, e *espaco) sync.Locker { return &e.times }},
+	} {
+		t.Run(c.nome, func(t *testing.T) {
+			b := novaBancadaTime(t)
+			salvarTime(t, b.n, timeSite())
+			b.app()
+			r, _ := b.orq(comTime(t, b.n, timeSite().Nome))
+			var ajs []RegAgente
+			for _, tk := range regOk(b.reg(r.WS).timeDe(regOk(b.reg(r.WS).reg.Missoes())(t)[0]))(t).Tasks {
+				ajs = append(ajs, b.ate(r.WS, tk, "vivo"))
+			}
+			for _, a := range append(ajs, b.reg1(r.WS, r.Agente)) {
+				b.sessao(r.WS, a.ID, fmt.Sprint("s-", a.ID), "startup")
+				b.encerrar(r.WS, a.ID)
+			}
+			e := b.reg(r.WS)
+
+			para := c.para(b.n, e)
+			para.Lock()
+			tx := regOk(e.reg.db.Begin())(t) // ocupa a única conexão: quem espera por ela já está com o projeto na mão
+			antes := e.reg.db.Stats().WaitCount
+			resposta := make(chan string, 1)
+			go func() {
+				cod, corpo := b.post(c.rota, c.corpo(r.WS, b.projeto, ajs[0].ID))
+				resposta <- fmt.Sprint(cod, " ", corpo)
+			}()
+			for fim := time.Now().Add(paciencia); e.reg.db.Stats().WaitCount == antes; time.Sleep(time.Millisecond) {
+				if time.Now().After(fim) {
+					t.Error("o pedido não chegou ao banco")
+					break
+				}
+			}
+			_ = tx.Rollback()
+			b.n.soltarVazios()
+			b.reg(r.WS) // o arrumador dos painéis, ou a árvore da tela
+			para.Unlock()
+			if x := <-resposta; !strings.HasPrefix(x, "200 ") {
+				t.Fatal(x)
+			}
+			if b.n.aberto(r.WS) != e {
+				t.Fatal("o agente nasceu num projeto que ninguém acompanha")
+			}
+
+			// acabado o pedido e o agente que ele abriu, o projeto sai da memória como sempre
+			b.n.fila.Wait()
+			for _, a := range regOk(e.reg.AgentesVivos())(t) {
+				if a.Estado == estadoVivo {
+					b.encerrar(r.WS, a.ID)
+				} else { // no app, é o teste que daria o olá
+					b.n.falhou(e, a.ID, b.n.abertura(e, a.ID), "nao_abriu")
+				}
+			}
+			b.n.soltarVazios()
+			if b.n.aberto(r.WS) != nil {
+				t.Fatal("o projeto ficou preso na memória")
+			}
+		})
 	}
 }
 
