@@ -25,20 +25,49 @@ func (r *Registro) Soltar() { r.db.SetMaxIdleConns(-1) }
 
 // abrirPeloDono carrega o projeto, que fica na memória até o dono o fechar.
 func (n *Nucleo) abrirPeloDono(pasta string) (*espaco, error) {
+	e, err := n.pegar(func() (*espaco, error) {
+		return n.abrirEspaco(pasta, func(reg *Registro) (RegWorkspace, error) { return n.global.AbrirWorkspace(pasta, reg) })
+	}, func(e *espaco) {
+		e.doDono = true
+		e.reg.Prender()
+	})
+	if err == nil {
+		n.chamarPausados(e)
+	}
+	return e, err
+}
+
+// usar carrega o projeto para um pedido que pode abrir agente: até o devolver, ele não sai da memória. Sem isto, solto no meio
+// do pedido e carregado de novo por outro (a árvore, o arrumador dos painéis), o segurar recusava o que o dono pediu.
+func (n *Nucleo) usar(achar func() (*espaco, error)) (e *espaco, devolver func(), err error) {
+	e, err = n.pegar(achar, func(e *espaco) { e.pedidos++ })
+	if err != nil {
+		return nil, nil, err
+	}
+	return e, func() {
+		n.trava.Lock()
+		defer n.trava.Unlock()
+		e.pedidos--
+	}, nil
+}
+
+// pegar acha o projeto e roda marcar, com a trava na mão, só se ele ainda está na memória; senão, carrega de novo.
+func (n *Nucleo) pegar(achar func() (*espaco, error), marcar func(*espaco)) (*espaco, error) {
 	for {
-		e, err := n.abrirEspaco(pasta, func(reg *Registro) (RegWorkspace, error) { return n.global.AbrirWorkspace(pasta, reg) })
+		e, err := achar()
 		if err != nil {
 			return nil, err
 		}
 		n.trava.Lock()
-		fica := n.porID[e.ID] == e // senão, saiu da memória neste instante: carrega de novo
+		atual := n.porID[e.ID]
+		// a pasta mudou de caminho com este ainda carregado: buscar de novo pelo caminho antigo daria este mesmo, para sempre
+		mudou := atual != nil && !e.solto && chavePasta(atual.Caminho) != chavePasta(e.Caminho)
+		fica := atual == e || mudou
 		if fica {
-			e.doDono = true
-			e.reg.Prender()
+			marcar(e)
 		}
 		n.trava.Unlock()
 		if fica {
-			n.chamarPausados(e)
 			return e, nil
 		}
 	}
@@ -61,7 +90,8 @@ func (n *Nucleo) segurar(e *espaco) error {
 	return nil
 }
 
-// soltarSeVazio tira o projeto da memória, se o dono não o tem aberto e não há agente de pé, abrindo nem na fila.
+// soltarSeVazio tira o projeto da memória, se o dono não o tem aberto, nenhum pedido o usa e não há agente de pé, abrindo nem
+// na fila.
 func (n *Nucleo) soltarSeVazio(e *espaco) error {
 	e.transicao.Lock()
 	defer e.transicao.Unlock()
@@ -74,7 +104,7 @@ func (n *Nucleo) soltarSeVazio(e *espaco) error {
 	}
 	n.trava.Lock()
 	defer n.trava.Unlock()
-	if e.doDono || n.porID[e.ID] != e {
+	if e.doDono || e.pedidos > 0 || n.porID[e.ID] != e {
 		return nil
 	}
 	n.esquecerEspaco(e)

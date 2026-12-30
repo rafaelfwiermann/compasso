@@ -75,10 +75,11 @@ func (n *Nucleo) orquestrador(p pedidoOrq) (r respostaOrq, err error) {
 	if err := n.cliBarrada("claude"); err != nil { // antes de criar a missão
 		return r, err
 	}
-	e, err := n.espaco(p.Projeto)
+	e, devolver, err := n.usar(func() (*espaco, error) { return n.espaco(p.Projeto) })
 	if err != nil {
 		return r, err
 	}
+	defer devolver()
 	if _, err := n.global.AbrirWorkspace(e.Caminho, e.reg); err != nil { // renova o usado_em
 		return r, err
 	}
